@@ -106,22 +106,38 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace
+            # Gradle's connected test harness uninstalls the app after testing.
+            # Reinstall the existing ephemeral debug APK for real launch/screen evidence.
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell pm revoke com.marios.swipephotocleaner android.permission.READ_MEDIA_IMAGES || true
+            adb shell pm revoke com.marios.swipephotocleaner android.permission.READ_MEDIA_VISUAL_USER_SELECTED || true
+            adb shell am force-stop com.marios.swipephotocleaner || true
+            adb shell am start -n com.marios.swipephotocleaner/.MainActivity
+            sleep 3
+            adb exec-out screencap -p > /tmp/swipe-m06-denied.png
+            # The same emulator and test-only package now exercise full-access Home.
+            adb shell pm grant com.marios.swipephotocleaner android.permission.READ_MEDIA_IMAGES
+            adb shell am force-stop com.marios.swipephotocleaner
             adb shell am start -n com.marios.swipephotocleaner/.MainActivity
             sleep 3
             adb shell dumpsys activity activities | grep -F "com.marios.swipephotocleaner" | head -n 4
-            # Quota-free, synthetic-only first-launch screenshot for agent review.
-            # No screenshots or APKs are uploaded to GitHub artifacts.
-            adb exec-out screencap -p > /tmp/swipe-m06-first-launch.png
+            adb exec-out screencap -p > /tmp/swipe-m06-full.png
+            # Synthetic-only screenshots are bounded and stay in the job logs.
+            # No screenshots, debug APKs or personal images are uploaded as artifacts.
             python3 - <<'PY'
             from pathlib import Path
             from base64 import b64encode
-            screenshot = Path("/tmp/swipe-m06-first-launch.png").read_bytes()
-            if screenshot[:4] == bytes([137, 80, 78, 71]) and len(screenshot) < 450000:
-                print("M06_FIRST_LAUNCH_PNG_BASE64_BEGIN")
-                print(b64encode(screenshot).decode("ascii"))
-                print("M06_FIRST_LAUNCH_PNG_BASE64_END")
-            else:
-                print("Screenshot capture was empty or exceeded the safe log budget:", len(screenshot))
+            for label, filename in (
+                ("DENIED", "/tmp/swipe-m06-denied.png"),
+                ("FULL", "/tmp/swipe-m06-full.png"),
+            ):
+                screenshot = Path(filename).read_bytes()
+                if screenshot[:4] == bytes([137, 80, 78, 71]) and len(screenshot) < 220000:
+                    print("M06_" + label + "_PNG_BASE64_BEGIN")
+                    print(b64encode(screenshot).decode("ascii"))
+                    print("M06_" + label + "_PNG_BASE64_END")
+                else:
+                    print("M06 screenshot missing or too large", label, len(screenshot))
             PY
       - name: Print emulator AndroidJUnit XML results without uploading artifacts
         if: always() && github.ref == 'refs/heads/ci-emulator'
