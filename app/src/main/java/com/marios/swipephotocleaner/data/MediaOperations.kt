@@ -10,6 +10,8 @@ import androidx.exifinterface.media.ExifInterface
 import com.marios.swipephotocleaner.core.CollisionNames
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -22,6 +24,7 @@ data class BatchOutcome(val completed: Int, val total: Int, val lastError: Strin
  */
 class MediaOperations(private val context: Context, private val dao: OrganizerDao) {
     private val resolver: ContentResolver get() = context.contentResolver
+    private val operationLock = Mutex() // serialize reconciliation and approved updates
 
     private data class Current(
         val volume: String,
@@ -108,7 +111,8 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
     }
 
     /** Reconcile before a retry. Never infer success merely because a photo disappeared. */
-    suspend fun reconcileInterrupted() = withContext(Dispatchers.IO) {
+    suspend fun reconcileInterrupted() = operationLock.withLock {
+        withContext(Dispatchers.IO) {
         dao.allPending().forEach { entry ->
             if (entry.operationState != "in_flight" && entry.target != "trash") return@forEach
             try {
@@ -129,9 +133,11 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
                 // Missing permissions or media are not proof that an operation succeeded.
             }
         }
+        }
     }
 
     suspend fun executeAfterConsent(queue: List<PendingDecision>, trash: Boolean): BatchOutcome =
+        operationLock.withLock {
         withContext(Dispatchers.IO) {
             var done = 0
             var lastError: String? = null
@@ -165,6 +171,7 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
             }
             BatchOutcome(done, queue.size, lastError)
         }
+    }
 
     private suspend fun moveOne(entry: PendingDecision, uri: Uri) {
         val destination = entry.destinationPath ?: error("Destination missing.")

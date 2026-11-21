@@ -392,6 +392,8 @@ fun ReviewScreen(
     var overflow by remember { mutableStateOf(false) }
     var changeDestination by remember { mutableStateOf(false) }
     var destinationText by remember { mutableStateOf("") }
+    var showingErrors by remember { mutableStateOf(false) }
+    val problemEntries = queue.filter { !it.errorMessage.isNullOrBlank() }
     val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = initialScroll)
 
     Column(Modifier.fillMaxSize()) {
@@ -404,6 +406,14 @@ fun ReviewScreen(
             }
         }
         Text(queue.size.toString() + " pending photos", Modifier.padding(horizontal = 16.dp))
+        if (problemEntries.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(problemEntries.size.toString() + " need attention", Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { showingErrors = true }) { Text("Details") }
+            }
+        }
         if (selectionMode) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp),
@@ -484,6 +494,24 @@ fun ReviewScreen(
                 }
             }
         }
+    }
+    if (showingErrors) {
+        AlertDialog(
+            onDismissRequest = { showingErrors = false },
+            title = { Text("Pending operation details") },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    problemEntries.forEach { item ->
+                        Text(item.originalName, style = MaterialTheme.typography.titleSmall)
+                        Text(item.errorMessage.orEmpty())
+                        Spacer(Modifier.height(10.dp))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showingErrors = false }) { Text("Close") }
+            }
+        )
     }
     if (changeDestination) {
         AlertDialog(
