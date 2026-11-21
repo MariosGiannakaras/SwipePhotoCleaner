@@ -123,6 +123,10 @@ jobs:
             # Synthetic-only screenshots are bounded and stay in the job logs.
             # No screenshots, debug APKs or personal images are uploaded as artifacts.
             python3 tools/log-m06-screenshots.py
+            # Phase 2: inspect additional real empty-state Compose screens.
+            # Fail on an inaccessible/missing screen; do not claim a screenshot without UI.
+            python3 tools/capture-m07-basic.py
+            python3 tools/log-m07-screenshots.py
       - name: Print emulator AndroidJUnit XML results without uploading artifacts
         if: always() && github.ref == 'refs/heads/ci-emulator'
         shell: bash
