@@ -352,6 +352,25 @@ class MediaStoreDeviceTest {
         println("M06_SYSTEM_WRITE_CANCEL verified")
     }
 
+
+    /**
+     * Capture real Compose surfaces while instrumented synthetic fixtures exist.
+     * UiDevice shell identity writes outside app-scoped storage, so PNGs survive
+     * Gradle's post-test uninstall and are retrievable by CI via adb only.
+     */
+    private fun captureVisualEvidence(label: String) {
+        require(label.matches(Regex("[a-z-]+")))
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        device.waitForIdle()
+        SystemClock.sleep(500)
+        val directory = "/sdcard/Download/SwipePhotoCleanerM07"
+        device.executeShellCommand("mkdir -p $directory")
+        device.executeShellCommand("screencap -p $directory/$label.png")
+        val listing = device.executeShellCommand("ls -l $directory/$label.png")
+        assertTrue("Unable to persist real Android screen $label: $listing",
+            listing.contains("$label.png"))
+    }
+
     @Test fun realActivitySwipeQueuesThenUndoRestoresExactlyOnePhoto() = runBlocking {
         val uri = create("m06_ui_swipe_${System.nanoTime()}.jpg")
         val dao = AppDatabase.get(context).dao()
@@ -371,10 +390,12 @@ class MediaStoreDeviceTest {
                     Until.findObject(By.text("Left / Right")), 20000
                 )
                 assertNotNull("Folder pair did not render in the actual Activity", pairTitle)
+                captureVisualEvidence("home-populated")
                 val buttons = device.findObjects(By.text("Start / Continue sorting"))
                 assertTrue("Expected sorting entry for the pair", buttons.isNotEmpty())
                 buttons.first().click()
                 SystemClock.sleep(1700)
+                captureVisualEvidence("sort-photo")
                 val width = device.displayWidth
                 val height = device.displayHeight
                 assertTrue(device.swipe(
@@ -390,6 +411,7 @@ class MediaStoreDeviceTest {
                     dao.pendingFor(uri.toString()))
                 val undo = device.wait(Until.findObject(By.text("Undo")), 12000)
                 assertNotNull("Undo must appear after a durable swipe", undo)
+                captureVisualEvidence("sort-undo")
                 undo!!.click()
                 val undoDeadline = SystemClock.uptimeMillis() + 15000
                 while (dao.pendingFor(uri.toString()) != null &&
@@ -433,6 +455,7 @@ class MediaStoreDeviceTest {
                 card!!.click()
                 assertNotNull("Queued item missing in Review",
                     device.wait(Until.findObject(By.text("1 pending photos")), 12000))
+                captureVisualEvidence("review-populated")
                 val previewImage = device.wait(
                     Until.findObject(By.desc("Photo")), 12000
                 )
@@ -440,6 +463,7 @@ class MediaStoreDeviceTest {
                 previewImage!!.click()
                 assertNotNull("Photo preview screen did not open",
                     device.wait(Until.findObject(By.text("Photo preview")), 10000))
+                captureVisualEvidence("preview")
                 device.pressBack()
                 assertNotNull("Back from preview did not restore Review",
                     device.wait(Until.findObject(By.text("1 pending photos")), 10000))
@@ -451,9 +475,11 @@ class MediaStoreDeviceTest {
                 all!!.click()
                 val move = device.wait(Until.findObject(By.text("Move (1)")), 8000)
                 assertNotNull("Batch Move button missing", move)
+                captureVisualEvidence("review-selected")
                 move!!.click()
                 assertNotNull("Batch confirmation did not appear",
                     device.wait(Until.findObject(By.text("Move photos?")), 8000))
+                captureVisualEvidence("move-confirmation")
                 val cancel = device.wait(Until.findObject(By.text("Cancel")), 8000)
                 assertNotNull("Batch confirmation cannot be cancelled", cancel)
                 cancel!!.click()

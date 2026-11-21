@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Read synthetic screenshot evidence from Android UiAutomator test-run shell storage.
+
+The instrumented runner uninstalls its target package after test completion;
+these screenshots are taken with shell identity on disposable emulator storage,
+never personal media. They are encoded into bounded CI job logs without artifacts.
+"""
+import base64
+import subprocess
+
+DIRECTORY = "/sdcard/Download/SwipePhotoCleanerM07"
+SCREEN_IDS = (
+    "home-populated",
+    "sort-photo",
+    "sort-undo",
+    "review-populated",
+    "preview",
+    "review-selected",
+    "move-confirmation",
+)
+SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
+MAX_BYTES = 500_000
+
+for key in SCREEN_IDS:
+    filename = f"{DIRECTORY}/{key}.png"
+    cmd = subprocess.run(
+        ["adb", "exec-out", "cat", filename],
+        capture_output=True, timeout=15, check=False
+    )
+    raw = cmd.stdout
+    if cmd.returncode != 0 or not raw.startswith(SIGNATURE):
+        raise SystemExit(f"M07 instrumented capture missing/invalid {key}: " +
+                         cmd.stderr.decode("utf-8", errors="replace")[:200])
+    if not 100 < len(raw) <= MAX_BYTES:
+        raise SystemExit(f"M07 capture size invalid for {key}: {len(raw)}")
+    label = key.upper().replace("-", "_")
+    print(f"M07_{label}_PNG_BASE64_BEGIN", flush=True)
+    print(base64.b64encode(raw).decode("ascii"), flush=True)
+    print(f"M07_{label}_PNG_BASE64_END", flush=True)
+    print(f"M07_{label}_PNG_BYTES={len(raw)}", flush=True)

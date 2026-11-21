@@ -127,6 +127,9 @@ jobs:
             # Fail on an inaccessible/missing screen; do not claim a screenshot without UI.
             python3 tools/capture-m07-basic.py
             python3 tools/log-m07-screenshots.py
+            # Actual synthetic populated/selection/preview surfaces captured by
+            # instrumented UI tests before Gradle uninstalls the app.
+            python3 tools/log-m07-device-screens.py
       - name: Print emulator AndroidJUnit XML results without uploading artifacts
         if: always() && github.ref == 'refs/heads/ci-emulator'
         shell: bash
