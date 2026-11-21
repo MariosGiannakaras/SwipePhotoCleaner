@@ -3,19 +3,20 @@
 ## Resume here
 
 - **Phase:** 1 of 3, implementation and local validation.
-- **Branch:** \`main\`. No active PR at this checkpoint.
-- **Completed:** Approved six-screen specification, repository workflow; initialized Android/Compose module, manifest, dependency configuration, launch activity and placeholder screen.
-- **In progress:** Persistence model, MediaStore query/permission layer, working six-screen interface, gesture and confirmation logic.
-- **Next action:** Implement Room-backed pairs/pending decisions/progress and read-only MediaStore image indexing; then connect the six screens and confirm-only media operations. Continue on main and checkpoint each coherent change.
-- **Remaining:** Functional sorting, review, safe moves/trash, tests, emulator/screenshot review and installable APK.
-- **Validation:** Code/configuration inspection only. No Gradle/Android SDK is installed in the current execution environment, so no Android build or emulator test has been run. Never claim an APK or device test until performed.
-- **Blockers:** Android compilation and device operations require an Android-capable environment. Missing Gradle wrapper binary; install Gradle 8.11.1 for initial builds.
+- **Branch:** `main`. No active PR.
+- **Completed:** Android/Compose scaffold; Room schema for folder pairs, pending decisions, global exclusions, Keep reviews, sort cursors; read-only MediaStore image catalog; path, collision-name, stable-sort helpers and unit-test sources.
+- **In progress:** Functional Compose screens, permissions and media consent/execution.
+- **Next action:** Implement organizer ViewModel and six screens, then confirmed, verified media moves and system trash. Continue on main with coherent checkpoints.
+- **Remaining:** End-to-end behavior, runtime tests, manual screenshot review and installable APK.
+- **Validation:** Static inspection and unit-test source additions only. No Android SDK, Gradle executable or emulator is available; no Android build/tests have run.
+- **Blockers:** Android-capable environment needed for real build/emulator. Gradle wrapper binary absent.
 
 ## Checkpoint log
 
 | Checkpoint | Change and evidence |
 | --- | --- |
-| Product design | Contributor rules and approved six-screen specification; design-only commits \`7acbd79\`, \`c82b9a4\`, \`fad4f71\`. |
-| Delivery workflow | Approved no-auto-CI implementation, manual screenshots and APK workflow; commits \`1419469\`, \`6d4a2da\`. |
-| Cross-chat handoff | Resume procedure and branch policy; commits \`6a38bf9\`, \`2297552\`. |
-| Android scaffold | Added Android Kotlin/Compose project, permissions declaration and launch activity. Inspected configuration; build and runtime not executed (Android SDK/Gradle unavailable). |
+| Product design | Six-screen requirements and contributor instructions; `7acbd79`, `c82b9a4`, `fad4f71`. |
+| Delivery workflow | Manual-only screenshots/APK and implementation plan; `1419469`, `6d4a2da`. |
+| Handoff | Main-only continuation instructions; `6a38bf9`, `2297552`. |
+| Scaffold | Android project/Compose launch activity, manifest; `b51ccd9`. No Android execution. |
+| Data foundation | Room persistence, gallery index, pure sorting rules and unit tests. Android compilation pending. |

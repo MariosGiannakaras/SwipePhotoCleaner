@@ -1,0 +1,40 @@
+package com.marios.swipephotocleaner.core
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class FolderRulesTest {
+    @Test fun normalizesPathsAndRejectsTraversal() {
+        assertEquals("Pictures/Travel/", FolderRules.normalize("Travel"))
+        assertEquals("DCIM/Camera/", FolderRules.normalize("DCIM/Camera/"))
+        assertNull(FolderRules.normalize("../DCIM"))
+        assertNull(FolderRules.normalize("/storage/emulated/0/DCIM"))
+        assertNull(FolderRules.normalize("Pictures/a:b"))
+    }
+
+    @Test fun globalExclusionsIncludeDescendants() {
+        assertTrue(FolderRules.isWithin("DCIM/Camera/Trip/", "DCIM/Camera/"))
+        assertFalse(FolderRules.isWithin("DCIM/Camera2/", "DCIM/Camera/"))
+        assertFalse(FolderRules.isVisibleSource(
+            "DCIM/Camera/", "Pictures/Left/", "Pictures/Right/", false, false, listOf("DCIM/")
+        ))
+        assertTrue(FolderRules.isVisibleSource(
+            "DCIM/Camera/", "Pictures/Left/", "Pictures/Right/", false, false, emptyList()
+        ))
+    }
+
+    @Test fun collisionRenamesOnlyIncomingFile() {
+        val existing = setOf("photo.jpg")
+        val name = CollisionNames.pick("photo.jpg", 1000, null) { it in existing }
+        assertNotEquals("photo.jpg", name)
+        assertTrue(name.endsWith(".jpg"))
+        assertEquals("unique.jpg", CollisionNames.pick("unique.jpg", null, null) { it in existing })
+    }
+
+    @Test fun missingAnchorResumesAtNextOlderPhoto() {
+        val ordered = listOf(SortKey(300, 3), SortKey(200, 2), SortKey(100, 1))
+        assertEquals(1, SortCursor.nextIndex(ordered, SortKey(250, 99)))
+        assertEquals(2, SortCursor.nextIndex(ordered, SortKey(100, 1)))
+        assertEquals(3, SortCursor.nextIndex(ordered, SortKey(50, 5)))
+    }
+}

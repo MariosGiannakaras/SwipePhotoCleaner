@@ -1,0 +1,43 @@
+package com.marios.swipephotocleaner.data
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "folder_pairs")
+data class FolderPair(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val leftPath: String,
+    val rightPath: String,
+    val showLeftSource: Boolean = false,
+    val showRightSource: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "pending_decisions")
+data class PendingDecision(
+    @PrimaryKey val photoUri: String,
+    val destinationPath: String?, // null only for system trash
+    val target: String, // folder or trash
+    val originalPath: String,
+    val sourceVolume: String,
+    val originalName: String,
+    val captureMs: Long?,
+    val modifiedMs: Long?,
+    val expectedName: String? = null,
+    val operationState: String = "pending", // pending, in_flight, failed
+    val errorMessage: String? = null,
+    val queuedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "global_exclusions")
+data class ExcludedFolder(@PrimaryKey val path: String)
+
+@Entity(tableName = "keep_reviews")
+data class KeepReview(@PrimaryKey val photoUri: String, val reviewedAt: Long = System.currentTimeMillis())
+
+@Entity(tableName = "sort_progress")
+data class SortProgress(
+    @PrimaryKey val modeKey: String, // keep-trash or pair:<id>
+    val anchorCaptureMs: Long,
+    val anchorId: Long
+)

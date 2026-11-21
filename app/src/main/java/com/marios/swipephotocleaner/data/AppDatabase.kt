@@ -1,0 +1,83 @@
+package com.marios.swipephotocleaner.data
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface OrganizerDao {
+    @Query("SELECT * FROM folder_pairs ORDER BY createdAt ASC, id ASC")
+    fun observePairs(): Flow<List<FolderPair>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun savePair(pair: FolderPair): Long
+
+    @Delete
+    suspend fun deletePair(pair: FolderPair)
+
+    @Query("SELECT * FROM pending_decisions ORDER BY queuedAt ASC, photoUri ASC")
+    fun observePending(): Flow<List<PendingDecision>>
+
+    @Query("SELECT * FROM pending_decisions WHERE photoUri = :uri LIMIT 1")
+    suspend fun pendingFor(uri: String): PendingDecision?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun savePending(item: PendingDecision)
+
+    @Query("DELETE FROM pending_decisions WHERE photoUri IN (:uris)")
+    suspend fun removePending(uris: List<String>)
+
+    @Query("SELECT * FROM global_exclusions ORDER BY path")
+    fun observeExclusions(): Flow<List<ExcludedFolder>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addExclusion(item: ExcludedFolder)
+
+    @Delete
+    suspend fun removeExclusion(item: ExcludedFolder)
+
+    @Query("SELECT * FROM keep_reviews")
+    fun observeKept(): Flow<List<KeepReview>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun markKept(review: KeepReview)
+
+    @Query("SELECT * FROM sort_progress WHERE modeKey = :key LIMIT 1")
+    suspend fun progressFor(key: String): SortProgress?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveProgress(progress: SortProgress)
+}
+
+@Database(
+    entities = [
+        FolderPair::class,
+        PendingDecision::class,
+        ExcludedFolder::class,
+        KeepReview::class,
+        SortProgress::class
+    ],
+    version = 1,
+    exportSchema = false
+)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun dao(): OrganizerDao
+
+    companion object {
+        @Volatile private var INSTANCE: AppDatabase? = null
+        fun get(context: Context): AppDatabase = INSTANCE ?: synchronized(this) {
+            INSTANCE ?: Room.databaseBuilder(
+                context.applicationContext,
+                AppDatabase::class.java,
+                "swipe-photo-cleaner.db"
+            ).build().also { INSTANCE = it }
+        }
+    }
+}

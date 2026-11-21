@@ -1,0 +1,90 @@
+package com.marios.swipephotocleaner.core
+
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/** Paths are MediaStore volume-relative directories, not absolute filesystem paths. */
+object FolderRules {
+    private val illegalChars = charArrayOf('\\', ':', '*', '?', '"', '<', '>', '|')
+
+    fun normalize(input: String): String? {
+        val raw = input.trim().replace('\\', '/')
+        if (raw.isEmpty() || raw.startsWith('/')) return null
+        val components = raw.split('/').filter { it.isNotEmpty() }
+        if (components.isEmpty() || components.any {
+                it == "." || it == ".." || it.any { char -> char.code < 32 || char in illegalChars }
+            }
+        ) return null
+        val rooted = if (components.first() in setOf("DCIM", "Pictures")) {
+            components
+        } else {
+            listOf("Pictures") + components
+        }
+        return rooted.joinToString("/", postfix = "/")
+    }
+
+    fun isWithin(folder: String, ancestor: String): Boolean {
+        val normalizedFolder = folder.trimEnd('/') + "/"
+        val normalizedAncestor = ancestor.trimEnd('/') + "/"
+        return normalizedFolder.startsWith(normalizedAncestor)
+    }
+
+    fun isExcluded(path: String, rules: Collection<String>): Boolean =
+        rules.any { isWithin(path, it) }
+
+    fun isVisibleSource(
+        path: String,
+        left: String,
+        right: String,
+        showLeft: Boolean,
+        showRight: Boolean,
+        globalExclusions: Collection<String>
+    ): Boolean = !isExcluded(path, globalExclusions) &&
+        (showLeft || !isWithin(path, left)) &&
+        (showRight || !isWithin(path, right))
+}
+
+object CollisionNames {
+    private val stamp = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
+
+    /** existingName checks one actual destination directory on one storage volume. */
+    fun pick(
+        original: String,
+        capturedMs: Long?,
+        modifiedMs: Long?,
+        existingName: (String) -> Boolean
+    ): String {
+        if (!existingName(original)) return original
+        val dot = original.lastIndexOf('.')
+        val stem = if (dot > 0) original.substring(0, dot) else original
+        val extension = if (dot > 0) original.substring(dot) else ""
+        val time = capturedMs?.takeIf { it > 0L }
+            ?: modifiedMs?.takeIf { it > 0L }
+            ?: 0L
+        val suffix = stamp.format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()))
+        val basename = stem + "_" + suffix
+        var candidate = basename + extension
+        var index = 2
+        while (existingName(candidate)) {
+            candidate = basename + "_" + index + extension
+            index++
+        }
+        return candidate
+    }
+}
+
+data class SortKey(val captureMs: Long, val id: Long)
+
+/** A newer photo inserted before the cursor must not reset the user's place. */
+object SortCursor {
+    fun nextIndex(ordered: List<SortKey>, anchor: SortKey?): Int {
+        if (ordered.isEmpty() || anchor == null) return 0
+        val exact = ordered.indexOf(anchor)
+        if (exact >= 0) return exact
+        return ordered.indexOfFirst {
+            it.captureMs < anchor.captureMs ||
+                (it.captureMs == anchor.captureMs && it.id < anchor.id)
+        }.takeIf { it >= 0 } ?: ordered.size
+    }
+}
