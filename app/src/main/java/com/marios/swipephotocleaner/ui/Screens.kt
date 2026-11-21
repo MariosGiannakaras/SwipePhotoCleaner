@@ -286,9 +286,14 @@ fun SortDeckScreen(
 ) {
     val modeKey = if (pair == null) "keep-trash" else "pair:" + pair.id
     var anchor by remember(modeKey) { mutableStateOf<SortKey?>(null) }
+    var cursorLoaded by remember(modeKey) { mutableStateOf(false) }
     var localQueued by remember(modeKey) { mutableStateOf(setOf<String>()) }
     var lastQueued by remember(modeKey) { mutableStateOf<GalleryPhoto?>(null) }
-    LaunchedEffect(modeKey) { anchor = viewModel.progress(modeKey) }
+    LaunchedEffect(modeKey) {
+        cursorLoaded = false
+        anchor = viewModel.progress(modeKey)
+        cursorLoaded = true
+    }
     val pendingUris = pending.map { it.photoUri }.toSet() + localQueued
     val reviewedUris = kept.map { it.photoUri }.toSet()
     val options = photos.filter {
@@ -303,8 +308,9 @@ fun SortDeckScreen(
     val index = SortCursor.nextIndex(
         options.map { SortKey(it.chronologicalMs, it.id) }, anchor
     )
-    val current = options.getOrNull(index)
-    val next = options.getOrNull(index + 1)
+    // Never show the first image as an actionable swipe before saved progress loads.
+    val current = if (cursorLoaded) options.getOrNull(index) else null
+    val next = if (cursorLoaded) options.getOrNull(index + 1) else null
 
     fun rememberPhoto(item: GalleryPhoto?) {
         if (item == null) {
@@ -342,7 +348,8 @@ fun SortDeckScreen(
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            Text("No photos to sort", Modifier.align(Alignment.Center), color = Color.White)
+            Text(if (cursorLoaded) "No photos to sort" else "Loading progress…",
+                Modifier.align(Alignment.Center), color = Color.White)
         }
         IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
             Icon(Icons.Default.Close, contentDescription = "Close sorting", tint = Color.White)

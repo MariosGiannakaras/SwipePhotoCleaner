@@ -27,7 +27,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.marios.swipephotocleaner.ui.*
 
 class MainActivity : ComponentActivity() {
@@ -204,7 +204,11 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             onPreview = { uri, scroll ->
                                 previewUri = uri; reviewScroll = scroll; route = "preview"
                             },
-                            onChangeDestination = { uris, path -> vm.changeDestinations(uris, path) },
+                            onChangeDestination = { uris, path ->
+                                vm.changeDestinations(uris, path)
+                                selected = emptySet()
+                                selectionMode = false
+                            },
                             onRemove = { uris -> vm.removeDecisions(uris); selected = emptySet() },
                             onExecute = { uris -> confirmation = uris },
                             onBack = ::back

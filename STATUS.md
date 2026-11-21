@@ -5,7 +5,7 @@
 - **Phase:** 1 of 3, implementation and local validation.
 - **Branch:** `main`; no open PR.
 - **Completed:** Kotlin/Compose/Room foundation, all six interactive screens, persisted sorting/Undo, Android-consented MediaStore move/trash with SHA-256 verification and crash-state reconciliation. Readable Review failure details added; media execution and reconciliation serialized. Manual Build APK workflow exists but has not run.
-- **In progress:** Android compilation, emulator testing, visual QA and release/signing. This checkpoint prevents re-running unverified in-flight moves and checks original photo bytes before restoring an interrupted move to pending.
+- **In progress:** Android compilation, emulator testing, visual QA and release/signing. Import/dependency for lifecycle-runtime-compose was corrected against AndroidX docs; Sort screen now waits for durable cursor before allowing swipes.
 - **Next action:** Compile and test in an Android-capable environment; fix all diagnostics. With synthetic images, test move/trash cancellation, partial batch, collision, restart and limited permission, then manual screenshot review.
 - **Remaining:** Android build/test evidence, screen captures, final stable signing/upgrade and installable APK.
 - **Validation:** Exact GitHub core and smoke-test blobs were compiled and tested locally using plain Kotlin/JVM, **20 assertions passed**; Android SDK/Gradle/emulator unavailable, so no Android build or runtime tests have run. This checkpoint adds code-inspected safety/error UX, not Android runtime evidence.
@@ -28,3 +28,5 @@
 | EXIF correction | Strict original wall-clock preservation `f5e125a`, corrected test predicate `6aa2e0f`. |
 | Serialized operations and error UX | Mutex prevents overlap between recovery and user-approved media actions; Review displays per-item reasons. |
 | Fail-closed recovery | Interrupted moves require identical original volume, path, name and SHA-256 before becoming retryable. An unverified move is not re-executed; Undo cannot erase an in-flight record. Code inspection only; Android runtime still pending. |
+
+| Lifecycle/cursor hardening | Added explicit lifecycle-runtime-compose dependency and canonical LocalLifecycleOwner import; held sort interactions until Room cursor loads; reset Review selection after destination changes. Static inspection only, Android build not executed. |
