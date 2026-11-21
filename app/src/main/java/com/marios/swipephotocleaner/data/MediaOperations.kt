@@ -59,10 +59,12 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
         }
     }
 
-    /** Prefer embedded image capture time, not gallery indexing timestamps. */
-    private fun originalCaptureTime(uri: Uri): Long? = runCatching {
+    /** Preserve the capture wall clock from EXIF; do not apply the device time zone. */
+    private fun originalCaptureStamp(uri: Uri): String? = runCatching {
         resolver.openInputStream(uri)?.use { input ->
-            ExifInterface(input).getDateTimeOriginal()?.takeIf { it > 0L }
+            CollisionNames.exifStamp(ExifInterface(input).getAttribute(
+                ExifInterface.TAG_DATETIME_ORIGINAL
+            ))
         }
     }.getOrNull()
 
@@ -177,14 +179,14 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
         if (before.path == destination) error("Photo already belongs to the destination.")
         val hash = sha256(uri)
         val occupied = destinationNames(entry.sourceVolume, destination)
-        val taken = originalCaptureTime(uri)
+        val taken = originalCaptureStamp(uri)
         // MediaStore DATE_MODIFIED is the pre-move filesystem last-modified fallback.
         val modified = before.modifiedMs ?: entry.modifiedMs
         if (entry.originalName.lowercase(Locale.ROOT) in occupied &&
-            taken == null && modified == null) {
+            taken == null && modified?.takeIf { it > 0L } == null) {
             error("Cannot resolve name collision without original capture or modification date.")
         }
-        val chosen = CollisionNames.pick(entry.originalName, taken, modified) {
+        val chosen = CollisionNames.pick(entry.originalName, null, modified, originalStamp = taken) {
             it.lowercase(Locale.ROOT) in occupied
         }
         dao.savePending(entry.copy(

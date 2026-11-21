@@ -1,8 +1,10 @@
 package com.marios.swipephotocleaner.core
 
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
 
 /** Paths are MediaStore volume-relative directories, not absolute filesystem paths. */
 object FolderRules {
@@ -48,13 +50,21 @@ object FolderRules {
 }
 
 object CollisionNames {
-    private val stamp = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
+    private val stamp = DateTimeFormatter.ofPattern("uuuuMMdd_HHmmss")
+    private val exifFormat = DateTimeFormatter.ofPattern("uuuu:MM:dd HH:mm:ss")
+        .withResolverStyle(ResolverStyle.STRICT)
+
+    /** Preserve the original EXIF wall-clock date/time rather than converting time zones. */
+    fun exifStamp(raw: String?): String? = raw?.let {
+        runCatching { LocalDateTime.parse(it, exifFormat).format(stamp) }.getOrNull()
+    }
 
     /** existingName checks one actual destination directory on one storage volume. */
     fun pick(
         original: String,
         capturedMs: Long?,
         modifiedMs: Long?,
+        originalStamp: String? = null,
         existingName: (String) -> Boolean
     ): String {
         if (!existingName(original)) return original
@@ -64,7 +74,8 @@ object CollisionNames {
         val time = capturedMs?.takeIf { it > 0L }
             ?: modifiedMs?.takeIf { it > 0L }
             ?: 0L
-        val suffix = stamp.format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()))
+        val suffix = originalStamp?.takeIf { it.matches(Regex("[0-9]{8}_[0-9]{6}")) }
+            ?: stamp.format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()))
         val basename = stem + "_" + suffix
         var candidate = basename + extension
         var index = 2

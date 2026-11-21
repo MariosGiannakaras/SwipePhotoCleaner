@@ -29,9 +29,13 @@ fun main() {
     val nextCollision = CollisionNames.pick("photo.jpg", 1000, null) { it in occupied }
     check(nextCollision != collision && nextCollision.endsWith("_2.jpg"))
     check(CollisionNames.pick("unique.jpg", null, null) { it in occupied } == "unique.jpg")
+    check(CollisionNames.exifStamp("2024:02:29 11:22:33") == "20240229_112233")
+    check(CollisionNames.exifStamp("2023:02:29 11:22:33") == null)
+    check(CollisionNames.pick("photo.jpg", null, null,
+        originalStamp = "20240229_112233") { true } == "photo_20240229_112233.jpg")
     val ordered = listOf(SortKey(300, 3), SortKey(200, 2), SortKey(100, 1))
     check(SortCursor.nextIndex(ordered, SortKey(250, 99)) == 1)
     check(SortCursor.nextIndex(ordered, SortKey(100, 1)) == 2)
     check(SortCursor.nextIndex(ordered, SortKey(50, 5)) == 3)
-    println("PASS: 17 core assertions")
+    println("PASS: 20 core assertions")
 }

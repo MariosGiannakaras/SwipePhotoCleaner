@@ -33,6 +33,14 @@ class FolderRulesTest {
         assertEquals("unique.jpg", CollisionNames.pick("unique.jpg", null, null) { it in existing })
     }
 
+    @Test fun exifUsesOriginalWallClockAndRejectsInvalidDates() {
+        assertEquals("20240229_112233", CollisionNames.exifStamp("2024:02:29 11:22:33"))
+        assertNull(CollisionNames.exifStamp("2023:02:29 11:22:33"))
+        assertEquals("photo_20240229_112233.jpg", CollisionNames.pick(
+            "photo.jpg", null, null, originalStamp = "20240229_112233"
+        ) { true })
+    }
+
     @Test fun missingAnchorResumesAtNextOlderPhoto() {
         val ordered = listOf(SortKey(300, 3), SortKey(200, 2), SortKey(100, 1))
         assertEquals(1, SortCursor.nextIndex(ordered, SortKey(250, 99)))
