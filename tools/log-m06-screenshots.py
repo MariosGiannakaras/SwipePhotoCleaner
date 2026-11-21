@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Print capped PNG screenshots from synthetic Android emulator tests to CI logs.
+
+The emulator action runs each script line independently, so its script input must
+invoke this executable as a single shell command instead of embedding a heredoc.
+No personal images or built APKs are transmitted or uploaded as artifacts.
+"""
+from base64 import b64encode
+from pathlib import Path
+
+SCREENSHOTS = (
+    ("DENIED", Path("/tmp/swipe-m06-denied.png")),
+    ("FULL", Path("/tmp/swipe-m06-full.png")),
+)
+PNG_SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
+MAX_BYTES = 220_000
+
+for label, filename in SCREENSHOTS:
+    if not filename.is_file():
+        raise SystemExit(f"Missing required emulator {label} screenshot: {filename}")
+    raw = filename.read_bytes()
+    if not raw.startswith(PNG_SIGNATURE):
+        raise SystemExit(f"Invalid PNG for emulator state {label}: {filename}")
+    if not 100 < len(raw) <= MAX_BYTES:
+        raise SystemExit(
+            f"Emulator {label} screenshot length {len(raw)} exceeds max {MAX_BYTES} bytes"
+        )
+    print(f"M06_{label}_PNG_BASE64_BEGIN", flush=True)
+    print(b64encode(raw).decode("ascii"), flush=True)
+    print(f"M06_{label}_PNG_BASE64_END", flush=True)
+    print(f"M06_{label}_PNG_BYTES={len(raw)}", flush=True)
