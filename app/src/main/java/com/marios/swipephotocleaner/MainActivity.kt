@@ -2,6 +2,8 @@ package com.marios.swipephotocleaner
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
+import android.provider.Settings
 import android.provider.MediaStore
 import androidx.activity.result.IntentSenderRequest
 import android.net.Uri
@@ -135,6 +137,14 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                         Button(onClick = { requestAccess.launch(permissions) }) {
                             Text("Grant photo access")
                         }
+                        OutlinedButton(onClick = {
+                            runCatching {
+                                context.startActivity(Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:" + context.packageName)
+                                ))
+                            }.onFailure { vm.report("Unable to open app permission settings.") }
+                        }) { Text("Open Android settings") }
                     }
                 } else {
                     when (route) {

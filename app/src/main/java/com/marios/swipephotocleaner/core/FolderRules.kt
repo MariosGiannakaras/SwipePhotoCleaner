@@ -16,10 +16,12 @@ object FolderRules {
                 it == "." || it == ".." || it.any { char -> char.code < 32 || char in illegalChars }
             }
         ) return null
-        val rooted = if (components.first() in setOf("DCIM", "Pictures")) {
-            components
-        } else {
+        // A bare folder name is new under Pictures; existing nested paths keep their real root.
+        val rooted = if (components.size == 1 &&
+            components.first() !in setOf("DCIM", "Pictures")) {
             listOf("Pictures") + components
+        } else {
+            components
         }
         return rooted.joinToString("/", postfix = "/")
     }
@@ -27,7 +29,7 @@ object FolderRules {
     fun isWithin(folder: String, ancestor: String): Boolean {
         val normalizedFolder = folder.trimEnd('/') + "/"
         val normalizedAncestor = ancestor.trimEnd('/') + "/"
-        return normalizedFolder.startsWith(normalizedAncestor)
+        return normalizedFolder.startsWith(normalizedAncestor, ignoreCase = true)
     }
 
     fun isExcluded(path: String, rules: Collection<String>): Boolean =

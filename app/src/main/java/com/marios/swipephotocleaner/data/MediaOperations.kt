@@ -28,6 +28,7 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
         val path: String,
         val name: String,
         val size: Long,
+        val modifiedMs: Long?,
         val isTrashed: Boolean
     )
 
@@ -37,6 +38,7 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
             MediaStore.MediaColumns.RELATIVE_PATH,
             MediaStore.MediaColumns.DISPLAY_NAME,
             MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_MODIFIED,
             MediaStore.MediaColumns.IS_TRASHED
         )
         val args = Bundle().apply {
@@ -49,6 +51,9 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
                 path = c.getString(c.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)),
                 name = c.getString(c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)),
                 size = c.getLong(c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)),
+                modifiedMs = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED).let { idx ->
+                    if (c.isNull(idx)) null else c.getLong(idx) * 1000L
+                },
                 isTrashed = c.getInt(c.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_TRASHED)) == 1
             )
         }
@@ -174,7 +179,7 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
         val occupied = destinationNames(entry.sourceVolume, destination)
         val taken = originalCaptureTime(uri)
         // MediaStore DATE_MODIFIED is the pre-move filesystem last-modified fallback.
-        val modified = entry.modifiedMs
+        val modified = before.modifiedMs ?: entry.modifiedMs
         if (entry.originalName.lowercase(Locale.ROOT) in occupied &&
             taken == null && modified == null) {
             error("Cannot resolve name collision without original capture or modification date.")

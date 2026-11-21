@@ -156,8 +156,10 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         viewModelScope.launch {
-            pending.value.filter { it.photoUri in uris }.forEach { entry ->
-                if (FolderRules.isWithin(entry.originalPath, path)) {
+            dao.allPending().filter { it.photoUri in uris }.forEach { entry ->
+                if (entry.operationState == "in_flight") {
+                    _message.value = "Unverified operations cannot change destination; reconcile them first."
+                } else if (FolderRules.isWithin(entry.originalPath, path)) {
                     _message.value = "A selected photo is already in that destination."
                 } else {
                     dao.savePending(entry.copy(
@@ -176,8 +178,12 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     fun removeDecisions(uris: Set<String>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
-            dao.removePending(uris.toList())
-            if (undoState?.uri in uris) {
+            val unsafe = dao.allPending().filter { it.photoUri in uris && it.operationState == "in_flight" }
+                .map { it.photoUri }.toSet()
+            if (unsafe.isNotEmpty()) _message.value = "Unverified operations remain pending and cannot be removed."
+            val removable = uris - unsafe
+            if (removable.isNotEmpty()) dao.removePending(removable.toList())
+            if (undoState?.uri in removable) {
                 undoState = null
                 _undoAvailable.value = false
             }

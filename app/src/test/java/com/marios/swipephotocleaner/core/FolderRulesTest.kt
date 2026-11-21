@@ -7,6 +7,7 @@ class FolderRulesTest {
     @Test fun normalizesPathsAndRejectsTraversal() {
         assertEquals("Pictures/Travel/", FolderRules.normalize("Travel"))
         assertEquals("DCIM/Camera/", FolderRules.normalize("DCIM/Camera/"))
+        assertEquals("Download/MyPictures/", FolderRules.normalize("Download/MyPictures/"))
         assertNull(FolderRules.normalize("../DCIM"))
         assertNull(FolderRules.normalize("/storage/emulated/0/DCIM"))
         assertNull(FolderRules.normalize("Pictures/a:b"))
@@ -14,6 +15,7 @@ class FolderRulesTest {
 
     @Test fun globalExclusionsIncludeDescendants() {
         assertTrue(FolderRules.isWithin("DCIM/Camera/Trip/", "DCIM/Camera/"))
+        assertTrue(FolderRules.isWithin("dcim/CAMERA/Trip/", "DCIM/Camera/"))
         assertFalse(FolderRules.isWithin("DCIM/Camera2/", "DCIM/Camera/"))
         assertFalse(FolderRules.isVisibleSource(
             "DCIM/Camera/", "Pictures/Left/", "Pictures/Right/", false, false, listOf("DCIM/")
