@@ -30,6 +30,9 @@ object FolderRules {
         return rooted.joinToString("/", postfix = "/")
     }
 
+    fun sameDirectory(first: String, second: String): Boolean =
+        first.trimEnd('/').equals(second.trimEnd('/'), ignoreCase = true)
+
     fun isWithin(folder: String, ancestor: String): Boolean {
         val normalizedFolder = folder.trimEnd('/') + "/"
         val normalizedAncestor = ancestor.trimEnd('/') + "/"

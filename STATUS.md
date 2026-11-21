@@ -5,7 +5,7 @@
 - **Phase:** 1 of 3, implementation and local validation.
 - **Branch:** `main`; no open PR.
 - **Completed:** Kotlin/Compose/Room foundation, all six interactive screens, persisted sorting/Undo, Android-consented MediaStore move/trash with SHA-256 verification and crash-state reconciliation. Readable Review failure details added; media execution and reconciliation serialized. Manual Build APK workflow exists but has not run.
-- **In progress:** Android compilation, emulator testing, visual QA and release/signing. Path normalization now distinguishes a typed new folder name from complete MediaStore paths ending in `/`, preserving existing single-segment roots.
+- **In progress:** Android compilation, emulator testing, visual QA and release/signing. Added case-insensitive distinct-destination enforcement and prevented selection of unverified in-flight photos for batch actions.
 - **Next action:** Compile and test in an Android-capable environment; fix all diagnostics. With synthetic images, test move/trash cancellation, partial batch, collision, restart and limited permission, then manual screenshot review.
 - **Remaining:** Android build/test evidence, screen captures, final stable signing/upgrade and installable APK.
 - **Validation:** Exact GitHub core and smoke-test blobs were compiled and tested locally using plain Kotlin/JVM, **20 assertions passed**; Android SDK/Gradle/emulator unavailable, so no Android build or runtime tests have run. This checkpoint adds code-inspected safety/error UX, not Android runtime evidence.
@@ -31,4 +31,6 @@
 
 | Lifecycle/cursor hardening | Added explicit lifecycle-runtime-compose dependency and canonical LocalLifecycleOwner import; held sort interactions until Room cursor loads; reset Review selection after destination changes. Static inspection only, Android build not executed. |
 
-| MediaStore root paths | Corrected normalization to preserve existing top-level folders such as `Download/` and `Screenshots/`, rather than silently rewriting them under `Pictures/`. Added JUnit and portable smoke cases (new tests not executed yet). |
+| MediaStore root paths | Corrected normalization to preserve existing top-level folders such as `Download/` and `Screenshots/`, rather than silently rewriting them under `Pictures/`. Added JUnit and portable smoke cases (new tests passed in the portable SDK-free harness (22 assertions, GitHub blob SHA-verified)). |
+
+| Pair/Review safety | Pair destinations must differ case-insensitively; in-flight unverified photo rows remain visible for inspection but cannot enter batch selection. Two corresponding JVM/JUnit cases added. Updated smoke test has 24 assertions, not yet executed. |

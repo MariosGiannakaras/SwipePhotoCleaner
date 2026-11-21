@@ -18,6 +18,8 @@ class FolderRulesTest {
     @Test fun globalExclusionsIncludeDescendants() {
         assertTrue(FolderRules.isWithin("DCIM/Camera/Trip/", "DCIM/Camera/"))
         assertTrue(FolderRules.isWithin("dcim/CAMERA/Trip/", "DCIM/Camera/"))
+        assertTrue(FolderRules.sameDirectory("Pictures/Sorted/", "pictures/SORTED"))
+        assertFalse(FolderRules.sameDirectory("Pictures/Sorted/", "Pictures/Sorted2/"))
         assertFalse(FolderRules.isWithin("DCIM/Camera2/", "DCIM/Camera/"))
         assertFalse(FolderRules.isVisibleSource(
             "DCIM/Camera/", "Pictures/Left/", "Pictures/Right/", false, false, listOf("DCIM/")

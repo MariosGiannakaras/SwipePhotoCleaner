@@ -15,6 +15,8 @@ fun main() {
     check(FolderRules.normalize("Pictures/a:b") == null)
     check(FolderRules.isWithin("DCIM/Camera/Trip/", "DCIM/Camera/"))
     check(FolderRules.isWithin("dcim/CAMERA/Trip/", "DCIM/Camera/"))
+    check(FolderRules.sameDirectory("Pictures/Sorted/", "pictures/SORTED"))
+    check(!FolderRules.sameDirectory("Pictures/Sorted/", "Pictures/Sorted2/"))
     check(!FolderRules.isWithin("DCIM/Camera2/", "DCIM/Camera/"))
     check(!FolderRules.isVisibleSource(
         "DCIM/Camera/", "Pictures/L/", "Pictures/R/",
@@ -39,5 +41,5 @@ fun main() {
     check(SortCursor.nextIndex(ordered, SortKey(250, 99)) == 1)
     check(SortCursor.nextIndex(ordered, SortKey(100, 1)) == 2)
     check(SortCursor.nextIndex(ordered, SortKey(50, 5)) == 3)
-    println("PASS: 22 core assertions")
+    println("PASS: 24 core assertions")
 }

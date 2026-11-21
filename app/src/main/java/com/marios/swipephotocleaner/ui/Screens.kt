@@ -227,7 +227,7 @@ fun PairEditorScreen(
                 style = MaterialTheme.typography.bodySmall)
             Button(
                 onClick = { onSave(left, right, showLeft, showRight) },
-                enabled = l != null && r != null && l != r,
+                enabled = l != null && r != null && !FolderRules.sameDirectory(l, r),
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Save pair") }
         }

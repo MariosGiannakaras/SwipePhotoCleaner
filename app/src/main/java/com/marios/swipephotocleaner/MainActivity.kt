@@ -191,15 +191,20 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 if (!selectionMode) selected = emptySet()
                             },
                             onToggle = { uri ->
-                                selectionMode = true
-                                selected = if (uri in selected) selected - uri else selected + uri
+                                if (pending.any { it.photoUri == uri && it.operationState == "in_flight" }) {
+                                    vm.report("This photo has an unverified operation. Inspect its details first.")
+                                } else {
+                                    selectionMode = true
+                                    selected = if (uri in selected) selected - uri else selected + uri
+                                }
                             },
                             onSelectAll = {
                                 val queue = pending.filter {
                                     if (reviewTrash) it.target == "trash"
                                     else it.target == "folder" && it.destinationPath == reviewPath
                                 }
-                                selected = queue.map { it.photoUri }.toSet()
+                                selected = queue.filter { it.operationState != "in_flight" }
+                                    .map { it.photoUri }.toSet()
                             },
                             onPreview = { uri, scroll ->
                                 previewUri = uri; reviewScroll = scroll; route = "preview"

@@ -65,7 +65,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     ) {
         val left = FolderRules.normalize(leftRaw)
         val right = FolderRules.normalize(rightRaw)
-        if (left == null || right == null || left == right) {
+        if (left == null || right == null || FolderRules.sameDirectory(left, right)) {
             _message.value = "Choose two distinct valid destination folders."
             return
         }
