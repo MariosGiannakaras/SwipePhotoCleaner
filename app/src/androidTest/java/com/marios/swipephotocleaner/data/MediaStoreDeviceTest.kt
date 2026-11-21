@@ -301,4 +301,40 @@ class MediaStoreDeviceTest {
         assertNull(db.dao().pendingFor(uri.toString()))
         println("M06_SYSTEM_WRITE_APPROVED verified")
     }
+
+    @Test fun realProviderPartialBatchKeepsStalePhotoPending() = runBlocking {
+        val valid = create("m06_valid_${System.nanoTime()}.jpg")
+        val changed = create("m06_stale_${System.nanoTime()}.jpg")
+        val one = decision(valid)
+        val two = decision(changed)
+        db.dao().savePending(one)
+        db.dao().savePending(two)
+        val altered = "m06_changed_${System.nanoTime()}.jpg"
+        assertEquals(1, resolver.update(changed, ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, altered)
+        }, null, null))
+        val outcome = MediaOperations(context, db.dao())
+            .executeAfterConsent(listOf(one, two), false)
+        assertEquals(1, outcome.completed)
+        assertEquals(2, outcome.total)
+        assertNull(db.dao().pendingFor(valid.toString()))
+        assertEquals("failed", db.dao().pendingFor(changed.toString())?.operationState)
+        assertEquals(destination, metadata(valid).path)
+        assertEquals(origin, metadata(changed).path)
+        assertEquals(altered, metadata(changed).name)
+        println("M06_PARTIAL_REAL_PROVIDER verified")
+    }
+
+    @Test fun cancelledSystemWriteConsentLeavesOriginalLocationAndDecision() = runBlocking {
+        val uri = create("m06_cancel_write_${System.nanoTime()}.jpg")
+        val item = decision(uri)
+        db.dao().savePending(item)
+        val original = bytes(uri)
+        val sender = MediaStore.createWriteRequest(resolver, listOf(uri)).intentSender
+        assertEquals(Activity.RESULT_CANCELED, confirmSystemDialog(sender, approve = false))
+        assertEquals(origin, metadata(uri).path)
+        assertArrayEquals(original, bytes(uri))
+        assertEquals(item, db.dao().pendingFor(uri.toString()))
+        println("M06_SYSTEM_WRITE_CANCEL verified")
+    }
 }
