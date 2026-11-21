@@ -292,6 +292,7 @@ fun SortDeckScreen(
     var lastQueued by remember(modeKey) { mutableStateOf<GalleryPhoto?>(null) }
     LaunchedEffect(modeKey) {
         cursorLoaded = false
+        viewModel.invalidateUndoForOtherMode(modeKey)
         anchor = viewModel.progress(modeKey)
         cursorLoaded = true
     }
@@ -379,7 +380,7 @@ fun SortDeckScreen(
                     if (last != null) {
                         isCommitting = true
                         val previousCursor = SortKey(last.chronologicalMs, last.id)
-                        viewModel.undoLast(modeKey, previousCursor) { restored ->
+                        viewModel.undoLast(modeKey, last.uri.toString()) { restored ->
                             if (restored) {
                                 localQueued = localQueued - last.uri.toString()
                                 anchor = previousCursor

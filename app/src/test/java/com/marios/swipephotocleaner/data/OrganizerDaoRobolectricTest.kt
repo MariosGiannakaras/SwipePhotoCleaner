@@ -57,19 +57,20 @@ class OrganizerDaoRobolectricTest {
         val cursor = SortProgress("pair:1", 200L, 2L)
         assertTrue(dao.queueAndAdvance(item, cursor))
         dao.savePending(item.copy(operationState = "in_flight", expectedSha256 = "test"))
-        assertFalse(dao.undoAndRestore(item.photoUri, false, SortProgress("pair:1", 300L, 3L)))
+        assertFalse(dao.undoAndRestore(item.photoUri, false, SortProgress("pair:1", 300L, 3L), cursor))
         assertEquals("in_flight", dao.pendingFor(item.photoUri)?.operationState)
         assertEquals(cursor, dao.progressFor("pair:1"))
     }
 
     @Test fun pendingUndoIsAtomicAndCannotRepeat() = runBlocking {
         val item = pending("content://media/external/images/media/3")
-        assertTrue(dao.queueAndAdvance(item, SortProgress("pair:1", 100L, 1L)))
+        val committed = SortProgress("pair:1", 100L, 1L)
+        assertTrue(dao.queueAndAdvance(item, committed))
         val restored = SortProgress("pair:1", 300L, 3L)
-        assertTrue(dao.undoAndRestore(item.photoUri, false, restored))
+        assertTrue(dao.undoAndRestore(item.photoUri, false, restored, committed))
         assertNull(dao.pendingFor(item.photoUri))
         assertEquals(restored, dao.progressFor("pair:1"))
-        assertFalse(dao.undoAndRestore(item.photoUri, false, SortProgress("pair:1", 500L, 5L)))
+        assertFalse(dao.undoAndRestore(item.photoUri, false, SortProgress("pair:1", 500L, 5L), committed))
         assertEquals(restored, dao.progressFor("pair:1"))
     }
 
@@ -81,10 +82,10 @@ class OrganizerDaoRobolectricTest {
         assertEquals(keptCursor, dao.progressFor("keep-trash"))
 
         val originalCursor = SortProgress("keep-trash", 300L, 3L)
-        assertTrue(dao.undoAndRestore(review.photoUri, true, originalCursor))
+        assertTrue(dao.undoAndRestore(review.photoUri, true, originalCursor, keptCursor))
         assertNull(dao.keptFor(review.photoUri))
         assertEquals(originalCursor, dao.progressFor("keep-trash"))
-        assertFalse(dao.undoAndRestore(review.photoUri, true, SortProgress("keep-trash", 500L, 5L)))
+        assertFalse(dao.undoAndRestore(review.photoUri, true, SortProgress("keep-trash", 500L, 5L), keptCursor))
         assertEquals(originalCursor, dao.progressFor("keep-trash"))
     }
 
@@ -122,5 +123,43 @@ class OrganizerDaoRobolectricTest {
         } finally {
             context.deleteDatabase(name)
         }
+    }
+
+    @Test fun undoCannotRewindCursorAfterBrowsingElsewhere() = runBlocking {
+        val uri = "content://media/external/images/media/7"
+        val item = pending(uri)
+        val committed = SortProgress("pair:7", 200L, 2L)
+        val prior = SortProgress("pair:7", 300L, 3L)
+        assertTrue(dao.queueAndAdvance(item, committed))
+        val browsed = SortProgress("pair:7", 100L, 1L)
+        dao.saveProgress(browsed)
+        assertFalse(dao.undoAndRestore(uri, false, prior, committed))
+        assertEquals(item, dao.pendingFor(uri))
+        assertEquals(browsed, dao.progressFor("pair:7"))
+    }
+
+    @Test fun undoCannotAffectAnotherPairCursor() = runBlocking {
+        val uri = "content://media/external/images/media/8"
+        val item = pending(uri)
+        val committed = SortProgress("pair:8", 200L, 2L)
+        assertTrue(dao.queueAndAdvance(item, committed))
+        val other = SortProgress("pair:10", 100L, 1L)
+        assertFalse(dao.undoAndRestore(uri, false, other, committed))
+        assertEquals(committed, dao.progressFor("pair:8"))
+        assertNull(dao.progressFor("pair:10"))
+        assertEquals(item, dao.pendingFor(uri))
+    }
+
+    @Test fun keepUndoRejectsCursorChangedAfterDecision() = runBlocking {
+        val uri = "content://media/external/images/media/9"
+        val committed = SortProgress("keep-trash", 200L, 2L)
+        val review = KeepReview(uri)
+        assertTrue(dao.keepAndAdvance(review, committed))
+        val movedCursor = SortProgress("keep-trash", 100L, 1L)
+        dao.saveProgress(movedCursor)
+        assertFalse(dao.undoAndRestore(uri, true,
+            SortProgress("keep-trash", 300L, 3L), committed))
+        assertNotNull(dao.keptFor(uri))
+        assertEquals(movedCursor, dao.progressFor("keep-trash"))
     }
 }

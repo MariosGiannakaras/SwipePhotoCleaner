@@ -47,7 +47,13 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     private val _undoAvailable = MutableStateFlow(false)
     val undoAvailable = _undoAvailable.asStateFlow()
 
-    private data class LastDecision(val uri: String, val wasKeep: Boolean)
+    private data class LastDecision(
+        val modeKey: String,
+        val uri: String,
+        val wasKeep: Boolean,
+        val previous: SortProgress,
+        val committed: SortProgress
+    )
     private var undoState: LastDecision? = null
 
     fun refreshPhotos() {
@@ -110,10 +116,22 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun saveProgress(modeKey: String, cursor: SortKey) {
+        // Browsing is not an undoable decision; invalidate a stale swipe Undo.
+        if (undoState?.modeKey == modeKey) {
+            undoState = null
+            _undoAvailable.value = false
+        }
         viewModelScope.launch {
             progressLock.withLock {
                 dao.saveProgress(SortProgress(modeKey, cursor.captureMs, cursor.id))
             }
+        }
+    }
+
+    fun invalidateUndoForOtherMode(modeKey: String) {
+        if (undoState != null && undoState?.modeKey != modeKey) {
+            undoState = null
+            _undoAvailable.value = false
         }
     }
 
@@ -162,7 +180,13 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 false
             }
             if (accepted) {
-                undoState = LastDecision(photo.uri.toString(), isKeepTrash && right)
+                undoState = LastDecision(
+                    modeKey = modeKey,
+                    uri = photo.uri.toString(),
+                    wasKeep = isKeepTrash && right,
+                    previous = SortProgress(modeKey, photo.chronologicalMs, photo.id),
+                    committed = SortProgress(modeKey, nextCursor.captureMs, nextCursor.id)
+                )
                 _undoAvailable.value = true
             } else if (_message.value == null) {
                 _message.value = "This photo already has a pending decision."
@@ -171,9 +195,10 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun undoLast(modeKey: String, previousCursor: SortKey, onResult: (Boolean) -> Unit) {
+    fun undoLast(modeKey: String, photoUri: String, onResult: (Boolean) -> Unit) {
         val action = undoState
-        if (action == null) {
+        if (action == null || action.modeKey != modeKey || action.uri != photoUri) {
+            _message.value = "Undo is no longer available for this photo."
             onResult(false)
             return
         }
@@ -188,7 +213,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                             dao.undoAndRestore(
                                 action.uri,
                                 action.wasKeep,
-                                SortProgress(modeKey, previousCursor.captureMs, previousCursor.id)
+                                action.previous,
+                                action.committed
                             )
                         }
                     }

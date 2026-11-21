@@ -80,8 +80,11 @@ interface OrganizerDao {
     suspend fun undoAndRestore(
         photoUri: String,
         wasKeep: Boolean,
-        previousCursor: SortProgress
+        previousCursor: SortProgress,
+        expectedCursor: SortProgress
     ): Boolean {
+        if (previousCursor.modeKey != expectedCursor.modeKey ||
+            progressFor(previousCursor.modeKey) != expectedCursor) return false
         if (wasKeep) {
             if (keptFor(photoUri) == null) return false
             removeKept(photoUri)
