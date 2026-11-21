@@ -1,34 +1,50 @@
 # Project status
 
+## Progress snapshot — mandatory report for every repository chat
+
+- **Milestones completed: 4/12 (33%).** This is the percentage of explicitly defined milestone gates, **not** an estimate of app quality, remaining effort or production readiness.
+- **Active phase: 1/4 — Implementation and functional validation.** **Phase gates completed: 0/4.**
+- **What is actually verified:** Android/Compose six-screen app and Room/MediaStore implementation have been **committed as source**. Portable Kotlin/JVM core assertions: **24 passed** against SHA-verified GitHub source/test blobs `6642540` and `0607a04`. Android compilation, runtime, media integration, visual review and release signing **have not been verified**.
+- **First unfinished milestone:** M05 — Android compilation, relevant tests and lint; then M06 Android emulator synthetic-media and permission/failure scenarios.
+- **Blocked by:** Android SDK/Gradle/emulator unavailable locally, and this GitHub connector cannot dispatch workflows. Manual Build APK now fails closed until a completed Phase 3 deep audit; routine pre-audit compile/test must not package APKs.
+- **User action: None required at this checkpoint.** For a future genuinely unavoidable manual trigger/access/credential/decision, explicitly request numbered instructions in chat. The user does not do intermediate QA.
+- **Branch:** `main`; no open PR. Preserve intermediate work in verified commits.
+
+### Fixed milestones and evidence (12 total)
+
+Count only milestones whose **exact evidence criterion** is satisfied. M01–M04 certify source/document presence only, not compilation or end-to-end behavior. Phase 1 is not complete until M05 and M06 pass.
+
+| ID | Phase | Required evidence | Done |
+| --- | --- | --- | --- |
+| M01 | 1/4 | Approved product and repository workflow instructions | [x] |
+| M02 | 1/4 | Android/Compose module and entry point committed | [x] |
+| M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
+| M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
+| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [ ] |
+| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
+| M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
+
+Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
+
 ## Resume here
 
-- **Phase:** 1 of 3, implementation and local validation.
-- **Branch:** `main`; no open PR.
-- **Completed:** Kotlin/Compose/Room foundation, all six interactive screens, persisted sorting/Undo, Android-consented MediaStore move/trash with SHA-256 verification and crash-state reconciliation. Readable Review failure details added; media execution and reconciliation serialized. Manual Build APK workflow exists but has not run.
-- **In progress:** Android compilation, emulator testing, visual QA and release/signing. Added case-insensitive distinct-destination enforcement and prevented selection of unverified in-flight photos for batch actions.
-- **Next action:** Execute the *manually dispatched* Build APK workflow on an Android-capable runner when an action-dispatch-capable connection is available, inspect compiler/test logs and fix diagnostics. Then use synthetic photos in an emulator to test consent, cancellation, collision, partial batch, restart and permissions before screenshots.
-- **Remaining:** Android compile/unit/instrumentation evidence, screen captures, stable signing/upgrade verification and installable APK.
-- **Validation:** Executed Kotlin/JVM compiler against exact remote Git blobs `6642540` (FolderRules.kt) and `0607a04` (CoreSmoke.kt), verified via `git hash-object`: **PASS, 24 assertions**. The Android SDK/Gradle/emulator are unavailable here, so no Android build or device test was executed. Source edits outside these pure Kotlin files are statically reviewed only.
-- **Blockers:** No Android SDK or Gradle locally, and current connected GitHub actions support repository code writes but **not workflow_dispatch**. Do not enable automatic CI to work around this. No Gradle wrapper jar or production signing identity.
+- **Current task:** M05. Establish a capable Android compilation/test environment; run Android compilation, relevant unit tests and lint **without APK packaging**, fix diagnostics and record commands/results. Then M06 synthetic-media integration validation.
+- **Subsequent order:** Phase 2 screenshots/visual corrections -> Phase 3 independent deep audit -> Phase 4 verified signed APK and delivery.
+- **Mandatory pre-APK audit:** `PLAN.md` defines the required architecture, UI/UX, media safety, privacy, performance, Android compatibility and multi-step causal use-case audit. When Phase 3 begins, create/maintain `AUDIT.md` with traceable evidence, findings, fixes and a recorded source SHA; do not fabricate PASS. `tools/check-audit-gate.sh` checks required PASS evidence and unchanged audited code/build/test inputs on all manual `Build APK` runs. It is a minimum mechanical gate, not a replacement for engineering review.
+- **Known unverified behavior:** Android Compose/Room/MediaStore compatibility, real permission dialogs and cancellation, partial/failed operations, loss of access, restart, navigation, Samsung One UI, large galleries, signing and upgrade.
 
 ## Checkpoint log
 
 | Checkpoint | Change and evidence |
 | --- | --- |
-| Design and handoff | Approved product and workflow decisions in `PLAN.md`, contributor rules in `AGENTS.md`. |
-| Scaffold | Android Gradle/Compose module (`b51ccd9`). |
-| Persistence | Room database, read-only MediaStore catalog and source/collision/cursor tests (`e3f021c`). |
-| State | Persistent queue, Keep mode, Undo and per-mode progress (`0310ee3`). |
-| UI | Six Compose screens, swipe deck and review (`a0cb534`). |
-| Media execution | Android consent, MediaStore moves/trash, verification and crash recovery (`9cf6dda`). |
-| Safety fixes | Nullable verification and rejected swipes (`8ad03d8`). |
-| UX/build workflow | Previews, EXIF handling and manual-only Build APK workflow (`71e90e8`). |
-| Paths and permission recovery | KSP and in-flight protection (`6bb2f54`). |
-| Portable tests | Kotlin core smoke harness (`01c8256`), previous 20-assertion check (`ddfdb0c`). |
-| Capture-time preservation | Strict EXIF wall-clock parsing and finite collision test (`f5e125a`, `6aa2e0f`). |
-| Serialized operations | Mutex and per-item Review errors (`ec70012`). |
-| Fail-closed recovery | In-flight move cannot retry until original volume/path/name/hash verified; Undo cannot discard it (`7054f14`). Code inspection only for Android layer. |
-| Lifecycle and cursor | Correct `LocalLifecycleOwner` module/import, wait for persisted sort anchor, reset selection after destination change (`684669a`). |
-| Existing folder paths | Preserve `Download/` and other complete single-component paths; portable test passed 22 assertions (`1d46fec`). |
-| Pair/Review safeguards | Case-insensitive distinct folder destinations, exclude unverified in-flight items from batch selection; **24 portable assertions passed** on exact GitHub blobs `6642540` and `0607a04` (`5e988cd`). |
-| Selection and source checks | Preserve failed/cancelled selections, drop completed ones; reject externally renamed files before a confirmed move (`26ca39d`). Android execution pending. |
+| Product/workflow | Approved product behavior in PLAN.md and contributor instructions in AGENTS.md. |
+| Scaffold | Android project and Compose activity committed (`b51ccd9`). |
+| Persistence and source | Room/catalog (`e3f021c`), ViewModel (`0310ee3`), six screens (`a0cb534`). |
+| Media implementation | Consented MediaStore move/trash and recovery (`9cf6dda`), additional safety/EXIF/cancellation/selection fixes through `26ca39d`. |
+| Portable verification | Kotlin/JVM smoke tests: 24 assertions passed on exact GitHub source/test blobs `6642540` and `0607a04`. Does not validate Android build or behavior. |
+| Progress + audit policy | Mandatory X/12 and phase reporting, explicit step-by-step required user actions, four-stage delivery with standalone exhaustive adversarial audit; Build APK workflow now checks audit evidence before packaging (policy/guard only, no audit run or APK produced). |
