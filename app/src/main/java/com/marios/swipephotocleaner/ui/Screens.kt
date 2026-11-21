@@ -320,13 +320,13 @@ fun SortDeckScreen(
         viewModel.saveProgress(modeKey, nextCursor)
     }
 
-    fun choose(right: Boolean) {
-        if (isCommitting) return
-        val photo = current ?: return
+    fun choose(right: Boolean): Boolean {
+        if (isCommitting) return false
+        val photo = current ?: return false
         val destination = if (pair == null) null else if (right) pair.rightPath else pair.leftPath
         if (pair != null && destination != null && FolderRules.isWithin(photo.path, destination)) {
             viewModel.report("Photo already belongs to that folder. Choose the other side.")
-            return
+            return false
         }
         val nextCursor = next?.let { SortKey(it.chronologicalMs, it.id) } ?: SortCursor.END
         isCommitting = true
@@ -342,6 +342,7 @@ fun SortDeckScreen(
             }
             isCommitting = false
         }
+        return true
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {

@@ -25,3 +25,10 @@ kotlinc \
   -include-runtime -d "$build_dir/media-safety-smoke.jar"
 
 java -jar "$build_dir/media-safety-smoke.jar"
+
+kotlinc \
+  "$root/app/src/main/java/com/marios/swipephotocleaner/core/SwipeGesturePolicy.kt" \
+  "$root/tools/SwipeGestureSmoke.kt" \
+  -include-runtime -d "$build_dir/swipe-gestures-smoke.jar"
+
+java -jar "$build_dir/swipe-gestures-smoke.jar"
