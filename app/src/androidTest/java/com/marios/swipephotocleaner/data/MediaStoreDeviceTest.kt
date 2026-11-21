@@ -168,22 +168,28 @@ class MediaStoreDeviceTest {
         val databaseName = "m06-device-${System.nanoTime()}.db"
         context.deleteDatabase(databaseName)
         try {
-            Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
-                .allowMainThreadQueries().build().use { disk ->
-                    disk.dao().savePending(first)
-                    disk.dao().savePending(second)
-                    disk.dao().savePending(third)
-                }
-            Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
-                .allowMainThreadQueries().build().use { reopened ->
-                    assertEquals(3, reopened.dao().allPending().size)
-                    val result = MediaOperations(context, reopened.dao())
-                        .executeAfterConsent(listOf(first, second), false)
-                    assertEquals("Batch failure: ${result.lastError}", 2, result.completed)
-                    assertEquals(2, result.total)
-                    assertEquals(setOf(third.photoUri),
-                        reopened.dao().allPending().map { it.photoUri }.toSet())
-                }
+            val disk = Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
+                .allowMainThreadQueries().build()
+            try {
+                disk.dao().savePending(first)
+                disk.dao().savePending(second)
+                disk.dao().savePending(third)
+            } finally {
+                disk.close()
+            }
+            val reopened = Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
+                .allowMainThreadQueries().build()
+            try {
+                assertEquals(3, reopened.dao().allPending().size)
+                val result = MediaOperations(context, reopened.dao())
+                    .executeAfterConsent(listOf(first, second), false)
+                assertEquals("Batch failure: ${result.lastError}", 2, result.completed)
+                assertEquals(2, result.total)
+                assertEquals(setOf(third.photoUri),
+                    reopened.dao().allPending().map { it.photoUri }.toSet())
+            } finally {
+                reopened.close()
+            }
             assertEquals(destination, metadata(a).path)
             assertEquals(destination, metadata(b).path)
             assertEquals(origin, metadata(c).path)
@@ -230,7 +236,8 @@ class MediaStoreDeviceTest {
     private fun confirmSystemDialog(sender: IntentSender, approve: Boolean): Int {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         ConsentProbeActivity.results.clear()
-        ActivityScenario.launch(ConsentProbeActivity::class.java).use { scenario ->
+        val scenario = ActivityScenario.launch(ConsentProbeActivity::class.java)
+        try {
             scenario.onActivity { activity -> activity.ask(sender) }
             val desired = if (approve) "button1" else "button2"
             val button = device.wait(Until.findObject(By.res("android", desired)), 12_000)
@@ -244,6 +251,8 @@ class MediaStoreDeviceTest {
             return requireNotNull(ConsentProbeActivity.results.poll(20, TimeUnit.SECONDS)) {
                 "Android did not deliver system-consent Activity result"
             }
+        } finally {
+            scenario.close()
         }
     }
 
