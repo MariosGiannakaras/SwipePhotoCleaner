@@ -17,3 +17,4 @@
 | Product design | Added contributor rules, six-screen specification and initial tracking on main. See commits `7acbd79`, `c82b9a4` and `fad4f71`. Evidence was design review and concept mockups. |
 | Delivery workflow | Recorded implementation without CI, manual screenshot review and final APK delivery in PLAN.md and STATUS.md. See `1419469` and `6d4a2da`. |
 | Cross-chat handoff | Updated AGENTS.md and STATUS.md with the resume procedure and first implementation task. Checked remote main, active branches, open PRs and the three project documents. Documentation only. |
+| Repository workflow | Routine development stays on main. Tasks and findings live here. Group manual screenshot and APK runs as specified in AGENTS.md. Documentation only. |
