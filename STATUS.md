@@ -15,24 +15,20 @@
 
 | Checkpoint | Change and evidence |
 | --- | --- |
-| Design and handoff | PLAN.md, AGENTS.md. |
-| Scaffold | Android project `b51ccd9`. |
-| Data | Room, MediaStore catalog and rules `e3f021c`. |
-| State | Queue, Keep, Undo and progress `0310ee3`. |
-| Six screens | Compose navigation/swipe/review `a0cb534`. |
-| Media | Consent, safe move/trash and recovery `9cf6dda`. |
-| Safety | Verification and cancelled gesture handling `8ad03d8`. |
-| UX/build | Folder previews, EXIF, manual APK workflow `71e90e8`. |
-| Path/permission | KSP, in-flight protection and access recovery `6bb2f54`. |
-| Tests | Tracked SDK-free smoke harness `01c8256`, verified 20 assertions (recorded `ddfdb0c`). |
-| EXIF correction | Strict original wall-clock preservation `f5e125a`, corrected test predicate `6aa2e0f`. |
-| Serialized operations and error UX | Mutex prevents overlap between recovery and user-approved media actions; Review displays per-item reasons. |
-| Fail-closed recovery | Interrupted moves require identical original volume, path, name and SHA-256 before becoming retryable. An unverified move is not re-executed; Undo cannot erase an in-flight record. Code inspection only; Android runtime still pending. |
-
-| Lifecycle/cursor hardening | Added explicit lifecycle-runtime-compose dependency and canonical LocalLifecycleOwner import; held sort interactions until Room cursor loads; reset Review selection after destination changes. Static inspection only, Android build not executed. |
-
-| MediaStore root paths | Corrected normalization to preserve existing top-level folders such as `Download/` and `Screenshots/`, rather than silently rewriting them under `Pictures/`. Added JUnit and portable smoke cases (new tests passed in the portable SDK-free harness (22 assertions, GitHub blob SHA-verified)). |
-
-| Pair/Review safety | Pair destinations must differ case-insensitively; in-flight unverified photo rows remain visible for inspection but cannot enter batch selection. Two corresponding JVM/JUnit cases added. Updated smoke test has 24 assertions, not yet executed. |
-
-| Selection and source review | Android move now refuses a queued image whose filename changed externally. Review dynamically drops completed items from selection while retaining failed/cancelled selections. Code inspection only. |
+| Design and handoff | Approved product and workflow decisions in `PLAN.md`, contributor rules in `AGENTS.md`. |
+| Scaffold | Android Gradle/Compose module (`b51ccd9`). |
+| Persistence | Room database, read-only MediaStore catalog and source/collision/cursor tests (`e3f021c`). |
+| State | Persistent queue, Keep mode, Undo and per-mode progress (`0310ee3`). |
+| UI | Six Compose screens, swipe deck and review (`a0cb534`). |
+| Media execution | Android consent, MediaStore moves/trash, verification and crash recovery (`9cf6dda`). |
+| Safety fixes | Nullable verification and rejected swipes (`8ad03d8`). |
+| UX/build workflow | Previews, EXIF handling and manual-only Build APK workflow (`71e90e8`). |
+| Paths and permission recovery | KSP and in-flight protection (`6bb2f54`). |
+| Portable tests | Kotlin core smoke harness (`01c8256`), previous 20-assertion check (`ddfdb0c`). |
+| Capture-time preservation | Strict EXIF wall-clock parsing and finite collision test (`f5e125a`, `6aa2e0f`). |
+| Serialized operations | Mutex and per-item Review errors (`ec70012`). |
+| Fail-closed recovery | In-flight move cannot retry until original volume/path/name/hash verified; Undo cannot discard it (`7054f14`). Code inspection only for Android layer. |
+| Lifecycle and cursor | Correct `LocalLifecycleOwner` module/import, wait for persisted sort anchor, reset selection after destination change (`684669a`). |
+| Existing folder paths | Preserve `Download/` and other complete single-component paths; portable test passed 22 assertions (`1d46fec`). |
+| Pair/Review safeguards | Case-insensitive distinct folder destinations, exclude unverified in-flight items from batch selection; **24 portable assertions passed** on exact GitHub blobs `6642540` and `0607a04` (`5e988cd`). |
+| Selection and source checks | Preserve failed/cancelled selections, drop completed ones; reject externally renamed files before a confirmed move (`26ca39d`). Android execution pending. |
