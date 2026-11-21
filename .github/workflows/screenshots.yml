@@ -113,15 +113,13 @@ jobs:
             adb shell pm revoke com.marios.swipephotocleaner android.permission.READ_MEDIA_VISUAL_USER_SELECTED || true
             adb shell am force-stop com.marios.swipephotocleaner || true
             adb shell am start -n com.marios.swipephotocleaner/.MainActivity
-            sleep 3
-            adb exec-out screencap -p > /tmp/swipe-m06-denied.png
+            python3 tools/capture-m06-screen.py DENIED /tmp/swipe-m06-denied.png
             # The same emulator and test-only package now exercise full-access Home.
             adb shell pm grant com.marios.swipephotocleaner android.permission.READ_MEDIA_IMAGES
             adb shell am force-stop com.marios.swipephotocleaner
             adb shell am start -n com.marios.swipephotocleaner/.MainActivity
-            sleep 3
+            python3 tools/capture-m06-screen.py FULL /tmp/swipe-m06-full.png
             adb shell dumpsys activity activities | grep -F "com.marios.swipephotocleaner" | head -n 4
-            adb exec-out screencap -p > /tmp/swipe-m06-full.png
             # Synthetic-only screenshots are bounded and stay in the job logs.
             # No screenshots, debug APKs or personal images are uploaded as artifacts.
             python3 tools/log-m06-screenshots.py
