@@ -23,6 +23,7 @@ data class PendingDecision(
     val originalName: String,
     val captureMs: Long?,
     val modifiedMs: Long?,
+    val sourceSize: Long? = null, // MediaStore SIZE at swipe time, checked again before move
     val expectedName: String? = null,
     val expectedSha256: String? = null,
     val operationState: String = "pending", // pending, in_flight, failed

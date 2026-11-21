@@ -112,7 +112,7 @@ interface OrganizerDao {
         KeepReview::class,
         SortProgress::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -125,7 +125,7 @@ abstract class AppDatabase : RoomDatabase() {
                 context.applicationContext,
                 AppDatabase::class.java,
                 "swipe-photo-cleaner.db"
-            ).build().also { INSTANCE = it }
+            ).addMigrations(DatabaseMigrations.MIGRATION_1_2).build().also { INSTANCE = it }
         }
     }
 }

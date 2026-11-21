@@ -16,5 +16,11 @@ fun main() {
     check(MediaSafety.rejectMove(queued, now.copy(modifiedMs = null), destination) == null)
     check(MediaSafety.rejectMove(queued.copy(path = destination),
         now.copy(path = destination), destination) != null)
-    println("PASS: 9 MediaSafety assertions")
+    check(MediaSafety.rejectMove(queued.copy(size = 100L),
+        now.copy(size = 200L), destination)?.contains("size changed") == true)
+    check(MediaSafety.rejectMove(queued.copy(size = 100L),
+        now.copy(size = 100L), destination) == null)
+    check(MediaSafety.rejectMove(queued,
+        now.copy(size = 200L), destination) == null)
+    println("PASS: 12 MediaSafety assertions")
 }

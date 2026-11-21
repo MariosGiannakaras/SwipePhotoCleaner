@@ -9,7 +9,8 @@ data class QueuedMediaSource(
     val volume: String,
     val path: String,
     val name: String,
-    val modifiedMs: Long?
+    val modifiedMs: Long?,
+    val size: Long? = null
 )
 
 data class ObservedMediaSource(
@@ -17,7 +18,8 @@ data class ObservedMediaSource(
     val path: String,
     val name: String,
     val modifiedMs: Long?,
-    val trashed: Boolean
+    val trashed: Boolean,
+    val size: Long? = null
 )
 
 object MediaSafety {
@@ -34,6 +36,9 @@ object MediaSafety {
         queued.modifiedMs != null && observed.modifiedMs != null &&
             queued.modifiedMs != observed.modifiedMs ->
             "Photo was modified since it was queued. Remove and requeue before moving."
+        queued.size != null && observed.size != null &&
+            queued.size != observed.size ->
+            "Photo size changed since it was queued. Remove and requeue before moving."
         else -> null
     }
 }

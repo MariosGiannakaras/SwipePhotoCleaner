@@ -35,6 +35,15 @@ class MediaSafetyTest {
         assertNull(MediaSafety.rejectMove(queued, current.copy(modifiedMs = null), destination))
     }
 
+    @Test fun modifiedSizeWithUnchangedTimestampRequiresNewDecision() {
+        val original = queued.copy(size = 2048L)
+        val currentSize = current.copy(size = 4096L)
+        assertTrue(MediaSafety.rejectMove(original, currentSize, destination)
+            .orEmpty().contains("size changed"))
+        assertNull(MediaSafety.rejectMove(original, current.copy(size = 2048L), destination))
+        assertNull(MediaSafety.rejectMove(queued, currentSize, destination))
+    }
+
     @Test fun trashedOrAlreadyLocatedInDestinationIsRejected() {
         assertNotNull(MediaSafety.rejectMove(queued,
             current.copy(trashed = true), destination))

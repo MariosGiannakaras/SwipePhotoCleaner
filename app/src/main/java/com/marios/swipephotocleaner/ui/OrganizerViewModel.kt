@@ -65,7 +65,9 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 // Reconciliation must not turn a revoked provider into an empty gallery.
                 viewModelScope.launch {
                     try {
-                        operations.reconcileInterrupted()
+                        // Reconciliation must not resurrect a decision concurrently
+                        // removed through Undo, Review or a system-approved batch.
+                        queueLock.withLock { operations.reconcileInterrupted() }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
@@ -170,7 +172,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             val accepted = try {
-                progressLock.withLock {
+                queueLock.withLock {
+                    progressLock.withLock {
                     val progress = SortProgress(modeKey, nextCursor.captureMs, nextCursor.id)
                     if (isKeepTrash && right) {
                         dao.keepAndAdvance(KeepReview(photo.uri.toString()), progress)
@@ -184,10 +187,12 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                                 sourceVolume = photo.volume,
                                 originalName = photo.name,
                                 captureMs = photo.captureMs,
-                                modifiedMs = photo.modifiedMs
+                                modifiedMs = photo.modifiedMs,
+                                sourceSize = photo.size
                             ),
                             progress
                         )
+                    }
                     }
                 }
             } catch (failure: Exception) {

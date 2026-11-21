@@ -72,7 +72,8 @@ class MediaOperationsRobolectricTest {
         return PendingDecision(
             photoUri = uri.toString(), destinationPath = "Pictures/Sorted/",
             target = "folder", originalPath = initialPath, sourceVolume = "external_primary",
-            originalName = name, captureMs = null, modifiedMs = modifiedSecs * 1000L
+            originalName = name, captureMs = null, modifiedMs = modifiedSecs * 1000L,
+            sourceSize = file.length()
         )
     }
 
@@ -121,6 +122,20 @@ class MediaOperationsRobolectricTest {
         val result = MediaOperations(context, database.dao())
             .executeAfterConsent(listOf(item), false)
         assertEquals(0, result.completed)
+        assertEquals("failed", database.dao().pendingFor(item.photoUri)?.operationState)
+        assertEquals(0, provider.updateCount)
+    }
+
+    @Test fun changedByteLengthWithUnchangedModifiedTimeCannotMove() = runBlocking {
+        val item = photo(120)
+        database.dao().savePending(item)
+        val storedTimestamp = provider.items.getValue(120).modifiedSecs
+        provider.items.getValue(120).file.appendBytes(byteArrayOf(1, 2, 3, 4))
+        val result = MediaOperations(context, database.dao())
+            .executeAfterConsent(listOf(item), false)
+        assertEquals(0, result.completed)
+        assertTrue(result.lastError.orEmpty().contains("size changed"))
+        assertEquals(storedTimestamp, provider.items.getValue(120).modifiedSecs)
         assertEquals("failed", database.dao().pendingFor(item.photoUri)?.operationState)
         assertEquals(0, provider.updateCount)
     }

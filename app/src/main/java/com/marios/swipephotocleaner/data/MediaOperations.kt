@@ -214,10 +214,12 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
         }
         val rejection = MediaSafety.rejectMove(
             queued = QueuedMediaSource(
-                entry.sourceVolume, entry.originalPath, entry.originalName, entry.modifiedMs
+                entry.sourceVolume, entry.originalPath, entry.originalName,
+                entry.modifiedMs, entry.sourceSize
             ),
             observed = ObservedMediaSource(
-                before.volume, before.path, before.name, before.modifiedMs, before.isTrashed
+                before.volume, before.path, before.name, before.modifiedMs,
+                before.isTrashed, before.size
             ),
             destination = destination
         )
