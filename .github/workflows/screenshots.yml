@@ -123,6 +123,20 @@ jobs:
             adb shell am start -n com.marios.swipephotocleaner/.MainActivity
             sleep 3
             adb shell dumpsys activity activities | grep -F "com.marios.swipephotocleaner" | head -n 4
+            # Quota-free, synthetic-only first-launch screenshot for agent review.
+            # No screenshots or APKs are uploaded to GitHub artifacts.
+            adb exec-out screencap -p > /tmp/swipe-m06-first-launch.png
+            python3 - <<'PY'
+            from pathlib import Path
+            from base64 import b64encode
+            screenshot = Path("/tmp/swipe-m06-first-launch.png").read_bytes()
+            if screenshot.startswith(b"\\x89PNG") and len(screenshot) < 450000:
+                print("M06_FIRST_LAUNCH_PNG_BASE64_BEGIN")
+                print(b64encode(screenshot).decode("ascii"))
+                print("M06_FIRST_LAUNCH_PNG_BASE64_END")
+            else:
+                print("Screenshot capture was empty or exceeded the safe log budget:", len(screenshot))
+            PY
       - name: Print emulator AndroidJUnit XML results without uploading artifacts
         if: always()
         shell: bash
