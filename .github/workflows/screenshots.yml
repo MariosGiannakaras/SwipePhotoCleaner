@@ -47,14 +47,5 @@ jobs:
           "$sdkmanager_bin" --sdk_root="$sdk_root" --install "platforms;android-35" "build-tools;35.0.0"
       - name: Compile Kotlin, run unit tests and lint without APK packaging
         run: gradle :app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
-      - name: Upload non-media validation reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-validation-reports
-          path: |
-            app/build/reports/tests/
-            app/build/test-results/
-            app/build/reports/lint-results-debug.*
-          if-no-files-found: ignore
-          retention-days: 7
+      # Unit test and lint results remain visible in the GitHub Actions job logs.
+      # Do not upload transient reports: this repo's Actions artifact quota is exhausted.
