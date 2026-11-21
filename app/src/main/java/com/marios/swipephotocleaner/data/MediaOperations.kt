@@ -206,6 +206,7 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
         if (before.isTrashed) error("Photo is already in system trash.")
         if (before.volume != entry.sourceVolume) error("Photo volume changed.")
         if (before.path != entry.originalPath) error("Photo was moved externally; review its location.")
+        if (before.name != entry.originalName) error("Photo was renamed since it was queued; review the selection.")
         if (before.path == destination) error("Photo already belongs to the destination.")
         val hash = sha256(uri)
         val occupied = destinationNames(entry.sourceVolume, destination)
