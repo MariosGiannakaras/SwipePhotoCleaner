@@ -67,15 +67,17 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     }
     var approvedUris by rememberSaveable { mutableStateOf(listOf<String>()) }
     var approvedTrash by rememberSaveable { mutableStateOf(false) }
+    var approvedDestination by rememberSaveable { mutableStateOf<String?>(null) }
     val systemConsent = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { response ->
         if (response.resultCode == Activity.RESULT_OK) {
-            vm.executeApproved(approvedUris.toSet(), approvedTrash)
+            vm.executeApproved(approvedUris.toSet(), approvedTrash, approvedDestination)
         } else {
             vm.report("Android confirmation cancelled. Selected photos remain pending.")
         }
         approvedUris = emptyList()
+        approvedDestination = null
     }
     val requestAccess = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -287,9 +289,11 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     ) else MediaStore.createWriteRequest(context.contentResolver, uris)
                                     approvedUris = entries.map { it.photoUri }
                                     approvedTrash = reviewTrash
+                                    approvedDestination = if (reviewTrash) null else reviewPath
                                     systemConsent.launch(IntentSenderRequest.Builder(request.intentSender).build())
                                 } catch (error: Exception) {
                                     approvedUris = emptyList()
+                                    approvedDestination = null
                                     vm.report("Unable to request Android permission: " + (error.message ?: "unknown error"))
                                 }
                             }

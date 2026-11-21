@@ -11,3 +11,10 @@ kotlinc \
   -include-runtime -d "$build_dir/core-smoke.jar"
 
 java -jar "$build_dir/core-smoke.jar"
+
+kotlinc \
+  "$root/app/src/main/java/com/marios/swipephotocleaner/core/ConsentBatch.kt" \
+  "$root/tools/ConsentBatchSmoke.kt" \
+  -include-runtime -d "$build_dir/consent-smoke.jar"
+
+java -jar "$build_dir/consent-smoke.jar"

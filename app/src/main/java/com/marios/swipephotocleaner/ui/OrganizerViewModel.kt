@@ -5,6 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.SortKey
+import com.marios.swipephotocleaner.core.ConsentBatch
+import com.marios.swipephotocleaner.core.ConsentRow
 import com.marios.swipephotocleaner.data.AppDatabase
 import com.marios.swipephotocleaner.data.ExcludedFolder
 import com.marios.swipephotocleaner.data.FolderPair
@@ -27,6 +29,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     private val catalog = MediaCatalog(application)
     private val operations = MediaOperations(application, dao)
     private val progressLock = Mutex() // preserve cursor order across browsing and swipes
+    private val queueLock = Mutex() // serialize review edits and Android-approved media execution
     private val _working = MutableStateFlow(false)
     val working = _working.asStateFlow()
 
@@ -176,12 +179,19 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             val succeeded = try {
-                progressLock.withLock {
-                    dao.undoAndRestore(
-                        action.uri,
-                        action.wasKeep,
-                        SortProgress(modeKey, previousCursor.captureMs, previousCursor.id)
-                    )
+                queueLock.withLock {
+                    if (_working.value) {
+                        _message.value = "Wait for the current media operation to finish."
+                        false
+                    } else {
+                        progressLock.withLock {
+                            dao.undoAndRestore(
+                                action.uri,
+                                action.wasKeep,
+                                SortProgress(modeKey, previousCursor.captureMs, previousCursor.id)
+                            )
+                        }
+                    }
                 }
             } catch (failure: Exception) {
                 _message.value = "Undo failed: " + (failure.message ?: "unknown error")
@@ -204,20 +214,26 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         viewModelScope.launch {
-            dao.allPending().filter { it.photoUri in uris }.forEach { entry ->
-                if (entry.operationState == "in_flight") {
-                    _message.value = "Unverified operations cannot change destination; reconcile them first."
-                } else if (FolderRules.isWithin(entry.originalPath, path)) {
-                    _message.value = "A selected photo is already in that destination."
-                } else {
-                    dao.savePending(entry.copy(
-                        target = "folder",
-                        destinationPath = path,
-                        expectedName = null,
-                        expectedSha256 = null,
-                        operationState = "pending",
-                        errorMessage = null
-                    ))
+            queueLock.withLock {
+                if (_working.value) {
+                    _message.value = "Wait for the current media operation to finish."
+                    return@withLock
+                }
+                dao.allPending().filter { it.photoUri in uris }.forEach { entry ->
+                    if (entry.operationState == "in_flight") {
+                        _message.value = "Unverified operations cannot change destination; reconcile them first."
+                    } else if (FolderRules.isWithin(entry.originalPath, path)) {
+                        _message.value = "A selected photo is already in that destination."
+                    } else {
+                        dao.savePending(entry.copy(
+                            target = "folder",
+                            destinationPath = path,
+                            expectedName = null,
+                            expectedSha256 = null,
+                            operationState = "pending",
+                            errorMessage = null
+                        ))
+                    }
                 }
             }
         }
@@ -226,14 +242,20 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     fun removeDecisions(uris: Set<String>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
-            val unsafe = dao.allPending().filter { it.photoUri in uris && it.operationState == "in_flight" }
-                .map { it.photoUri }.toSet()
-            if (unsafe.isNotEmpty()) _message.value = "Unverified operations remain pending and cannot be removed."
-            val removable = uris - unsafe
-            if (removable.isNotEmpty()) dao.removePending(removable.toList())
-            if (undoState?.uri in removable) {
-                undoState = null
-                _undoAvailable.value = false
+            queueLock.withLock {
+                if (_working.value) {
+                    _message.value = "Wait for the current media operation to finish."
+                    return@withLock
+                }
+                val unsafe = dao.allPending().filter { it.photoUri in uris && it.operationState == "in_flight" }
+                    .map { it.photoUri }.toSet()
+                if (unsafe.isNotEmpty()) _message.value = "Unverified operations remain pending and cannot be removed."
+                val removable = uris - unsafe
+                if (removable.isNotEmpty()) dao.removePending(removable.toList())
+                if (undoState?.uri in removable) {
+                    undoState = null
+                    _undoAvailable.value = false
+                }
             }
         }
     }
@@ -244,18 +266,30 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     suspend fun savePendingChange(item: PendingDecision) = dao.savePending(item)
     suspend fun removeCompleted(uris: List<String>) = if (uris.isNotEmpty()) dao.removePending(uris) else Unit
 
-    fun executeApproved(uris: Set<String>, isTrash: Boolean) {
+    fun executeApproved(uris: Set<String>, isTrash: Boolean, approvedDestination: String?) {
         if (uris.isEmpty() || _working.value) return
+        // Set synchronously: another consent result cannot start an overlapping batch.
+        _working.value = true
         viewModelScope.launch {
-            _working.value = true
             try {
-                val queue = dao.allPending().filter { it.photoUri in uris &&
-                    (if (isTrash) it.target == "trash" else it.target == "folder") }
-                val outcome = operations.executeAfterConsent(queue, isTrash)
-                _message.value = "Completed " + outcome.completed + " of " + outcome.total +
-                    ". " + (outcome.total - outcome.completed) + " remain pending." +
-                    (outcome.lastError?.let { " " + it } ?: "")
-                refreshPhotos()
+                val outcome = queueLock.withLock {
+                    // The Android dialog authorizes URIs; user-facing confirmation also
+                    // authorized a specific operation and folder. Recheck all three.
+                    val queue = dao.allPending().filter { it.photoUri in uris }
+                    val unchanged = ConsentBatch.isUnchanged(uris, isTrash, approvedDestination,
+                        queue.map { ConsentRow(it.photoUri, it.target, it.destinationPath, it.operationState) })
+                    if (!unchanged) {
+                        _message.value = "Pending selection changed during Android confirmation. Review it again."
+                        return@withLock null
+                    }
+                    operations.executeAfterConsent(queue, isTrash)
+                }
+                if (outcome != null) {
+                    _message.value = "Completed " + outcome.completed + " of " + outcome.total +
+                        ". " + (outcome.total - outcome.completed) + " remain pending." +
+                        (outcome.lastError?.let { " " + it } ?: "")
+                    refreshPhotos()
+                }
             } catch (error: Exception) {
                 _message.value = "Operation interrupted; queue retained: " + (error.message ?: "Unknown error")
             } finally {

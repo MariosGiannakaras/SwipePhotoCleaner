@@ -1,0 +1,31 @@
+package com.marios.swipephotocleaner.core
+
+/** The durable pending row state at the moment an Android consent result is accepted. */
+data class ConsentRow(
+    val photoUri: String,
+    val target: String,
+    val destinationPath: String?,
+    val operationState: String
+)
+
+/** Never apply a system approval to a changed or partially executed queue. */
+object ConsentBatch {
+    fun isUnchanged(
+        approvedUris: Set<String>,
+        forTrash: Boolean,
+        approvedDestination: String?,
+        current: List<ConsentRow>
+    ): Boolean {
+        if (approvedUris.isEmpty() || current.size != approvedUris.size) return false
+        if (current.any { it.photoUri !in approvedUris ||
+                (it.operationState != "pending" && it.operationState != "failed") }) return false
+        if (current.map { it.photoUri }.toSet() != approvedUris) return false
+        return if (forTrash) {
+            current.all { it.target == "trash" && it.destinationPath == null }
+        } else {
+            approvedDestination != null && current.all {
+                it.target == "folder" && it.destinationPath == approvedDestination
+            }
+        }
+    }
+}
