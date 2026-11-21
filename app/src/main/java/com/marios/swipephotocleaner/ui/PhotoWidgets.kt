@@ -102,6 +102,7 @@ fun SwipePhoto(
                                     dragY = 0f
                                     release.animateTo(departure, animationSpec = tween(190))
                                     if (right) onRight() else onLeft()
+                                    release.snapTo(0f)
                                 }
                             } else {
                                 if (abs(dragY) > size.height * 0.12f) {

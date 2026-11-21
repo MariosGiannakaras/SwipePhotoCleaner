@@ -2,22 +2,23 @@
 
 ## Resume here
 
-- **Phase:** 1 of 3, implementation and validation.
-- **Branch:** `main` (no PR).
-- **Completed:** Android/Compose app scaffold; Room and durable organizer state; six screens, swipe, Undo and review selection; Android system consent for batch write/trash; same-volume MediaStore RELATIVE_PATH update (no copy/delete), collision rename, SHA-256/size/path verification, queue recovery and failure retention.
-- **In progress:** Static correctness fixes, narrow Kotlin tests, Android build/emulator and workflow readiness. System behavior is unverified on device; do not infer completion from code alone.
-- **Next action:** Fix outstanding compile/API issues, perform available static/pure Kotlin checks and prepare manual-only GitHub Actions build workflow. On Android-capable runner, compile and fix failures before visual QA.
-- **Remaining:** Android runtime validation of permissions, cancel/approve move/trash and crash recovery, screenshot review of all six screens, signed/installable APK.
-- **Validation:** GitHub file writes and code inspection; no Android SDK, Gradle binary or emulator here. No build/tests/device execution performed.
-- **Blockers:** Android toolchain and emulated media execution unavailable in current environment; wrapper binary absent.
+- **Phase:** 1 of 3, implementation and local validation.
+- **Branch:** `main`, no PR.
+- **Completed:** Android/Compose, Room and MediaStore data, six-screen UI and gesture flow, Android-consented batch write/trash and verified same-volume moves, pending recovery.
+- **In progress:** API/static correctness checks and unit-test validation; prepare Android-capable build and runtime review.
+- **Next action:** Add manual-only Build APK workflow and complete remaining safety/error UX. Build on an Android runner, inspect logs, fix issues, then carry out synthetic-media runtime and screenshot review.
+- **Remaining:** Verified compile and test run, screenshot review, release signing and installable APK.
+- **Validation:** Static code inspection caught and corrected a nullable after-state check, a local Kotlin function/name shadowing issue, a rejected swipe leaving the photo translated, and import/README issues. No Android SDK, Gradle or emulator locally; compilation and runtime remain untested.
+- **Blockers:** Android build environment unavailable locally; no Gradle wrapper jar.
 
 ## Checkpoint log
 
 | Checkpoint | Change and evidence |
 | --- | --- |
-| Design/workflow | Approved PLAN.md/AGENTS.md and handoff. |
+| Design/workflow | AGENTS.md, PLAN.md and durable handoff. |
 | Scaffold | Android project, `b51ccd9`. |
-| Data | Room/MediaStore read catalog and rule tests, `e3f021c`. |
-| State | ViewModel, queues/Undo/progress, `0310ee3`. |
-| UI | Six Compose screens, navigation, swipe and review, `a0cb534`. |
-| Media execution | Explicit Android consent, verified MediaStore move and system trash, crash-state reconciliation. Device behavior untested. |
+| Persistence | Room/gallery and tests, `e3f021c`. |
+| State | Queues/progress/Undo, `0310ee3`. |
+| UI | Six Compose screens and swipe deck, `a0cb534`. |
+| Media | Android consent and MediaStore move/trash verification, `9cf6dda`. |
+| Static corrections | Guard null result, avoid shadowing error(), reset rejected swipe and clean README. |

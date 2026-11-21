@@ -119,7 +119,7 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
     suspend fun executeAfterConsent(queue: List<PendingDecision>, trash: Boolean): BatchOutcome =
         withContext(Dispatchers.IO) {
             var done = 0
-            var error: String? = null
+            var lastError: String? = null
             for (entry in queue) {
                 try {
                     val uri = Uri.parse(entry.photoUri)
@@ -137,18 +137,18 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
                         done++
                     }
                 } catch (failure: Exception) {
-                    error = failure.message ?: "One or more photos could not be verified."
+                    lastError = failure.message ?: "One or more photos could not be verified."
                     val current = dao.pendingFor(entry.photoUri)
                     if (current != null) {
                         dao.savePending(current.copy(
                             operationState = if (current.operationState == "in_flight")
                                 "in_flight" else "failed",
-                            errorMessage = error
+                            errorMessage = lastError
                         ))
                     }
                 }
             }
-            BatchOutcome(done, queue.size, error)
+            BatchOutcome(done, queue.size, lastError)
         }
 
     private suspend fun moveOne(entry: PendingDecision, uri: Uri) {
@@ -186,7 +186,7 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
         val changed = resolver.update(uri, values, null, null)
         if (changed != 1) error("Android did not confirm a move.")
         val after = read(uri)
-        if (after?.path != destination || after.name != chosen ||
+        if (after == null || after.path != destination || after.name != chosen ||
             after.volume != entry.sourceVolume || after.size != before.size ||
             sha256(uri) != hash) {
             error("Moved image could not be fully verified. Pending entry retained.")
