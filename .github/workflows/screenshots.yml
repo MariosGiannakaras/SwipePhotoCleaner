@@ -52,8 +52,8 @@ jobs:
           set -o pipefail
           [[ "$license_result" -eq 0 ]] || exit "$license_result"
           "$sdkmanager_bin" --sdk_root="$sdk_root" --install "platforms;android-35" "build-tools;35.0.0"
-      - name: Compile Kotlin, run unit tests and lint without APK packaging
-        run: gradle :app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
+      - name: Compile app and instrumented Kotlin, run unit tests and lint (no APK)
+        run: gradle :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
       - name: Summarize JUnit test counts and failure causes in job logs
         if: always()
         shell: bash
