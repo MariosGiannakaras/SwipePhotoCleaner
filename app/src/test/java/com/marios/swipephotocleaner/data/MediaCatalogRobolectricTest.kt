@@ -1,0 +1,105 @@
+package com.marios.swipephotocleaner.data
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.provider.MediaStore
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowContentResolver
+
+/** Synthetic in-memory provider tests; these are not emulator/real MediaStore evidence. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class MediaCatalogRobolectricTest {
+    private val provider = FakeGalleryProvider()
+
+    @Before fun register() {
+        ShadowContentResolver.registerProviderInternal("media", provider)
+    }
+
+    @Test fun sortingUsesActualCaptureOrModificationTimeAndStableIdTieBreaker() = runBlocking {
+        provider.photos = listOf(
+            photo(1L, null, 1730000000L),
+            photo(2L, 1730000001000L, 1720000000L),
+            photo(3L, 1730000001000L, 1720000000L),
+            photo(4L, 0L, 1740000000L)
+        )
+        val photos = MediaCatalog(RuntimeEnvironment.getApplication()).loadPhotos()
+        assertEquals(listOf(4L, 3L, 2L, 1L), photos.map { it.id })
+        assertEquals(1740000000000L, photos.first().chronologicalMs)
+        assertEquals("external_primary", photos.first().volume)
+        assertEquals("DCIM/Camera/", photos.first().path)
+        assertTrue(provider.lastSelection.orEmpty().contains("is_trashed"))
+    }
+
+    @Test fun multipleVolumesRetainIndividualMediaStoreUris() = runBlocking {
+        provider.photos = listOf(
+            photo(13L, 1700000000000L, 1700000000L, "external_primary"),
+            photo(15L, 1700000000100L, 1700000000L, "0123-4567")
+        )
+        val photos = MediaCatalog(RuntimeEnvironment.getApplication()).loadPhotos()
+        assertEquals(2, photos.size)
+        assertEquals("content://media/0123-4567/images/media/15", photos[0].uri.toString())
+        assertEquals("content://media/external_primary/images/media/13", photos[1].uri.toString())
+    }
+
+    @Test fun emptyButAccessibleGalleryIsNotAnError() = runBlocking {
+        provider.photos = emptyList()
+        assertTrue(MediaCatalog(RuntimeEnvironment.getApplication()).loadPhotos().isEmpty())
+    }
+
+    @Test fun nullProviderCursorMustNotSilentlyClearGallery() = runBlocking {
+        provider.returnNull = true
+        try {
+            MediaCatalog(RuntimeEnvironment.getApplication()).loadPhotos()
+            fail("A null provider cursor must throw")
+        } catch (expected: IllegalStateException) {
+            assertTrue(expected.message.orEmpty().contains("provider unavailable"))
+        }
+    }
+
+    private fun photo(id: Long, captured: Long?, modified: Long?, volume: String = "external_primary") =
+        mapOf<String, Any?>(
+            MediaStore.Images.Media._ID to id,
+            MediaStore.MediaColumns.VOLUME_NAME to volume,
+            MediaStore.MediaColumns.RELATIVE_PATH to "DCIM/Camera/",
+            MediaStore.MediaColumns.DISPLAY_NAME to "synthetic_$id.jpg",
+            MediaStore.Images.Media.DATE_TAKEN to captured,
+            MediaStore.MediaColumns.DATE_MODIFIED to modified,
+            MediaStore.MediaColumns.SIZE to 100L
+        )
+
+    private class FakeGalleryProvider : ContentProvider() {
+        var photos: List<Map<String, Any?>> = emptyList()
+        var returnNull = false
+        var lastSelection: String? = null
+
+        override fun onCreate() = true
+        override fun getType(uri: Uri): String? = "image/jpeg"
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+        override fun update(
+            uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?
+        ): Int = 0
+        override fun query(
+            uri: Uri, projection: Array<out String>?, selection: String?,
+            selectionArgs: Array<out String>?, sortOrder: String?
+        ): Cursor? {
+            lastSelection = selection
+            if (returnNull) return null
+            val columns = projection ?: return null
+            return MatrixCursor(columns).apply {
+                photos.forEach { photo -> addRow(columns.map { photo[it] }.toTypedArray()) }
+            }
+        }
+    }
+}

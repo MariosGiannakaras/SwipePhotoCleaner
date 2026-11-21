@@ -1,6 +1,7 @@
 package com.marios.swipephotocleaner.ui
 
 import android.app.Application
+import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.marios.swipephotocleaner.core.FolderRules
@@ -58,12 +59,26 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun refreshPhotos() {
         viewModelScope.launch {
-            runCatching { catalog.loadPhotos() }
-                .onSuccess {
-                    _photos.value = it
-                    viewModelScope.launch { operations.reconcileInterrupted() }
+            try {
+                val gallery = catalog.loadPhotos()
+                _photos.value = gallery
+                // Reconciliation must not turn a revoked provider into an empty gallery.
+                viewModelScope.launch {
+                    try {
+                        operations.reconcileInterrupted()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        _message.value = "Unable to reconcile pending photos: " +
+                            (failure.message ?: "access error")
+                    }
                 }
-                .onFailure { _message.value = "Unable to read gallery: " + (it.message ?: "access error") }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                _message.value = "Unable to read gallery: " +
+                    (failure.message ?: "access error")
+            }
         }
     }
 
