@@ -50,6 +50,9 @@ interface OrganizerDao {
     @Query("SELECT * FROM keep_reviews")
     fun observeKept(): Flow<List<KeepReview>>
 
+    @Query("SELECT * FROM keep_reviews WHERE photoUri = :uri LIMIT 1")
+    suspend fun keptFor(uri: String): KeepReview?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun markKept(review: KeepReview)
 
@@ -67,7 +70,7 @@ interface OrganizerDao {
 
     @Transaction
     suspend fun keepAndAdvance(review: KeepReview, cursor: SortProgress): Boolean {
-        if (pendingFor(review.photoUri) != null) return false
+        if (pendingFor(review.photoUri) != null || keptFor(review.photoUri) != null) return false
         markKept(review)
         saveProgress(cursor)
         return true
@@ -80,6 +83,7 @@ interface OrganizerDao {
         previousCursor: SortProgress
     ): Boolean {
         if (wasKeep) {
+            if (keptFor(photoUri) == null) return false
             removeKept(photoUri)
         } else {
             val decision = pendingFor(photoUri) ?: return false
