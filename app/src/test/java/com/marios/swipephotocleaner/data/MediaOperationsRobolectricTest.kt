@@ -2,6 +2,7 @@ package com.marios.swipephotocleaner.data
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.pm.ProviderInfo
 import android.content.Context
 import android.database.Cursor
 import android.database.MatrixCursor
@@ -36,6 +37,9 @@ class MediaOperationsRobolectricTest {
     @Before fun prepare() {
         context = RuntimeEnvironment.getApplication()
         provider = SyntheticMediaProvider()
+        // A registered fake still needs attachInfo: openInputStream ultimately uses
+        // the provider's Android transport, which requires a non-null mContext.
+        provider.attachInfo(context, ProviderInfo().apply { authority = "media" })
         ShadowContentResolver.registerProviderInternal("media", provider)
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries().build()
