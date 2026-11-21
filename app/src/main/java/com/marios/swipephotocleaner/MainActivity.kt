@@ -255,6 +255,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     else it.target == "folder" && it.destinationPath == reviewPath) }
                             if (entries.size != chosen.size || entries.isEmpty()) {
                                 vm.report("Selection changed. Review the pending list before retrying.")
+                            } else if (entries.any { it.operationState == "in_flight" }) {
+                                vm.report("Unverified in-flight photos cannot be submitted again. Check Review details.")
                             } else if (!reviewTrash && access != Access.FULL) {
                                 vm.report("Full photo access is required to check destination name collisions.")
                             } else if (entries.size > 2000) {

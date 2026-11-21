@@ -142,8 +142,16 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     fun undoLast() {
         val action = undoState ?: return
         viewModelScope.launch {
-            if (action.wasKeep) dao.removeKept(action.uri)
-            else dao.removePending(listOf(action.uri))
+            if (action.wasKeep) {
+                dao.removeKept(action.uri)
+            } else {
+                val pending = dao.pendingFor(action.uri)
+                if (pending != null && pending.operationState == "pending") {
+                    dao.removePending(listOf(action.uri))
+                } else {
+                    _message.value = "This decision can no longer be undone; review its operation state."
+                }
+            }
             undoState = null
             _undoAvailable.value = false
         }

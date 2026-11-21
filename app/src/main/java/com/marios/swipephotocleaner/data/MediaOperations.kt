@@ -122,12 +122,27 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
                         dao.removePending(listOf(entry.photoUri))
                     entry.target == "folder" && matchedMove(entry, current) ->
                         dao.removePending(listOf(entry.photoUri))
-                    entry.operationState == "in_flight" && current?.path == entry.originalPath ->
-                        dao.savePending(entry.copy(operationState = "pending",
-                            errorMessage = "Previous operation did not complete. Retry with confirmation."))
+                    entry.operationState == "in_flight" && entry.target == "folder" &&
+                        current?.volume == entry.sourceVolume &&
+                        current.path == entry.originalPath &&
+                        current.name == entry.originalName &&
+                        entry.expectedSha256 != null &&
+                        sha256(Uri.parse(entry.photoUri)) == entry.expectedSha256 ->
+                        dao.savePending(entry.copy(
+                            operationState = "pending",
+                            expectedName = null,
+                            expectedSha256 = null,
+                            errorMessage = "Prior move did not complete. Reconfirm to retry."
+                        ))
+                    entry.operationState == "in_flight" && entry.target == "trash" &&
+                        current != null && !current.isTrashed ->
+                        dao.savePending(entry.copy(
+                            operationState = "pending",
+                            errorMessage = "System trash was not completed. Reconfirm to retry."
+                        ))
                     entry.operationState == "in_flight" ->
                         dao.savePending(entry.copy(errorMessage =
-                            "Result could not be verified; review this item before retrying."))
+                            "Previous operation cannot be verified. Do not retry until reviewed."))
                 }
             } catch (_: Exception) {
                 // Missing permissions or media are not proof that an operation succeeded.
@@ -174,6 +189,14 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
     }
 
     private suspend fun moveOne(entry: PendingDecision, uri: Uri) {
+        // Fail closed on uncertain interrupted changes: only reconciliation can clear in_flight.
+        if (entry.operationState == "in_flight") {
+            if (matchedMove(entry, read(uri))) {
+                dao.removePending(listOf(entry.photoUri))
+                return
+            }
+            error("Previous move is unverified; do not modify this photo.")
+        }
         val destination = entry.destinationPath ?: error("Destination missing.")
         val before = read(uri) ?: error("Photo is unavailable or access has changed.")
         if (matchedMove(entry, before)) {
