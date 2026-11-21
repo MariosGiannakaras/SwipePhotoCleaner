@@ -404,4 +404,68 @@ class MediaStoreDeviceTest {
             dao.removePending(listOf(uri.toString()))
         }
     }
+
+    @Test fun actualReviewPreviewSelectionAndCancelledBatchKeepsOriginalImage() = runBlocking {
+        val uri = create("m06_review_preview_${System.nanoTime()}.jpg")
+        val initialBytes = bytes(uri)
+        val dao = AppDatabase.get(context).dao()
+        val pair = FolderPair(
+            leftPath = "Pictures/M06PreviewLeft/",
+            rightPath = "Pictures/M06PreviewRight/",
+            showLeftSource = false,
+            showRightSource = false
+        )
+        val pairId = dao.savePair(pair)
+        val pendingEntry = decision(uri).copy(destinationPath = pair.rightPath)
+        dao.savePending(pendingEntry)
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        try {
+            val scenario = ActivityScenario.launch(MainActivity::class.java)
+            try {
+                val card = device.wait(
+                    Until.findObject(By.text(pair.rightPath)), 20000
+                )
+                assertNotNull("Review destination card missing from Home", card)
+                card!!.click()
+                assertNotNull("Queued item missing in Review",
+                    device.wait(Until.findObject(By.text("1 pending photos")), 12000))
+                val previewImage = device.wait(
+                    Until.findObject(By.desc("Photo")), 12000
+                )
+                assertNotNull("Image thumbnail not visible in Review", previewImage)
+                previewImage!!.click()
+                assertNotNull("Photo preview screen did not open",
+                    device.wait(Until.findObject(By.text("Photo preview")), 10000))
+                device.pressBack()
+                assertNotNull("Back from preview did not restore Review",
+                    device.wait(Until.findObject(By.text("1 pending photos")), 10000))
+                val select = device.wait(Until.findObject(By.text("Select")), 8000)
+                assertNotNull("Review selection action missing", select)
+                select!!.click()
+                val all = device.wait(Until.findObject(By.text("Select all")), 8000)
+                assertNotNull("Select all action missing", all)
+                all!!.click()
+                val move = device.wait(Until.findObject(By.text("Move (1)")), 8000)
+                assertNotNull("Batch Move button missing", move)
+                move!!.click()
+                assertNotNull("Batch confirmation did not appear",
+                    device.wait(Until.findObject(By.text("Move photos?")), 8000))
+                val cancel = device.wait(Until.findObject(By.text("Cancel")), 8000)
+                assertNotNull("Batch confirmation cannot be cancelled", cancel)
+                cancel!!.click()
+                assertEquals("Cancelled review confirmation must preserve pending row",
+                    pendingEntry, dao.pendingFor(uri.toString()))
+                assertEquals(origin, metadata(uri).path)
+                assertArrayEquals(initialBytes, bytes(uri))
+                println("M06_UI_REVIEW_PREVIEW_CANCEL verified")
+            } finally {
+                scenario.close()
+            }
+        } finally {
+            dao.removePending(listOf(uri.toString()))
+            dao.deletePair(pair.copy(id = pairId))
+        }
+    }
 }
