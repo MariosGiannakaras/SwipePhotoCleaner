@@ -23,12 +23,28 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - name: Install Android SDK 35
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Android SDK 35 with preinstalled command-line tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          sdkmanager_bin="$(find "$sdk_root/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
+          if [[ -z "$sdkmanager_bin" ]]; then
+            echo "::error::GitHub runner has no Android cmdline-tools sdkmanager"
+            exit 1
+          fi
+          echo "Using $sdkmanager_bin"
+          # The runner already ships Android command-line tools. Do not request
+          # the retired 'tools' SDK package (setup-android@v3 did so).
+          set +o pipefail
+          yes | "$sdkmanager_bin" --sdk_root="$sdk_root" --licenses >/dev/null
+          license_result=${PIPESTATUS[1]}
+          set -o pipefail
+          [[ "$license_result" -eq 0 ]] || exit "$license_result"
+          "$sdkmanager_bin" --sdk_root="$sdk_root" --install "platforms;android-35" "build-tools;35.0.0"
       - name: Compile Kotlin, run unit tests and lint without APK packaging
         run: gradle :app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
       - name: Upload non-media validation reports
