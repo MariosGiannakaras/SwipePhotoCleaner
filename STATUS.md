@@ -145,3 +145,32 @@ A scenario remains **UNVERIFIED** until the Android runtime/emulator executes it
 | CI screenshot export root cause and fix | In [run 44945436178](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/44945436178) on source `e418109`, Android 35 `connectedDebugAndroidTest` again **PASS 10/10, failures/errors/skipped 0**, and `adb install`/denied/full-permission Activity launches and screenshot captures succeeded. The workflow failed **only after** successful tests and captures, because `reactivecircus/android-emulator-runner` interprets each `script` line as a separate shell command, breaking inline Python heredoc (`/usr/bin/sh: from: not found`, exit 127). Replaced it with single `python3 tools/log-m06-screenshots.py` invocation. Helper validates PNG signature, count and 220 KB bound, then emits base64 in marked logs; no artifact uploads. On next batched run, also test new actual Compose swipe/Undo scenario. M06 still open until these images are inspected and use cases verified. |
 
 | Successful 51 JVM + 11 device test run and visual screenshot finding | [Run 44946558915](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/44946558915), job `136975067590`, source `2366ec4779500d1fb32dbccdb5dd48ab9dae5d57`: entire workflow SUCCESS, **JUnit 51/51**, **Android 35 connected tests 11/11**, no failures/errors/skips. Extracted both base64 PNGs and visually inspected them: **both show the Android system splash icon**, not denied/full app UI. The previous fixed 3-second wait is insufficient for reliable visual capture; no M07 visual screen credit. Added dedicated `capture-m06-screen.py` to poll real UiAutomator accessibility hierarchy for permission-denied vs Home text and only then screenshot, with fail-closed timeout and AndroidRuntime diagnostics. Helper not yet run on Android. M05 restored, M06 still pending. |
+
+## Phase 2 visual evidence matrix — pending actual screen captures
+
+The exit criteria in PLAN.md remain authoritative. **These are review targets, not
+completed evidence.** Screenshots must depict the actual Android Compose UI (not
+the Android launch splash), be matched to a recorded tested source SHA and
+inspected before marking a state complete. Use disposable synthetic images only.
+Batch all captures into a single purposeful CI emulator checkpoint where possible.
+
+| Screen/state | Required inspection | Status |
+| --- | --- | --- |
+| Home / empty and populated | Empty pairs, Keep / Trash entry, pair cards, pending counts, long folder names, navigation and action touch areas | [ ] |
+| Sort / left-right pair | Full photo at rest, left/right translucent overlays and labels during drag, release transition, diagonal cancel, Undo and previous/next browse, cursor restoration | [ ] |
+| Sort / Keep-Trash | Keep action, Trash queue, repeat/Undo behavior, ended queue and restart | [ ] |
+| Review / folder | 3-column media grid, empty, multi-select, Select all, long folder header, batch confirmation and partial-result details | [ ] |
+| Review / system trash | Selection, system consent approval/cancel, empty/error states, no permanent deletion | [ ] |
+| Pair editor | Create/edit, folder picker, two valid distinct paths, exclusions and source switches, long names, disabled Save | [ ] |
+| Settings | Global exclusions and add/remove, full/limited/denied access and Manage access | [ ] |
+| Photo preview | Actual pending photo, zoom, Back, preserved Review scroll/selection | [ ] |
+| Platform overlays | Android permission prompts, write/trash intent sender prompts, denied/revoked access, window insets and accessibility labels | [ ] |
+| Cross-screen chained flows | Create pair → sort → review → preview → return; interrupted operations, confirmation cancel, rename/permission changes and restart | [ ] |
+
+**Evidence already verified for Phase 1 only:** Android 35 instrumentation
+`11/11` and JVM tests `51/51` passed on source `2366ec4`. Initial two
+screenshots from that run were actually Android splash images. The
+accessibility-gated screenshots on source `0f71eab` are running in
+[CI #44954729010](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/44954729010);
+they do **not** count until the actual images are inspected. Real Samsung One
+UI / Gallery / Motion Photo behavior cannot be inferred from a Pixel emulator.
