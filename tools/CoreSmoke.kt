@@ -8,6 +8,8 @@ fun main() {
     check(FolderRules.normalize("Travel") == "Pictures/Travel/")
     check(FolderRules.normalize("DCIM/Camera/") == "DCIM/Camera/")
     check(FolderRules.normalize("Download/MyPictures/") == "Download/MyPictures/")
+    check(FolderRules.normalize("Download/") == "Download/")
+    check(FolderRules.normalize("Screenshots/") == "Screenshots/")
     check(FolderRules.normalize("../DCIM") == null)
     check(FolderRules.normalize("/storage/emulated/0/DCIM") == null)
     check(FolderRules.normalize("Pictures/a:b") == null)
@@ -37,5 +39,5 @@ fun main() {
     check(SortCursor.nextIndex(ordered, SortKey(250, 99)) == 1)
     check(SortCursor.nextIndex(ordered, SortKey(100, 1)) == 2)
     check(SortCursor.nextIndex(ordered, SortKey(50, 5)) == 3)
-    println("PASS: 20 core assertions")
+    println("PASS: 22 core assertions")
 }

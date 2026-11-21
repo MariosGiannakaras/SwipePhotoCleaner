@@ -18,8 +18,10 @@ object FolderRules {
                 it == "." || it == ".." || it.any { char -> char.code < 32 || char in illegalChars }
             }
         ) return null
-        // A bare folder name is new under Pictures; existing nested paths keep their real root.
-        val rooted = if (components.size == 1 &&
+        // A bare new name is created under Pictures. A path ending in '/' is
+        // already a complete MediaStore RELATIVE_PATH, including single-root folders.
+        val explicitlyRelative = raw.endsWith('/')
+        val rooted = if (!explicitlyRelative && components.size == 1 &&
             components.first() !in setOf("DCIM", "Pictures")) {
             listOf("Pictures") + components
         } else {

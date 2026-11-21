@@ -8,6 +8,8 @@ class FolderRulesTest {
         assertEquals("Pictures/Travel/", FolderRules.normalize("Travel"))
         assertEquals("DCIM/Camera/", FolderRules.normalize("DCIM/Camera/"))
         assertEquals("Download/MyPictures/", FolderRules.normalize("Download/MyPictures/"))
+        assertEquals("Download/", FolderRules.normalize("Download/"))
+        assertEquals("Screenshots/", FolderRules.normalize("Screenshots/"))
         assertNull(FolderRules.normalize("../DCIM"))
         assertNull(FolderRules.normalize("/storage/emulated/0/DCIM"))
         assertNull(FolderRules.normalize("Pictures/a:b"))
