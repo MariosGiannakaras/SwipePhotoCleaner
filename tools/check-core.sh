@@ -18,3 +18,10 @@ kotlinc \
   -include-runtime -d "$build_dir/consent-smoke.jar"
 
 java -jar "$build_dir/consent-smoke.jar"
+
+kotlinc \
+  "$root/app/src/main/java/com/marios/swipephotocleaner/core/MediaSafety.kt" \
+  "$root/tools/MediaSafetySmoke.kt" \
+  -include-runtime -d "$build_dir/media-safety-smoke.jar"
+
+java -jar "$build_dir/media-safety-smoke.jar"

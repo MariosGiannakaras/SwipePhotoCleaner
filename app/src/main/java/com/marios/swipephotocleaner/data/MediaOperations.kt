@@ -8,6 +8,10 @@ import android.os.Bundle
 import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
 import com.marios.swipephotocleaner.core.CollisionNames
+import com.marios.swipephotocleaner.core.MediaSafety
+import com.marios.swipephotocleaner.core.QueuedMediaSource
+import com.marios.swipephotocleaner.core.ObservedMediaSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -144,6 +148,8 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
                         dao.savePending(entry.copy(errorMessage =
                             "Previous operation cannot be verified. Do not retry until reviewed."))
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 // Missing permissions or media are not proof that an operation succeeded.
             }
@@ -172,6 +178,9 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
                         moveOne(entry, uri)
                         done++
                     }
+                } catch (cancelled: CancellationException) {
+                    // Preserve durable in_flight state for later reconciliation.
+                    throw cancelled
                 } catch (failure: Exception) {
                     lastError = failure.message ?: "One or more photos could not be verified."
                     val current = dao.pendingFor(entry.photoUri)
@@ -203,11 +212,16 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
             dao.removePending(listOf(entry.photoUri))
             return
         }
-        if (before.isTrashed) error("Photo is already in system trash.")
-        if (before.volume != entry.sourceVolume) error("Photo volume changed.")
-        if (before.path != entry.originalPath) error("Photo was moved externally; review its location.")
-        if (before.name != entry.originalName) error("Photo was renamed since it was queued; review the selection.")
-        if (before.path == destination) error("Photo already belongs to the destination.")
+        val rejection = MediaSafety.rejectMove(
+            queued = QueuedMediaSource(
+                entry.sourceVolume, entry.originalPath, entry.originalName, entry.modifiedMs
+            ),
+            observed = ObservedMediaSource(
+                before.volume, before.path, before.name, before.modifiedMs, before.isTrashed
+            ),
+            destination = destination
+        )
+        if (rejection != null) error(rejection)
         val hash = sha256(uri)
         val occupied = destinationNames(entry.sourceVolume, destination)
         val taken = originalCaptureStamp(uri)
