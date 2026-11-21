@@ -12,6 +12,7 @@ import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.KeepReview
 import com.marios.swipephotocleaner.data.MediaCatalog
 import com.marios.swipephotocleaner.data.PendingDecision
+import com.marios.swipephotocleaner.data.MediaOperations
 import com.marios.swipephotocleaner.data.SortProgress
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,6 +23,9 @@ import kotlinx.coroutines.launch
 class OrganizerViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = AppDatabase.get(application).dao()
     private val catalog = MediaCatalog(application)
+    private val operations = MediaOperations(application, dao)
+    private val _working = MutableStateFlow(false)
+    val working = _working.asStateFlow()
 
     val pairs = dao.observePairs().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val pending = dao.observePending().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -43,7 +47,10 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     fun refreshPhotos() {
         viewModelScope.launch {
             runCatching { catalog.loadPhotos() }
-                .onSuccess { _photos.value = it }
+                .onSuccess {
+                    _photos.value = it
+                    viewModelScope.launch { operations.reconcileInterrupted() }
+                }
                 .onFailure { _message.value = "Unable to read gallery: " + (it.message ?: "access error") }
         }
     }
@@ -157,6 +164,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         target = "folder",
                         destinationPath = path,
                         expectedName = null,
+                        expectedSha256 = null,
                         operationState = "pending",
                         errorMessage = null
                     ))
@@ -181,6 +189,26 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
 
     suspend fun savePendingChange(item: PendingDecision) = dao.savePending(item)
     suspend fun removeCompleted(uris: List<String>) = if (uris.isNotEmpty()) dao.removePending(uris) else Unit
+
+    fun executeApproved(uris: Set<String>, isTrash: Boolean) {
+        if (uris.isEmpty() || _working.value) return
+        viewModelScope.launch {
+            _working.value = true
+            try {
+                val queue = dao.allPending().filter { it.photoUri in uris &&
+                    (if (isTrash) it.target == "trash" else it.target == "folder") }
+                val outcome = operations.executeAfterConsent(queue, isTrash)
+                _message.value = "Completed " + outcome.completed + " of " + outcome.total +
+                    ". " + (outcome.total - outcome.completed) + " remain pending." +
+                    (outcome.lastError?.let { " " + it } ?: "")
+                refreshPhotos()
+            } catch (error: Exception) {
+                _message.value = "Operation interrupted; queue retained: " + (error.message ?: "Unknown error")
+            } finally {
+                _working.value = false
+            }
+        }
+    }
 
     fun report(message: String) { _message.value = message }
     fun clearMessage() { _message.value = null }

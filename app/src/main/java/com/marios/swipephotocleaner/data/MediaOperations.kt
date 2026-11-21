@@ -1,0 +1,196 @@
+package com.marios.swipephotocleaner.data
+
+import android.content.ContentResolver
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import android.provider.MediaStore
+import com.marios.swipephotocleaner.core.CollisionNames
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.security.MessageDigest
+import java.util.Locale
+
+data class BatchOutcome(val completed: Int, val total: Int, val lastError: String?)
+
+/**
+ * Only call after Android's explicit system consent returns RESULT_OK.
+ * We never delete, copy, rewrite or open an output stream for an image.
+ * In-flight rows survive process death and are reconciled by observation.
+ */
+class MediaOperations(private val context: Context, private val dao: OrganizerDao) {
+    private val resolver: ContentResolver get() = context.contentResolver
+
+    private data class Current(
+        val volume: String,
+        val path: String,
+        val name: String,
+        val size: Long,
+        val isTrashed: Boolean
+    )
+
+    private fun read(uri: Uri): Current? {
+        val columns = arrayOf(
+            MediaStore.MediaColumns.VOLUME_NAME,
+            MediaStore.MediaColumns.RELATIVE_PATH,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.IS_TRASHED
+        )
+        val args = Bundle().apply {
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+        }
+        return resolver.query(uri, columns, args, null)?.use { c ->
+            if (!c.moveToFirst()) return@use null
+            Current(
+                volume = c.getString(c.getColumnIndexOrThrow(MediaStore.MediaColumns.VOLUME_NAME)),
+                path = c.getString(c.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)),
+                name = c.getString(c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)),
+                size = c.getLong(c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)),
+                isTrashed = c.getInt(c.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_TRASHED)) == 1
+            )
+        }
+    }
+
+    private fun sha256(uri: Uri): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val stream = resolver.openInputStream(uri) ?: error("Cannot read the original image.")
+        stream.use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun destinationNames(volume: String, path: String): Set<String> {
+        val names = mutableSetOf<String>()
+        resolver.query(
+            MediaStore.Images.Media.getContentUri(volume),
+            arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+            MediaStore.MediaColumns.RELATIVE_PATH + " = ?",
+            arrayOf(path),
+            null
+        )?.use { cursor ->
+            val col = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+            while (cursor.moveToNext()) {
+                cursor.getString(col)?.let { names += it.lowercase(Locale.ROOT) }
+            }
+        } ?: error("Cannot verify destination contents.")
+        return names
+    }
+
+    private fun matchedMove(item: PendingDecision, now: Current?): Boolean {
+        val expected = item.expectedName ?: return false
+        if (now == null || now.isTrashed || now.volume != item.sourceVolume ||
+            now.path != item.destinationPath || now.name != expected) return false
+        val hash = item.expectedSha256 ?: return false
+        return sha256(Uri.parse(item.photoUri)) == hash
+    }
+
+    /** Reconcile before a retry. Never infer success merely because a photo disappeared. */
+    suspend fun reconcileInterrupted() = withContext(Dispatchers.IO) {
+        dao.allPending().forEach { entry ->
+            if (entry.operationState != "in_flight" && entry.target != "trash") return@forEach
+            try {
+                val current = read(Uri.parse(entry.photoUri))
+                when {
+                    entry.target == "trash" && current?.isTrashed == true ->
+                        dao.removePending(listOf(entry.photoUri))
+                    entry.target == "folder" && matchedMove(entry, current) ->
+                        dao.removePending(listOf(entry.photoUri))
+                    entry.operationState == "in_flight" && current?.path == entry.originalPath ->
+                        dao.savePending(entry.copy(operationState = "pending",
+                            errorMessage = "Previous operation did not complete. Retry with confirmation."))
+                    entry.operationState == "in_flight" ->
+                        dao.savePending(entry.copy(errorMessage =
+                            "Result could not be verified; review this item before retrying."))
+                }
+            } catch (_: Exception) {
+                // Missing permissions or media are not proof that an operation succeeded.
+            }
+        }
+    }
+
+    suspend fun executeAfterConsent(queue: List<PendingDecision>, trash: Boolean): BatchOutcome =
+        withContext(Dispatchers.IO) {
+            var done = 0
+            var error: String? = null
+            for (entry in queue) {
+                try {
+                    val uri = Uri.parse(entry.photoUri)
+                    if (trash) {
+                        // The Android system performed the trash request before reporting success.
+                        dao.savePending(entry.copy(operationState = "in_flight"))
+                        if (read(uri)?.isTrashed == true) {
+                            dao.removePending(listOf(entry.photoUri))
+                            done++
+                        } else {
+                            error("System trash could not be verified.")
+                        }
+                    } else {
+                        moveOne(entry, uri)
+                        done++
+                    }
+                } catch (failure: Exception) {
+                    error = failure.message ?: "One or more photos could not be verified."
+                    val current = dao.pendingFor(entry.photoUri)
+                    if (current != null) {
+                        dao.savePending(current.copy(
+                            operationState = if (current.operationState == "in_flight")
+                                "in_flight" else "failed",
+                            errorMessage = error
+                        ))
+                    }
+                }
+            }
+            BatchOutcome(done, queue.size, error)
+        }
+
+    private suspend fun moveOne(entry: PendingDecision, uri: Uri) {
+        val destination = entry.destinationPath ?: error("Destination missing.")
+        val before = read(uri) ?: error("Photo is unavailable or access has changed.")
+        if (matchedMove(entry, before)) {
+            dao.removePending(listOf(entry.photoUri))
+            return
+        }
+        if (before.isTrashed) error("Photo is already in system trash.")
+        if (before.volume != entry.sourceVolume) error("Photo volume changed.")
+        if (before.path != entry.originalPath) error("Photo was moved externally; review its location.")
+        if (before.path == destination) error("Photo already belongs to the destination.")
+        val hash = sha256(uri)
+        val occupied = destinationNames(entry.sourceVolume, destination)
+        val taken = entry.captureMs
+        val modified = entry.modifiedMs
+        if (entry.originalName.lowercase(Locale.ROOT) in occupied &&
+            taken == null && modified == null) {
+            error("Cannot resolve name collision without original capture or modification date.")
+        }
+        val chosen = CollisionNames.pick(entry.originalName, taken, modified) {
+            it.lowercase(Locale.ROOT) in occupied
+        }
+        dao.savePending(entry.copy(
+            expectedName = chosen,
+            expectedSha256 = hash,
+            operationState = "in_flight",
+            errorMessage = null
+        ))
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.RELATIVE_PATH, destination)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, chosen)
+        }
+        val changed = resolver.update(uri, values, null, null)
+        if (changed != 1) error("Android did not confirm a move.")
+        val after = read(uri)
+        if (after?.path != destination || after.name != chosen ||
+            after.volume != entry.sourceVolume || after.size != before.size ||
+            sha256(uri) != hash) {
+            error("Moved image could not be fully verified. Pending entry retained.")
+        }
+        dao.removePending(listOf(entry.photoUri))
+    }
+}

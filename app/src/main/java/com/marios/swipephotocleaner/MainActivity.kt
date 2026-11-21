@@ -1,6 +1,10 @@
 package com.marios.swipephotocleaner
 
 import android.Manifest
+import android.app.Activity
+import android.provider.MediaStore
+import androidx.activity.result.IntentSenderRequest
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -18,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -59,6 +63,18 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
             else -> Access.DENIED
         }
     }
+    var approvedUris by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var approvedTrash by rememberSaveable { mutableStateOf(false) }
+    val systemConsent = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { response ->
+        if (response.resultCode == Activity.RESULT_OK) {
+            vm.executeApproved(approvedUris.toSet(), approvedTrash)
+        } else {
+            vm.report("Android confirmation cancelled. Selected photos remain pending.")
+        }
+        approvedUris = emptyList()
+    }
     val requestAccess = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissionRefresh++ }
@@ -79,6 +95,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val exclusions by vm.exclusions.collectAsState()
     val kept by vm.kept.collectAsState()
     val message by vm.message.collectAsState()
+    val working by vm.working.collectAsState()
     var route by rememberSaveable { mutableStateOf("home") }
     var pairId by rememberSaveable { mutableLongStateOf(-1L) }
     var reviewPath by rememberSaveable { mutableStateOf<String?>(null) }
@@ -213,17 +230,41 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                 onDismissRequest = { confirmation = null },
                 title = { Text(if (reviewTrash) "Move to system trash?" else "Move photos?") },
                 text = {
-                    Text(
-                        chosen.size.toString() + " selected photos. " +
-                            if (reviewTrash) "Android will request confirmation for trash."
-                            else "Destination: " + (reviewPath ?: "Unknown")
-                    )
+                    Text(chosen.size.toString() + " selected photos. " +
+                        (if (reviewTrash) "Android will request permission to move them to system trash."
+                        else "Move to: " + (reviewPath ?: "Unknown") +
+                            ". Android will request write permission before any move."))
                 },
                 confirmButton = {
-                    TextButton(onClick = {
-                        confirmation = null
-                        vm.report("Media execution is not enabled until system consent and verification are implemented.")
-                    }) { Text("Continue") }
+                    TextButton(
+                        enabled = !working,
+                        onClick = {
+                            confirmation = null
+                            val entries = pending.filter { it.photoUri in chosen &&
+                                (if (reviewTrash) it.target == "trash"
+                                    else it.target == "folder" && it.destinationPath == reviewPath) }
+                            if (entries.size != chosen.size || entries.isEmpty()) {
+                                vm.report("Selection changed. Review the pending list before retrying.")
+                            } else if (!reviewTrash && access != Access.FULL) {
+                                vm.report("Full photo access is required to check destination name collisions.")
+                            } else if (entries.size > 2000) {
+                                vm.report("Android limits consent batches. Select up to 2000 photos.")
+                            } else {
+                                try {
+                                    val uris = entries.map { Uri.parse(it.photoUri) }
+                                    val request = if (reviewTrash) MediaStore.createTrashRequest(
+                                        context.contentResolver, uris, true
+                                    ) else MediaStore.createWriteRequest(context.contentResolver, uris)
+                                    approvedUris = entries.map { it.photoUri }
+                                    approvedTrash = reviewTrash
+                                    systemConsent.launch(IntentSenderRequest.Builder(request.intentSender).build())
+                                } catch (error: Exception) {
+                                    approvedUris = emptyList()
+                                    vm.report("Unable to request Android permission: " + (error.message ?: "unknown error"))
+                                }
+                            }
+                        }
+                    ) { Text("Continue") }
                 },
                 dismissButton = {
                     TextButton(onClick = { confirmation = null }) { Text("Cancel") }

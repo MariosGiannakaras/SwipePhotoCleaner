@@ -24,6 +24,7 @@ data class PendingDecision(
     val captureMs: Long?,
     val modifiedMs: Long?,
     val expectedName: String? = null,
+    val expectedSha256: String? = null,
     val operationState: String = "pending", // pending, in_flight, failed
     val errorMessage: String? = null,
     val queuedAt: Long = System.currentTimeMillis()

@@ -25,6 +25,9 @@ interface OrganizerDao {
     @Query("SELECT * FROM pending_decisions ORDER BY queuedAt ASC, photoUri ASC")
     fun observePending(): Flow<List<PendingDecision>>
 
+    @Query("SELECT * FROM pending_decisions")
+    suspend fun allPending(): List<PendingDecision>
+
     @Query("SELECT * FROM pending_decisions WHERE photoUri = :uri LIMIT 1")
     suspend fun pendingFor(uri: String): PendingDecision?
 
