@@ -38,7 +38,7 @@ class FolderRulesTest {
         assertNull(CollisionNames.exifStamp("2023:02:29 11:22:33"))
         assertEquals("photo_20240229_112233.jpg", CollisionNames.pick(
             "photo.jpg", null, null, originalStamp = "20240229_112233"
-        ) { true })
+        ) { it == "photo.jpg" })
     }
 
     @Test fun missingAnchorResumesAtNextOlderPhoto() {

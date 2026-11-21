@@ -32,7 +32,7 @@ fun main() {
     check(CollisionNames.exifStamp("2024:02:29 11:22:33") == "20240229_112233")
     check(CollisionNames.exifStamp("2023:02:29 11:22:33") == null)
     check(CollisionNames.pick("photo.jpg", null, null,
-        originalStamp = "20240229_112233") { true } == "photo_20240229_112233.jpg")
+        originalStamp = "20240229_112233") { it == "photo.jpg" } == "photo_20240229_112233.jpg")
     val ordered = listOf(SortKey(300, 3), SortKey(200, 2), SortKey(100, 1))
     check(SortCursor.nextIndex(ordered, SortKey(250, 99)) == 1)
     check(SortCursor.nextIndex(ordered, SortKey(100, 1)) == 2)
