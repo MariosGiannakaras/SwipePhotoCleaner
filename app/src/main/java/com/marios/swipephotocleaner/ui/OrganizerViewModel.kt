@@ -102,8 +102,9 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch { dao.removeExclusion(item) }
     }
 
-    suspend fun progress(modeKey: String): SortKey? =
+    suspend fun progress(modeKey: String): SortKey? = progressLock.withLock {
         dao.progressFor(modeKey)?.let { SortKey(it.anchorCaptureMs, it.anchorId) }
+    }
 
     fun saveProgress(modeKey: String, cursor: SortKey) {
         viewModelScope.launch {
@@ -167,21 +168,32 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun undoLast() {
-        val action = undoState ?: return
+    fun undoLast(modeKey: String, previousCursor: SortKey, onResult: (Boolean) -> Unit) {
+        val action = undoState
+        if (action == null) {
+            onResult(false)
+            return
+        }
         viewModelScope.launch {
-            if (action.wasKeep) {
-                dao.removeKept(action.uri)
-            } else {
-                val pending = dao.pendingFor(action.uri)
-                if (pending != null && pending.operationState == "pending") {
-                    dao.removePending(listOf(action.uri))
-                } else {
-                    _message.value = "This decision can no longer be undone; review its operation state."
+            val succeeded = try {
+                progressLock.withLock {
+                    dao.undoAndRestore(
+                        action.uri,
+                        action.wasKeep,
+                        SortProgress(modeKey, previousCursor.captureMs, previousCursor.id)
+                    )
                 }
+            } catch (failure: Exception) {
+                _message.value = "Undo failed: " + (failure.message ?: "unknown error")
+                false
             }
-            undoState = null
-            _undoAvailable.value = false
+            if (succeeded) {
+                undoState = null
+                _undoAvailable.value = false
+            } else if (_message.value == null) {
+                _message.value = "Decision is no longer safely reversible. Inspect its pending state."
+            }
+            onResult(succeeded)
         }
     }
 

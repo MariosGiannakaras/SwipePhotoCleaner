@@ -73,6 +73,23 @@ interface OrganizerDao {
         return true
     }
 
+    @Transaction
+    suspend fun undoAndRestore(
+        photoUri: String,
+        wasKeep: Boolean,
+        previousCursor: SortProgress
+    ): Boolean {
+        if (wasKeep) {
+            removeKept(photoUri)
+        } else {
+            val decision = pendingFor(photoUri) ?: return false
+            if (decision.operationState != "pending") return false
+            removePending(listOf(photoUri))
+        }
+        saveProgress(previousCursor)
+        return true
+    }
+
     @Query("SELECT * FROM sort_progress WHERE modeKey = :key LIMIT 1")
     suspend fun progressFor(key: String): SortProgress?
 

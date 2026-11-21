@@ -373,14 +373,21 @@ fun SortDeckScreen(
         val undoAvailable by viewModel.undoAvailable.collectAsState()
         if (undoAvailable && lastQueued != null) {
             TextButton(
+                enabled = !isCommitting,
                 onClick = {
-                    viewModel.undoLast()
                     val last = lastQueued
                     if (last != null) {
-                        localQueued = localQueued - last.uri.toString()
-                        rememberPhoto(last)
+                        isCommitting = true
+                        val previousCursor = SortKey(last.chronologicalMs, last.id)
+                        viewModel.undoLast(modeKey, previousCursor) { restored ->
+                            if (restored) {
+                                localQueued = localQueued - last.uri.toString()
+                                anchor = previousCursor
+                                lastQueued = null
+                            }
+                            isCommitting = false
+                        }
                     }
-                    lastQueued = null
                 },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
             ) { Text("Undo", color = Color.White) }
