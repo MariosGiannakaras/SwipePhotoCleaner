@@ -87,6 +87,16 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val requestAccess = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissionRefresh++ }
+    fun openAppSettings() {
+        // RequestMultiplePermissions immediately succeeds for already-granted
+        // access, so it cannot act as the Settings "Manage access" action.
+        runCatching {
+            context.startActivity(Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + context.packageName)
+            ))
+        }.onFailure { vm.report("Unable to open app permission settings.") }
+    }
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) permissionRefresh++
@@ -173,14 +183,9 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                         Button(onClick = { requestAccess.launch(permissions) }) {
                             Text("Grant photo access")
                         }
-                        OutlinedButton(onClick = {
-                            runCatching {
-                                context.startActivity(Intent(
-                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.parse("package:" + context.packageName)
-                                ))
-                            }.onFailure { vm.report("Unable to open app permission settings.") }
-                        }) { Text("Open Android settings") }
+                        OutlinedButton(onClick = ::openAppSettings) {
+                            Text("Open Android settings")
+                        }
                     }
                 } else {
                     when (route) {
@@ -208,7 +213,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 "Full photo access" else "Limited photo access. Only selected photos are visible.",
                             onAdd = vm::addExclusion,
                             onRemove = vm::removeExclusion,
-                            onManageAccess = { requestAccess.launch(permissions) },
+                            onManageAccess = ::openAppSettings,
                             onBack = ::back
                         )
                         "sort" -> SortDeckScreen(

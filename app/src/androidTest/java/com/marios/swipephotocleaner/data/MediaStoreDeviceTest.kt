@@ -520,4 +520,37 @@ class MediaStoreDeviceTest {
             scenario.close()
         }
     }
+
+    @Test fun managePhotoAccessOpensAndroidAppSettingsEvenWhenPermissionAlreadyGranted() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.uiAutomation.grantRuntimePermission(
+            context.packageName, Manifest.permission.READ_MEDIA_IMAGES
+        )
+        val device = UiDevice.getInstance(instrumentation)
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            val settingsButton = device.wait(Until.findObject(By.desc("Settings")), 20000)
+            assertNotNull("Home Settings icon did not appear", settingsButton)
+            settingsButton!!.click()
+            val manageButton = device.wait(Until.findObject(By.text("Manage access")), 12000)
+            assertNotNull("Manage access control missing from app Settings", manageButton)
+            manageButton!!.click()
+            val deadline = SystemClock.uptimeMillis() + 12000
+            var openedPackage: String? = null
+            while (SystemClock.uptimeMillis() < deadline) {
+                val foreground = device.currentPackageName
+                if (!foreground.isNullOrBlank() && foreground != context.packageName) {
+                    openedPackage = foreground
+                    break
+                }
+                SystemClock.sleep(250)
+            }
+            assertEquals("Manage access must open Android's system app settings",
+                "com.android.settings", openedPackage)
+            device.pressBack()
+        } finally {
+            scenario.close()
+        }
+    }
+
 }
