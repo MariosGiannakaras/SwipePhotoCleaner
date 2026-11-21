@@ -3,12 +3,20 @@ package com.marios.swipephotocleaner.data
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
+import android.app.Activity
+import android.os.Bundle
+import android.content.IntentSender
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.core.app.ActivityScenario
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import com.marios.swipephotocleaner.testsupport.ConsentProbeActivity
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -17,6 +25,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 
 /**
  * M06: genuine Android MediaProvider/SQLite integration on disposable, app-owned
@@ -216,5 +225,80 @@ class MediaStoreDeviceTest {
         assertNull("Verified completed move should be reconciled", db.dao().pendingFor(uri.toString()))
         assertEquals(destination, metadata(uri).path)
         assertEquals(expectedHash, hash(uri))
+    }
+
+    private fun confirmSystemDialog(sender: IntentSender, approve: Boolean): Int {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        ConsentProbeActivity.results.clear()
+        ActivityScenario.launch(ConsentProbeActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.ask(sender) }
+            val desired = if (approve) "button1" else "button2"
+            val button = device.wait(Until.findObject(By.res("android", desired)), 12_000)
+                ?: device.wait(Until.findObject(By.text(if (approve) "Allow" else "Cancel")), 4_000)
+                ?: device.wait(Until.findObject(By.text(if (approve) "Move to trash" else "Don't allow")), 4_000)
+                ?: throw AssertionError(
+                    "Android consent dialog missing expected " +
+                    (if (approve) "positive" else "negative") + " action"
+                )
+            button.click()
+            return requireNotNull(ConsentProbeActivity.results.poll(20, TimeUnit.SECONDS)) {
+                "Android did not deliver system-consent Activity result"
+            }
+        }
+    }
+
+    private fun isTrashed(uri: Uri): Boolean {
+        val args = Bundle().apply {
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+        }
+        return requireNotNull(resolver.query(
+            uri, arrayOf(MediaStore.MediaColumns.IS_TRASHED), args, null
+        )).use { cursor ->
+            check(cursor.moveToFirst()) { "Synthetic photo disappeared from MediaStore" }
+            cursor.getInt(0) == 1
+        }
+    }
+
+    @Test fun cancelledSystemTrashConsentKeepsPhotoAndQueueUntouched() = runBlocking {
+        val uri = create("m06_cancel_trash_${System.nanoTime()}.jpg")
+        val item = decision(uri).copy(target = "trash", destinationPath = null)
+        db.dao().savePending(item)
+        val before = bytes(uri)
+        val sender = MediaStore.createTrashRequest(resolver, listOf(uri), true).intentSender
+        assertEquals(Activity.RESULT_CANCELED, confirmSystemDialog(sender, approve = false))
+        assertFalse(isTrashed(uri))
+        assertArrayEquals(before, bytes(uri))
+        assertEquals(item, db.dao().pendingFor(uri.toString()))
+        println("M06_SYSTEM_TRASH_CANCEL verified")
+    }
+
+    @Test fun approvedSystemTrashConsentUsesSystemTrashNotPermanentDeletion() = runBlocking {
+        val uri = create("m06_approve_trash_${System.nanoTime()}.jpg")
+        val item = decision(uri).copy(target = "trash", destinationPath = null)
+        db.dao().savePending(item)
+        val sender = MediaStore.createTrashRequest(resolver, listOf(uri), true).intentSender
+        assertEquals(Activity.RESULT_OK, confirmSystemDialog(sender, approve = true))
+        assertTrue("Android must mark the image as trashed", isTrashed(uri))
+        val outcome = MediaOperations(context, db.dao()).executeAfterConsent(listOf(item), true)
+        assertEquals("System trash verification failed: ${outcome.lastError}",
+            1, outcome.completed)
+        assertNull(db.dao().pendingFor(uri.toString()))
+        assertTrue(isTrashed(uri))
+        println("M06_SYSTEM_TRASH_APPROVED verified")
+    }
+
+    @Test fun approvedSystemWriteConsentAllowsActualMediaProviderMove() = runBlocking {
+        val uri = create("m06_approve_write_${System.nanoTime()}.jpg")
+        val item = decision(uri)
+        db.dao().savePending(item)
+        val before = bytes(uri)
+        val sender = MediaStore.createWriteRequest(resolver, listOf(uri)).intentSender
+        assertEquals(Activity.RESULT_OK, confirmSystemDialog(sender, approve = true))
+        val outcome = MediaOperations(context, db.dao()).executeAfterConsent(listOf(item), false)
+        assertEquals("Approved write failed: ${outcome.lastError}", 1, outcome.completed)
+        assertEquals(destination, metadata(uri).path)
+        assertArrayEquals(before, bytes(uri))
+        assertNull(db.dao().pendingFor(uri.toString()))
+        println("M06_SYSTEM_WRITE_APPROVED verified")
     }
 }
