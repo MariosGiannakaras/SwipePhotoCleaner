@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
+import androidx.exifinterface.media.ExifInterface
 import com.marios.swipephotocleaner.core.CollisionNames
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -52,6 +53,13 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
             )
         }
     }
+
+    /** Prefer embedded image capture time, not gallery indexing timestamps. */
+    private fun originalCaptureTime(uri: Uri): Long? = runCatching {
+        resolver.openInputStream(uri)?.use { input ->
+            ExifInterface(input).getDateTimeOriginal()?.takeIf { it > 0L }
+        }
+    }.getOrNull()
 
     private fun sha256(uri: Uri): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -164,7 +172,8 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
         if (before.path == destination) error("Photo already belongs to the destination.")
         val hash = sha256(uri)
         val occupied = destinationNames(entry.sourceVolume, destination)
-        val taken = entry.captureMs
+        val taken = originalCaptureTime(uri)
+        // MediaStore DATE_MODIFIED is the pre-move filesystem last-modified fallback.
         val modified = entry.modifiedMs
         if (entry.originalName.lowercase(Locale.ROOT) in occupied &&
             taken == null && modified == null) {

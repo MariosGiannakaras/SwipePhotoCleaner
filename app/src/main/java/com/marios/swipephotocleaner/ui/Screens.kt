@@ -54,6 +54,7 @@ fun Header(title: String, onBack: (() -> Unit)? = null, onSettings: (() -> Unit)
 fun HomeScreen(
     pairs: List<FolderPair>,
     pending: List<PendingDecision>,
+    photos: List<GalleryPhoto>,
     onCreate: () -> Unit,
     onEdit: (Long) -> Unit,
     onSort: (Long?) -> Unit,
@@ -88,11 +89,13 @@ fun HomeScreen(
                             DestinationCard(
                                 pair.leftPath,
                                 pending.count { it.target == "folder" && it.destinationPath == pair.leftPath },
+                                photos.firstOrNull { FolderRules.isWithin(it.path, pair.leftPath) },
                                 Modifier.weight(1f)
                             ) { onReview(pair.leftPath, false) }
                             DestinationCard(
                                 pair.rightPath,
                                 pending.count { it.target == "folder" && it.destinationPath == pair.rightPath },
+                                photos.firstOrNull { FolderRules.isWithin(it.path, pair.rightPath) },
                                 Modifier.weight(1f)
                             ) { onReview(pair.rightPath, false) }
                         }
@@ -133,9 +136,10 @@ fun HomeScreen(
 }
 
 @Composable
-private fun DestinationCard(path: String, count: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun DestinationCard(path: String, count: Int, preview: GalleryPhoto?, modifier: Modifier, onClick: () -> Unit) {
     OutlinedCard(modifier.clickable(onClick = onClick)) {
         Column(Modifier.padding(10.dp)) {
+            if (preview != null) GalleryImage(preview.uri, Modifier.fillMaxWidth().height(80.dp), 300, ContentScale.Crop)
             Text(path.trimEnd('/').substringAfterLast('/'),
                 style = MaterialTheme.typography.titleMedium, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)

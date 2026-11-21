@@ -139,7 +139,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                 } else {
                     when (route) {
                         "home" -> HomeScreen(
-                            pairs, pending,
+                            pairs, pending, photos,
                             onCreate = { pairId = -1; route = "editor" },
                             onEdit = { pairId = it; route = "editor" },
                             onSort = { pairId = it ?: -1; route = "sort" },

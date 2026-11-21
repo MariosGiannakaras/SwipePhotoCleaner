@@ -122,12 +122,13 @@ fun SwipePhoto(
                 }
         ) {
             GalleryImage(photo.uri, Modifier.fillMaxSize())
-            if (abs(dragX) > 12f) {
-                val isRight = dragX > 0f
+            val effectiveX = dragX + release.value
+            if (abs(effectiveX) > 12f) {
+                val isRight = effectiveX > 0f
                 Box(
                     Modifier.fillMaxSize().background(
                         (if (isRight) Color(0xFF145C99) else Color(0xFF943F45))
-                            .copy(alpha = (abs(dragX) / 800f).coerceIn(0.10f, 0.43f))
+                            .copy(alpha = (abs(effectiveX) / 800f).coerceIn(0.10f, 0.43f))
                     ),
                     contentAlignment = if (isRight) Alignment.CenterEnd else Alignment.CenterStart
                 ) {
