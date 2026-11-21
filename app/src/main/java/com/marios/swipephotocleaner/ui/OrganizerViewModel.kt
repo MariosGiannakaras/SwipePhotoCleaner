@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicLong
 
 class OrganizerViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = AppDatabase.get(application).dao()
@@ -39,6 +40,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     val exclusions = dao.observeExclusions().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val kept = dao.observeKept().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    private val refreshGeneration = AtomicLong(0L) // suppress stale out-of-order gallery refreshes
     private val _photos = MutableStateFlow<List<GalleryPhoto>>(emptyList())
     val photos = _photos.asStateFlow()
 
@@ -58,9 +60,11 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     private var undoState: LastDecision? = null
 
     fun refreshPhotos() {
+        val generation = refreshGeneration.incrementAndGet()
         viewModelScope.launch {
             try {
                 val gallery = catalog.loadPhotos()
+                if (generation != refreshGeneration.get()) return@launch
                 _photos.value = gallery
                 // Reconciliation must not turn a revoked provider into an empty gallery.
                 viewModelScope.launch {
@@ -78,8 +82,10 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                _message.value = "Unable to read gallery: " +
-                    (failure.message ?: "access error")
+                if (generation == refreshGeneration.get()) {
+                    _message.value = "Unable to read gallery: " +
+                        (failure.message ?: "access error")
+                }
             }
         }
     }

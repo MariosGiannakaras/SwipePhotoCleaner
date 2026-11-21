@@ -151,7 +151,11 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                // Missing permissions or media are not proof that an operation succeeded.
+                // Inaccessible media are never proof of success. Keep the durable
+                // state so access restoration can reconcile or require review.
+                dao.savePending(entry.copy(errorMessage =
+                    "Cannot verify this photo. Restore gallery access and refresh to retry verification."
+                ))
             }
         }
         }

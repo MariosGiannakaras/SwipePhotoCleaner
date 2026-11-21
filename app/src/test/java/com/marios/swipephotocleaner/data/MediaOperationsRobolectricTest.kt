@@ -243,6 +243,94 @@ class MediaOperationsRobolectricTest {
         assertEquals(0, provider.updateCount)
     }
 
+
+    @Test fun threeQueuedPhotosSurviveRestartAndOnlyTwoApprovedItemsMove() = runBlocking {
+        val one = photo(170)
+        val two = photo(171)
+        val untouched = photo(172)
+        val originalOne = provider.items.getValue(170).file.readBytes()
+        val originalTwo = provider.items.getValue(171).file.readBytes()
+        val originalThree = provider.items.getValue(172).file.readBytes()
+        val name = "synthetic-three-photo-restart.db"
+        context.deleteDatabase(name)
+        try {
+            val initial = Room.databaseBuilder(context, AppDatabase::class.java, name)
+                .allowMainThreadQueries().build()
+            try {
+                initial.dao().savePending(one)
+                initial.dao().savePending(two)
+                initial.dao().savePending(untouched)
+            } finally {
+                initial.close()
+            }
+            val reopened = Room.databaseBuilder(context, AppDatabase::class.java, name)
+                .allowMainThreadQueries().build()
+            try {
+                assertEquals(3, reopened.dao().allPending().size)
+                val outcome = MediaOperations(context, reopened.dao())
+                    .executeAfterConsent(listOf(one, two), false)
+                assertEquals("Partial approval error: ${outcome.lastError}", 2, outcome.completed)
+                assertEquals(2, outcome.total)
+                assertEquals(listOf(untouched.photoUri),
+                    reopened.dao().allPending().map { it.photoUri })
+                assertEquals("Pictures/Sorted/", provider.items.getValue(170).path)
+                assertEquals("Pictures/Sorted/", provider.items.getValue(171).path)
+                assertEquals("DCIM/Camera/", provider.items.getValue(172).path)
+                assertArrayEquals(originalOne, provider.items.getValue(170).file.readBytes())
+                assertArrayEquals(originalTwo, provider.items.getValue(171).file.readBytes())
+                assertArrayEquals(originalThree, provider.items.getValue(172).file.readBytes())
+                assertEquals(2, provider.updateCount)
+            } finally {
+                reopened.close()
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun revokedAccessDuringInterruptedReconciliationRetainsDecisionAndError() = runBlocking {
+        val item = photo(173)
+        database.dao().savePending(item.copy(
+            operationState = "in_flight",
+            expectedName = item.originalName,
+            expectedSha256 = "expected-fingerprint"
+        ))
+        provider.deniedQueries += 173L
+        val operations = MediaOperations(context, database.dao())
+        operations.reconcileInterrupted()
+        val blocked = database.dao().pendingFor(item.photoUri)
+        assertEquals("in_flight", blocked?.operationState)
+        assertTrue(blocked?.errorMessage.orEmpty().contains("Restore gallery access"))
+        assertEquals(0, provider.updateCount)
+
+        // Access returns. The original bytes/path are still present, so the
+        // interrupted attempt may be marked pending for explicit re-approval.
+        provider.deniedQueries -= 173L
+        val realHash = MessageDigest.getInstance("SHA-256")
+            .digest(provider.items.getValue(173).file.readBytes())
+            .joinToString("") { "%02x".format(it) }
+        database.dao().savePending(requireNotNull(blocked).copy(expectedSha256 = realHash))
+        operations.reconcileInterrupted()
+        val retriable = database.dao().pendingFor(item.photoUri)
+        assertEquals("pending", retriable?.operationState)
+        assertNull(retriable?.expectedSha256)
+        assertNotNull(retriable?.errorMessage)
+        assertEquals(0, provider.updateCount)
+    }
+
+    @Test fun revokedReadBeforeMoveCannotDiscardPendingSelection() = runBlocking {
+        val item = photo(174)
+        database.dao().savePending(item)
+        provider.deniedQueries += 174L
+        val outcome = MediaOperations(context, database.dao())
+            .executeAfterConsent(listOf(item), false)
+        assertEquals(0, outcome.completed)
+        assertEquals(1, outcome.total)
+        assertNotNull(outcome.lastError)
+        assertEquals("failed", database.dao().pendingFor(item.photoUri)?.operationState)
+        assertEquals(0, provider.updateCount)
+    }
+
     private data class FakePhoto(
         val id: Long,
         var volume: String,
@@ -256,6 +344,7 @@ class MediaOperationsRobolectricTest {
     private class SyntheticMediaProvider : ContentProvider() {
         val items = mutableMapOf<Long, FakePhoto>()
         val failUpdates = mutableSetOf<Long>()
+        val deniedQueries = mutableSetOf<Long>()
         var updateCount = 0
 
         override fun onCreate() = true
@@ -289,6 +378,9 @@ class MediaOperationsRobolectricTest {
         ): Cursor {
             val columns = projection ?: emptyArray()
             val candidate = uri.lastPathSegment?.toLongOrNull()
+            if (candidate != null && candidate in deniedQueries) {
+                throw SecurityException("Synthetic photo provider access revoked")
+            }
             val rows = if (candidate != null) {
                 items[candidate]?.let { listOf(it) } ?: emptyList()
             } else {
