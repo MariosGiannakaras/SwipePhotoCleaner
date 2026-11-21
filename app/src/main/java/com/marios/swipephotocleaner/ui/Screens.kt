@@ -1,0 +1,504 @@
+package com.marios.swipephotocleaner.ui
+
+import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.marios.swipephotocleaner.core.FolderRules
+import com.marios.swipephotocleaner.core.SortCursor
+import com.marios.swipephotocleaner.core.SortKey
+import com.marios.swipephotocleaner.data.ExcludedFolder
+import com.marios.swipephotocleaner.data.FolderPair
+import com.marios.swipephotocleaner.data.GalleryPhoto
+import com.marios.swipephotocleaner.data.KeepReview
+import com.marios.swipephotocleaner.data.PendingDecision
+
+@Composable
+fun Header(title: String, onBack: (() -> Unit)? = null, onSettings: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (onBack != null) TextButton(onClick = onBack) { Text("Back") }
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (onSettings != null) IconButton(onClick = onSettings) {
+            Icon(Icons.Default.Settings, contentDescription = "Settings")
+        }
+    }
+}
+
+@Composable
+fun HomeScreen(
+    pairs: List<FolderPair>,
+    pending: List<PendingDecision>,
+    onCreate: () -> Unit,
+    onEdit: (Long) -> Unit,
+    onSort: (Long?) -> Unit,
+    onReview: (String?, Boolean) -> Unit,
+    onSettings: () -> Unit
+) {
+    Column {
+        Header("SwipePhotoCleaner", onSettings = onSettings)
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Folder pairs", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    TextButton(onClick = onCreate) { Text("New pair") }
+                }
+            }
+            if (pairs.isEmpty()) item {
+                Text("Create a folder pair to start sorting. Keep / Trash is ready below.")
+            }
+            items(pairs, key = { it.id }) { pair ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Left / Right", Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleMedium)
+                            TextButton(onClick = { onEdit(pair.id) }) { Text("Edit") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            DestinationCard(
+                                pair.leftPath,
+                                pending.count { it.target == "folder" && it.destinationPath == pair.leftPath },
+                                Modifier.weight(1f)
+                            ) { onReview(pair.leftPath, false) }
+                            DestinationCard(
+                                pair.rightPath,
+                                pending.count { it.target == "folder" && it.destinationPath == pair.rightPath },
+                                Modifier.weight(1f)
+                            ) { onReview(pair.rightPath, false) }
+                        }
+                        Button(onClick = { onSort(pair.id) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Start / Continue sorting")
+                        }
+                    }
+                }
+            }
+            item {
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        Text("Keep / Trash", style = MaterialTheme.typography.titleLarge)
+                        Text("Right to Keep, left to queue for system trash.")
+                        TextButton(onClick = { onReview(null, true) }) {
+                            Text("Pending trash (" + pending.count { it.target == "trash" } + ")")
+                        }
+                        Button(onClick = { onSort(null) }, Modifier.fillMaxWidth()) {
+                            Text("Start / Continue sorting")
+                        }
+                    }
+                }
+            }
+            val activePaths = pairs.flatMap { listOf(it.leftPath, it.rightPath) }.toSet()
+            val oldPaths = pending.filter { it.target == "folder" }
+                .mapNotNull { it.destinationPath }
+                .filter { it !in activePaths }.distinct()
+            if (oldPaths.isNotEmpty()) {
+                item { Text("Pending folders", style = MaterialTheme.typography.titleLarge) }
+                items(oldPaths) { path ->
+                    TextButton(onClick = { onReview(path, false) }) {
+                        Text(path + " (" + pending.count { it.destinationPath == path } + ")")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DestinationCard(path: String, count: Int, modifier: Modifier, onClick: () -> Unit) {
+    OutlinedCard(modifier.clickable(onClick = onClick)) {
+        Column(Modifier.padding(10.dp)) {
+            Text(path.trimEnd('/').substringAfterLast('/'),
+                style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+            Text(path, style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                overflow = TextOverflow.Ellipsis)
+            Text("Pending: " + count, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FolderPicker(paths: List<String>, onChoose: (String) -> Unit, onClose: () -> Unit) {
+    var newFolder by remember { mutableStateOf("") }
+    ModalBottomSheet(onDismissRequest = onClose) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text("Choose folder", style = MaterialTheme.typography.titleLarge)
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 310.dp)) {
+                items(paths.distinct().sorted()) { path ->
+                    TextButton(onClick = { onChoose(path) }) { Text(path) }
+                }
+            }
+            HorizontalDivider()
+            OutlinedTextField(
+                newFolder, { newFolder = it },
+                label = { Text("New folder (e.g. Pictures/Sorted)") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(
+                onClick = { FolderRules.normalize(newFolder)?.let(onChoose) },
+                enabled = FolderRules.normalize(newFolder) != null,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Use new folder") }
+        }
+    }
+}
+
+@Composable
+fun PairEditorScreen(
+    pair: FolderPair?,
+    knownPaths: List<String>,
+    exclusions: List<String>,
+    onSave: (String, String, Boolean, Boolean) -> Unit,
+    onBack: () -> Unit
+) {
+    var left by remember(pair?.id) { mutableStateOf(pair?.leftPath ?: "") }
+    var right by remember(pair?.id) { mutableStateOf(pair?.rightPath ?: "") }
+    var showLeft by remember(pair?.id) { mutableStateOf(pair?.showLeftSource ?: false) }
+    var showRight by remember(pair?.id) { mutableStateOf(pair?.showRightSource ?: false) }
+    var pickerFor by remember { mutableStateOf<String?>(null) }
+    val l = FolderRules.normalize(left)
+    val r = FolderRules.normalize(right)
+    Column(Modifier.fillMaxSize()) {
+        Header(if (pair == null) "New pair" else "Edit pair", onBack)
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text("Left swipe", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(left, { left = it }, modifier = Modifier.fillMaxWidth(),
+                label = { Text("Destination path") })
+            OutlinedButton(onClick = { pickerFor = "left" }) { Text("Choose existing or new folder") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Show photos from this folder", Modifier.weight(1f))
+                Switch(
+                    checked = showLeft && l != null && !FolderRules.isExcluded(l, exclusions),
+                    enabled = l != null && !FolderRules.isExcluded(l, exclusions),
+                    onCheckedChange = { showLeft = it }
+                )
+            }
+            HorizontalDivider()
+            Text("Right swipe", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(right, { right = it }, modifier = Modifier.fillMaxWidth(),
+                label = { Text("Destination path") })
+            OutlinedButton(onClick = { pickerFor = "right" }) { Text("Choose existing or new folder") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Show photos from this folder", Modifier.weight(1f))
+                Switch(
+                    checked = showRight && r != null && !FolderRules.isExcluded(r, exclusions),
+                    enabled = r != null && !FolderRules.isExcluded(r, exclusions),
+                    onCheckedChange = { showRight = it }
+                )
+            }
+            Text("Excluded folders cannot be enabled as sources. Existing pending decisions remain attached to their original destinations.",
+                style = MaterialTheme.typography.bodySmall)
+            Button(
+                onClick = { onSave(left, right, showLeft, showRight) },
+                enabled = l != null && r != null && l != r,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Save pair") }
+        }
+    }
+    if (pickerFor != null) FolderPicker(knownPaths, onChoose = { path ->
+        if (pickerFor == "left") left = path else right = path
+        pickerFor = null
+    }, onClose = { pickerFor = null })
+}
+
+@Composable
+fun SettingsScreen(
+    exclusions: List<ExcludedFolder>,
+    knownPaths: List<String>,
+    accessDescription: String,
+    onAdd: (String) -> Unit,
+    onRemove: (ExcludedFolder) -> Unit,
+    onManageAccess: () -> Unit,
+    onBack: () -> Unit
+) {
+    var showPicker by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        Header("Settings", onBack)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Excluded folders", style = MaterialTheme.typography.titleLarge)
+            Text("Photos in these folders and their subfolders are hidden from sorting. You can still choose them as destinations.")
+            exclusions.forEach { folder ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(folder.path, Modifier.weight(1f))
+                    TextButton(onClick = { onRemove(folder) }) { Text("Remove") }
+                }
+            }
+            OutlinedButton(onClick = { showPicker = true }) { Text("Add folder") }
+            HorizontalDivider()
+            Text("Photo access", style = MaterialTheme.typography.titleLarge)
+            Text(accessDescription)
+            OutlinedButton(onClick = onManageAccess) { Text("Manage access") }
+        }
+    }
+    if (showPicker) FolderPicker(knownPaths, onChoose = {
+        onAdd(it)
+        showPicker = false
+    }, onClose = { showPicker = false })
+}
+
+@Composable
+fun SortDeckScreen(
+    pair: FolderPair?,
+    photos: List<GalleryPhoto>,
+    pending: List<PendingDecision>,
+    kept: List<KeepReview>,
+    exclusions: List<String>,
+    viewModel: OrganizerViewModel,
+    onClose: () -> Unit
+) {
+    val modeKey = if (pair == null) "keep-trash" else "pair:" + pair.id
+    var anchor by remember(modeKey) { mutableStateOf<SortKey?>(null) }
+    var localQueued by remember(modeKey) { mutableStateOf(setOf<String>()) }
+    var lastQueued by remember(modeKey) { mutableStateOf<GalleryPhoto?>(null) }
+    LaunchedEffect(modeKey) { anchor = viewModel.progress(modeKey) }
+    val pendingUris = pending.map { it.photoUri }.toSet() + localQueued
+    val reviewedUris = kept.map { it.photoUri }.toSet()
+    val options = photos.filter {
+        it.uri.toString() !in pendingUris &&
+            !FolderRules.isExcluded(it.path, exclusions) &&
+            (pair == null || FolderRules.isVisibleSource(
+                it.path, pair.leftPath, pair.rightPath,
+                pair.showLeftSource, pair.showRightSource, exclusions
+            )) &&
+            (pair != null || it.uri.toString() !in reviewedUris)
+    }
+    val index = SortCursor.nextIndex(
+        options.map { SortKey(it.chronologicalMs, it.id) }, anchor
+    )
+    val current = options.getOrNull(index)
+    val next = options.getOrNull(index + 1)
+
+    fun rememberPhoto(item: GalleryPhoto?) {
+        if (item == null) {
+            anchor = SortKey(Long.MIN_VALUE, Long.MIN_VALUE)
+        } else {
+            anchor = SortKey(item.chronologicalMs, item.id)
+            viewModel.saveProgress(modeKey, item)
+        }
+    }
+
+    fun choose(right: Boolean) {
+        val photo = current ?: return
+        val destination = if (pair == null) null else if (right) pair.rightPath else pair.leftPath
+        if (pair != null && destination != null && FolderRules.isWithin(photo.path, destination)) {
+            viewModel.report("Photo already belongs to that folder. Choose the other side.")
+            return
+        }
+        lastQueued = photo
+        localQueued = localQueued + photo.uri.toString()
+        rememberPhoto(next)
+        viewModel.decide(photo, destination, pair == null, right)
+    }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (current != null) {
+            SwipePhoto(
+                photo = current,
+                nextPhoto = next,
+                leftName = pair?.leftPath?.trimEnd('/')?.substringAfterLast('/') ?: "Trash",
+                rightName = pair?.rightPath?.trimEnd('/')?.substringAfterLast('/') ?: "Keep",
+                onLeft = { choose(false) },
+                onRight = { choose(true) },
+                onNext = { if (next != null) rememberPhoto(next) },
+                onPrevious = { if (index > 0) rememberPhoto(options[index - 1]) },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text("No photos to sort", Modifier.align(Alignment.Center), color = Color.White)
+        }
+        IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+            Icon(Icons.Default.Close, contentDescription = "Close sorting", tint = Color.White)
+        }
+        val undoAvailable by viewModel.undoAvailable.collectAsState()
+        if (undoAvailable && lastQueued != null) {
+            TextButton(
+                onClick = {
+                    viewModel.undoLast()
+                    val last = lastQueued
+                    if (last != null) {
+                        localQueued = localQueued - last.uri.toString()
+                        rememberPhoto(last)
+                    }
+                    lastQueued = null
+                },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
+            ) { Text("Undo", color = Color.White) }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ReviewScreen(
+    path: String?,
+    isTrash: Boolean,
+    pending: List<PendingDecision>,
+    photos: List<GalleryPhoto>,
+    selectionMode: Boolean,
+    selected: Set<String>,
+    initialScroll: Int,
+    onToggleMode: () -> Unit,
+    onToggle: (String) -> Unit,
+    onSelectAll: () -> Unit,
+    onPreview: (String, Int) -> Unit,
+    onChangeDestination: (Set<String>, String) -> Unit,
+    onRemove: (Set<String>) -> Unit,
+    onExecute: (Set<String>) -> Unit,
+    onBack: () -> Unit
+) {
+    val queue = pending.filter {
+        if (isTrash) it.target == "trash"
+        else it.target == "folder" && it.destinationPath == path
+    }
+    val photosByUri = photos.associateBy { it.uri.toString() }
+    var overflow by remember { mutableStateOf(false) }
+    var changeDestination by remember { mutableStateOf(false) }
+    var destinationText by remember { mutableStateOf("") }
+    val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = initialScroll)
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                Header(if (isTrash) "Pending trash" else (path ?: "Pending"), onBack)
+            }
+            TextButton(onClick = onToggleMode) {
+                Text(if (selectionMode) "Done" else "Select")
+            }
+        }
+        Text(queue.size.toString() + " pending photos", Modifier.padding(horizontal = 16.dp))
+        if (selectionMode) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(selected.size.toString() + " selected", Modifier.weight(1f))
+                TextButton(onClick = onSelectAll) { Text("Select all") }
+                Box {
+                    IconButton(onClick = { overflow = true }) { Text("•••") }
+                    DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
+                        if (!isTrash) DropdownMenuItem(
+                            text = { Text("Change destination") },
+                            onClick = { overflow = false; changeDestination = true },
+                            enabled = selected.isNotEmpty()
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Remove from list") },
+                            onClick = { overflow = false; onRemove(selected) },
+                            enabled = selected.isNotEmpty()
+                        )
+                    }
+                }
+            }
+        }
+        if (queue.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("No pending photos")
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                state = gridState,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(3.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                items(queue, key = { it.photoUri }) { item ->
+                    val photo = photosByUri[item.photoUri]
+                    Box(
+                        Modifier.aspectRatio(1f).background(Color.DarkGray)
+                            .combinedClickable(
+                                onClick = {
+                                    if (selectionMode) onToggle(item.photoUri)
+                                    else onPreview(item.photoUri, gridState.firstVisibleItemIndex)
+                                },
+                                onLongClick = { onToggle(item.photoUri) }
+                            )
+                    ) {
+                        if (photo != null) {
+                            GalleryImage(photo.uri, Modifier.fillMaxSize(), 260, ContentScale.Crop)
+                        } else {
+                            Text("Unavailable", Modifier.align(Alignment.Center), color = Color.White)
+                        }
+                        if (item.photoUri in selected) {
+                            Icon(
+                                Icons.Default.CheckCircle,
+                                contentDescription = "Selected",
+                                tint = Color(0xFF397FFF),
+                                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                            )
+                        }
+                        if (item.operationState != "pending") {
+                            Text(item.operationState, Modifier.align(Alignment.BottomStart)
+                                .background(Color.Black.copy(alpha = 0.65f)).padding(3.dp),
+                                color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+            if (selectionMode) {
+                Button(
+                    enabled = selected.isNotEmpty(),
+                    onClick = { onExecute(selected) },
+                    modifier = Modifier.fillMaxWidth().padding(12.dp)
+                ) {
+                    Text((if (isTrash) "Move to trash (" else "Move (") + selected.size + ")")
+                }
+            }
+        }
+    }
+    if (changeDestination) {
+        AlertDialog(
+            onDismissRequest = { changeDestination = false },
+            title = { Text("Change destination") },
+            text = {
+                OutlinedTextField(destinationText, { destinationText = it },
+                    label = { Text("New folder path") })
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onChangeDestination(selected, destinationText)
+                        changeDestination = false
+                    },
+                    enabled = FolderRules.normalize(destinationText) != null
+                ) { Text("Change") }
+            },
+            dismissButton = { TextButton(onClick = { changeDestination = false }) { Text("Cancel") } }
+        )
+    }
+}
