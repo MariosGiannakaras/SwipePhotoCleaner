@@ -21,6 +21,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
+import java.security.MessageDigest
 
 /**
  * Exercise the real MediaOperations class against disposable, synthetic provider rows.
@@ -189,6 +190,57 @@ class MediaOperationsRobolectricTest {
         assertNotEquals("reused.jpg", provider.items.getValue(109).name)
         assertTrue(provider.items.getValue(109).name.endsWith(".jpg"))
         assertEquals("Pictures/Sorted/", provider.items.getValue(108).path)
+    }
+
+
+    @Test fun completedMoveAfterProcessInterruptionReconcilesOnlyWithMatchingHash() = runBlocking {
+        val item = photo(130)
+        val existingBytes = provider.items.getValue(130).file.readBytes()
+        val photo = provider.items.getValue(130)
+        photo.path = "Pictures/Sorted/"
+        photo.name = "synthetic_130.jpg"
+        val hash = MessageDigest.getInstance("SHA-256").digest(existingBytes)
+            .joinToString("") { "%02x".format(it) }
+        database.dao().savePending(item.copy(
+            operationState = "in_flight",
+            expectedName = "synthetic_130.jpg",
+            expectedSha256 = hash
+        ))
+        MediaOperations(context, database.dao()).reconcileInterrupted()
+        assertNull(database.dao().pendingFor(item.photoUri))
+        assertArrayEquals(existingBytes, photo.file.readBytes())
+        assertEquals(0, provider.updateCount)
+    }
+
+    @Test fun mismatchedContentAfterMoveMustRemainInFlightForInspection() = runBlocking {
+        val item = photo(131)
+        provider.items.getValue(131).path = "Pictures/Sorted/"
+        val expected = item.originalName
+        database.dao().savePending(item.copy(
+            operationState = "in_flight",
+            expectedName = expected,
+            expectedSha256 = "unmatched-sha"
+        ))
+        MediaOperations(context, database.dao()).reconcileInterrupted()
+        val unresolved = database.dao().pendingFor(item.photoUri)
+        assertEquals("in_flight", unresolved?.operationState)
+        assertTrue(unresolved?.errorMessage.orEmpty().contains("cannot be verified"))
+        assertEquals(0, provider.updateCount)
+    }
+
+    @Test fun disappearedPhotoCannotBeSilentlyMarkedCompleted() = runBlocking {
+        val item = photo(132)
+        database.dao().savePending(item.copy(
+            operationState = "in_flight",
+            expectedName = item.originalName,
+            expectedSha256 = "unknown"
+        ))
+        provider.items.remove(132)
+        MediaOperations(context, database.dao()).reconcileInterrupted()
+        val unresolved = database.dao().pendingFor(item.photoUri)
+        assertEquals("in_flight", unresolved?.operationState)
+        assertNotNull(unresolved?.errorMessage)
+        assertEquals(0, provider.updateCount)
     }
 
     private data class FakePhoto(

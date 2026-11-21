@@ -1,6 +1,8 @@
 package com.marios.swipephotocleaner.data
 
 import android.content.Context
+import androidx.room.Room
+import kotlinx.coroutines.runBlocking
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
@@ -42,6 +44,57 @@ class DatabaseMigrationsTest {
                 }
         } finally {
             helper.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun opensRealVersionOneDatabaseWithPendingRowsViaRoomTwo() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val name = "legacy-v1-to-v2-test.db"
+        context.deleteDatabase(name)
+        try {
+            context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { legacy ->
+                legacy.execSQL("""CREATE TABLE IF NOT EXISTS `folder_pairs` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `leftPath` TEXT NOT NULL, `rightPath` TEXT NOT NULL,
+                    `showLeftSource` INTEGER NOT NULL, `showRightSource` INTEGER NOT NULL,
+                    `createdAt` INTEGER NOT NULL)""".trimIndent())
+                legacy.execSQL("""CREATE TABLE IF NOT EXISTS `pending_decisions` (
+                    `photoUri` TEXT NOT NULL PRIMARY KEY, `destinationPath` TEXT,
+                    `target` TEXT NOT NULL, `originalPath` TEXT NOT NULL,
+                    `sourceVolume` TEXT NOT NULL, `originalName` TEXT NOT NULL,
+                    `captureMs` INTEGER, `modifiedMs` INTEGER,
+                    `expectedName` TEXT, `expectedSha256` TEXT,
+                    `operationState` TEXT NOT NULL, `errorMessage` TEXT,
+                    `queuedAt` INTEGER NOT NULL)""".trimIndent())
+                legacy.execSQL("CREATE TABLE IF NOT EXISTS `global_exclusions` (`path` TEXT NOT NULL PRIMARY KEY)")
+                legacy.execSQL("CREATE TABLE IF NOT EXISTS `keep_reviews` (`photoUri` TEXT NOT NULL PRIMARY KEY, `reviewedAt` INTEGER NOT NULL)")
+                legacy.execSQL("CREATE TABLE IF NOT EXISTS `sort_progress` (`modeKey` TEXT NOT NULL PRIMARY KEY, `anchorCaptureMs` INTEGER NOT NULL, `anchorId` INTEGER NOT NULL)")
+                legacy.execSQL("""INSERT INTO pending_decisions (
+                    photoUri, destinationPath, target, originalPath, sourceVolume,
+                    originalName, captureMs, modifiedMs, expectedName,
+                    expectedSha256, operationState, errorMessage, queuedAt
+                ) VALUES ('content://media/external_primary/images/media/9',
+                          'Pictures/Sorted/', 'folder', 'DCIM/Camera/',
+                          'external_primary', 'legacy.jpg', NULL, 1730000000000,
+                          NULL, NULL, 'pending', NULL, 1720000000000)""".trimIndent())
+                legacy.execSQL("PRAGMA user_version = 1")
+            }
+            val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
+                .addMigrations(DatabaseMigrations.MIGRATION_1_2)
+                .allowMainThreadQueries()
+                .build()
+            try {
+                val uri = "content://media/external_primary/images/media/9"
+                val original = requireNotNull(migrated.dao().pendingFor(uri))
+                assertEquals("legacy.jpg", original.originalName)
+                assertNull(original.sourceSize)
+                migrated.dao().savePending(original.copy(sourceSize = 1234L))
+                assertEquals(1234L, migrated.dao().pendingFor(uri)?.sourceSize)
+            } finally {
+                migrated.close()
+            }
+        } finally {
             context.deleteDatabase(name)
         }
     }
