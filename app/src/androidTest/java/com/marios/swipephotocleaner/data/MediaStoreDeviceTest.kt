@@ -1,0 +1,220 @@
+package com.marios.swipephotocleaner.data
+
+import android.content.ContentResolver
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.security.MessageDigest
+
+/**
+ * M06: genuine Android MediaProvider/SQLite integration on disposable, app-owned
+ * synthetic JPEG images. Does NOT stand in for third-party media consent dialogs
+ * or OEM-specific UI. Test-only APKs must never be distributed.
+ */
+@RunWith(AndroidJUnit4::class)
+class MediaStoreDeviceTest {
+    private lateinit var context: Context
+    private lateinit var resolver: ContentResolver
+    private lateinit var db: AppDatabase
+    private val fixtures = mutableListOf<Uri>()
+
+    private val origin = "Pictures/SwipePhotoCleanerM06Source/"
+    private val destination = "Pictures/SwipePhotoCleanerM06Sorted/"
+
+    @Before fun prepare() {
+        context = InstrumentationRegistry.getInstrumentation().targetContext
+        resolver = context.contentResolver
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries().build()
+    }
+
+    @After fun cleanup() {
+        db.close()
+        // Only remove fixtures created and owned by this test application.
+        // Production app code must never call permanent deletion.
+        fixtures.forEach { uri -> runCatching { resolver.delete(uri, null, null) } }
+    }
+
+    private fun create(name: String, directory: String = origin, shade: Int = Color.BLUE): Uri {
+        val uri = requireNotNull(resolver.insert(
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+            ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, directory)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+        )) { "Could not insert synthetic MediaStore image" }
+        fixtures += uri
+        val bitmap = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+        try {
+            bitmap.eraseColor(shade)
+            resolver.openOutputStream(uri, "w")!!.use { output ->
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output))
+            }
+        } finally {
+            bitmap.recycle()
+        }
+        check(resolver.update(uri, ContentValues().apply {
+            put(MediaStore.MediaColumns.IS_PENDING, 0)
+        }, null, null) == 1)
+        return uri
+    }
+
+    private fun bytes(uri: Uri): ByteArray =
+        requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+
+    private fun hash(uri: Uri): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes(uri))
+            .joinToString("") { "%02x".format(it) }
+
+    private data class Meta(
+        val name: String, val path: String, val volume: String,
+        val size: Long, val modifiedMs: Long?
+    )
+
+    private fun metadata(uri: Uri): Meta {
+        val columns = arrayOf(
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.RELATIVE_PATH,
+            MediaStore.MediaColumns.VOLUME_NAME,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_MODIFIED
+        )
+        return requireNotNull(resolver.query(uri, columns, null, null, null)).use { cursor ->
+            check(cursor.moveToFirst()) { "Synthetic image is missing" }
+            Meta(
+                name = cursor.getString(0),
+                path = cursor.getString(1),
+                volume = cursor.getString(2),
+                size = cursor.getLong(3),
+                modifiedMs = if (cursor.isNull(4)) null else cursor.getLong(4) * 1000L
+            )
+        }
+    }
+
+    private fun decision(uri: Uri, to: String = destination): PendingDecision {
+        val row = metadata(uri)
+        return PendingDecision(
+            photoUri = uri.toString(),
+            destinationPath = to, target = "folder",
+            originalPath = row.path, sourceVolume = row.volume,
+            originalName = row.name, captureMs = null,
+            modifiedMs = row.modifiedMs, sourceSize = row.size
+        )
+    }
+
+    @Test fun realMediaProviderMovesOwnedJpegWithoutRewritingBytes() = runBlocking {
+        val uri = create("m06_single_${System.nanoTime()}.jpg")
+        val expected = bytes(uri)
+        val entry = decision(uri)
+        db.dao().savePending(entry)
+        val result = MediaOperations(context, db.dao()).executeAfterConsent(listOf(entry), false)
+        assertEquals("Move failure: ${result.lastError}", 1, result.completed)
+        assertNull(result.lastError)
+        assertNull(db.dao().pendingFor(uri.toString()))
+        assertEquals(destination, metadata(uri).path)
+        assertArrayEquals(expected, bytes(uri))
+        assertEquals(entry.sourceSize, metadata(uri).size)
+    }
+
+    @Test fun realProviderCollisionPreservesExistingImageAndRenamesOnlyIncoming() = runBlocking {
+        val name = "m06_collision_${System.nanoTime()}.jpg"
+        val existing = create(name, destination, Color.RED)
+        val incoming = create(name, origin, Color.GREEN)
+        val prior = bytes(existing)
+        val incomingBytes = bytes(incoming)
+        val entry = decision(incoming)
+        db.dao().savePending(entry)
+        val result = MediaOperations(context, db.dao()).executeAfterConsent(listOf(entry), false)
+        assertEquals("Collision failure: ${result.lastError}", 1, result.completed)
+        assertEquals(name, metadata(existing).name)
+        assertArrayEquals(prior, bytes(existing))
+        assertEquals(destination, metadata(incoming).path)
+        assertNotEquals(name, metadata(incoming).name)
+        assertTrue(metadata(incoming).name.endsWith(".jpg"))
+        assertArrayEquals(incomingBytes, bytes(incoming))
+    }
+
+    @Test fun approvedSubsetAfterReopeningDiskQueueLeavesThirdPhotoPending() = runBlocking {
+        val a = create("m06_a_${System.nanoTime()}.jpg")
+        val b = create("m06_b_${System.nanoTime()}.jpg")
+        val c = create("m06_c_${System.nanoTime()}.jpg")
+        val first = decision(a)
+        val second = decision(b)
+        val third = decision(c)
+        val untouched = bytes(c)
+        val databaseName = "m06-device-${System.nanoTime()}.db"
+        context.deleteDatabase(databaseName)
+        try {
+            Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
+                .allowMainThreadQueries().build().use { disk ->
+                    disk.dao().savePending(first)
+                    disk.dao().savePending(second)
+                    disk.dao().savePending(third)
+                }
+            Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
+                .allowMainThreadQueries().build().use { reopened ->
+                    assertEquals(3, reopened.dao().allPending().size)
+                    val result = MediaOperations(context, reopened.dao())
+                        .executeAfterConsent(listOf(first, second), false)
+                    assertEquals("Batch failure: ${result.lastError}", 2, result.completed)
+                    assertEquals(2, result.total)
+                    assertEquals(setOf(third.photoUri),
+                        reopened.dao().allPending().map { it.photoUri }.toSet())
+                }
+            assertEquals(destination, metadata(a).path)
+            assertEquals(destination, metadata(b).path)
+            assertEquals(origin, metadata(c).path)
+            assertArrayEquals(untouched, bytes(c))
+        } finally {
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test fun externalRenameBeforeExecutionIsRejectedWithoutChangingLocation() = runBlocking {
+        val uri = create("m06_rename_${System.nanoTime()}.jpg")
+        val original = decision(uri)
+        db.dao().savePending(original)
+        val newName = "m06_externally_renamed_${System.nanoTime()}.jpg"
+        assertEquals(1, resolver.update(uri, ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, newName)
+        }, null, null))
+        val result = MediaOperations(context, db.dao()).executeAfterConsent(listOf(original), false)
+        assertEquals(0, result.completed)
+        assertTrue(result.lastError.orEmpty().contains("renamed"))
+        assertEquals(origin, metadata(uri).path)
+        assertEquals(newName, metadata(uri).name)
+        assertEquals("failed", db.dao().pendingFor(uri.toString())?.operationState)
+    }
+
+    @Test fun interruptedMoveIsReconciledUsingActualProviderAndSha256() = runBlocking {
+        val uri = create("m06_restart_${System.nanoTime()}.jpg")
+        val entry = decision(uri)
+        val expectedHash = hash(uri)
+        val changed = resolver.update(uri, ContentValues().apply {
+            put(MediaStore.MediaColumns.RELATIVE_PATH, destination)
+        }, null, null)
+        assertEquals(1, changed)
+        db.dao().savePending(entry.copy(
+            operationState = "in_flight", expectedName = entry.originalName,
+            expectedSha256 = expectedHash
+        ))
+        MediaOperations(context, db.dao()).reconcileInterrupted()
+        assertNull("Verified completed move should be reconciled", db.dao().pendingFor(uri.toString()))
+        assertEquals(destination, metadata(uri).path)
+        assertEquals(expectedHash, hash(uri))
+    }
+}
