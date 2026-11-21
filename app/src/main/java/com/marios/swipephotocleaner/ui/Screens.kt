@@ -369,7 +369,8 @@ fun SortDeckScreen(
                 }
             }
         }
-        IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+        IconButton(onClick = onClose,
+            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp)) {
             Icon(Icons.Default.Close, contentDescription = "Close sorting", tint = Color.White)
         }
         val undoAvailable by viewModel.undoAvailable.collectAsState()
@@ -391,7 +392,8 @@ fun SortDeckScreen(
                         }
                     }
                 },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .navigationBarsPadding().padding(16.dp)
             ) { Text("Undo", color = Color.White) }
         }
     }

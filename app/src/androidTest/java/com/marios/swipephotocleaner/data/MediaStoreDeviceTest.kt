@@ -6,6 +6,8 @@ import android.content.Context
 import android.app.Activity
 import android.Manifest
 import android.os.SystemClock
+import android.view.WindowInsets
+import java.util.concurrent.atomic.AtomicInteger
 import android.os.Bundle
 import android.content.IntentSender
 import android.graphics.Bitmap
@@ -466,6 +468,30 @@ class MediaStoreDeviceTest {
         } finally {
             dao.removePending(listOf(uri.toString()))
             dao.deletePair(pair.copy(id = pairId))
+        }
+    }
+
+    @Test fun realHomeHeaderIsBelowAndroidStatusBarInset() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            val title = device.wait(Until.findObject(By.text("SwipePhotoCleaner")), 20000)
+            assertNotNull("Home title did not appear", title)
+            val inset = AtomicInteger(0)
+            scenario.onActivity { activity ->
+                inset.set(activity.window.decorView.rootWindowInsets
+                    ?.getInsets(WindowInsets.Type.statusBars())?.top ?: 0)
+            }
+            assertTrue("Android 35 status bar inset should be present", inset.get() > 0)
+            assertTrue(
+                "Home title overlaps status bar: titleTop=${title!!.visibleBounds.top}, " +
+                "statusBarInset=${inset.get()}",
+                title.visibleBounds.top >= inset.get()
+            )
+        } finally {
+            scenario.close()
         }
     }
 }

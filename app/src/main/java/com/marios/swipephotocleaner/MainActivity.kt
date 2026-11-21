@@ -11,6 +11,9 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.graphics.Color
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,6 +36,8 @@ import com.marios.swipephotocleaner.ui.*
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // API 35 enforces edge-to-edge; opt in consistently on older devices.
+        enableEdgeToEdge()
         setContent { SwipePhotoCleanerRoot() }
     }
 }
@@ -101,6 +106,17 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val message by vm.message.collectAsState()
     val working by vm.working.collectAsState()
     var route by rememberSaveable { mutableStateOf("home") }
+    // Dark status/navigation icons on light content, light icons above dark
+    // full-bleed photo surfaces. Readjust when navigating between screen types.
+    val darkPhotoSurface = access != Access.DENIED &&
+        (route == "sort" || route == "preview")
+    SideEffect {
+        (context as? Activity)?.window?.let { window ->
+            val bars = WindowCompat.getInsetsController(window, window.decorView)
+            bars.isAppearanceLightStatusBars = !darkPhotoSurface
+            bars.isAppearanceLightNavigationBars = !darkPhotoSurface
+        }
+    }
     var pairId by rememberSaveable { mutableLongStateOf(-1L) }
     var reviewPath by rememberSaveable { mutableStateOf<String?>(null) }
     var reviewTrash by rememberSaveable { mutableStateOf(false) }
@@ -135,8 +151,17 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     BackHandler(route != "home") { back() }
 
     MaterialTheme {
-        Surface(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize()) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = if (darkPhotoSurface) Color.Black else MaterialTheme.colorScheme.background,
+            contentColor = if (darkPhotoSurface) Color.White else MaterialTheme.colorScheme.onBackground
+        ) {
+            // Preserve edge-to-edge photos in Sort. All text-heavy screens,
+            // dialogs and touch controls remain clear of status/nav/cutouts.
+            Box(
+                if (darkPhotoSurface && route == "sort") Modifier.fillMaxSize()
+                else Modifier.fillMaxSize().safeDrawingPadding()
+            ) {
                 if (access == Access.DENIED) {
                     Column(
                         Modifier.fillMaxSize().padding(24.dp),
@@ -245,7 +270,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                     )
                 }
                 if (message != null) {
-                    Card(Modifier.align(Alignment.BottomCenter).padding(16.dp)) {
+                    Card(Modifier.align(Alignment.BottomCenter)
+                        .navigationBarsPadding().padding(16.dp)) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(message.orEmpty(), Modifier.weight(1f))
                             TextButton(onClick = vm::clearMessage) { Text("Dismiss") }
