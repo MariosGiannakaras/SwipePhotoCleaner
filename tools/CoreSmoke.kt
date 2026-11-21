@@ -41,5 +41,8 @@ fun main() {
     check(SortCursor.nextIndex(ordered, SortKey(250, 99)) == 1)
     check(SortCursor.nextIndex(ordered, SortKey(100, 1)) == 2)
     check(SortCursor.nextIndex(ordered, SortKey(50, 5)) == 3)
-    println("PASS: 24 core assertions")
+    check(SortCursor.nextIndex(ordered, SortCursor.END) == ordered.size)
+    check(SortCursor.nextIndex(ordered, null) == 0)
+    check(SortCursor.nextIndex(listOf(ordered[0]), ordered[1]) == 1)
+    println("PASS: 27 core assertions")
 }

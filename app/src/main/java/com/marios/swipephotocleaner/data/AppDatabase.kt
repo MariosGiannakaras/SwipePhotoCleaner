@@ -7,6 +7,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
@@ -54,6 +55,23 @@ interface OrganizerDao {
 
     @Query("DELETE FROM keep_reviews WHERE photoUri = :uri")
     suspend fun removeKept(uri: String)
+
+    /** A completed swipe must persist its decision and next cursor together. */
+    @Transaction
+    suspend fun queueAndAdvance(item: PendingDecision, cursor: SortProgress): Boolean {
+        if (pendingFor(item.photoUri) != null) return false
+        savePending(item)
+        saveProgress(cursor)
+        return true
+    }
+
+    @Transaction
+    suspend fun keepAndAdvance(review: KeepReview, cursor: SortProgress): Boolean {
+        if (pendingFor(review.photoUri) != null) return false
+        markKept(review)
+        saveProgress(cursor)
+        return true
+    }
 
     @Query("SELECT * FROM sort_progress WHERE modeKey = :key LIMIT 1")
     suspend fun progressFor(key: String): SortProgress?

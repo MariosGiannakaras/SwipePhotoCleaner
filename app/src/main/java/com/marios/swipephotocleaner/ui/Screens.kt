@@ -288,6 +288,7 @@ fun SortDeckScreen(
     var anchor by remember(modeKey) { mutableStateOf<SortKey?>(null) }
     var cursorLoaded by remember(modeKey) { mutableStateOf(false) }
     var localQueued by remember(modeKey) { mutableStateOf(setOf<String>()) }
+    var isCommitting by remember(modeKey) { mutableStateOf(false) }
     var lastQueued by remember(modeKey) { mutableStateOf<GalleryPhoto?>(null) }
     LaunchedEffect(modeKey) {
         cursorLoaded = false
@@ -313,25 +314,33 @@ fun SortDeckScreen(
     val next = if (cursorLoaded) options.getOrNull(index + 1) else null
 
     fun rememberPhoto(item: GalleryPhoto?) {
-        if (item == null) {
-            anchor = SortKey(Long.MIN_VALUE, Long.MIN_VALUE)
-        } else {
-            anchor = SortKey(item.chronologicalMs, item.id)
-            viewModel.saveProgress(modeKey, item)
-        }
+        val nextCursor = item?.let { SortKey(it.chronologicalMs, it.id) } ?: SortCursor.END
+        anchor = nextCursor
+        viewModel.saveProgress(modeKey, nextCursor)
     }
 
     fun choose(right: Boolean) {
+        if (isCommitting) return
         val photo = current ?: return
         val destination = if (pair == null) null else if (right) pair.rightPath else pair.leftPath
         if (pair != null && destination != null && FolderRules.isWithin(photo.path, destination)) {
             viewModel.report("Photo already belongs to that folder. Choose the other side.")
             return
         }
+        val nextCursor = next?.let { SortKey(it.chronologicalMs, it.id) } ?: SortCursor.END
+        isCommitting = true
         lastQueued = photo
         localQueued = localQueued + photo.uri.toString()
-        rememberPhoto(next)
-        viewModel.decide(photo, destination, pair == null, right)
+        anchor = nextCursor
+        // Room commits the decision and cursor atomically. Roll back optimistic UI on failure.
+        viewModel.decide(photo, destination, pair == null, right, modeKey, nextCursor) { saved ->
+            if (!saved) {
+                localQueued = localQueued - photo.uri.toString()
+                anchor = SortKey(photo.chronologicalMs, photo.id)
+                lastQueued = null
+            }
+            isCommitting = false
+        }
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -343,13 +352,20 @@ fun SortDeckScreen(
                 rightName = pair?.rightPath?.trimEnd('/')?.substringAfterLast('/') ?: "Keep",
                 onLeft = { choose(false) },
                 onRight = { choose(true) },
-                onNext = { if (next != null) rememberPhoto(next) },
-                onPrevious = { if (index > 0) rememberPhoto(options[index - 1]) },
+                onNext = { if (!isCommitting && next != null) rememberPhoto(next) },
+                onPrevious = { if (!isCommitting && index > 0) rememberPhoto(options[index - 1]) },
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            Text(if (cursorLoaded) "No photos to sort" else "Loading progress…",
-                Modifier.align(Alignment.Center), color = Color.White)
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(if (cursorLoaded) "No photos to sort" else "Loading progress…",
+                    color = Color.White)
+                if (cursorLoaded && options.isNotEmpty()) {
+                    TextButton(onClick = { rememberPhoto(options.first()) }) {
+                        Text("Start from newest", color = Color.White)
+                    }
+                }
+            }
         }
         IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
             Icon(Icons.Default.Close, contentDescription = "Close sorting", tint = Color.White)

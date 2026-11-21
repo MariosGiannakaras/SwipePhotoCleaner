@@ -45,6 +45,14 @@ class FolderRulesTest {
         ) { it == "photo.jpg" })
     }
 
+    @Test fun completedLastPhotoRemainsAtEndAfterRestart() {
+        val ordered = listOf(SortKey(300, 3), SortKey(200, 2))
+        assertEquals(2, SortCursor.nextIndex(ordered, SortCursor.END))
+        assertEquals(0, SortCursor.nextIndex(ordered, null))
+        // After the final decision was queued, existing older photos must not reappear.
+        assertEquals(1, SortCursor.nextIndex(listOf(ordered[0]), ordered[1]))
+    }
+
     @Test fun missingAnchorResumesAtNextOlderPhoto() {
         val ordered = listOf(SortKey(300, 3), SortKey(200, 2), SortKey(100, 1))
         assertEquals(1, SortCursor.nextIndex(ordered, SortKey(250, 99)))

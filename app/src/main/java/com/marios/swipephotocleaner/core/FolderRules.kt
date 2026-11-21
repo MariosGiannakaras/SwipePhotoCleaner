@@ -96,6 +96,9 @@ data class SortKey(val captureMs: Long, val id: Long)
 
 /** A newer photo inserted before the cursor must not reset the user's place. */
 object SortCursor {
+    /** Persistent end marker: no older unreviewed photo exists at this cursor. */
+    val END = SortKey(Long.MIN_VALUE, Long.MIN_VALUE)
+
     fun nextIndex(ordered: List<SortKey>, anchor: SortKey?): Int {
         if (ordered.isEmpty() || anchor == null) return 0
         val exact = ordered.indexOf(anchor)

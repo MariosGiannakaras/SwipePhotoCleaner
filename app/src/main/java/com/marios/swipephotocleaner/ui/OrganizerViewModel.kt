@@ -19,11 +19,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class OrganizerViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = AppDatabase.get(application).dao()
     private val catalog = MediaCatalog(application)
     private val operations = MediaOperations(application, dao)
+    private val progressLock = Mutex() // preserve cursor order across browsing and swipes
     private val _working = MutableStateFlow(false)
     val working = _working.asStateFlow()
 
@@ -102,9 +105,11 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     suspend fun progress(modeKey: String): SortKey? =
         dao.progressFor(modeKey)?.let { SortKey(it.anchorCaptureMs, it.anchorId) }
 
-    fun saveProgress(modeKey: String, photo: GalleryPhoto) {
+    fun saveProgress(modeKey: String, cursor: SortKey) {
         viewModelScope.launch {
-            dao.saveProgress(SortProgress(modeKey, photo.chronologicalMs, photo.id))
+            progressLock.withLock {
+                dao.saveProgress(SortProgress(modeKey, cursor.captureMs, cursor.id))
+            }
         }
     }
 
@@ -112,30 +117,53 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
      * Queue only. A swipe never changes a file on disk.
      * For Keep/Trash, right = reviewed Keep and left = pending system trash.
      */
-    fun decide(photo: GalleryPhoto, destination: String?, isKeepTrash: Boolean, right: Boolean) {
+    fun decide(
+        photo: GalleryPhoto,
+        destination: String?,
+        isKeepTrash: Boolean,
+        right: Boolean,
+        modeKey: String,
+        nextCursor: SortKey,
+        onResult: (Boolean) -> Unit
+    ) {
         if (!isKeepTrash && (destination == null || FolderRules.isWithin(photo.path, destination))) {
             _message.value = "This photo is already in that destination."
+            onResult(false)
             return
         }
         viewModelScope.launch {
-            if (isKeepTrash && right) {
-                dao.markKept(KeepReview(photo.uri.toString()))
-            } else {
-                dao.savePending(
-                    PendingDecision(
-                        photoUri = photo.uri.toString(),
-                        destinationPath = if (isKeepTrash) null else destination,
-                        target = if (isKeepTrash) "trash" else "folder",
-                        originalPath = photo.path,
-                        sourceVolume = photo.volume,
-                        originalName = photo.name,
-                        captureMs = photo.captureMs,
-                        modifiedMs = photo.modifiedMs
-                    )
-                )
+            val accepted = try {
+                progressLock.withLock {
+                    val progress = SortProgress(modeKey, nextCursor.captureMs, nextCursor.id)
+                    if (isKeepTrash && right) {
+                        dao.keepAndAdvance(KeepReview(photo.uri.toString()), progress)
+                    } else {
+                        dao.queueAndAdvance(
+                            PendingDecision(
+                                photoUri = photo.uri.toString(),
+                                destinationPath = if (isKeepTrash) null else destination,
+                                target = if (isKeepTrash) "trash" else "folder",
+                                originalPath = photo.path,
+                                sourceVolume = photo.volume,
+                                originalName = photo.name,
+                                captureMs = photo.captureMs,
+                                modifiedMs = photo.modifiedMs
+                            ),
+                            progress
+                        )
+                    }
+                }
+            } catch (failure: Exception) {
+                _message.value = "Could not save decision: " + (failure.message ?: "unknown error")
+                false
             }
-            undoState = LastDecision(photo.uri.toString(), isKeepTrash && right)
-            _undoAvailable.value = true
+            if (accepted) {
+                undoState = LastDecision(photo.uri.toString(), isKeepTrash && right)
+                _undoAvailable.value = true
+            } else if (_message.value == null) {
+                _message.value = "This photo already has a pending decision."
+            }
+            onResult(accepted)
         }
     }
 
