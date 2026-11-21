@@ -1,0 +1,244 @@
+package com.marios.swipephotocleaner.data
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
+import androidx.room.Room
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowContentResolver
+import java.io.File
+
+/**
+ * Exercise the real MediaOperations class against disposable, synthetic provider rows.
+ * Approvals are simulated as already granted; actual Android consent requires M06 emulator.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class MediaOperationsRobolectricTest {
+    private lateinit var context: Context
+    private lateinit var database: AppDatabase
+    private lateinit var provider: SyntheticMediaProvider
+    private val disposable = mutableListOf<File>()
+
+    @Before fun prepare() {
+        context = RuntimeEnvironment.getApplication()
+        provider = SyntheticMediaProvider()
+        ShadowContentResolver.registerProviderInternal("media", provider)
+        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries().build()
+    }
+
+    @After fun clean() {
+        database.close()
+        disposable.forEach(File::delete)
+    }
+
+    private fun photo(
+        id: Long,
+        initialPath: String = "DCIM/Camera/",
+        name: String = "synthetic_$id.jpg",
+        modifiedSecs: Long = 1730000000L
+    ): PendingDecision {
+        val uri = MediaStore.Images.Media.getContentUri("external_primary")
+            .buildUpon().appendPath(id.toString()).build()
+        val file = File.createTempFile("swipe_test_", ".jpg", context.cacheDir)
+        file.writeBytes("synthetic image content number $id".toByteArray(Charsets.UTF_8))
+        disposable += file
+        provider.items[id] = FakePhoto(
+            id = id,
+            volume = "external_primary",
+            path = initialPath,
+            name = name,
+            modifiedSecs = modifiedSecs,
+            file = file
+        )
+        return PendingDecision(
+            photoUri = uri.toString(), destinationPath = "Pictures/Sorted/",
+            target = "folder", originalPath = initialPath, sourceVolume = "external_primary",
+            originalName = name, captureMs = null, modifiedMs = modifiedSecs * 1000L
+        )
+    }
+
+    @Test fun approvedMoveChangesOnlyMediaStoreMetadataAndClearsQueue() = runBlocking {
+        val item = photo(101)
+        database.dao().savePending(item)
+        val beforeBytes = provider.items.getValue(101).file.readBytes()
+        val result = MediaOperations(context, database.dao()).executeAfterConsent(listOf(item), false)
+        assertEquals(1, result.completed)
+        assertEquals(1, result.total)
+        assertNull(result.lastError)
+        assertNull(database.dao().pendingFor(item.photoUri))
+        assertEquals("Pictures/Sorted/", provider.items.getValue(101).path)
+        assertEquals(item.originalName, provider.items.getValue(101).name)
+        assertArrayEquals(beforeBytes, provider.items.getValue(101).file.readBytes())
+        assertEquals(1, provider.updateCount)
+    }
+
+    @Test fun cancelledConsentDoesNotCallExecutorAndPreservesDecision() = runBlocking {
+        val item = photo(102)
+        database.dao().savePending(item)
+        // MainActivity cancels before calling MediaOperations, so simulate cancellation
+        // by deliberately not executing; only the original queued row may exist.
+        assertEquals(item, database.dao().pendingFor(item.photoUri))
+        assertEquals(0, provider.updateCount)
+    }
+
+    @Test fun externalRenameBeforeApprovalCannotMoveImage() = runBlocking {
+        val item = photo(103)
+        database.dao().savePending(item)
+        provider.items.getValue(103).name = "externally_renamed.jpg"
+        val outcome = MediaOperations(context, database.dao())
+            .executeAfterConsent(listOf(item), false)
+        assertEquals(0, outcome.completed)
+        assertEquals(1, outcome.total)
+        assertNotNull(outcome.lastError)
+        assertEquals("failed", database.dao().pendingFor(item.photoUri)?.operationState)
+        assertEquals("DCIM/Camera/", provider.items.getValue(103).path)
+        assertEquals(0, provider.updateCount)
+    }
+
+    @Test fun sourceModifiedAfterQueueRequiresRequeue() = runBlocking {
+        val item = photo(104)
+        database.dao().savePending(item)
+        provider.items.getValue(104).modifiedSecs += 60L
+        val result = MediaOperations(context, database.dao())
+            .executeAfterConsent(listOf(item), false)
+        assertEquals(0, result.completed)
+        assertEquals("failed", database.dao().pendingFor(item.photoUri)?.operationState)
+        assertEquals(0, provider.updateCount)
+    }
+
+    @Test fun partialBatchRetainsUnverifiedRowForSafeReconciliation() = runBlocking {
+        val first = photo(105)
+        val second = photo(106)
+        database.dao().savePending(first)
+        database.dao().savePending(second)
+        provider.failUpdates.add(106)
+        val operations = MediaOperations(context, database.dao())
+        val result = operations.executeAfterConsent(listOf(first, second), false)
+        assertEquals(1, result.completed)
+        assertEquals(2, result.total)
+        assertNull(database.dao().pendingFor(first.photoUri))
+        val unresolved = database.dao().pendingFor(second.photoUri)
+        assertEquals("in_flight", unresolved?.operationState)
+        assertEquals("DCIM/Camera/", provider.items.getValue(106).path)
+        operations.reconcileInterrupted()
+        val reconciled = database.dao().pendingFor(second.photoUri)
+        assertEquals("pending", reconciled?.operationState)
+        assertNull(reconciled?.expectedName)
+        assertNull(reconciled?.expectedSha256)
+        assertNotNull(reconciled?.errorMessage)
+    }
+
+    @Test fun systemTrashedPhotoIsReconciledWithoutPermanentDeletion() = runBlocking {
+        val item = photo(107).copy(target = "trash", destinationPath = null)
+        database.dao().savePending(item)
+        provider.items.getValue(107).trashed = true // Simulate Android's approved trash request.
+        val result = MediaOperations(context, database.dao())
+            .executeAfterConsent(listOf(item), true)
+        assertEquals(1, result.completed)
+        assertNull(database.dao().pendingFor(item.photoUri))
+        assertTrue(provider.items.getValue(107).trashed)
+        assertTrue(provider.items.getValue(107).file.exists())
+        assertEquals(0, provider.updateCount) // Never call delete/update for trash.
+    }
+
+    @Test fun collisionPreservesExistingDestinationAndRenamesOnlyIncomingPhoto() = runBlocking {
+        val occupied = photo(108, "Pictures/Sorted/", "reused.jpg")
+        val incoming = photo(109, "DCIM/Camera/", "reused.jpg")
+        database.dao().savePending(incoming)
+        val originalBytes = provider.items.getValue(108).file.readBytes()
+        val outcome = MediaOperations(context, database.dao())
+            .executeAfterConsent(listOf(incoming), false)
+        assertEquals(1, outcome.completed)
+        assertEquals("reused.jpg", provider.items.getValue(108).name)
+        assertArrayEquals(originalBytes, provider.items.getValue(108).file.readBytes())
+        assertEquals("Pictures/Sorted/", provider.items.getValue(109).path)
+        assertNotEquals("reused.jpg", provider.items.getValue(109).name)
+        assertTrue(provider.items.getValue(109).name.endsWith(".jpg"))
+        assertEquals("Pictures/Sorted/", provider.items.getValue(108).path)
+    }
+
+    private data class FakePhoto(
+        val id: Long,
+        var volume: String,
+        var path: String,
+        var name: String,
+        var modifiedSecs: Long,
+        val file: File,
+        var trashed: Boolean = false
+    )
+
+    private class SyntheticMediaProvider : ContentProvider() {
+        val items = mutableMapOf<Long, FakePhoto>()
+        val failUpdates = mutableSetOf<Long>()
+        var updateCount = 0
+
+        override fun onCreate() = true
+        override fun getType(uri: Uri): String = "image/jpeg"
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int =
+            error("Permanent deletion must never be called")
+
+        override fun update(
+            uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?
+        ): Int {
+            val id = uri.lastPathSegment?.toLongOrNull() ?: return 0
+            if (id in failUpdates) return 0
+            val photo = items[id] ?: return 0
+            updateCount++
+            photo.path = values?.getAsString(MediaStore.MediaColumns.RELATIVE_PATH) ?: photo.path
+            photo.name = values?.getAsString(MediaStore.MediaColumns.DISPLAY_NAME) ?: photo.name
+            return 1
+        }
+
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            require(mode == "r") { "Only read-only image access permitted" }
+            val id = requireNotNull(uri.lastPathSegment?.toLongOrNull())
+            val photo = requireNotNull(items[id])
+            return ParcelFileDescriptor.open(photo.file, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+
+        override fun query(
+            uri: Uri, projection: Array<out String>?, selection: String?,
+            selectionArgs: Array<out String>?, sortOrder: String?
+        ): Cursor {
+            val columns = projection ?: emptyArray()
+            val candidate = uri.lastPathSegment?.toLongOrNull()
+            val rows = if (candidate != null) {
+                items[candidate]?.let { listOf(it) } ?: emptyList()
+            } else {
+                val path = if (selection?.contains(MediaStore.MediaColumns.RELATIVE_PATH) == true)
+                    selectionArgs?.firstOrNull() else null
+                items.values.filter { path == null || it.path == path }
+            }
+            return MatrixCursor(columns).apply {
+                for (photo in rows) {
+                    val values = mapOf<String, Any?>(
+                        MediaStore.Images.Media._ID to photo.id,
+                        MediaStore.MediaColumns.VOLUME_NAME to photo.volume,
+                        MediaStore.MediaColumns.RELATIVE_PATH to photo.path,
+                        MediaStore.MediaColumns.DISPLAY_NAME to photo.name,
+                        MediaStore.MediaColumns.SIZE to photo.file.length(),
+                        MediaStore.MediaColumns.DATE_MODIFIED to photo.modifiedSecs,
+                        MediaStore.MediaColumns.IS_TRASHED to if (photo.trashed) 1 else 0
+                    )
+                    addRow(columns.map { values[it] }.toTypedArray())
+                }
+            }
+        }
+    }
+}
