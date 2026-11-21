@@ -130,7 +130,7 @@ jobs:
             from pathlib import Path
             from base64 import b64encode
             screenshot = Path("/tmp/swipe-m06-first-launch.png").read_bytes()
-            if screenshot.startswith(b"\\x89PNG") and len(screenshot) < 450000:
+            if screenshot[:4] == bytes([137, 80, 78, 71]) and len(screenshot) < 450000:
                 print("M06_FIRST_LAUNCH_PNG_BASE64_BEGIN")
                 print(b64encode(screenshot).decode("ascii"))
                 print("M06_FIRST_LAUNCH_PNG_BASE64_END")
