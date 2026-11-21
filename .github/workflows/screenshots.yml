@@ -114,6 +114,13 @@ jobs:
             adb shell am force-stop com.marios.swipephotocleaner || true
             adb shell am start -n com.marios.swipephotocleaner/.MainActivity
             python3 tools/capture-m06-screen.py DENIED /tmp/swipe-m06-denied.png
+            # Emulate user-selected (partial) access by granting only the
+            # API 34+ permission. This validates the limited-access UI banner,
+            # not the selection-specific MediaStore filtering semantics.
+            adb shell pm grant com.marios.swipephotocleaner android.permission.READ_MEDIA_VISUAL_USER_SELECTED
+            adb shell am force-stop com.marios.swipephotocleaner
+            adb shell am start -n com.marios.swipephotocleaner/.MainActivity
+            python3 tools/capture-m06-screen.py LIMITED /tmp/swipe-m06-limited.png
             # The same emulator and test-only package now exercise full-access Home.
             adb shell pm grant com.marios.swipephotocleaner android.permission.READ_MEDIA_IMAGES
             adb shell am force-stop com.marios.swipephotocleaner

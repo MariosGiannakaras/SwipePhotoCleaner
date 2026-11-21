@@ -10,6 +10,7 @@ from pathlib import Path
 
 SCREENSHOTS = (
     ("DENIED", Path("/tmp/swipe-m06-denied.png")),
+    ("LIMITED", Path("/tmp/swipe-m06-limited.png")),
     ("FULL", Path("/tmp/swipe-m06-full.png")),
 )
 PNG_SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])

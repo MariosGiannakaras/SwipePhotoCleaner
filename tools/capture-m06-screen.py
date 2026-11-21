@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 PACKAGE = "com.marios.swipephotocleaner"
 MARKERS = {
     "DENIED": ("Photo access is required", "Grant photo access", "Open Android settings"),
+    "LIMITED": ("Limited photo access — only selected photos are visible.",),
     "FULL": ("Folder pairs", "Keep / Trash"),
 }
 PNG_SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
