@@ -1,9 +1,13 @@
 name: Screenshots
 
-# Manual-only validation preflight for M05. Screenshots/capture stages are added
-# after the Android runtime scenarios are ready. Never package or publish an APK here.
+# On-demand validation: the agent advances ci-validation only at batched test
+# checkpoints. No CI on ordinary main pushes, PRs or schedules.
+# This preflight NEVER packages or publishes an APK.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - ci-validation
 
 permissions:
   contents: read
