@@ -174,3 +174,5 @@ accessibility-gated screenshots on source `0f71eab` are running in
 [CI #44954729010](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/44954729010);
 they do **not** count until the actual images are inspected. Real Samsung One
 UI / Gallery / Motion Photo behavior cannot be inferred from a Pixel emulator.
+
+| Phase 2 empty-state visual capture preparation (source-only) | Added `tools/capture-m07-basic.py` and `tools/log-m07-screenshots.py` to navigate the *actual* debug Android UI using UiAutomator accessibility and gather Pair editor, Settings, empty Pending trash Review and empty/initial Sort screenshots following M06 full Home. Uses real text/bounds, Back navigation, image validity/size checks and bounded CI log output; no new app permissions, data fixtures or APK artifacts. These **four capture scripts have not been executed on Android** and are not yet wired into the running M06 workflow: enable only after the current M06 screen-state verification completes. Actual Preview, populated Review, swipe mid-animation and confirmation still require later synthetic-media state capture. |

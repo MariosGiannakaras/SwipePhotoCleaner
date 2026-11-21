@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Capture four real, reproducible empty-state UI screens on a CI Android emulator.
+
+Prerequisites: the disposable debug APK is installed, READ_MEDIA_IMAGES has been
+granted, MainActivity is at Home, and M06 denied/full snapshots have completed.
+No real user media and no new application/database fixture manipulation.
+"""
+from pathlib import Path
+import re
+import runpy
+import time
+import xml.etree.ElementTree as ET
+
+common = runpy.run_path(str(Path(__file__).with_name("capture-m06-screen.py")))
+adb = common["adb"]
+capture = common["capture"]
+common["MARKERS"].update({
+    "EDITOR": ("Left swipe", "Right swipe", "Save pair"),
+    "SETTINGS": ("Excluded folders", "Manage access"),
+    "REVIEW_EMPTY": ("No pending photos",),
+    "SORT": ("Close sorting",),
+})
+
+
+def clickable_center(label: str) -> tuple[int, int]:
+    dump = adb("shell", "uiautomator", "dump", "/sdcard/swipe-m07.xml", timeout=18)
+    if dump.returncode != 0:
+        raise RuntimeError("Could not read Android UI hierarchy for " + label)
+    raw = adb("exec-out", "cat", "/sdcard/swipe-m07.xml", timeout=8)
+    if raw.returncode != 0:
+        raise RuntimeError("Could not retrieve Android UI XML for " + label)
+    root = ET.fromstring(raw.stdout.decode("utf-8", errors="replace"))
+    matches = [
+        item for item in root.iter()
+        if label == item.get("text", "") or label == item.get("content-desc", "")
+    ]
+    if len(matches) != 1:
+        values = [
+            (x.get("text", ""), x.get("content-desc", ""))
+            for x in root.iter()
+            if x.get("text") or x.get("content-desc")
+        ]
+        raise AssertionError(
+            f"Expected one accessible {label!r}, got {len(matches)}. "
+            f"Visible sample: {values[:22]}"
+        )
+    bounds = matches[0].get("bounds", "")
+    parts = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
+    if not parts:
+        raise AssertionError("Invalid Android bounds for " + label + ": " + bounds)
+    left, top, right, bottom = map(int, parts.groups())
+    return ((left + right) // 2, (top + bottom) // 2)
+
+
+def tap(label: str) -> None:
+    # UI text can appear after activity navigation and recomposition.
+    error = None
+    for _ in range(12):
+        try:
+            x, y = clickable_center(label)
+            result = adb("shell", "input", "tap", str(x), str(y), timeout=8)
+            if result.returncode != 0:
+                raise RuntimeError(result.stderr.decode(errors="replace"))
+            print(f"M07_NAV tap={label} x={x} y={y}", flush=True)
+            return
+        except (AssertionError, RuntimeError, ET.ParseError) as exc:
+            error = exc
+            time.sleep(1.0)
+    raise AssertionError(f"Could not navigate to {label}: {error}")
+
+
+def back_to_home() -> None:
+    result = adb("shell", "input", "keyevent", "4", timeout=8)
+    if result.returncode != 0:
+        raise RuntimeError("Android Back navigation failed")
+    # Wait for the Home page before the next navigation.
+    end = time.monotonic() + 30
+    while time.monotonic() < end:
+        visible = common["hierarchy"]()
+        if "Folder pairs" in visible and "Keep / Trash" in visible:
+            return
+        time.sleep(1.0)
+    raise TimeoutError("Back did not return to Home")
+
+
+def main() -> None:
+    if "Folder pairs" not in common["hierarchy"]():
+        raise AssertionError("M07 capture requires real Home UI before navigation")
+    tap("New pair")
+    capture("EDITOR", Path("/tmp/swipe-m07-editor.png"))
+    back_to_home()
+    tap("Settings")
+    capture("SETTINGS", Path("/tmp/swipe-m07-settings.png"))
+    back_to_home()
+    tap("Pending trash (0)")
+    capture("REVIEW_EMPTY", Path("/tmp/swipe-m07-review-empty.png"))
+    back_to_home()
+    tap("Start / Continue sorting")
+    capture("SORT", Path("/tmp/swipe-m07-sort-empty.png"))
+    back_to_home()
+    print("M07_NAVIGATION_CAPTURED editor,settings,review-empty,sort", flush=True)
+
+
+if __name__ == "__main__":
+    main()
