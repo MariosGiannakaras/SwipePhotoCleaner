@@ -1,0 +1,187 @@
+package com.marios.swipephotocleaner.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.marios.swipephotocleaner.core.FolderRules
+import com.marios.swipephotocleaner.core.SortKey
+import com.marios.swipephotocleaner.data.AppDatabase
+import com.marios.swipephotocleaner.data.ExcludedFolder
+import com.marios.swipephotocleaner.data.FolderPair
+import com.marios.swipephotocleaner.data.GalleryPhoto
+import com.marios.swipephotocleaner.data.KeepReview
+import com.marios.swipephotocleaner.data.MediaCatalog
+import com.marios.swipephotocleaner.data.PendingDecision
+import com.marios.swipephotocleaner.data.SortProgress
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class OrganizerViewModel(application: Application) : AndroidViewModel(application) {
+    private val dao = AppDatabase.get(application).dao()
+    private val catalog = MediaCatalog(application)
+
+    val pairs = dao.observePairs().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val pending = dao.observePending().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val exclusions = dao.observeExclusions().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val kept = dao.observeKept().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _photos = MutableStateFlow<List<GalleryPhoto>>(emptyList())
+    val photos = _photos.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message = _message.asStateFlow()
+
+    private val _undoAvailable = MutableStateFlow(false)
+    val undoAvailable = _undoAvailable.asStateFlow()
+
+    private data class LastDecision(val uri: String, val wasKeep: Boolean)
+    private var undoState: LastDecision? = null
+
+    fun refreshPhotos() {
+        viewModelScope.launch {
+            runCatching { catalog.loadPhotos() }
+                .onSuccess { _photos.value = it }
+                .onFailure { _message.value = "Unable to read gallery: " + (it.message ?: "access error") }
+        }
+    }
+
+    fun savePair(
+        id: Long,
+        leftRaw: String,
+        rightRaw: String,
+        showLeft: Boolean,
+        showRight: Boolean,
+        onSaved: () -> Unit
+    ) {
+        val left = FolderRules.normalize(leftRaw)
+        val right = FolderRules.normalize(rightRaw)
+        if (left == null || right == null || left == right) {
+            _message.value = "Choose two distinct valid destination folders."
+            return
+        }
+        viewModelScope.launch {
+            val current = pairs.value.firstOrNull { it.id == id }
+            val excluded = exclusions.value.map { it.path }
+            dao.savePair(
+                FolderPair(
+                    id = current?.id ?: 0L,
+                    leftPath = left,
+                    rightPath = right,
+                    showLeftSource = showLeft && !FolderRules.isExcluded(left, excluded),
+                    showRightSource = showRight && !FolderRules.isExcluded(right, excluded),
+                    createdAt = current?.createdAt ?: System.currentTimeMillis()
+                )
+            )
+            onSaved()
+        }
+    }
+
+    fun addExclusion(path: String) {
+        val normalized = FolderRules.normalize(path)
+        if (normalized == null) {
+            _message.value = "Choose a valid folder."
+            return
+        }
+        viewModelScope.launch { dao.addExclusion(ExcludedFolder(normalized)) }
+    }
+
+    fun removeExclusion(item: ExcludedFolder) {
+        viewModelScope.launch { dao.removeExclusion(item) }
+    }
+
+    suspend fun progress(modeKey: String): SortKey? =
+        dao.progressFor(modeKey)?.let { SortKey(it.anchorCaptureMs, it.anchorId) }
+
+    fun saveProgress(modeKey: String, photo: GalleryPhoto) {
+        viewModelScope.launch {
+            dao.saveProgress(SortProgress(modeKey, photo.chronologicalMs, photo.id))
+        }
+    }
+
+    /**
+     * Queue only. A swipe never changes a file on disk.
+     * For Keep/Trash, right = reviewed Keep and left = pending system trash.
+     */
+    fun decide(photo: GalleryPhoto, destination: String?, isKeepTrash: Boolean, right: Boolean) {
+        if (!isKeepTrash && (destination == null || FolderRules.isWithin(photo.path, destination))) {
+            _message.value = "This photo is already in that destination."
+            return
+        }
+        viewModelScope.launch {
+            if (isKeepTrash && right) {
+                dao.markKept(KeepReview(photo.uri.toString()))
+            } else {
+                dao.savePending(
+                    PendingDecision(
+                        photoUri = photo.uri.toString(),
+                        destinationPath = if (isKeepTrash) null else destination,
+                        target = if (isKeepTrash) "trash" else "folder",
+                        originalPath = photo.path,
+                        sourceVolume = photo.volume,
+                        originalName = photo.name,
+                        captureMs = photo.captureMs,
+                        modifiedMs = photo.modifiedMs
+                    )
+                )
+            }
+            undoState = LastDecision(photo.uri.toString(), isKeepTrash && right)
+            _undoAvailable.value = true
+        }
+    }
+
+    fun undoLast() {
+        val action = undoState ?: return
+        viewModelScope.launch {
+            if (action.wasKeep) dao.removeKept(action.uri)
+            else dao.removePending(listOf(action.uri))
+            undoState = null
+            _undoAvailable.value = false
+        }
+    }
+
+    fun changeDestinations(uris: Set<String>, pathRaw: String) {
+        val path = FolderRules.normalize(pathRaw)
+        if (path == null) {
+            _message.value = "Choose a valid destination."
+            return
+        }
+        viewModelScope.launch {
+            pending.value.filter { it.photoUri in uris }.forEach { entry ->
+                if (FolderRules.isWithin(entry.originalPath, path)) {
+                    _message.value = "A selected photo is already in that destination."
+                } else {
+                    dao.savePending(entry.copy(
+                        target = "folder",
+                        destinationPath = path,
+                        expectedName = null,
+                        operationState = "pending",
+                        errorMessage = null
+                    ))
+                }
+            }
+        }
+    }
+
+    fun removeDecisions(uris: Set<String>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            dao.removePending(uris.toList())
+            if (undoState?.uri in uris) {
+                undoState = null
+                _undoAvailable.value = false
+            }
+        }
+    }
+
+    suspend fun selectedPending(uris: Set<String>): List<PendingDecision> =
+        pending.value.filter { it.photoUri in uris }
+
+    suspend fun savePendingChange(item: PendingDecision) = dao.savePending(item)
+    suspend fun removeCompleted(uris: List<String>) = if (uris.isNotEmpty()) dao.removePending(uris) else Unit
+
+    fun report(message: String) { _message.value = message }
+    fun clearMessage() { _message.value = null }
+}

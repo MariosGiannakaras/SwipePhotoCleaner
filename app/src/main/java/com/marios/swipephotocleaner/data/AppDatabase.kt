@@ -49,6 +49,9 @@ interface OrganizerDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun markKept(review: KeepReview)
 
+    @Query("DELETE FROM keep_reviews WHERE photoUri = :uri")
+    suspend fun removeKept(uri: String)
+
     @Query("SELECT * FROM sort_progress WHERE modeKey = :key LIMIT 1")
     suspend fun progressFor(key: String): SortProgress?
 
