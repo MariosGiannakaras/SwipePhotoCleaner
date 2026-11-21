@@ -4,6 +4,8 @@ import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.app.Activity
+import android.Manifest
+import android.os.SystemClock
 import android.os.Bundle
 import android.content.IntentSender
 import android.graphics.Bitmap
@@ -12,6 +14,7 @@ import android.net.Uri
 import android.provider.MediaStore
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.marios.swipephotocleaner.MainActivity
 import androidx.test.core.app.ActivityScenario
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
@@ -345,5 +348,60 @@ class MediaStoreDeviceTest {
         assertArrayEquals(original, bytes(uri))
         assertEquals(item, db.dao().pendingFor(uri.toString()))
         println("M06_SYSTEM_WRITE_CANCEL verified")
+    }
+
+    @Test fun realActivitySwipeQueuesThenUndoRestoresExactlyOnePhoto() = runBlocking {
+        val uri = create("m06_ui_swipe_${System.nanoTime()}.jpg")
+        val dao = AppDatabase.get(context).dao()
+        val pair = FolderPair(
+            leftPath = "Pictures/SwipeM06Left/",
+            rightPath = "Pictures/SwipeM06Right/",
+            showLeftSource = false,
+            showRightSource = false
+        )
+        val id = dao.savePair(pair)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                val pairTitle = device.wait(
+                    Until.findObject(By.text("Left / Right")), 20000
+                )
+                assertNotNull("Folder pair did not render in the actual Activity", pairTitle)
+                val buttons = device.findObjects(By.text("Start / Continue sorting"))
+                assertTrue("Expected sorting entry for the pair", buttons.isNotEmpty())
+                buttons.first().click()
+                SystemClock.sleep(1700)
+                val width = device.displayWidth
+                val height = device.displayHeight
+                assertTrue(device.swipe(
+                    (width * 0.20f).toInt(), (height * 0.52f).toInt(),
+                    (width * 0.84f).toInt(), (height * 0.52f).toInt(), 24
+                ))
+                val deadline = SystemClock.uptimeMillis() + 15000
+                while (dao.pendingFor(uri.toString()) == null &&
+                    SystemClock.uptimeMillis() < deadline) {
+                    SystemClock.sleep(200)
+                }
+                assertNotNull("Swipe must persist one queued MediaStore URI",
+                    dao.pendingFor(uri.toString()))
+                val undo = device.wait(Until.findObject(By.text("Undo")), 12000)
+                assertNotNull("Undo must appear after a durable swipe", undo)
+                undo!!.click()
+                val undoDeadline = SystemClock.uptimeMillis() + 15000
+                while (dao.pendingFor(uri.toString()) != null &&
+                    SystemClock.uptimeMillis() < undoDeadline) {
+                    SystemClock.sleep(200)
+                }
+                assertNull("Undo must restore queue without modifying image bytes",
+                    dao.pendingFor(uri.toString()))
+                assertEquals(origin, metadata(uri).path)
+                println("M06_UI_SWIPE_UNDO real Activity verified")
+            }
+        } finally {
+            dao.deletePair(pair.copy(id = id))
+            dao.removePending(listOf(uri.toString()))
+        }
     }
 }
