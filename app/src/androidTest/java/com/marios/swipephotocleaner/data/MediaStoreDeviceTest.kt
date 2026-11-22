@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import android.os.Bundle
 import android.content.IntentSender
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
@@ -30,6 +31,7 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -387,6 +389,38 @@ class MediaStoreDeviceTest {
             listing.contains("$label.png"))
     }
 
+    /**
+     * Pixel-backed validation: accessibility alone can report a Sort or Preview
+     * route while an old emulator composition remains visible in screencap.
+     * The disposable fixture is solid blue, so the display center must decode
+     * as blue rather than a stale confirmation dialog or blank frame.
+     */
+    private fun assertBlueSyntheticPhotoVisible(label: String) {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val imageFile = File(context.cacheDir, "m06-verified-$label.png")
+        try {
+            device.waitForIdle()
+            assertTrue("Could not capture $label screenshot",
+                device.takeScreenshot(imageFile))
+            val image = requireNotNull(BitmapFactory.decodeFile(imageFile.absolutePath)) {
+                "Could not decode $label screenshot"
+            }
+            try {
+                val pixel = image.getPixel(image.width / 2, image.height / 2)
+                assertTrue(
+                    "$label center pixel does not show synthetic blue photo: " +
+                        "rgb=(${Color.red(pixel)},${Color.green(pixel)},${Color.blue(pixel)})",
+                    Color.blue(pixel) >= 175 &&
+                        Color.red(pixel) <= 85 && Color.green(pixel) <= 85
+                )
+            } finally {
+                image.recycle()
+            }
+        } finally {
+            imageFile.delete()
+        }
+    }
+
     @Test fun realActivitySwipeQueuesThenUndoRestoresExactlyOnePhoto() = runBlocking {
         val uri = create("m06_ui_swipe_${System.nanoTime()}.jpg")
         val dao = AppDatabase.get(context).dao()
@@ -412,6 +446,7 @@ class MediaStoreDeviceTest {
                 buttons.first().click()
                 SystemClock.sleep(1700)
                 captureVisualEvidence("sort-photo")
+                assertBlueSyntheticPhotoVisible("sort")
                 val width = device.displayWidth
                 val height = device.displayHeight
                 assertTrue(device.swipe(
@@ -480,6 +515,7 @@ class MediaStoreDeviceTest {
                 assertNotNull("Photo preview screen did not open",
                     device.wait(Until.findObject(By.text("Photo preview")), 10000))
                 captureVisualEvidence("preview")
+                assertBlueSyntheticPhotoVisible("preview")
                 device.pressBack()
                 assertNotNull("Back from preview did not restore Review",
                     device.wait(Until.findObject(By.text("1 pending photos")), 10000))
