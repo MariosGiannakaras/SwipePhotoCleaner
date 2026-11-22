@@ -296,6 +296,109 @@ class MediaStoreDeviceTest {
         assertEquals(renamedHash, hash(altered))
     }
 
+    @Test fun reopenedDiskJournalSeparatesMovedRetryableAndUnsafeSources() = runBlocking {
+        // This tests persistent recovery using a REAL disk-backed Room database
+        // and genuine synthetic MediaProvider images. Closing/reopening Room
+        // simulates the persisted state after a crash; it does not claim an
+        // operating-system process kill occurred during the provider update.
+        val moved = create("m06_disk_moved_${System.nanoTime()}.jpg")
+        val untouched = create("m06_disk_untouched_${System.nanoTime()}.jpg")
+        val renamed = create("m06_disk_changed_${System.nanoTime()}.jpg")
+        val photos = listOf(moved, untouched, renamed)
+        val hashes = photos.associateWith(::hash)
+        val meta = photos.associateWith(::metadata)
+        val databaseName = "m06-journal-${System.nanoTime()}.db"
+        context.deleteDatabase(databaseName)
+        fun openJournal() = Room.databaseBuilder(
+            context, AppDatabase::class.java, databaseName
+        ).allowMainThreadQueries().build()
+        try {
+            val initial = openJournal()
+            try {
+                photos.forEach { uri ->
+                    val entry = decision(uri)
+                    initial.dao().savePending(entry.copy(
+                        operationState = "in_flight",
+                        expectedName = entry.originalName,
+                        expectedSha256 = hashes.getValue(uri)
+                    ))
+                }
+                assertEquals(3, initial.dao().allPending().size)
+            } finally {
+                initial.close()
+            }
+
+            // Three outcomes that a new process must distinguish by observing
+            // MediaStore, never merely by reading the old journal state.
+            assertEquals(1, resolver.update(moved, ContentValues().apply {
+                put(MediaStore.MediaColumns.RELATIVE_PATH, destination)
+            }, null, null))
+            val externalName = "m06_external_after_journal_${System.nanoTime()}.jpg"
+            assertEquals(1, resolver.update(renamed, ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, externalName)
+            }, null, null))
+            assertEquals(destination, metadata(moved).path)
+            assertEquals(origin, metadata(untouched).path)
+            assertEquals(externalName, metadata(renamed).name)
+
+            val reopened = openJournal()
+            try {
+                val operations = MediaOperations(context, reopened.dao())
+                assertEquals(3, reopened.dao().allPending().size)
+                operations.reconcileInterrupted()
+                assertNull("Verified move must not be queued twice",
+                    reopened.dao().pendingFor(moved.toString()))
+
+                val safe = requireNotNull(reopened.dao().pendingFor(untouched.toString()))
+                assertEquals("pending", safe.operationState)
+                assertNull(safe.expectedName)
+                assertNull(safe.expectedSha256)
+                assertTrue("Safe untouched photo must require new confirmation",
+                    safe.errorMessage.orEmpty().contains("Reconfirm"))
+
+                val blocked = requireNotNull(reopened.dao().pendingFor(renamed.toString()))
+                assertEquals("in_flight", blocked.operationState)
+                assertNotNull(blocked.expectedSha256)
+                assertTrue(blocked.errorMessage.orEmpty().contains("cannot be verified"))
+                assertEquals(2, reopened.dao().allPending().size)
+
+                // Reopening again must not resurrect a completed move or allow
+                // an unsafe automatic retry. Retry an unverified item fail-closed.
+                operations.reconcileInterrupted()
+                assertEquals(setOf(untouched.toString(), renamed.toString()),
+                    reopened.dao().allPending().map { it.photoUri }.toSet())
+                val denied = operations.executeAfterConsent(listOf(blocked), false)
+                assertEquals(0, denied.completed)
+                assertEquals(1, denied.total)
+                assertNotNull(denied.lastError)
+                assertEquals("in_flight",
+                    reopened.dao().pendingFor(renamed.toString())?.operationState)
+
+                // With renewed explicit approval, only the unchanged source
+                // may move. Existing moved and unsafe files remain untouched.
+                val approved = operations.executeAfterConsent(listOf(safe), false)
+                assertEquals("Safe retry failed: ${approved.lastError}", 1, approved.completed)
+                assertNull(reopened.dao().pendingFor(untouched.toString()))
+                assertEquals(setOf(renamed.toString()),
+                    reopened.dao().allPending().map { it.photoUri }.toSet())
+            } finally {
+                reopened.close()
+            }
+            assertEquals(destination, metadata(moved).path)
+            assertEquals(destination, metadata(untouched).path)
+            assertEquals(origin, metadata(renamed).path)
+            assertEquals(externalName, metadata(renamed).name)
+            for (uri in photos) {
+                assertEquals("Recovery must never rewrite a source image", hashes.getValue(uri),
+                    hash(uri))
+                assertEquals("Recovery must preserve image size", meta.getValue(uri).size,
+                    metadata(uri).size)
+            }
+        } finally {
+            context.deleteDatabase(databaseName)
+        }
+    }
+
     @Test fun twoFolderPairsAndKeepTrashShareOneQueueWithoutCrossModeDuplicates() = runBlocking {
         // Real disposable MediaProvider items, but the queue and mode cursors
         // are exercised through the production Room DAO without UI timing.
