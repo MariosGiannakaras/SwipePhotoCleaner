@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Preflight commands for emulator-runner, which executes each script line separately.
+
+The runner invokes /usr/bin/sh -c for each noncomment line. Validate each
+line on its own, so multi-line "if ... then ... fi" blocks fail before boot.
+No Android SDK, APK or repository mutation is required.
+"""
+from pathlib import Path
+import subprocess
+import sys
+
+workflow = Path(".github/workflows/screenshots.yml").read_text()
+lines = workflow.splitlines()
+markers = [i for i, line in enumerate(lines) if line.strip() == "script: |"]
+if len(markers) != 1:
+    sys.exit(f"Expected one emulator script block, found {len(markers)}")
+start = markers[0] + 1
+checked = 0
+for lineno in range(start, len(lines)):
+    line = lines[lineno]
+    if line.strip() and not line.startswith("            "):
+        break
+    command = line[12:].strip() if line.startswith("            ") else ""
+    if not command or command.startswith("#"):
+        continue
+    if command.endswith("\\"):
+        sys.exit(f"Emulator script line {lineno + 1} spans multiple commands")
+    check = subprocess.run(
+        ["sh", "-n", "-c", command], capture_output=True, text=True, check=False
+    )
+    if check.returncode:
+        sys.exit(
+            f"Invalid standalone emulator script line {lineno + 1}: "
+            f"{command}\n{check.stderr.strip()}"
+        )
+    checked += 1
+if checked < 10:
+    sys.exit(f"Unexpectedly few emulator commands to validate: {checked}")
+print(f"EMULATOR_SHELL_PREFLIGHT_PASS commands={checked}")
