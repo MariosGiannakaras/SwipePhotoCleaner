@@ -441,7 +441,8 @@ fun ReviewScreen(
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                Header(if (isTrash) "Pending trash" else (path ?: "Pending"), onBack)
+                Header(if (isTrash) "Pending trash" else
+                    (path?.trimEnd('/')?.substringAfterLast('/') ?: "Pending"), onBack)
             }
             TextButton(
                 onClick = onToggleMode,

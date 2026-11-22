@@ -736,7 +736,7 @@ class MediaStoreDeviceTest {
                 val width = device.displayWidth.toFloat()
                 val x = width * 0.5f
                 val y = device.displayHeight * 0.52f
-                fun dragAndCancel(right: Boolean) {
+                suspend fun dragAndCancel(right: Boolean) {
                     val downTime = SystemClock.uptimeMillis()
                     fun inject(action: Int, atX: Float) {
                         val event = MotionEvent.obtain(
@@ -871,6 +871,8 @@ class MediaStoreDeviceTest {
                 card!!.click()
                 assertNotNull("Queued item missing in Review",
                     device.wait(Until.findObject(By.text("1 pending photos")), 12000))
+                assertNotNull("Review header should show destination name, not full path",
+                    device.wait(Until.findObject(By.text("M06PreviewRight")), 8000))
                 captureVisualEvidence("review-populated")
                 val previewImage = device.wait(
                     Until.findObject(By.desc("Photo")), 12000
