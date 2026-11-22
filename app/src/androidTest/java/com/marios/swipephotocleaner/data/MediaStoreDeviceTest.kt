@@ -548,6 +548,81 @@ class MediaStoreDeviceTest {
         }
     }
 
+    @Test fun editedPairKeepsOldPendingDestinationAfterActivityRelaunch() = runBlocking {
+        // A real app-owned MediaStore JPEG is queued for the old pair's right
+        // destination. Editing the pair must not silently retarget or hide it.
+        val photo = create("m06_pair_edit_${System.nanoTime()}.jpg")
+        val expectedHash = hash(photo)
+        val original = metadata(photo)
+        val suffix = System.nanoTime()
+        val oldRight = "Pictures/M06OldRight$suffix/"
+        val newRight = "Pictures/M06NewRight$suffix/"
+        val pair = FolderPair(
+            leftPath = "Pictures/M06Left$suffix/",
+            rightPath = oldRight,
+            showLeftSource = false,
+            showRightSource = false
+        )
+        val dao = AppDatabase.get(context).dao()
+        val pairId = dao.savePair(pair)
+        val entry = decision(photo, oldRight)
+        dao.savePending(entry)
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        try {
+            // Close a real Activity, not merely Compose navigation, so its
+            // in-memory navigation state and UI are destroyed before relaunch.
+            ActivityScenario.launch(MainActivity::class.java).use {
+                val oldCard = device.wait(Until.findObject(By.text(oldRight)), 20_000)
+                assertNotNull("Original pair destination missing from Home", oldCard)
+                oldCard!!.click()
+                assertNotNull("Queued photo not shown for original folder",
+                    device.wait(Until.findObject(By.text("1 pending photo")), 12_000))
+                assertNotNull("Wrong original Review title",
+                    device.wait(Until.findObject(By.text(oldRight.trimEnd('/').substringAfterLast('/'))),
+                        8_000))
+            }
+            assertEquals("Activity close must not discard pending decision",
+                entry, dao.pendingFor(photo.toString()))
+
+            // Model the persisted result of a pair edit, without touching
+            // the queued decision. The reopened production Home/Review UI
+            // must expose the orphaned original folder as Pending folders.
+            dao.savePair(pair.copy(id = pairId, rightPath = newRight))
+            ActivityScenario.launch(MainActivity::class.java).use {
+                assertNotNull("New pair destination missing after relaunch",
+                    device.wait(Until.findObject(By.text(newRight)), 20_000))
+                assertNotNull("Old pending folder section missing after pair edit",
+                    device.wait(Until.findObject(By.text("Pending folders")), 12_000))
+                val previous = device.wait(
+                    Until.findObject(By.text("$oldRight (1)")), 12_000
+                )
+                assertNotNull("Old queued destination must remain reviewable", previous)
+                previous!!.click()
+                assertNotNull("Old destination Review did not open",
+                    device.wait(Until.findObject(By.text("1 pending photo")), 12_000))
+                assertNotNull("Old destination Review title changed",
+                    device.wait(Until.findObject(
+                        By.text(oldRight.trimEnd('/').substringAfterLast('/'))), 8_000))
+                assertNotNull("Queued synthetic photo missing in old Review",
+                    device.wait(Until.findObject(By.desc("Photo")), 12_000))
+            }
+            assertEquals("Changing a pair must not retarget pending decisions",
+                entry, dao.pendingFor(photo.toString()))
+            assertEquals("No duplicate pending decision",
+                1, dao.allPending().count { it.photoUri == photo.toString() })
+            assertEquals("Pair edit must not physically move the photo",
+                original, metadata(photo))
+            assertEquals("Pair edit or restart must not rewrite the JPEG",
+                expectedHash, hash(photo))
+            println("M06_PAIR_EDIT_RELAUNCH old destination preserved")
+        } finally {
+            dao.removePending(listOf(photo.toString()))
+            dao.deletePair(pair.copy(id = pairId, rightPath = newRight))
+        }
+    }
+
     @Test fun approvedSubsetAfterReopeningDiskQueueLeavesThirdPhotoPending() = runBlocking {
         val a = create("m06_a_${System.nanoTime()}.jpg")
         val b = create("m06_b_${System.nanoTime()}.jpg")
