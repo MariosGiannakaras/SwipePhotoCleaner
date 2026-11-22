@@ -932,6 +932,58 @@ class MediaStoreDeviceTest {
         }
     }
 
+    @Test fun realReviewLongDestinationAndActionableErrorAreReadable() = runBlocking {
+        val uri = create("m07_long_review_${System.nanoTime()}.jpg")
+        val originalHash = hash(uri)
+        val dao = AppDatabase.get(context).dao()
+        val longName = "M07ReviewDestinationWithAnIntentionallyVeryLongFolderName123456789"
+        val path = "Pictures/$longName/"
+        val pair = FolderPair(
+            leftPath = "Pictures/M07LongSourceLeft/",
+            rightPath = path
+        )
+        val pairId = dao.savePair(pair)
+        val details = "Source metadata changed. Remove this photo from the pending list and sort it again."
+        val queued = decision(uri).copy(
+            destinationPath = path,
+            operationState = "failed",
+            errorMessage = details
+        )
+        dao.savePending(queued)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                assertNotNull("Long folder pair missing from Home",
+                    device.wait(Until.findObject(By.text(path)), 20_000))
+                captureVisualEvidence("home-long-name")
+                device.findObject(By.text(path)).click()
+                assertNotNull("Long destination Review not opened",
+                    device.wait(Until.findObject(By.text("1 pending photos")), 12_000))
+                assertNotNull("Review title should use the exact leaf name",
+                    device.wait(Until.findObject(By.text(longName)), 8_000))
+                captureVisualEvidence("review-long-name")
+                assertNotNull("Failed pending decision has no warning",
+                    device.wait(Until.findObject(By.text("1 need attention")), 8_000))
+                val detailsButton = device.wait(Until.findObject(By.text("Details")), 8_000)
+                assertNotNull("Missing failure details button", detailsButton)
+                detailsButton!!.click()
+                assertNotNull("Failure details dialog missing",
+                    device.wait(Until.findObject(By.text("Pending operation details")), 8_000))
+                assertNotNull("Actionable failure explanation missing",
+                    device.wait(Until.findObject(By.text(details)), 8_000))
+                captureVisualEvidence("review-error-details")
+                assertEquals(queued, dao.pendingFor(uri.toString()))
+                assertEquals(origin, metadata(uri).path)
+                assertEquals(originalHash, hash(uri))
+            }
+        } finally {
+            dao.removePending(listOf(uri.toString()))
+            dao.deletePair(pair.copy(id = pairId))
+        }
+    }
+
     @Test fun realHomeHeaderIsBelowAndroidStatusBarInset() {
         InstrumentationRegistry.getInstrumentation().uiAutomation
             .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)

@@ -21,6 +21,9 @@ SCREEN_IDS = (
     "preview",
     "review-selected",
     "move-confirmation",
+    "home-long-name",
+    "review-long-name",
+    "review-error-details",
 )
 SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 MAX_BYTES = 500_000
