@@ -43,6 +43,19 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     private val refreshGeneration = AtomicLong(0L) // suppress stale out-of-order gallery refreshes
     private val _photos = MutableStateFlow<List<GalleryPhoto>>(emptyList())
     val photos = _photos.asStateFlow()
+    // Only a gallery loaded under the current permission revision may be shown.
+    // Older full-access snapshots must never bleed into limited/denied access.
+    private var activePermissionRevision: Int = -1
+    private val _photosPermissionRevision = MutableStateFlow(-1)
+    val photosPermissionRevision = _photosPermissionRevision.asStateFlow()
+
+    /** Revoke the UI's gallery snapshot synchronously, without touching Room queue rows. */
+    fun invalidatePhotos(permissionRevision: Int) {
+        activePermissionRevision = permissionRevision
+        refreshGeneration.incrementAndGet()
+        _photosPermissionRevision.value = -1
+        _photos.value = emptyList()
+    }
 
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
@@ -59,13 +72,15 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     )
     private var undoState: LastDecision? = null
 
-    fun refreshPhotos() {
+    fun refreshPhotos(permissionRevision: Int = activePermissionRevision) {
+        if (permissionRevision != activePermissionRevision) invalidatePhotos(permissionRevision)
         val generation = refreshGeneration.incrementAndGet()
         viewModelScope.launch {
             try {
                 val gallery = catalog.loadPhotos()
                 if (generation != refreshGeneration.get()) return@launch
                 _photos.value = gallery
+                _photosPermissionRevision.value = permissionRevision
                 // Reconciliation must not turn a revoked provider into an empty gallery.
                 viewModelScope.launch {
                     try {

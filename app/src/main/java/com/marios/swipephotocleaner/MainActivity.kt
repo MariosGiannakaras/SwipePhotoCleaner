@@ -105,12 +105,21 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         onDispose { lifecycle.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(access, permissionRefresh) {
-        if (access != Access.DENIED) vm.refreshPhotos()
+        if (access == Access.DENIED) {
+            vm.invalidatePhotos(permissionRefresh)
+        } else {
+            vm.refreshPhotos(permissionRefresh)
+        }
     }
 
     val pairs by vm.pairs.collectAsState()
     val pending by vm.pending.collectAsState()
-    val photos by vm.photos.collectAsState()
+    val cachedPhotos by vm.photos.collectAsState()
+    val cachedPermissionRevision by vm.photosPermissionRevision.collectAsState()
+    // Rendering is gated in the same composition that observes the new
+    // permission level, before asynchronous MediaStore refresh can complete.
+    val photos = if (access != Access.DENIED &&
+        cachedPermissionRevision == permissionRefresh) cachedPhotos else emptyList()
     val exclusions by vm.exclusions.collectAsState()
     val kept by vm.kept.collectAsState()
     val message by vm.message.collectAsState()
