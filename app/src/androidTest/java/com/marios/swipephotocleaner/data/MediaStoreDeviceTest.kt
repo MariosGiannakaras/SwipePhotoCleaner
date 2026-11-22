@@ -1074,7 +1074,7 @@ class MediaStoreDeviceTest {
                         event.recycle()
                     }
                 }
-                fun interruptedDrag(right: Boolean) {
+                suspend fun interruptedDrag(right: Boolean) {
                     val sign = if (right) 1f else -1f
                     val label = if (right) "M06NativeCancelRight" else "M06NativeCancelLeft"
                     val downTime = SystemClock.uptimeMillis()
