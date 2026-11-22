@@ -10,7 +10,7 @@ CAPTURES = (
 )
 SORT_CANDIDATES = (
     ("SORT_EMPTY", "/tmp/swipe-m07-sort-empty.png"),
-    ("SORT_PHOTO", "/tmp/swipe-m07-sort-photo.png"),
+    ("SORT_NAV_PHOTO", "/tmp/swipe-m07-sort-nav-photo.png"),
 )
 present = [(label, filename) for label, filename in SORT_CANDIDATES
            if Path(filename).exists()]

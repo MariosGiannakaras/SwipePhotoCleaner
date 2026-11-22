@@ -116,7 +116,10 @@ def main() -> None:
         time.sleep(1.0)
     if sort_state is None:
         raise AssertionError("Could not identify empty or populated Sort screen")
-    sort_name = "sort-empty" if sort_state == "SORT_EMPTY" else "sort-photo"
+    # The instrumentation runner already emits M07_SORT_PHOTO; use a separate
+    # identity for this navigation-based capture so consumers never confuse
+    # distinct images bearing the same label.
+    sort_name = "sort-empty" if sort_state == "SORT_EMPTY" else "sort-nav-photo"
     capture(sort_state, Path(f"/tmp/swipe-m07-{sort_name}.png"))
     back_to_home()
     print("M07_NAVIGATION_CAPTURED editor,settings,review-empty," +
