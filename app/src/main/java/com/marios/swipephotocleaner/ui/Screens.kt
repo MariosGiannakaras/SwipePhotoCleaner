@@ -451,11 +451,13 @@ fun ReviewScreen(
                 Text(if (selectionMode) "Done" else "Select")
             }
         }
-        Text(queue.size.toString() + " pending photos", Modifier.padding(horizontal = 16.dp))
+        Text(if (queue.size == 1) "1 pending photo" else "${queue.size} pending photos",
+            Modifier.padding(horizontal = 16.dp))
         if (problemEntries.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(problemEntries.size.toString() + " need attention", Modifier.weight(1f),
+                Text(if (problemEntries.size == 1) "1 needs attention"
+                    else "${problemEntries.size} need attention", Modifier.weight(1f),
                     color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { showingErrors = true }) { Text("Details") }
             }

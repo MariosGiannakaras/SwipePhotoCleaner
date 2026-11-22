@@ -313,7 +313,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                 onDismissRequest = { confirmation = null },
                 title = { Text(if (reviewTrash) "Move to system trash?" else "Move photos?") },
                 text = {
-                    Text(chosen.size.toString() + " selected photos. " +
+                    Text((if (chosen.size == 1) "1 selected photo. "
+                        else "${chosen.size} selected photos. ") +
                         (if (reviewTrash) "Android will request permission to move them to system trash."
                         else "Move to: " + (reviewPath ?: "Unknown") +
                             ". Android will request write permission before any move."))
