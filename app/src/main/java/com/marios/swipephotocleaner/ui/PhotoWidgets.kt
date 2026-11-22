@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -183,16 +184,21 @@ fun SwipePhoto(
                         (if (isRight) Color(0xFF145C99) else Color(0xFF943F45))
                             .copy(alpha = (abs(effectiveX) / 800f).coerceIn(0.10f, 0.43f))
                     ),
-                    contentAlignment = if (isRight) Alignment.CenterEnd else Alignment.CenterStart
+                    // The whole photo translates while dragged. Anchor the label on the
+                    // *remaining visible* edge, not the departing screen edge.
+                    contentAlignment = if (isRight) Alignment.CenterStart else Alignment.CenterEnd
                 ) {
                     Column(
-                        Modifier.padding(26.dp),
+                        Modifier.padding(26.dp).widthIn(max = 180.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(if (isRight) "→" else "←", color = Color.White,
                             style = MaterialTheme.typography.headlineLarge)
                         Text(if (isRight) visibleRightName else visibleLeftName,
-                            color = Color.White, style = MaterialTheme.typography.titleMedium)
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

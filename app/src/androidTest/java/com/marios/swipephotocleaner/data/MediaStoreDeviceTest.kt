@@ -708,6 +708,48 @@ class MediaStoreDeviceTest {
         }
     }
 
+    /**
+     * Pixel-backed overlay positioning check, independent of constantly
+     * recreating UiAutomator accessibility nodes during an active drag.
+     * The test fixture is solid blue; near-white text should be visible in
+     * the central screen band, not clipped at either departing edge.
+     */
+    private fun assertDraggedLabelIsVisiblyOnScreen(right: Boolean) {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val imageFile = File(context.cacheDir, "m07-drag-label-${if (right) "right" else "left"}.png")
+        try {
+            assertTrue("Cannot capture active drag label",
+                device.takeScreenshot(imageFile))
+            val image = requireNotNull(BitmapFactory.decodeFile(imageFile.absolutePath)) {
+                "Cannot decode active drag label screenshot"
+            }
+            try {
+                val x0 = (image.width * 0.22f).toInt()
+                val x1 = (image.width * 0.78f).toInt()
+                val y0 = (image.height * 0.42f).toInt()
+                val y1 = (image.height * 0.61f).toInt()
+                var whiteSamples = 0
+                for (y in y0 until y1 step 3) {
+                    for (x in x0 until x1 step 3) {
+                        val pixel = image.getPixel(x, y)
+                        if (Color.red(pixel) >= 225 &&
+                            Color.green(pixel) >= 225 &&
+                            Color.blue(pixel) >= 225) whiteSamples++
+                    }
+                }
+                assertTrue(
+                    "Drag label appears clipped outside the visible screen center: " +
+                        "direction=${if (right) "RIGHT" else "LEFT"}, whiteSamples=$whiteSamples",
+                    whiteSamples >= 20
+                )
+            } finally {
+                image.recycle()
+            }
+        } finally {
+            imageFile.delete()
+        }
+    }
+
     @Test fun realSortHorizontalDragShowsDestinationAndCancelDoesNotQueue() = runBlocking {
         val uri = create("m07_drag_${System.nanoTime()}.jpg")
         val originalHash = hash(uri)
@@ -772,6 +814,7 @@ class MediaStoreDeviceTest {
                         assertTrue("Destination overlay missing during $label drag",
                             device.wait(Until.hasObject(By.text(label)), 8000) == true)
                         captureVisualEvidence(capture)
+                        assertDraggedLabelIsVisiblyOnScreen(right)
                         for (step in 4 downTo 0) {
                             SystemClock.sleep(65)
                             inject(MotionEvent.ACTION_MOVE, x + sign * width * step * 0.045f)
