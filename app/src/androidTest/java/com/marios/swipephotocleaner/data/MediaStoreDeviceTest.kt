@@ -13,6 +13,7 @@ import android.content.IntentSender
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.room.Room
@@ -95,6 +96,27 @@ class MediaStoreDeviceTest {
         return uri
     }
 
+    /** Generate EXIF solely in an app-cache JPEG, then write disposable test media. */
+    private fun createWithCaptureExif(
+        name: String, directory: String, shade: Int, captured: String
+    ): Uri {
+        val uri = create(name, directory, shade)
+        val scratch = File.createTempFile("m06-capture-", ".jpg", context.cacheDir)
+        try {
+            scratch.writeBytes(bytes(uri))
+            ExifInterface(scratch.absolutePath).apply {
+                setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, captured)
+                saveAttributes()
+            }
+            resolver.openOutputStream(uri, "w")!!.use { output ->
+                scratch.inputStream().use { input -> input.copyTo(output) }
+            }
+        } finally {
+            scratch.delete()
+        }
+        return uri
+    }
+
     private fun bytes(uri: Uri): ByteArray =
         requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
 
@@ -168,6 +190,72 @@ class MediaStoreDeviceTest {
         assertNotEquals(name, metadata(incoming).name)
         assertTrue(metadata(incoming).name.endsWith(".jpg"))
         assertArrayEquals(incomingBytes, bytes(incoming))
+    }
+
+    @Test fun realProviderExifCollisionUsesOriginalWallClockAndNumberedSuffix() = runBlocking {
+        val name = "m06_exif_${System.nanoTime()}.jpg"
+        val stem = name.removeSuffix(".jpg")
+        val original = create(name, destination, Color.RED)
+        val one = createWithCaptureExif(
+            name, origin, Color.GREEN, "2021:02:03 04:05:06"
+        )
+        val two = createWithCaptureExif(
+            name, origin, Color.BLUE, "2021:02:03 04:05:06"
+        )
+        val hashes = listOf(original, one, two).associateWith(::hash)
+        val entries = listOf(decision(one), decision(two))
+        entries.forEach { db.dao().savePending(it) }
+
+        val result = MediaOperations(context, db.dao())
+            .executeAfterConsent(entries, false)
+        assertEquals("EXIF collision batch: ${result.lastError}", 2, result.completed)
+        assertNull(result.lastError)
+        assertEquals(name, metadata(original).name)
+        assertEquals(stem + "_20210203_040506.jpg", metadata(one).name)
+        assertEquals(stem + "_20210203_040506_2.jpg", metadata(two).name)
+        assertEquals(destination, metadata(one).path)
+        assertEquals(destination, metadata(two).path)
+        for ((uri, expected) in hashes) assertEquals(
+            "Media bytes must survive EXIF collision renaming", expected, hash(uri)
+        )
+        assertTrue(db.dao().allPending().isEmpty())
+    }
+
+    @Test fun interruptedJournalReconcilesOnlyIntactSourceAndKeepsRenamedUnverified() = runBlocking {
+        val untouched = create("m06_unmoved_${System.nanoTime()}.jpg")
+        val altered = create("m06_inflight_renamed_${System.nanoTime()}.jpg")
+        val intact = decision(untouched).copy(
+            operationState = "in_flight",
+            expectedName = metadata(untouched).name,
+            expectedSha256 = hash(untouched)
+        )
+        val uncertain = decision(altered).copy(
+            operationState = "in_flight",
+            expectedName = metadata(altered).name,
+            expectedSha256 = hash(altered)
+        )
+        db.dao().savePending(intact)
+        db.dao().savePending(uncertain)
+        assertEquals(1, resolver.update(altered, ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "m06_external_${System.nanoTime()}.jpg")
+        }, null, null))
+        val unchangedHash = hash(untouched)
+        val renamedHash = hash(altered)
+
+        MediaOperations(context, db.dao()).reconcileInterrupted()
+        val retryable = requireNotNull(db.dao().pendingFor(untouched.toString()))
+        assertEquals("pending", retryable.operationState)
+        assertNull(retryable.expectedSha256)
+        assertNull(retryable.expectedName)
+        assertTrue(retryable.errorMessage.orEmpty().contains("Reconfirm"))
+        val blocked = requireNotNull(db.dao().pendingFor(altered.toString()))
+        assertEquals("in_flight", blocked.operationState)
+        assertNotNull(blocked.expectedSha256)
+        assertTrue(blocked.errorMessage.orEmpty().contains("cannot be verified"))
+        assertEquals(origin, metadata(untouched).path)
+        assertEquals(origin, metadata(altered).path)
+        assertEquals(unchangedHash, hash(untouched))
+        assertEquals(renamedHash, hash(altered))
     }
 
     @Test fun approvedSubsetAfterReopeningDiskQueueLeavesThirdPhotoPending() = runBlocking {
