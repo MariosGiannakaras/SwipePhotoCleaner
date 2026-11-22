@@ -1211,7 +1211,7 @@ class MediaStoreDeviceTest {
                 assertNotNull("Review destination card missing from Home; " + foregroundSnapshot(device), card)
                 card!!.click()
                 assertNotNull("Queued item missing in Review",
-                    device.wait(Until.findObject(By.text("1 pending photos")), 12000))
+                    device.wait(Until.findObject(By.text("1 pending photo")), 12000))
                 assertNotNull("Review header should show destination name, not full path",
                     device.wait(Until.findObject(By.text("M06PreviewRight")), 8000))
                 captureVisualEvidence("review-populated")
@@ -1226,7 +1226,7 @@ class MediaStoreDeviceTest {
                 assertBlueSyntheticPhotoVisible("preview")
                 device.pressBack()
                 assertNotNull("Back from preview did not restore Review",
-                    device.wait(Until.findObject(By.text("1 pending photos")), 10000))
+                    device.wait(Until.findObject(By.text("1 pending photo")), 10000))
                 val select = device.wait(Until.findObject(By.text("Select")), 8000)
                 assertNotNull("Review selection action missing", select)
                 select!!.click()
@@ -1285,12 +1285,12 @@ class MediaStoreDeviceTest {
                 captureVisualEvidence("home-long-name")
                 device.findObject(By.text(path)).click()
                 assertNotNull("Long destination Review not opened",
-                    device.wait(Until.findObject(By.text("1 pending photos")), 12_000))
+                    device.wait(Until.findObject(By.text("1 pending photo")), 12_000))
                 assertNotNull("Review title should use the exact leaf name",
                     device.wait(Until.findObject(By.text(longName)), 8_000))
                 captureVisualEvidence("review-long-name")
                 assertNotNull("Failed pending decision has no warning",
-                    device.wait(Until.findObject(By.text("1 need attention")), 8_000))
+                    device.wait(Until.findObject(By.text("1 needs attention")), 8_000))
                 val detailsButton = device.wait(Until.findObject(By.text("Details")), 8_000)
                 assertNotNull("Missing failure details button", detailsButton)
                 detailsButton!!.click()
