@@ -362,6 +362,78 @@ class MediaStoreDeviceTest {
         assertEquals("failed", db.dao().pendingFor(uri.toString())?.operationState)
     }
 
+    @Test fun externallyMovedSourceIsRejectedWithoutDamagingOtherImages() = runBlocking {
+        val photo = create("m06_external_move_${System.nanoTime()}.jpg")
+        val existing = create("m06_protected_${System.nanoTime()}.jpg", destination, Color.RED)
+        val originalHash = hash(photo)
+        val protectedHash = hash(existing)
+        val queued = decision(photo)
+        db.dao().savePending(queued)
+
+        val externalPath = "Pictures/SwipePhotoCleanerM06External/"
+        assertEquals(1, resolver.update(photo, ContentValues().apply {
+            put(MediaStore.MediaColumns.RELATIVE_PATH, externalPath)
+        }, null, null))
+        assertEquals(externalPath, metadata(photo).path)
+
+        val result = MediaOperations(context, db.dao())
+            .executeAfterConsent(listOf(queued), false)
+        assertEquals(0, result.completed)
+        assertEquals(1, result.total)
+        assertTrue("An externally moved source must fail closed",
+            result.lastError.orEmpty().contains("moved externally"))
+        assertEquals("failed", db.dao().pendingFor(photo.toString())?.operationState)
+        assertEquals(externalPath, metadata(photo).path)
+        assertEquals(originalHash, hash(photo))
+        assertEquals(destination, metadata(existing).path)
+        assertEquals(protectedHash, hash(existing))
+    }
+
+    @Test fun externallyDeletedSourceRemainsUnresolvedWithoutMovingOtherFiles() = runBlocking {
+        val photo = create("m06_external_delete_${System.nanoTime()}.jpg")
+        val existing = create("m06_untouched_${System.nanoTime()}.jpg", destination, Color.RED)
+        val protectedHash = hash(existing)
+        val queued = decision(photo)
+        db.dao().savePending(queued)
+
+        // Only delete this disposable test-owned JPEG to emulate removal
+        // outside the app. Production operations never delete media.
+        assertEquals(1, resolver.delete(photo, null, null))
+        val result = MediaOperations(context, db.dao())
+            .executeAfterConsent(listOf(queued), false)
+        assertEquals(0, result.completed)
+        assertEquals(1, result.total)
+        assertNotNull("Missing source must be reported, not silently completed",
+            result.lastError)
+        val retained = requireNotNull(db.dao().pendingFor(photo.toString()))
+        assertEquals("failed", retained.operationState)
+        assertNotNull(retained.errorMessage)
+        assertEquals(destination, metadata(existing).path)
+        assertEquals(protectedHash, hash(existing))
+    }
+
+    @Test fun systemTrashedSyntheticPhotoCanBeRestoredWithBytesUnchanged() = runBlocking {
+        val photo = create("m06_trash_restore_${System.nanoTime()}.jpg")
+        val originalHash = hash(photo)
+        val originalMeta = metadata(photo)
+        val queued = decision(photo).copy(target = "trash", destinationPath = null)
+        db.dao().savePending(queued)
+
+        val toTrash = MediaStore.createTrashRequest(resolver, listOf(photo), true).intentSender
+        assertEquals(Activity.RESULT_OK, confirmSystemDialog(toTrash, approve = true))
+        assertTrue(isTrashed(photo))
+        val result = MediaOperations(context, db.dao())
+            .executeAfterConsent(listOf(queued), true)
+        assertEquals("System trash result: ${result.lastError}", 1, result.completed)
+        assertNull(db.dao().pendingFor(photo.toString()))
+
+        val restore = MediaStore.createTrashRequest(resolver, listOf(photo), false).intentSender
+        assertEquals(Activity.RESULT_OK, confirmSystemDialog(restore, approve = true))
+        assertFalse("Photo must be restored from Android's system trash", isTrashed(photo))
+        assertEquals(originalMeta.path, metadata(photo).path)
+        assertEquals(originalHash, hash(photo))
+    }
+
     @Test fun interruptedMoveIsReconciledUsingActualProviderAndSha256() = runBlocking {
         val uri = create("m06_restart_${System.nanoTime()}.jpg")
         val entry = decision(uri)
