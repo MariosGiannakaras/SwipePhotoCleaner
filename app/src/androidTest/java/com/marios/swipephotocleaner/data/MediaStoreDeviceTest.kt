@@ -370,15 +370,16 @@ class MediaStoreDeviceTest {
 
     /**
      * Capture real Compose surfaces while instrumented synthetic fixtures exist.
-     * UiDevice shell identity writes outside app-scoped storage, so PNGs survive
-     * Gradle's post-test uninstall and are retrievable by CI via adb only.
+     * Write PNGs to shell-only /data/local/tmp, NOT public Download: gallery
+     * MediaStore could index evidence screenshots as user-sortable images.
+     * Files survive the test package's uninstall and are read via adb only.
      */
     private fun captureVisualEvidence(label: String) {
         require(label.matches(Regex("[a-z-]+")))
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         device.waitForIdle()
         SystemClock.sleep(500)
-        val directory = "/sdcard/Download/SwipePhotoCleanerM07"
+        val directory = "/data/local/tmp/SwipePhotoCleanerM07"
         device.executeShellCommand("mkdir -p $directory")
         device.executeShellCommand("screencap -p $directory/$label.png")
         val listing = device.executeShellCommand("ls -l $directory/$label.png")

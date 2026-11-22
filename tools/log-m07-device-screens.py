@@ -2,13 +2,13 @@
 """Read synthetic screenshot evidence from Android UiAutomator test-run shell storage.
 
 The instrumented runner uninstalls its target package after test completion;
-these screenshots are taken with shell identity on disposable emulator storage,
-never personal media. They are encoded into bounded CI job logs without artifacts.
+these screenshots are taken with shell identity in non-MediaStore /data/local/tmp,
+never personal media or public gallery. Bounded CI logs replace artifacts.
 """
 import base64
 import subprocess
 
-DIRECTORY = "/sdcard/Download/SwipePhotoCleanerM07"
+DIRECTORY = "/data/local/tmp/SwipePhotoCleanerM07"
 SCREEN_IDS = (
     "home-populated",
     "sort-photo",
