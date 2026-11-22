@@ -13,6 +13,8 @@ SCREEN_IDS = (
     "home-populated",
     "sort-photo",
     "sort-undo",
+    "sort-drag-right",
+    "sort-drag-left",
     "review-populated",
     "preview",
     "review-selected",

@@ -7,6 +7,8 @@ import android.app.Activity
 import android.Manifest
 import android.os.SystemClock
 import android.view.WindowInsets
+import android.view.InputDevice
+import android.view.MotionEvent
 import java.util.concurrent.atomic.AtomicInteger
 import android.os.Bundle
 import android.content.IntentSender
@@ -703,6 +705,84 @@ class MediaStoreDeviceTest {
             }
         } finally {
             imageFile.delete()
+        }
+    }
+
+    @Test fun realSortHorizontalDragShowsDestinationAndCancelDoesNotQueue() = runBlocking {
+        val uri = create("m07_drag_${System.nanoTime()}.jpg")
+        val originalHash = hash(uri)
+        val dao = AppDatabase.get(context).dao()
+        val pair = FolderPair(
+            leftPath = "Pictures/M07DragLeft/",
+            rightPath = "Pictures/M07DragRight/",
+            showLeftSource = false,
+            showRightSource = false
+        )
+        val pairId = dao.savePair(pair)
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        automation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                assertNotNull("Drag pair missing in actual Home",
+                    device.wait(Until.findObject(By.text(pair.leftPath)), 20_000))
+                val buttons = device.findObjects(By.text("Start / Continue sorting"))
+                assertTrue("Missing sorting entry for drag pair", buttons.isNotEmpty())
+                buttons.first().click()
+                assertNotNull("Synthetic photo not rendered in Sort",
+                    device.wait(Until.findObject(By.desc("Photo")), 16_000))
+                assertBlueSyntheticPhotoVisible("drag-rest")
+
+                val width = device.displayWidth.toFloat()
+                val x = width * 0.5f
+                val y = device.displayHeight * 0.52f
+                fun dragAndCancel(right: Boolean) {
+                    val downTime = SystemClock.uptimeMillis()
+                    fun inject(action: Int, atX: Float) {
+                        val event = MotionEvent.obtain(
+                            downTime, SystemClock.uptimeMillis(), action, atX, y, 0
+                        )
+                        try {
+                            event.source = InputDevice.SOURCE_TOUCHSCREEN
+                            assertTrue("Android rejected injected drag event $action",
+                                automation.injectInputEvent(event, true))
+                        } finally {
+                            event.recycle()
+                        }
+                    }
+                    val sign = if (right) 1f else -1f
+                    val label = if (right) "M07DragRight" else "M07DragLeft"
+                    val capture = if (right) "sort-drag-right" else "sort-drag-left"
+                    inject(MotionEvent.ACTION_DOWN, x)
+                    try {
+                        for (step in 1..5) {
+                            SystemClock.sleep(65)
+                            inject(MotionEvent.ACTION_MOVE, x + sign * width * step * 0.045f)
+                        }
+                        assertNotNull("Destination overlay missing during $label drag; " +
+                            foregroundSnapshot(device),
+                            device.wait(Until.findObject(By.text(label)), 8000))
+                        captureVisualEvidence(capture)
+                    } finally {
+                        inject(MotionEvent.ACTION_CANCEL, x + sign * width * 0.225f)
+                    }
+                    SystemClock.sleep(300)
+                    assertTrue("Cancelled drag left a destination label visible",
+                        device.findObjects(By.text(label)).isEmpty())
+                    assertNull("Cancelled drag must not persist any folder move",
+                        dao.pendingFor(uri.toString()))
+                    assertEquals(origin, metadata(uri).path)
+                    assertEquals(originalHash, hash(uri))
+                }
+                dragAndCancel(right = true)
+                dragAndCancel(right = false)
+                assertTrue("Cancelled drag must leave gallery item visible",
+                    device.hasObject(By.desc("Photo")))
+                println("M07_SORT_DRAG_OVERLAYS cancelled left/right verified")
+            }
+        } finally {
+            dao.removePending(listOf(uri.toString()))
+            dao.deletePair(pair.copy(id = pairId))
         }
     }
 
