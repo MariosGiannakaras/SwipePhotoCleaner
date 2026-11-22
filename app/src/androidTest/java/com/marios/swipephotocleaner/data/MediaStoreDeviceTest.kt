@@ -72,7 +72,10 @@ class MediaStoreDeviceTest {
         // Production app code must never call permanent deletion.
         fixtures.forEach { uri -> runCatching { resolver.delete(uri, null, null) } }
         // No system dialog from a failed fixture may contaminate a later test.
-        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome()
+        // Preserve the debug host only for the external adb stop checkpoint.
+        if (InstrumentationRegistry.getArguments().getString("m06_force_stop_phase") != "stage") {
+            UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome()
+        }
     }
 
     private fun create(name: String, directory: String = origin, shade: Int = Color.BLUE): Uri {
@@ -1003,7 +1006,114 @@ class MediaStoreDeviceTest {
         assertEquals(originalHash, hash(photo))
     }
 
+    /** Two-phase CI-only synthetic recovery test. Force-stop is issued by
+     * adb OUTSIDE instrumentation, after durable in-flight journal staging.
+     * This does not claim to kill inside the MediaStore.update() syscall.
+     */
+    private suspend fun stageForceStopJournal() {
+        val pref = context.getSharedPreferences("m06_force_stop_synthetic", Context.MODE_PRIVATE)
+        assertFalse("Stale force-stop fixture", pref.contains("moved"))
+        val token = System.nanoTime()
+        val moved = create("m06_kill_moved_$token.jpg")
+        val still = create("m06_kill_still_$token.jpg", shade = Color.GREEN)
+        val unsafe = create("m06_kill_unsafe_$token.jpg", shade = Color.RED)
+        val uris = listOf(moved, still, unsafe)
+        val hashes = uris.associateWith(::hash)
+        val dao = AppDatabase.get(context).dao()
+        uris.forEach { uri ->
+            val entry = decision(uri)
+            dao.savePending(entry.copy(operationState = "in_flight",
+                expectedName = entry.originalName,
+                expectedSha256 = hashes.getValue(uri)))
+        }
+        assertEquals(1, resolver.update(moved, ContentValues().apply {
+            put(MediaStore.MediaColumns.RELATIVE_PATH, destination)
+        }, null, null))
+        val altered = "m06_kill_altered_$token.jpg"
+        assertEquals(1, resolver.update(unsafe, ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, altered)
+        }, null, null))
+        assertTrue("Failed to persist fixture IDs before force-stop", pref.edit()
+            .putString("moved", moved.toString())
+            .putString("still", still.toString())
+            .putString("unsafe", unsafe.toString())
+            .putString("movedHash", hashes.getValue(moved))
+            .putString("stillHash", hashes.getValue(still))
+            .putString("unsafeHash", hashes.getValue(unsafe))
+            .putString("altered", altered).commit())
+        // The next Android instrumentation invocation must own cleanup.
+        fixtures.removeAll(uris)
+        // Keep a DEBUG-only host foreground. MainActivity would reconcile the
+        // journal prematurely; external adb must first kill this live process.
+        context.startActivity(Intent(context, ConsentProbeActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        println("M06_FORCESTOP_STAGE_READY")
+    }
+
+    private suspend fun verifyForceStopJournal() {
+        val pref = context.getSharedPreferences("m06_force_stop_synthetic", Context.MODE_PRIVATE)
+        val moved = Uri.parse(requireNotNull(pref.getString("moved", null)))
+        val still = Uri.parse(requireNotNull(pref.getString("still", null)))
+        val unsafe = Uri.parse(requireNotNull(pref.getString("unsafe", null)))
+        val movedHash = requireNotNull(pref.getString("movedHash", null))
+        val stillHash = requireNotNull(pref.getString("stillHash", null))
+        val unsafeHash = requireNotNull(pref.getString("unsafeHash", null))
+        val altered = requireNotNull(pref.getString("altered", null))
+        val dao = AppDatabase.get(context).dao()
+        val ids = listOf(moved, still, unsafe).map { it.toString() }
+        try {
+            // CI has already confirmed a live target PID, force-stopped it,
+            // confirmed PID gone, then launched actual MainActivity anew.
+            val deadline = SystemClock.uptimeMillis() + 25_000L
+            while (SystemClock.uptimeMillis() < deadline) {
+                val retry = dao.pendingFor(still.toString())
+                val unsafeRow = dao.pendingFor(unsafe.toString())
+                if (dao.pendingFor(moved.toString()) == null &&
+                    retry?.operationState == "pending" &&
+                    unsafeRow?.operationState == "in_flight" &&
+                    !unsafeRow.errorMessage.isNullOrEmpty()) break
+                SystemClock.sleep(150)
+            }
+            assertNull("Verified moved row must clear only once",
+                dao.pendingFor(moved.toString()))
+            val retry = requireNotNull(dao.pendingFor(still.toString()))
+            assertEquals("Unchanged source must be retryable", "pending", retry.operationState)
+            assertTrue("Retry must require reconfirmation",
+                retry.errorMessage.orEmpty().contains("Reconfirm"))
+            val blocked = requireNotNull(dao.pendingFor(unsafe.toString()))
+            assertEquals("Externally changed source must stay unverified",
+                "in_flight", blocked.operationState)
+            assertTrue("Unsafe item must report a reason", !blocked.errorMessage.isNullOrEmpty())
+            assertEquals("No duplicate or silent queue loss", 2,
+                dao.allPending().count { it.photoUri in ids })
+            assertEquals(destination, metadata(moved).path)
+            assertEquals(origin, metadata(still).path)
+            assertEquals(origin, metadata(unsafe).path)
+            assertEquals(altered, metadata(unsafe).name)
+            assertEquals(movedHash, hash(moved))
+            assertEquals(stillHash, hash(still))
+            assertEquals(unsafeHash, hash(unsafe))
+            println("M06_FORCESTOP_RECOVERY_PASS")
+        } finally {
+            dao.removePending(ids)
+            listOf(moved, still, unsafe).forEach { uri ->
+                runCatching { resolver.delete(uri, null, null) }
+            }
+            pref.edit().clear().commit()
+        }
+    }
+
     @Test fun interruptedMoveIsReconciledUsingActualProviderAndSha256() = runBlocking {
+        when (InstrumentationRegistry.getArguments().getString("m06_force_stop_phase")) {
+            "stage" -> {
+                stageForceStopJournal()
+                return@runBlocking
+            }
+            "verify" -> {
+                verifyForceStopJournal()
+                return@runBlocking
+            }
+        }
         val uri = create("m06_restart_${System.nanoTime()}.jpg")
         val entry = decision(uri)
         val expectedHash = hash(uri)
