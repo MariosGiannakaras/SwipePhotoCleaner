@@ -36,12 +36,20 @@ import com.marios.swipephotocleaner.data.KeepReview
 import com.marios.swipephotocleaner.data.PendingDecision
 
 @Composable
-fun Header(title: String, onBack: (() -> Unit)? = null, onSettings: (() -> Unit)? = null) {
+fun Header(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    onSettings: (() -> Unit)? = null,
+    onDarkSurface: Boolean = false
+) {
     Row(
         Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (onBack != null) TextButton(onClick = onBack) { Text("Back") }
+        if (onBack != null) TextButton(onClick = onBack) {
+            // Material3 primary purple has insufficient contrast on black Preview.
+            Text("Back", color = if (onDarkSurface) Color.White else Color.Unspecified)
+        }
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (onSettings != null) IconButton(onClick = onSettings) {

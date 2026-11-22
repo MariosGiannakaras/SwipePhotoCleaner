@@ -18,7 +18,7 @@ common["MARKERS"].update({
     "EDITOR": ("Left swipe", "Right swipe", "Save pair"),
     "SETTINGS": ("Excluded folders", "Manage access"),
     "REVIEW_EMPTY": ("No pending photos",),
-    "SORT": ("Close sorting",),
+    "SORT": ("No photos to sort", "Close sorting"),
 })
 
 

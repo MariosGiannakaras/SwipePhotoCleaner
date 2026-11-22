@@ -50,12 +50,32 @@ def capture(state: str, target: Path) -> None:
     while time.monotonic() < timeout:
         attempts += 1
         visible = hierarchy()
-        if any(marker in visible for marker in MARKERS[state]):
-            # Give Compose one more UI frame after the accessibility tree appears.
-            time.sleep(0.8)
+        # Require the *entire* screen identity. A single control may still be
+        # accessible behind a modal or during a transitional Compose frame.
+        visible_ok = all(marker in visible for marker in MARKERS[state])
+        blocked = any(dialog in visible for dialog in
+                      ("Move photos?", "Move to system trash?"))
+        if visible_ok and not blocked:
+            time.sleep(1.8)
+            # UI hierarchy may update before the compositor has completed its
+            # first full frame; require the identity to survive a second dump.
+            stable = hierarchy()
+            if not all(marker in stable for marker in MARKERS[state]) or any(
+                dialog in stable for dialog in ("Move photos?", "Move to system trash?")
+            ):
+                time.sleep(1.0)
+                continue
             shot = adb("exec-out", "screencap", "-p", timeout=12)
             if shot.returncode != 0 or not shot.stdout.startswith(PNG_SIGNATURE):
                 raise RuntimeError(f"Android {state} screenshot capture failed")
+            # Pixel 7 synthetic empty Sort should be an almost-uniform black
+            # surface. A larger image previously proved to be a stale modal.
+            # Fail closed rather than archive a mislabeled screenshot.
+            if state == "SORT" and len(shot.stdout) > 140000:
+                print("M07_SORT_CAPTURE_REJECTED possible stale modal; "
+                      f"png_bytes={len(shot.stdout)}", flush=True)
+                time.sleep(1.0)
+                continue
             target.write_bytes(shot.stdout)
             print(
                 f"M06_UI_READY state={state} attempts={attempts} "

@@ -260,7 +260,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             onBack = ::back
                         )
                         "preview" -> Column(Modifier.fillMaxSize()) {
-                            Header("Photo preview", onBack = ::back)
+                            Header("Photo preview", onBack = ::back, onDarkSurface = true)
                             previewUri?.let {
                                 ZoomablePreview(android.net.Uri.parse(it), Modifier.weight(1f))
                             }
