@@ -96,25 +96,48 @@ class MediaStoreDeviceTest {
         return uri
     }
 
-    /** Generate EXIF solely in an app-cache JPEG, then write disposable test media. */
+    /**
+     * Publish only a complete JPEG: do not reopen a published image to inject
+     * EXIF, since provider metadata scanning can race the queue snapshot.
+     */
     private fun createWithCaptureExif(
         name: String, directory: String, shade: Int, captured: String
     ): Uri {
-        val uri = create(name, directory, shade)
         val scratch = File.createTempFile("m06-capture-", ".jpg", context.cacheDir)
         try {
-            scratch.writeBytes(bytes(uri))
+            val bitmap = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(shade)
+                scratch.outputStream().use { output ->
+                    check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output))
+                }
+            } finally {
+                bitmap.recycle()
+            }
             ExifInterface(scratch.absolutePath).apply {
                 setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, captured)
                 saveAttributes()
             }
+            val uri = requireNotNull(resolver.insert(
+                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, directory)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+            )) { "Could not insert pending EXIF test image" }
+            fixtures += uri
             resolver.openOutputStream(uri, "w")!!.use { output ->
                 scratch.inputStream().use { input -> input.copyTo(output) }
             }
+            check(resolver.update(uri, ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }, null, null) == 1)
+            return uri
         } finally {
             scratch.delete()
         }
-        return uri
     }
 
     private fun bytes(uri: Uri): ByteArray =
@@ -199,9 +222,16 @@ class MediaStoreDeviceTest {
         val one = createWithCaptureExif(
             name, origin, Color.GREEN, "2021:02:03 04:05:06"
         )
+        // Use distinct source directories to avoid MediaStore's own automatic
+        // source filename collision. This test targets destination collisions.
+        val alternateSource = "Pictures/SwipePhotoCleanerM06SourceAlternate/"
         val two = createWithCaptureExif(
-            name, origin, Color.BLUE, "2021:02:03 04:05:06"
+            name, alternateSource, Color.BLUE, "2021:02:03 04:05:06"
         )
+        assertEquals(name, metadata(one).name)
+        assertEquals(name, metadata(two).name)
+        assertEquals(origin, metadata(one).path)
+        assertEquals(alternateSource, metadata(two).path)
         val hashes = listOf(original, one, two).associateWith(::hash)
         val entries = listOf(decision(one), decision(two))
         entries.forEach { db.dao().savePending(it) }
