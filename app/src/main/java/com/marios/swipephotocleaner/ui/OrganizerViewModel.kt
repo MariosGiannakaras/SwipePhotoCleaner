@@ -98,6 +98,10 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 throw cancelled
             } catch (failure: Exception) {
                 if (generation == refreshGeneration.get()) {
+                    // Failed provider reads must never leave old gallery content
+                    // actionable. Room pending decisions remain durable.
+                    _photosPermissionRevision.value = -1
+                    _photos.value = emptyList()
                     _message.value = "Unable to read gallery: " +
                         (failure.message ?: "access error")
                 }

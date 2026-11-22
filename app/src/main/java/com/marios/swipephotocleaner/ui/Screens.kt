@@ -443,7 +443,10 @@ fun ReviewScreen(
             Box(Modifier.weight(1f)) {
                 Header(if (isTrash) "Pending trash" else (path ?: "Pending"), onBack)
             }
-            TextButton(onClick = onToggleMode) {
+            TextButton(
+                onClick = onToggleMode,
+                enabled = selectionMode || queue.isNotEmpty()
+            ) {
                 Text(if (selectionMode) "Done" else "Select")
             }
         }
