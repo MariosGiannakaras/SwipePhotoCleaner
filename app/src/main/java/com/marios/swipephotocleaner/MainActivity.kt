@@ -270,8 +270,20 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                         )
                         "preview" -> Column(Modifier.fillMaxSize()) {
                             Header("Photo preview", onBack = ::back, onDarkSurface = true)
-                            previewUri?.let {
-                                ZoomablePreview(android.net.Uri.parse(it), Modifier.weight(1f))
+                            // Preview may outlive a permission change or a provider
+                            // refresh. Never decode an old URI that is absent from the
+                            // currently authorized MediaStore snapshot.
+                            val availablePreview = photos.firstOrNull {
+                                it.uri.toString() == previewUri
+                            }
+                            if (availablePreview != null) {
+                                ZoomablePreview(availablePreview.uri, Modifier.weight(1f))
+                            } else {
+                                Box(Modifier.fillMaxWidth().weight(1f),
+                                    contentAlignment = Alignment.Center) {
+                                    Text("Photo unavailable with current gallery access.",
+                                        color = Color.White)
+                                }
                             }
                         }
                     }
