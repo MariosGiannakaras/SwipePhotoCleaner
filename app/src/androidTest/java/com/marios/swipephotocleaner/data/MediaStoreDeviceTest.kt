@@ -188,7 +188,13 @@ class MediaStoreDeviceTest {
     @Test fun thirdPartyOwnedMediaRequiresSystemWriteConsentAndPreservesBytes() = runBlocking {
         // This content:// provider runs under a separate CI-only package UID.
         // Owner assertion below prevents accidentally testing app-owned media.
-        val fixture = Uri.parse("content://com.marios.swipephotocleaner.m06fixture")
+        val fixtureAuthority = "com.marios.swipephotocleaner.m06fixture"
+        val fixture = Uri.parse("content://$fixtureAuthority")
+        assertNotNull(
+            "Separate-UID fixture provider must be visible to debug app; " +
+                "check debug-manifest <queries> and CI fixture installation",
+            context.packageManager.resolveContentProvider(fixtureAuthority, 0)
+        )
         InstrumentationRegistry.getInstrumentation().uiAutomation
             .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
         val created = requireNotNull(resolver.call(fixture, "create", null, null)) {

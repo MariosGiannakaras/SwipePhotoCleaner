@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application>
-        <activity
-            android:name="com.marios.swipephotocleaner.testsupport.ConsentProbeActivity"
-            android:exported="false"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar"/>
-    </application>
+    <!-- Debug-only package visibility for the separate-UID synthetic CI fixture.
+         This is absent from the release manifest and shipped application. -->
+    <queries>
+        <provider android:authorities="com.marios.swipephotocleaner.m06fixture" />
+    </queries>
 </manifest>
