@@ -30,6 +30,7 @@ import androidx.test.uiautomator.Until
 import com.marios.swipephotocleaner.testsupport.ConsentProbeActivity
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -617,6 +618,97 @@ class MediaStoreDeviceTest {
             assertEquals("Pair edit or restart must not rewrite the JPEG",
                 expectedHash, hash(photo))
             println("M06_PAIR_EDIT_RELAUNCH old destination preserved")
+        } finally {
+            dao.removePending(listOf(photo.toString()))
+            dao.deletePair(pair.copy(id = pairId, rightPath = newRight))
+        }
+    }
+
+    @Test fun pairEditorUiPreservesQueuedOldDestinationAcrossRestart() = runBlocking {
+        // Unlike the DAO-level pair edit regression, this exercises the real
+        // Compose pair editor and its Save action before a fresh Activity opens.
+        val photo = create("m06_ui_pair_edit_${System.nanoTime()}.jpg")
+        val originalMetadata = metadata(photo)
+        val originalHash = hash(photo)
+        val suffix = System.nanoTime()
+        val oldRight = "Pictures/M06EditorOldRight$suffix/"
+        val newRight = "Pictures/M06EditorNewRight$suffix/"
+        val left = "Pictures/M06EditorLeft$suffix/"
+        val pair = FolderPair(leftPath = left, rightPath = oldRight)
+        val dao = AppDatabase.get(context).dao()
+        val pairId = dao.savePair(pair)
+        val entry = decision(photo, oldRight)
+        dao.savePending(entry)
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                assertNotNull("Pair not visible before editor test",
+                    device.wait(Until.findObject(By.text(oldRight)), 20_000))
+                val edit = device.wait(Until.findObject(By.text("Edit")), 12_000)
+                assertNotNull("Pair edit action missing", edit)
+                edit!!.click()
+                assertNotNull("Pair editor did not open",
+                    device.wait(Until.findObject(By.text("Edit pair")), 12_000))
+
+                // Select the right field by its actual current text instead of
+                // assuming accessibility field ordering.
+                val fields = device.wait(
+                    Until.findObjects(By.clazz("android.widget.EditText")), 12_000
+                )
+                assertNotNull("Pair editor has no editable destination fields", fields)
+                val rightField = fields.orEmpty().firstOrNull { it.text == oldRight }
+                assertNotNull(
+                    "Cannot find right destination input; inputs=" +
+                        fields.orEmpty().map { it.text }, rightField
+                )
+                rightField!!.setText(newRight)
+                val save = device.wait(Until.findObject(By.text("Save pair")), 12_000)
+                assertNotNull("Save pair action missing", save)
+                save!!.click()
+
+                assertNotNull("New right destination not shown after UI save",
+                    device.wait(Until.findObject(By.text(newRight)), 16_000))
+                assertNotNull("Old queue no longer visible in Pending folders",
+                    device.wait(Until.findObject(By.text("Pending folders")), 12_000))
+                val oldFolder = device.wait(
+                    Until.findObject(By.text("$oldRight (1)")), 12_000
+                )
+                assertNotNull("Old queue destination not selectable", oldFolder)
+                oldFolder!!.click()
+                assertNotNull("Old Review lost queued photo after editor Save",
+                    device.wait(Until.findObject(By.text("1 pending photo")), 12_000))
+            }
+
+            val edited = dao.observePairs().first().single { it.id == pairId }
+            assertEquals("Right destination was not persisted", newRight, edited.rightPath)
+            assertEquals("Left destination changed unexpectedly", left, edited.leftPath)
+            assertEquals("UI pair editor retargeted queued photo",
+                entry, dao.pendingFor(photo.toString()))
+
+            ActivityScenario.launch(MainActivity::class.java).use {
+                assertNotNull("Edited destination missing after Activity relaunch",
+                    device.wait(Until.findObject(By.text(newRight)), 20_000))
+                val oldFolder = device.wait(
+                    Until.findObject(By.text("$oldRight (1)")), 12_000
+                )
+                assertNotNull("Old pending folder lost after Activity relaunch", oldFolder)
+                oldFolder!!.click()
+                assertNotNull("Old Review not restored on Activity relaunch",
+                    device.wait(Until.findObject(By.text("1 pending photo")), 12_000))
+                assertNotNull("Original photo absent in restored Review",
+                    device.wait(Until.findObject(By.desc("Photo")), 12_000))
+            }
+            assertEquals("No duplicate pending decision should exist",
+                1, dao.allPending().count { it.photoUri == photo.toString() })
+            assertEquals("Original pending destination changed",
+                entry, dao.pendingFor(photo.toString()))
+            assertEquals("UI edit must not move the source photo",
+                originalMetadata, metadata(photo))
+            assertEquals("UI edit must not rewrite the JPEG",
+                originalHash, hash(photo))
+            println("M06_PAIR_EDITOR_UI old pending destination survived relaunch")
         } finally {
             dao.removePending(listOf(photo.toString()))
             dao.deletePair(pair.copy(id = pairId, rightPath = newRight))
