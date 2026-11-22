@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Encode four UI captures into bounded job logs; no artifact quota consumption."""
+"""Encode real UI captures with verified Sort identity; never mislabel them."""
 from base64 import b64encode
 from pathlib import Path
 
@@ -7,8 +7,16 @@ CAPTURES = (
     ("EDITOR", "/tmp/swipe-m07-editor.png"),
     ("SETTINGS", "/tmp/swipe-m07-settings.png"),
     ("REVIEW_EMPTY", "/tmp/swipe-m07-review-empty.png"),
-    ("SORT_EMPTY", "/tmp/swipe-m07-sort-empty.png"),
 )
+SORT_CANDIDATES = (
+    ("SORT_EMPTY", "/tmp/swipe-m07-sort-empty.png"),
+    ("SORT_PHOTO", "/tmp/swipe-m07-sort-photo.png"),
+)
+present = [(label, filename) for label, filename in SORT_CANDIDATES
+           if Path(filename).exists()]
+if len(present) != 1:
+    raise SystemExit("M07 expected exactly one identified Sort screenshot")
+CAPTURES += (present[0],)
 SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 for label, filename in CAPTURES:
     data = Path(filename).read_bytes()

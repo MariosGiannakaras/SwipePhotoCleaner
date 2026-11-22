@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture four real, reproducible empty-state UI screens on a CI Android emulator.
+"""Capture real UI screens with explicit, validated Sort content identity.
 
 Prerequisites: the disposable debug APK is installed, READ_MEDIA_IMAGES has been
 granted, MainActivity is at Home, and M06 denied/full snapshots have completed.
@@ -18,7 +18,8 @@ common["MARKERS"].update({
     "EDITOR": ("Left swipe", "Right swipe", "Save pair"),
     "SETTINGS": ("Excluded folders", "Manage access"),
     "REVIEW_EMPTY": ("No pending photos",),
-    "SORT": ("No photos to sort", "Close sorting"),
+    "SORT_EMPTY": ("No photos to sort", "Close sorting"),
+    "SORT_PHOTO": ("Photo", "Close sorting"),
 })
 
 
@@ -96,9 +97,30 @@ def main() -> None:
     capture("REVIEW_EMPTY", Path("/tmp/swipe-m07-review-empty.png"))
     back_to_home()
     tap("Start / Continue sorting")
-    capture("SORT", Path("/tmp/swipe-m07-sort-empty.png"))
+    # The MediaStore collection may legitimately contain a photo even when
+    # the app's own synthetic fixtures were cleaned up. Never assert that
+    # the Sort screen is empty or mislabel a populated screen as empty.
+    end = time.monotonic() + 30
+    sort_state = None
+    while time.monotonic() < end:
+        visible = common["hierarchy"]()
+        blocked = any(dialog in visible for dialog in
+                      ("Move photos?", "Move to system trash?"))
+        if "Close sorting" in visible and not blocked:
+            if "No photos to sort" in visible:
+                sort_state = "SORT_EMPTY"
+                break
+            if "Photo" in visible:
+                sort_state = "SORT_PHOTO"
+                break
+        time.sleep(1.0)
+    if sort_state is None:
+        raise AssertionError("Could not identify empty or populated Sort screen")
+    sort_name = "sort-empty" if sort_state == "SORT_EMPTY" else "sort-photo"
+    capture(sort_state, Path(f"/tmp/swipe-m07-{sort_name}.png"))
     back_to_home()
-    print("M07_NAVIGATION_CAPTURED editor,settings,review-empty,sort", flush=True)
+    print("M07_NAVIGATION_CAPTURED editor,settings,review-empty," +
+          sort_state.lower(), flush=True)
 
 
 if __name__ == "__main__":

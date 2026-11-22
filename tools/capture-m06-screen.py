@@ -68,10 +68,10 @@ def capture(state: str, target: Path) -> None:
             shot = adb("exec-out", "screencap", "-p", timeout=12)
             if shot.returncode != 0 or not shot.stdout.startswith(PNG_SIGNATURE):
                 raise RuntimeError(f"Android {state} screenshot capture failed")
-            # Pixel 7 synthetic empty Sort should be an almost-uniform black
+            # Only an explicitly identified empty Sort should be nearly black.
             # surface. A larger image previously proved to be a stale modal.
             # Fail closed rather than archive a mislabeled screenshot.
-            if state == "SORT" and len(shot.stdout) > 140000:
+            if state == "SORT_EMPTY" and len(shot.stdout) > 140000:
                 print("M07_SORT_CAPTURE_REJECTED possible stale modal; "
                       f"png_bytes={len(shot.stdout)}", flush=True)
                 time.sleep(1.0)
