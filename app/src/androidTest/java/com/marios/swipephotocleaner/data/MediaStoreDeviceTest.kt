@@ -215,6 +215,12 @@ class MediaStoreDeviceTest {
         assertEquals(stem + "_20210203_040506_2.jpg", metadata(two).name)
         assertEquals(destination, metadata(one).path)
         assertEquals(destination, metadata(two).path)
+        for (uri in listOf(one, two)) {
+            val captured = resolver.openInputStream(uri)!!.use { source ->
+                ExifInterface(source).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+            }
+            assertEquals("2021:02:03 04:05:06", captured)
+        }
         for ((uri, expected) in hashes) assertEquals(
             "Media bytes must survive EXIF collision renaming", expected, hash(uri)
         )
@@ -266,6 +272,8 @@ class MediaStoreDeviceTest {
         val second = decision(b)
         val third = decision(c)
         val untouched = bytes(c)
+        val originalMetadata = listOf(a, b, c).associateWith(::metadata)
+        val originalHashes = listOf(a, b, c).associateWith(::hash)
         val databaseName = "m06-device-${System.nanoTime()}.db"
         context.deleteDatabase(databaseName)
         try {
@@ -295,6 +303,14 @@ class MediaStoreDeviceTest {
             assertEquals(destination, metadata(b).path)
             assertEquals(origin, metadata(c).path)
             assertArrayEquals(untouched, bytes(c))
+            for ((uri, expected) in originalHashes) {
+                assertEquals("Two moves and untouched third must preserve every SHA-256",
+                    expected, hash(uri))
+                assertEquals("MediaStore size must remain constant",
+                    originalMetadata[uri]?.size, metadata(uri).size)
+                assertEquals("MediaStore modification timestamp must remain constant",
+                    originalMetadata[uri]?.modifiedMs, metadata(uri).modifiedMs)
+            }
         } finally {
             context.deleteDatabase(databaseName)
         }
