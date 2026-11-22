@@ -146,34 +146,27 @@ A scenario remains **UNVERIFIED** until the Android runtime/emulator executes it
 
 | Successful 51 JVM + 11 device test run and visual screenshot finding | [Run 44946558915](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/44946558915), job `136975067590`, source `2366ec4779500d1fb32dbccdb5dd48ab9dae5d57`: entire workflow SUCCESS, **JUnit 51/51**, **Android 35 connected tests 11/11**, no failures/errors/skips. Extracted both base64 PNGs and visually inspected them: **both show the Android system splash icon**, not denied/full app UI. The previous fixed 3-second wait is insufficient for reliable visual capture; no M07 visual screen credit. Added dedicated `capture-m06-screen.py` to poll real UiAutomator accessibility hierarchy for permission-denied vs Home text and only then screenshot, with fail-closed timeout and AndroidRuntime diagnostics. Helper not yet run on Android. M05 restored, M06 still pending. |
 
-## Phase 2 visual evidence matrix — pending actual screen captures
+## Phase 2 visual evidence matrix — reviewed baseline and missing states
 
-The exit criteria in PLAN.md remain authoritative. **These are review targets, not
-completed evidence.** Screenshots must depict the actual Android Compose UI (not
+The exit criteria in PLAN.md remain authoritative. **M07 remains open despite the visually inspected baseline captures.** Screenshots must depict the actual Android Compose UI (not
 the Android launch splash), be matched to a recorded tested source SHA and
 inspected before marking a state complete. Use disposable synthetic images only.
 Batch all captures into a single purposeful CI emulator checkpoint where possible.
 
 | Screen/state | Required inspection | Status |
 | --- | --- | --- |
-| Home / empty and populated | Empty pairs, Keep / Trash entry, pair cards, pending counts, long folder names, navigation and action touch areas | [ ] |
-| Sort / left-right pair | Full photo at rest, left/right translucent overlays and labels during drag, release transition, diagonal cancel, Undo and previous/next browse, cursor restoration | [ ] |
-| Sort / Keep-Trash | Keep action, Trash queue, repeat/Undo behavior, ended queue and restart | [ ] |
-| Review / folder | 3-column media grid, empty, multi-select, Select all, long folder header, batch confirmation and partial-result details | [ ] |
-| Review / system trash | Selection, system consent approval/cancel, empty/error states, no permanent deletion | [ ] |
-| Pair editor | Create/edit, folder picker, two valid distinct paths, exclusions and source switches, long names, disabled Save | [ ] |
-| Settings | Global exclusions and add/remove, full/limited/denied access and Manage access | [ ] |
-| Photo preview | Actual pending photo, zoom, Back, preserved Review scroll/selection | [ ] |
-| Platform overlays | Android permission prompts, write/trash intent sender prompts, denied/revoked access, window insets and accessibility labels | [ ] |
-| Cross-screen chained flows | Create pair → sort → review → preview → return; interrupted operations, confirmation cancel, rename/permission changes and restart | [ ] |
+| Home / empty and populated | Empty pairs, Keep / Trash entry, pair cards, pending counts, long folder names, navigation and action touch areas | PARTIAL — empty and populated Home reviewed; long names/touch areas pending |
+| Sort / left-right pair | Full photo at rest, left/right translucent overlays and labels during drag, release transition, diagonal cancel, Undo and previous/next browse, cursor restoration | PARTIAL — synthetic full photo and Undo verified; mid-drag, diagonal cancel and previous/next visuals pending |
+| Sort / Keep-Trash | Keep action, Trash queue, repeat/Undo behavior, ended queue and restart | PARTIAL — real empty Sort and Undo screenshots; full Keep/Trash chain pending |
+| Review / folder | 3-column media grid, empty, multi-select, Select all, long folder header, batch confirmation and partial-result details | PARTIAL — populated, selected and batch confirmation reviewed; 3-column fill, long names, partial results pending |
+| Review / system trash | Selection, system consent approval/cancel, empty/error states, no permanent deletion | PARTIAL — empty Review visually checked and consent behavior tested; dialogs/error visuals pending |
+| Pair editor | Create/edit, folder picker, two valid distinct paths, exclusions and source switches, long names, disabled Save | PARTIAL — blank New pair, source switches, disabled Save reviewed; edit/picker/long names pending |
+| Settings | Global exclusions and add/remove, full/limited/denied access and Manage access | PARTIAL — empty exclusions, Manage access, full/limited/denied Home; populated exclusions pending |
+| Photo preview | Actual pending photo, zoom, Back, preserved Review scroll/selection | PARTIAL — synthetic photo, Back and pixel assertion passed; zoom and restored scroll/selection visuals pending |
+| Platform overlays | Android permission prompts, write/trash intent sender prompts, denied/revoked access, window insets and accessibility labels | PARTIAL — access states and status bar insets reviewed; system consent overlays/revoke-during-operation pending |
+| Cross-screen chained flows | Create pair → sort → review → preview → return; interrupted operations, confirmation cancel, rename/permission changes and restart | PARTIAL — Home→Review→Preview→Back→Select→Cancel tested; complex multi-mode/restart chains pending |
 
-**Evidence already verified for Phase 1 only:** Android 35 instrumentation
-`11/11` and JVM tests `51/51` passed on source `2366ec4`. Initial two
-screenshots from that run were actually Android splash images. The
-accessibility-gated screenshots on source `0f71eab` are running in
-[CI #44954729010](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/44954729010);
-they do **not** count until the actual images are inspected. Real Samsung One
-UI / Gallery / Motion Photo behavior cannot be inferred from a Pixel emulator.
+**Reviewed baseline:** Android 35 [CI #45009796136](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45009796136), source `c9bc5c4`, produced 13 inspectable screenshots across all six screens, including synthetic photo, empty Sort, selection and confirmation. Manually inspected each for screen identity, layout, readable controls, status/navigation insets and stale overlay absence; 51/51 JVM and 15/15 Android tests, including pixel-backed Sort/Preview checks, passed. These do **not** cover mid-drag, long names, partial batch error/result, zoom, multi-mode workflows or actual Samsung One UI/Gallery/Motion Photo.
 
 | Phase 2 empty-state visual capture preparation (source-only) | Added `tools/capture-m07-basic.py` and `tools/log-m07-screenshots.py` to navigate the *actual* debug Android UI using UiAutomator accessibility and gather Pair editor, Settings, empty Pending trash Review and empty/initial Sort screenshots following M06 full Home. Uses real text/bounds, Back navigation, image validity/size checks and bounded CI log output; no new app permissions, data fixtures or APK artifacts. These **four capture scripts have not been executed on Android** and are not yet wired into the running M06 workflow: enable only after the current M06 screen-state verification completes. Actual Preview, populated Review, swipe mid-animation and confirmation still require later synthetic-media state capture. |
 
@@ -226,3 +219,5 @@ UI / Gallery / Motion Photo behavior cannot be inferred from a Pixel emulator.
 | M06 evidence reconciliation (2026-11-22, partial; no invented PASS) | [CI #45008027694](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45008027694), source `38183ff`, completed **51/51 JVM and 15/15 Android instrumentation tests, 0 failures/errors/skips**, compile/lint and the screenshot pipeline. Inspected PNGs show real empty Sort, blue synthetic Sort and Preview, and legible controls; earlier modal-overlay Sort screenshot no longer recurred. The M06-A..I matrix is updated only to **PARTIAL** where actual device tests or visual evidence substantiate a subset; no M06 case is fully certified because each has remaining conditions. Newer instrumented test-Kotlin inputs on `main` have not been compiled. Per instructions, reopen M05 to `[ ]` and progress to **4/12 (33%)** until source-matched validation; this is an evidence gate, not a product-code regression. User action: None required. |
 
 | EXIF collision regression diagnosis / prevention (2026-11-22) | CI [#45009796136](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45009796136) on `c9bc5c4` was a full **PASS** (51/51 JVM, 15/15 Android, compile/lint and visual captures; pixel-backed Sort/Preview assertions included). CI [#45010127289](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45010127289) on `dc8374c` passed compile/lint and **51/51 JVM** but only **16/17 Android**; new `realProviderExifCollisionUsesOriginalWallClockAndNumberedSuffix` rejected the second synthetic image due to changed DATE_MODIFIED. Preflight inspection showed fixture incorrectly rewrote an image after publishing and placed two same-named sources in a single physical folder, permitting provider scanning/source-name races. Fixture-only repair generates the final JPEG with EXIF in app cache, writes it once under MediaStore `IS_PENDING=1`, publishes afterward, and uses different source folders with strict name/path preconditions. No production guard change; initial static preflight confirms **17 tests retained**, correct write/publication order. This repair has not yet compiled/run on Android. Next: source-matched compile and emulator checks; do not declare M06 complete solely from passing one expanded suite. |
+
+| Phase 2 evidence reconciliation (2026-11-22; docs-only) | Individual real Android screenshot inspection of [CI #45009796136](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45009796136) is now mapped to each existing Phase 2 row as PARTIAL, alongside exact uncovered states. M07/M08 remain open, 4/12 gates unchanged; no app/test code modified. Current EXIF fixture validation [CI #45015701662](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45015701662) is source-matched to prior `60c06a2` and is unaffected by this status-only change. |
