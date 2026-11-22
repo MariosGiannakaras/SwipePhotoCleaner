@@ -753,7 +753,13 @@ class MediaStoreDeviceTest {
                     val sign = if (right) 1f else -1f
                     val label = if (right) "M07DragRight" else "M07DragLeft"
                     val capture = if (right) "sort-drag-right" else "sort-drag-left"
+                    // The real user interaction is to drag back to the photo's
+                    // original position before lifting the finger. Android's
+                    // injected ACTION_CANCEL is a different interruption path
+                    // and is not substituted for drag-back cancellation here.
+                    var pointerDown = false
                     inject(MotionEvent.ACTION_DOWN, x)
+                    pointerDown = true
                     try {
                         for (step in 1..5) {
                             SystemClock.sleep(65)
@@ -763,13 +769,23 @@ class MediaStoreDeviceTest {
                             foregroundSnapshot(device),
                             device.wait(Until.findObject(By.text(label)), 8000))
                         captureVisualEvidence(capture)
+                        for (step in 4 downTo 0) {
+                            SystemClock.sleep(65)
+                            inject(MotionEvent.ACTION_MOVE, x + sign * width * step * 0.045f)
+                        }
+                        inject(MotionEvent.ACTION_UP, x)
+                        pointerDown = false
                     } finally {
-                        inject(MotionEvent.ACTION_CANCEL, x + sign * width * 0.225f)
+                        // Never strand a held pointer if assertions or capture fail.
+                        if (pointerDown) inject(MotionEvent.ACTION_CANCEL, x)
                     }
-                    SystemClock.sleep(300)
-                    assertTrue("Cancelled drag left a destination label visible",
+                    SystemClock.sleep(350)
+                    captureVisualEvidence(if (right) "sort-return-right" else "sort-return-left")
+                    assertTrue("Returned drag still shows $label overlay; " +
+                        foregroundSnapshot(device),
                         device.findObjects(By.text(label)).isEmpty())
-                    assertNull("Cancelled drag must not persist any folder move",
+                    assertBlueSyntheticPhotoVisible("drag-return")
+                    assertNull("Drag returned to center must not queue a move",
                         dao.pendingFor(uri.toString()))
                     assertEquals(origin, metadata(uri).path)
                     assertEquals(originalHash, hash(uri))

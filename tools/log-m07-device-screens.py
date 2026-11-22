@@ -15,6 +15,8 @@ SCREEN_IDS = (
     "sort-undo",
     "sort-drag-right",
     "sort-drag-left",
+    "sort-return-right",
+    "sort-return-left",
     "review-populated",
     "preview",
     "review-selected",
