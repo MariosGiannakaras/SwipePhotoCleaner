@@ -185,6 +185,69 @@ class MediaStoreDeviceTest {
         )
     }
 
+    @Test fun thirdPartyOwnedMediaRequiresSystemWriteConsentAndPreservesBytes() = runBlocking {
+        // This content:// provider runs under a separate CI-only package UID.
+        // Owner assertion below prevents accidentally testing app-owned media.
+        val fixture = Uri.parse("content://com.marios.swipephotocleaner.m06fixture")
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+        val created = requireNotNull(resolver.call(fixture, "create", null, null)) {
+            "CI-only separate-UID fixture provider was not installed"
+        }
+        val photo = Uri.parse(requireNotNull(created.getString("uri")))
+        try {
+            val owner = requireNotNull(resolver.query(photo,
+                arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME), null, null, null
+            )).use { c ->
+                check(c.moveToFirst()) { "Foreign synthetic image not indexed" }
+                c.getString(0)
+            }
+            assertEquals("Synthetic JPEG must be owned by the other application",
+                "com.marios.swipephotocleaner.m06fixture", owner)
+            val prior = metadata(photo)
+            val beforeHash = hash(photo)
+            val queued = decision(photo)
+            db.dao().savePending(queued)
+
+            // A rejected Android dialog cannot authorize an application move.
+            val deniedSender = MediaStore.createWriteRequest(
+                resolver, listOf(photo)
+            ).intentSender
+            assertEquals(Activity.RESULT_CANCELED,
+                confirmSystemDialog(deniedSender, approve = false))
+            assertEquals(queued, db.dao().pendingFor(photo.toString()))
+            assertEquals(prior, metadata(photo))
+            assertEquals(beforeHash, hash(photo))
+
+            // Explicit system approval must be followed by the same production
+            // fail-closed MediaStore move and SHA-256 verification as owned media.
+            val approvedSender = MediaStore.createWriteRequest(
+                resolver, listOf(photo)
+            ).intentSender
+            assertEquals(Activity.RESULT_OK,
+                confirmSystemDialog(approvedSender, approve = true))
+            val outcome = MediaOperations(context, db.dao())
+                .executeAfterConsent(listOf(queued), false)
+            assertEquals("Foreign-owner move failed: ${outcome.lastError}",
+                1, outcome.completed)
+            assertNull(outcome.lastError)
+            assertNull(db.dao().pendingFor(photo.toString()))
+            assertEquals(destination, metadata(photo).path)
+            assertEquals(prior.name, metadata(photo).name)
+            assertEquals(prior.size, metadata(photo).size)
+            assertEquals(beforeHash, hash(photo))
+        } finally {
+            // Cleanup runs in the fixture's owner UID, not the production app;
+            // fixture provider rejects deletion of media it does not own.
+            db.dao().removePending(listOf(photo.toString()))
+            val cleaned = requireNotNull(
+                resolver.call(fixture, "cleanup", photo.toString(), null)
+            )
+            assertEquals("Foreign test JPEG must be removed by its creator",
+                1, cleaned.getInt("deleted"))
+        }
+    }
+
     @Test fun realMediaProviderMovesOwnedJpegWithoutRewritingBytes() = runBlocking {
         val uri = create("m06_single_${System.nanoTime()}.jpg")
         val expected = bytes(uri)

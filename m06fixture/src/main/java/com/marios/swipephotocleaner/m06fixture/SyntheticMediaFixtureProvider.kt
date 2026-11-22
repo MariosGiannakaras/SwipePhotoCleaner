@@ -1,0 +1,79 @@
+package com.marios.swipephotocleaner.m06fixture
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.provider.MediaStore
+
+/**
+ * Separate-UID disposable CI-only package. Creates ONLY a tiny synthetic JPEG,
+ * so the real app must obtain Android consent for third-party-owned media.
+ * This provider is NOT included in the SwipePhotoCleaner release application.
+ */
+class SyntheticMediaFixtureProvider : ContentProvider() {
+    override fun onCreate(): Boolean = true
+
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
+        val resolver = requireNotNull(context).contentResolver
+        return when (method) {
+            "create" -> {
+                val uri = requireNotNull(resolver.insert(
+                    MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                    ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME,
+                            "m06_foreign_${System.nanoTime()}.jpg")
+                        put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH,
+                            "Pictures/SwipePhotoCleanerM06Foreign/")
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                )) { "Fixture app cannot create synthetic JPEG" }
+                try {
+                    val bitmap = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+                    try {
+                        bitmap.eraseColor(Color.GREEN)
+                        resolver.openOutputStream(uri, "w")!!.use { output ->
+                            check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output))
+                        }
+                    } finally {
+                        bitmap.recycle()
+                    }
+                    check(resolver.update(uri, ContentValues().apply {
+                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    }, null, null) == 1)
+                    Bundle().apply { putString("uri", uri.toString()) }
+                } catch (failure: Exception) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    throw failure
+                }
+            }
+            "cleanup" -> {
+                // Delete only fixture-owned synthetic items, using this separate
+                // package's UID; the app under test does not permanently delete.
+                val uri = Uri.parse(requireNotNull(arg) { "Missing fixture URI" })
+                require(uri.authority == "media") { "Not a MediaStore URI" }
+                val owner = resolver.query(uri,
+                    arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME),
+                    null, null, null
+                )?.use { if (it.moveToFirst()) it.getString(0) else null }
+                require(owner == requireNotNull(context).packageName) {
+                    "Refusing to delete media not owned by the test fixture"
+                }
+                Bundle().apply { putInt("deleted", resolver.delete(uri, null, null)) }
+            }
+            else -> throw IllegalArgumentException("Unsupported synthetic fixture method")
+        }
+    }
+
+    override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
+                       selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null
+    override fun getType(uri: Uri): String? = null
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    override fun update(uri: Uri, values: ContentValues?, selection: String?,
+                        selectionArgs: Array<out String>?): Int = 0
+}

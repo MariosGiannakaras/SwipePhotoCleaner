@@ -57,7 +57,7 @@ jobs:
       - name: Validate individual emulator runner shell commands (no APK)
         run: python3 tools/check-emulator-shell.py
       - name: Compile app and instrumented Kotlin, run unit tests and lint (no APK)
-        run: gradle :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
+        run: gradle :m06fixture:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
       - name: Summarize JUnit test counts and failure causes in job logs
         if: always()
         shell: bash
@@ -113,6 +113,11 @@ jobs:
             # synthetic screenshots already captured in shell-only storage.
             # Keep the Android test task's nonzero result; never treat partial
             # evidence as a successful emulator validation.
+            # The fixture is a different app UID. Its tiny synthetic JPEGs
+            # exercise the real Android third-party MediaStore write dialog.
+            # Install only on this disposable emulator; never distribute it.
+            gradle :m06fixture:assembleDebug --no-daemon --stacktrace
+            adb install -r m06fixture/build/outputs/apk/debug/m06fixture-debug.apk
             gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace || { python3 tools/log-m07-device-screens.py --allow-missing || true; exit 1; }
             # Gradle's connected test harness uninstalls the app after testing.
             # Reinstall the existing ephemeral debug APK for real launch/screen evidence.

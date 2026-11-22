@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="Synthetic M06 test fixture" android:allowBackup="false">
+        <!-- Installed on disposable CI emulator only, never shipped to users. -->
+        <provider
+            android:name=".SyntheticMediaFixtureProvider"
+            android:authorities="com.marios.swipephotocleaner.m06fixture"
+            android:exported="true" />
+    </application>
+</manifest>

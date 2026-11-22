@@ -14,3 +14,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "SwipePhotoCleaner"
 include(":app")
+// Disposable separate-UID synthetic fixture, installed only in CI emulator.
+include(":m06fixture")
