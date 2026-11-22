@@ -22,6 +22,7 @@ import android.provider.MediaStore
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.marios.swipephotocleaner.MainActivity
+import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.ui.OrganizerViewModel
 import androidx.test.core.app.ActivityScenario
 import androidx.test.uiautomator.By
@@ -712,6 +713,153 @@ class MediaStoreDeviceTest {
         } finally {
             dao.removePending(listOf(photo.toString()))
             dao.deletePair(pair.copy(id = pairId, rightPath = newRight))
+        }
+    }
+
+    @Test fun settingsExclusionFiltersNestedPhotosButStillAllowsTargetFolder() = runBlocking {
+        // No real user media: two disposable MediaStore JPEGs and a unique folder
+        // tree. The red photo is newer, so without the exclusion it sorts first.
+        val suffix = System.nanoTime()
+        val excludedRoot = "Pictures/M06Excluded$suffix/"
+        val nestedSource = excludedRoot + "Nested/"
+        val initialRight = "Pictures/M06TargetBefore$suffix/"
+        val left = "Pictures/M06OtherSide$suffix/"
+        val visible = create("m06_allowed_$suffix.jpg", "Pictures/M06Visible$suffix/", Color.BLUE)
+        val hidden = create("m06_hidden_$suffix.jpg", nestedSource, Color.RED)
+        val visibleHash = hash(visible)
+        val hiddenHash = hash(hidden)
+        val visibleMetadata = metadata(visible)
+        val hiddenMetadata = metadata(hidden)
+        val pair = FolderPair(leftPath = left, rightPath = initialRight)
+        val dao = AppDatabase.get(context).dao()
+        val pairId = dao.savePair(pair)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.uiAutomation.grantRuntimePermission(
+            context.packageName, Manifest.permission.READ_MEDIA_IMAGES
+        )
+        val catalog = MediaCatalog(context)
+        val available = catalog.loadPhotos()
+        assertTrue("Both test JPEGs must be in the real authorized gallery",
+            available.any { it.uri == visible } && available.any { it.uri == hidden })
+        assertTrue("Excluded test image must be newer than the allowed one",
+            available.indexOfFirst { it.uri == hidden } < available.indexOfFirst { it.uri == visible })
+        assertTrue("Nested photo should be sortable without global exclusions",
+            FolderRules.isVisibleSource(
+                nestedSource, left, initialRight, false, false, emptyList()
+            ))
+        val device = UiDevice.getInstance(instrumentation)
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                val settings = device.wait(Until.findObject(By.desc("Settings")), 20_000)
+                assertNotNull("Home Settings action missing", settings)
+                settings!!.click()
+                assertNotNull("Settings exclusions section missing",
+                    device.wait(Until.findObject(By.text("Excluded folders")), 12_000))
+                val add = device.wait(Until.findObject(By.text("Add folder")), 12_000)
+                assertNotNull("Settings Add folder action missing", add)
+                add!!.click()
+                assertNotNull("Real folder picker was not displayed",
+                    device.wait(Until.findObject(By.text("Choose folder")), 12_000))
+                val fields = device.wait(
+                    Until.findObjects(By.clazz("android.widget.EditText")), 12_000
+                )
+                val newPath = fields.orEmpty().firstOrNull()
+                assertNotNull("Folder picker new-path input missing", newPath)
+                newPath!!.setText(excludedRoot)
+                val use = device.wait(Until.findObject(By.text("Use new folder")), 12_000)
+                assertNotNull("Cannot select excluded ancestor as new folder", use)
+                use!!.click()
+                val deadline = SystemClock.uptimeMillis() + 12_000
+                while (SystemClock.uptimeMillis() < deadline &&
+                    dao.observeExclusions().first().none { it.path == excludedRoot }) {
+                    SystemClock.sleep(120)
+                }
+                assertTrue("UI exclusion was not persisted",
+                    dao.observeExclusions().first().any { it.path == excludedRoot })
+                assertFalse("Global exclusion must hide the nested photo",
+                    FolderRules.isVisibleSource(
+                        nestedSource, left, initialRight, false, false, listOf(excludedRoot)
+                    ))
+
+                val back = device.wait(Until.findObject(By.text("Back")), 12_000)
+                assertNotNull("Settings Back action missing", back)
+                back!!.click()
+                val sort = device.wait(
+                    Until.findObjects(By.text("Start / Continue sorting")), 12_000
+                )
+                assertTrue("Pair sorting entry missing", !sort.isNullOrEmpty())
+                sort.first().click()
+                assertNotNull("Allowed photo not rendered in Sort",
+                    device.wait(Until.findObject(By.desc("Photo")), 16_000))
+                assertBlueSyntheticPhotoVisible("excluded-source")
+                assertNull("Excluded photo must never be queued merely by browsing",
+                    dao.pendingFor(hidden.toString()))
+                val close = device.wait(Until.findObject(By.desc("Close sorting")), 12_000)
+                assertNotNull("Sort Close action missing", close)
+                close!!.click()
+
+                // The globally excluded ancestor must still be a legal target.
+                // Set it through the real pair editor, not directly in Room.
+                val edit = device.wait(Until.findObject(By.text("Edit")), 12_000)
+                assertNotNull("Pair Edit button missing", edit)
+                edit!!.click()
+                assertNotNull("Pair editor did not open",
+                    device.wait(Until.findObject(By.text("Edit pair")), 12_000))
+                val inputs = device.wait(
+                    Until.findObjects(By.clazz("android.widget.EditText")), 12_000
+                )
+                val rightInput = inputs.orEmpty().firstOrNull { it.text == initialRight }
+                assertNotNull("Right-path field not found in pair editor", rightInput)
+                rightInput!!.setText(excludedRoot)
+                val save = device.wait(Until.findObject(By.text("Save pair")), 12_000)
+                assertNotNull("Save pair action missing", save)
+                save!!.click()
+                assertNotNull("Excluded folder was not accepted as a destination",
+                    device.wait(Until.findObject(By.text(excludedRoot)), 16_000))
+
+                val sorting = device.wait(
+                    Until.findObjects(By.text("Start / Continue sorting")), 12_000
+                )
+                assertTrue("No sorting entry after editing destination",
+                    !sorting.isNullOrEmpty())
+                sorting.first().click()
+                assertNotNull("Allowed photo unavailable after changing target",
+                    device.wait(Until.findObject(By.desc("Photo")), 16_000))
+                assertBlueSyntheticPhotoVisible("excluded-target")
+                val width = device.displayWidth
+                val height = device.displayHeight
+                assertTrue("Android refused real right swipe",
+                    device.swipe(
+                        (width * 0.20f).toInt(), (height * 0.52f).toInt(),
+                        (width * 0.84f).toInt(), (height * 0.52f).toInt(), 24
+                    ))
+                val queueDeadline = SystemClock.uptimeMillis() + 15_000
+                while (dao.pendingFor(visible.toString()) == null &&
+                    SystemClock.uptimeMillis() < queueDeadline) {
+                    SystemClock.sleep(120)
+                }
+                assertEquals("Excluded folder must remain a legal queued destination",
+                    excludedRoot, dao.pendingFor(visible.toString())?.destinationPath)
+                assertNull("Nested excluded photo must remain untouched",
+                    dao.pendingFor(hidden.toString()))
+            }
+            val updated = dao.observePairs().first().single { it.id == pairId }
+            assertEquals("Edited right target not saved", excludedRoot, updated.rightPath)
+            assertFalse("Excluded target cannot become a visible sorting source",
+                updated.showRightSource)
+            assertTrue("Stored exclusion missing after Activity close",
+                dao.observeExclusions().first().any { it.path == excludedRoot })
+            assertEquals("Swipe should only queue, not physically move media",
+                visibleMetadata, metadata(visible))
+            assertEquals(visibleHash, hash(visible))
+            assertEquals(hiddenMetadata, metadata(hidden))
+            assertEquals(hiddenHash, hash(hidden))
+            println("M06_EXCLUSION_UI nested red hidden, blue target queued unchanged")
+        } finally {
+            dao.removePending(listOf(visible.toString(), hidden.toString()))
+            dao.removeExclusion(ExcludedFolder(excludedRoot))
+            val updated = dao.observePairs().first().firstOrNull { it.id == pairId }
+            if (updated != null) dao.deletePair(updated)
         }
     }
 
