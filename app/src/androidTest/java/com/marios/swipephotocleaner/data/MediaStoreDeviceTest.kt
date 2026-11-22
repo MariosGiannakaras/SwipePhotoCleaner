@@ -1026,6 +1026,107 @@ class MediaStoreDeviceTest {
         }
     }
 
+    @Test fun nativeAndroidActionCancelDuringHorizontalDragNeverQueues() = runBlocking {
+        val uri = create("m06_native_cancel_${System.nanoTime()}.jpg")
+        val originalHash = hash(uri)
+        val dao = AppDatabase.get(context).dao()
+        val pair = FolderPair(
+            leftPath = "Pictures/M06NativeCancelLeft/",
+            rightPath = "Pictures/M06NativeCancelRight/",
+            showLeftSource = false,
+            showRightSource = false
+        )
+        val pairId = dao.savePair(pair)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.uiAutomation.grantRuntimePermission(
+            context.packageName, Manifest.permission.READ_MEDIA_IMAGES
+        )
+        val device = UiDevice.getInstance(instrumentation)
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                assertNotNull(
+                    "Native-cancel pair did not render on Home",
+                    device.wait(Until.findObject(By.text(pair.leftPath)), 20_000)
+                )
+                val sortButtons = device.findObjects(By.text("Start / Continue sorting"))
+                assertTrue("Native-cancel test missing sorting entry", sortButtons.isNotEmpty())
+                sortButtons.first().click()
+                assertNotNull(
+                    "Synthetic photo not rendered before ACTION_CANCEL",
+                    device.wait(Until.findObject(By.desc("Photo")), 16_000)
+                )
+                assertBlueSyntheticPhotoVisible("native-cancel-rest")
+
+                val width = device.displayWidth.toFloat()
+                val x = width * 0.5f
+                val y = device.displayHeight * 0.52f
+                fun inject(action: Int, atX: Float, downTime: Long) {
+                    val event = MotionEvent.obtain(
+                        downTime, SystemClock.uptimeMillis(), action, atX, y, 0
+                    )
+                    try {
+                        event.source = InputDevice.SOURCE_TOUCHSCREEN
+                        assertTrue(
+                            "Android rejected native pointer action=$action",
+                            instrumentation.uiAutomation.injectInputEvent(event, true)
+                        )
+                    } finally {
+                        event.recycle()
+                    }
+                }
+                fun interruptedDrag(right: Boolean) {
+                    val sign = if (right) 1f else -1f
+                    val label = if (right) "M06NativeCancelRight" else "M06NativeCancelLeft"
+                    val downTime = SystemClock.uptimeMillis()
+                    var activePointer = true
+                    inject(MotionEvent.ACTION_DOWN, x, downTime)
+                    try {
+                        for (step in 1..5) {
+                            SystemClock.sleep(65)
+                            inject(
+                                MotionEvent.ACTION_MOVE,
+                                x + sign * width * step * 0.045f,
+                                downTime
+                            )
+                        }
+                        assertTrue(
+                            "No destination overlay before native ACTION_CANCEL: $label",
+                            device.wait(Until.hasObject(By.text(label)), 8_000) == true
+                        )
+                        // Deliberately interrupt while beyond the swipe threshold;
+                        // unlike dragging back, the finger never emits ACTION_UP.
+                        inject(MotionEvent.ACTION_CANCEL, x + sign * width * 0.225f, downTime)
+                        activePointer = false
+                    } finally {
+                        if (activePointer) {
+                            inject(MotionEvent.ACTION_CANCEL, x, downTime)
+                        }
+                    }
+                    SystemClock.sleep(450)
+                    assertTrue(
+                        "Native ACTION_CANCEL left destination overlay visible: $label",
+                        device.wait(Until.gone(By.text(label)), 8_000) == true
+                    )
+                    assertBlueSyntheticPhotoVisible("native-cancel-return")
+                    assertTrue("Cancelled photo must remain visible",
+                        device.hasObject(By.desc("Photo")))
+                    assertNull("ACTION_CANCEL must not queue any folder move",
+                        dao.pendingFor(uri.toString()))
+                    assertEquals("ACTION_CANCEL changed original folder",
+                        origin, metadata(uri).path)
+                    assertEquals("ACTION_CANCEL changed image bytes",
+                        originalHash, hash(uri))
+                }
+                interruptedDrag(right = true)
+                interruptedDrag(right = false)
+                println("M06_NATIVE_ACTION_CANCEL left/right verified")
+            }
+        } finally {
+            dao.removePending(listOf(uri.toString()))
+            dao.deletePair(pair.copy(id = pairId))
+        }
+    }
+
     @Test fun realActivitySwipeQueuesThenUndoRestoresExactlyOnePhoto() = runBlocking {
         val uri = create("m06_ui_swipe_${System.nanoTime()}.jpg")
         val dao = AppDatabase.get(context).dao()
