@@ -1,3 +1,6 @@
+import org.gradle.api.tasks.Copy
+import org.gradle.api.tasks.testing.Test
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -63,4 +66,34 @@ dependencies {
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+/*
+ * Robolectric loads API-35's android-all-instrumented jar at test runtime.
+ * Its own MavenArtifactFetcher does not use Gradle's repositories/cache/retries
+ * and can fail in CI even after Kotlin compilation succeeds. Resolve exactly
+ * the SDK artifact expected by the pinned Robolectric 4.18 via Gradle before
+ * any JVM test starts, then use the local jar directory (no test-time network).
+ * Update this artifact coordinate when upgrading Robolectric or targetSdk.
+ */
+val robolectricSdkArtifact = configurations.create("robolectricSdkArtifact") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+dependencies.add(
+    robolectricSdkArtifact.name,
+    "org.robolectric:android-all-instrumented:15-robolectric-14663667-2-i7"
+)
+val robolectricJarDirectory = layout.buildDirectory.dir("robolectric-sdks")
+val prepareRobolectricSdk = tasks.register<Copy>("prepareRobolectricSdk") {
+    from(robolectricSdkArtifact)
+    into(robolectricJarDirectory)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(prepareRobolectricSdk)
+    systemProperty(
+        "robolectric.dependency.dir",
+        robolectricJarDirectory.get().asFile.absolutePath
+    )
 }
