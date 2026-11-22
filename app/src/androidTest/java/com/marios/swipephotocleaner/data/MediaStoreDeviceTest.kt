@@ -3,6 +3,7 @@ package com.marios.swipephotocleaner.data
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.app.Activity
 import android.Manifest
 import android.os.SystemClock
@@ -716,7 +717,11 @@ class MediaStoreDeviceTest {
     private fun confirmSystemDialog(sender: IntentSender, approve: Boolean): Int {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         ConsentProbeActivity.results.clear()
-        val scenario = ActivityScenario.launch(ConsentProbeActivity::class.java)
+        // launch(Class) can resolve against the separate .test APK package under
+        // instrumentation, leaving the host unresolvable. Pin the debug app's
+        // component instead; it is declared non-exported only in debug.
+        val probeIntent = Intent(context, ConsentProbeActivity::class.java)
+        val scenario = ActivityScenario.launch<ConsentProbeActivity>(probeIntent)
         try {
             scenario.onActivity { activity -> activity.ask(sender) }
             val desired = if (approve) "button1" else "button2"

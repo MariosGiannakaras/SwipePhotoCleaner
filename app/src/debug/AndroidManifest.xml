@@ -5,4 +5,11 @@
     <queries>
         <provider android:authorities="com.marios.swipephotocleaner.m06fixture" />
     </queries>
+    <!-- Instrumentation-only host for real Android write/trash consent dialogs.
+         Explicitly non-exported; no release variant includes this activity. -->
+    <application>
+        <activity
+            android:name="com.marios.swipephotocleaner.testsupport.ConsentProbeActivity"
+            android:exported="false" />
+    </application>
 </manifest>
