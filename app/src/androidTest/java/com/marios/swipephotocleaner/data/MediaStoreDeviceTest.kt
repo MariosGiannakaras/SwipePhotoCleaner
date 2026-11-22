@@ -49,6 +49,9 @@ class MediaStoreDeviceTest {
     private val destination = "Pictures/SwipePhotoCleanerM06Sorted/"
 
     @Before fun prepare() {
+        // A failed system-consent test can leave an Android-owned overlay in
+        // front of the next ActivityScenario. Every test starts from Home.
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome()
         context = InstrumentationRegistry.getInstrumentation().targetContext
         resolver = context.contentResolver
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
@@ -60,6 +63,8 @@ class MediaStoreDeviceTest {
         // Only remove fixtures created and owned by this test application.
         // Production app code must never call permanent deletion.
         fixtures.forEach { uri -> runCatching { resolver.delete(uri, null, null) } }
+        // No system dialog from a failed fixture may contaminate a later test.
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome()
     }
 
     private fun create(name: String, directory: String = origin, shade: Int = Color.BLUE): Uri {
@@ -239,6 +244,14 @@ class MediaStoreDeviceTest {
         assertEquals(expectedHash, hash(uri))
     }
 
+    private fun foregroundSnapshot(device: UiDevice): String {
+        val buttons = device.findObjects(By.clazz("android.widget.Button"))
+            .take(16).map { it.text.orEmpty() }
+        val labels = device.findObjects(By.clazz("android.widget.TextView"))
+            .take(16).map { it.text.orEmpty() }
+        return "foreground=${device.currentPackageName}; buttons=$buttons; labels=$labels"
+    }
+
     private fun confirmSystemDialog(sender: IntentSender, approve: Boolean): Int {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         ConsentProbeActivity.results.clear()
@@ -251,7 +264,8 @@ class MediaStoreDeviceTest {
                 ?: device.wait(Until.findObject(By.text(if (approve) "Move to trash" else "Don't allow")), 4_000)
                 ?: throw AssertionError(
                     "Android consent dialog missing expected " +
-                    (if (approve) "positive" else "negative") + " action"
+                    (if (approve) "positive" else "negative") +
+                    " action; " + foregroundSnapshot(device)
                 )
             button.click()
             return requireNotNull(ConsentProbeActivity.results.poll(20, TimeUnit.SECONDS)) {
@@ -390,7 +404,7 @@ class MediaStoreDeviceTest {
                 val pairTitle = device.wait(
                     Until.findObject(By.text("Left / Right")), 20000
                 )
-                assertNotNull("Folder pair did not render in the actual Activity", pairTitle)
+                assertNotNull("Folder pair did not render in the actual Activity; " + foregroundSnapshot(device), pairTitle)
                 captureVisualEvidence("home-populated")
                 val buttons = device.findObjects(By.text("Start / Continue sorting"))
                 assertTrue("Expected sorting entry for the pair", buttons.isNotEmpty())
@@ -452,7 +466,7 @@ class MediaStoreDeviceTest {
                 val card = device.wait(
                     Until.findObject(By.text(pair.rightPath)), 20000
                 )
-                assertNotNull("Review destination card missing from Home", card)
+                assertNotNull("Review destination card missing from Home; " + foregroundSnapshot(device), card)
                 card!!.click()
                 assertNotNull("Queued item missing in Review",
                     device.wait(Until.findObject(By.text("1 pending photos")), 12000))
@@ -505,7 +519,7 @@ class MediaStoreDeviceTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             val title = device.wait(Until.findObject(By.text("SwipePhotoCleaner")), 20000)
-            assertNotNull("Home title did not appear", title)
+            assertNotNull("Home title did not appear; " + foregroundSnapshot(device), title)
             val inset = AtomicInteger(0)
             scenario.onActivity { activity ->
                 inset.set(activity.window.decorView.rootWindowInsets
@@ -531,7 +545,7 @@ class MediaStoreDeviceTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             val settingsButton = device.wait(Until.findObject(By.desc("Settings")), 20000)
-            assertNotNull("Home Settings icon did not appear", settingsButton)
+            assertNotNull("Home Settings icon did not appear; " + foregroundSnapshot(device), settingsButton)
             settingsButton!!.click()
             val manageButton = device.wait(Until.findObject(By.text("Manage access")), 12000)
             assertNotNull("Manage access control missing from app Settings", manageButton)
