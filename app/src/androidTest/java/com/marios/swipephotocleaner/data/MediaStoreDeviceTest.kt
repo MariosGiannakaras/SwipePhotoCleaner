@@ -17,6 +17,7 @@ import android.provider.MediaStore
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.marios.swipephotocleaner.MainActivity
+import com.marios.swipephotocleaner.ui.OrganizerViewModel
 import androidx.test.core.app.ActivityScenario
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
@@ -553,4 +554,39 @@ class MediaStoreDeviceTest {
         }
     }
 
+
+    @Test fun newPermissionRevisionClearsStaleGalleryButPreservesQueuedDecisions() = runBlocking {
+        val uri = create("m06_access_revision_" + System.nanoTime() + ".jpg")
+        val queued = decision(uri)
+        val persistentDao = AppDatabase.get(context).dao()
+        persistentDao.savePending(queued)
+        val app = context.applicationContext as android.app.Application
+        val vm = OrganizerViewModel(app)
+        try {
+            InstrumentationRegistry.getInstrumentation().uiAutomation
+                .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+            vm.refreshPhotos(permissionRevision = 101)
+            val deadline = SystemClock.uptimeMillis() + 20000
+            while (SystemClock.uptimeMillis() < deadline &&
+                (vm.photosPermissionRevision.value != 101 ||
+                 vm.photos.value.none { it.uri == uri })) {
+                SystemClock.sleep(120)
+            }
+            assertEquals("Full-access snapshot was not loaded", 101,
+                vm.photosPermissionRevision.value)
+            assertTrue("Synthetic JPEG must be in full-access gallery",
+                vm.photos.value.any { it.uri == uri })
+            vm.invalidatePhotos(permissionRevision = 102)
+            assertEquals(-1, vm.photosPermissionRevision.value)
+            assertTrue("Old full-access photos must be immediately cleared",
+                vm.photos.value.isEmpty())
+            assertEquals("Access change must retain queued decisions",
+                queued, persistentDao.pendingFor(uri.toString()))
+            SystemClock.sleep(450)
+            assertEquals(-1, vm.photosPermissionRevision.value)
+            assertTrue(vm.photos.value.isEmpty())
+        } finally {
+            persistentDao.removePending(listOf(uri.toString()))
+        }
+    }
 }
