@@ -765,9 +765,12 @@ class MediaStoreDeviceTest {
                             SystemClock.sleep(65)
                             inject(MotionEvent.ACTION_MOVE, x + sign * width * step * 0.045f)
                         }
-                        assertNotNull("Destination overlay missing during $label drag; " +
-                            foregroundSnapshot(device),
-                            device.wait(Until.findObject(By.text(label)), 8000))
+                        // UiAutomator accessibility nodes can turn stale while
+                        // Compose recomposes the held overlay. Assert the live
+                        // text's presence without materializing a UiObject2 or
+                        // eagerly iterating the accessibility tree for diagnostics.
+                        assertTrue("Destination overlay missing during $label drag",
+                            device.wait(Until.hasObject(By.text(label)), 8000) == true)
                         captureVisualEvidence(capture)
                         for (step in 4 downTo 0) {
                             SystemClock.sleep(65)
@@ -781,9 +784,10 @@ class MediaStoreDeviceTest {
                     }
                     SystemClock.sleep(350)
                     captureVisualEvidence(if (right) "sort-return-right" else "sort-return-left")
-                    assertTrue("Returned drag still shows $label overlay; " +
-                        foregroundSnapshot(device),
-                        device.findObjects(By.text(label)).isEmpty())
+                    // Poll accessibility until the animated/recomposed overlay
+                    // disappears; never dereference cached UiObject2 instances.
+                    assertTrue("Returned drag still shows $label overlay",
+                        device.wait(Until.gone(By.text(label)), 8000) == true)
                     assertBlueSyntheticPhotoVisible("drag-return")
                     assertNull("Drag returned to center must not queue a move",
                         dao.pendingFor(uri.toString()))

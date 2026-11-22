@@ -7,6 +7,11 @@ never personal media or public gallery. Bounded CI logs replace artifacts.
 """
 import base64
 import subprocess
+import sys
+
+ALLOW_MISSING = sys.argv[1:] == ["--allow-missing"]
+if len(sys.argv) > 1 and not ALLOW_MISSING:
+    raise SystemExit("usage: log-m07-device-screens.py [--allow-missing]")
 
 DIRECTORY = "/data/local/tmp/SwipePhotoCleanerM07"
 SCREEN_IDS = (
@@ -28,6 +33,7 @@ SCREEN_IDS = (
 SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 MAX_BYTES = 500_000
 
+captured = 0
 for key in SCREEN_IDS:
     filename = f"{DIRECTORY}/{key}.png"
     cmd = subprocess.run(
@@ -36,12 +42,21 @@ for key in SCREEN_IDS:
     )
     raw = cmd.stdout
     if cmd.returncode != 0 or not raw.startswith(SIGNATURE):
+        if ALLOW_MISSING:
+            print(f"M07_PARTIAL_CAPTURE_MISSING={key}", flush=True)
+            continue
         raise SystemExit(f"M07 instrumented capture missing/invalid {key}: " +
                          cmd.stderr.decode("utf-8", errors="replace")[:200])
     if not 100 < len(raw) <= MAX_BYTES:
+        if ALLOW_MISSING:
+            print(f"M07_PARTIAL_CAPTURE_INVALID={key} bytes={len(raw)}", flush=True)
+            continue
         raise SystemExit(f"M07 capture size invalid for {key}: {len(raw)}")
     label = key.upper().replace("-", "_")
     print(f"M07_{label}_PNG_BASE64_BEGIN", flush=True)
     print(base64.b64encode(raw).decode("ascii"), flush=True)
     print(f"M07_{label}_PNG_BASE64_END", flush=True)
     print(f"M07_{label}_PNG_BYTES={len(raw)}", flush=True)
+    captured += 1
+if ALLOW_MISSING:
+    print(f"M07_PARTIAL_CAPTURE_COUNT={captured}/{len(SCREEN_IDS)}", flush=True)

@@ -107,7 +107,14 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
-            gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace
+            # Even when an instrumentation assertion fails, preserve any
+            # synthetic screenshots already captured in shell-only storage.
+            # Keep the Android test task's nonzero result; never treat partial
+            # evidence as a successful emulator validation.
+            if ! gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace; then
+              python3 tools/log-m07-device-screens.py --allow-missing || true
+              exit 1
+            fi
             # Gradle's connected test harness uninstalls the app after testing.
             # Reinstall the existing ephemeral debug APK for real launch/screen evidence.
             adb install -r app/build/outputs/apk/debug/app-debug.apk
