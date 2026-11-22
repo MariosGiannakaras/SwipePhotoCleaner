@@ -32,6 +32,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.marios.swipephotocleaner.ui.*
+import com.marios.swipephotocleaner.core.ConsentBatch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -331,7 +332,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 vm.report("Unverified in-flight photos cannot be submitted again. Check Review details.")
                             } else if (!reviewTrash && access != Access.FULL) {
                                 vm.report("Full photo access is required to check destination name collisions.")
-                            } else if (entries.size > 2000) {
+                            } else if (!ConsentBatch.isWithinLimit(entries.size)) {
                                 vm.report("Android limits consent batches. Select up to 2000 photos.")
                             } else {
                                 try {

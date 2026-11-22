@@ -294,6 +294,85 @@ class MediaStoreDeviceTest {
         assertEquals(renamedHash, hash(altered))
     }
 
+    @Test fun twoFolderPairsAndKeepTrashShareOneQueueWithoutCrossModeDuplicates() = runBlocking {
+        // Real disposable MediaProvider items, but the queue and mode cursors
+        // are exercised through the production Room DAO without UI timing.
+        val queuedPhoto = create("m06_modes_queued_${System.nanoTime()}.jpg")
+        val keptPhoto = create("m06_modes_kept_${System.nanoTime()}.jpg", shade = Color.GREEN)
+        val trashPhoto = create("m06_modes_trash_${System.nanoTime()}.jpg", shade = Color.RED)
+        val protectedHashes = listOf(queuedPhoto, keptPhoto, trashPhoto).associateWith(::hash)
+        val firstPair = FolderPair(
+            leftPath = "Pictures/M06ModesFirstLeft/",
+            rightPath = "Pictures/M06ModesFirstRight/"
+        )
+        val secondPair = FolderPair(
+            leftPath = "Pictures/M06ModesSecondLeft/",
+            rightPath = "Pictures/M06ModesSecondRight/"
+        )
+        val firstId = db.dao().savePair(firstPair)
+        val secondId = db.dao().savePair(secondPair)
+        val firstMode = "pair:$firstId"
+        val secondMode = "pair:$secondId"
+        val queued = decision(queuedPhoto, firstPair.leftPath)
+        val firstCursor = SortProgress(firstMode, 300L, 3L)
+        val rejectedSecondCursor = SortProgress(secondMode, 200L, 2L)
+        assertTrue(db.dao().queueAndAdvance(queued, firstCursor))
+        assertFalse(db.dao().queueAndAdvance(
+            queued.copy(destinationPath = secondPair.rightPath), rejectedSecondCursor
+        ))
+        assertFalse(db.dao().keepAndAdvance(
+            KeepReview(queuedPhoto.toString()), SortProgress("keep-trash", 300L, 3L)
+        ))
+        assertEquals(queued, db.dao().pendingFor(queuedPhoto.toString()))
+        assertEquals(firstCursor, db.dao().progressFor(firstMode))
+        assertNull(db.dao().progressFor(secondMode))
+        assertNull(db.dao().progressFor("keep-trash"))
+
+        // Keep is a review mark only for Keep/Trash, not a physical move and
+        // not an exclusion from a regular folder pair.
+        val keepCursor = SortProgress("keep-trash", 200L, 2L)
+        assertTrue(db.dao().keepAndAdvance(KeepReview(keptPhoto.toString()), keepCursor))
+        assertNotNull(db.dao().keptFor(keptPhoto.toString()))
+        val secondQueued = decision(keptPhoto, secondPair.rightPath)
+        val secondCursor = SortProgress(secondMode, 100L, 1L)
+        assertTrue(db.dao().queueAndAdvance(secondQueued, secondCursor))
+        assertNotNull(db.dao().keptFor(keptPhoto.toString()))
+
+        val trashQueued = decision(trashPhoto).copy(target = "trash", destinationPath = null)
+        val trashCursor = SortProgress("keep-trash", 50L, 1L)
+        assertTrue(db.dao().queueAndAdvance(trashQueued, trashCursor))
+        assertFalse(db.dao().queueAndAdvance(
+            trashQueued.copy(target = "folder", destinationPath = firstPair.rightPath),
+            SortProgress(firstMode, 50L, 1L)
+        ))
+        assertEquals(firstCursor, db.dao().progressFor(firstMode))
+        assertEquals(secondCursor, db.dao().progressFor(secondMode))
+        assertEquals(trashCursor, db.dao().progressFor("keep-trash"))
+        assertEquals(3, db.dao().allPending().size)
+
+        // Approve only the first pair's photo: other pair and trash decisions
+        // must remain queued, with each cursor and Keep review untouched.
+        val outcome = MediaOperations(context, db.dao())
+            .executeAfterConsent(listOf(queued), false)
+        assertEquals("First pair move failed: ${outcome.lastError}", 1, outcome.completed)
+        assertNull(db.dao().pendingFor(queuedPhoto.toString()))
+        assertEquals(firstPair.leftPath, metadata(queuedPhoto).path)
+        assertEquals(secondQueued, db.dao().pendingFor(keptPhoto.toString()))
+        assertEquals(trashQueued, db.dao().pendingFor(trashPhoto.toString()))
+        assertEquals(2, db.dao().allPending().size)
+        assertNotNull(db.dao().keptFor(keptPhoto.toString()))
+        assertEquals(firstCursor, db.dao().progressFor(firstMode))
+        assertEquals(secondCursor, db.dao().progressFor(secondMode))
+        assertEquals(trashCursor, db.dao().progressFor("keep-trash"))
+        assertEquals(origin, metadata(keptPhoto).path)
+        assertEquals(origin, metadata(trashPhoto).path)
+        assertFalse(isTrashed(trashPhoto))
+        for ((uri, expectedHash) in protectedHashes) {
+            assertEquals("Cross-mode actions must not rewrite image bytes",
+                expectedHash, hash(uri))
+        }
+    }
+
     @Test fun approvedSubsetAfterReopeningDiskQueueLeavesThirdPhotoPending() = runBlocking {
         val a = create("m06_a_${System.nanoTime()}.jpg")
         val b = create("m06_b_${System.nanoTime()}.jpg")

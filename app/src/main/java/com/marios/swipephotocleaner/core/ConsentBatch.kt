@@ -10,13 +10,18 @@ data class ConsentRow(
 
 /** Never apply a system approval to a changed or partially executed queue. */
 object ConsentBatch {
+    const val MAX_CONSENT_ITEMS = 2000
+
+    /** Only nonempty batches within Android's consent limit can be submitted. */
+    fun isWithinLimit(count: Int): Boolean = count in 1..MAX_CONSENT_ITEMS
+
     fun isUnchanged(
         approvedUris: Set<String>,
         forTrash: Boolean,
         approvedDestination: String?,
         current: List<ConsentRow>
     ): Boolean {
-        if (approvedUris.isEmpty() || current.size != approvedUris.size) return false
+        if (!isWithinLimit(approvedUris.size) || current.size != approvedUris.size) return false
         if (current.any { it.photoUri !in approvedUris ||
                 (it.operationState != "pending" && it.operationState != "failed") }) return false
         if (current.map { it.photoUri }.toSet() != approvedUris) return false

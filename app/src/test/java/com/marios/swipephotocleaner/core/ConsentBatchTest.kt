@@ -37,6 +37,26 @@ class ConsentBatchTest {
         assertFalse(ConsentBatch.isUnchanged(uris, false, "Pictures/Keep/", trash))
     }
 
+    @Test fun consentBatchLimitsEnforceOneTwoThousandAndRejectTwoThousandOne() {
+        assertFalse(ConsentBatch.isWithinLimit(0))
+        assertTrue(ConsentBatch.isWithinLimit(1))
+        assertTrue(ConsentBatch.isWithinLimit(2000))
+        assertFalse(ConsentBatch.isWithinLimit(2001))
+        assertFalse(ConsentBatch.isWithinLimit(-1))
+        val valid = (1..2000).map { n ->
+            ConsentRow("photo:$n", "folder", "Pictures/Keep/", "pending")
+        }
+        val approved = valid.map { it.photoUri }.toSet()
+        assertTrue(ConsentBatch.isUnchanged(approved, false, "Pictures/Keep/", valid))
+        val overflow = valid + ConsentRow("photo:2001", "folder", "Pictures/Keep/", "pending")
+        assertFalse(ConsentBatch.isUnchanged(
+            overflow.map { it.photoUri }.toSet(), false, "Pictures/Keep/", overflow
+        ))
+        assertFalse(ConsentBatch.isUnchanged(
+            setOf(valid[0].photoUri), false, "Pictures/Keep/", valid
+        ))
+    }
+
     @Test fun emptyApprovalNeverExecutes() {
         assertFalse(ConsentBatch.isUnchanged(emptySet(), true, null, emptyList()))
     }
