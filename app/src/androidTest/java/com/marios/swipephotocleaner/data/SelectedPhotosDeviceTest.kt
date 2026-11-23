@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Base64
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -57,8 +58,10 @@ class SelectedPhotosDeviceTest {
                                 return Color.green(p) > 140 &&
                                     Color.red(p) < 100 && Color.blue(p) < 100
                             }
-                            for (y in bitmap.height / 5 until bitmap.height * 4 / 5 step 12) {
-                                for (x in bitmap.width / 8 until bitmap.width * 7 / 8 step 12) {
+                            // Native permission/photo picker may render as a
+                            // low bottom sheet; scan all but system-bar edges.
+                            for (y in 60 until bitmap.height - 60 step 12) {
+                                for (x in bitmap.width / 20 until bitmap.width * 19 / 20 step 12) {
                                     if (x < 18 || y < 18 || x + 18 >= bitmap.width ||
                                         y + 18 >= bitmap.height) continue
                                     if (green(x, y) && green(x - 12, y) &&
@@ -73,6 +76,16 @@ class SelectedPhotosDeviceTest {
                 }
                 SystemClock.sleep(300)
             }
+            // This is a disposable emulator with only test-created foreign
+            // JPEGs. Record the actual native sheet, rather than guessing a
+            // widget label or treating missing green pixels as a product bug.
+            if (png.exists()) {
+                println("M06_SELECTED_PICKER_PNG_BASE64_BEGIN")
+                Base64.encodeToString(png.readBytes(), Base64.NO_WRAP)
+                    .chunked(480).forEach { println("M06_SELECTED_PICKER_PNG_CHUNK:" + it) }
+                println("M06_SELECTED_PICKER_PNG_BASE64_END")
+            }
+            println("M06_SELECTED_PICKER_FOREGROUND: " + foreground())
             return null
         } finally {
             png.delete()
@@ -113,6 +126,8 @@ class SelectedPhotosDeviceTest {
                 assertNotNull("Android partial access action missing: " +
                     foreground(), selected)
                 selected!!.click()
+                device.waitForIdle(1_500)
+                println("M06_SELECTED_AFTER_LIMITED_CLICK: " + foreground())
                 val green = greenThumbnail()
                 assertNotNull("System selector lacks green synthetic thumbnails: " +
                     foreground(), green)
