@@ -1274,6 +1274,67 @@ class MediaStoreDeviceTest {
         println("M06_SYSTEM_WRITE_APPROVED verified")
     }
 
+    @Test fun repeatedApprovedWriteResultCannotMoveTheSamePhotoTwice() = runBlocking {
+        // A real Android consent happens once. Repeated callbacks at the
+        // production ViewModel entry must not repeat the physical move.
+        val photo = create("m06_repeat_approved_" + System.nanoTime() + ".jpg")
+        val before = metadata(photo)
+        val beforeHash = hash(photo)
+        val pending = decision(photo)
+        val dao = AppDatabase.get(context).dao()
+        dao.savePending(pending)
+        try {
+            InstrumentationRegistry.getInstrumentation().uiAutomation
+                .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+            val sender = MediaStore.createWriteRequest(resolver, listOf(photo)).intentSender
+            assertEquals("Must obtain real Android system approval",
+                Activity.RESULT_OK, confirmSystemDialog(sender, approve = true))
+            assertEquals(pending, dao.pendingFor(photo.toString()))
+            val vm = OrganizerViewModel(context.applicationContext as android.app.Application)
+            val selected = setOf(photo.toString())
+            vm.executeApproved(selected, isTrash = false, approvedDestination = destination)
+            assertTrue("First callback must lock execution synchronously", vm.working.value)
+            vm.executeApproved(selected, isTrash = false, approvedDestination = destination)
+
+            val deadline = SystemClock.uptimeMillis() + 20_000L
+            while (SystemClock.uptimeMillis() < deadline &&
+                (vm.working.value || dao.pendingFor(photo.toString()) != null)) {
+                SystemClock.sleep(120)
+            }
+            assertFalse("Execution must finish", vm.working.value)
+            assertNull("Only approved Room decision should be removed",
+                dao.pendingFor(photo.toString()))
+            assertEquals("Actual MediaStore path must change once",
+                destination, metadata(photo).path)
+            assertEquals("Image bytes must remain unchanged", beforeHash, hash(photo))
+            assertEquals("No spurious collision suffix should be generated",
+                before.name, metadata(photo).name)
+            assertTrue("First execution must report exactly one move",
+                vm.message.value.orEmpty().contains("Completed 1 of 1"))
+
+            // A late, third callback with the same old approval cannot
+            // resurrect or execute a decision already removed by the first.
+            vm.executeApproved(selected, isTrash = false, approvedDestination = destination)
+            val lateDeadline = SystemClock.uptimeMillis() + 15_000L
+            while (SystemClock.uptimeMillis() < lateDeadline && vm.working.value) {
+                SystemClock.sleep(100)
+            }
+            assertFalse("Late callback must finish safely", vm.working.value)
+            assertTrue("Rejected stale callback must explain its state",
+                vm.message.value.orEmpty().contains(
+                    "Pending selection changed during Android confirmation"))
+            assertNull("Late consent must not recreate a pending decision",
+                dao.pendingFor(photo.toString()))
+            assertEquals(destination, metadata(photo).path)
+            assertEquals(before.name, metadata(photo).name)
+            assertEquals(beforeHash, hash(photo))
+            assertEquals(0, dao.allPending().count { it.photoUri == photo.toString() })
+            println("M06_REPEATED_APPROVAL_UI one real move, duplicate and late callbacks safe")
+        } finally {
+            dao.removePending(listOf(photo.toString()))
+        }
+    }
+
     @Test fun realProviderPartialBatchKeepsStalePhotoPending() = runBlocking {
         val valid = create("m06_valid_${System.nanoTime()}.jpg")
         val changed = create("m06_stale_${System.nanoTime()}.jpg")
