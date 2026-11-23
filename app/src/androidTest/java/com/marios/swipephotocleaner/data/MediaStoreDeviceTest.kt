@@ -1557,6 +1557,119 @@ class MediaStoreDeviceTest {
         }
     }
 
+    @Test fun sequentialSystemWriteBatchesRejectStaleDestinationWithoutMovingOtherPhotos() =
+        runBlocking {
+        // Two separate real Android system-write approvals. A changed queue
+        // destination after the second dialog must invalidate its old callback.
+        // A third queued photo must remain untouched through both batches.
+        val token = System.nanoTime()
+        val firstPath = "Pictures/M06ConsentBatchFirst$token/"
+        val stalePath = "Pictures/M06ConsentBatchStale$token/"
+        val updatedPath = "Pictures/M06ConsentBatchUpdated$token/"
+        val firstPhoto = create("m06_batch_first_$token.jpg", shade = Color.RED)
+        val secondPhoto = create("m06_batch_second_$token.jpg", shade = Color.GREEN)
+        val untouchedPhoto = create("m06_batch_untouched_$token.jpg", shade = Color.BLUE)
+        val firstOriginal = metadata(firstPhoto)
+        val secondOriginal = metadata(secondPhoto)
+        val untouchedOriginal = metadata(untouchedPhoto)
+        val hashes = listOf(firstPhoto, secondPhoto, untouchedPhoto).associateWith(::hash)
+        val firstEntry = decision(firstPhoto, firstPath)
+        val secondEntry = decision(secondPhoto, stalePath)
+        val untouchedEntry = decision(untouchedPhoto, updatedPath)
+        val dao = AppDatabase.get(context).dao()
+        val selectionFirst = setOf(firstPhoto.toString())
+        val selectionSecond = setOf(secondPhoto.toString())
+        val ids = listOf(firstPhoto, secondPhoto, untouchedPhoto).map { it.toString() }
+        fun awaitIdle(vm: OrganizerViewModel) {
+            val deadline = SystemClock.uptimeMillis() + 20_000L
+            while (vm.working.value && SystemClock.uptimeMillis() < deadline) {
+                SystemClock.sleep(120)
+            }
+            assertFalse("Consent batch did not finish", vm.working.value)
+        }
+        try {
+            dao.savePending(firstEntry)
+            dao.savePending(secondEntry)
+            dao.savePending(untouchedEntry)
+            assertEquals("All three decisions must exist before approval", 3,
+                dao.allPending().count { it.photoUri in ids })
+
+            InstrumentationRegistry.getInstrumentation().uiAutomation
+                .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+            val vm = OrganizerViewModel(context.applicationContext as android.app.Application)
+
+            val firstSender = MediaStore.createWriteRequest(
+                resolver, listOf(firstPhoto)
+            ).intentSender
+            assertEquals("First actual Android write approval missing",
+                Activity.RESULT_OK, confirmSystemDialog(firstSender, approve = true))
+            vm.executeApproved(selectionFirst, isTrash = false, approvedDestination = firstPath)
+            assertTrue("First batch must lock before background execution", vm.working.value)
+            awaitIdle(vm)
+            assertNull("Only first queued row should be removed",
+                dao.pendingFor(firstPhoto.toString()))
+            assertEquals(firstPath, metadata(firstPhoto).path)
+            assertEquals(firstOriginal.name, metadata(firstPhoto).name)
+            assertEquals(hashes.getValue(firstPhoto), hash(firstPhoto))
+            assertEquals(secondEntry, dao.pendingFor(secondPhoto.toString()))
+            assertEquals(untouchedEntry, dao.pendingFor(untouchedPhoto.toString()))
+            assertEquals(secondOriginal, metadata(secondPhoto))
+            assertEquals(untouchedOriginal, metadata(untouchedPhoto))
+
+            val staleSender = MediaStore.createWriteRequest(
+                resolver, listOf(secondPhoto)
+            ).intentSender
+            assertEquals("Second actual Android write approval missing",
+                Activity.RESULT_OK, confirmSystemDialog(staleSender, approve = true))
+            val updatedEntry = secondEntry.copy(destinationPath = updatedPath)
+            dao.savePending(updatedEntry)
+            // Android's URI approval alone is insufficient: the earlier
+            // user-facing destination confirmation no longer matches Room.
+            vm.executeApproved(selectionSecond, isTrash = false, approvedDestination = stalePath)
+            assertTrue("Stale callback must be processed as a rejection", vm.working.value)
+            awaitIdle(vm)
+            assertTrue("Destination changed after consent must require new review",
+                vm.message.value.orEmpty().contains(
+                    "Pending selection changed during Android confirmation"))
+            assertEquals(updatedEntry, dao.pendingFor(secondPhoto.toString()))
+            assertEquals(secondOriginal, metadata(secondPhoto))
+            assertEquals(hashes.getValue(secondPhoto), hash(secondPhoto))
+            assertEquals(untouchedEntry, dao.pendingFor(untouchedPhoto.toString()))
+
+            // Require a new distinct Android system consent before accepting
+            // the changed destination; no approval is silently carried over.
+            val freshSender = MediaStore.createWriteRequest(
+                resolver, listOf(secondPhoto)
+            ).intentSender
+            assertEquals("Fresh Android approval after retarget missing",
+                Activity.RESULT_OK, confirmSystemDialog(freshSender, approve = true))
+            vm.executeApproved(selectionSecond, isTrash = false, approvedDestination = updatedPath)
+            assertTrue("Second batch must lock before background execution", vm.working.value)
+            awaitIdle(vm)
+            assertNull(dao.pendingFor(secondPhoto.toString()))
+            assertEquals(updatedPath, metadata(secondPhoto).path)
+            assertEquals(secondOriginal.name, metadata(secondPhoto).name)
+            assertEquals(hashes.getValue(secondPhoto), hash(secondPhoto))
+
+            // Replaying first batch's old callback cannot repeat a move.
+            vm.executeApproved(selectionFirst, isTrash = false, approvedDestination = firstPath)
+            awaitIdle(vm)
+            assertNull(dao.pendingFor(firstPhoto.toString()))
+            assertEquals(firstPath, metadata(firstPhoto).path)
+            assertEquals(firstOriginal.name, metadata(firstPhoto).name)
+            assertEquals(hashes.getValue(firstPhoto), hash(firstPhoto))
+            assertEquals("Unselected photo remains pending at its original location",
+                untouchedEntry, dao.pendingFor(untouchedPhoto.toString()))
+            assertEquals(untouchedOriginal, metadata(untouchedPhoto))
+            assertEquals(hashes.getValue(untouchedPhoto), hash(untouchedPhoto))
+            assertEquals("Only the untouched row should remain", setOf(untouchedPhoto.toString()),
+                dao.allPending().filter { it.photoUri in ids }.map { it.photoUri }.toSet())
+            println("M06_SEQUENTIAL_CONSENT retarget rejects stale callback; 2 moved, 1 pending")
+        } finally {
+            dao.removePending(ids)
+        }
+    }
+
     @Test fun realProviderPartialBatchKeepsStalePhotoPending() = runBlocking {
         val valid = create("m06_valid_${System.nanoTime()}.jpg")
         val changed = create("m06_stale_${System.nanoTime()}.jpg")
