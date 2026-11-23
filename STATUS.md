@@ -2,13 +2,13 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-- **Milestones completed: 5/12 (42%)** after source-matched [CI #45170299839](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45170299839) at `b9b151f`: Android app/test/fixture Kotlin compilation, lint and **52/52 JVM tests all PASS**, zero failures/errors/skips. Visual swipe changes also compiled. M05 [x], M06 PARTIAL, Phase 1/4, 0/4 phase gates, no final APK.
+- **Milestones completed: 4/12 (33%) on the current unexecuted instrumented UI-test revision** `5684364`. Previous code SHA `b9b151f` passed Android Kotlin/test compilation, lint and 52/52 JVM tests in [CI #45170299839](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45170299839). The latest test-source change adjusting the overlay pixel band has not compiled or run; M05 temporarily [ ], M06 PARTIAL, Phase 1/4 and 0/4 gates; no final APK.
 - **Active phase: 1/4 — Implementation and functional validation.** **Phase gates completed: 0/4.**
 - **What is actually verified:** Current product source `b9b151f` compiled with lint and all 52 JVM tests passing in CI #45170299839. Earlier [CI #45157468519](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45157468519) at `e27cc37` ran 31/31 Android 35 tests, native one-of-two selected-photo UI, actual PID force-stop and recovery with PASS; those Android results do **not** cover the newer OS revoke/regrant code or swipe visuals.
-- **First unfinished milestone:** M06 Android emulator runtime checkpoint for three-phase actual permission revoke/regrant (stage/denied/restored) at current source, plus remaining scenario matrix. Swipe video feedback still requires later motion screenshots / visual review under M07/M08.
+- **First unfinished milestone:** Revalidate M05 compilation/lint/JVM at the revised Android overlay-test source, then M06 emulator validation including actual swipe drag/cancel overlay screenshot and permission revoke/regrant.
 - **Blockers/risks:** Current three-phase OS revoke/regrant test now compiles but is not runtime-verified. Swipe gradient/rotation/spring-back are compiled but have not been visually captured or assessed on Android. Other unverified cases: revoke mid-consent, exact kill during provider update, 2000-item API36 OS dialog, Samsung One UI, Phase 2 visual matrix and independent audit.
 - **User action: None required now.** The user replied «Continue» to the narrowly described temporary emulator-debug APK authorization request. Proceed only with ephemeral device-test APKs for Android M06; the final APK remains audit-gated and unavailable. Agent will trigger selective CI using a dedicated `ci-emulator` ref and inspect actual logs.
-- **Visual swipe checkpoint (compiled, not visually reviewed, 2026-11-23):** User's 19.6-second video guided rotation, rounded edges during movement, strength-responsive green/right or red/left translucent gradient covering the photo, and prominent live destination name. Cancelled or rejected drags spring back; no queue/gesture threshold, up/down browsing or other screens changed. Compilation/lint/JVM tests PASS on `b9b151f`. Android drag-motion runtime capture/visual acceptance pending in Phase 2. The pixel-backed Android drag-label test was updated to inspect the upper display band instead of the now-obsolete center band; test change is not yet executed.
+- **Visual swipe checkpoint (app compiled; updated Android visual test pending, 2026-11-23):** Video-inspired rotation, rounded edges, full-card gradient, upper destination title and spring return are implemented in `PhotoWidgets.kt`. App source passed CI #45170299839; updated `MediaStoreDeviceTest.kt` upper-label pixel location has not run. Android drag-motion runtime capture and visual acceptance remain pending.
 - **Branch:** `main`; no open PR. Preserve intermediate work in verified commits.
 
 ### Fixed milestones and evidence (12 total)
@@ -21,7 +21,7 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M02 | 1/4 | Android/Compose module and entry point committed | [x] |
 | M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
-| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
+| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [ ] |
 | M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
 | M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
 | M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
