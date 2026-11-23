@@ -770,6 +770,119 @@ class MediaStoreDeviceTest {
         }
     }
 
+    @Test fun actualHomeAndReviewKeepTwoPairsAndTrashQueuesSeparatedAfterRelaunch() =
+        runBlocking {
+        // The real MainActivity observes disk-backed production Room.
+        // Unlike the in-memory two-pair DAO test, traverse each Review screen
+        // and relaunch the Activity while the saved queues are still present.
+        val token = System.nanoTime()
+        val firstPath = "Pictures/M06ChainedFirst" + token + "/"
+        val secondPath = "Pictures/M06ChainedSecond" + token + "/"
+        val firstPair = FolderPair(
+            leftPath = firstPath, rightPath = "Pictures/M06ChainedFirstOther" + token + "/"
+        )
+        val secondPair = FolderPair(
+            leftPath = "Pictures/M06ChainedSecondOther" + token + "/",
+            rightPath = secondPath
+        )
+        val first = create("m06_chain_first_" + token + ".jpg")
+        val second = create("m06_chain_second_" + token + ".jpg", shade = Color.GREEN)
+        val trash = create("m06_chain_trash_" + token + ".jpg", shade = Color.RED)
+        val reviewedKeep = create("m06_chain_keep_" + token + ".jpg", shade = Color.YELLOW)
+        val originals = listOf(first, second, trash, reviewedKeep).associateWith(::metadata)
+        val hashes = originals.keys.associateWith(::hash)
+        val dao = AppDatabase.get(context).dao()
+        val firstId = dao.savePair(firstPair)
+        val secondId = dao.savePair(secondPair)
+        val keyOne = "pair:" + firstId
+        val keyTwo = "pair:" + secondId
+        val keepKey = "keep-trash"
+        val selected = listOf(first, second, trash, reviewedKeep).map { it.toString() }
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        fun findHomeText(text: String): androidx.test.uiautomator.UiObject2 {
+            repeat(7) {
+                val node = device.findObject(By.text(text))
+                if (node != null) return node
+                device.swipe(
+                    device.displayWidth / 2, (device.displayHeight * 0.78f).toInt(),
+                    device.displayWidth / 2, (device.displayHeight * 0.28f).toInt(),
+                    18
+                )
+                SystemClock.sleep(250)
+            }
+            throw AssertionError("Home item missing: " + text + "; " +
+                foregroundSnapshot(device))
+        }
+        fun showReview(homeLabel: String, title: String, pendingCount: Int) {
+            assertNotNull("Home did not render",
+                device.wait(Until.findObject(By.text("SwipePhotoCleaner")), 15_000))
+            findHomeText(homeLabel).click()
+            assertNotNull("Wrong review title for " + homeLabel,
+                device.wait(Until.findObject(By.text(title)), 10_000))
+            val expected = if (pendingCount == 1) "1 pending photo"
+                else pendingCount.toString() + " pending photos"
+            assertNotNull("Review not isolated to expected folder: " + homeLabel,
+                device.wait(Until.findObject(By.text(expected)), 10_000))
+            assertTrue("Review must show synthetic image thumbnails",
+                device.wait(Until.hasObject(By.desc("Photo")), 10_000))
+            device.pressBack()
+            assertNotNull("Review Back must return to Home",
+                device.wait(Until.findObject(By.text("SwipePhotoCleaner")), 10_000))
+        }
+        try {
+            assertTrue(dao.queueAndAdvance(
+                decision(first, firstPath), SortProgress(keyOne, 310L, 3L)
+            ))
+            assertTrue(dao.queueAndAdvance(
+                decision(second, secondPath), SortProgress(keyTwo, 210L, 2L)
+            ))
+            assertTrue(dao.keepAndAdvance(
+                KeepReview(reviewedKeep.toString()), SortProgress(keepKey, 110L, 1L)
+            ))
+            // Keep is only a review mark: the same image can subsequently
+            // receive a folder destination without losing its Keep mark.
+            assertTrue(dao.queueAndAdvance(
+                decision(reviewedKeep, secondPath), SortProgress(keyTwo, 90L, 1L)
+            ))
+            assertTrue(dao.queueAndAdvance(
+                decision(trash).copy(target = "trash", destinationPath = null),
+                SortProgress(keepKey, 60L, 1L)
+            ))
+            assertEquals(4, dao.allPending().count { it.photoUri in selected })
+            assertNotNull(dao.keptFor(reviewedKeep.toString()))
+            assertEquals(SortProgress(keyOne, 310L, 3L), dao.progressFor(keyOne))
+            assertEquals(SortProgress(keyTwo, 90L, 1L), dao.progressFor(keyTwo))
+            assertEquals(SortProgress(keepKey, 60L, 1L), dao.progressFor(keepKey))
+            InstrumentationRegistry.getInstrumentation().uiAutomation
+                .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+
+            repeat(2) { launchNumber ->
+                ActivityScenario.launch(MainActivity::class.java).use {
+                    showReview(firstPath, firstPath.trimEnd('/').substringAfterLast('/'), 1)
+                    showReview(secondPath, secondPath.trimEnd('/').substringAfterLast('/'), 2)
+                    showReview("Pending trash (1)", "Pending trash", 1)
+                    assertEquals("Keep review mark lost across UI navigation",
+                        KeepReview(reviewedKeep.toString()),
+                        dao.keptFor(reviewedKeep.toString()))
+                    assertEquals("A second visit must not create new decisions", 4,
+                        dao.allPending().count { it.photoUri in selected })
+                }
+                println("M06_CHAINED_REAL_HOME_REVIEW_PASS launch=" + launchNumber)
+            }
+            // Navigation and Activity recreation never commit MediaStore moves.
+            originals.forEach { (uri, oldMeta) ->
+                assertEquals(oldMeta, metadata(uri))
+                assertEquals(hashes.getValue(uri), hash(uri))
+            }
+            assertEquals(4, dao.allPending().count { it.photoUri in selected })
+        } finally {
+            dao.removePending(selected)
+            dao.removeKept(reviewedKeep.toString())
+            dao.deletePair(firstPair.copy(id = firstId))
+            dao.deletePair(secondPair.copy(id = secondId))
+        }
+    }
+
     @Test fun editedPairKeepsOldPendingDestinationAfterActivityRelaunch() = runBlocking {
         // A real app-owned MediaStore JPEG is queued for the old pair's right
         // destination. Editing the pair must not silently retarget or hide it.
