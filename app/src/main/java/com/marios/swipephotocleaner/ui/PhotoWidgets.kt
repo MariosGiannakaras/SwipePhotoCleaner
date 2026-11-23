@@ -227,10 +227,14 @@ fun SwipePhoto(
                     ),
                     contentAlignment = Alignment.TopCenter
                 ) {
-                    // The name stays attached to the moving image, including its rotation.
+                    // The title shares the card rotation but tracks only part of
+                    // the horizontal offset, remaining readable while the image departs.
+                    // Without this compensation, a long destination gets cut by the
+                    // display edge before the swipe is committed.
                     Row(
                         Modifier.fillMaxWidth().statusBarsPadding()
-                            .padding(start = 26.dp, end = 26.dp, top = 64.dp),
+                            .padding(start = 26.dp, end = 26.dp, top = 64.dp)
+                            .graphicsLayer { translationX = -effectiveX * 0.65f },
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -252,6 +256,7 @@ fun SwipePhoto(
                                 )
                             ),
                             textAlign = TextAlign.Center,
+                            modifier = Modifier.widthIn(max = 260.dp),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )

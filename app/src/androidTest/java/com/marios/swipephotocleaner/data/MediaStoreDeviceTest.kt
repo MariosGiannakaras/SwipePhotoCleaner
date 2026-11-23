@@ -1483,9 +1483,30 @@ class MediaStoreDeviceTest {
                     }
                 }
                 assertTrue(
-                    "Drag label appears clipped outside the visible screen center: " +
+                    "Drag label missing from visible upper card: " +
                         "direction=${if (right) "RIGHT" else "LEFT"}, whiteSamples=$whiteSamples",
                     whiteSamples >= 20
+                )
+                // A center-band-only assertion passed even when long text or
+                // the arrow was visibly cut off at the left/right display edge.
+                val edgeWidth = (image.width * 0.025f).toInt().coerceAtLeast(1)
+                var edgeWhiteSamples = 0
+                for (y in (image.height * 0.12f).toInt()
+                    until (image.height * 0.23f).toInt() step 3) {
+                    for (edge in 0 until edgeWidth step 2) {
+                        for (x in intArrayOf(edge, image.width - 1 - edge)) {
+                            val pixel = image.getPixel(x, y)
+                            if (Color.red(pixel) >= 225 &&
+                                Color.green(pixel) >= 225 &&
+                                Color.blue(pixel) >= 225) edgeWhiteSamples++
+                        }
+                    }
+                }
+                assertTrue(
+                    "Destination name/arrow touches a display edge: " +
+                        "direction=${if (right) "RIGHT" else "LEFT"}, " +
+                        "whitePixels=$edgeWhiteSamples",
+                    edgeWhiteSamples <= 4
                 )
             } finally {
                 image.recycle()
