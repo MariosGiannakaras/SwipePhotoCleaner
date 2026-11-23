@@ -55,7 +55,9 @@ jobs:
       - name: Validate visual-harness Python syntax (no APK)
         run: python3 -m py_compile tools/capture-m06-screen.py tools/capture-m07-basic.py tools/log-m06-screenshots.py tools/log-m07-screenshots.py tools/log-m07-device-screens.py tools/check-emulator-shell.py
       - name: Validate individual emulator runner shell commands (no APK)
-        run: python3 tools/check-emulator-shell.py
+        run: |
+          python3 tools/check-emulator-shell.py
+          bash -n tools/verify-m06-force-stop.sh tools/verify-m06-selected-photos.sh
       - name: Compile app and instrumented Kotlin, run unit tests and lint (no APK)
         run: gradle :m06fixture:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
       - name: Summarize JUnit test counts and failure causes in job logs
@@ -118,11 +120,14 @@ jobs:
             # Install only on this disposable emulator; never distribute it.
             gradle :m06fixture:assembleDebug --no-daemon --stacktrace
             adb install -r m06fixture/build/outputs/apk/debug/m06fixture-debug.apk
-            gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace || { python3 tools/log-m07-device-screens.py --allow-missing || true; exit 1; }
+            gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=com.marios.swipephotocleaner.data.SelectedPhotosDeviceTest --no-daemon --stacktrace || { python3 tools/log-m07-device-screens.py --allow-missing || true; exit 1; }
             # Two additional standalone synthetic test phases in this emulator:
             # stage an in-flight Room journal, kill a live app PID externally,
             # relaunch production MainActivity, then verify reconciliation.
             bash tools/verify-m06-force-stop.sh
+            # Two truly user-selected foreign JPEGs; system UI grants only one.
+            # Excluded from default 30-case suite; fail on scope leakage.
+            bash tools/verify-m06-selected-photos.sh
             # Gradle's connected test harness uninstalls the app after testing.
             # Reinstall the existing ephemeral debug APK for real launch/screen evidence.
             adb install -r app/build/outputs/apk/debug/app-debug.apk
