@@ -259,6 +259,103 @@ class MediaStoreDeviceTest {
         }
     }
 
+    @Test fun foreignOwnerTwoOfThreeWriteConsentMovesOnlyApprovedSubset() = runBlocking {
+        // Use real foreign-owner synthetic JPEGs and a genuine grouped Android
+        // write request for exactly two URIs. Approval must not move anything
+        // until the explicit reviewed selection is executed.
+        val authority = "com.marios.swipephotocleaner.m06fixture"
+        val provider = Uri.parse("content://" + authority)
+        assertNotNull("Other UID synthetic fixture missing",
+            context.packageManager.resolveContentProvider(authority, 0))
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+        val created = mutableListOf<Uri>()
+        val destinationPath = "Pictures/M06ForeignTwoOfThree" + System.nanoTime() + "/"
+        try {
+            repeat(3) {
+                val result = requireNotNull(resolver.call(provider, "create", null, null)) {
+                    "Separate-UID synthetic JPEG could not be created"
+                }
+                created += Uri.parse(requireNotNull(result.getString("uri")))
+            }
+            assertEquals("Three distinct foreign JPEGs required", 3, created.toSet().size)
+            val metadataBefore = created.associateWith(::metadata)
+            val hashesBefore = created.associateWith(::hash)
+            created.forEach { uri ->
+                val owner = requireNotNull(resolver.query(
+                    uri, arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME),
+                    null, null, null
+                )).use { cursor ->
+                    check(cursor.moveToFirst()) { "Foreign synthetic media missing" }
+                    cursor.getString(0)
+                }
+                assertEquals("Must be genuinely owned by a different UID", authority, owner)
+            }
+            val decisions = created.map { decision(it, destinationPath) }
+            decisions.forEach { db.dao().savePending(it) }
+            assertEquals(3, db.dao().allPending().count { row ->
+                created.any { it.toString() == row.photoUri }
+            })
+
+            val sender = MediaStore.createWriteRequest(
+                resolver, created.take(2)
+            ).intentSender
+            assertEquals("Android must approve a real two-photo system write request",
+                Activity.RESULT_OK, confirmSystemDialog(sender, approve = true))
+            created.forEach { uri ->
+                assertEquals("Consent alone cannot move any photo",
+                    metadataBefore.getValue(uri), metadata(uri))
+                assertEquals(hashesBefore.getValue(uri), hash(uri))
+            }
+            assertEquals("Consent alone must not dequeue anything",
+                decisions.toSet(), db.dao().allPending()
+                    .filter { row -> created.any { it.toString() == row.photoUri } }.toSet())
+
+            val result = MediaOperations(context, db.dao())
+                .executeAfterConsent(decisions.take(2), false)
+            assertEquals("Approved foreign batch failure: " + result.lastError,
+                2, result.completed)
+            assertEquals(2, result.total)
+            assertNull(result.lastError)
+            created.forEachIndexed { index, uri ->
+                val after = metadata(uri)
+                val before = metadataBefore.getValue(uri)
+                assertEquals(if (index < 2) destinationPath else before.path, after.path)
+                assertEquals("No filename rewrite or collision suffix expected",
+                    before.name, after.name)
+                assertEquals("No original JPEG size change", before.size, after.size)
+                assertEquals("Original synthetic JPEG bytes must be preserved",
+                    hashesBefore.getValue(uri), hash(uri))
+                if (index < 2) {
+                    assertNull("Completed approved URI must be cleared",
+                        db.dao().pendingFor(uri.toString()))
+                } else {
+                    assertEquals("Unselected third photo must remain at original path",
+                        before, after)
+                    assertEquals("Unselected foreign row must remain pending",
+                        decisions[index], db.dao().pendingFor(uri.toString()))
+                }
+            }
+            assertEquals("Exactly the unselected third photo remains pending",
+                setOf(created[2].toString()),
+                db.dao().allPending().filter { row ->
+                    created.any { it.toString() == row.photoUri }
+                }.map { it.photoUri }.toSet())
+            println("M06_FOREIGN_BATCH_TWO_OF_THREE_PASS")
+        } finally {
+            db.dao().removePending(created.map { it.toString() })
+            // Only the distinct owner application may permanently clean up
+            // disposable fixture images; the production app never does so.
+            created.forEach { uri ->
+                val cleanup = requireNotNull(resolver.call(
+                    provider, "cleanup", uri.toString(), null
+                ))
+                assertEquals("Fixture owner must clean synthetic JPEG", 1,
+                    cleanup.getInt("deleted"))
+            }
+        }
+    }
+
     @Test fun thirdPartyOwnedSystemTrashCancelPreservesOriginalAndQueue() = runBlocking {
         // A distinct application UID owns this synthetic JPEG. A real Android
         // system trash dialog MUST be cancelled without executing MediaOperations.
