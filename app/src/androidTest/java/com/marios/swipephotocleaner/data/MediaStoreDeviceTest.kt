@@ -268,9 +268,10 @@ class MediaStoreDeviceTest {
             context.packageManager.resolveContentProvider(authority, 0))
         InstrumentationRegistry.getInstrumentation().uiAutomation
             .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
-        val photo = Uri.parse(requireNotNull(
-            resolver.call(provider, "create", null, null)
-        ).getString("uri"))
+        val created = requireNotNull(resolver.call(provider, "create", null, null)) {
+            "Separate-UID synthetic fixture creation failed"
+        }
+        val photo = Uri.parse(requireNotNull(created.getString("uri")))
         try {
             val owner = requireNotNull(resolver.query(photo,
                 arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME),
