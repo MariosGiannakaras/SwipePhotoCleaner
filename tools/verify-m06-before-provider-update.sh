@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# M06-E synthetic-only Android test; durable journal then external force-stop
+# before MediaStore.update, followed by genuine new system approval on retry.
+# This does not claim a kill *inside* the MediaStore provider syscall.
+set -euo pipefail
+app="com.marios.swipephotocleaner"
+runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
+case_name="$app.data.MediaStoreDeviceTest#interruptedMoveIsReconciledUsingActualProviderAndSha256"
+stage_log=/tmp/m06-before-provider-stage.log
+
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell pm grant "$app" android.permission.READ_MEDIA_IMAGES
+adb shell am force-stop "$app"
+adb logcat -c
+adb shell am instrument -w -e class "$case_name" \
+  -e m06_pre_provider_phase stage "$runner" >"$stage_log" 2>&1 &
+stage_shell_pid=$!
+ready=0
+for attempt in $(seq 1 100); do
+  if adb logcat -d -s M06_PRE_PROVIDER:I '*:S' | grep -Fq 'M06_PRE_PROVIDER_DURABLE_BOUNDARY_READY'; then
+    ready=1
+    break
+  fi
+  if ! kill -0 "$stage_shell_pid" 2>/dev/null; then
+    echo "::error::Stage test exited before writing durable in-flight journal"
+    cat "$stage_log"
+    exit 1
+  fi
+  sleep 0.3
+done
+if [[ "$ready" != 1 ]]; then
+  echo "::error::No actual pre-provider durable-journal marker observed"
+  cat "$stage_log"
+  adb shell am force-stop "$app" || true
+  exit 1
+fi
+old_pid="$(adb shell pidof "$app" | tr -d '\r' || true)"
+[[ -n "$old_pid" ]] || { echo "::error::No live PID at pre-provider boundary"; exit 1; }
+echo "M06_PRE_PROVIDER_BOUNDARY_PID=$old_pid"
+adb shell am force-stop "$app"
+survivor="$(adb shell pidof "$app" | tr -d '\r' || true)"
+[[ -z "$survivor" ]] || { echo "::error::App survived OS force-stop"; exit 1; }
+echo "M06_PRE_PROVIDER_KILL_CONFIRMED old_pid=$old_pid"
+wait "$stage_shell_pid" || true
+
+# Don't allow normal MainActivity to reconcile until a fresh foreground
+# process is demonstrably launched; use the existing denied-access path.
+adb shell pm revoke "$app" android.permission.READ_MEDIA_IMAGES
+adb shell pm revoke "$app" android.permission.READ_MEDIA_VISUAL_USER_SELECTED || true
+adb shell am start -W -n "$app/.MainActivity"
+new_pid="$(adb shell pidof "$app" | tr -d '\r' || true)"
+[[ -n "$new_pid" ]] || { echo "::error::No fresh MainActivity PID"; exit 1; }
+echo "M06_PRE_PROVIDER_RESTART_PID=$new_pid"
+adb shell pm grant "$app" android.permission.READ_MEDIA_IMAGES
+adb shell am force-stop "$app"
+adb shell am start -W -n "$app/.MainActivity"
+sleep 3
+adb shell am instrument -w -e class "$case_name" \
+  -e m06_pre_provider_phase verify "$runner" | tee /tmp/m06-before-provider-verify.log
+grep -Fq 'OK (1 test)' /tmp/m06-before-provider-verify.log
+echo "M06_PRE_PROVIDER_KILL_RECOVERY_VERIFIED original hash/path, reconfirm, single move"

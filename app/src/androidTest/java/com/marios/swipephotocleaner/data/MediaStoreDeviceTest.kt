@@ -7,6 +7,7 @@ import android.content.Intent
 import android.app.Activity
 import android.Manifest
 import android.os.SystemClock
+import android.util.Log
 import android.view.WindowInsets
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -1459,7 +1460,115 @@ class MediaStoreDeviceTest {
         }
     }
 
+    /**
+     * External Android 35 CI phase pair around the durable-before-provider
+     * boundary of actual MediaOperations.moveOne. A test-only hook pauses
+     * after the in-flight journal is saved but before resolver.update().
+     * This is NOT a kill inside the MediaStore provider syscall.
+     */
+    private fun beforeProviderPrefs() =
+        context.getSharedPreferences("m06_before_provider_kill", Context.MODE_PRIVATE)
+
+    private suspend fun stageKillBeforeProviderUpdate() {
+        val pref = beforeProviderPrefs()
+        assertFalse("Stale M06-E pre-provider synthetic fixture", pref.contains("uri"))
+        val uri = create("m06_pre_provider_" + System.nanoTime() + ".jpg")
+        val meta = metadata(uri)
+        val digest = hash(uri)
+        val dao = AppDatabase.get(context).dao()
+        val entry = decision(uri)
+        dao.savePending(entry)
+        assertTrue("Cannot persist interrupted-operation fixture", pref.edit()
+            .putString("uri", uri.toString())
+            .putString("name", meta.name)
+            .putString("path", meta.path)
+            .putString("sha256", digest)
+            .putLong("size", meta.size)
+            .putLong("modifiedMs", meta.modifiedMs ?: -1L).commit())
+        // Cleanup belongs to a separate post-kill instrumentation invocation.
+        fixtures.remove(uri)
+        val operations = MediaOperations(context, dao, beforeProviderUpdate = {
+            // This callback only runs after MediaOperations has persisted the
+            // in-flight row with the expected filename and SHA-256.
+            Log.i("M06_PRE_PROVIDER", "M06_PRE_PROVIDER_DURABLE_BOUNDARY_READY")
+            SystemClock.sleep(70_000L)
+            error("External adb did not terminate the stage process")
+        })
+        operations.executeAfterConsent(listOf(entry), false)
+        fail("The stage must be terminated by external adb before provider update")
+    }
+
+    private suspend fun verifyKillBeforeProviderUpdate() {
+        val pref = beforeProviderPrefs()
+        val uri = Uri.parse(requireNotNull(pref.getString("uri", null)) {
+            "No staged synthetic photo from the pre-provider process"
+        })
+        val dao = AppDatabase.get(context).dao()
+        try {
+            val deadline = SystemClock.uptimeMillis() + 25_000L
+            var pending = dao.pendingFor(uri.toString())
+            while (SystemClock.uptimeMillis() < deadline &&
+                (pending?.operationState != "pending" ||
+                    pending.errorMessage.orEmpty().contains("Reconfirm").not())) {
+                SystemClock.sleep(150)
+                pending = dao.pendingFor(uri.toString())
+            }
+            val row = requireNotNull(pending) {
+                "After OS restart the interrupted decision must remain durable"
+            }
+            assertEquals("Unchanged original source should be retryable", "pending",
+                row.operationState)
+            assertTrue("Fresh permission confirmation required after process death",
+                row.errorMessage.orEmpty().contains("Reconfirm"))
+            assertNull("Reconciled row must not retain stale expected filename",
+                row.expectedName)
+            assertNull("Reconciled row must not retain stale expected hash",
+                row.expectedSha256)
+            val meta = metadata(uri)
+            assertEquals(pref.getString("path", null), meta.path)
+            assertEquals(pref.getString("name", null), meta.name)
+            assertEquals(pref.getLong("size", -1L), meta.size)
+            assertEquals(pref.getLong("modifiedMs", -1L), meta.modifiedMs ?: -1L)
+            assertEquals(pref.getString("sha256", null), hash(uri))
+            assertEquals("No silent loss or duplicate pending decisions", 1,
+                dao.allPending().count { it.photoUri == uri.toString() })
+
+            // A genuine new Android approval (not the previous interrupted
+            // callback) is required to attempt the move after reconciliation.
+            val sender = MediaStore.createWriteRequest(
+                resolver, listOf(uri)
+            ).intentSender
+            assertEquals(Activity.RESULT_OK, confirmSystemDialog(sender, approve = true))
+            val result = MediaOperations(context, dao).executeAfterConsent(listOf(row), false)
+            assertEquals("Freshly approved retry failed: " + result.lastError,
+                1, result.completed)
+            assertEquals(1, result.total)
+            assertNull(result.lastError)
+            assertNull("Retry must remove exactly the completed decision",
+                dao.pendingFor(uri.toString()))
+            assertEquals(destination, metadata(uri).path)
+            assertEquals(pref.getString("name", null), metadata(uri).name)
+            assertEquals(pref.getString("sha256", null), hash(uri))
+            assertEquals(0, dao.allPending().count { it.photoUri == uri.toString() })
+            println("M06_PRE_PROVIDER_KILL_RECOVERY_PASS original safe, fresh consent, one move")
+        } finally {
+            dao.removePending(listOf(uri.toString()))
+            runCatching { resolver.delete(uri, null, null) }
+            pref.edit().clear().commit()
+        }
+    }
+
     @Test fun interruptedMoveIsReconciledUsingActualProviderAndSha256() = runBlocking {
+        when (InstrumentationRegistry.getArguments().getString("m06_pre_provider_phase")) {
+            "stage" -> {
+                stageKillBeforeProviderUpdate()
+                return@runBlocking
+            }
+            "verify" -> {
+                verifyKillBeforeProviderUpdate()
+                return@runBlocking
+            }
+        }
         when (InstrumentationRegistry.getArguments().getString("m06_force_stop_phase")) {
             "stage" -> {
                 stageForceStopJournal()

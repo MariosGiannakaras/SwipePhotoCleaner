@@ -26,7 +26,13 @@ data class BatchOutcome(val completed: Int, val total: Int, val lastError: Strin
  * We never delete, copy, rewrite or open an output stream for an image.
  * In-flight rows survive process death and are reconciled by observation.
  */
-class MediaOperations(private val context: Context, private val dao: OrganizerDao) {
+class MediaOperations(
+    private val context: Context,
+    private val dao: OrganizerDao,
+    // No-op in production. Android instrumentation may hold this exact
+    // journal-durable/pre-provider boundary for an external process kill.
+    private val beforeProviderUpdate: (() -> Unit)? = null
+) {
     private val resolver: ContentResolver get() = context.contentResolver
     private val operationLock = Mutex() // serialize reconciliation and approved updates
 
@@ -250,6 +256,9 @@ class MediaOperations(private val context: Context, private val dao: OrganizerDa
             put(MediaStore.MediaColumns.RELATIVE_PATH, destination)
             put(MediaStore.MediaColumns.DISPLAY_NAME, chosen)
         }
+        // The in-flight row and content hash are already durable at this point.
+        // Test-only callback defaults to null and cannot approve a move.
+        beforeProviderUpdate?.invoke()
         val changed = resolver.update(uri, values, null, null)
         if (changed != 1) error("Android did not confirm a move.")
         val after = read(uri)

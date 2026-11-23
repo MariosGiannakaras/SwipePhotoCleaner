@@ -57,7 +57,7 @@ jobs:
       - name: Validate individual emulator runner shell commands (no APK)
         run: |
           python3 tools/check-emulator-shell.py
-          bash -n tools/verify-m06-force-stop.sh tools/verify-m06-selected-photos.sh tools/verify-m06-permission-revocation.sh tools/verify-m06-three-photo-restart.sh tools/verify-m06-live-consent-revocation.sh
+          bash -n tools/verify-m06-force-stop.sh tools/verify-m06-selected-photos.sh tools/verify-m06-permission-revocation.sh tools/verify-m06-three-photo-restart.sh tools/verify-m06-live-consent-revocation.sh tools/verify-m06-before-provider-update.sh
       - name: Compile app and instrumented Kotlin, run unit tests and lint (no APK)
         run: gradle :m06fixture:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
       - name: Summarize JUnit test counts and failure causes in job logs
@@ -128,6 +128,8 @@ jobs:
             # Three EXIF-bearing synthetic photos survive a real OS process
             # force-stop and fresh MainActivity; move two, keep one queued.
             bash tools/verify-m06-three-photo-restart.sh
+            # Actual process kill at a durable pre-MediaStore.update boundary.
+            bash tools/verify-m06-before-provider-update.sh
             # Two truly user-selected foreign JPEGs; system UI grants only one.
             # Excluded from default 30-case suite; fail on scope leakage.
             bash tools/verify-m06-selected-photos.sh
