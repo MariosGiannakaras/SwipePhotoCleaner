@@ -22,6 +22,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.security.MessageDigest
 
 /**
  * Standalone synthetic-only Android 35 selected-photo permission scenario.
@@ -101,7 +102,134 @@ class SelectedPhotosDeviceTest {
         }
     }
 
+    /**
+     * Separate adb-orchestrated sessions: a queue in disk-backed Room must
+     * survive real Android full-media permission revocation and restoration.
+     * All media belongs to the separate-UID synthetic fixture provider.
+     */
+    private fun persistedRevocationFixture() =
+        context.getSharedPreferences("m06_real_permission_revocation", Context.MODE_PRIVATE)
+
+    private fun photoDigest(uri: Uri): String {
+        val hash = MessageDigest.getInstance("SHA-256")
+        requireNotNull(resolver.openInputStream(uri)).use { stream ->
+            val chunk = ByteArray(8192)
+            while (true) {
+                val size = stream.read(chunk)
+                if (size < 0) break
+                hash.update(chunk, 0, size)
+            }
+        }
+        return hash.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 255) }
+    }
+
+    private suspend fun stageDurableQueuedPhotoBeforeRealRevocation() {
+        val prefs = persistedRevocationFixture()
+        assertFalse("Old synthetic fixture must not be reused", prefs.contains("uri"))
+        assertEquals(PackageManager.PERMISSION_GRANTED,
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES))
+        val created = requireNotNull(resolver.call(fixture, "create", null, null))
+        val uri = Uri.parse(requireNotNull(created.getString("uri")))
+        val gallery = MediaCatalog(context).loadPhotos()
+        val photo = requireNotNull(gallery.firstOrNull { it.uri == uri }) {
+            "Foreign JPEG missing from full-access provider before revocation"
+        }
+        val digest = photoDigest(uri)
+        val decision = PendingDecision(
+            photoUri = uri.toString(),
+            destinationPath = "Pictures/M06RevokedAccessSorted/",
+            target = "folder",
+            originalPath = photo.path,
+            sourceVolume = photo.volume,
+            originalName = photo.name,
+            captureMs = photo.captureMs,
+            modifiedMs = photo.modifiedMs,
+            sourceSize = photo.size
+        )
+        AppDatabase.get(context).dao().savePending(decision)
+        assertTrue("Room/fixture markers must be durable across OS permission change",
+            prefs.edit().putString("uri", uri.toString())
+                .putString("sha256", digest)
+                .putString("originalPath", photo.path)
+                .putString("originalName", photo.name).commit())
+        println("M06_REAL_REVOKE_STAGE_READY durable queued foreign synthetic JPEG")
+    }
+
+    private suspend fun verifyDurableQueueWhileReallyRevoked() {
+        assertEquals(PackageManager.PERMISSION_DENIED,
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES))
+        assertEquals(PackageManager.PERMISSION_DENIED,
+            ContextCompat.checkSelfPermission(
+                context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
+        val uri = Uri.parse(requireNotNull(persistedRevocationFixture().getString("uri", null)))
+        val pending = requireNotNull(AppDatabase.get(context).dao().pendingFor(uri.toString())) {
+            "Actual Android revocation must never lose the disk-backed queue"
+        }
+        assertEquals("pending", pending.operationState)
+        val accessible = runCatching { MediaCatalog(context).loadPhotos() }.getOrDefault(emptyList())
+        assertTrue("Revoked access must not expose foreign-owned JPEG",
+            accessible.none { it.uri == uri })
+        ActivityScenario.launch(MainActivity::class.java).use {
+            assertNotNull("App must show denied-access prompt and preserve durable queue: " +
+                foreground(), device.wait(Until.findObject(By.text("Grant photo access")), 20_000))
+        }
+        assertEquals(pending, AppDatabase.get(context).dao().pendingFor(uri.toString()))
+        println("M06_REAL_REVOKE_DENIED_PASS URI inaccessible, durable pending row intact")
+    }
+
+    private suspend fun verifyQueuedPhotoAfterActualRegrant() {
+        val prefs = persistedRevocationFixture()
+        val uri = Uri.parse(requireNotNull(prefs.getString("uri", null)))
+        val expectedHash = requireNotNull(prefs.getString("sha256", null))
+        val originalPath = requireNotNull(prefs.getString("originalPath", null))
+        val originalName = requireNotNull(prefs.getString("originalName", null))
+        val dao = AppDatabase.get(context).dao()
+        try {
+            assertEquals(PackageManager.PERMISSION_GRANTED,
+                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES))
+            val pending = requireNotNull(dao.pendingFor(uri.toString()))
+            assertEquals("Restored access must not auto-execute user decision",
+                "pending", pending.operationState)
+            val deadline = SystemClock.uptimeMillis() + 20_000L
+            var photo: GalleryPhoto? = null
+            while (SystemClock.uptimeMillis() < deadline && photo == null) {
+                photo = MediaCatalog(context).loadPhotos().firstOrNull { it.uri == uri }
+                if (photo == null) SystemClock.sleep(180)
+            }
+            val restored = requireNotNull(photo) {
+                "Previously inaccessible foreign photo must reappear after actual OS regrant"
+            }
+            assertEquals(originalPath, restored.path)
+            assertEquals(originalName, restored.name)
+            assertEquals(expectedHash, photoDigest(uri))
+            assertEquals(pending, dao.pendingFor(uri.toString()))
+            println("M06_REAL_REVOKE_REGRANT_PASS original JPEG and queued decision preserved")
+        } finally {
+            dao.removePending(listOf(uri.toString()))
+            val cleaned = requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null))
+            assertEquals("Only the fixture's original UID may clean its own JPEG",
+                1, cleaned.getInt("deleted"))
+            prefs.edit().clear().commit()
+        }
+    }
+
     @Test fun realUserSelectedOnlyOneForeignJpegIsVisible() = runBlocking {
+        // The external CI shell invokes this same isolated test in three extra
+        // Android OS permission states, preserving its Room + fixture data.
+        when (InstrumentationRegistry.getArguments().getString("m06_revoke_phase")) {
+            "stage" -> {
+                stageDurableQueuedPhotoBeforeRealRevocation()
+                return@runBlocking
+            }
+            "denied" -> {
+                verifyDurableQueueWhileReallyRevoked()
+                return@runBlocking
+            }
+            "restored" -> {
+                verifyQueuedPhotoAfterActualRegrant()
+                return@runBlocking
+            }
+        }
         assertEquals("Must start with full photo access revoked",
             PackageManager.PERMISSION_DENIED,
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES))
