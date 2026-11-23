@@ -9,20 +9,28 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import com.marios.swipephotocleaner.core.SwipeGesturePolicy
 import com.marios.swipephotocleaner.core.SwipeRelease
@@ -91,9 +99,34 @@ fun SwipePhoto(
     var visibleLeftName by remember { mutableStateOf(leftName) }
     var visibleRightName by remember { mutableStateOf(rightName) }
     var departing by remember { mutableStateOf(false) }
+    var returning by remember { mutableStateOf(false) }
+    var cardWidthPx by remember { mutableFloatStateOf(1f) }
     var dragX by remember { mutableFloatStateOf(0f) }
     var dragY by remember { mutableFloatStateOf(0f) }
     val release = remember { Animatable(0f) }
+
+    // Uncommitted gestures settle back without changing a photo or its queue.
+    fun settleBack() {
+        if (departing || returning) return
+        returning = true
+        val startX = dragX + release.value
+        scope.launch {
+            try {
+                release.snapTo(startX)
+                dragX = 0f
+                dragY = 0f
+                release.animateTo(
+                    0f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                )
+            } finally {
+                returning = false
+            }
+        }
+    }
 
     LaunchedEffect(photo.uri, nextPhoto?.uri, leftName, rightName, departing) {
         if (!departing) {
@@ -109,14 +142,21 @@ fun SwipePhoto(
         if (behind != null) GalleryImage(behind.uri, Modifier.fillMaxSize())
         Box(
             Modifier.fillMaxSize()
+                .onSizeChanged { cardWidthPx = it.width.toFloat().coerceAtLeast(1f) }
                 .graphicsLayer {
-                    translationX = dragX + release.value
-                    alpha = 1f - (abs(release.value) / size.width.coerceAtLeast(1f)) * 0.65f
+                    val offset = dragX + release.value
+                    translationX = offset
+                    rotationZ = (offset / size.width.coerceAtLeast(1f) * 11f)
+                        .coerceIn(-11f, 11f)
+                    // Reveal the next image as the outgoing card exits.
+                    alpha = 1f - (abs(release.value) / size.width.coerceAtLeast(1f)) * 0.45f
+                    shape = RoundedCornerShape(18.dp)
+                    clip = abs(offset) > 8f
                 }
                 .pointerInput(visiblePhoto.uri) {
                     detectDragGestures(
                         onDragEnd = {
-                            if (!departing) {
+                            if (!departing && !returning) {
                                 val action = SwipeGesturePolicy.classify(
                                     dragX, dragY, size.width.toFloat(), size.height.toFloat()
                                 )
@@ -133,15 +173,14 @@ fun SwipePhoto(
                                                 release.snapTo(startX)
                                                 dragX = 0f
                                                 dragY = 0f
-                                                release.animateTo(targetX, animationSpec = tween(190))
+                                                release.animateTo(targetX, animationSpec = tween(220))
                                                 visiblePhoto = newestPhoto
                                                 visibleNext = newestNext
                                                 release.snapTo(0f)
                                                 departing = false
                                             }
                                         } else {
-                                            dragX = 0f
-                                            dragY = 0f
+                                            settleBack()
                                         }
                                     }
                                     SwipeRelease.NEXT -> {
@@ -154,20 +193,14 @@ fun SwipePhoto(
                                         dragX = 0f
                                         dragY = 0f
                                     }
-                                    SwipeRelease.CANCEL -> {
-                                        dragX = 0f
-                                        dragY = 0f
-                                    }
+                                    SwipeRelease.CANCEL -> settleBack()
                                 }
                             }
                         },
-                        onDragCancel = {
-                            dragX = 0f
-                            dragY = 0f
-                        },
+                        onDragCancel = { settleBack() },
                         onDrag = { change, amount ->
                             change.consume()
-                            if (!departing) {
+                            if (!departing && !returning) {
                                 dragX += amount.x
                                 dragY += amount.y
                             }
@@ -177,28 +210,51 @@ fun SwipePhoto(
         ) {
             GalleryImage(visiblePhoto.uri, Modifier.fillMaxSize())
             val effectiveX = dragX + release.value
-            if (abs(effectiveX) > 12f) {
+            // Vertical browsing remains visually neutral and never selects a destination.
+            if (abs(effectiveX) > 12f && (departing || abs(effectiveX) > abs(dragY))) {
                 val isRight = effectiveX > 0f
+                val tint = if (isRight) Color(0xFF188A4F) else Color(0xFFB32632)
+                val strength = (abs(effectiveX) / (cardWidthPx * 0.30f))
+                    .coerceIn(0f, 1f)
                 Box(
                     Modifier.fillMaxSize().background(
-                        (if (isRight) Color(0xFF145C99) else Color(0xFF943F45))
-                            .copy(alpha = (abs(effectiveX) / 800f).coerceIn(0.10f, 0.43f))
+                        Brush.verticalGradient(
+                            0f to tint.copy(alpha = 0.82f * strength),
+                            0.38f to tint.copy(alpha = 0.55f * strength),
+                            0.72f to tint.copy(alpha = 0.22f * strength),
+                            1f to tint.copy(alpha = 0.08f * strength)
+                        )
                     ),
-                    // The whole photo translates while dragged. Anchor the label on the
-                    // *remaining visible* edge, not the departing screen edge.
-                    contentAlignment = if (isRight) Alignment.CenterStart else Alignment.CenterEnd
+                    contentAlignment = Alignment.TopCenter
                 ) {
-                    Column(
-                        Modifier.padding(26.dp).widthIn(max = 180.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    // The name stays attached to the moving image, including its rotation.
+                    Row(
+                        Modifier.fillMaxWidth().statusBarsPadding()
+                            .padding(start = 26.dp, end = 26.dp, top = 64.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(if (isRight) "→" else "←", color = Color.White,
-                            style = MaterialTheme.typography.headlineLarge)
-                        Text(if (isRight) visibleRightName else visibleLeftName,
+                        Text(
+                            if (isRight) "→" else "←",
                             color = Color.White,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.padding(end = 10.dp)
+                        )
+                        Text(
+                            if (isRight) visibleRightName else visibleLeftName,
+                            color = Color.White,
+                            style = MaterialTheme.typography.headlineLarge.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                shadow = Shadow(
+                                    color = Color.Black.copy(alpha = 0.65f),
+                                    offset = Offset(0f, 2f),
+                                    blurRadius = 7f
+                                )
+                            ),
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
