@@ -103,10 +103,14 @@ class SelectedPhotosDeviceTest {
                 val grant = device.wait(Until.findObject(By.text("Grant photo access")), 20_000)
                 assertNotNull("Denied-permission prompt missing: " + foreground(), grant)
                 grant!!.click()
+                // Android 35 PermissionController (Pixel 7 emulator)
+                // labels its actual partial-access button "Allow limited access".
+                // Do not confuse this with "Allow all": only the former opens
+                // the native one-or-more-photos chooser.
                 val selected = device.wait(
-                    Until.findObject(By.textContains("Select photos")), 15_000
+                    Until.findObject(By.text("Allow limited access")), 15_000
                 )
-                assertNotNull("Android partial selection option missing: " +
+                assertNotNull("Android partial access action missing: " +
                     foreground(), selected)
                 selected!!.click()
                 val green = greenThumbnail()
