@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Base64
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -37,11 +38,19 @@ class SelectedPhotosDeviceTest {
     private val fixture = Uri.parse("content://" + fixtureAuthority)
 
     private fun foreground(): String {
-        val labels = device.findObjects(By.clazz("android.widget.TextView"))
-            .take(25).map { it.text.orEmpty() }
-        val buttons = device.findObjects(By.clazz("android.widget.Button"))
-            .take(20).map { it.text.orEmpty() }
-        return "package=" + device.currentPackageName + " labels=" + labels + " buttons=" + buttons
+        // The native permission/photo picker replaces its entire node tree
+        // during transitions. An individual UiObject2 can become stale
+        // between findObjects and getText. Diagnostics must never abort the
+        // actual screenshot/URI assertion.
+        fun labels(selector: androidx.test.uiautomator.BySelector): List<String> =
+            runCatching { device.findObjects(selector) }.getOrDefault(emptyList())
+                .take(25).mapNotNull { node ->
+                    runCatching { node.text?.takeIf { it.isNotBlank() } }.getOrNull()
+                }
+        val pkg = runCatching { device.currentPackageName }.getOrNull()
+        return "package=" + pkg +
+            " labels=" + labels(By.clazz("android.widget.TextView")) +
+            " buttons=" + labels(By.clazz("android.widget.Button"))
     }
 
     private fun greenThumbnail(): Pair<Int, Int>? {
@@ -80,12 +89,12 @@ class SelectedPhotosDeviceTest {
             // JPEGs. Record the actual native sheet, rather than guessing a
             // widget label or treating missing green pixels as a product bug.
             if (png.exists()) {
-                println("M06_SELECTED_PICKER_PNG_BASE64_BEGIN")
+                Log.i("M06_PARTIAL", "M06_SELECTED_PICKER_PNG_BASE64_BEGIN")
                 Base64.encodeToString(png.readBytes(), Base64.NO_WRAP)
-                    .chunked(480).forEach { println("M06_SELECTED_PICKER_PNG_CHUNK:" + it) }
-                println("M06_SELECTED_PICKER_PNG_BASE64_END")
+                    .chunked(480).forEach { Log.i("M06_PARTIAL", "PNG_CHUNK:" + it) }
+                Log.i("M06_PARTIAL", "M06_SELECTED_PICKER_PNG_BASE64_END")
             }
-            println("M06_SELECTED_PICKER_FOREGROUND: " + foreground())
+            Log.i("M06_PARTIAL", "M06_SELECTED_PICKER_FOREGROUND: " + foreground())
             return null
         } finally {
             png.delete()
@@ -127,7 +136,7 @@ class SelectedPhotosDeviceTest {
                     foreground(), selected)
                 selected!!.click()
                 device.waitForIdle(1_500)
-                println("M06_SELECTED_AFTER_LIMITED_CLICK: " + foreground())
+                Log.i("M06_PARTIAL", "M06_SELECTED_AFTER_LIMITED_CLICK: " + foreground())
                 val green = greenThumbnail()
                 assertNotNull("System selector lacks green synthetic thumbnails: " +
                     foreground(), green)
