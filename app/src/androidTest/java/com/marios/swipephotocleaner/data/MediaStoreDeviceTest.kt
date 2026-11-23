@@ -919,9 +919,29 @@ class MediaStoreDeviceTest {
     }
 
     @Test fun approvedSubsetAfterReopeningDiskQueueLeavesThirdPhotoPending() = runBlocking {
-        val a = create("m06_a_${System.nanoTime()}.jpg")
-        val b = create("m06_b_${System.nanoTime()}.jpg")
-        val c = create("m06_c_${System.nanoTime()}.jpg")
+        // All three are complete JPEGs with real EXIF capture dates before
+        // MediaStore publishes them. This extends the existing two-of-three
+        // move regression to check that metadata inside JPEG bytes survives.
+        val captureDates = listOf(
+            "2021:02:03 04:05:06",
+            "2022:03:04 05:06:07",
+            "2023:04:05 06:07:08"
+        )
+        val a = createWithCaptureExif(
+            "m06_a_${System.nanoTime()}.jpg", origin, Color.RED, captureDates[0]
+        )
+        val b = createWithCaptureExif(
+            "m06_b_${System.nanoTime()}.jpg", origin, Color.GREEN, captureDates[1]
+        )
+        val c = createWithCaptureExif(
+            "m06_c_${System.nanoTime()}.jpg", origin, Color.BLUE, captureDates[2]
+        )
+        val ordered = listOf(a, b, c)
+        fun captureDate(uri: Uri): String? =
+            requireNotNull(resolver.openInputStream(uri)).use {
+                ExifInterface(it).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+            }
+        assertEquals(captureDates, ordered.map(::captureDate))
         val first = decision(a)
         val second = decision(b)
         val third = decision(c)
@@ -965,6 +985,11 @@ class MediaStoreDeviceTest {
                 assertEquals("MediaStore modification timestamp must remain constant",
                     originalMetadata[uri]?.modifiedMs, metadata(uri).modifiedMs)
             }
+            assertEquals(
+                "Both moved photos and untouched third must retain original EXIF dates",
+                captureDates, ordered.map(::captureDate)
+            )
+            println("M06_THREE_PHOTO_EXIF two moved + one pending retained capture dates")
         } finally {
             context.deleteDatabase(databaseName)
         }
