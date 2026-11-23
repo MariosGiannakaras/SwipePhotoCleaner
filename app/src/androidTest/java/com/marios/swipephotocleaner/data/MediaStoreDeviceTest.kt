@@ -1454,7 +1454,8 @@ class MediaStoreDeviceTest {
      * Pixel-backed overlay positioning check, independent of constantly
      * recreating UiAutomator accessibility nodes during an active drag.
      * The test fixture is solid blue; near-white text should be visible in
-     * the central screen band, not clipped at either departing edge.
+     * the upper portion of the moving card (as in the swipe reference),
+     * not clipped offscreen at either departing edge.
      */
     private fun assertDraggedLabelIsVisiblyOnScreen(right: Boolean) {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
@@ -1468,8 +1469,10 @@ class MediaStoreDeviceTest {
             try {
                 val x0 = (image.width * 0.22f).toInt()
                 val x1 = (image.width * 0.78f).toInt()
-                val y0 = (image.height * 0.42f).toInt()
-                val y1 = (image.height * 0.61f).toInt()
+                // The destination title is deliberately near the card's top,
+                // beneath the status area, rather than vertically centered.
+                val y0 = (image.height * 0.08f).toInt()
+                val y1 = (image.height * 0.28f).toInt()
                 var whiteSamples = 0
                 for (y in y0 until y1 step 3) {
                     for (x in x0 until x1 step 3) {
