@@ -312,6 +312,73 @@ class MediaStoreDeviceTest {
         }
     }
 
+    @Test fun thirdPartyOwnedSystemTrashApprovalAndRestorePreservesOriginal() = runBlocking {
+        // The owner is a separate installed CI-only application UID.
+        // Unlike owned-media tests, both trash and restore require genuine
+        // Android MediaStore system approval; no direct delete is performed.
+        val authority = "com.marios.swipephotocleaner.m06fixture"
+        val provider = Uri.parse("content://$authority")
+        assertNotNull("Separate-UID fixture provider missing",
+            context.packageManager.resolveContentProvider(authority, 0))
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+        val created = requireNotNull(resolver.call(provider, "create", null, null)) {
+            "Cannot create separately owned synthetic JPEG"
+        }
+        val photo = Uri.parse(requireNotNull(created.getString("uri")))
+        try {
+            val owner = requireNotNull(resolver.query(
+                photo, arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME), null, null, null
+            )).use { cursor ->
+                check(cursor.moveToFirst())
+                cursor.getString(0)
+            }
+            assertEquals("Photo must be owned by the other app", authority, owner)
+            val before = metadata(photo)
+            val beforeHash = hash(photo)
+            val queued = decision(photo).copy(target = "trash", destinationPath = null)
+            db.dao().savePending(queued)
+            assertFalse("Foreign photo initially in Android trash", isTrashed(photo))
+
+            val trashSender = MediaStore.createTrashRequest(
+                resolver, listOf(photo), true
+            ).intentSender
+            assertEquals("Actual Android trash approval missing",
+                Activity.RESULT_OK, confirmSystemDialog(trashSender, approve = true))
+            assertTrue("Android did not mark foreign photo as trashed", isTrashed(photo))
+
+            val result = MediaOperations(context, db.dao())
+                .executeAfterConsent(listOf(queued), true)
+            assertEquals("Approved foreign trash not reconciled: ${result.lastError}",
+                1, result.completed)
+            assertNull(result.lastError)
+            assertNull("Only completed pending trash row should clear",
+                db.dao().pendingFor(photo.toString()))
+            assertTrue("Photo must stay in Android system trash, not deleted",
+                isTrashed(photo))
+
+            val restoreSender = MediaStore.createTrashRequest(
+                resolver, listOf(photo), false
+            ).intentSender
+            assertEquals("Actual Android restore approval missing",
+                Activity.RESULT_OK, confirmSystemDialog(restoreSender, approve = true))
+            assertFalse("Foreign photo was not restored from trash", isTrashed(photo))
+            assertEquals("Restore must keep original MediaStore metadata",
+                before, metadata(photo))
+            assertEquals("Restore must not rewrite the original JPEG",
+                beforeHash, hash(photo))
+            println("M06_FOREIGN_TRASH_APPROVE_RESTORE_VERIFIED")
+        } finally {
+            db.dao().removePending(listOf(photo.toString()))
+            // Permanent cleanup is reserved exclusively for the fixture owner UID.
+            val cleaned = requireNotNull(resolver.call(
+                provider, "cleanup", photo.toString(), null
+            ))
+            assertEquals("Fixture owner must clean the disposable synthetic JPEG",
+                1, cleaned.getInt("deleted"))
+        }
+    }
+
     @Test fun realMediaProviderMovesOwnedJpegWithoutRewritingBytes() = runBlocking {
         val uri = create("m06_single_${System.nanoTime()}.jpg")
         val expected = bytes(uri)
