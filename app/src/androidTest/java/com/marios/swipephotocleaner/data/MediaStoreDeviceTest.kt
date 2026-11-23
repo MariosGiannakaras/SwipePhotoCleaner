@@ -919,6 +919,18 @@ class MediaStoreDeviceTest {
     }
 
     @Test fun approvedSubsetAfterReopeningDiskQueueLeavesThirdPhotoPending() = runBlocking {
+        // This test has a normal disk-backed Room regression and two separate
+        // CI-only stages that prove actual Android process restart via adb.
+        when (InstrumentationRegistry.getArguments().getString("m06_three_photo_restart_phase")) {
+            "stage" -> {
+                stageThreePhotoRestartQueue()
+                return@runBlocking
+            }
+            "verify" -> {
+                verifyThreePhotoRestartQueue()
+                return@runBlocking
+            }
+        }
         // All three are complete JPEGs with real EXIF capture dates before
         // MediaStore publishes them. This extends the existing two-of-three
         // move regression to check that metadata inside JPEG bytes survives.
@@ -992,6 +1004,109 @@ class MediaStoreDeviceTest {
             println("M06_THREE_PHOTO_EXIF two moved + one pending retained capture dates")
         } finally {
             context.deleteDatabase(databaseName)
+        }
+    }
+
+    /**
+     * Two isolated instrumentation invocations, externally separated by adb's
+     * confirmed process death and fresh production MainActivity launch.
+     * Only disposable app-owned JPEGs are used. Test helper calls to
+     * executeAfterConsent do not claim a separate-UID system consent dialog.
+     */
+    private suspend fun stageThreePhotoRestartQueue() {
+        val pref = context.getSharedPreferences("m06_three_photo_restart", Context.MODE_PRIVATE)
+        assertFalse("Stale M06-A restart fixture", pref.contains("uri_0"))
+        val dates = listOf(
+            "2021:02:03 04:05:06",
+            "2022:03:04 05:06:07",
+            "2023:04:05 06:07:08"
+        )
+        val token = System.nanoTime()
+        val photos = dates.mapIndexed { index, captured ->
+            createWithCaptureExif(
+                "m06_os_restart_" + index + "_" + token + ".jpg",
+                origin, listOf(Color.RED, Color.GREEN, Color.BLUE)[index], captured
+            )
+        }
+        val dao = AppDatabase.get(context).dao()
+        val ids = photos.map { it.toString() }
+        try {
+            photos.forEach { dao.savePending(decision(it)) }
+            assertEquals(3, dao.allPending().count { it.photoUri in ids })
+            val edit = pref.edit()
+            photos.forEachIndexed { index, photo ->
+                val meta = metadata(photo)
+                edit.putString("uri_" + index, photo.toString())
+                edit.putString("hash_" + index, hash(photo))
+                edit.putString("name_" + index, meta.name)
+                edit.putLong("size_" + index, meta.size)
+                edit.putLong("modified_" + index, meta.modifiedMs ?: -1L)
+                edit.putString("date_" + index, dates[index])
+            }
+            check(edit.commit()) { "Cannot persist three-photo restart evidence" }
+            // The separate post-kill verification invocation owns these images.
+            fixtures.removeAll(photos)
+            println("M06_THREE_PHOTO_RESTART_STAGE_READY")
+        } catch (failure: Throwable) {
+            dao.removePending(ids)
+            throw failure
+        }
+    }
+
+    private suspend fun verifyThreePhotoRestartQueue() {
+        val pref = context.getSharedPreferences("m06_three_photo_restart", Context.MODE_PRIVATE)
+        val photos = (0..2).map { index ->
+            Uri.parse(requireNotNull(pref.getString("uri_" + index, null)) {
+                "M06-A stage not persisted for index " + index
+            })
+        }
+        val ids = photos.map { it.toString() }
+        val dao = AppDatabase.get(context).dao()
+        fun readExif(uri: Uri): String? =
+            requireNotNull(resolver.openInputStream(uri)).use { source ->
+                ExifInterface(source).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+            }
+        try {
+            // An independent adb script has observed PID disappearance and
+            // launched a new production MainActivity before this invocation.
+            val pending = photos.map { uri ->
+                requireNotNull(dao.pendingFor(uri.toString())) {
+                    "OS process restart lost a pending photo: " + uri
+                }
+            }
+            assertEquals("Only one pending decision per synthetic URI",
+                3, dao.allPending().count { it.photoUri in ids })
+            photos.forEachIndexed { i, photo ->
+                val meta = metadata(photo)
+                assertEquals(origin, meta.path)
+                assertEquals(pref.getString("name_" + i, null), meta.name)
+                assertEquals(pref.getLong("size_" + i, -1), meta.size)
+                assertEquals(pref.getLong("modified_" + i, -1), meta.modifiedMs ?: -1L)
+                assertEquals(pref.getString("hash_" + i, null), hash(photo))
+                assertEquals(pref.getString("date_" + i, null), readExif(photo))
+            }
+            // Explicitly select only two app-owned photos for this operation.
+            val result = MediaOperations(context, dao).executeAfterConsent(
+                pending.take(2), false
+            )
+            assertEquals("Two-photo move failed: " + result.lastError, 2, result.completed)
+            assertEquals(2, result.total)
+            assertEquals(setOf(ids[2]),
+                dao.allPending().filter { it.photoUri in ids }.map { it.photoUri }.toSet())
+            photos.forEachIndexed { i, photo ->
+                val meta = metadata(photo)
+                assertEquals(if (i < 2) destination else origin, meta.path)
+                assertEquals(pref.getString("name_" + i, null), meta.name)
+                assertEquals(pref.getLong("size_" + i, -1), meta.size)
+                assertEquals(pref.getLong("modified_" + i, -1), meta.modifiedMs ?: -1L)
+                assertEquals(pref.getString("hash_" + i, null), hash(photo))
+                assertEquals(pref.getString("date_" + i, null), readExif(photo))
+            }
+            println("M06_THREE_PHOTO_RESTART_VERIFIED 2 moved 1 pending bytes EXIF")
+        } finally {
+            dao.removePending(ids)
+            photos.forEach { uri -> runCatching { resolver.delete(uri, null, null) } }
+            pref.edit().clear().commit()
         }
     }
 
