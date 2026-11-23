@@ -129,13 +129,34 @@ class SelectedPhotosDeviceTest {
                 // labels its actual partial-access button "Allow limited access".
                 // Do not confuse this with "Allow all": only the former opens
                 // the native one-or-more-photos chooser.
-                val selected = device.wait(
-                    Until.findObject(By.text("Allow limited access")), 15_000
-                )
-                assertNotNull("Android partial access action missing: " +
-                    foreground(), selected)
-                selected!!.click()
-                device.waitForIdle(1_500)
+                val partialButton = By.text("Allow limited access")
+                assertNotNull("Android partial access action missing: " + foreground(),
+                    device.wait(Until.findObject(partialButton), 15_000))
+                // UI Automator can report click success while PermissionController
+                // is still completing its entrance animation; the prior run
+                // captured this exact three-button dialog 20 seconds later.
+                // Re-find ONLY "Allow limited access" and require that exact
+                // button to disappear. Never select "Allow all" as fallback.
+                var pickerOpened = false
+                for (attempt in 1..4) {
+                    val button = device.findObject(partialButton)
+                    if (button == null) {
+                        pickerOpened = true
+                        break
+                    }
+                    runCatching { button.click() }.onFailure {
+                        Log.i("M06_PARTIAL", "M06_LIMITED_CLICK_RETRY attempt=" + attempt +
+                            " error=" + it.javaClass.simpleName)
+                    }
+                    if (device.wait(Until.gone(partialButton), 4_000) == true) {
+                        pickerOpened = true
+                        break
+                    }
+                    Log.i("M06_PARTIAL", "M06_LIMITED_DIALOG_STILL_OPEN attempt=" + attempt +
+                        " " + foreground())
+                }
+                assertTrue("Native limited-photo dialog did not transition: " +
+                    foreground(), pickerOpened)
                 Log.i("M06_PARTIAL", "M06_SELECTED_AFTER_LIMITED_CLICK: " + foreground())
                 val green = greenThumbnail()
                 assertNotNull("System selector lacks green synthetic thumbnails: " +
