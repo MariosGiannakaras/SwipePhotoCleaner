@@ -72,10 +72,9 @@ class MediaStoreDeviceTest {
         // Production app code must never call permanent deletion.
         fixtures.forEach { uri -> runCatching { resolver.delete(uri, null, null) } }
         // No system dialog from a failed fixture may contaminate a later test.
-        // Preserve the debug host only for the external adb stop checkpoint.
-        if (InstrumentationRegistry.getArguments().getString("m06_force_stop_phase") != "stage") {
-            UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome()
-        }
+        // Test runner does not promise to retain the target app process.
+        // External CI explicitly starts a permission-denied Activity for PID testing.
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome()
     }
 
     private fun create(name: String, directory: String = origin, shade: Int = Color.BLUE): Uri {
@@ -1043,10 +1042,10 @@ class MediaStoreDeviceTest {
             .putString("altered", altered).commit())
         // The next Android instrumentation invocation must own cleanup.
         fixtures.removeAll(uris)
-        // Keep a DEBUG-only host foreground. MainActivity would reconcile the
-        // journal prematurely; external adb must first kill this live process.
-        context.startActivity(Intent(context, ConsentProbeActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        // Instrumentation may terminate the app process upon completion.
+        // The external shell deliberately restarts MainActivity with gallery
+        // access revoked before checking/killing its PID, so the app does not
+        // reconcile the staged in-flight journal prematurely.
         println("M06_FORCESTOP_STAGE_READY")
     }
 
