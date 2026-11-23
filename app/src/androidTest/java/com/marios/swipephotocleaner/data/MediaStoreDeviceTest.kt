@@ -862,8 +862,8 @@ class MediaStoreDeviceTest {
                     showReview(secondPath, secondPath.trimEnd('/').substringAfterLast('/'), 2)
                     showReview("Pending trash (1)", "Pending trash", 1)
                     assertEquals("Keep review mark lost across UI navigation",
-                        KeepReview(reviewedKeep.toString()),
-                        dao.keptFor(reviewedKeep.toString()))
+                        reviewedKeep.toString(),
+                        dao.keptFor(reviewedKeep.toString())?.photoUri)
                     assertEquals("A second visit must not create new decisions", 4,
                         dao.allPending().count { it.photoUri in selected })
                 }
