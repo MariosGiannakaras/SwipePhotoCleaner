@@ -827,7 +827,7 @@ class MediaStoreDeviceTest {
                 sorting.first().click()
                 assertNotNull("Allowed photo unavailable after changing target",
                     device.wait(Until.findObject(By.desc("Photo")), 16_000))
-                assertBlueSyntheticPhotoVisible("excluded-target")
+                awaitBlueSyntheticPhotoVisible("excluded-target")
                 val width = device.displayWidth
                 val height = device.displayHeight
                 assertTrue("Android refused real right swipe",
@@ -1307,6 +1307,33 @@ class MediaStoreDeviceTest {
         } finally {
             imageFile.delete()
         }
+    }
+
+    /**
+     * A Compose Photo accessibility node can precede bitmap frame delivery
+     * during navigation back into Sort. Await the actual synthetic-blue pixels,
+     * fail closed after a bounded interval and include foreground diagnostics.
+     * This is not a blind sleep and does not accept a permanently dark frame.
+     */
+    private fun awaitBlueSyntheticPhotoVisible(label: String, timeoutMs: Long = 12_000L) {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        var lastFailure: AssertionError? = null
+        do {
+            try {
+                assertBlueSyntheticPhotoVisible(label)
+                return
+            } catch (failure: AssertionError) {
+                lastFailure = failure
+                if (SystemClock.uptimeMillis() >= deadline) break
+                SystemClock.sleep(250)
+            }
+        } while (SystemClock.uptimeMillis() < deadline)
+        throw AssertionError(
+            "Timed out waiting for actual blue synthetic photo frame ($label): " +
+                (lastFailure?.message ?: "unknown pixel error") + "; " +
+                foregroundSnapshot(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())),
+            lastFailure
+        )
     }
 
     /**
