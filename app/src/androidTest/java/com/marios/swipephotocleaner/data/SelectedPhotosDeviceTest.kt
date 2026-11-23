@@ -2,10 +2,12 @@ package com.marios.swipephotocleaner.data
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.provider.MediaStore
 import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
@@ -13,6 +15,7 @@ import androidx.core.content.ContextCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.marios.swipephotocleaner.testsupport.ConsentProbeActivity
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
@@ -213,9 +216,145 @@ class SelectedPhotosDeviceTest {
         }
     }
 
+
+    /**
+     * Isolated external-adb phase: queue a different-UID synthetic image and
+     * hold a genuine OS write-consent sheet open. The shell revokes full
+     * gallery access while this instrumentation remains inside the dialog.
+     * The process may be killed by Android and is deliberately not expected
+     * to finish this stage as an ordinary JUnit PASS.
+     */
+    private fun liveConsentPrefs() =
+        context.getSharedPreferences("m06_live_consent_revoke", Context.MODE_PRIVATE)
+
+    private suspend fun stageLiveConsentRevocation() {
+        assertEquals(PackageManager.PERMISSION_GRANTED,
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES))
+        val prefs = liveConsentPrefs()
+        assertFalse("Stale live-consent test fixture", prefs.contains("uri"))
+        assertNotNull("Different-UID fixture provider must exist",
+            context.packageManager.resolveContentProvider(fixtureAuthority, 0))
+        val created = requireNotNull(resolver.call(fixture, "create", null, null))
+        val uri = Uri.parse(requireNotNull(created.getString("uri")))
+        val photo = requireNotNull(MediaCatalog(context).loadPhotos().firstOrNull {
+            it.uri == uri
+        }) { "Synthetic foreign JPEG is unavailable before actual revoke" }
+        val dao = AppDatabase.get(context).dao()
+        val item = PendingDecision(
+            photoUri = uri.toString(),
+            destinationPath = "Pictures/M06LiveConsentRevoke/",
+            target = "folder",
+            originalPath = photo.path,
+            sourceVolume = photo.volume,
+            originalName = photo.name,
+            captureMs = photo.captureMs,
+            modifiedMs = photo.modifiedMs,
+            sourceSize = photo.size
+        )
+        val digest = photoDigest(uri)
+        dao.savePending(item)
+        assertTrue("Cannot persist expected synthetic source metadata",
+            prefs.edit().putString("uri", uri.toString())
+                .putString("hash", digest)
+                .putString("path", photo.path)
+                .putString("name", photo.name)
+                .putLong("size", photo.size).commit())
+
+        // Identical debug-only probe used in the existing consent tests.
+        val sender = MediaStore.createWriteRequest(resolver, listOf(uri)).intentSender
+        val intent = Intent(context, ConsentProbeActivity::class.java)
+        ConsentProbeActivity.results.clear()
+        ActivityScenario.launch<ConsentProbeActivity>(intent).use { scenario ->
+            scenario.onActivity { activity -> activity.ask(sender) }
+            val positive = device.wait(
+                Until.findObject(By.res("android", "button1")), 16_000
+            ) ?: device.wait(Until.findObject(By.text("Allow")), 4_000)
+            assertNotNull("Actual Android write-consent dialog did not open: " +
+                foreground(), positive)
+            assertNotEquals("Write consent must be an OS overlay",
+                context.packageName, device.currentPackageName)
+            assertTrue("No approval may be delivered before user interaction",
+                ConsentProbeActivity.results.isEmpty())
+            // External CI watches this marker and only then calls adb pm revoke.
+            Log.i("M06_LIVE_CONSENT", "M06_LIVE_CONSENT_DIALOG_VISIBLE")
+            // Do not click Allow/Cancel, simulate a result, or close the sheet.
+            // OS revocation may terminate the entire instrumented target PID.
+            SystemClock.sleep(70_000L)
+            fail("Live dialog stage was not interrupted by external OS revocation")
+        }
+    }
+
+    private suspend fun verifyLiveConsentDenied() {
+        val prefs = liveConsentPrefs()
+        val uri = Uri.parse(requireNotNull(prefs.getString("uri", null)))
+        assertEquals(PackageManager.PERMISSION_DENIED,
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES))
+        assertEquals(PackageManager.PERMISSION_DENIED,
+            ContextCompat.checkSelfPermission(
+                context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
+        val pending = requireNotNull(AppDatabase.get(context).dao().pendingFor(uri.toString())) {
+            "Revoking access while the OS consent dialog was open lost the queue"
+        }
+        assertEquals("pending", pending.operationState)
+        assertEquals(prefs.getString("path", null), pending.originalPath)
+        assertTrue("Revoked permission must hide separately owned synthetic media",
+            MediaCatalog(context).loadPhotos().none { it.uri == uri })
+        Log.i("M06_LIVE_CONSENT", "M06_LIVE_CONSENT_DENIED_VERIFIED")
+    }
+
+    private suspend fun verifyLiveConsentRestored() {
+        val prefs = liveConsentPrefs()
+        val uri = Uri.parse(requireNotNull(prefs.getString("uri", null)))
+        val dao = AppDatabase.get(context).dao()
+        try {
+            assertEquals(PackageManager.PERMISSION_GRANTED,
+                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES))
+            val row = requireNotNull(dao.pendingFor(uri.toString())) {
+                "Unapproved system write request must stay pending after regrant"
+            }
+            assertEquals("pending", row.operationState)
+            val deadline = SystemClock.uptimeMillis() + 20_000L
+            var visible: GalleryPhoto? = null
+            while (SystemClock.uptimeMillis() < deadline && visible == null) {
+                visible = MediaCatalog(context).loadPhotos().firstOrNull { it.uri == uri }
+                if (visible == null) SystemClock.sleep(180)
+            }
+            val photo = requireNotNull(visible) {
+                "Original synthetic JPEG did not reappear after full access restored"
+            }
+            assertEquals(prefs.getString("path", null), photo.path)
+            assertEquals(prefs.getString("name", null), photo.name)
+            assertEquals(prefs.getLong("size", -1L), photo.size)
+            assertEquals(prefs.getString("hash", null), photoDigest(uri))
+            assertEquals(row, dao.pendingFor(uri.toString()))
+            Log.i("M06_LIVE_CONSENT", "M06_LIVE_CONSENT_RESTORED_VERIFIED")
+        } finally {
+            dao.removePending(listOf(uri.toString()))
+            val cleaned = requireNotNull(resolver.call(
+                fixture, "cleanup", uri.toString(), null))
+            assertEquals("Only fixture owner UID may clean its synthetic JPEG",
+                1, cleaned.getInt("deleted"))
+            prefs.edit().clear().commit()
+        }
+    }
+
     @Test fun realUserSelectedOnlyOneForeignJpegIsVisible() = runBlocking {
         // The external CI shell invokes this same isolated test in three extra
         // Android OS permission states, preserving its Room + fixture data.
+        when (InstrumentationRegistry.getArguments().getString("m06_live_consent_phase")) {
+            "stage" -> {
+                stageLiveConsentRevocation()
+                return@runBlocking
+            }
+            "denied" -> {
+                verifyLiveConsentDenied()
+                return@runBlocking
+            }
+            "restored" -> {
+                verifyLiveConsentRestored()
+                return@runBlocking
+            }
+        }
         when (InstrumentationRegistry.getArguments().getString("m06_revoke_phase")) {
             "stage" -> {
                 stageDurableQueuedPhotoBeforeRealRevocation()

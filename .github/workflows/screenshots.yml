@@ -57,7 +57,7 @@ jobs:
       - name: Validate individual emulator runner shell commands (no APK)
         run: |
           python3 tools/check-emulator-shell.py
-          bash -n tools/verify-m06-force-stop.sh tools/verify-m06-selected-photos.sh tools/verify-m06-permission-revocation.sh tools/verify-m06-three-photo-restart.sh
+          bash -n tools/verify-m06-force-stop.sh tools/verify-m06-selected-photos.sh tools/verify-m06-permission-revocation.sh tools/verify-m06-three-photo-restart.sh tools/verify-m06-live-consent-revocation.sh
       - name: Compile app and instrumented Kotlin, run unit tests and lint (no APK)
         run: gradle :m06fixture:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
       - name: Summarize JUnit test counts and failure causes in job logs
@@ -135,6 +135,9 @@ jobs:
             # foreign-UID pending decision, then restored in independent
             # instrumentation sessions. No user photos or release APKs.
             bash tools/verify-m06-permission-revocation.sh
+            # Revoke actual OS photo permission while foreign write consent
+            # remains visibly open; then independently verify denial/restoration.
+            bash tools/verify-m06-live-consent-revocation.sh
             # Gradle's connected test harness uninstalls the app after testing.
             # Reinstall the existing ephemeral debug APK for real launch/screen evidence.
             adb install -r app/build/outputs/apk/debug/app-debug.apk
