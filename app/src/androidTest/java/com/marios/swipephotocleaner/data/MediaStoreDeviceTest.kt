@@ -1211,8 +1211,23 @@ class MediaStoreDeviceTest {
                     " action; " + foregroundSnapshot(device)
                 )
             button.click()
-            return requireNotNull(ConsentProbeActivity.results.poll(20, TimeUnit.SECONDS)) {
-                "Android did not deliver system-consent Activity result"
+            // UiAutomator may report a click before Android's modal has consumed
+            // its touch. If that exact action is still visibly available after
+            // a short grace period, retry the tap on the *same dialog only*.
+            // Never launch a second consent request or synthesize an approval.
+            ConsentProbeActivity.results.poll(2, TimeUnit.SECONDS)?.let { return it }
+            val stillVisible = device.findObject(By.res("android", desired))
+                ?: device.findObject(By.text(if (approve) "Allow" else "Cancel"))
+                ?: device.findObject(By.text(if (approve) "Move to trash" else "Don't allow"))
+            if (stillVisible != null) {
+                println("M06_CONSENT_DIALOG_STILL_VISIBLE retrying same action once")
+                stillVisible.click()
+            }
+            return requireNotNull(ConsentProbeActivity.results.poll(18, TimeUnit.SECONDS)) {
+                "Android did not deliver system-consent Activity result after " +
+                    (if (approve) "approval" else "cancellation") +
+                    "; dialogStillVisible=${device.hasObject(By.res("android", desired))}; " +
+                    foregroundSnapshot(device)
             }
         } finally {
             scenario.close()
