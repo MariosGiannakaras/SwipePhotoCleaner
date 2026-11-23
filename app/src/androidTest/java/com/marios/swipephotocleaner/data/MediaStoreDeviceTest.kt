@@ -259,6 +259,58 @@ class MediaStoreDeviceTest {
         }
     }
 
+    @Test fun thirdPartyOwnedSystemTrashCancelPreservesOriginalAndQueue() = runBlocking {
+        // A distinct application UID owns this synthetic JPEG. A real Android
+        // system trash dialog MUST be cancelled without executing MediaOperations.
+        val authority = "com.marios.swipephotocleaner.m06fixture"
+        val provider = Uri.parse("content://$authority")
+        assertNotNull("Separate UID synthetic provider not installed",
+            context.packageManager.resolveContentProvider(authority, 0))
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+        val photo = Uri.parse(requireNotNull(
+            resolver.call(provider, "create", null, null)
+        ).getString("uri"))
+        try {
+            val owner = requireNotNull(resolver.query(photo,
+                arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME),
+                null, null, null
+            )).use { cursor ->
+                check(cursor.moveToFirst())
+                cursor.getString(0)
+            }
+            assertEquals("Must be other-app-owned synthetic media", authority, owner)
+            val before = metadata(photo)
+            val hashBefore = hash(photo)
+            val decision = decision(photo).copy(target = "trash", destinationPath = null)
+            db.dao().savePending(decision)
+            assertFalse("Fixture must not start in Android trash", isTrashed(photo))
+            val intentSender = MediaStore.createTrashRequest(
+                resolver, listOf(photo), true
+            ).intentSender
+            assertEquals("User cancellation must be delivered by Android",
+                Activity.RESULT_CANCELED,
+                confirmSystemDialog(intentSender, approve = false))
+            // Explicitly NO executeAfterConsent call: app must never infer approval.
+            assertFalse("Cancelled system request must not trash the foreign JPEG",
+                isTrashed(photo))
+            assertEquals("Cancelled request must not change the photo location",
+                before, metadata(photo))
+            assertEquals("Cancelled request must not change bytes",
+                hashBefore, hash(photo))
+            assertEquals("Cancelled request must leave selected row queued",
+                decision, db.dao().pendingFor(photo.toString()))
+            println("M06_FOREIGN_TRASH_CANCEL user denial leaves foreign JPEG and queue intact")
+        } finally {
+            db.dao().removePending(listOf(photo.toString()))
+            val cleaned = requireNotNull(resolver.call(
+                provider, "cleanup", photo.toString(), null
+            ))
+            assertEquals("Only the separate-UID fixture may clean its synthetic JPEG",
+                1, cleaned.getInt("deleted"))
+        }
+    }
+
     @Test fun realMediaProviderMovesOwnedJpegWithoutRewritingBytes() = runBlocking {
         val uri = create("m06_single_${System.nanoTime()}.jpg")
         val expected = bytes(uri)
