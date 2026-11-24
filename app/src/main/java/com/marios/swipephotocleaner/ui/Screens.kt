@@ -15,7 +15,8 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
@@ -517,12 +518,25 @@ fun ReviewScreen(
                             Text("Unavailable", Modifier.align(Alignment.Center), color = Color.White)
                         }
                         if (item.photoUri in selected) {
-                            Icon(
-                                Icons.Default.CheckCircle,
-                                contentDescription = "Selected",
-                                tint = Color(0xFF397FFF),
-                                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
-                            )
+                            // An opaque badge and white glyph keep the check visible
+                            // independently of the underlying thumbnail's color.
+                            Box(
+                                Modifier.align(Alignment.TopEnd).padding(6.dp)
+                                    .size(26.dp).background(Color.White, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    Modifier.size(22.dp).background(Color(0xFF1D5BC7), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.Check,
+                                        contentDescription = "Selected",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
                         }
                         if (item.operationState != "pending") {
                             Text(item.operationState, Modifier.align(Alignment.BottomStart)

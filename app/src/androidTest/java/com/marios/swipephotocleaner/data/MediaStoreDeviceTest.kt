@@ -1004,6 +1004,38 @@ class MediaStoreDeviceTest {
                 assertEquals("Every synthetic thumbnail must show a selected mark", 7,
                     device.findObjects(By.desc("Selected")).size)
                 captureVisualEvidence("review-multi-selected")
+                // Inspect real rendered pixels inside every glyph, not just
+                // accessibility: the old cutout took on the photo's color.
+                val screenshot = File(context.cacheDir, "m07-selection-contrast.png")
+                try {
+                    assertTrue("Could not capture selection contrast", device.takeScreenshot(screenshot))
+                    val pixels = requireNotNull(BitmapFactory.decodeFile(screenshot.absolutePath))
+                    try {
+                        for (mark in device.findObjects(By.desc("Selected"))) {
+                            val bounds = mark.visibleBounds
+                            var white = 0
+                            var blue = 0
+                            for (y in bounds.top until bounds.bottom) {
+                                for (x in bounds.left until bounds.right) {
+                                    val color = pixels.getPixel(x, y)
+                                    if (Color.red(color) >= 240 && Color.green(color) >= 240 &&
+                                        Color.blue(color) >= 240) white++
+                                    if (Color.red(color) in 20..45 && Color.green(color) in 75..110 &&
+                                        Color.blue(color) in 180..220) blue++
+                                }
+                            }
+                            val area = bounds.width() * bounds.height()
+                            assertTrue("Selected mark lacks opaque white glyph: $bounds, $white/$area",
+                                white > area / 12)
+                            assertTrue("Selected mark lacks opaque blue background: $bounds, $blue/$area",
+                                blue > area / 4)
+                        }
+                    } finally {
+                        pixels.recycle()
+                    }
+                } finally {
+                    screenshot.delete()
+                }
                 assertNotNull("Seven-photo batch button missing",
                     device.wait(Until.findObject(By.text("Move (7)")), 10_000))
             }
@@ -1018,6 +1050,77 @@ class MediaStoreDeviceTest {
         } finally {
             dao.removePending(ids)
             dao.removeExclusion(exclusion)
+            dao.deletePair(pair.copy(id = pairId))
+        }
+    }
+
+    @Test fun phaseTwoRealPartialMoveResultRetainsFailedSelection() = runBlocking {
+        val token = System.nanoTime()
+        val valid = create("m07_result_valid_$token.jpg")
+        val stale = create("m07_result_stale_$token.jpg", shade = Color.YELLOW)
+        val validHash = hash(valid)
+        val staleHash = hash(stale)
+        val right = "Pictures/M07Results$token/"
+        val pair = FolderPair(leftPath = "Pictures/M07Other$token/", rightPath = right)
+        val dao = AppDatabase.get(context).dao()
+        val pairId = dao.savePair(pair)
+        val ids = listOf(valid.toString(), stale.toString())
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        try {
+            dao.savePending(decision(valid, right))
+            dao.savePending(decision(stale, right))
+            // Simulate an external rename after the decision. Keep the URI
+            // valid so both items can enter the genuine Android write request.
+            val renamed = "m07_result_renamed_$token.jpg"
+            assertEquals(1, resolver.update(stale, ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, renamed)
+            }, null, null))
+            InstrumentationRegistry.getInstrumentation().uiAutomation
+                .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+            ActivityScenario.launch(MainActivity::class.java).use {
+                val card = device.wait(Until.findObject(By.text(right)), 20_000)
+                assertNotNull("Result fixture destination unavailable on Home", card)
+                card!!.click()
+                assertNotNull(device.wait(Until.findObject(By.text("2 pending photos")), 12_000))
+                requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
+                requireNotNull(device.wait(Until.findObject(By.text("Select all")), 8_000)).click()
+                requireNotNull(device.wait(Until.findObject(By.text("Move (2)")), 8_000)).click()
+                requireNotNull(device.wait(Until.findObject(By.text("Continue")), 8_000)).click()
+                // The actual MainActivity issues the system request. Some
+                // owned-media requests may return without displaying a dialog.
+                val result = By.textStartsWith("Completed 1 of 2. 1 remain pending.")
+                val deadline = SystemClock.uptimeMillis() + 30_000
+                var approvalTapped = false
+                while (!device.hasObject(result) && SystemClock.uptimeMillis() < deadline) {
+                    if (!approvalTapped) {
+                        val approve = device.findObject(By.res("android", "button1"))
+                            ?: device.findObject(By.text("Allow"))
+                        if (approve != null) {
+                            approve.click()
+                            approvalTapped = true
+                        }
+                    }
+                    SystemClock.sleep(250)
+                }
+                assertNotNull("Actual partial batch result missing",
+                    device.wait(Until.findObject(result), 5_000))
+                assertNotNull(device.wait(Until.findObject(By.text("1 pending photo")), 10_000))
+                assertNotNull(device.wait(Until.findObject(By.text("1 selected")), 10_000))
+                assertNotNull(device.wait(Until.findObject(By.text("1 needs attention")), 10_000))
+                captureVisualEvidence("review-partial-result")
+                requireNotNull(device.wait(Until.findObject(By.text("Dismiss")), 8_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.text("Move (1)")), 8_000))
+                captureVisualEvidence("review-partial-retry")
+                assertNull(dao.pendingFor(valid.toString()))
+                assertEquals("failed", dao.pendingFor(stale.toString())?.operationState)
+                assertEquals(right, metadata(valid).path)
+                assertEquals(origin, metadata(stale).path)
+                assertEquals(renamed, metadata(stale).name)
+                assertEquals(validHash, hash(valid))
+                assertEquals(staleHash, hash(stale))
+            }
+        } finally {
+            dao.removePending(ids)
             dao.deletePair(pair.copy(id = pairId))
         }
     }

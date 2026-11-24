@@ -34,6 +34,8 @@ SCREEN_IDS = (
     "folder-picker-editor",
     "review-multi",
     "review-multi-selected",
+    "review-partial-result",
+    "review-partial-retry",
 )
 SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 MAX_BYTES = 500_000
