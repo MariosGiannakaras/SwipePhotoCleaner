@@ -2408,10 +2408,10 @@ class MediaStoreDeviceTest {
      * MediaStore could index evidence screenshots as user-sortable images.
      * Files survive the test package's uninstall and are read via adb only.
      */
-    private fun captureVisualEvidence(label: String) {
+    private fun captureVisualEvidence(label: String, awaitIdle: Boolean = true) {
         require(label.matches(Regex("[a-z-]+")))
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        device.waitForIdle()
+        if (awaitIdle) device.waitForIdle()
         SystemClock.sleep(500)
         val directory = "/data/local/tmp/SwipePhotoCleanerM07"
         device.executeShellCommand("mkdir -p $directory")
@@ -2943,7 +2943,9 @@ class MediaStoreDeviceTest {
                         assertTrue("Held $label overlay missing",
                             device.wait(Until.hasObject(By.text(label)), 8_000) == true)
                         stage("capture held overlay: $label")
-                        captureVisualEvidence(if (right) "keep-held" else "trash-held")
+                        // The overlay is already confirmed visible. Do not wait for UI idle
+                        // while the native pointer remains down; retain the exact held frame.
+                        captureVisualEvidence(if (right) "keep-held" else "trash-held", awaitIdle = false)
                         val finish = x + sign * device.displayWidth * .35f
                         inject(MotionEvent.ACTION_MOVE, finish)
                         inject(MotionEvent.ACTION_UP, finish)

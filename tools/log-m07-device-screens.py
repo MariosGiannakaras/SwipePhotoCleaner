@@ -7,11 +7,13 @@ never personal media or public gallery. Bounded CI logs replace artifacts.
 """
 import base64
 import subprocess
-import sys
+import argparse
 
-ALLOW_MISSING = sys.argv[1:] == ["--allow-missing"]
-if len(sys.argv) > 1 and not ALLOW_MISSING:
-    raise SystemExit("usage: log-m07-device-screens.py [--allow-missing]")
+parser = argparse.ArgumentParser()
+parser.add_argument("--allow-missing", action="store_true")
+parser.add_argument("--only", nargs="+", metavar="SCREEN_ID")
+args = parser.parse_args()
+ALLOW_MISSING = args.allow_missing
 
 DIRECTORY = "/data/local/tmp/SwipePhotoCleanerM07"
 SCREEN_IDS = (
@@ -76,8 +78,12 @@ MAX_BYTES = 500_000
 # observed in CI #45408035464). Keep a separate bounded allowance for them.
 MAX_RELEASE_EARLY_BYTES = 700_000
 
+selected = tuple(args.only) if args.only else SCREEN_IDS
+if len(set(selected)) != len(selected) or any(key not in SCREEN_IDS for key in selected):
+    parser.error("--only requires unique known screen IDs")
+prefix = "M07_FOCUSED" if args.only else "M07"
 captured = 0
-for key in SCREEN_IDS:
+for key in selected:
     filename = f"{DIRECTORY}/{key}.png"
     cmd = subprocess.run(
         ["adb", "exec-out", "cat", filename],
@@ -86,21 +92,21 @@ for key in SCREEN_IDS:
     raw = cmd.stdout
     if cmd.returncode != 0 or not raw.startswith(SIGNATURE):
         if ALLOW_MISSING:
-            print(f"M07_PARTIAL_CAPTURE_MISSING={key}", flush=True)
+            print(f"{prefix}_PARTIAL_CAPTURE_MISSING={key}", flush=True)
             continue
         raise SystemExit(f"M07 instrumented capture missing/invalid {key}: " +
                          cmd.stderr.decode("utf-8", errors="replace")[:200])
     limit = MAX_RELEASE_EARLY_BYTES if key.startswith("release-") and key.endswith("-early") else MAX_BYTES
     if not 100 < len(raw) <= limit:
         if ALLOW_MISSING:
-            print(f"M07_PARTIAL_CAPTURE_INVALID={key} bytes={len(raw)}", flush=True)
+            print(f"{prefix}_PARTIAL_CAPTURE_INVALID={key} bytes={len(raw)}", flush=True)
             continue
         raise SystemExit(f"M07 capture size invalid for {key}: {len(raw)}")
     label = key.upper().replace("-", "_")
-    print(f"M07_{label}_PNG_BASE64_BEGIN", flush=True)
+    print(f"{prefix}_{label}_PNG_BASE64_BEGIN", flush=True)
     print(base64.b64encode(raw).decode("ascii"), flush=True)
-    print(f"M07_{label}_PNG_BASE64_END", flush=True)
-    print(f"M07_{label}_PNG_BYTES={len(raw)}", flush=True)
+    print(f"{prefix}_{label}_PNG_BASE64_END", flush=True)
+    print(f"{prefix}_{label}_PNG_BYTES={len(raw)}", flush=True)
     captured += 1
 if ALLOW_MISSING:
-    print(f"M07_PARTIAL_CAPTURE_COUNT={captured}/{len(SCREEN_IDS)}", flush=True)
+    print(f"{prefix}_PARTIAL_CAPTURE_COUNT={captured}/{len(selected)}", flush=True)
