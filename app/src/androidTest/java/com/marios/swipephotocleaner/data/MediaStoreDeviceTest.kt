@@ -1013,22 +1013,45 @@ class MediaStoreDeviceTest {
                     try {
                         for (mark in device.findObjects(By.desc("Selected"))) {
                             val bounds = mark.visibleBounds
+                            assertTrue("Invalid selected glyph bounds: $bounds",
+                                bounds.width() > 0 && bounds.height() > 0 &&
+                                    bounds.left >= 0 && bounds.top >= 0 &&
+                                    bounds.right <= pixels.width && bounds.bottom <= pixels.height)
                             var white = 0
+                            var shortArmWhite = 0
+                            var longArmWhite = 0
                             var blue = 0
                             for (y in bounds.top until bounds.bottom) {
                                 for (x in bounds.left until bounds.right) {
                                     val color = pixels.getPixel(x, y)
                                     if (Color.red(color) >= 240 && Color.green(color) >= 240 &&
-                                        Color.blue(color) >= 240) white++
+                                        Color.blue(color) >= 240) {
+                                        white++
+                                        val u = (x - bounds.left + 0.5f) / bounds.width()
+                                        val v = (y - bounds.top + 0.5f) / bounds.height()
+                                        // Check's two diagonal arms occupy separate interior
+                                        // regions of its 24-unit vector; the white outer
+                                        // badge border cannot satisfy these regions.
+                                        if (u in 0.18f..0.42f && v in 0.48f..0.78f) shortArmWhite++
+                                        if (u in 0.56f..0.85f && v in 0.24f..0.56f) longArmWhite++
+                                    }
                                     if (Color.red(color) in 20..45 && Color.green(color) in 75..110 &&
                                         Color.blue(color) in 180..220) blue++
                                 }
                             }
                             val area = bounds.width() * bounds.height()
-                            assertTrue("Selected mark lacks opaque white glyph: $bounds, $white/$area",
-                                white > area / 12)
+                            // A thin Material Check has much less than 1/12
+                            // fully white coverage after antialiasing (101/1764
+                            // in the inspected API 35 frame). Require both
+                            // arms, not just an arbitrary white-area threshold.
+                            assertTrue("Selected mark lacks opaque white glyph: $bounds, " +
+                                "white=$white/$area, short=$shortArmWhite, long=$longArmWhite",
+                                white > area / 30 && shortArmWhite > area / 100 &&
+                                    longArmWhite > area / 100)
                             assertTrue("Selected mark lacks opaque blue background: $bounds, $blue/$area",
-                                blue > area / 4)
+                                blue > area / 2)
+                            println("M07_SELECTION_GLYPH bounds=$bounds white=$white/$area " +
+                                "short=$shortArmWhite long=$longArmWhite blue=$blue/$area")
                         }
                     } finally {
                         pixels.recycle()
