@@ -355,29 +355,30 @@ fun SortDeckScreen(
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (current != null) {
-            SwipePhoto(
-                photo = current,
-                nextPhoto = next,
-                leftName = pair?.leftPath?.trimEnd('/')?.substringAfterLast('/') ?: "Trash",
-                rightName = pair?.rightPath?.trimEnd('/')?.substringAfterLast('/') ?: "Keep",
-                onLeft = { choose(false) },
-                onRight = { choose(true) },
-                onNext = { if (!isCommitting && next != null) rememberPhoto(next) },
-                onPrevious = { if (!isCommitting && index > 0) rememberPhoto(options[index - 1]) },
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (cursorLoaded) "No photos to sort" else "Loading progress…",
-                    color = Color.White)
-                if (cursorLoaded && options.isNotEmpty()) {
-                    TextButton(onClick = { rememberPhoto(options.first()) }) {
-                        Text("Start from newest", color = Color.White)
+        // A null current photo is an empty deck, not a reason to dispose the
+        // outgoing animation. SwipePhoto owns the departing frame until it settles.
+        SwipePhoto(
+            photo = current,
+            nextPhoto = next,
+            leftName = pair?.leftPath?.trimEnd('/')?.substringAfterLast('/') ?: "Trash",
+            rightName = pair?.rightPath?.trimEnd('/')?.substringAfterLast('/') ?: "Keep",
+            onLeft = { choose(false) },
+            onRight = { choose(true) },
+            onNext = { if (!isCommitting && next != null) rememberPhoto(next) },
+            onPrevious = { if (!isCommitting && index > 0) rememberPhoto(options[index - 1]) },
+            modifier = Modifier.fillMaxSize(),
+            emptyContent = {
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (cursorLoaded) "No photos to sort" else "Loading progress…",
+                        color = Color.White)
+                    if (cursorLoaded && options.isNotEmpty()) {
+                        TextButton(onClick = { rememberPhoto(options.first()) }) {
+                            Text("Start from newest", color = Color.White)
+                        }
                     }
                 }
             }
-        }
+        )
         IconButton(onClick = onClose,
             modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp)) {
             Icon(Icons.Default.Close, contentDescription = "Close sorting", tint = Color.White)

@@ -74,7 +74,7 @@ fun GalleryImage(
 
 @Composable
 fun SwipePhoto(
-    photo: GalleryPhoto,
+    photo: GalleryPhoto?,
     nextPhoto: GalleryPhoto?,
     leftName: String,
     rightName: String,
@@ -82,7 +82,8 @@ fun SwipePhoto(
     onRight: () -> Boolean,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    emptyContent: @Composable BoxScope.() -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     // The decision is submitted on pointer release, before the animation can be
@@ -128,7 +129,7 @@ fun SwipePhoto(
         }
     }
 
-    LaunchedEffect(photo.uri, nextPhoto?.uri, leftName, rightName, departing) {
+    LaunchedEffect(photo?.uri, nextPhoto?.uri, leftName, rightName, departing) {
         if (!departing) {
             visiblePhoto = photo
             visibleNext = nextPhoto
@@ -138,9 +139,13 @@ fun SwipePhoto(
     }
 
     Box(modifier.background(Color.Black)) {
+        // Keep this deck mounted when the last decision changes photo to null.
+        // The empty state may appear behind the outgoing card, never replace it mid-flight.
+        if (photo == null) emptyContent()
         val behind = visibleNext
         if (behind != null) GalleryImage(behind.uri, Modifier.fillMaxSize())
-        Box(
+        val foreground = visiblePhoto
+        if (foreground != null) Box(
             Modifier.fillMaxSize()
                 .onSizeChanged { cardWidthPx = it.width.toFloat().coerceAtLeast(1f) }
                 .graphicsLayer {
@@ -153,7 +158,7 @@ fun SwipePhoto(
                     shape = RoundedCornerShape(18.dp)
                     clip = abs(offset) > 8f
                 }
-                .pointerInput(visiblePhoto.uri) {
+                .pointerInput(foreground.uri) {
                     detectDragGestures(
                         onDragEnd = {
                             if (!departing && !returning) {
@@ -208,7 +213,7 @@ fun SwipePhoto(
                     )
                 }
         ) {
-            GalleryImage(visiblePhoto.uri, Modifier.fillMaxSize())
+            GalleryImage(foreground.uri, Modifier.fillMaxSize())
             val effectiveX = dragX + release.value
             // Vertical browsing remains visually neutral and never selects a destination.
             if (abs(effectiveX) > 12f && (departing || abs(effectiveX) > abs(dragY))) {
