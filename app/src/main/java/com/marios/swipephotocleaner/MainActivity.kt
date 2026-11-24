@@ -143,6 +143,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     var previewUri by rememberSaveable { mutableStateOf<String?>(null) }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var reviewScroll by rememberSaveable { mutableIntStateOf(0) }
+    var reviewScrollOffset by rememberSaveable { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var confirmation by remember { mutableStateOf<Set<String>?>(null) }
 
@@ -163,6 +164,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         selected = emptySet()
         selectionMode = false
         reviewScroll = 0
+        reviewScrollOffset = 0
         route = "review"
     }
     fun back() {
@@ -237,6 +239,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             pending = pending, photos = photos,
                             selectionMode = selectionMode, selected = selected,
                             initialScroll = reviewScroll,
+                            initialScrollOffset = reviewScrollOffset,
                             onToggleMode = {
                                 selectionMode = !selectionMode
                                 if (!selectionMode) selected = emptySet()
@@ -257,8 +260,11 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 selected = queue.filter { it.operationState != "in_flight" }
                                     .map { it.photoUri }.toSet()
                             },
-                            onPreview = { uri, scroll ->
-                                previewUri = uri; reviewScroll = scroll; route = "preview"
+                            onPreview = { uri, scroll, offset ->
+                                previewUri = uri
+                                reviewScroll = scroll
+                                reviewScrollOffset = offset
+                                route = "preview"
                             },
                             onChangeDestination = { uris, path ->
                                 vm.changeDestinations(uris, path)

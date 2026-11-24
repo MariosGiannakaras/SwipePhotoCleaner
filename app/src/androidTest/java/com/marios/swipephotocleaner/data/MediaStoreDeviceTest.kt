@@ -1290,7 +1290,7 @@ class MediaStoreDeviceTest {
         val suffix = System.nanoTime()
         val oldRight = "Pictures/M06EditorOldRight$suffix/"
         val newRight = "Pictures/M06EditorNewRight$suffix/"
-        val left = "Pictures/M06EditorLeft$suffix/"
+        val left = "Pictures/M06EditorLeft${suffix}/A long destination name for the pair editor/"
         val pair = FolderPair(leftPath = left, rightPath = oldRight)
         val dao = AppDatabase.get(context).dao()
         val pairId = dao.savePair(pair)
@@ -1320,7 +1320,13 @@ class MediaStoreDeviceTest {
                     "Cannot find right destination input; inputs=" +
                         fields.orEmpty().map { it.text }, rightField
                 )
-                rightField!!.setText(newRight)
+                captureVisualEvidence("editor-populated-long")
+                rightField!!.setText(left)
+                assertTrue("Duplicate destination must disable Save", device.wait(
+                    Until.hasObject(By.text("Save pair").enabled(false)), 8_000) == true)
+                captureVisualEvidence("editor-duplicate-disabled")
+                requireNotNull(device.wait(Until.findObjects(By.clazz("android.widget.EditText")), 8_000)
+                    ?.lastOrNull { it.text == left }).setText(newRight)
                 val save = device.wait(Until.findObject(By.text("Save pair")), 12_000)
                 assertNotNull("Save pair action missing", save)
                 save!!.click()
@@ -1467,6 +1473,9 @@ class MediaStoreDeviceTest {
                 val rightInput = inputs.orEmpty().firstOrNull { it.text == initialRight }
                 assertNotNull("Right-path field not found in pair editor", rightInput)
                 rightInput!!.setText(excludedRoot)
+                assertTrue("Excluded destination source switch must be disabled", device.wait(
+                    Until.hasObject(By.clazz("android.widget.Switch").enabled(false)), 8_000) == true)
+                captureVisualEvidence("editor-excluded-source")
                 val save = device.wait(Until.findObject(By.text("Save pair")), 12_000)
                 assertNotNull("Save pair action missing", save)
                 save!!.click()
@@ -2937,6 +2946,107 @@ class MediaStoreDeviceTest {
             if (previousKeepCursor != null) dao.saveProgress(previousKeepCursor)
             else database.openHelper.writableDatabase.execSQL(
                 "DELETE FROM sort_progress WHERE modeKey = ?", arrayOf(keepKey))
+        }
+    }
+
+    @Test fun scrolledReviewReturnsToExactGridOffsetAfterPreview() = runBlocking {
+        val token = System.nanoTime()
+        val pair = FolderPair(
+            leftPath = "Pictures/M07ScrollLeft$token/",
+            rightPath = "Pictures/M07ScrollRight$token/"
+        )
+        val dao = AppDatabase.get(context).dao()
+        val pairId = dao.savePair(pair)
+        val shades = listOf(Color.BLUE, Color.RED, Color.GREEN, Color.YELLOW,
+            Color.MAGENTA, Color.CYAN, Color.WHITE, Color.BLACK, Color.DKGRAY, Color.LTGRAY)
+        val images = (0 until 30).map { index ->
+            create("m07_scroll_${token}_$index.jpg", shade = shades[index / 3])
+        }
+        val entries = images.mapIndexed { index, uri ->
+            decision(uri, pair.rightPath).copy(queuedAt = index.toLong())
+        }
+        val originalHashes = images.associateWith { hash(it) }
+        val originalMetadata = images.associateWith { metadata(it) }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = UiDevice.getInstance(instrumentation)
+        try {
+            entries.forEach { dao.savePending(it) }
+            instrumentation.uiAutomation.grantRuntimePermission(
+                context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+            fun fullTiles(): List<android.graphics.Rect> =
+                device.findObjects(By.desc("Photo"))
+                    .map { it.visibleBounds }
+                    .filter { it.width() > 0 && it.height() >= it.width() - 3 }
+                    .sortedWith(compareBy({ it.top }, { it.left }))
+            fun awaitTiles(): List<android.graphics.Rect> {
+                val deadline = SystemClock.uptimeMillis() + 15_000
+                do {
+                    device.waitForIdle()
+                    val tiles = fullTiles()
+                    if (tiles.size >= 6) return tiles
+                    SystemClock.sleep(250)
+                } while (SystemClock.uptimeMillis() < deadline)
+                throw AssertionError("Expected at least two decoded rows in Review")
+            }
+            // Sample decoded center colors, not just layout/accessibility bounds.
+            fun colors(tiles: List<android.graphics.Rect>): List<Int> {
+                val raw = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                try {
+                    val bitmap = if (raw.config == Bitmap.Config.HARDWARE)
+                        requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
+                    try {
+                        return tiles.map { bitmap.getPixel(it.centerX(), it.centerY()) }
+                    } finally { if (bitmap !== raw) bitmap.recycle() }
+                } finally { raw.recycle() }
+            }
+            ActivityScenario.launch(MainActivity::class.java).use {
+                requireNotNull(device.wait(Until.findObject(By.text(pair.rightPath)), 20_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.text("30 pending photos")), 12_000))
+                val initial = awaitTiles()
+                val pitch = initial.map { it.top }.distinct().let { it[1] - it[0] }
+                assertTrue("Review row spacing must be positive", pitch > 0)
+                val x = device.displayWidth / 2
+                val y = (device.displayHeight * .75f).toInt()
+                assertTrue(device.swipe(x, y, x, (device.displayHeight * .42f).toInt(), 80))
+                SystemClock.sleep(650)
+                var scrolled = awaitTiles()
+                fun phase(tiles: List<android.graphics.Rect>): Int {
+                    val delta = kotlin.math.abs(tiles.first().top - initial.first().top) % pitch
+                    return minOf(delta, pitch - delta)
+                }
+                if (phase(scrolled) <= 12) {
+                    assertTrue(device.swipe(x, y, x, y - pitch / 3, 45))
+                    SystemClock.sleep(650)
+                    scrolled = awaitTiles()
+                }
+                assertTrue("Test must exercise a nonzero intra-row scroll offset",
+                    phase(scrolled) > 12)
+                captureVisualEvidence("review-scrolled-before")
+                val before = awaitTiles()
+                val beforeColors = colors(before)
+                val target = before[before.size / 2]
+                assertTrue(device.click(target.centerX(), target.centerY()))
+                assertNotNull(device.wait(Until.findObject(By.text("Photo preview")), 12_000))
+                assertNotNull(device.wait(Until.findObject(By.desc("Photo")), 12_000))
+                requireNotNull(device.wait(Until.findObject(By.text("Back")), 8_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.text("30 pending photos")), 12_000))
+                val restored = awaitTiles()
+                captureVisualEvidence("review-scrolled-return")
+                val after = awaitTiles()
+                assertEquals("Same complete tiles must remain visible", before.size, after.size)
+                assertEquals("Grid rows must retain exact pixel positions after Preview", before, after)
+                assertEquals("Returned grid must show the same decoded images", beforeColors, colors(after))
+                assertEquals("Restored geometry changed after settling", restored, after)
+                assertNotNull(device.wait(Until.findObject(By.text("Select")), 8_000))
+            }
+            entries.forEach { assertEquals(it, dao.pendingFor(it.photoUri)) }
+            images.forEach {
+                assertEquals(originalHashes[it], hash(it))
+                assertEquals(originalMetadata[it], metadata(it))
+            }
+        } finally {
+            dao.removePending(images.map { it.toString() })
+            dao.deletePair(pair.copy(id = pairId))
         }
     }
 

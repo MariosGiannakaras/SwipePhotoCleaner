@@ -64,6 +64,11 @@ SCREEN_IDS = (
     "trash-held",
     "keep-settled",
     "trash-settled",
+    "editor-populated-long",
+    "editor-duplicate-disabled",
+    "editor-excluded-source",
+    "review-scrolled-before",
+    "review-scrolled-return",
 )
 SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 MAX_BYTES = 500_000

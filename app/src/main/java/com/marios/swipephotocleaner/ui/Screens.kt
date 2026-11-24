@@ -419,10 +419,11 @@ fun ReviewScreen(
     selectionMode: Boolean,
     selected: Set<String>,
     initialScroll: Int,
+    initialScrollOffset: Int,
     onToggleMode: () -> Unit,
     onToggle: (String) -> Unit,
     onSelectAll: () -> Unit,
-    onPreview: (String, Int) -> Unit,
+    onPreview: (String, Int, Int) -> Unit,
     onChangeDestination: (Set<String>, String) -> Unit,
     onRemove: (Set<String>) -> Unit,
     onExecute: (Set<String>) -> Unit,
@@ -438,7 +439,10 @@ fun ReviewScreen(
     var destinationText by remember { mutableStateOf("") }
     var showingErrors by remember { mutableStateOf(false) }
     val problemEntries = queue.filter { !it.errorMessage.isNullOrBlank() }
-    val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = initialScroll)
+    val gridState = rememberLazyGridState(
+        initialFirstVisibleItemIndex = initialScroll,
+        initialFirstVisibleItemScrollOffset = initialScrollOffset
+    )
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -508,7 +512,8 @@ fun ReviewScreen(
                             .combinedClickable(
                                 onClick = {
                                     if (selectionMode) onToggle(item.photoUri)
-                                    else onPreview(item.photoUri, gridState.firstVisibleItemIndex)
+                                    else onPreview(item.photoUri, gridState.firstVisibleItemIndex,
+                                        gridState.firstVisibleItemScrollOffset)
                                 },
                                 onLongClick = { onToggle(item.photoUri) }
                             )
