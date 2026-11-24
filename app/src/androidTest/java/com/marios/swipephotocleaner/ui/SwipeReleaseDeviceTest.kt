@@ -152,7 +152,8 @@ class SwipeReleaseDeviceTest {
         }
         // Check the exact PNG emitted to CI, not a separate screenshot. Sampling
         // the lower middle region avoids text, system bars and strong top tint.
-        fun capture(label: String, blue: Boolean = false, yellow: Boolean = false) {
+        fun capture(label: String, blue: Boolean = false, yellow: Boolean = false,
+                    requireVisibleLabel: Boolean = false) {
             require(label.matches(Regex("[a-z-]+")))
             compose.waitForIdle()
             device.executeShellCommand("mkdir -p $directory")
@@ -179,9 +180,27 @@ class SwipeReleaseDeviceTest {
                                 samples++
                             }
                         }
-                        diagnostics = "blue=$blueCount yellow=$yellowCount samples=$samples"
+                        // An early outgoing card has a white destination label below
+                        // the system status bar. Verify that the exact recorded PNG
+                        // contains its neutral light pixels, not only semantics.
+                        var lightLabelPixels = 0
+                        if (requireVisibleLabel) {
+                            for (y in bitmap.height * 8 / 100 until bitmap.height * 30 / 100 step 3) {
+                                for (x in bitmap.width / 20 until bitmap.width * 19 / 20 step 3) {
+                                    val pixel = bitmap.getPixel(x, y)
+                                    val r = android.graphics.Color.red(pixel)
+                                    val g = android.graphics.Color.green(pixel)
+                                    val b = android.graphics.Color.blue(pixel)
+                                    if (minOf(r, g, b) >= 155 && maxOf(r, g, b) - minOf(r, g, b) <= 55) {
+                                        lightLabelPixels++
+                                    }
+                                }
+                            }
+                        }
+                        diagnostics = "blue=$blueCount yellow=$yellowCount samples=$samples labelPixels=$lightLabelPixels"
                         valid = (!blue || blueCount > samples / 40) &&
-                            (!yellow || yellowCount > samples / 40)
+                            (!yellow || yellowCount > samples / 40) &&
+                            (!requireVisibleLabel || lightLabelPixels >= 20)
                     } finally {
                         bitmap.recycle()
                     }
@@ -235,7 +254,7 @@ class SwipeReleaseDeviceTest {
                     }
                     compose.mainClock.advanceTimeBy(48)
                     compose.onNodeWithText(label).assertExists()
-                    capture("$prefix-early", blue = blue, yellow = yellow)
+                    capture("$prefix-early", blue = blue, yellow = yellow, requireVisibleLabel = true)
                     compose.mainClock.advanceTimeBy(64)
                     compose.onNodeWithText(label).assertExists()
                     capture("$prefix-mid")

@@ -3247,7 +3247,43 @@ class MediaStoreDeviceTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertNotNull("Long folder pair missing from Home",
                     device.wait(Until.findObject(By.text(path)), 20_000))
-                captureVisualEvidence("home-long-name")
+                // Accessibility can lead the rendered frame on the software renderer.
+                // Check the exact persisted screenshot for text in both the Home
+                // header and the destination path, excluding system bars.
+                val homeTitle = device.wait(Until.findObject(By.text("SwipePhotoCleaner")), 8_000)
+                    ?: error("Home header missing")
+                val titleBounds = homeTitle.visibleBounds
+                val pathBounds = device.findObject(By.text(path)).visibleBounds
+                val screenshotPath = "/data/local/tmp/SwipePhotoCleanerM07/home-long-name.png"
+                val deadline = SystemClock.uptimeMillis() + 12_000
+                var visibleText = false
+                do {
+                    captureVisualEvidence("home-long-name")
+                    val bitmap = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                        InstrumentationRegistry.getInstrumentation().uiAutomation
+                            .executeShellCommand("cat $screenshotPath")
+                    ).use { requireNotNull(BitmapFactory.decodeStream(it)) }
+                    try {
+                        fun hasDarkText(bounds: android.graphics.Rect): Boolean {
+                            var dark = 0
+                            for (y in bounds.top.coerceAtLeast(0) until
+                                bounds.bottom.coerceAtMost(bitmap.height) step 2) {
+                                for (x in bounds.left.coerceAtLeast(0) until
+                                    bounds.right.coerceAtMost(bitmap.width) step 2) {
+                                    val pixel = bitmap.getPixel(x, y)
+                                    if (Color.red(pixel) < 100 && Color.green(pixel) < 100 &&
+                                        Color.blue(pixel) < 100) dark++
+                                }
+                            }
+                            return dark >= 12
+                        }
+                        visibleText = hasDarkText(titleBounds) && hasDarkText(pathBounds)
+                    } finally {
+                        bitmap.recycle()
+                    }
+                    if (!visibleText) SystemClock.sleep(150)
+                } while (!visibleText && SystemClock.uptimeMillis() < deadline)
+                assertTrue("Persisted long-name Home PNG missing visible header or path text", visibleText)
                 device.findObject(By.text(path)).click()
                 assertNotNull("Long destination Review not opened",
                     device.wait(Until.findObject(By.text("1 pending photo")), 12_000))
