@@ -1484,7 +1484,9 @@ class MediaStoreDeviceTest {
                 sort.first().click()
                 assertNotNull("Allowed photo not rendered in Sort",
                     device.wait(Until.findObject(By.desc("Photo")), 16_000))
-                assertBlueSyntheticPhotoVisible("excluded-source")
+                // The accessibility Photo node may precede its decoded bitmap.
+                // Require the same actual blue frame as after destination editing.
+                awaitBlueSyntheticPhotoVisible("excluded-source")
                 assertNull("Excluded photo must never be queued merely by browsing",
                     dao.pendingFor(hidden.toString()))
                 val close = device.wait(Until.findObject(By.desc("Close sorting")), 12_000)
