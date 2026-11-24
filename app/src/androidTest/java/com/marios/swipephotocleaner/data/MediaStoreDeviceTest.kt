@@ -2606,7 +2606,7 @@ class MediaStoreDeviceTest {
                     "Synthetic photo not rendered before ACTION_CANCEL",
                     device.wait(Until.findObject(By.desc("Photo")), 16_000)
                 )
-                assertBlueSyntheticPhotoVisible("native-cancel-rest")
+                awaitBlueSyntheticPhotoVisible("native-cancel-rest")
 
                 val width = device.displayWidth.toFloat()
                 val x = width * 0.5f
@@ -2658,7 +2658,7 @@ class MediaStoreDeviceTest {
                         "Native ACTION_CANCEL left destination overlay visible: $label",
                         device.wait(Until.gone(By.text(label)), 8_000) == true
                     )
-                    assertBlueSyntheticPhotoVisible("native-cancel-return")
+                    awaitBlueSyntheticPhotoVisible("native-cancel-return")
                     assertTrue("Cancelled photo must remain visible",
                         device.hasObject(By.desc("Photo")))
                     assertNull("ACTION_CANCEL must not queue any folder move",

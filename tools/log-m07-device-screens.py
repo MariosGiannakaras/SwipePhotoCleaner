@@ -50,6 +50,9 @@ SCREEN_IDS = (
 )
 SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 MAX_BYTES = 500_000
+# Rotated/translucent release frames are less compressible (up to 548 kB
+# observed in CI #45408035464). Keep a separate bounded allowance for them.
+MAX_RELEASE_EARLY_BYTES = 700_000
 
 captured = 0
 for key in SCREEN_IDS:
@@ -65,7 +68,8 @@ for key in SCREEN_IDS:
             continue
         raise SystemExit(f"M07 instrumented capture missing/invalid {key}: " +
                          cmd.stderr.decode("utf-8", errors="replace")[:200])
-    if not 100 < len(raw) <= MAX_BYTES:
+    limit = MAX_RELEASE_EARLY_BYTES if key.startswith("release-") and key.endswith("-early") else MAX_BYTES
+    if not 100 < len(raw) <= limit:
         if ALLOW_MISSING:
             print(f"M07_PARTIAL_CAPTURE_INVALID={key} bytes={len(raw)}", flush=True)
             continue
