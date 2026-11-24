@@ -23,6 +23,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
@@ -186,6 +190,7 @@ fun FolderPicker(paths: List<String>, onChoose: (String) -> Unit, onClose: () ->
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun PairEditorScreen(
     pair: FolderPair?,
@@ -201,19 +206,20 @@ fun PairEditorScreen(
     var pickerFor by remember { mutableStateOf<String?>(null) }
     val l = FolderRules.normalize(left)
     val r = FolderRules.normalize(right)
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         Header(if (pair == null) "New pair" else "Edit pair", onBack)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text("Left swipe", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(left, { left = it }, modifier = Modifier.fillMaxWidth(),
+            OutlinedTextField(left, { left = it }, modifier = Modifier.fillMaxWidth().testTag("pairEditorLeftPath"),
                 label = { Text("Destination path") })
             OutlinedButton(onClick = { pickerFor = "left" }) { Text("Choose existing or new folder") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Show photos from this folder", Modifier.weight(1f))
                 Switch(
+                    modifier = Modifier.testTag("pairEditorLeftSource"),
                     checked = showLeft && l != null && !FolderRules.isExcluded(l, exclusions),
                     enabled = l != null && !FolderRules.isExcluded(l, exclusions),
                     onCheckedChange = { showLeft = it }
@@ -221,12 +227,13 @@ fun PairEditorScreen(
             }
             HorizontalDivider()
             Text("Right swipe", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(right, { right = it }, modifier = Modifier.fillMaxWidth(),
+            OutlinedTextField(right, { right = it }, modifier = Modifier.fillMaxWidth().testTag("pairEditorRightPath"),
                 label = { Text("Destination path") })
             OutlinedButton(onClick = { pickerFor = "right" }) { Text("Choose existing or new folder") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Show photos from this folder", Modifier.weight(1f))
                 Switch(
+                    modifier = Modifier.testTag("pairEditorRightSource"),
                     checked = showRight && r != null && !FolderRules.isExcluded(r, exclusions),
                     enabled = r != null && !FolderRules.isExcluded(r, exclusions),
                     onCheckedChange = { showRight = it }
@@ -237,7 +244,7 @@ fun PairEditorScreen(
             Button(
                 onClick = { onSave(left, right, showLeft, showRight) },
                 enabled = l != null && r != null && !FolderRules.sameDirectory(l, r),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().testTag("pairEditorSave")
             ) { Text("Save pair") }
         }
     }

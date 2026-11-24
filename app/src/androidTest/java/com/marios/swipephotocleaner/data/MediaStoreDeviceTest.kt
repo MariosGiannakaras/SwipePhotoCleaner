@@ -28,6 +28,7 @@ import com.marios.swipephotocleaner.ui.OrganizerViewModel
 import androidx.test.core.app.ActivityScenario
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.Until
 import com.marios.swipephotocleaner.testsupport.ConsentProbeActivity
 import androidx.test.platform.app.InstrumentationRegistry
@@ -76,6 +77,28 @@ class MediaStoreDeviceTest {
         // Test runner does not promise to retain the target app process.
         // External CI explicitly starts a permission-denied Activity for PID testing.
         UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome()
+    }
+
+    // Setting text may show the IME and clip the editor's lower controls.
+    // Hide only the IME, not the Activity, and wait for the actual window inset.
+    private fun settleEditorInput(scenario: ActivityScenario<MainActivity>, device: UiDevice) {
+        scenario.onActivity { activity ->
+            activity.window.insetsController?.hide(WindowInsets.Type.ime())
+        }
+        val deadline = SystemClock.uptimeMillis() + 8_000
+        do {
+            var visible = true
+            scenario.onActivity { activity ->
+                visible = activity.window.decorView.rootWindowInsets
+                    ?.isVisible(WindowInsets.Type.ime()) ?: true
+            }
+            if (!visible) {
+                device.waitForIdle()
+                return
+            }
+            SystemClock.sleep(120)
+        } while (SystemClock.uptimeMillis() < deadline)
+        fail("Pair editor IME did not close")
     }
 
     private fun create(name: String, directory: String = origin, shade: Int = Color.BLUE): Uri {
@@ -1300,7 +1323,7 @@ class MediaStoreDeviceTest {
             .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         try {
-            ActivityScenario.launch(MainActivity::class.java).use {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 assertNotNull("Pair not visible before editor test",
                     device.wait(Until.findObject(By.text(oldRight)), 20_000))
                 val edit = device.wait(Until.findObject(By.text("Edit")), 12_000)
@@ -1320,14 +1343,22 @@ class MediaStoreDeviceTest {
                     "Cannot find right destination input; inputs=" +
                         fields.orEmpty().map { it.text }, rightField
                 )
+                assertTrue("Distinct destinations must enable Save", device.wait(
+                    Until.hasObject(By.res("pairEditorSave").enabled(true)), 8_000) == true)
                 captureVisualEvidence("editor-populated-long")
-                rightField!!.setText(left)
+                requireNotNull(device.wait(Until.findObject(By.res("pairEditorRightPath")), 8_000))
+                    .setText(left)
+                settleEditorInput(scenario, device)
+                assertTrue("Both destination fields must contain the duplicate path", device.wait(
+                    Until.hasObject(By.res("pairEditorRightPath").text(left)), 8_000) == true &&
+                    device.hasObject(By.res("pairEditorLeftPath").text(left)))
                 assertTrue("Duplicate destination must disable Save", device.wait(
-                    Until.hasObject(By.text("Save pair").enabled(false)), 8_000) == true)
+                    Until.hasObject(By.res("pairEditorSave").enabled(false)), 8_000) == true)
                 captureVisualEvidence("editor-duplicate-disabled")
-                requireNotNull(device.wait(Until.findObjects(By.clazz("android.widget.EditText")), 8_000)
-                    ?.lastOrNull { it.text == left }).setText(newRight)
-                val save = device.wait(Until.findObject(By.text("Save pair")), 12_000)
+                requireNotNull(device.wait(Until.findObject(By.res("pairEditorRightPath")), 8_000))
+                    .setText(newRight)
+                settleEditorInput(scenario, device)
+                val save = device.wait(Until.findObject(By.res("pairEditorSave").enabled(true)), 12_000)
                 assertNotNull("Save pair action missing", save)
                 save!!.click()
 
@@ -1411,7 +1442,7 @@ class MediaStoreDeviceTest {
             ))
         val device = UiDevice.getInstance(instrumentation)
         try {
-            ActivityScenario.launch(MainActivity::class.java).use {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 val settings = device.wait(Until.findObject(By.desc("Settings")), 20_000)
                 assertNotNull("Home Settings action missing", settings)
                 settings!!.click()
@@ -1472,11 +1503,19 @@ class MediaStoreDeviceTest {
                 )
                 val rightInput = inputs.orEmpty().firstOrNull { it.text == initialRight }
                 assertNotNull("Right-path field not found in pair editor", rightInput)
-                rightInput!!.setText(excludedRoot)
+                assertTrue("Initial right source switch must be enabled", device.wait(
+                    Until.hasObject(By.res("pairEditorRightSource").enabled(true)), 8_000) == true)
+                requireNotNull(device.wait(Until.findObject(By.res("pairEditorRightPath")), 8_000))
+                    .setText(excludedRoot)
+                settleEditorInput(scenario, device)
+                assertTrue("Right destination input did not update", device.wait(
+                    Until.hasObject(By.res("pairEditorRightPath").text(excludedRoot)), 8_000) == true)
                 assertTrue("Excluded destination source switch must be disabled", device.wait(
-                    Until.hasObject(By.clazz("android.widget.Switch").enabled(false)), 8_000) == true)
+                    Until.hasObject(By.res("pairEditorRightSource").enabled(false).checked(false)), 8_000) == true)
+                assertTrue("Unexcluded left source switch must remain enabled",
+                    device.hasObject(By.res("pairEditorLeftSource").enabled(true)))
                 captureVisualEvidence("editor-excluded-source")
-                val save = device.wait(Until.findObject(By.text("Save pair")), 12_000)
+                val save = device.wait(Until.findObject(By.res("pairEditorSave").enabled(true)), 12_000)
                 assertNotNull("Save pair action missing", save)
                 save!!.click()
                 assertNotNull("Excluded folder was not accepted as a destination",
@@ -2980,13 +3019,23 @@ class MediaStoreDeviceTest {
                     .sortedWith(compareBy({ it.top }, { it.left }))
             fun awaitTiles(): List<android.graphics.Rect> {
                 val deadline = SystemClock.uptimeMillis() + 15_000
+                var previous: List<android.graphics.Rect>? = null
                 do {
                     device.waitForIdle()
-                    val tiles = fullTiles()
-                    if (tiles.size >= 6) return tiles
+                    try {
+                        // Compose can recycle a grid node between enumeration
+                        // and reading its bounds. Discard the entire sample.
+                        val tiles = fullTiles()
+                        if (tiles.size >= 6 && tiles.map { it.top }.distinct().size >= 2) {
+                            if (tiles == previous) return tiles
+                            previous = tiles
+                        } else previous = null
+                    } catch (_: StaleObjectException) {
+                        previous = null
+                    }
                     SystemClock.sleep(250)
                 } while (SystemClock.uptimeMillis() < deadline)
-                throw AssertionError("Expected at least two decoded rows in Review")
+                throw AssertionError("Expected two stable complete rows in Review")
             }
             // Sample decoded center colors, not just layout/accessibility bounds.
             fun colors(tiles: List<android.graphics.Rect>): List<Int> {
