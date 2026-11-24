@@ -110,7 +110,9 @@ jobs:
           arch: x86_64
           profile: pixel_7
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          # Emulator 37.x: swiftshader_indirect is deprecated since 36.4.9.
+          # Use the supported software backend after recurring gfxstream loss.
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim
           script: |
             # Even when an instrumentation assertion fails, preserve any
             # synthetic screenshots already captured in shell-only storage.
