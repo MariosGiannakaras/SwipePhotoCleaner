@@ -71,6 +71,12 @@ SCREEN_IDS = (
     "editor-excluded-source",
     "review-scrolled-before",
     "review-scrolled-return",
+    "preview-portrait",
+    "preview-panorama",
+    "review-overflow",
+    "review-change-destination",
+    "review-reassigned-empty",
+    "review-removed-empty",
 )
 SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 MAX_BYTES = 500_000

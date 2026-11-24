@@ -101,7 +101,10 @@ class MediaStoreDeviceTest {
         fail("Pair editor IME did not close")
     }
 
-    private fun create(name: String, directory: String = origin, shade: Int = Color.BLUE): Uri {
+    private fun create(
+        name: String, directory: String = origin, shade: Int = Color.BLUE,
+        width: Int = 24, height: Int = 24
+    ): Uri {
         val uri = requireNotNull(resolver.insert(
             MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
             ContentValues().apply {
@@ -112,7 +115,7 @@ class MediaStoreDeviceTest {
             }
         )) { "Could not insert synthetic MediaStore image" }
         fixtures += uri
-        val bitmap = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
             bitmap.eraseColor(shade)
             resolver.openOutputStream(uri, "w")!!.use { output ->
@@ -1154,6 +1157,127 @@ class MediaStoreDeviceTest {
         } finally {
             dao.removePending(ids)
             dao.removeExclusion(exclusion)
+            dao.deletePair(pair.copy(id = pairId))
+        }
+    }
+
+    @Test fun phaseTwoReviewMenuAndAspectRatioPreviewsPreserveOriginals() = runBlocking {
+        val token = System.nanoTime()
+        val portrait = create("m07_portrait_${token}.jpg", width = 120, height = 360)
+        val panorama = create("m07_panorama_${token}.jpg", width = 360, height = 90)
+        val photos = listOf(portrait, panorama)
+        val ids = photos.map { it.toString() }
+        val original = photos.associateWith(::metadata)
+        val fingerprints = photos.associateWith(::hash)
+        val pair = FolderPair(
+            leftPath = "Pictures/M07MenuLeft$token/",
+            rightPath = "Pictures/M07MenuRight$token/"
+        )
+        val dao = AppDatabase.get(context).dao()
+        val pairId = dao.savePair(pair)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        try {
+            dao.savePending(decision(portrait, pair.leftPath))
+            dao.savePending(decision(panorama, pair.rightPath))
+            InstrumentationRegistry.getInstrumentation().uiAutomation
+                .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+            ActivityScenario.launch(MainActivity::class.java).use {
+                fun click(text: String) {
+                    requireNotNull(device.wait(Until.findObject(By.text(text)), 12_000)) {
+                        "Missing action: $text"
+                    }.click()
+                }
+                fun expect(text: String) {
+                    assertNotNull("Missing state: $text",
+                        device.wait(Until.findObject(By.text(text)), 12_000))
+                }
+                fun preview(label: String, portraitAspect: Boolean) {
+                    requireNotNull(device.wait(Until.findObject(By.desc("Photo")), 12_000)).click()
+                    expect("Photo preview")
+                    val file = File(context.cacheDir, "$label.png")
+                    val deadline = SystemClock.uptimeMillis() + 12_000
+                    var aspect = 0.0
+                    try {
+                        do {
+                            assertTrue(device.takeScreenshot(file))
+                            val bitmap = requireNotNull(BitmapFactory.decodeFile(file.absolutePath))
+                            try {
+                                var minX = bitmap.width
+                                var maxX = -1
+                                var minY = bitmap.height
+                                var maxY = -1
+                                for (y in 0 until bitmap.height step 4) {
+                                    for (x in 0 until bitmap.width step 4) {
+                                        val pixel = bitmap.getPixel(x, y)
+                                        if (Color.blue(pixel) > 180 && Color.red(pixel) < 60 &&
+                                            Color.green(pixel) < 60) {
+                                            minX = minOf(minX, x); maxX = maxOf(maxX, x)
+                                            minY = minOf(minY, y); maxY = maxOf(maxY, y)
+                                        }
+                                    }
+                                }
+                                aspect = if (maxY > minY) (maxX - minX).toDouble() / (maxY - minY) else 0.0
+                            } finally { bitmap.recycle() }
+                            if (if (portraitAspect) aspect in 0.28..0.40 else aspect in 3.5..4.5) break
+                            SystemClock.sleep(200)
+                        } while (SystemClock.uptimeMillis() < deadline)
+                        assertTrue("Decoded image must retain its aspect ratio: $label ratio=$aspect",
+                            if (portraitAspect) aspect in 0.28..0.40 else aspect in 3.5..4.5)
+                    } finally { file.delete() }
+                    captureVisualEvidence(label)
+                    click("Back")
+                    expect("1 pending photo")
+                }
+
+                click(pair.leftPath)
+                expect("1 pending photo")
+                preview("preview-portrait", true)
+                click("Back")
+                expect("SwipePhotoCleaner")
+                click(pair.rightPath)
+                expect("1 pending photo")
+                preview("preview-panorama", false)
+                click("Select")
+                click("Select all")
+                expect("1 selected")
+                click("•••")
+                expect("Change destination")
+                expect("Remove from list")
+                captureVisualEvidence("review-overflow")
+                click("Change destination")
+                expect("New folder path")
+                captureVisualEvidence("review-change-destination")
+                click("Cancel")
+                expect("1 selected")
+                assertEquals(pair.rightPath, dao.pendingFor(panorama.toString())?.destinationPath)
+                click("•••")
+                click("Change destination")
+                requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 10_000))
+                    .text = pair.leftPath
+                click("Change")
+                expect("No pending photos")
+                assertEquals(pair.leftPath, dao.pendingFor(panorama.toString())?.destinationPath)
+                assertEquals(pair.leftPath, dao.pendingFor(portrait.toString())?.destinationPath)
+                captureVisualEvidence("review-reassigned-empty")
+                click("Back")
+                expect("SwipePhotoCleaner")
+                click(pair.leftPath)
+                expect("2 pending photos")
+                click("Select")
+                click("Select all")
+                expect("2 selected")
+                click("•••")
+                click("Remove from list")
+                expect("No pending photos")
+                captureVisualEvidence("review-removed-empty")
+                photos.forEach { uri ->
+                    assertNull("Removed decision must not remain pending", dao.pendingFor(uri.toString()))
+                    assertEquals(original[uri], metadata(uri))
+                    assertEquals(fingerprints[uri], hash(uri))
+                }
+            }
+        } finally {
+            dao.removePending(ids)
             dao.deletePair(pair.copy(id = pairId))
         }
     }
