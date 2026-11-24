@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -280,7 +281,9 @@ fun ZoomablePreview(uri: Uri, modifier: Modifier = Modifier) {
         zoom = (zoom * deltaZoom).coerceIn(1f, 5f)
         pan = if (zoom > 1f) pan + deltaPan else Offset.Zero
     }
-    Box(modifier.background(Color.Black).transformable(transform), contentAlignment = Alignment.Center) {
+    // Clip the transformed image to its own viewport, never the sibling header
+    // or system inset areas. The Back control must remain visible while zoomed.
+    Box(modifier.clipToBounds().background(Color.Black).transformable(transform), contentAlignment = Alignment.Center) {
         GalleryImage(
             uri,
             Modifier.fillMaxSize().graphicsLayer {

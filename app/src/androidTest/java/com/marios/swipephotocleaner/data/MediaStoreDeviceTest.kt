@@ -2817,7 +2817,32 @@ class MediaStoreDeviceTest {
                 SystemClock.sleep(500)
                 assertTrue("Pinch must visibly enlarge decoded image", blueSpan() > beforeZoom + 15)
                 captureVisualEvidence("preview-zoom")
-                device.pressBack()
+                // Accessibility can still expose Back when the scaled image has
+                // painted over it. Check actual header pixels and tap the button.
+                val backButton = requireNotNull(device.wait(Until.findObject(By.text("Back")), 8_000))
+                val backBounds = backButton.visibleBounds
+                val zoomScreenshot = File(context.cacheDir, "m07-preview-header.png")
+                try {
+                    assertTrue(device.takeScreenshot(zoomScreenshot))
+                    val bitmap = requireNotNull(BitmapFactory.decodeFile(zoomScreenshot.absolutePath))
+                    try {
+                        var white = 0
+                        var blue = 0
+                        for (y in backBounds.top until backBounds.bottom step 2) {
+                            for (x in backBounds.left until backBounds.right step 2) {
+                                val pixel = bitmap.getPixel(x, y)
+                                if (Color.red(pixel) > 210 && Color.green(pixel) > 210 &&
+                                    Color.blue(pixel) > 210) white++
+                                if (Color.blue(pixel) > 180 && Color.red(pixel) < 60 &&
+                                    Color.green(pixel) < 60) blue++
+                            }
+                        }
+                        assertTrue("Zoomed Back must retain visible white text; white=$white", white > 8)
+                        assertEquals("Zoomed image must not paint over Back", 0, blue)
+                        println("M07_PREVIEW_HEADER white=$white blue=$blue")
+                    } finally { bitmap.recycle() }
+                } finally { zoomScreenshot.delete() }
+                backButton.click()
                 assertNotNull("Back from preview did not restore Review",
                     device.wait(Until.findObject(By.text("1 pending photo")), 10000))
                 captureVisualEvidence("preview-return")
