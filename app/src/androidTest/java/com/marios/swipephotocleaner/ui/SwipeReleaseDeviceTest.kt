@@ -1,6 +1,15 @@
 package com.marios.swipephotocleaner.ui
 
 import android.content.ContentUris
+import android.content.ContentValues
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
+import org.junit.Assert.assertTrue
 import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -101,5 +110,161 @@ class SwipeReleaseDeviceTest {
         compose.waitForIdle()
         release(right = true, label = "Right destination", emptyAfter = true)
         compose.runOnIdle { assertEquals(3, accepted) }
+    }
+
+    /**
+     * Actual decoded synthetic MediaStore thumbnails, with a paused Compose
+     * clock so Android screencap samples repeatable early/mid release frames.
+     * No production decisions or personal images are involved.
+     */
+    @Test fun captureDecodedSyntheticReleaseFrames() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val resolver = instrumentation.targetContext.contentResolver
+        val device = UiDevice.getInstance(instrumentation)
+        val directory = "/data/local/tmp/SwipePhotoCleanerM07"
+        val fixtures = mutableListOf<Uri>()
+        fun fixture(name: String, shade: Int): GalleryPhoto {
+            val relativePath = "Pictures/SwipePhotoCleanerM07Release/"
+            val uri = requireNotNull(resolver.insert(
+                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+            ))
+            fixtures += uri
+            val bitmap = Bitmap.createBitmap(320, 560, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(shade)
+                resolver.openOutputStream(uri, "w")!!.use {
+                    check(bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it))
+                }
+            } finally {
+                bitmap.recycle()
+            }
+            check(resolver.update(uri, ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }, null, null) == 1)
+            val id = ContentUris.parseId(uri)
+            return GalleryPhoto(id, uri, "external_primary", relativePath, name, id, id, 0L)
+        }
+        // Check the exact PNG emitted to CI, not a separate screenshot. Sampling
+        // the lower middle region avoids text, system bars and strong top tint.
+        fun capture(label: String, blue: Boolean = false, yellow: Boolean = false) {
+            require(label.matches(Regex("[a-z-]+")))
+            compose.waitForIdle()
+            device.executeShellCommand("mkdir -p $directory")
+            var valid = false
+            var diagnostics = ""
+            repeat(12) {
+                if (!valid) {
+                    device.executeShellCommand("screencap -p $directory/$label.png")
+                    val bitmap = ParcelFileDescriptor.AutoCloseInputStream(
+                        instrumentation.uiAutomation.executeShellCommand("cat $directory/$label.png")
+                    ).use { requireNotNull(BitmapFactory.decodeStream(it)) }
+                    try {
+                        var blueCount = 0
+                        var yellowCount = 0
+                        var samples = 0
+                        for (y in bitmap.height * 55 / 100 until bitmap.height * 80 / 100 step 8) {
+                            for (x in bitmap.width / 10 until bitmap.width * 9 / 10 step 8) {
+                                val pixel = bitmap.getPixel(x, y)
+                                val r = android.graphics.Color.red(pixel)
+                                val g = android.graphics.Color.green(pixel)
+                                val b = android.graphics.Color.blue(pixel)
+                                if (b > r + 35 && b > g + 25) blueCount++
+                                if (r > 100 && g > 100 && b < 100) yellowCount++
+                                samples++
+                            }
+                        }
+                        diagnostics = "blue=$blueCount yellow=$yellowCount samples=$samples"
+                        valid = (!blue || blueCount > samples / 40) &&
+                            (!yellow || yellowCount > samples / 40)
+                    } finally {
+                        bitmap.recycle()
+                    }
+                    if (!valid) android.os.SystemClock.sleep(100)
+                }
+            }
+            assertTrue("Expected decoded colors in $label: $diagnostics", valid)
+        }
+        try {
+            val first = fixture("release-blue.jpg", android.graphics.Color.BLUE)
+            val second = fixture("release-yellow.jpg", android.graphics.Color.YELLOW)
+            val current = mutableStateOf<GalleryPhoto?>(first)
+            val next = mutableStateOf<GalleryPhoto?>(second)
+            var accepted = 0
+            fun accept(): Boolean {
+                accepted++
+                current.value = next.value
+                next.value = null
+                return true
+            }
+            compose.setContent {
+                MaterialTheme {
+                    SwipePhoto(
+                        photo = current.value,
+                        nextPhoto = next.value,
+                        leftName = "Left destination",
+                        rightName = "Right destination",
+                        onLeft = { accept() },
+                        onRight = { accept() },
+                        onNext = {},
+                        onPrevious = {},
+                        modifier = Modifier.fillMaxSize().testTag("release-deck"),
+                        emptyContent = {
+                            Text("No photos to sort", Modifier.align(Alignment.Center), color = Color.White)
+                        }
+                    )
+                }
+            }
+            compose.waitUntil(timeoutMillis = 12_000) {
+                compose.onAllNodesWithContentDescription("Photo").fetchSemanticsNodes().size == 2
+            }
+            capture("release-before", blue = true)
+            fun release(right: Boolean, label: String, prefix: String, final: Boolean,
+                        blue: Boolean = false, yellow: Boolean = false) {
+                compose.mainClock.autoAdvance = false
+                try {
+                    compose.onNodeWithTag("release-deck").performTouchInput {
+                        val from = Offset(width * (if (right) 0.30f else 0.70f), height * 0.52f)
+                        val to = Offset(width * (if (right) 0.70f else 0.30f), height * 0.52f)
+                        swipe(from, to, durationMillis = 200)
+                    }
+                    compose.mainClock.advanceTimeBy(48)
+                    compose.onNodeWithText(label).assertExists()
+                    capture("$prefix-early", blue = blue, yellow = yellow)
+                    compose.mainClock.advanceTimeBy(64)
+                    compose.onNodeWithText(label).assertExists()
+                    capture("$prefix-mid")
+                    compose.mainClock.advanceTimeBy(400)
+                    compose.onAllNodesWithText(label).assertCountEquals(0)
+                    compose.onAllNodesWithText("No photos to sort")
+                        .assertCountEquals(if (final) 1 else 0)
+                } finally {
+                    compose.mainClock.autoAdvance = true
+                }
+                compose.waitForIdle()
+            }
+            release(true, "Right destination", "release-right-next", false, blue = true, yellow = true)
+            capture("release-next-rest", yellow = true)
+            release(false, "Left destination", "release-left-final", true, yellow = true)
+            capture("release-final-empty")
+            compose.runOnIdle {
+                assertEquals(2, accepted)
+                current.value = first
+            }
+            compose.waitUntil(timeoutMillis = 12_000) {
+                compose.onAllNodesWithContentDescription("Photo").fetchSemanticsNodes().size == 1
+            }
+            release(true, "Right destination", "release-right-final", true, blue = true)
+            compose.runOnIdle { assertEquals(3, accepted) }
+        } finally {
+            compose.mainClock.autoAdvance = true
+            // Only disposable test-owned rows, never production deletion.
+            fixtures.forEach { runCatching { resolver.delete(it, null, null) } }
+        }
     }
 }

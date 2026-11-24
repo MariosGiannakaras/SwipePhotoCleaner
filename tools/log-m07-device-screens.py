@@ -38,6 +38,15 @@ SCREEN_IDS = (
     "review-partial-retry",
     "review-compact-selected",
     "review-compact-confirmation",
+    "release-before",
+    "release-right-next-early",
+    "release-right-next-mid",
+    "release-next-rest",
+    "release-left-final-early",
+    "release-left-final-mid",
+    "release-final-empty",
+    "release-right-final-early",
+    "release-right-final-mid",
 )
 SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 MAX_BYTES = 500_000
