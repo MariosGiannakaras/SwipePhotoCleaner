@@ -883,6 +883,145 @@ class MediaStoreDeviceTest {
         }
     }
 
+    @Test fun phaseTwoPickerExclusionsAndHighContrastMultiSelectScreens() = runBlocking {
+        // Capture the Phase 2 gaps on genuine Compose screens using only
+        // disposable, app-owned synthetic JPEGs. Real photographs are never read.
+        val token = System.nanoTime()
+        val excludedPath = "Pictures/M07Excluded" + token + "/"
+        val leftPath = "Pictures/M07ContrastLeft" + token + "/"
+        val rightPath = "Pictures/M07ContrastRight" + token + "/"
+        val shades = listOf(
+            Color.WHITE, Color.BLACK, Color.BLUE,
+            Color.YELLOW, Color.GREEN, Color.RED
+        )
+        val photos = shades.mapIndexed { index, shade ->
+            create("m07_contrast_" + index + "_" + token + ".jpg", shade = shade)
+        }.toMutableList()
+        // Mix very light and very dark squares to expose checkmark contrast
+        // problems invisible on solid-blue fixture screenshots.
+        val patterned = requireNotNull(resolver.insert(
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+            ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME,
+                    "m07_checker_" + token + ".jpg")
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, origin)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+        ))
+        fixtures += patterned
+        val bitmap = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888)
+        try {
+            for (y in 0 until 120) {
+                for (x in 0 until 120) {
+                    bitmap.setPixel(x, y, if ((x / 15 + y / 15) % 2 == 0)
+                        Color.WHITE else Color.BLACK)
+                }
+            }
+            requireNotNull(resolver.openOutputStream(patterned, "w")).use {
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it))
+            }
+        } finally {
+            bitmap.recycle()
+        }
+        assertEquals(1, resolver.update(patterned, ContentValues().apply {
+            put(MediaStore.MediaColumns.IS_PENDING, 0)
+        }, null, null))
+        photos += patterned
+        val fingerprints = photos.associateWith(::hash)
+        val originalMeta = photos.associateWith(::metadata)
+        val dao = AppDatabase.get(context).dao()
+        val pair = FolderPair(leftPath = leftPath, rightPath = rightPath)
+        val pairId = dao.savePair(pair)
+        val exclusion = ExcludedFolder(excludedPath)
+        val ids = photos.map { it.toString() }
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        try {
+            dao.addExclusion(exclusion)
+            photos.forEach { dao.savePending(decision(it, rightPath)) }
+            InstrumentationRegistry.getInstrumentation().uiAutomation
+                .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+            ActivityScenario.launch(MainActivity::class.java).use {
+                assertNotNull("Home did not load", device.wait(
+                    Until.findObject(By.text("SwipePhotoCleaner")), 20_000))
+                val settings = device.wait(Until.findObject(By.desc("Settings")), 10_000)
+                assertNotNull("Settings gear is inaccessible", settings)
+                settings!!.click()
+                assertNotNull("Settings did not open",
+                    device.wait(Until.findObject(By.text("Excluded folders")), 10_000))
+                assertNotNull("Persisted exclusion missing from Settings",
+                    device.wait(Until.findObject(By.text(excludedPath)), 10_000))
+                captureVisualEvidence("settings-exclusions")
+
+                val add = device.wait(Until.findObject(By.text("Add folder")), 8_000)
+                assertNotNull("Settings folder picker trigger missing", add)
+                add!!.click()
+                assertNotNull("Settings folder picker did not appear",
+                    device.wait(Until.findObject(By.text("Choose folder")), 10_000))
+                captureVisualEvidence("folder-picker-settings")
+                device.pressBack()
+                assertTrue("Settings sheet did not dismiss",
+                    device.wait(Until.gone(By.text("Choose folder")), 10_000) == true)
+                device.pressBack()
+                assertNotNull("Settings Back did not return Home",
+                    device.wait(Until.findObject(By.text("SwipePhotoCleaner")), 10_000))
+
+                val newPair = device.wait(Until.findObject(By.text("New pair")), 10_000)
+                assertNotNull("Pair editor entry missing", newPair)
+                newPair!!.click()
+                assertNotNull("Pair editor did not open",
+                    device.wait(Until.findObject(By.text("New pair")), 10_000))
+                val choose = device.wait(
+                    Until.findObjects(By.text("Choose existing or new folder")), 10_000)
+                assertNotNull("Pair editor folder pickers missing", choose)
+                assertEquals("Pair must expose left and right folder pickers", 2,
+                    choose!!.size)
+                choose.first().click()
+                assertNotNull("Editor folder picker did not appear",
+                    device.wait(Until.findObject(By.text("Choose folder")), 10_000))
+                captureVisualEvidence("folder-picker-editor")
+                device.pressBack()
+                assertTrue("Editor sheet did not dismiss",
+                    device.wait(Until.gone(By.text("Choose folder")), 10_000) == true)
+                device.pressBack()
+                assertNotNull("Editor Back did not return Home",
+                    device.wait(Until.findObject(By.text("SwipePhotoCleaner")), 10_000))
+
+                val destination = device.wait(Until.findObject(By.text(rightPath)), 10_000)
+                assertNotNull("Synthetic destination missing from Home", destination)
+                destination!!.click()
+                assertNotNull("Seven queued synthetic media missing in Review",
+                    device.wait(Until.findObject(By.text("7 pending photos")), 12_000))
+                captureVisualEvidence("review-multi")
+                val select = device.wait(Until.findObject(By.text("Select")), 10_000)
+                assertNotNull("Review selection control missing", select)
+                select!!.click()
+                val all = device.wait(Until.findObject(By.text("Select all")), 10_000)
+                assertNotNull("Review select-all missing", all)
+                all!!.click()
+                assertNotNull("Seven selected decisions not reflected by UI",
+                    device.wait(Until.findObject(By.text("7 selected")), 10_000))
+                assertEquals("Every synthetic thumbnail must show a selected mark", 7,
+                    device.findObjects(By.desc("Selected")).size)
+                captureVisualEvidence("review-multi-selected")
+                assertNotNull("Seven-photo batch button missing",
+                    device.wait(Until.findObject(By.text("Move (7)")), 10_000))
+            }
+            assertEquals(7, dao.allPending().count { it.photoUri in ids })
+            photos.forEach { uri ->
+                assertEquals("Phase 2 screenshots must never modify source metadata",
+                    originalMeta.getValue(uri), metadata(uri))
+                assertEquals("Phase 2 screenshot must not touch original JPEG bytes",
+                    fingerprints.getValue(uri), hash(uri))
+            }
+            println("M07_MULTI_CONTRAST_PICKER_EXCLUSIONS_VERIFIED seven disposable photos")
+        } finally {
+            dao.removePending(ids)
+            dao.removeExclusion(exclusion)
+            dao.deletePair(pair.copy(id = pairId))
+        }
+    }
+
     @Test fun editedPairKeepsOldPendingDestinationAfterActivityRelaunch() = runBlocking {
         // A real app-owned MediaStore JPEG is queued for the old pair's right
         // destination. Editing the pair must not silently retarget or hide it.
