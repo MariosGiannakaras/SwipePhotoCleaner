@@ -1039,6 +1039,49 @@ class MediaStoreDeviceTest {
                 assertNotNull("Seven-photo batch button missing",
                     device.wait(Until.findObject(By.text("Move (7)")), 10_000))
             }
+            // Use the same disposable photos at a genuinely narrower logical
+            // viewport. Restore the emulator's previous override even if a
+            // visual assertion fails; never change a physical user's device.
+            val oldSize = device.executeShellCommand("wm size")
+            val oldOverride = Regex("Override size: (\\d+x\\d+)").find(oldSize)
+                ?.groupValues?.get(1)
+            val originalWidth = device.displayWidth
+            val density = context.resources.displayMetrics.density
+            val compactWidth = (320 * density).toInt()
+            val compactHeight = (600 * density).toInt()
+            try {
+                device.executeShellCommand("wm size ${compactWidth}x${compactHeight}")
+                val resizeDeadline = SystemClock.uptimeMillis() + 15_000
+                while (device.displayWidth != compactWidth &&
+                    SystemClock.uptimeMillis() < resizeDeadline) SystemClock.sleep(250)
+                assertEquals("Compact emulator width was not applied", compactWidth, device.displayWidth)
+                assertTrue("Compact viewport must be narrower", compactWidth < originalWidth)
+                ActivityScenario.launch(MainActivity::class.java).use {
+                    requireNotNull(device.wait(Until.findObject(By.text(rightPath)), 20_000)).click()
+                    assertNotNull(device.wait(Until.findObject(By.text("7 pending photos")), 12_000))
+                    requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
+                    requireNotNull(device.wait(Until.findObject(By.text("Select all")), 8_000)).click()
+                    assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
+                    val move = requireNotNull(device.wait(Until.findObject(By.text("Move (7)")), 8_000))
+                    assertTrue("Compact move action is outside viewport",
+                        move.visibleBounds.bottom <= device.displayHeight)
+                    captureVisualEvidence("review-compact-selected")
+                    move.click()
+                    assertNotNull(device.wait(Until.findObject(By.text("Move photos?")), 8_000))
+                    assertNotNull(device.wait(Until.findObject(By.text("Continue")), 8_000))
+                    captureVisualEvidence("review-compact-confirmation")
+                    requireNotNull(device.wait(Until.findObject(By.text("Cancel")), 8_000)).click()
+                    assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
+                }
+            } finally {
+                device.executeShellCommand(
+                    if (oldOverride == null) "wm size reset" else "wm size $oldOverride"
+                )
+                val restoreDeadline = SystemClock.uptimeMillis() + 15_000
+                while (device.displayWidth != originalWidth &&
+                    SystemClock.uptimeMillis() < restoreDeadline) SystemClock.sleep(250)
+                assertEquals("Failed to restore original emulator width", originalWidth, device.displayWidth)
+            }
             assertEquals(7, dao.allPending().count { it.photoUri in ids })
             photos.forEach { uri ->
                 assertEquals("Phase 2 screenshots must never modify source metadata",
