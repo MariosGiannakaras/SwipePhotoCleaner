@@ -233,27 +233,36 @@ fun SwipePhoto(
                     ),
                     contentAlignment = Alignment.TopCenter
                 ) {
-                    // The title shares the card rotation but tracks only part of
-                    // the horizontal offset, remaining readable while the image departs.
-                    // Without this compensation, a long destination gets cut by the
-                    // display edge before the swipe is committed.
+                    // Fit the label to the remaining visible strip rather than
+                    // translating a full-width row through the card's own clip.
+                    // Reserve extra space for rotation near the top of the card.
+                    val visibleFraction = (1f - abs(effectiveX) / cardWidthPx * 1.35f)
+                        .coerceIn(0.30f, 1f)
+                    val maxLabelShift = cardWidthPx * (1f - visibleFraction) / 2f
+                    val labelShift = (-effectiveX * 0.65f)
+                        .coerceIn(-maxLabelShift, maxLabelShift)
+                    val labelScale = 0.65f + 0.35f * visibleFraction
                     Row(
-                        Modifier.fillMaxWidth().statusBarsPadding()
-                            .padding(start = 26.dp, end = 26.dp, top = 64.dp)
-                            .graphicsLayer { translationX = -effectiveX * 0.65f },
+                        Modifier.fillMaxWidth(visibleFraction).statusBarsPadding()
+                            .padding(start = 8.dp, end = 8.dp, top = 64.dp)
+                            .graphicsLayer { translationX = labelShift },
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             if (isRight) "→" else "←",
                             color = Color.White,
-                            style = MaterialTheme.typography.titleLarge,
-                            modifier = Modifier.padding(end = 10.dp)
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontSize = MaterialTheme.typography.titleLarge.fontSize * labelScale
+                            ),
+                            modifier = Modifier.padding(end = 6.dp)
                         )
                         Text(
                             if (isRight) visibleRightName else visibleLeftName,
                             color = Color.White,
                             style = MaterialTheme.typography.headlineLarge.copy(
+                                fontSize = MaterialTheme.typography.headlineLarge.fontSize * labelScale,
+                                lineHeight = MaterialTheme.typography.headlineLarge.lineHeight * labelScale,
                                 fontWeight = FontWeight.ExtraBold,
                                 shadow = Shadow(
                                     color = Color.Black.copy(alpha = 0.65f),
