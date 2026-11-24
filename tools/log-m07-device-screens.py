@@ -57,6 +57,13 @@ SCREEN_IDS = (
     "trash-return-selected",
     "preview-zoom",
     "preview-return",
+    "sort-vertical-next",
+    "sort-vertical-previous",
+    "sort-diagonal-next",
+    "keep-held",
+    "trash-held",
+    "keep-settled",
+    "trash-settled",
 )
 SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 MAX_BYTES = 500_000

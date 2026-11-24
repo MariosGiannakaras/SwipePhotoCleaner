@@ -2757,6 +2757,173 @@ class MediaStoreDeviceTest {
         }
     }
 
+    @Test fun phaseTwoVerticalDiagonalAndKeepTrashGesturesPreserveMedia() = runBlocking {
+        val token = System.nanoTime()
+        val shades = listOf(Color.BLUE, Color.GREEN, Color.RED)
+        val images = shades.mapIndexed { i, shade ->
+            create("m07_browse_${token}_$i.jpg", shade = shade)
+        }
+        val expectedShade = images.zip(shades).toMap()
+        val originalHashes = images.associateWith { hash(it) }
+        val originalMetadata = images.associateWith { metadata(it) }
+        val database = AppDatabase.get(context)
+        val dao = database.dao()
+        val keepKey = "keep-trash"
+        val previousKeepCursor = dao.progressFor(keepKey)
+        val pair = FolderPair(leftPath = "Pictures/M07BrowseLeft/", rightPath = "Pictures/M07BrowseRight/")
+        val pairId = dao.savePair(pair)
+        val pairKey = "pair:$pairId"
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        try {
+            automation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+            val ordered = MediaCatalog(context).loadPhotos().filter { it.uri in images }
+            assertEquals(3, ordered.size)
+            fun cursor(key: String, index: Int): SortProgress {
+                val photo = ordered[index]
+                return SortProgress(key, photo.chronologicalMs, photo.id)
+            }
+            dao.saveProgress(cursor(pairKey, 0))
+            dao.saveProgress(cursor(keepKey, 0))
+
+            fun awaitShade(index: Int, label: String) {
+                val shade = expectedShade.getValue(ordered[index].uri)
+                val scratch = File(context.cacheDir, "m07-browse-pixel.png")
+                val deadline = SystemClock.uptimeMillis() + 12_000
+                var lastPixel = Color.BLACK
+                try {
+                    do {
+                        device.waitForIdle()
+                        if (device.takeScreenshot(scratch)) {
+                            val bitmap = BitmapFactory.decodeFile(scratch.absolutePath)
+                            if (bitmap != null) {
+                                try {
+                                    lastPixel = bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
+                                    if (kotlin.math.abs(Color.red(lastPixel) - Color.red(shade)) < 65 &&
+                                        kotlin.math.abs(Color.green(lastPixel) - Color.green(shade)) < 65 &&
+                                        kotlin.math.abs(Color.blue(lastPixel) - Color.blue(shade)) < 65) return
+                                } finally { bitmap.recycle() }
+                            }
+                        }
+                        SystemClock.sleep(200)
+                    } while (SystemClock.uptimeMillis() < deadline)
+                    fail("$label expected decoded shade $shade, got $lastPixel")
+                } finally { scratch.delete() }
+            }
+            suspend fun awaitCursor(key: String, index: Int) {
+                val deadline = SystemClock.uptimeMillis() + 12_000
+                while (dao.progressFor(key) != cursor(key, index) &&
+                    SystemClock.uptimeMillis() < deadline) SystemClock.sleep(150)
+                assertEquals(cursor(key, index), dao.progressFor(key))
+            }
+            fun swipe(x0: Float, y0: Float, x1: Float, y1: Float) {
+                assertTrue(device.swipe(
+                    (device.displayWidth * x0).toInt(), (device.displayHeight * y0).toInt(),
+                    (device.displayWidth * x1).toInt(), (device.displayHeight * y1).toInt(), 24
+                ))
+            }
+            suspend fun assertNoDecisions() {
+                images.forEach {
+                    assertNull(dao.pendingFor(it.toString()))
+                    assertNull(dao.keptFor(it.toString()))
+                }
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use {
+                assertNotNull(device.wait(Until.findObject(By.text(pair.leftPath)), 20_000))
+                val entries = device.findObjects(By.text("Start / Continue sorting"))
+                assertEquals("Expected one folder pair and Keep / Trash", 2, entries.size)
+                entries.first().click()
+                awaitShade(0, "pair start")
+                swipe(.5f, .72f, .5f, .28f)
+                awaitShade(1, "vertical up")
+                awaitCursor(pairKey, 1)
+                captureVisualEvidence("sort-vertical-next")
+                swipe(.5f, .28f, .5f, .72f)
+                awaitShade(0, "vertical down")
+                awaitCursor(pairKey, 0)
+                captureVisualEvidence("sort-vertical-previous")
+                // Vertical displacement dominates in physical pixels, despite
+                // horizontal travel beyond the ordinary assignment threshold.
+                swipe(.3f, .72f, .65f, .28f)
+                awaitShade(1, "diagonal up")
+                awaitCursor(pairKey, 1)
+                captureVisualEvidence("sort-diagonal-next")
+                assertNoDecisions()
+                assertTrue(device.wait(Until.gone(By.text("M07BrowseRight")), 8_000) == true)
+                requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 8_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.text("Keep / Trash")), 12_000))
+                val keepEntries = device.findObjects(By.text("Start / Continue sorting"))
+                assertEquals(2, keepEntries.size)
+                keepEntries.last().click()
+                awaitShade(0, "keep/trash start")
+
+                fun heldChoice(right: Boolean) {
+                    val x = device.displayWidth * .5f
+                    val y = device.displayHeight * .52f
+                    val sign = if (right) 1f else -1f
+                    val downTime = SystemClock.uptimeMillis()
+                    fun inject(action: Int, atX: Float) {
+                        val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, atX, y, 0)
+                        try {
+                            event.source = InputDevice.SOURCE_TOUCHSCREEN
+                            assertTrue(automation.injectInputEvent(event, true))
+                        } finally { event.recycle() }
+                    }
+                    var pointerDown = false
+                    inject(MotionEvent.ACTION_DOWN, x)
+                    pointerDown = true
+                    try {
+                        for (step in 1..5) {
+                            SystemClock.sleep(65)
+                            inject(MotionEvent.ACTION_MOVE, x + sign * device.displayWidth * step * .045f)
+                        }
+                        val label = if (right) "Keep" else "Trash"
+                        assertTrue("Held $label overlay missing",
+                            device.wait(Until.hasObject(By.text(label)), 8_000) == true)
+                        captureVisualEvidence(if (right) "keep-held" else "trash-held")
+                        val finish = x + sign * device.displayWidth * .35f
+                        inject(MotionEvent.ACTION_MOVE, finish)
+                        inject(MotionEvent.ACTION_UP, finish)
+                        pointerDown = false
+                    } finally {
+                        if (pointerDown) inject(MotionEvent.ACTION_CANCEL, x)
+                    }
+                }
+
+                heldChoice(right = true)
+                awaitShade(1, "after Keep")
+                awaitCursor(keepKey, 1)
+                assertNotNull(dao.keptFor(ordered[0].uri.toString()))
+                assertNull(dao.pendingFor(ordered[0].uri.toString()))
+                captureVisualEvidence("keep-settled")
+                heldChoice(right = false)
+                awaitShade(2, "after Trash")
+                awaitCursor(keepKey, 2)
+                assertEquals("trash", dao.pendingFor(ordered[1].uri.toString())?.target)
+                assertNull(dao.keptFor(ordered[1].uri.toString()))
+                captureVisualEvidence("trash-settled")
+                assertNull(dao.pendingFor(ordered[2].uri.toString()))
+                assertNull(dao.keptFor(ordered[2].uri.toString()))
+                assertEquals(cursor(pairKey, 1), dao.progressFor(pairKey))
+                images.forEach {
+                    assertEquals(originalHashes[it], hash(it))
+                    assertEquals(originalMetadata[it], metadata(it))
+                }
+                println("M07_VERTICAL_DIAGONAL_KEEP_TRASH actual gestures and media invariants verified")
+            }
+        } finally {
+            dao.removePending(images.map { it.toString() })
+            images.forEach { dao.removeKept(it.toString()) }
+            dao.deletePair(pair.copy(id = pairId))
+            database.openHelper.writableDatabase.execSQL(
+                "DELETE FROM sort_progress WHERE modeKey = ?", arrayOf(pairKey))
+            if (previousKeepCursor != null) dao.saveProgress(previousKeepCursor)
+            else database.openHelper.writableDatabase.execSQL(
+                "DELETE FROM sort_progress WHERE modeKey = ?", arrayOf(keepKey))
+        }
+    }
+
     @Test fun actualReviewPreviewSelectionAndCancelledBatchKeepsOriginalImage() = runBlocking {
         val uri = create("m06_review_preview_${System.nanoTime()}.jpg")
         val initialBytes = bytes(uri)
