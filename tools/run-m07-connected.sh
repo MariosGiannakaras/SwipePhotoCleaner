@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Capture the narrow synthetic gesture trace on the HOST as the device runs.
+# If adb disappears, the trace already written remains readable; no artifacts.
+set -euo pipefail
+trace="$(mktemp)"
+adb logcat -v brief -s SPC_M07_GESTURE:I AndroidRuntime:E > "$trace" 2>&1 &
+log_pid=$!
+cleanup() {
+    kill "$log_pid" 2>/dev/null || true
+    wait "$log_pid" 2>/dev/null || true
+    echo "M07_GESTURE_HOST_TRACE_BEGIN"
+    tail -n 160 "$trace"
+    echo "M07_GESTURE_HOST_TRACE_END"
+    rm -f "$trace"
+}
+trap cleanup EXIT
+if gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=com.marios.swipephotocleaner.data.SelectedPhotosDeviceTest --no-daemon --stacktrace; then
+    exit 0
+else
+    result=$?
+    echo "M07_EMULATOR_FAILURE_HOST_MEMORY"
+    free -m || true
+    adb devices -l || true
+    # Kernel diagnostics may be inaccessible on the hosted runner.
+    sudo dmesg --color=never 2>/dev/null | grep -Ei 'out of memory|oom-kill|killed process|segfault' | tail -n 30 || true
+    python3 tools/log-m07-device-screens.py --allow-missing || true
+    exit "$result"
+fi

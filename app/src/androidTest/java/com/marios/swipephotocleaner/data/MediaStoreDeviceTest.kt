@@ -2758,6 +2758,8 @@ class MediaStoreDeviceTest {
     }
 
     @Test fun phaseTwoVerticalDiagonalAndKeepTrashGesturesPreserveMedia() = runBlocking {
+        fun stage(label: String) { Log.i("SPC_M07_GESTURE", label) }
+        stage("begin fixture setup")
         val token = System.nanoTime()
         val shades = listOf(Color.BLUE, Color.GREEN, Color.RED)
         val images = shades.mapIndexed { i, shade ->
@@ -2787,34 +2789,41 @@ class MediaStoreDeviceTest {
             dao.saveProgress(cursor(keepKey, 0))
 
             fun awaitShade(index: Int, label: String) {
+                stage("await frame: $label")
                 val shade = expectedShade.getValue(ordered[index].uri)
-                val scratch = File(context.cacheDir, "m07-browse-pixel.png")
                 val deadline = SystemClock.uptimeMillis() + 12_000
                 var lastPixel = Color.BLACK
-                try {
-                    do {
-                        device.waitForIdle()
-                        if (device.takeScreenshot(scratch)) {
-                            val bitmap = BitmapFactory.decodeFile(scratch.absolutePath)
+                do {
+                    // Sample actual display pixels directly; avoid encoding and
+                    // decoding a full-screen PNG on every polling iteration.
+                    val captured = automation.takeScreenshot()
+                    if (captured != null) {
+                        try {
+                            val bitmap = if (captured.config == Bitmap.Config.HARDWARE)
+                                captured.copy(Bitmap.Config.ARGB_8888, false) else captured
                             if (bitmap != null) {
                                 try {
                                     lastPixel = bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
                                     if (kotlin.math.abs(Color.red(lastPixel) - Color.red(shade)) < 65 &&
                                         kotlin.math.abs(Color.green(lastPixel) - Color.green(shade)) < 65 &&
-                                        kotlin.math.abs(Color.blue(lastPixel) - Color.blue(shade)) < 65) return
-                                } finally { bitmap.recycle() }
+                                        kotlin.math.abs(Color.blue(lastPixel) - Color.blue(shade)) < 65) {
+                                        stage("frame verified: $label")
+                                        return
+                                    }
+                                } finally { if (bitmap !== captured) bitmap.recycle() }
                             }
-                        }
-                        SystemClock.sleep(200)
-                    } while (SystemClock.uptimeMillis() < deadline)
-                    fail("$label expected decoded shade $shade, got $lastPixel")
-                } finally { scratch.delete() }
+                        } finally { captured.recycle() }
+                    }
+                    SystemClock.sleep(350)
+                } while (SystemClock.uptimeMillis() < deadline)
+                fail("$label expected decoded shade $shade, got $lastPixel")
             }
             suspend fun awaitCursor(key: String, index: Int) {
                 val deadline = SystemClock.uptimeMillis() + 12_000
                 while (dao.progressFor(key) != cursor(key, index) &&
                     SystemClock.uptimeMillis() < deadline) SystemClock.sleep(150)
-                assertEquals(cursor(key, index), dao.progressFor(key))
+                assertEquals("Cursor $key index $index", cursor(key, index), dao.progressFor(key))
+                stage("cursor verified: $key index $index")
             }
             fun swipe(x0: Float, y0: Float, x1: Float, y1: Float) {
                 assertTrue(device.swipe(
@@ -2829,10 +2838,12 @@ class MediaStoreDeviceTest {
                 }
             }
 
+            stage("launch MainActivity")
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertNotNull(device.wait(Until.findObject(By.text(pair.leftPath)), 20_000))
                 val entries = device.findObjects(By.text("Start / Continue sorting"))
                 assertEquals("Expected one folder pair and Keep / Trash", 2, entries.size)
+                stage("enter folder sort")
                 entries.first().click()
                 awaitShade(0, "pair start")
                 swipe(.5f, .72f, .5f, .28f)
@@ -2855,10 +2866,12 @@ class MediaStoreDeviceTest {
                 assertNotNull(device.wait(Until.findObject(By.text("Keep / Trash")), 12_000))
                 val keepEntries = device.findObjects(By.text("Start / Continue sorting"))
                 assertEquals(2, keepEntries.size)
+                stage("enter Keep / Trash")
                 keepEntries.last().click()
                 awaitShade(0, "keep/trash start")
 
                 fun heldChoice(right: Boolean) {
+                    stage("held gesture: right=$right")
                     val x = device.displayWidth * .5f
                     val y = device.displayHeight * .52f
                     val sign = if (right) 1f else -1f
@@ -2881,6 +2894,7 @@ class MediaStoreDeviceTest {
                         val label = if (right) "Keep" else "Trash"
                         assertTrue("Held $label overlay missing",
                             device.wait(Until.hasObject(By.text(label)), 8_000) == true)
+                        stage("capture held overlay: $label")
                         captureVisualEvidence(if (right) "keep-held" else "trash-held")
                         val finish = x + sign * device.displayWidth * .35f
                         inject(MotionEvent.ACTION_MOVE, finish)
@@ -2910,9 +2924,11 @@ class MediaStoreDeviceTest {
                     assertEquals(originalHashes[it], hash(it))
                     assertEquals(originalMetadata[it], metadata(it))
                 }
+                stage("all gesture and media invariants verified")
                 println("M07_VERTICAL_DIAGONAL_KEEP_TRASH actual gestures and media invariants verified")
             }
         } finally {
+            stage("cleanup fixture state")
             dao.removePending(images.map { it.toString() })
             images.forEach { dao.removeKept(it.toString()) }
             dao.deletePair(pair.copy(id = pairId))
