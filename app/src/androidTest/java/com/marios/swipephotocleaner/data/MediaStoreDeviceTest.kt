@@ -226,7 +226,7 @@ class MediaStoreDeviceTest {
                 resolver, listOf(photo)
             ).intentSender
             assertEquals(Activity.RESULT_CANCELED,
-                confirmSystemDialog(deniedSender, approve = false))
+                confirmSystemDialog(deniedSender, approve = false, evidence = "system-write-cancel"))
             assertEquals(queued, db.dao().pendingFor(photo.toString()))
             assertEquals(prior, metadata(photo))
             assertEquals(beforeHash, hash(photo))
@@ -237,7 +237,7 @@ class MediaStoreDeviceTest {
                 resolver, listOf(photo)
             ).intentSender
             assertEquals(Activity.RESULT_OK,
-                confirmSystemDialog(approvedSender, approve = true))
+                confirmSystemDialog(approvedSender, approve = true, evidence = "system-write-approve"))
             val outcome = MediaOperations(context, db.dao())
                 .executeAfterConsent(listOf(queued), false)
             assertEquals("Foreign-owner move failed: ${outcome.lastError}",
@@ -389,7 +389,7 @@ class MediaStoreDeviceTest {
             ).intentSender
             assertEquals("User cancellation must be delivered by Android",
                 Activity.RESULT_CANCELED,
-                confirmSystemDialog(intentSender, approve = false))
+                confirmSystemDialog(intentSender, approve = false, evidence = "system-trash-cancel"))
             // Explicitly NO executeAfterConsent call: app must never infer approval.
             assertFalse("Cancelled system request must not trash the foreign JPEG",
                 isTrashed(photo))
@@ -442,7 +442,7 @@ class MediaStoreDeviceTest {
                 resolver, listOf(photo), true
             ).intentSender
             assertEquals("Actual Android trash approval missing",
-                Activity.RESULT_OK, confirmSystemDialog(trashSender, approve = true))
+                Activity.RESULT_OK, confirmSystemDialog(trashSender, approve = true, evidence = "system-trash-approve"))
             assertTrue("Android did not mark foreign photo as trashed", isTrashed(photo))
 
             val result = MediaOperations(context, db.dao())
@@ -813,7 +813,7 @@ class MediaStoreDeviceTest {
             throw AssertionError("Home item missing: " + text + "; " +
                 foregroundSnapshot(device))
         }
-        fun showReview(homeLabel: String, title: String, pendingCount: Int) {
+        fun showReview(homeLabel: String, title: String, pendingCount: Int, captureTrash: Boolean = false) {
             assertNotNull("Home did not render",
                 device.wait(Until.findObject(By.text("SwipePhotoCleaner")), 15_000))
             findHomeText(homeLabel).click()
@@ -825,6 +825,21 @@ class MediaStoreDeviceTest {
                 device.wait(Until.findObject(By.text(expected)), 10_000))
             assertTrue("Review must show synthetic image thumbnails",
                 device.wait(Until.hasObject(By.desc("Photo")), 10_000))
+            if (captureTrash) {
+                captureVisualEvidence("trash-review")
+                requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
+                requireNotNull(device.wait(Until.findObject(By.text("Select all")), 8_000)).click()
+                val trashAction = requireNotNull(device.wait(
+                    Until.findObject(By.text("Move to trash (1)")), 8_000))
+                captureVisualEvidence("trash-selected")
+                trashAction.click()
+                assertNotNull(device.wait(Until.findObject(By.text("Move to system trash?")), 8_000))
+                captureVisualEvidence("trash-confirmation")
+                requireNotNull(device.wait(Until.findObject(By.text("Cancel")), 8_000)).click()
+                assertNotNull("Cancelled app confirmation must retain selection",
+                    device.wait(Until.findObject(By.text("Move to trash (1)")), 8_000))
+                captureVisualEvidence("trash-return-selected")
+            }
             device.pressBack()
             assertNotNull("Review Back must return to Home",
                 device.wait(Until.findObject(By.text("SwipePhotoCleaner")), 10_000))
@@ -860,7 +875,7 @@ class MediaStoreDeviceTest {
                 ActivityScenario.launch(MainActivity::class.java).use {
                     showReview(firstPath, firstPath.trimEnd('/').substringAfterLast('/'), 1)
                     showReview(secondPath, secondPath.trimEnd('/').substringAfterLast('/'), 2)
-                    showReview("Pending trash (1)", "Pending trash", 1)
+                    showReview("Pending trash (1)", "Pending trash", 1, captureTrash = launchNumber == 0)
                     assertEquals("Keep review mark lost across UI navigation",
                         reviewedKeep.toString(),
                         dao.keptFor(reviewedKeep.toString())?.photoUri)
@@ -2025,7 +2040,7 @@ class MediaStoreDeviceTest {
         return "foreground=${device.currentPackageName}; buttons=$buttons; labels=$labels"
     }
 
-    private fun confirmSystemDialog(sender: IntentSender, approve: Boolean): Int {
+    private fun confirmSystemDialog(sender: IntentSender, approve: Boolean, evidence: String? = null): Int {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         ConsentProbeActivity.results.clear()
         // launch(Class) can resolve against the separate .test APK package under
@@ -2044,6 +2059,11 @@ class MediaStoreDeviceTest {
                     (if (approve) "positive" else "negative") +
                     " action; " + foregroundSnapshot(device)
                 )
+            if (evidence != null) {
+                captureVisualEvidence(evidence)
+                // Capture must not authorize the operation or replace its actual UI action.
+                assertTrue("System consent action no longer visible after capture", button.isEnabled)
+            }
             button.click()
             // UiAutomator may report a click before Android's modal has consumed
             // its touch. If that exact action is still visibly available after
@@ -2775,9 +2795,32 @@ class MediaStoreDeviceTest {
                     device.wait(Until.findObject(By.text("Photo preview")), 10000))
                 captureVisualEvidence("preview")
                 assertBlueSyntheticPhotoVisible("preview")
+                // A square JPEG is letterboxed at rest. Pinch to increase the
+                // visible vertical blue span; accessibility alone cannot prove zoom.
+                fun blueSpan(): Int {
+                    val file = File(context.cacheDir, "m07-preview-zoom.png")
+                    try {
+                        assertTrue(device.takeScreenshot(file))
+                        val bitmap = requireNotNull(BitmapFactory.decodeFile(file.absolutePath))
+                        try {
+                            return (0 until bitmap.height step 4).count { y ->
+                                val pixel = bitmap.getPixel(bitmap.width / 2, y)
+                                Color.blue(pixel) > 180 && Color.red(pixel) < 60 && Color.green(pixel) < 60
+                            }
+                        } finally { bitmap.recycle() }
+                    } finally { file.delete() }
+                }
+                val beforeZoom = blueSpan()
+                val photoNode = requireNotNull(device.wait(Until.findObject(By.desc("Photo")), 8_000))
+                photoNode.pinchOpen(0.7f)
+                device.waitForIdle()
+                SystemClock.sleep(500)
+                assertTrue("Pinch must visibly enlarge decoded image", blueSpan() > beforeZoom + 15)
+                captureVisualEvidence("preview-zoom")
                 device.pressBack()
                 assertNotNull("Back from preview did not restore Review",
                     device.wait(Until.findObject(By.text("1 pending photo")), 10000))
+                captureVisualEvidence("preview-return")
                 val select = device.wait(Until.findObject(By.text("Select")), 8000)
                 assertNotNull("Review selection action missing", select)
                 select!!.click()

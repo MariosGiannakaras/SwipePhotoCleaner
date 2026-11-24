@@ -47,6 +47,16 @@ SCREEN_IDS = (
     "release-final-empty",
     "release-right-final-early",
     "release-right-final-mid",
+    "system-write-cancel",
+    "system-write-approve",
+    "system-trash-cancel",
+    "system-trash-approve",
+    "trash-review",
+    "trash-selected",
+    "trash-confirmation",
+    "trash-return-selected",
+    "preview-zoom",
+    "preview-return",
 )
 SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 MAX_BYTES = 500_000
