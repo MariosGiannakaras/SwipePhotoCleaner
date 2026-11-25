@@ -5,6 +5,8 @@ import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 data class GalleryPhoto(
@@ -22,6 +24,8 @@ data class GalleryPhoto(
 
 class MediaCatalog(private val context: Context) {
     suspend fun loadPhotos(): List<GalleryPhoto> = withContext(Dispatchers.IO) {
+        val scanContext = currentCoroutineContext()
+        scanContext.ensureActive()
         val result = mutableListOf<GalleryPhoto>()
         val projection = arrayOf(
             MediaStore.Images.Media._ID,
@@ -47,7 +51,9 @@ class MediaCatalog(private val context: Context) {
             val takenCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN)
             val modifiedCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
             val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
-            while (cursor.moveToNext()) {
+            while (true) {
+                scanContext.ensureActive()
+                if (!cursor.moveToNext()) break
                 val id = cursor.getLong(idCol)
                 val volume = cursor.getString(volumeCol) ?: continue
                 val path = cursor.getString(folderCol) ?: continue
@@ -66,6 +72,7 @@ class MediaCatalog(private val context: Context) {
                 )
             }
         }
+        scanContext.ensureActive()
         result.sortedWith(compareByDescending<GalleryPhoto> { it.chronologicalMs }.thenByDescending { it.id }.thenByDescending { it.volume })
     }
 }

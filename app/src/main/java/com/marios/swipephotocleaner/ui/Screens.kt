@@ -312,20 +312,26 @@ fun SortDeckScreen(
         anchor = viewModel.progress(modeKey)
         cursorLoaded = true
     }
-    val pendingUris = pending.map { it.photoUri }.toSet() + localQueued
-    val reviewedUris = kept.map { it.photoUri }.toSet()
-    val options = photos.filter {
-        it.uri.toString() !in pendingUris &&
-            !FolderRules.isExcluded(it.path, exclusions) &&
-            (pair == null || FolderRules.isVisibleSource(
+    // Browsing changes only the anchor; do not rebuild the deck on every frame.
+    val pendingUris = remember(pending, localQueued) { pending.map { it.photoUri }.toSet() + localQueued }
+    val reviewedUris = remember(kept) { kept.map { it.photoUri }.toSet() }
+    val visibleSources = remember(photos, pair, exclusions) {
+        photos.filter {
+            if (pair == null) !FolderRules.isExcluded(it.path, exclusions)
+            else FolderRules.isVisibleSource(
                 it.path, pair.leftPath, pair.rightPath,
                 pair.showLeftSource, pair.showRightSource, exclusions
-            )) &&
-            (pair != null || it.uri.toString() !in reviewedUris)
+            )
+        }
     }
-    val index = SortCursor.nextIndex(
-        options.map { SortKey(it.chronologicalMs, it.id, it.volume) }, anchor
-    )
+    val options = remember(visibleSources, pendingUris, reviewedUris, pair) {
+        visibleSources.filter {
+            val uri = it.uri.toString()
+            uri !in pendingUris && (pair != null || uri !in reviewedUris)
+        }
+    }
+    val cursorKeys = remember(options) { options.map { SortKey(it.chronologicalMs, it.id, it.volume) } }
+    val index = remember(cursorKeys, anchor) { SortCursor.nextIndex(cursorKeys, anchor) }
     // Never show the first image as an actionable swipe before saved progress loads.
     val current = if (cursorLoaded) options.getOrNull(index) else null
     val next = if (cursorLoaded) options.getOrNull(index + 1) else null
@@ -436,19 +442,21 @@ fun ReviewScreen(
     onExecute: (Set<String>) -> Unit,
     onBack: () -> Unit
 ) {
-    val queue = pending.filter {
-        if (isTrash) it.target == "trash"
-        else it.target == "folder" && it.destinationPath == path
+    val queue = remember(pending, isTrash, path) {
+        pending.filter {
+            if (isTrash) it.target == "trash"
+            else it.target == "folder" && it.destinationPath == path
+        }
     }
     // Empty queues must render browse state immediately, even before the root's
     // asynchronous selection reconciliation effect has run.
     val showSelection = selectionMode && queue.isNotEmpty()
-    val photosByUri = photos.associateBy { it.uri.toString() }
+    val photosByUri = remember(photos) { photos.associateBy { it.uri.toString() } }
     var overflow by remember { mutableStateOf(false) }
     var changeDestination by remember { mutableStateOf(false) }
     var destinationText by remember { mutableStateOf("") }
     var showingErrors by remember { mutableStateOf(false) }
-    val problemEntries = queue.filter { !it.errorMessage.isNullOrBlank() }
+    val problemEntries = remember(queue) { queue.filter { !it.errorMessage.isNullOrBlank() } }
     val gridState = rememberLazyGridState(
         initialFirstVisibleItemIndex = initialScroll,
         initialFirstVisibleItemScrollOffset = initialScrollOffset

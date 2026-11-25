@@ -6,6 +6,8 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.MediaStore
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Before
@@ -66,6 +68,30 @@ class MediaCatalogRobolectricTest {
         ), first.map { it.toString() })
     }
 
+    @Test fun largeSyntheticCatalogRetainsAllIdentitiesAndOrder() = runBlocking {
+        provider.photos = (1L..20_000L).map { id ->
+            photo(id, 1700000000000L, 1700000000L)
+        }
+        val photos = MediaCatalog(RuntimeEnvironment.getApplication()).loadPhotos()
+        assertEquals(20_000, photos.size)
+        assertEquals((20_000L downTo 1L).toList(), photos.map { it.id })
+        assertEquals(20_000, photos.map { it.uri }.toSet().size)
+        assertTrue(provider.cursorClosed)
+    }
+
+    @Test fun cancelledScanClosesCursorWithoutReadingRemainingRows() = runBlocking {
+        provider.photos = (1L..1_000L).map { photo(it, null, 1700000000L) }
+        val scan = async(start = CoroutineStart.LAZY) {
+            MediaCatalog(RuntimeEnvironment.getApplication()).loadPhotos()
+        }
+        provider.onRow = { position -> if (position == 99) scan.cancel() }
+        scan.start()
+        scan.join()
+        assertTrue(scan.isCancelled)
+        assertEquals(100, provider.rowsVisited)
+        assertTrue(provider.cursorClosed)
+    }
+
     @Test fun emptyButAccessibleGalleryIsNotAnError() = runBlocking {
         provider.photos = emptyList()
         assertTrue(MediaCatalog(RuntimeEnvironment.getApplication()).loadPhotos().isEmpty())
@@ -96,6 +122,9 @@ class MediaCatalogRobolectricTest {
         var photos: List<Map<String, Any?>> = emptyList()
         var returnNull = false
         var lastSelection: String? = null
+        var cursorClosed = false
+        var rowsVisited = 0
+        var onRow: ((Int) -> Unit)? = null
 
         override fun onCreate() = true
         override fun getType(uri: Uri): String? = "image/jpeg"
@@ -111,7 +140,20 @@ class MediaCatalogRobolectricTest {
             lastSelection = selection
             if (returnNull) return null
             val columns = projection ?: return null
-            return MatrixCursor(columns).apply {
+            cursorClosed = false
+            rowsVisited = 0
+            return object : MatrixCursor(columns) {
+                override fun onMove(oldPosition: Int, newPosition: Int): Boolean {
+                    rowsVisited++
+                    onRow?.invoke(newPosition)
+                    return super.onMove(oldPosition, newPosition)
+                }
+
+                override fun close() {
+                    cursorClosed = true
+                    super.close()
+                }
+            }.apply {
                 photos.forEach { photo -> addRow(columns.map { photo[it] }.toTypedArray()) }
             }
         }

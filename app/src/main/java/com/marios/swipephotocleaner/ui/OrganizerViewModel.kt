@@ -3,6 +3,7 @@ package com.marios.swipephotocleaner.ui
 import android.app.Application
 import android.app.PendingIntent
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.marios.swipephotocleaner.core.FolderRules
@@ -41,6 +42,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     val exclusions = dao.observeExclusions().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val kept = dao.observeKept().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    private var galleryRefresh: Job? = null
     private val refreshGeneration = AtomicLong(0L) // suppress stale out-of-order gallery refreshes
     private val _photos = MutableStateFlow<List<GalleryPhoto>>(emptyList())
     val photos = _photos.asStateFlow()
@@ -54,6 +56,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     fun invalidatePhotos(permissionRevision: Int) {
         activePermissionRevision = permissionRevision
         refreshGeneration.incrementAndGet()
+        galleryRefresh?.cancel()
         _photosPermissionRevision.value = -1
         _photos.value = emptyList()
     }
@@ -76,7 +79,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     fun refreshPhotos(permissionRevision: Int = activePermissionRevision) {
         if (permissionRevision != activePermissionRevision) invalidatePhotos(permissionRevision)
         val generation = refreshGeneration.incrementAndGet()
-        viewModelScope.launch {
+        galleryRefresh?.cancel()
+        galleryRefresh = viewModelScope.launch {
             try {
                 val gallery = catalog.loadPhotos()
                 if (generation != refreshGeneration.get()) return@launch
