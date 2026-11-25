@@ -237,7 +237,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                         "sort" -> SortDeckScreen(
                             pair = pair, photos = photos, pending = pending,
                             kept = kept, exclusions = exclusions.map { it.path },
-                            viewModel = vm, onClose = ::back
+                            viewModel = vm, onClose = ::back,
+                            permissionRevision = permissionRefresh
                         )
                         "review" -> ReviewScreen(
                             path = reviewPath,

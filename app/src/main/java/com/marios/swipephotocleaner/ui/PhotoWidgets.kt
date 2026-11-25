@@ -49,16 +49,31 @@ fun GalleryImage(
     thumbnailPx: Int = 1024,
     scale: ContentScale = ContentScale.Fit
 ) {
+    val bitmap = rememberGalleryBitmap(uri, thumbnailPx)
+    GalleryBitmap(bitmap, modifier, scale)
+}
+
+// Key the state object itself, not just the producer coroutine. A new URI must
+// never inherit the old decoded bitmap while its own load is outstanding.
+@Composable
+private fun rememberGalleryBitmap(uri: Uri, thumbnailPx: Int): Bitmap? {
     val context = LocalContext.current
-    val bitmap by produceState<Bitmap?>(initialValue = null, uri, thumbnailPx) {
-        value = withContext(Dispatchers.IO) {
+    return key(context, uri, thumbnailPx) {
+        val bitmap by produceState<Bitmap?>(initialValue = null) {
+            value = withContext(Dispatchers.IO) {
             runCatching {
                 context.contentResolver.loadThumbnail(
                     uri, Size(thumbnailPx, thumbnailPx), null
                 )
-            }.getOrNull()
+                }.getOrNull()
+            }
         }
+        bitmap
     }
+}
+
+@Composable
+private fun GalleryBitmap(bitmap: Bitmap?, modifier: Modifier, scale: ContentScale) {
     Box(modifier.background(Color(0xFF161616)), contentAlignment = Alignment.Center) {
         if (bitmap != null) {
             Image(
@@ -91,7 +106,8 @@ fun SwipePhoto(
     // cancelled by navigation/lifecycle. Keep the outgoing frame visible while
     // Compose re-renders the next database-backed photo.
     val newestPhoto by rememberUpdatedState(photo)
-    val newestNext by rememberUpdatedState(nextPhoto)
+    val newestLeftName by rememberUpdatedState(leftName)
+    val newestRightName by rememberUpdatedState(rightName)
     val latestLeft by rememberUpdatedState(onLeft)
     val latestRight by rememberUpdatedState(onRight)
     val latestNextBrowse by rememberUpdatedState(onNext)
@@ -130,22 +146,21 @@ fun SwipePhoto(
         }
     }
 
-    LaunchedEffect(photo?.uri, nextPhoto?.uri, leftName, rightName, departing) {
-        if (!departing) {
-            visiblePhoto = photo
-            visibleNext = nextPhoto
-            visibleLeftName = leftName
-            visibleRightName = rightName
-        }
-    }
+    // Live cards follow the same composition as the callbacks. Only an accepted
+    // departure is allowed to retain an earlier visual snapshot.
+    val foreground = if (departing) visiblePhoto else photo
+    val behind = if (departing) visibleNext else nextPhoto
+    val displayLeftName = if (departing) visibleLeftName else leftName
+    val displayRightName = if (departing) visibleRightName else rightName
+    val foregroundBitmap = if (foreground != null) rememberGalleryBitmap(foreground.uri, 1024) else null
+    val latestBitmap by rememberUpdatedState(foregroundBitmap)
+    val latestNext by rememberUpdatedState(nextPhoto)
 
     Box(modifier.background(Color.Black)) {
         // Keep this deck mounted when the last decision changes photo to null.
         // The empty state may appear behind the outgoing card, never replace it mid-flight.
         if (photo == null) emptyContent()
-        val behind = visibleNext
         if (behind != null) GalleryImage(behind.uri, Modifier.fillMaxSize())
-        val foreground = visiblePhoto
         if (foreground != null) Box(
             Modifier.fillMaxSize()
                 .onSizeChanged { cardWidthPx = it.width.toFloat().coerceAtLeast(1f) }
@@ -159,10 +174,18 @@ fun SwipePhoto(
                     shape = RoundedCornerShape(18.dp)
                     clip = abs(offset) > 8f
                 }
-                .pointerInput(foreground.uri) {
+                .pointerInput(foreground, displayLeftName, displayRightName) {
+                    var decodedAtStart = false
+                    fun matchesCurrent() = newestPhoto == foreground &&
+                        newestLeftName == displayLeftName && newestRightName == displayRightName
                     detectDragGestures(
+                        onDragStart = {
+                            decodedAtStart = matchesCurrent() && latestBitmap != null
+                        },
                         onDragEnd = {
-                            if (!departing && !returning) {
+                            if (!departing && !returning && !matchesCurrent()) {
+                                settleBack()
+                            } else if (!departing && !returning) {
                                 val action = SwipeGesturePolicy.classify(
                                     dragX, dragY, size.width.toFloat(), size.height.toFloat()
                                 )
@@ -172,16 +195,20 @@ fun SwipePhoto(
                                         val startX = dragX
                                         val targetX = if (right) size.width.toFloat()
                                             else -size.width.toFloat()
-                                        val accepted = if (right) latestRight() else latestLeft()
+                                        // Never queue an image the user could not see at gesture start.
+                                        val accepted = decodedAtStart && latestBitmap != null &&
+                                            if (right) latestRight() else latestLeft()
                                         if (accepted) {
+                                            visiblePhoto = foreground
+                                            visibleNext = latestNext
+                                            visibleLeftName = displayLeftName
+                                            visibleRightName = displayRightName
                                             departing = true
                                             scope.launch {
                                                 release.snapTo(startX)
                                                 dragX = 0f
                                                 dragY = 0f
                                                 release.animateTo(targetX, animationSpec = tween(220))
-                                                visiblePhoto = newestPhoto
-                                                visibleNext = newestNext
                                                 release.snapTo(0f)
                                                 departing = false
                                             }
@@ -214,7 +241,7 @@ fun SwipePhoto(
                     )
                 }
         ) {
-            GalleryImage(foreground.uri, Modifier.fillMaxSize())
+            GalleryBitmap(foregroundBitmap, Modifier.fillMaxSize(), ContentScale.Fit)
             val effectiveX = dragX + release.value
             // Vertical browsing remains visually neutral and never selects a destination.
             if (abs(effectiveX) > 12f && (departing || abs(effectiveX) > abs(dragY))) {
@@ -258,7 +285,7 @@ fun SwipePhoto(
                             modifier = Modifier.padding(end = 6.dp)
                         )
                         Text(
-                            if (isRight) visibleRightName else visibleLeftName,
+                            if (isRight) displayRightName else displayLeftName,
                             color = Color.White,
                             style = MaterialTheme.typography.headlineLarge.copy(
                                 fontSize = MaterialTheme.typography.headlineLarge.fontSize * labelScale,

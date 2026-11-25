@@ -30,19 +30,62 @@ import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import org.junit.Assert.assertEquals
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
  * Frame-clock regression for the actual production swipe component. This test
- * uses deliberately unresolvable synthetic URIs: it verifies card lifetime and
- * destination-overlay timing, not thumbnail loading or real media operations.
- * The existing MediaStoreDeviceTest covers actual media, drag and durable Undo.
+ * uses disposable test-owned MediaStore images for card lifetime and
+ * destination-overlay timing. Unreadable URIs are covered separately.
+ * The existing MediaStoreDeviceTest covers durable decisions and Undo.
  */
 @RunWith(AndroidJUnit4::class)
 class SwipeReleaseDeviceTest {
     @get:Rule val compose = createComposeRule()
+
+    private val ownedFixtures = mutableListOf<Uri>()
+
+    @After fun removeOwnedFixtures() {
+        val resolver = InstrumentationRegistry.getInstrumentation().targetContext.contentResolver
+        ownedFixtures.forEach { runCatching { resolver.delete(it, null, null) } }
+    }
+
+    private fun decodedFixture(name: String, shade: Int): GalleryPhoto {
+        val resolver = InstrumentationRegistry.getInstrumentation().targetContext.contentResolver
+        val path = "Pictures/SwipePhotoCleanerIdentity/"
+        val uri = requireNotNull(resolver.insert(
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+            ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, path)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+        ))
+        ownedFixtures += uri
+        val bitmap = Bitmap.createBitmap(320, 560, Bitmap.Config.ARGB_8888)
+        try {
+            bitmap.eraseColor(shade)
+            resolver.openOutputStream(uri, "w")!!.use {
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it))
+            }
+        } finally {
+            bitmap.recycle()
+        }
+        check(resolver.update(uri, ContentValues().apply {
+            put(MediaStore.MediaColumns.IS_PENDING, 0)
+        }, null, null) == 1)
+        val id = ContentUris.parseId(uri)
+        return GalleryPhoto(id, uri, "external_primary", path, name, id, id, 0L)
+    }
+
+    private fun waitForDecoded(count: Int) {
+        compose.waitUntil(timeoutMillis = 12_000) {
+            compose.onAllNodesWithContentDescription("Photo").fetchSemanticsNodes().size == count
+        }
+    }
 
     private fun photo(id: Long) = GalleryPhoto(
         id, ContentUris.withAppendedId(Uri.parse("content://invalid.swipe.fixture/images"), id),
@@ -50,8 +93,8 @@ class SwipeReleaseDeviceTest {
     )
 
     @Test fun acceptedSwipeRetainsOverlayUntilReleaseEndsIncludingLastPhoto() {
-        val first = photo(1)
-        val second = photo(2)
+        val first = decodedFixture("animation-blue.jpg", android.graphics.Color.BLUE)
+        val second = decodedFixture("animation-yellow.jpg", android.graphics.Color.YELLOW)
         val current = mutableStateOf<GalleryPhoto?>(first)
         val next = mutableStateOf<GalleryPhoto?>(second)
         var accepted = 0
@@ -79,7 +122,7 @@ class SwipeReleaseDeviceTest {
                 )
             }
         }
-        compose.waitForIdle()
+        waitForDecoded(2)
         fun release(right: Boolean, label: String, emptyAfter: Boolean) {
             compose.mainClock.autoAdvance = false
             try {
@@ -102,14 +145,57 @@ class SwipeReleaseDeviceTest {
         }
         release(right = true, label = "Right destination", emptyAfter = false)
         compose.runOnIdle { assertEquals(1, accepted) }
+        waitForDecoded(1)
         release(right = false, label = "Left destination", emptyAfter = true)
         compose.runOnIdle {
             assertEquals(2, accepted)
             current.value = first
         }
-        compose.waitForIdle()
+        waitForDecoded(1)
         release(right = true, label = "Right destination", emptyAfter = true)
         compose.runOnIdle { assertEquals(3, accepted) }
+    }
+
+    @Test fun unreadableReplacementCannotInheritThumbnailOrAcceptDecision() {
+        val first = decodedFixture("identity-blue.jpg", android.graphics.Color.BLUE)
+        val unreadable = photo(999)
+        val current = mutableStateOf<GalleryPhoto?>(first)
+        var accepted = 0
+        compose.setContent {
+            MaterialTheme {
+                SwipePhoto(
+                    photo = current.value,
+                    nextPhoto = null,
+                    leftName = "Left destination",
+                    rightName = "Right destination",
+                    onLeft = { accepted++; true },
+                    onRight = { accepted++; true },
+                    onNext = { current.value = unreadable },
+                    onPrevious = { current.value = first },
+                    modifier = Modifier.fillMaxSize().testTag("identity-deck")
+                )
+            }
+        }
+        waitForDecoded(1)
+        compose.onNodeWithTag("identity-deck").performTouchInput {
+            swipe(Offset(width * .5f, height * .8f), Offset(width * .5f, height * .2f), 200)
+        }
+        compose.waitUntil(timeoutMillis = 12_000) {
+            compose.onAllNodesWithText("Image unavailable").fetchSemanticsNodes().size == 1
+        }
+        compose.onAllNodesWithContentDescription("Photo").assertCountEquals(0)
+        compose.onNodeWithTag("identity-deck").performTouchInput {
+            swipe(Offset(width * .2f, height * .5f), Offset(width * .8f, height * .5f), 200)
+        }
+        compose.runOnIdle { assertEquals(0, accepted) }
+        compose.onNodeWithTag("identity-deck").performTouchInput {
+            swipe(Offset(width * .5f, height * .2f), Offset(width * .5f, height * .8f), 200)
+        }
+        waitForDecoded(1)
+        compose.onNodeWithTag("identity-deck").performTouchInput {
+            swipe(Offset(width * .2f, height * .5f), Offset(width * .8f, height * .5f), 200)
+        }
+        compose.runOnIdle { assertEquals(1, accepted) }
     }
 
     /**

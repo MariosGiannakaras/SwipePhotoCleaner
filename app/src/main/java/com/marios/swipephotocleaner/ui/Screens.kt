@@ -298,7 +298,8 @@ fun SortDeckScreen(
     kept: List<KeepReview>,
     exclusions: List<String>,
     viewModel: OrganizerViewModel,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    permissionRevision: Int = 0
 ) {
     val modeKey = if (pair == null) "keep-trash" else "pair:" + pair.id
     var anchor by remember(modeKey) { mutableStateOf<SortKey?>(null) }
@@ -370,6 +371,7 @@ fun SortDeckScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // A null current photo is an empty deck, not a reason to dispose the
         // outgoing animation. SwipePhoto owns the departing frame until it settles.
+        key(modeKey, permissionRevision) {
         SwipePhoto(
             photo = current,
             nextPhoto = next,
@@ -392,6 +394,7 @@ fun SortDeckScreen(
                 }
             }
         )
+        }
         IconButton(onClick = onClose,
             modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp)) {
             Icon(Icons.Default.Close, contentDescription = "Close sorting", tint = Color.White)
