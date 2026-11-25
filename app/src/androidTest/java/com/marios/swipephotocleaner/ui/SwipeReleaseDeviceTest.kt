@@ -8,7 +8,9 @@ import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import org.junit.Assert.assertTrue
 import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
@@ -176,25 +178,31 @@ class SwipeReleaseDeviceTest {
                 )
             }
         }
-        waitForDecoded(1)
-        compose.onNodeWithTag("identity-deck").performTouchInput {
-            swipe(Offset(width * .5f, height * .8f), Offset(width * .5f, height * .2f), 200)
+        // Exercise actual device input and accessibility instead of polling
+        // Compose's live semantics tree from the instrumentation thread while
+        // the decoded card changes. The previous run failed in that observer,
+        // before the new regression could establish its behavioral assertions.
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val w = device.displayWidth
+        val h = device.displayHeight
+        fun swipeDevice(x1: Float, y1: Float, x2: Float, y2: Float) {
+            assertTrue(device.swipe(
+                (w * x1).toInt(), (h * y1).toInt(),
+                (w * x2).toInt(), (h * y2).toInt(), 40
+            ))
+            // Drain the returning/departing animation before another gesture.
+            // No Compose semantics-tree query is needed for this test.
+            compose.waitForIdle()
         }
-        compose.waitUntil(timeoutMillis = 12_000) {
-            compose.onAllNodesWithText("Image unavailable").fetchSemanticsNodes().size == 1
-        }
-        compose.onAllNodesWithContentDescription("Photo").assertCountEquals(0)
-        compose.onNodeWithTag("identity-deck").performTouchInput {
-            swipe(Offset(width * .2f, height * .5f), Offset(width * .8f, height * .5f), 200)
-        }
+        assertTrue("Initial photo decoded", device.wait(Until.hasObject(By.desc("Photo")), 12_000))
+        swipeDevice(.5f, .8f, .5f, .2f)
+        assertTrue("Replacement unreadable", device.wait(Until.hasObject(By.text("Image unavailable")), 12_000))
+        assertTrue("No inherited decoded photo", device.wait(Until.gone(By.desc("Photo")), 12_000))
+        swipeDevice(.2f, .5f, .8f, .5f)
         compose.runOnIdle { assertEquals(0, accepted) }
-        compose.onNodeWithTag("identity-deck").performTouchInput {
-            swipe(Offset(width * .5f, height * .2f), Offset(width * .5f, height * .8f), 200)
-        }
-        waitForDecoded(1)
-        compose.onNodeWithTag("identity-deck").performTouchInput {
-            swipe(Offset(width * .2f, height * .5f), Offset(width * .8f, height * .5f), 200)
-        }
+        swipeDevice(.5f, .2f, .5f, .8f)
+        assertTrue("Original photo decoded again", device.wait(Until.hasObject(By.desc("Photo")), 12_000))
+        swipeDevice(.2f, .5f, .8f, .5f)
         compose.runOnIdle { assertEquals(1, accepted) }
     }
 
