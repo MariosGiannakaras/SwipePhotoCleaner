@@ -2,10 +2,10 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-- **Milestones completed: 8/12 (67%, rounded). Phase 3/4 — Independent deep audit in progress.** Phase 1 and Phase 2 gates complete for the Android 35 synthetic reference scope; 2/4 phase gates complete.
+- **Milestones completed: 7/12 (58%, rounded). Phase 3/4 — Independent deep audit in progress.** M05 reopened for new audit correction; Phase 2 reference visual gate retained (1/4 phase gates currently complete).
 - **Latest verified source:** [CI #45560930127](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45560930127), job `139024197379`, source `805703ac382bd2a1f06acda2c9b27342532105c5`: compile/lint/harness PASS, 52/52 JVM and 42/42 Android tests, zero failures/errors/skips; standalone three-photo restart, real selected-photo access and live consent revocation PASS. Main's subsequent change before this checkpoint was STATUS.md only.
 - **Visual gate:** VIS-09 fixed and reverified. Nine exact current-run PNGs directly inspected: removed-empty (disabled Select, 0 pending, no stale controls), partial result and retry, native write/trash cancel dialogs, denied/limited access, Change destination, Trash return selection. Earlier documented inspection of all six screens and required states, compact Review, gesture release/cancel, aspect ratios and preview zoom/return remains applicable; the latest changes affected only Review empty-state rendering and regression assertions. M07/M08 complete for required reference states, not a claim of exhaustive device compatibility.
-- **First unfinished milestone: M09** — independent whole-app adversarial audit. Establish AUDIT.md, inspect code/tests and chained scenarios, identify findings and validate fixes before M10.
+- **First unfinished validation: M05** — parent-folder assignment correction and regression staged, not compiled or run. **Active audit milestone M09:** [AUDIT.md](AUDIT.md) created with initial source findings; resume new exact-source CI, then trash-consent preflight and remaining whole-app review.
 - **Risks to resolve or characterize in Phase 3:** SDK 35 only tested on Android 35; API36+ consent behavior, Samsung One UI/Gallery/Motion Photo, exact OS kill inside provider syscall, large galleries, diverse image contrast and additional screen/accessibility configurations remain unverified. No APK before explicit audit PASS; essential unverified flows block release.
 - **User action: None required.** Ephemeral CI emulator debug APK authorization only; no distribution.
 - **Branch:** `main`; no open PR.
@@ -20,7 +20,7 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M02 | 1/4 | Android/Compose module and entry point committed | [x] |
 | M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
-| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
+| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [ ] |
 | M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
 | M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
 | M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
@@ -33,7 +33,7 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
-- **Phase 3 next:** create and maintain AUDIT.md with independent evidence-based source review, cross-feature causal matrix, findings, regression evidence and eventual audited SHA. Start from the green source `805703a`; inspect any newer source changes and revalidate as required. Do not count M09/M10 until their criteria are satisfied.
+- **Phase 3 active:** AUDIT.md records initial source inspection and findings against green baseline `805703a`. A-01 exact-directory guard corrected at all three source call sites; new synthetic device regression unexecuted. Next selective ci-emulator fast-forward for this checkpoint, then A-02 trash preflight safety and remaining audit matrix. Do not count M09/M10 until their criteria are satisfied.
 - **Phase 2 closure:** [CI #45560930127](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45560930127) is green; exact removed-empty PNG confirms disabled Select and no stale selection controls. Partial-result retry is accessible after Dismiss; native consent dialogs and Trash return selection readable. Previous documented visual reviews cover remaining required states. M05/M07/M08 restored/closed; no need to rerun unchanged inputs.
 - **Mandatory audit:** follow PLAN.md and AGENTS.md; `tools/check-audit-gate.sh` is only the mechanical minimum. No final APK or audit PASS yet.
 - **Compatibility risks:** retain the above device, performance, accessibility and provider-interruption limitations for audit.
@@ -482,3 +482,6 @@ Batch all captures into a single purposeful CI emulator checkpoint where possibl
 
 
 | VIS-09 reverified; Phase 2 closed (2026-11-25) | CI #45560930127, job 139024197379, source 805703a: compile/lint/harness, 52/52 JVM, 42/42 Android, standalone M06 restart/selected/revoke PASS. Nine exact PNGs directly inspected, including removed-empty, partial result/retry, consent cancel and access states. M05/M07/M08 [x], 8/12, 2/4 phase gates. Phase 3 next; no final APK or user action. |
+
+
+| Phase 3 audit started; nested assignment guard correction (2026-11-25) | AUDIT.md created against green baseline 805703a. A-01: replace descendant-as-same-destination checks in Sort, ViewModel decision and retarget with sameDirectory; retain descendant source exclusion logic. New synthetic device regression tests queue, retarget, unchanged source and same-volume parent move. Source only, M05 reopened, 7/12, Phase 3/4. A-02 trash preflight and whole-app audit remain open. No final APK or user action. |

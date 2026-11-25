@@ -190,7 +190,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         nextCursor: SortKey,
         onResult: (Boolean) -> Unit
     ) {
-        if (!isKeepTrash && (destination == null || FolderRules.isWithin(photo.path, destination))) {
+        if (!isKeepTrash && (destination == null || FolderRules.sameDirectory(photo.path, destination))) {
             _message.value = "This photo is already in that destination."
             onResult(false)
             return
@@ -293,7 +293,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 dao.allPending().filter { it.photoUri in uris }.forEach { entry ->
                     if (entry.operationState == "in_flight") {
                         _message.value = "Unverified operations cannot change destination; reconcile them first."
-                    } else if (FolderRules.isWithin(entry.originalPath, path)) {
+                    } else if (FolderRules.sameDirectory(entry.originalPath, path)) {
                         _message.value = "A selected photo is already in that destination."
                     } else {
                         dao.savePending(entry.copy(

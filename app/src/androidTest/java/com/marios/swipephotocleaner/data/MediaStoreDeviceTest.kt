@@ -3499,6 +3499,63 @@ class MediaStoreDeviceTest {
     }
 
 
+    @Test fun nestedSourceCanQueueAndRetargetToParentWithoutChangingOriginal() = runBlocking {
+        val suffix = System.nanoTime()
+        val parent = "Pictures/M09Parent$suffix/"
+        val child = parent + "Nested/"
+        val other = "Pictures/M09Other$suffix/"
+        val uri = create("m09_nested_$suffix.jpg", child)
+        val original = metadata(uri)
+        val originalHash = hash(uri)
+        val dao = AppDatabase.get(context).dao()
+        val pairId = dao.savePair(FolderPair(leftPath = other, rightPath = parent,
+            showRightSource = true))
+        val mode = "pair:$pairId"
+        val vm = OrganizerViewModel(context.applicationContext as android.app.Application)
+        try {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
+                context.packageName, Manifest.permission.READ_MEDIA_IMAGES
+            )
+            val photo = MediaCatalog(context).loadPhotos().single { it.uri == uri }
+            assertTrue(FolderRules.isVisibleSource(child, other, parent, false, true, emptyList()))
+            assertFalse(FolderRules.isVisibleSource(child, other, parent, false, true, listOf(parent)))
+            val rejected = kotlinx.coroutines.CompletableDeferred<Boolean>()
+            vm.decide(photo, child, false, true, mode,
+                com.marios.swipephotocleaner.core.SortCursor.END) { rejected.complete(it) }
+            assertFalse(kotlinx.coroutines.withTimeout(10_000) { rejected.await() })
+            assertNull(dao.pendingFor(uri.toString()))
+            val accepted = kotlinx.coroutines.CompletableDeferred<Boolean>()
+            vm.decide(photo, parent, false, true, mode,
+                com.marios.swipephotocleaner.core.SortCursor.END) { accepted.complete(it) }
+            assertTrue(kotlinx.coroutines.withTimeout(10_000) { accepted.await() })
+            assertEquals(parent, dao.pendingFor(uri.toString())?.destinationPath)
+
+            suspend fun retarget(path: String) {
+                vm.changeDestinations(setOf(uri.toString()), path)
+                val deadline = SystemClock.uptimeMillis() + 10_000
+                while (dao.pendingFor(uri.toString())?.destinationPath != path &&
+                    SystemClock.uptimeMillis() < deadline) {
+                    kotlinx.coroutines.delay(100)
+                }
+                assertEquals(path, dao.pendingFor(uri.toString())?.destinationPath)
+            }
+            retarget(other)
+            retarget(parent)
+            assertEquals(original, metadata(uri))
+            assertEquals(originalHash, hash(uri))
+            // App-owned synthetic media; tests the provider move, not foreign consent.
+            val outcome = MediaOperations(context, dao).executeAfterConsent(
+                listOf(requireNotNull(dao.pendingFor(uri.toString()))), false)
+            assertEquals(outcome.lastError, 1, outcome.completed)
+            assertEquals(parent, metadata(uri).path)
+            assertEquals(originalHash, hash(uri))
+            assertNull(dao.pendingFor(uri.toString()))
+        } finally {
+            dao.removePending(listOf(uri.toString()))
+            dao.observePairs().first().firstOrNull { it.id == pairId }?.let { dao.deletePair(it) }
+        }
+    }
+
     @Test fun newPermissionRevisionClearsStaleGalleryButPreservesQueuedDecisions() = runBlocking {
         val uri = create("m06_access_revision_" + System.nanoTime() + ".jpg")
         val queued = decision(uri)
