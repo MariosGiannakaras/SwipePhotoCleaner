@@ -288,10 +288,34 @@ class MediaOperations(
         // The in-flight row and content hash are already durable at this point.
         // Test-only callback defaults to null and cannot approve a move.
         beforeProviderUpdate?.invoke()
+        // The source or destination may have changed while the hash, EXIF,
+        // collision name and durable journal were prepared. Reject a known
+        // stale plan before submitting any provider update. These observations
+        // cannot make a subsequent MediaStore update atomic with external apps.
+        try {
+            if (read(uri) != before) error("Photo metadata changed before moving. Review the selection.")
+            if (sha256(uri) != hash) error("Photo content changed before moving. Review the selection.")
+            if (chosen.lowercase(Locale.ROOT) in destinationNames(entry.sourceVolume, destination)) {
+                error("Destination filename became occupied. Reconfirm to retry.")
+            }
+            if (read(uri) != before) error("Photo metadata changed before moving. Review the selection.")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            // No provider write was attempted. Release this journal so the
+            // pending decision remains editable, and do not infer a move.
+            dao.savePending(entry.copy(
+                operationState = "failed",
+                expectedName = null,
+                expectedSha256 = null,
+                errorMessage = failure.message
+            ))
+            throw failure
+        }
         val changed = resolver.update(uri, values, null, null)
         if (changed != 1) error("Android did not confirm a move.")
         val after = read(uri)
-        if (after == null || after.path != destination || after.name != chosen ||
+        if (after == null || after.isTrashed || after.path != destination || after.name != chosen ||
             after.volume != entry.sourceVolume || after.size != before.size ||
             sha256(uri) != hash) {
             error("Moved image could not be fully verified. Pending entry retained.")

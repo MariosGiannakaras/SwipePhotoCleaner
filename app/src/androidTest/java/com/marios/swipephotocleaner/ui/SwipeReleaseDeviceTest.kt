@@ -159,8 +159,13 @@ class SwipeReleaseDeviceTest {
             device.executeShellCommand("mkdir -p $directory")
             var valid = false
             var diagnostics = ""
-            repeat(12) {
-                if (!valid) {
+            // Resting frames may lag semantics or the animation clock. Keep
+            // exact persisted-PNG color assertions and a bounded wait. Paused
+            // early/mid animation frames retain the existing fixed retry count.
+            val settled = compose.mainClock.autoAdvance && (blue || yellow)
+            val deadline = android.os.SystemClock.uptimeMillis() + 12_000L
+            repeat(if (settled) 60 else 12) {
+                if (!valid && (!settled || android.os.SystemClock.uptimeMillis() < deadline)) {
                     device.executeShellCommand("screencap -p $directory/$label.png")
                     val bitmap = ParcelFileDescriptor.AutoCloseInputStream(
                         instrumentation.uiAutomation.executeShellCommand("cat $directory/$label.png")

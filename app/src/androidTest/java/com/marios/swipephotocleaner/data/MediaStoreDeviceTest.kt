@@ -1908,6 +1908,69 @@ class MediaStoreDeviceTest {
         assertEquals("failed", db.dao().pendingFor(uri.toString())?.operationState)
     }
 
+    @Test fun externalRenameAtDurableBoundaryRejectsMoveWithoutChangingSourceBytes() = runBlocking {
+        val uri = create("audit_boundary_rename_${System.nanoTime()}.jpg")
+        val entry = decision(uri)
+        val originalHash = hash(uri)
+        val newName = "audit_boundary_renamed_${System.nanoTime()}.jpg"
+        db.dao().savePending(entry)
+        var reached = false
+        val ops = MediaOperations(context, db.dao(), beforeProviderUpdate = {
+            reached = true
+            check(resolver.update(uri, ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, newName)
+            }, null, null) == 1)
+        })
+        val result = ops.executeAfterConsent(listOf(entry), false)
+        assertTrue(reached)
+        assertEquals(0, result.completed)
+        assertTrue(result.lastError.orEmpty().contains("metadata changed"))
+        assertEquals(origin, metadata(uri).path)
+        assertEquals(newName, metadata(uri).name)
+        assertEquals(originalHash, hash(uri))
+        val pending = requireNotNull(db.dao().pendingFor(uri.toString()))
+        assertEquals("failed", pending.operationState)
+        assertNull(pending.expectedName)
+        assertNull(pending.expectedSha256)
+        ops.reconcileInterrupted()
+        assertNotNull(db.dao().pendingFor(uri.toString()))
+    }
+
+    @Test fun newlyOccupiedDestinationAtDurableBoundaryPreservesBothImagesAndAllowsRetry() = runBlocking {
+        val name = "audit_boundary_collision_${System.nanoTime()}.jpg"
+        val uri = create(name)
+        val entry = decision(uri)
+        val originalHash = hash(uri)
+        db.dao().savePending(entry)
+        var occupant: Uri? = null
+        val ops = MediaOperations(context, db.dao(), beforeProviderUpdate = {
+            occupant = create(name, destination, Color.RED)
+        })
+        val result = ops.executeAfterConsent(listOf(entry), false)
+        val existing = requireNotNull(occupant)
+        val existingHash = hash(existing)
+        assertEquals(0, result.completed)
+        assertTrue(result.lastError.orEmpty().contains("became occupied"))
+        assertEquals(origin, metadata(uri).path)
+        assertEquals(name, metadata(uri).name)
+        assertEquals(originalHash, hash(uri))
+        assertEquals(destination, metadata(existing).path)
+        assertEquals(name, metadata(existing).name)
+        val pending = requireNotNull(db.dao().pendingFor(uri.toString()))
+        assertEquals("failed", pending.operationState)
+        assertNull(pending.expectedName)
+        assertNull(pending.expectedSha256)
+        // Reconfirm an unchanged source; collision naming now sees the occupant.
+        val retry = MediaOperations(context, db.dao()).executeAfterConsent(listOf(pending), false)
+        assertEquals("Retry failed: " + retry.lastError, 1, retry.completed)
+        assertEquals(destination, metadata(uri).path)
+        assertNotEquals(name, metadata(uri).name)
+        assertEquals(originalHash, hash(uri))
+        assertEquals(name, metadata(existing).name)
+        assertEquals(existingHash, hash(existing))
+        assertNull(db.dao().pendingFor(uri.toString()))
+    }
+
     @Test fun externallyMovedSourceIsRejectedWithoutDamagingOtherImages() = runBlocking {
         val photo = create("m06_external_move_${System.nanoTime()}.jpg")
         val existing = create("m06_protected_${System.nanoTime()}.jpg", destination, Color.RED)
@@ -2744,7 +2807,7 @@ class MediaStoreDeviceTest {
                 buttons.first().click()
                 assertNotNull("Synthetic photo not rendered in Sort",
                     device.wait(Until.findObject(By.desc("Photo")), 16_000))
-                assertBlueSyntheticPhotoVisible("drag-rest")
+                awaitBlueSyntheticPhotoVisible("drag-rest")
 
                 val width = device.displayWidth.toFloat()
                 val x = width * 0.5f
