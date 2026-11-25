@@ -416,9 +416,8 @@ fun SortDeckScreen(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
-@OptIn(ExperimentalComposeUiApi::class)
 fun ReviewScreen(
     path: String?,
     isTrash: Boolean,
