@@ -3,13 +3,16 @@
 # If adb disappears, the trace already written remains readable; no artifacts.
 set -euo pipefail
 trace="$(mktemp)"
-adb logcat -v brief -s SPC_M07_GESTURE:I AndroidRuntime:E > "$trace" 2>&1 &
+adb logcat -v brief -s SPC_M07_GESTURE:I SPC_A05_PERF:I AndroidRuntime:E > "$trace" 2>&1 &
 log_pid=$!
 cleanup() {
     kill "$log_pid" 2>/dev/null || true
     wait "$log_pid" 2>/dev/null || true
     echo "M07_GESTURE_HOST_TRACE_BEGIN"
     tail -n 160 "$trace"
+    echo "A05_PERFORMANCE_HOST_TRACE_BEGIN"
+    grep -F "A05_PROVIDER_PASS" "$trace" || true
+    echo "A05_PERFORMANCE_HOST_TRACE_END"
     echo "M07_GESTURE_HOST_TRACE_END"
     rm -f "$trace"
 }

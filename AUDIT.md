@@ -102,3 +102,9 @@ No audit PASS.
 
 Exact `c056bcba7d1941c5c738c9d6a85f354fde0b08b0` [CI #45673547810](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45673547810), job `139414927623`: checkout, harness preflight, compilation/lint and emulator steps PASS; 57/57 JVM and 47/47 Android, zero failures/errors/skips; all standalone instrumentation invocations OK, three-photo restart, real selected-photo and live-consent-revoke markers PASS. The connected suite includes the changed same-URI yellow-pixel/no-inherited-blue and acceptance regression. Main since this run changed only STATUS.md. No new PNGs directly inspected in this checkpoint; automated pixel assertions are not a fresh manual visual review. A-08 verified for the tested changed-catalog-record/owned-media scope, not for unchanged metadata, pre-refresh edits or every provider cache.
 A-08 resolved for tested catalog revision and owned-media scope. A-05 device performance and remaining causal/compatibility matrix open. No audit PASS.
+
+
+## A-05 bounded real-provider performance probe (2026-11-25)
+
+A-05 bounded device characterization staged: 49 real app-owned synthetic JPEGs (48 small, one textured 2048×1536), three actual MediaCatalog scans with exact URI coverage, two 12-thumbnail provider decode passes, one 2048px preview decode, bitmap allocation and process PSS observations, single SHA-256 timing and actual journaled/verified move timing with byte/path/name/size invariants. `MediaPerformanceDeviceTest.kt` logs SPC_A05_PERF via the existing connected-test host trace. Timings are descriptive, no arbitrary speed gate or claim of UI frame latency/large-gallery/Samsung performance. No production code change. New test/harness not yet compiled or executed.
+Actual large-gallery UI interaction, memory retention/GC behavior, blocking-provider cancellation, real-device performance and accessibility remain separate gaps. No audit PASS.
