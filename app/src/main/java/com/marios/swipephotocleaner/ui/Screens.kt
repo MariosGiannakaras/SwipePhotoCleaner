@@ -152,7 +152,7 @@ fun HomeScreen(
 private fun DestinationCard(path: String, count: Int, preview: GalleryPhoto?, modifier: Modifier, onClick: () -> Unit) {
     OutlinedCard(modifier.clickable(onClick = onClick)) {
         Column(Modifier.padding(10.dp)) {
-            if (preview != null) GalleryImage(preview.uri, Modifier.fillMaxWidth().height(80.dp), 300, ContentScale.Crop)
+            if (preview != null) GalleryImage(preview.uri, Modifier.fillMaxWidth().height(80.dp), 300, ContentScale.Crop, preview)
             Text(path.trimEnd('/').substringAfterLast('/'),
                 style = MaterialTheme.typography.titleMedium, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
@@ -541,7 +541,7 @@ fun ReviewScreen(
                             )
                     ) {
                         if (photo != null) {
-                            GalleryImage(photo.uri, Modifier.fillMaxSize(), 260, ContentScale.Crop)
+                            GalleryImage(photo.uri, Modifier.fillMaxSize(), 260, ContentScale.Crop, photo)
                         } else {
                             Text("Unavailable", Modifier.align(Alignment.Center), color = Color.White)
                         }

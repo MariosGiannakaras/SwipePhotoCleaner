@@ -291,7 +291,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 it.uri.toString() == previewUri
                             }
                             if (availablePreview != null) {
-                                ZoomablePreview(availablePreview.uri, Modifier.weight(1f))
+                                ZoomablePreview(availablePreview.uri, Modifier.weight(1f), availablePreview)
                             } else {
                                 Box(Modifier.fillMaxWidth().weight(1f),
                                     contentAlignment = Alignment.Center) {

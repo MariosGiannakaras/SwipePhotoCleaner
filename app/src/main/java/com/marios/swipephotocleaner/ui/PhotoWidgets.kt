@@ -47,18 +47,21 @@ fun GalleryImage(
     uri: Uri,
     modifier: Modifier = Modifier,
     thumbnailPx: Int = 1024,
-    scale: ContentScale = ContentScale.Fit
+    scale: ContentScale = ContentScale.Fit,
+    photoRevision: GalleryPhoto? = null
 ) {
-    val bitmap = rememberGalleryBitmap(uri, thumbnailPx)
+    val bitmap = rememberGalleryBitmap(uri, thumbnailPx, photoRevision)
     GalleryBitmap(bitmap, modifier, scale)
 }
 
 // Key the state object itself, not just the producer coroutine. A new URI must
 // never inherit the old decoded bitmap while its own load is outstanding.
+// A changed catalog record for the same URI must also invalidate the bitmap;
+// URI equality alone does not establish unchanged image content.
 @Composable
-private fun rememberGalleryBitmap(uri: Uri, thumbnailPx: Int): Bitmap? {
+private fun rememberGalleryBitmap(uri: Uri, thumbnailPx: Int, photoRevision: GalleryPhoto?): Bitmap? {
     val context = LocalContext.current
-    return key(context, uri, thumbnailPx) {
+    return key(context, uri, thumbnailPx, photoRevision) {
         val bitmap by produceState<Bitmap?>(initialValue = null) {
             value = withContext(Dispatchers.IO) {
             runCatching {
@@ -152,7 +155,7 @@ fun SwipePhoto(
     val behind = if (departing) visibleNext else nextPhoto
     val displayLeftName = if (departing) visibleLeftName else leftName
     val displayRightName = if (departing) visibleRightName else rightName
-    val foregroundBitmap = if (foreground != null) rememberGalleryBitmap(foreground.uri, 1024) else null
+    val foregroundBitmap = if (foreground != null) rememberGalleryBitmap(foreground.uri, 1024, foreground) else null
     val latestBitmap by rememberUpdatedState(foregroundBitmap)
     val latestNext by rememberUpdatedState(nextPhoto)
 
@@ -160,7 +163,7 @@ fun SwipePhoto(
         // Keep this deck mounted when the last decision changes photo to null.
         // The empty state may appear behind the outgoing card, never replace it mid-flight.
         if (photo == null) emptyContent()
-        if (behind != null) GalleryImage(behind.uri, Modifier.fillMaxSize())
+        if (behind != null) GalleryImage(behind.uri, Modifier.fillMaxSize(), photoRevision = behind)
         if (foreground != null) Box(
             Modifier.fillMaxSize()
                 .onSizeChanged { cardWidthPx = it.width.toFloat().coerceAtLeast(1f) }
@@ -310,9 +313,9 @@ fun SwipePhoto(
 }
 
 @Composable
-fun ZoomablePreview(uri: Uri, modifier: Modifier = Modifier) {
-    var zoom by remember(uri) { mutableFloatStateOf(1f) }
-    var pan by remember(uri) { mutableStateOf(Offset.Zero) }
+fun ZoomablePreview(uri: Uri, modifier: Modifier = Modifier, photoRevision: GalleryPhoto? = null) {
+    var zoom by remember(uri, photoRevision) { mutableFloatStateOf(1f) }
+    var pan by remember(uri, photoRevision) { mutableStateOf(Offset.Zero) }
     val transform = rememberTransformableState { deltaZoom, deltaPan, _ ->
         zoom = (zoom * deltaZoom).coerceIn(1f, 5f)
         pan = if (zoom > 1f) pan + deltaPan else Offset.Zero
@@ -328,7 +331,8 @@ fun ZoomablePreview(uri: Uri, modifier: Modifier = Modifier) {
                 translationX = pan.x
                 translationY = pan.y
             },
-            thumbnailPx = 2048
+            thumbnailPx = 2048,
+            photoRevision = photoRevision
         )
     }
 }

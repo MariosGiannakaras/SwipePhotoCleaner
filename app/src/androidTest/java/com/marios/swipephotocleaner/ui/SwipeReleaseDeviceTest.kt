@@ -189,7 +189,7 @@ class SwipeReleaseDeviceTest {
             ))
             compose.waitForIdle()
         }
-        fun awaitFrame(label: String, decoded: Boolean) {
+        fun awaitFrame(label: String, decoded: Boolean, expectYellow: Boolean = false) {
             val deadline = android.os.SystemClock.uptimeMillis() + 15_000L
             var diagnostic = ""
             do {
@@ -200,6 +200,7 @@ class SwipeReleaseDeviceTest {
                         requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
                     try {
                         var blue = 0
+                        var yellow = 0
                         var dark = 0
                         var light = 0
                         var samples = 0
@@ -210,15 +211,17 @@ class SwipeReleaseDeviceTest {
                                 val green = android.graphics.Color.green(pixel)
                                 val b = android.graphics.Color.blue(pixel)
                                 if (b > red + 80 && b > green + 80) blue++
+                                if (red > 180 && green > 180 && b < 80) yellow++
                                 if (maxOf(red, green, b) < 50) dark++
                                 if (minOf(red, green, b) > 180) light++
                                 samples++
                             }
                         }
-                        diagnostic = "blue=$blue dark=$dark light=$light samples=$samples"
+                        diagnostic = "blue=$blue yellow=$yellow dark=$dark light=$light samples=$samples"
                         // The unreadable card is dark with centered white text,
                         // not an empty frame or the previous blue bitmap.
-                        if (decoded && blue > samples * 9 / 10) return
+                        if (decoded && !expectYellow && blue > samples * 9 / 10) return
+                        if (decoded && expectYellow && yellow > samples * 9 / 10 && blue == 0) return
                         if (!decoded && blue == 0 && dark > samples * 8 / 10 && light > 0) return
                     } finally { if (bitmap !== raw) bitmap.recycle() }
                 } finally { raw.recycle() }
@@ -239,6 +242,29 @@ class SwipeReleaseDeviceTest {
         swipeDevice(.5f, .2f, .5f, .8f)
         compose.runOnIdle { assertEquals(first, current.value) }
         awaitFrame("Original photo decoded again", decoded = true)
+
+        // Replace actual bytes at the same MediaStore URI. A fresh catalog record
+        // must invalidate the remembered thumbnail even though its URI is unchanged.
+        val resolver = instrumentation.targetContext.contentResolver
+        val replacement = Bitmap.createBitmap(320, 560, Bitmap.Config.ARGB_8888)
+        try {
+            replacement.eraseColor(android.graphics.Color.YELLOW)
+            requireNotNull(resolver.openOutputStream(first.uri, "wt")).use {
+                check(replacement.compress(Bitmap.CompressFormat.JPEG, 95, it))
+            }
+        } finally { replacement.recycle() }
+        val changed = requireNotNull(resolver.query(
+            first.uri,
+            arrayOf(MediaStore.MediaColumns.DATE_MODIFIED, MediaStore.MediaColumns.SIZE),
+            null, null, null
+        )).use { cursor ->
+            check(cursor.moveToFirst())
+            first.copy(modifiedMs = cursor.getLong(0) * 1000L, size = cursor.getLong(1))
+        }
+        assertEquals(first.uri, changed.uri)
+        assertTrue(changed != first)
+        compose.runOnIdle { current.value = changed }
+        awaitFrame("Changed same-URI photo decoded without old pixels", decoded = true, expectYellow = true)
         swipeDevice(.2f, .5f, .8f, .5f)
         compose.runOnIdle { assertEquals(1, accepted) }
     }
