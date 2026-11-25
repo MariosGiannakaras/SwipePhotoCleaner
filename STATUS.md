@@ -493,3 +493,6 @@ Batch all captures into a single purposeful CI emulator checkpoint where possibl
 
 
 | A-02 run reviewed; A-03 and A-06 staged (2026-11-25) | CI #45586731744, job 139110125433, `1a84937`: compile/lint/harness, 53/53 JVM, 42/44 Android; two pixel assertion failures, no A-02 test failures. Added late source/hash/occupied-name pre-update checks and two real provider regression cases; existing journal preserved for uncertain writes. Added bounded pixel waits for initial drag and settled release without relaxing exact color assertions. New code/tests unvalidated. 7/12, Phase 3/4, M05 open; no final APK or user action. |
+
+
+| A-03/A-06 selective emulator dispatch (2026-11-25) | Main and ci-emulator exact source `9cd1509` read back; nonforce fast-forward ahead 2/behind 0. [CI #45594952388](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45594952388) observed queued; outcome pending. New source not yet validated. 7/12, Phase 3/4, no final APK or user action. |
