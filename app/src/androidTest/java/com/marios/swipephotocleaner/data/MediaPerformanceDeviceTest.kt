@@ -27,7 +27,7 @@ import kotlin.random.Random
  */
 @RunWith(AndroidJUnit4::class)
 class MediaPerformanceDeviceTest {
-    @Test fun boundedProviderScanThumbnailAndVerifiedMoveCosts() = runBlocking {
+    @Test fun boundedProviderScanThumbnailAndVerifiedMoveCosts() = runBlocking<Unit> {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         instrumentation.uiAutomation.grantRuntimePermission(
