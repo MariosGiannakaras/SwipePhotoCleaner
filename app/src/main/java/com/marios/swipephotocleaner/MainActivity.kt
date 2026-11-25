@@ -147,12 +147,16 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     var selected by remember { mutableStateOf(setOf<String>()) }
     var confirmation by remember { mutableStateOf<Set<String>?>(null) }
 
-    // Keep failed selections, but drop items that have actually left the pending queue.
-    // Cancellation does not change the queue and therefore preserves the selection.
-    LaunchedEffect(pending, route) {
-        if (route == "review" && selected.isNotEmpty()) {
-            val stillPending = pending.map { it.photoUri }.toSet()
+    // Retain failed selections in this Review, but drop decisions that have left
+    // its queue. Cancellation leaves the queue and selection unchanged.
+    LaunchedEffect(pending, route, reviewPath, reviewTrash) {
+        if (route == "review") {
+            val stillPending = pending.filter {
+                if (reviewTrash) it.target == "trash"
+                else it.target == "folder" && it.destinationPath == reviewPath
+            }.map { it.photoUri }.toSet()
             selected = selected.intersect(stillPending)
+            if (stillPending.isEmpty()) selectionMode = false
         }
     }
 
@@ -271,7 +275,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 selected = emptySet()
                                 selectionMode = false
                             },
-                            onRemove = { uris -> vm.removeDecisions(uris); selected = emptySet() },
+                            onRemove = vm::removeDecisions,
                             onExecute = { uris -> confirmation = uris },
                             onBack = ::back
                         )
