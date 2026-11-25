@@ -418,6 +418,7 @@ fun SortDeckScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
+@OptIn(ExperimentalComposeUiApi::class)
 fun ReviewScreen(
     path: String?,
     isTrash: Boolean,
@@ -440,6 +441,9 @@ fun ReviewScreen(
         if (isTrash) it.target == "trash"
         else it.target == "folder" && it.destinationPath == path
     }
+    // Empty queues must render browse state immediately, even before the root's
+    // asynchronous selection reconciliation effect has run.
+    val showSelection = selectionMode && queue.isNotEmpty()
     val photosByUri = photos.associateBy { it.uri.toString() }
     var overflow by remember { mutableStateOf(false) }
     var changeDestination by remember { mutableStateOf(false) }
@@ -451,7 +455,7 @@ fun ReviewScreen(
         initialFirstVisibleItemScrollOffset = initialScrollOffset
     )
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 Header(if (isTrash) "Pending trash" else
@@ -459,9 +463,10 @@ fun ReviewScreen(
             }
             TextButton(
                 onClick = onToggleMode,
-                enabled = selectionMode || queue.isNotEmpty()
+                enabled = queue.isNotEmpty(),
+                modifier = Modifier.testTag("reviewSelectionToggle")
             ) {
-                Text(if (selectionMode) "Done" else "Select")
+                Text(if (showSelection) "Done" else "Select")
             }
         }
         Text(if (queue.size == 1) "1 pending photo" else "${queue.size} pending photos",
@@ -475,7 +480,7 @@ fun ReviewScreen(
                 TextButton(onClick = { showingErrors = true }) { Text("Details") }
             }
         }
-        if (selectionMode) {
+        if (showSelection) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -518,7 +523,7 @@ fun ReviewScreen(
                         Modifier.aspectRatio(1f).background(Color.DarkGray)
                             .combinedClickable(
                                 onClick = {
-                                    if (selectionMode) onToggle(item.photoUri)
+                                    if (showSelection) onToggle(item.photoUri)
                                     else onPreview(item.photoUri, gridState.firstVisibleItemIndex,
                                         gridState.firstVisibleItemScrollOffset)
                                 },
@@ -559,7 +564,7 @@ fun ReviewScreen(
                     }
                 }
             }
-            if (selectionMode) {
+            if (showSelection) {
                 Button(
                     enabled = selected.isNotEmpty(),
                     onClick = { onExecute(selected) },

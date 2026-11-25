@@ -1269,12 +1269,15 @@ class MediaStoreDeviceTest {
                 click("•••")
                 click("Remove from list")
                 expect("No pending photos")
-                assertTrue("Empty Review must exit selection mode",
-                    device.wait(Until.hasObject(By.text("Select").enabled(false)), 8_000) == true)
+                // Assert enabled state on the tagged button, not its child text.
+                // Preserve the exact screenshot even when the assertion fails.
+                val disabledToggle = device.wait(Until.hasObject(
+                    By.res("reviewSelectionToggle").enabled(false)), 8_000) == true
+                captureVisualEvidence("review-removed-empty")
+                assertTrue("Empty Review Select button must be disabled", disabledToggle)
                 assertFalse("Empty Review must not display Done", device.hasObject(By.text("Done")))
                 assertFalse("Empty Review must not offer Select all", device.hasObject(By.text("Select all")))
                 assertFalse("Empty Review must not offer batch actions", device.hasObject(By.text("•••")))
-                captureVisualEvidence("review-removed-empty")
                 photos.forEach { uri ->
                     assertNull("Removed decision must not remain pending", dao.pendingFor(uri.toString()))
                     assertEquals(original[uri], metadata(uri))
