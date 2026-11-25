@@ -155,7 +155,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     suspend fun progress(modeKey: String): SortKey? = progressLock.withLock {
-        dao.progressFor(modeKey)?.let { SortKey(it.anchorCaptureMs, it.anchorId) }
+        dao.progressFor(modeKey)?.let { SortKey(it.anchorCaptureMs, it.anchorId, it.anchorVolume) }
     }
 
     fun saveProgress(modeKey: String, cursor: SortKey) {
@@ -166,7 +166,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             progressLock.withLock {
-                dao.saveProgress(SortProgress(modeKey, cursor.captureMs, cursor.id))
+                dao.saveProgress(SortProgress(modeKey, cursor.captureMs, cursor.id, cursor.volume))
             }
         }
     }
@@ -200,7 +200,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             val accepted = try {
                 queueLock.withLock {
                     progressLock.withLock {
-                    val progress = SortProgress(modeKey, nextCursor.captureMs, nextCursor.id)
+                    val progress = SortProgress(modeKey, nextCursor.captureMs, nextCursor.id, nextCursor.volume)
                     if (isKeepTrash && right) {
                         dao.keepAndAdvance(KeepReview(photo.uri.toString()), progress)
                     } else {
@@ -230,8 +230,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     modeKey = modeKey,
                     uri = photo.uri.toString(),
                     wasKeep = isKeepTrash && right,
-                    previous = SortProgress(modeKey, photo.chronologicalMs, photo.id),
-                    committed = SortProgress(modeKey, nextCursor.captureMs, nextCursor.id)
+                    previous = SortProgress(modeKey, photo.chronologicalMs, photo.id, photo.volume),
+                    committed = SortProgress(modeKey, nextCursor.captureMs, nextCursor.id, nextCursor.volume)
                 )
                 _undoAvailable.value = true
             } else if (_message.value == null) {

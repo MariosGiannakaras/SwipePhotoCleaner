@@ -324,14 +324,14 @@ fun SortDeckScreen(
             (pair != null || it.uri.toString() !in reviewedUris)
     }
     val index = SortCursor.nextIndex(
-        options.map { SortKey(it.chronologicalMs, it.id) }, anchor
+        options.map { SortKey(it.chronologicalMs, it.id, it.volume) }, anchor
     )
     // Never show the first image as an actionable swipe before saved progress loads.
     val current = if (cursorLoaded) options.getOrNull(index) else null
     val next = if (cursorLoaded) options.getOrNull(index + 1) else null
 
     fun rememberPhoto(item: GalleryPhoto?) {
-        val nextCursor = item?.let { SortKey(it.chronologicalMs, it.id) } ?: SortCursor.END
+        val nextCursor = item?.let { SortKey(it.chronologicalMs, it.id, it.volume) } ?: SortCursor.END
         anchor = nextCursor
         viewModel.saveProgress(modeKey, nextCursor)
     }
@@ -344,7 +344,7 @@ fun SortDeckScreen(
             viewModel.report("Photo already belongs to that folder. Choose the other side.")
             return false
         }
-        val nextCursor = next?.let { SortKey(it.chronologicalMs, it.id) } ?: SortCursor.END
+        val nextCursor = next?.let { SortKey(it.chronologicalMs, it.id, it.volume) } ?: SortCursor.END
         isCommitting = true
         lastQueued = photo
         localQueued = localQueued + photo.uri.toString()
@@ -353,7 +353,7 @@ fun SortDeckScreen(
         viewModel.decide(photo, destination, pair == null, right, modeKey, nextCursor) { saved ->
             if (!saved) {
                 localQueued = localQueued - photo.uri.toString()
-                anchor = SortKey(photo.chronologicalMs, photo.id)
+                anchor = SortKey(photo.chronologicalMs, photo.id, photo.volume)
                 lastQueued = null
             }
             isCommitting = false
@@ -398,7 +398,7 @@ fun SortDeckScreen(
                     val last = lastQueued
                     if (last != null) {
                         isCommitting = true
-                        val previousCursor = SortKey(last.chronologicalMs, last.id)
+                        val previousCursor = SortKey(last.chronologicalMs, last.id, last.volume)
                         viewModel.undoLast(modeKey, last.uri.toString()) { restored ->
                             if (restored) {
                                 localQueued = localQueued - last.uri.toString()

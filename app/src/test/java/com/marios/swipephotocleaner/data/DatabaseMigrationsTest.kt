@@ -48,7 +48,7 @@ class DatabaseMigrationsTest {
         }
     }
 
-    @Test fun opensRealVersionOneDatabaseWithPendingRowsViaRoomTwo() = runBlocking {
+    @Test fun opensRealVersionOneDatabaseWithPendingRowsViaRoomThree() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val name = "legacy-v1-to-v2-test.db"
         context.deleteDatabase(name)
@@ -78,10 +78,11 @@ class DatabaseMigrationsTest {
                           'Pictures/Sorted/', 'folder', 'DCIM/Camera/',
                           'external_primary', 'legacy.jpg', NULL, 1730000000000,
                           NULL, NULL, 'pending', NULL, 1720000000000)""".trimIndent())
+                legacy.execSQL("INSERT INTO sort_progress VALUES ('pair:9', 123, 7)")
                 legacy.execSQL("PRAGMA user_version = 1")
             }
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(DatabaseMigrations.MIGRATION_1_2)
+                .addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3)
                 .allowMainThreadQueries()
                 .build()
             try {
@@ -89,6 +90,10 @@ class DatabaseMigrationsTest {
                 val original = requireNotNull(migrated.dao().pendingFor(uri))
                 assertEquals("legacy.jpg", original.originalName)
                 assertNull(original.sourceSize)
+                assertEquals(SortProgress("pair:9", 123L, 7L), migrated.dao().progressFor("pair:9"))
+                val updated = SortProgress("pair:9", 123L, 7L, "0123-4567")
+                migrated.dao().saveProgress(updated)
+                assertEquals(updated, migrated.dao().progressFor("pair:9"))
                 migrated.dao().savePending(original.copy(sourceSize = 1234L))
                 assertEquals(1234L, migrated.dao().pendingFor(uri)?.sourceSize)
             } finally {

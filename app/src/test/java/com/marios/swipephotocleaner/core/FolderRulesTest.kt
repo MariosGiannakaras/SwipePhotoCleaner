@@ -53,6 +53,18 @@ class FolderRulesTest {
         assertEquals(1, SortCursor.nextIndex(listOf(ordered[0]), ordered[1]))
     }
 
+    @Test fun volumeDisambiguatesTiedRowsAndLegacyCursorResumesConservatively() {
+        val primary = SortKey(300, 7, "external_primary")
+        val removable = SortKey(300, 7, "0123-4567")
+        val older = SortKey(300, 6, "external_primary")
+        val ordered = listOf(primary, removable, older)
+        assertEquals(1, SortCursor.nextIndex(ordered, removable))
+        assertEquals(0, SortCursor.nextIndex(ordered, SortKey(300, 7)))
+        assertEquals(0, SortCursor.nextIndex(listOf(removable, older), primary))
+        assertEquals(1, SortCursor.nextIndex(listOf(primary, older), removable))
+        assertEquals(3, SortCursor.nextIndex(ordered, SortCursor.END))
+    }
+
     @Test fun missingAnchorResumesAtNextOlderPhoto() {
         val ordered = listOf(SortKey(300, 3), SortKey(200, 2), SortKey(100, 1))
         assertEquals(1, SortCursor.nextIndex(ordered, SortKey(250, 99)))

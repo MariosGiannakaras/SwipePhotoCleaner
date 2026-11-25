@@ -12,4 +12,9 @@ object DatabaseMigrations {
             db.execSQL("ALTER TABLE pending_decisions ADD COLUMN sourceSize INTEGER")
         }
     }
+    val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE sort_progress ADD COLUMN anchorVolume TEXT")
+        }
+    }
 }

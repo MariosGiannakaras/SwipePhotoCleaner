@@ -52,6 +52,20 @@ class MediaCatalogRobolectricTest {
         assertEquals("content://media/external_primary/images/media/13", photos[1].uri.toString())
     }
 
+    @Test fun tiedVolumeRowsHaveStableOrderIndependentOfProviderOrder() = runBlocking {
+        val primary = photo(7L, 1700000000000L, 1700000000L, "external_primary")
+        val removable = photo(7L, 1700000000000L, 1700000000L, "0123-4567")
+        val catalog = MediaCatalog(RuntimeEnvironment.getApplication())
+        provider.photos = listOf(removable, primary)
+        val first = catalog.loadPhotos().map { it.uri }
+        provider.photos = listOf(primary, removable)
+        assertEquals(first, catalog.loadPhotos().map { it.uri })
+        assertEquals(listOf(
+            "content://media/external_primary/images/media/7",
+            "content://media/0123-4567/images/media/7"
+        ), first.map { it.toString() })
+    }
+
     @Test fun emptyButAccessibleGalleryIsNotAnError() = runBlocking {
         provider.photos = emptyList()
         assertTrue(MediaCatalog(RuntimeEnvironment.getApplication()).loadPhotos().isEmpty())

@@ -41,5 +41,6 @@ data class KeepReview(@PrimaryKey val photoUri: String, val reviewedAt: Long = S
 data class SortProgress(
     @PrimaryKey val modeKey: String, // keep-trash or pair:<id>
     val anchorCaptureMs: Long,
-    val anchorId: Long
+    val anchorId: Long,
+    val anchorVolume: String? = null
 )

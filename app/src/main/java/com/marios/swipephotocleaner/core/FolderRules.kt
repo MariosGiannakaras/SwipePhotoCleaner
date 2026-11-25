@@ -92,7 +92,7 @@ object CollisionNames {
     }
 }
 
-data class SortKey(val captureMs: Long, val id: Long)
+data class SortKey(val captureMs: Long, val id: Long, val volume: String? = null)
 
 /** A newer photo inserted before the cursor must not reset the user's place. */
 object SortCursor {
@@ -101,11 +101,17 @@ object SortCursor {
 
     fun nextIndex(ordered: List<SortKey>, anchor: SortKey?): Int {
         if (ordered.isEmpty() || anchor == null) return 0
-        val exact = ordered.indexOf(anchor)
+        // Legacy cursors deliberately resume at the first tied row.
+        val exact = ordered.indexOfFirst {
+            it.captureMs == anchor.captureMs && it.id == anchor.id &&
+                (anchor.volume == null || it.volume == anchor.volume)
+        }
         if (exact >= 0) return exact
         return ordered.indexOfFirst {
             it.captureMs < anchor.captureMs ||
-                (it.captureMs == anchor.captureMs && it.id < anchor.id)
+                (it.captureMs == anchor.captureMs && (
+                    it.id < anchor.id || (it.id == anchor.id && anchor.volume != null &&
+                        it.volume.orEmpty() < anchor.volume)))
         }.takeIf { it >= 0 } ?: ordered.size
     }
 }

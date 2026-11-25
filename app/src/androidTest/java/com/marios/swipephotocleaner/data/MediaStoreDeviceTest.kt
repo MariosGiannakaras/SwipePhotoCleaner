@@ -3069,7 +3069,7 @@ class MediaStoreDeviceTest {
             assertEquals(3, ordered.size)
             fun cursor(key: String, index: Int): SortProgress {
                 val photo = ordered[index]
-                return SortProgress(key, photo.chronologicalMs, photo.id)
+                return SortProgress(key, photo.chronologicalMs, photo.id, photo.volume)
             }
             dao.saveProgress(cursor(pairKey, 0))
             dao.saveProgress(cursor(keepKey, 0))

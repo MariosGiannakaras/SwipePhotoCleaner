@@ -66,6 +66,6 @@ class MediaCatalog(private val context: Context) {
                 )
             }
         }
-        result.sortedWith(compareByDescending<GalleryPhoto> { it.chronologicalMs }.thenByDescending { it.id })
+        result.sortedWith(compareByDescending<GalleryPhoto> { it.chronologicalMs }.thenByDescending { it.id }.thenByDescending { it.volume })
     }
 }
