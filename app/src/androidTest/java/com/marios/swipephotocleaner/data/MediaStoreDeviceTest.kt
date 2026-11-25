@@ -3296,16 +3296,24 @@ class MediaStoreDeviceTest {
                 assertTrue("Review row spacing must be positive", pitch > 0)
                 val x = device.displayWidth / 2
                 val y = (device.displayHeight * .75f).toInt()
-                assertTrue(device.swipe(x, y, x, (device.displayHeight * .42f).toInt(), 80))
+                // An 80-step UiDevice gesture entered long-press selection on
+                // the previous loaded emulator. Use a bounded-duration real
+                // input swipe and assert browse mode before testing restoration.
+                assertNotNull(device.wait(Until.findObject(By.text("Select")), 8_000))
+                device.executeShellCommand("input swipe $x $y $x ${(device.displayHeight * .42f).toInt()} 220")
                 SystemClock.sleep(650)
+                assertNotNull("Scroll must not enter selection mode",
+                    device.wait(Until.findObject(By.text("Select")), 8_000))
                 var scrolled = awaitTiles()
                 fun phase(tiles: List<android.graphics.Rect>): Int {
                     val delta = kotlin.math.abs(tiles.first().top - initial.first().top) % pitch
                     return minOf(delta, pitch - delta)
                 }
                 if (phase(scrolled) <= 12) {
-                    assertTrue(device.swipe(x, y, x, y - pitch / 3, 45))
+                    device.executeShellCommand("input swipe $x $y $x ${y - pitch / 3} 180")
                     SystemClock.sleep(650)
+                    assertNotNull("Offset adjustment must remain in browse mode",
+                        device.wait(Until.findObject(By.text("Select")), 8_000))
                     scrolled = awaitTiles()
                 }
                 assertTrue("Test must exercise a nonzero intra-row scroll offset",
@@ -3314,8 +3322,11 @@ class MediaStoreDeviceTest {
                 val before = awaitTiles()
                 val beforeColors = colors(before)
                 val target = before[before.size / 2]
+                assertNotNull("Preview must begin in browse mode",
+                    device.wait(Until.findObject(By.text("Select")), 8_000))
                 assertTrue(device.click(target.centerX(), target.centerY()))
-                assertNotNull(device.wait(Until.findObject(By.text("Photo preview")), 12_000))
+                assertNotNull("Tap must open Preview before testing offset restoration",
+                    device.wait(Until.findObject(By.text("Photo preview")), 12_000))
                 assertNotNull(device.wait(Until.findObject(By.desc("Photo")), 12_000))
                 requireNotNull(device.wait(Until.findObject(By.text("Back")), 8_000)).click()
                 assertNotNull(device.wait(Until.findObject(By.text("30 pending photos")), 12_000))

@@ -8,9 +8,7 @@ import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.Until
 import org.junit.Assert.assertTrue
 import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
@@ -178,11 +176,10 @@ class SwipeReleaseDeviceTest {
                 )
             }
         }
-        // Exercise actual device input and accessibility instead of polling
-        // Compose's live semantics tree from the instrumentation thread while
-        // the decoded card changes. The previous run failed in that observer,
-        // before the new regression could establish its behavioral assertions.
-        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        // Sample actual rendered pixels, not the accessibility export of a
+        // graphicsLayer. Other release tests retain their exact PNG assertions.
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = UiDevice.getInstance(instrumentation)
         val w = device.displayWidth
         val h = device.displayHeight
         fun swipeDevice(x1: Float, y1: Float, x2: Float, y2: Float) {
@@ -190,18 +187,58 @@ class SwipeReleaseDeviceTest {
                 (w * x1).toInt(), (h * y1).toInt(),
                 (w * x2).toInt(), (h * y2).toInt(), 40
             ))
-            // Drain the returning/departing animation before another gesture.
-            // No Compose semantics-tree query is needed for this test.
             compose.waitForIdle()
         }
-        assertTrue("Initial photo decoded", device.wait(Until.hasObject(By.desc("Photo")), 12_000))
+        fun awaitFrame(label: String, decoded: Boolean) {
+            val deadline = android.os.SystemClock.uptimeMillis() + 15_000L
+            var diagnostic = ""
+            do {
+                compose.waitForIdle()
+                val raw = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                try {
+                    val bitmap = if (raw.config == Bitmap.Config.HARDWARE)
+                        requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
+                    try {
+                        var blue = 0
+                        var dark = 0
+                        var light = 0
+                        var samples = 0
+                        for (y in bitmap.height * 40 / 100 until bitmap.height * 60 / 100 step 4) {
+                            for (x in bitmap.width / 5 until bitmap.width * 4 / 5 step 4) {
+                                val pixel = bitmap.getPixel(x, y)
+                                val red = android.graphics.Color.red(pixel)
+                                val green = android.graphics.Color.green(pixel)
+                                val b = android.graphics.Color.blue(pixel)
+                                if (b > red + 80 && b > green + 80) blue++
+                                if (maxOf(red, green, b) < 50) dark++
+                                if (minOf(red, green, b) > 180) light++
+                                samples++
+                            }
+                        }
+                        diagnostic = "blue=$blue dark=$dark light=$light samples=$samples"
+                        // The unreadable card is dark with centered white text,
+                        // not an empty frame or the previous blue bitmap.
+                        if (decoded && blue > samples * 9 / 10) return
+                        if (!decoded && blue == 0 && dark > samples * 8 / 10 && light > 0) return
+                    } finally { if (bitmap !== raw) bitmap.recycle() }
+                } finally { raw.recycle() }
+                android.os.SystemClock.sleep(150)
+            } while (android.os.SystemClock.uptimeMillis() < deadline)
+            throw AssertionError("$label: $diagnostic")
+        }
+        awaitFrame("Initial photo decoded", decoded = true)
         swipeDevice(.5f, .8f, .5f, .2f)
-        assertTrue("Replacement unreadable", device.wait(Until.hasObject(By.text("Image unavailable")), 12_000))
-        assertTrue("No inherited decoded photo", device.wait(Until.gone(By.desc("Photo")), 12_000))
+        compose.runOnIdle { assertEquals(unreadable, current.value) }
+        awaitFrame("Replacement unreadable without inherited photo", decoded = false)
         swipeDevice(.2f, .5f, .8f, .5f)
-        compose.runOnIdle { assertEquals(0, accepted) }
+        compose.runOnIdle {
+            assertEquals(unreadable, current.value)
+            assertEquals(0, accepted)
+        }
+        awaitFrame("Rejected gesture retains unreadable card", decoded = false)
         swipeDevice(.5f, .2f, .5f, .8f)
-        assertTrue("Original photo decoded again", device.wait(Until.hasObject(By.desc("Photo")), 12_000))
+        compose.runOnIdle { assertEquals(first, current.value) }
+        awaitFrame("Original photo decoded again", decoded = true)
         swipeDevice(.2f, .5f, .8f, .5f)
         compose.runOnIdle { assertEquals(1, accepted) }
     }
