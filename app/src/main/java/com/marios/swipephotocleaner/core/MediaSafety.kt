@@ -23,6 +23,19 @@ data class ObservedMediaSource(
 )
 
 object MediaSafety {
+    /** Trash executes inside the OS dialog; incomplete evidence must not authorize it. */
+    fun rejectTrash(queued: QueuedMediaSource, observed: ObservedMediaSource): String? = when {
+        observed.trashed -> "Photo is already in system trash."
+        observed.volume != queued.volume -> "Photo volume changed."
+        observed.path != queued.path -> "Photo was moved externally."
+        observed.name != queued.name -> "Photo was renamed since it was queued."
+        queued.modifiedMs == null || observed.modifiedMs == null ||
+            queued.size == null || observed.size == null -> "Photo metadata is incomplete."
+        queued.modifiedMs != observed.modifiedMs -> "Photo was modified since it was queued."
+        queued.size != observed.size -> "Photo size changed since it was queued."
+        else -> null
+    }
+
     fun rejectMove(
         queued: QueuedMediaSource,
         observed: ObservedMediaSource,

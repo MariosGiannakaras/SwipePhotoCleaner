@@ -1,5 +1,6 @@
 package com.marios.swipephotocleaner.data
 
+import android.app.PendingIntent
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
@@ -22,7 +23,8 @@ import java.util.Locale
 data class BatchOutcome(val completed: Int, val total: Int, val lastError: String?)
 
 /**
- * Only call after Android's explicit system consent returns RESULT_OK.
+ * Physical moves are performed only after Android consent returns RESULT_OK.
+ * Trash requests require fresh source checks before Android performs the operation.
  * We never delete, copy, rewrite or open an output stream for an image.
  * In-flight rows survive process death and are reconciled by observation.
  */
@@ -71,6 +73,33 @@ class MediaOperations(
             )
         }
     }
+
+    /**
+     * Validate the entire explicitly selected batch before creating the native
+     * trash request. No subset is implicitly approved; rejection retains every row.
+     * MediaStore exposes no atomic metadata predicate for subsequent OS consent.
+     */
+    suspend fun prepareTrashRequest(queue: List<PendingDecision>): PendingIntent =
+        operationLock.withLock {
+            withContext(Dispatchers.IO) {
+                require(queue.isNotEmpty() && queue.all {
+                    it.target == "trash" && it.destinationPath == null &&
+                        it.operationState != "in_flight"
+                }) { "Trash selection changed. Review it again." }
+                for (entry in queue) {
+                    val current = read(Uri.parse(entry.photoUri))
+                        ?: error("Photo unavailable: " + entry.originalName)
+                    val reason = MediaSafety.rejectTrash(
+                        QueuedMediaSource(entry.sourceVolume, entry.originalPath,
+                            entry.originalName, entry.modifiedMs, entry.sourceSize),
+                        ObservedMediaSource(current.volume, current.path, current.name,
+                            current.modifiedMs, current.isTrashed, current.size)
+                    )
+                    if (reason != null) error(entry.originalName + ": " + reason)
+                }
+                MediaStore.createTrashRequest(resolver, queue.map { Uri.parse(it.photoUri) }, true)
+            }
+        }
 
     /** Preserve the capture wall clock from EXIF; do not apply the device time zone. */
     private fun originalCaptureStamp(uri: Uri): String? = runCatching {

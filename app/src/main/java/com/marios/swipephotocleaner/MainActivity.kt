@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.marios.swipephotocleaner.ui.*
 import com.marios.swipephotocleaner.core.ConsentBatch
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -146,6 +147,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     var reviewScrollOffset by rememberSaveable { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var confirmation by remember { mutableStateOf<Set<String>?>(null) }
+    val consentScope = rememberCoroutineScope()
 
     // Retain failed selections in this Review, but drop decisions that have left
     // its queue. Cancellation leaves the queue and selection unchanged.
@@ -320,7 +322,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         if (confirmation != null) {
             val chosen = confirmation.orEmpty()
             AlertDialog(
-                onDismissRequest = { confirmation = null },
+                onDismissRequest = { if (!working) confirmation = null },
                 title = { Text(if (reviewTrash) "Move to system trash?" else "Move photos?") },
                 text = {
                     Text((if (chosen.size == 1) "1 selected photo. "
@@ -331,29 +333,52 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = !working,
+                        enabled = !working && approvedUris.isEmpty(),
                         onClick = {
-                            confirmation = null
                             val entries = pending.filter { it.photoUri in chosen &&
                                 (if (reviewTrash) it.target == "trash"
                                     else it.target == "folder" && it.destinationPath == reviewPath) }
+                            if (!reviewTrash) confirmation = null
                             if (entries.size != chosen.size || entries.isEmpty()) {
+                                confirmation = null
                                 vm.report("Selection changed. Review the pending list before retrying.")
                             } else if (entries.any { it.operationState == "in_flight" }) {
+                                confirmation = null
                                 vm.report("Unverified in-flight photos cannot be submitted again. Check Review details.")
                             } else if (!reviewTrash && access != Access.FULL) {
                                 vm.report("Full photo access is required to check destination name collisions.")
                             } else if (!ConsentBatch.isWithinLimit(entries.size)) {
+                                confirmation = null
                                 vm.report("Android limits consent batches. Select up to 2000 photos.")
+                            } else if (reviewTrash) {
+                                consentScope.launch {
+                                    val request = vm.prepareTrashConsent(chosen)
+                                    if (confirmation != chosen) return@launch
+                                    confirmation = null
+                                    if (request == null) return@launch
+                                    if (permissions.none { granted(it) }) {
+                                        vm.report("Photo access changed. Selected photos remain pending.")
+                                        return@launch
+                                    }
+                                    try {
+                                        approvedUris = entries.map { it.photoUri }
+                                        approvedTrash = true
+                                        approvedDestination = null
+                                        systemConsent.launch(IntentSenderRequest.Builder(request.intentSender).build())
+                                    } catch (error: Exception) {
+                                        approvedUris = emptyList()
+                                        approvedDestination = null
+                                        vm.report("Unable to request Android permission: " +
+                                            (error.message ?: "unknown error"))
+                                    }
+                                }
                             } else {
                                 try {
                                     val uris = entries.map { Uri.parse(it.photoUri) }
-                                    val request = if (reviewTrash) MediaStore.createTrashRequest(
-                                        context.contentResolver, uris, true
-                                    ) else MediaStore.createWriteRequest(context.contentResolver, uris)
+                                    val request = MediaStore.createWriteRequest(context.contentResolver, uris)
                                     approvedUris = entries.map { it.photoUri }
-                                    approvedTrash = reviewTrash
-                                    approvedDestination = if (reviewTrash) null else reviewPath
+                                    approvedTrash = false
+                                    approvedDestination = reviewPath
                                     systemConsent.launch(IntentSenderRequest.Builder(request.intentSender).build())
                                 } catch (error: Exception) {
                                     approvedUris = emptyList()
@@ -365,7 +390,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                     ) { Text("Continue") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { confirmation = null }) { Text("Cancel") }
+                    TextButton(enabled = !working, onClick = { confirmation = null }) { Text("Cancel") }
                 }
             )
         }

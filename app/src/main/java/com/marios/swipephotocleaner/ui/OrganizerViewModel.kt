@@ -1,6 +1,7 @@
 package com.marios.swipephotocleaner.ui
 
 import android.app.Application
+import android.app.PendingIntent
 import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -336,6 +337,31 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
 
     suspend fun savePendingChange(item: PendingDecision) = dao.savePending(item)
     suspend fun removeCompleted(uris: List<String>) = if (uris.isNotEmpty()) dao.removePending(uris) else Unit
+
+    suspend fun prepareTrashConsent(uris: Set<String>): PendingIntent? {
+        if (uris.isEmpty() || _working.value) return null
+        _working.value = true
+        try {
+            return queueLock.withLock {
+                val queue = dao.allPending().filter { it.photoUri in uris }
+                val unchanged = ConsentBatch.isUnchanged(uris, true, null,
+                    queue.map { ConsentRow(it.photoUri, it.target, it.destinationPath, it.operationState) })
+                if (!unchanged || !ConsentBatch.isWithinLimit(queue.size)) {
+                    error("Trash selection changed or exceeds the Android batch limit.")
+                }
+                operations.prepareTrashRequest(queue)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            _message.value = "Trash not requested; all selected photos remain pending. " +
+                (error.message ?: "Photo access changed.") +
+                " Remove and requeue changed photos, or restore photo access before retrying."
+            return null
+        } finally {
+            _working.value = false
+        }
+    }
 
     fun executeApproved(uris: Set<String>, isTrash: Boolean, approvedDestination: String?) {
         if (uris.isEmpty() || _working.value) return

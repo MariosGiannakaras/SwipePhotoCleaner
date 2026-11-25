@@ -410,9 +410,8 @@ class MediaStoreDeviceTest {
             val decision = decision(photo).copy(target = "trash", destinationPath = null)
             db.dao().savePending(decision)
             assertFalse("Fixture must not start in Android trash", isTrashed(photo))
-            val intentSender = MediaStore.createTrashRequest(
-                resolver, listOf(photo), true
-            ).intentSender
+            val intentSender = MediaOperations(context, db.dao())
+                .prepareTrashRequest(listOf(decision)).intentSender
             assertEquals("User cancellation must be delivered by Android",
                 Activity.RESULT_CANCELED,
                 confirmSystemDialog(intentSender, approve = false, evidence = "system-trash-cancel"))
@@ -2279,6 +2278,48 @@ class MediaStoreDeviceTest {
         )).use { cursor ->
             check(cursor.moveToFirst()) { "Synthetic photo disappeared from MediaStore" }
             cursor.getInt(0) == 1
+        }
+    }
+
+    @Test fun trashPreflightRejectsEntireBatchAfterExternalRenameAndMissingSource() = runBlocking {
+        val token = System.nanoTime()
+        val valid = create("m09_trash_valid_$token.jpg")
+        val stale = create("m09_trash_stale_$token.jpg")
+        val rows = listOf(valid, stale).map {
+            decision(it).copy(target = "trash", destinationPath = null)
+        }
+        val dao = AppDatabase.get(context).dao()
+        val hashes = listOf(valid, stale).associateWith(::hash)
+        try {
+            rows.forEach { dao.savePending(it) }
+            val renamed = "m09_trash_renamed_$token.jpg"
+            assertEquals(1, resolver.update(stale, ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, renamed)
+            }, null, null))
+            InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
+                context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+            val vm = OrganizerViewModel(context.applicationContext as android.app.Application)
+            val selected = rows.map { it.photoUri }.toSet()
+            assertNull(vm.prepareTrashConsent(selected))
+            assertTrue(vm.message.value.orEmpty().contains("renamed"))
+            rows.forEach { assertEquals(it, dao.pendingFor(it.photoUri)) }
+            listOf(valid, stale).forEach {
+                assertFalse(isTrashed(it))
+                assertEquals(hashes.getValue(it), hash(it))
+            }
+            assertEquals(renamed, metadata(stale).name)
+            assertEquals(1, resolver.delete(stale, null, null))
+            assertNull(vm.prepareTrashConsent(selected))
+            assertTrue(vm.message.value.orEmpty().contains("remain pending"))
+            rows.forEach { assertEquals(it, dao.pendingFor(it.photoUri)) }
+            assertFalse(isTrashed(valid))
+            assertEquals(hashes.getValue(valid), hash(valid))
+            val request = requireNotNull(vm.prepareTrashConsent(setOf(valid.toString())))
+            assertEquals(Activity.RESULT_CANCELED, confirmSystemDialog(request.intentSender, approve = false))
+            assertFalse(isTrashed(valid))
+            assertEquals(rows.first(), dao.pendingFor(valid.toString()))
+        } finally {
+            dao.removePending(rows.map { it.photoUri })
         }
     }
 

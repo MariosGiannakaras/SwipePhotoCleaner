@@ -44,6 +44,20 @@ class MediaSafetyTest {
         assertNull(MediaSafety.rejectMove(queued, currentSize, destination))
     }
 
+    @Test fun trashRequiresCompleteUnchangedSourceEvidence() {
+        val original = queued.copy(size = 2048L)
+        val actual = current.copy(size = 2048L)
+        assertNull(MediaSafety.rejectTrash(original, actual))
+        listOf(
+            actual.copy(trashed = true), actual.copy(volume = "other"),
+            actual.copy(path = "Pictures/Other/"), actual.copy(name = "renamed.jpg"),
+            actual.copy(modifiedMs = 1730000001000L), actual.copy(size = 4096L),
+            actual.copy(size = null), actual.copy(modifiedMs = null)
+        ).forEach { assertNotNull(MediaSafety.rejectTrash(original, it)) }
+        assertNotNull(MediaSafety.rejectTrash(original.copy(size = null), actual))
+        assertNotNull(MediaSafety.rejectTrash(original.copy(modifiedMs = null), actual))
+    }
+
     @Test fun trashedOrAlreadyLocatedInDestinationIsRejected() {
         assertNotNull(MediaSafety.rejectMove(queued,
             current.copy(trashed = true), destination))
