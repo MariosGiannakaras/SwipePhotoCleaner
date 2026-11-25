@@ -33,7 +33,7 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
-- **Phase 3 active:** AUDIT.md records initial source inspection and findings against green baseline `805703a`. A-01 exact-directory guard corrected at all three source call sites; new synthetic device regression unexecuted. Next selective ci-emulator fast-forward for this checkpoint, then A-02 trash preflight safety and remaining audit matrix. Do not count M09/M10 until their criteria are satisfied.
+- **Phase 3 active:** AUDIT.md records initial source inspection and findings against green baseline `805703a`. A-01 exact-directory guard corrected at all three source call sites; new synthetic device regression unexecuted. CI ref advanced to `af07c95` and verified, ahead 3/behind 0; [CI #45580852901](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45580852901) observed in_progress at exact source `af07c95`. Fetch exact-source results, then A-02 trash preflight safety and remaining audit matrix. Do not count M09/M10 until their criteria are satisfied.
 - **Phase 2 closure:** [CI #45560930127](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45560930127) is green; exact removed-empty PNG confirms disabled Select and no stale selection controls. Partial-result retry is accessible after Dismiss; native consent dialogs and Trash return selection readable. Previous documented visual reviews cover remaining required states. M05/M07/M08 restored/closed; no need to rerun unchanged inputs.
 - **Mandatory audit:** follow PLAN.md and AGENTS.md; `tools/check-audit-gate.sh` is only the mechanical minimum. No final APK or audit PASS yet.
 - **Compatibility risks:** retain the above device, performance, accessibility and provider-interruption limitations for audit.
@@ -485,3 +485,6 @@ Batch all captures into a single purposeful CI emulator checkpoint where possibl
 
 
 | Phase 3 audit started; nested assignment guard correction (2026-11-25) | AUDIT.md created against green baseline 805703a. A-01: replace descendant-as-same-destination checks in Sort, ViewModel decision and retarget with sameDirectory; retain descendant source exclusion logic. New synthetic device regression tests queue, retarget, unchanged source and same-volume parent move. Source only, M05 reopened, 7/12, Phase 3/4. A-02 trash preflight and whole-app audit remain open. No final APK or user action. |
+
+
+| Audit A-01 validation dispatched (2026-11-25) | Nonforce fast-forward ci-emulator from 805703a to af07c95 (ahead 3, behind 0); exact readback verified. [CI #45580852901](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45580852901) observed in_progress at exact source `af07c95`. New source/tests unvalidated; 7/12, Phase 3/4, M05 reopened. No final APK or user action. |
