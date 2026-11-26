@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.marios.swipephotocleaner.ui.*
 import com.marios.swipephotocleaner.core.ConsentBatch
+import com.marios.swipephotocleaner.data.FolderPair
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -215,15 +216,17 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             onReview = ::openReview,
                             onSettings = { route = "settings" }
                         )
-                        "editor" -> PairEditorScreen(
-                            pair = pair,
-                            knownPaths = knownPaths,
-                            exclusions = exclusions.map { it.path },
-                            onSave = { l, r, sl, sr ->
-                                vm.savePair(pair?.id ?: 0, l, r, sl, sr) { route = "home" }
-                            },
-                            onBack = ::back
-                        )
+                        "editor" -> ResolvedPairRoute(pairId, pair, ::back) { resolved ->
+                            PairEditorScreen(
+                                pair = resolved,
+                                knownPaths = knownPaths,
+                                exclusions = exclusions.map { it.path },
+                                onSave = { l, r, sl, sr ->
+                                    vm.savePair(resolved?.id ?: 0, l, r, sl, sr) { route = "home" }
+                                },
+                                onBack = ::back
+                            )
+                        }
                         "settings" -> SettingsScreen(
                             exclusions = exclusions,
                             knownPaths = knownPaths,
@@ -234,12 +237,14 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             onManageAccess = ::openAppSettings,
                             onBack = ::back
                         )
-                        "sort" -> SortDeckScreen(
-                            pair = pair, photos = photos, pending = pending,
-                            kept = kept, exclusions = exclusions.map { it.path },
-                            viewModel = vm, onClose = ::back,
-                            permissionRevision = permissionRefresh
-                        )
+                        "sort" -> ResolvedPairRoute(pairId, pair, ::back) { resolved ->
+                            SortDeckScreen(
+                                pair = resolved, photos = photos, pending = pending,
+                                kept = kept, exclusions = exclusions.map { it.path },
+                                viewModel = vm, onClose = ::back,
+                                permissionRevision = permissionRefresh
+                            )
+                        }
                         "review" -> ReviewScreen(
                             path = reviewPath,
                             isTrash = reviewTrash,
@@ -394,6 +399,34 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                     TextButton(enabled = !working, onClick = { confirmation = null }) { Text("Cancel") }
                 }
             )
+        }
+    }
+}
+
+/**
+ * A restored positive pair ID is not the null-pair sentinel. Room may still
+ * be loading after a new activity/process; do not mount an actionable
+ * Keep/Trash deck or New pair editor for that interval.
+ */
+@Composable
+internal fun ResolvedPairRoute(
+    pairId: Long,
+    pair: FolderPair?,
+    onBack: () -> Unit,
+    content: @Composable (FolderPair?) -> Unit
+) {
+    if (pairId == -1L) {
+        content(null)
+    } else if (pair != null && pair.id == pairId) {
+        content(pair)
+    } else {
+        Column(
+            modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("Loading folder pair…")
+            TextButton(onClick = onBack) { Text("Back") }
         }
     }
 }
