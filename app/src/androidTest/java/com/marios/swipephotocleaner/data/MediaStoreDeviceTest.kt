@@ -3631,17 +3631,21 @@ class MediaStoreDeviceTest {
             InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
                 context.packageName, Manifest.permission.READ_MEDIA_IMAGES
             )
-            val photo = MediaCatalog(context).loadPhotos().single { it.uri == uri }
+            val revision = vm.nextPermissionRevision()
+            vm.refreshPhotos(revision)
+            val photo = kotlinx.coroutines.withTimeout(20_000) {
+                vm.gallerySnapshot.first { it.permissionRevision == revision && it.photos.any { p -> p.uri == uri } }
+            }.photos.single { it.uri == uri }
             assertTrue(FolderRules.isVisibleSource(child, other, parent, false, true, emptyList()))
             assertFalse(FolderRules.isVisibleSource(child, other, parent, false, true, listOf(parent)))
             val rejected = kotlinx.coroutines.CompletableDeferred<Boolean>()
             vm.decide(photo, child, false, true, mode,
-                com.marios.swipephotocleaner.core.SortCursor.END) { rejected.complete(it) }
+                com.marios.swipephotocleaner.core.SortCursor.END, revision) { rejected.complete(it) }
             assertFalse(kotlinx.coroutines.withTimeout(10_000) { rejected.await() })
             assertNull(dao.pendingFor(uri.toString()))
             val accepted = kotlinx.coroutines.CompletableDeferred<Boolean>()
             vm.decide(photo, parent, false, true, mode,
-                com.marios.swipephotocleaner.core.SortCursor.END) { accepted.complete(it) }
+                com.marios.swipephotocleaner.core.SortCursor.END, revision) { accepted.complete(it) }
             assertTrue(kotlinx.coroutines.withTimeout(10_000) { accepted.await() })
             assertEquals(parent, dao.pendingFor(uri.toString())?.destinationPath)
 
@@ -3673,36 +3677,63 @@ class MediaStoreDeviceTest {
 
     @Test fun newPermissionRevisionClearsStaleGalleryButPreservesQueuedDecisions() = runBlocking {
         val uri = create("m06_access_revision_" + System.nanoTime() + ".jpg")
+        val unqueuedUri = create("m09_old_gesture_" + System.nanoTime() + ".jpg")
         val queued = decision(uri)
         val persistentDao = AppDatabase.get(context).dao()
         persistentDao.savePending(queued)
         val app = context.applicationContext as android.app.Application
         val vm = OrganizerViewModel(app)
+        val mode = "permission-revision-test:" + System.nanoTime()
         try {
             InstrumentationRegistry.getInstrumentation().uiAutomation
                 .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
-            vm.refreshPhotos(permissionRevision = 101)
-            val deadline = SystemClock.uptimeMillis() + 20000
-            while (SystemClock.uptimeMillis() < deadline &&
-                (vm.photosPermissionRevision.value != 101 ||
-                 vm.photos.value.none { it.uri == uri })) {
-                SystemClock.sleep(120)
+            val firstRevision = vm.nextPermissionRevision()
+            vm.refreshPhotos(firstRevision)
+            val before = kotlinx.coroutines.withTimeout(20_000) {
+                vm.gallerySnapshot.first { snapshot ->
+                    snapshot.permissionRevision == firstRevision &&
+                        snapshot.photos.any { it.uri == uri } && snapshot.photos.any { it.uri == unqueuedUri }
+                }
             }
-            assertEquals("Full-access snapshot was not loaded", 101,
-                vm.photosPermissionRevision.value)
-            assertTrue("Synthetic JPEG must be in full-access gallery",
-                vm.photos.value.any { it.uri == uri })
-            vm.invalidatePhotos(permissionRevision = 102)
-            assertEquals(-1, vm.photosPermissionRevision.value)
-            assertTrue("Old full-access photos must be immediately cleared",
-                vm.photos.value.isEmpty())
-            assertEquals("Access change must retain queued decisions",
-                queued, persistentDao.pendingFor(uri.toString()))
-            SystemClock.sleep(450)
-            assertEquals(-1, vm.photosPermissionRevision.value)
-            assertTrue(vm.photos.value.isEmpty())
+            val oldPhoto = before.photos.single { it.uri == unqueuedUri }
+            assertTrue(vm.isGalleryPhotoCurrent(oldPhoto, firstRevision))
+
+            // Allocate a fresh token as a recreated composition does, even
+            // before its asynchronous refresh/invalidation has run.
+            val newRevision = vm.nextPermissionRevision()
+            assertNotEquals(firstRevision, newRevision)
+            assertFalse("Reserved new revision must reject old gesture", vm.isGalleryPhotoCurrent(oldPhoto, firstRevision))
+            assertEquals(firstRevision, vm.gallerySnapshot.value.permissionRevision)
+            val rejected = kotlinx.coroutines.CompletableDeferred<Boolean>()
+            vm.decide(oldPhoto, null, true, true, mode,
+                com.marios.swipephotocleaner.core.SortCursor.END, firstRevision) { rejected.complete(it) }
+            assertFalse(kotlinx.coroutines.withTimeout(10_000) { rejected.await() })
+            assertNull(persistentDao.keptFor(unqueuedUri.toString()))
+            assertNull(persistentDao.pendingFor(unqueuedUri.toString()))
+            assertNull(persistentDao.progressFor(mode))
+
+            vm.invalidatePhotos(newRevision)
+            assertEquals(-1, vm.gallerySnapshot.value.permissionRevision)
+            assertTrue("Old full-access photos must be immediately cleared", vm.gallerySnapshot.value.photos.isEmpty())
+            assertEquals("Access change must retain queued decisions", queued, persistentDao.pendingFor(uri.toString()))
+            // A superseded effect must not reactivate its old revision.
+            vm.refreshPhotos(firstRevision)
+            kotlinx.coroutines.delay(450)
+            assertEquals(-1, vm.gallerySnapshot.value.permissionRevision)
+            assertTrue(vm.gallerySnapshot.value.photos.isEmpty())
+
+            vm.refreshPhotos(newRevision)
+            val after = kotlinx.coroutines.withTimeout(20_000) {
+                vm.gallerySnapshot.first { snapshot ->
+                    snapshot.permissionRevision == newRevision && snapshot.photos.any { it.uri == unqueuedUri }
+                }
+            }
+            assertTrue(vm.isGalleryPhotoCurrent(after.photos.single { it.uri == unqueuedUri }, newRevision))
+            assertFalse(vm.isGalleryPhotoCurrent(oldPhoto, firstRevision))
         } finally {
-            persistentDao.removePending(listOf(uri.toString()))
+            persistentDao.removePending(listOf(uri.toString(), unqueuedUri.toString()))
+            persistentDao.removeKept(unqueuedUri.toString())
         }
     }
+
 }

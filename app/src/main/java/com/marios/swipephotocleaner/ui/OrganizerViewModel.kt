@@ -27,6 +27,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicInteger
+
+data class GallerySnapshot(val permissionRevision: Int, val photos: List<GalleryPhoto>)
 
 class OrganizerViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = AppDatabase.get(application).dao()
@@ -44,21 +47,29 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
 
     private var galleryRefresh: Job? = null
     private val refreshGeneration = AtomicLong(0L) // suppress stale out-of-order gallery refreshes
-    private val _photos = MutableStateFlow<List<GalleryPhoto>>(emptyList())
-    val photos = _photos.asStateFlow()
-    // Only a gallery loaded under the current permission revision may be shown.
-    // Older full-access snapshots must never bleed into limited/denied access.
+    // Activity recreation can retain this ViewModel. Reserve a different
+    // revision for every new composition/session, resume or permission result.
+    private val permissionSequence = AtomicInteger(0)
     private var activePermissionRevision: Int = -1
-    private val _photosPermissionRevision = MutableStateFlow(-1)
-    val photosPermissionRevision = _photosPermissionRevision.asStateFlow()
+    private val _gallerySnapshot = MutableStateFlow(GallerySnapshot(-1, emptyList()))
+    val gallerySnapshot = _gallerySnapshot.asStateFlow()
+
+    fun nextPermissionRevision(): Int = permissionSequence.incrementAndGet()
 
     /** Revoke the UI's gallery snapshot synchronously, without touching Room queue rows. */
     fun invalidatePhotos(permissionRevision: Int) {
+        if (permissionRevision <= 0 || permissionRevision != permissionSequence.get()) return
         activePermissionRevision = permissionRevision
         refreshGeneration.incrementAndGet()
         galleryRefresh?.cancel()
-        _photosPermissionRevision.value = -1
-        _photos.value = emptyList()
+        _gallerySnapshot.value = GallerySnapshot(-1, emptyList())
+    }
+
+    fun isGalleryPhotoCurrent(photo: GalleryPhoto, permissionRevision: Int): Boolean {
+        val snapshot = _gallerySnapshot.value
+        return permissionRevision > 0 && permissionRevision == permissionSequence.get() &&
+            permissionRevision == activePermissionRevision &&
+            snapshot.permissionRevision == permissionRevision && photo in snapshot.photos
     }
 
     private val _message = MutableStateFlow<String?>(null)
@@ -77,15 +88,16 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     private var undoState: LastDecision? = null
 
     fun refreshPhotos(permissionRevision: Int = activePermissionRevision) {
+        if (permissionRevision <= 0 || permissionRevision != permissionSequence.get()) return
         if (permissionRevision != activePermissionRevision) invalidatePhotos(permissionRevision)
         val generation = refreshGeneration.incrementAndGet()
         galleryRefresh?.cancel()
         galleryRefresh = viewModelScope.launch {
             try {
                 val gallery = catalog.loadPhotos()
-                if (generation != refreshGeneration.get()) return@launch
-                _photos.value = gallery
-                _photosPermissionRevision.value = permissionRevision
+                if (generation != refreshGeneration.get() ||
+                    permissionRevision != permissionSequence.get()) return@launch
+                _gallerySnapshot.value = GallerySnapshot(permissionRevision, gallery)
                 // Reconciliation must not turn a revoked provider into an empty gallery.
                 viewModelScope.launch {
                     try {
@@ -105,8 +117,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 if (generation == refreshGeneration.get()) {
                     // Failed provider reads must never leave old gallery content
                     // actionable. Room pending decisions remain durable.
-                    _photosPermissionRevision.value = -1
-                    _photos.value = emptyList()
+                    _gallerySnapshot.value = GallerySnapshot(-1, emptyList())
                     _message.value = "Unable to read gallery: " +
                         (failure.message ?: "access error")
                 }
@@ -193,8 +204,14 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         right: Boolean,
         modeKey: String,
         nextCursor: SortKey,
+        permissionRevision: Int,
         onResult: (Boolean) -> Unit
     ) {
+        if (!isGalleryPhotoCurrent(photo, permissionRevision)) {
+            _message.value = "Gallery access or photo information changed. Review the photo again."
+            onResult(false)
+            return
+        }
         if (!isKeepTrash && (destination == null || FolderRules.sameDirectory(photo.path, destination))) {
             _message.value = "This photo is already in that destination."
             onResult(false)
@@ -203,7 +220,13 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val accepted = try {
                 queueLock.withLock {
-                    progressLock.withLock {
+                    progressLock.withLock progress@{
+                    // The queue/progress mutexes may have suspended this action.
+                    // Recheck the exact snapshot immediately before the transaction.
+                    if (!isGalleryPhotoCurrent(photo, permissionRevision)) {
+                        _message.value = "Gallery access or photo information changed. Review the photo again."
+                        return@progress false
+                    }
                     val progress = SortProgress(modeKey, nextCursor.captureMs, nextCursor.id, nextCursor.volume)
                     if (isKeepTrash && right) {
                         dao.keepAndAdvance(KeepReview(photo.uri.toString()), progress)

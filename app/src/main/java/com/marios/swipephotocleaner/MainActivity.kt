@@ -51,7 +51,14 @@ private enum class Access { FULL, LIMITED, DENIED }
 fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
-    var permissionRefresh by remember { mutableIntStateOf(0) }
+    // This token belongs to the retained ViewModel, not an Activity-local
+    // counter that can collide with an old full-access snapshot on recreation.
+    var permissionRefresh by remember(vm) { mutableIntStateOf(vm.nextPermissionRevision()) }
+    fun renewPermissionRevision() {
+        val revision = vm.nextPermissionRevision()
+        vm.invalidatePhotos(revision)
+        permissionRefresh = revision
+    }
     val permissions = remember {
         when {
             Build.VERSION.SDK_INT >= 34 -> arrayOf(
@@ -89,7 +96,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     }
     val requestAccess = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissionRefresh++ }
+    ) { renewPermissionRevision() }
     fun openAppSettings() {
         // RequestMultiplePermissions immediately succeeds for already-granted
         // access, so it cannot act as the Settings "Manage access" action.
@@ -102,7 +109,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     }
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) permissionRefresh++
+            if (event == Lifecycle.Event.ON_RESUME) renewPermissionRevision()
         }
         lifecycle.lifecycle.addObserver(observer)
         onDispose { lifecycle.lifecycle.removeObserver(observer) }
@@ -117,12 +124,11 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
 
     val pairs by vm.pairs.collectAsState()
     val pending by vm.pending.collectAsState()
-    val cachedPhotos by vm.photos.collectAsState()
-    val cachedPermissionRevision by vm.photosPermissionRevision.collectAsState()
-    // Rendering is gated in the same composition that observes the new
-    // permission level, before asynchronous MediaStore refresh can complete.
+    val snapshot by vm.gallerySnapshot.collectAsState()
+    // A single state publication pairs the exact permission revision with its
+    // photos, preventing independent collectors from mixing old/new values.
     val photos = if (access != Access.DENIED &&
-        cachedPermissionRevision == permissionRefresh) cachedPhotos else emptyList()
+        snapshot.permissionRevision == permissionRefresh) snapshot.photos else emptyList()
     val exclusions by vm.exclusions.collectAsState()
     val kept by vm.kept.collectAsState()
     val message by vm.message.collectAsState()

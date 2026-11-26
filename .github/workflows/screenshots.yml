@@ -53,7 +53,7 @@ jobs:
           [[ "$license_result" -eq 0 ]] || exit "$license_result"
           "$sdkmanager_bin" --sdk_root="$sdk_root" --install "platforms;android-35" "build-tools;35.0.0"
       - name: Validate visual-harness Python syntax (no APK)
-        run: python3 -m py_compile tools/capture-m06-screen.py tools/capture-m07-basic.py tools/log-m06-screenshots.py tools/log-m07-screenshots.py tools/log-m07-device-screens.py tools/check-emulator-shell.py
+        run: python3 -m py_compile tools/capture-m06-screen.py tools/capture-m07-basic.py tools/log-m06-screenshots.py tools/log-m07-screenshots.py tools/log-m07-device-screens.py tools/check-emulator-shell.py tools/summarize-ci-evidence.py
       - name: Validate individual emulator runner shell commands (no APK)
         run: |
           python3 tools/check-emulator-shell.py
@@ -61,37 +61,16 @@ jobs:
           bash -n tools/verify-m06-force-stop.sh tools/verify-m06-selected-photos.sh tools/verify-m06-permission-revocation.sh tools/verify-m06-three-photo-restart.sh tools/verify-m06-live-consent-revocation.sh tools/verify-m06-before-provider-update.sh
       - name: Compile app and instrumented Kotlin, run unit tests and lint (no APK)
         run: gradle :m06fixture:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
-      - name: Summarize JUnit test counts and failure causes in job logs
+      - name: Summarize JUnit counts and failure causes
+        id: jvm_summary
         if: always()
         shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          from xml.etree import ElementTree as ET
-          import sys
-
-          reports = sorted(Path("app/build/test-results/testDebugUnitTest").rglob("TEST-*.xml"))
-          if not reports:
-              print("No JUnit reports generated (a prior build/compile step may have failed)")
-              sys.exit(0)
-          totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
-          for report in reports:
-              suite = ET.parse(report).getroot()
-              for field in totals:
-                  totals[field] += int(suite.get(field, "0"))
-          summary = "JUnit: " + ", ".join(f"{name}={count}" for name, count in totals.items())
-          summary += f"; report_files={len(reports)}"
-          print(summary)
-          for report in reports:
-              suite = ET.parse(report).getroot()
-              for case in suite.iter("testcase"):
-                  for issue in list(case.findall("failure")) + list(case.findall("error")):
-                      detail = issue.get("message") or (issue.text or "").strip()
-                      print("FAILED " + case.get("classname", "") + "." +
-                            case.get("name", "") + ": " + detail[:1200])
-          if totals["tests"] == 0:
-              print("::warning::JUnit XML reports contain zero executed tests")
-          PY
+        run: python3 tools/summarize-ci-evidence.py jvm --reports app/build/test-results/testDebugUnitTest
+      # Step outputs in the next step's name are readable via the Jobs API
+      # even when the full (PNG-heavy) job logs cannot be retrieved.
+      - name: 'JVM evidence ${{ steps.jvm_summary.outputs.counts }}'
+        if: always()
+        run: 'true'
       # Unit test and lint results remain visible in the GitHub Actions job logs.
       # Do not upload transient reports: this repo's Actions artifact quota is exhausted.
       - name: Enable hardware-accelerated Android emulator
@@ -174,25 +153,20 @@ jobs:
             # Actual synthetic populated/selection/preview surfaces captured by
             # instrumented UI tests before Gradle uninstalls the app.
             python3 tools/log-m07-device-screens.py
-      - name: Print emulator AndroidJUnit XML results without uploading artifacts
+      - name: Summarize AndroidJUnit results and synthetic provider metrics
+        id: android_summary
         if: always() && github.ref == 'refs/heads/ci-emulator'
         shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          from xml.etree import ElementTree as ET
-          reports = sorted(Path("app/build/outputs/androidTest-results/connected").rglob("TEST-*.xml"))
-          if not reports:
-              print("Emulator JUnit: no connected test XML generated")
-          totals = {key: 0 for key in ("tests", "failures", "errors", "skipped")}
-          for report in reports:
-              root = ET.parse(report).getroot()
-              for key in totals:
-                  totals[key] += int(root.get(key, "0"))
-              for case in root.iter("testcase"):
-                  for problem in list(case.findall("failure")) + list(case.findall("error")):
-                      print("DEVICE FAILED " + case.get("classname", "") + "." +
-                            case.get("name", "") + ": " +
-                            (problem.get("message") or problem.text or "")[:1400])
-          print("Emulator JUnit: " + ", ".join(f"{key}={value}" for key, value in totals.items()))
-          PY
+        run: python3 tools/summarize-ci-evidence.py android --reports app/build/outputs/androidTest-results/connected --trace "$RUNNER_TEMP/spc-a05-performance.txt"
+      - name: 'Android evidence ${{ steps.android_summary.outputs.counts }}'
+        if: always() && github.ref == 'refs/heads/ci-emulator'
+        run: 'true'
+      - name: 'Audit regressions ${{ steps.android_summary.outputs.cases }}'
+        if: always() && github.ref == 'refs/heads/ci-emulator'
+        run: 'true'
+      - name: 'A05 provider decode ${{ steps.android_summary.outputs.perf_decode }}'
+        if: always() && github.ref == 'refs/heads/ci-emulator'
+        run: 'true'
+      - name: 'A05 provider move ${{ steps.android_summary.outputs.perf_move }}'
+        if: always() && github.ref == 'refs/heads/ci-emulator'
+        run: 'true'

@@ -346,6 +346,10 @@ fun SortDeckScreen(
     fun choose(right: Boolean): Boolean {
         if (isCommitting) return false
         val photo = current ?: return false
+        if (!viewModel.isGalleryPhotoCurrent(photo, permissionRevision)) {
+            viewModel.report("Gallery access or photo information changed. Review the photo again.")
+            return false
+        }
         val destination = if (pair == null) null else if (right) pair.rightPath else pair.leftPath
         if (pair != null && destination != null && FolderRules.sameDirectory(photo.path, destination)) {
             viewModel.report("Photo already belongs to that folder. Choose the other side.")
@@ -357,7 +361,7 @@ fun SortDeckScreen(
         localQueued = localQueued + photo.uri.toString()
         anchor = nextCursor
         // Room commits the decision and cursor atomically. Roll back optimistic UI on failure.
-        viewModel.decide(photo, destination, pair == null, right, modeKey, nextCursor) { saved ->
+        viewModel.decide(photo, destination, pair == null, right, modeKey, nextCursor, permissionRevision) { saved ->
             if (!saved) {
                 localQueued = localQueued - photo.uri.toString()
                 anchor = SortKey(photo.chronologicalMs, photo.id, photo.volume)

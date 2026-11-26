@@ -12,6 +12,11 @@ cleanup() {
     tail -n 160 "$trace"
     echo "A05_PERFORMANCE_HOST_TRACE_BEGIN"
     grep -F "A05_PROVIDER_PASS" "$trace" || true
+    # Preserve just the synthetic metric line for the same runner's compact
+    # XML/metric summary; this is temporary and never uploaded as an artifact.
+    if [[ -n "${RUNNER_TEMP:-}" ]]; then
+        grep -F "A05_PROVIDER_PASS" "$trace" > "$RUNNER_TEMP/spc-a05-performance.txt" || true
+    fi
     echo "A05_PERFORMANCE_HOST_TRACE_END"
     echo "M07_GESTURE_HOST_TRACE_END"
     rm -f "$trace"
