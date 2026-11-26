@@ -3,6 +3,7 @@ package com.marios.swipephotocleaner.data
 import android.Manifest
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.pm.PackageManager
 import android.content.pm.ProviderInfo
 import android.content.Context
 import android.database.Cursor
@@ -10,6 +11,7 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import androidx.core.content.ContextCompat
 import androidx.room.Room
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -40,6 +42,8 @@ class MediaOperationsRobolectricTest {
     @Before fun prepare() {
         context = RuntimeEnvironment.getApplication()
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.READ_MEDIA_IMAGES)
+        assertEquals(PackageManager.PERMISSION_GRANTED,
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES))
         provider = SyntheticMediaProvider()
         // A registered fake still needs attachInfo: openInputStream ultimately uses
         // the provider's Android transport, which requires a non-null mContext.
@@ -334,6 +338,13 @@ class MediaOperationsRobolectricTest {
         assertEquals(0, provider.updateCount)
     }
 
+    private fun assertLimitedReadPermission() {
+        assertEquals(PackageManager.PERMISSION_DENIED,
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES))
+        assertEquals(PackageManager.PERMISSION_GRANTED,
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
+    }
+
     @Test fun limitedReadAfterConsentRejectsMoveEvenWhenSourceIsReadable() = runBlocking {
         val item = photo(175)
         val occupant = photo(176, "Pictures/Sorted/", item.originalName)
@@ -344,8 +355,9 @@ class MediaOperationsRobolectricTest {
         val existingBytes = existing.file.readBytes()
         shadowOf(RuntimeEnvironment.getApplication()).apply {
             grantPermissions(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
-            revokePermissions(Manifest.permission.READ_MEDIA_IMAGES)
+            denyPermissions(Manifest.permission.READ_MEDIA_IMAGES)
         }
+        assertLimitedReadPermission()
         // The synthetic provider deliberately keeps the source and occupant
         // readable: even a favorable query must not substitute for full access.
         val outcome = MediaOperations(context, database.dao())
@@ -369,8 +381,9 @@ class MediaOperationsRobolectricTest {
         val operations = MediaOperations(context, database.dao()) {
             shadowOf(RuntimeEnvironment.getApplication()).apply {
                 grantPermissions(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
-                revokePermissions(Manifest.permission.READ_MEDIA_IMAGES)
+                denyPermissions(Manifest.permission.READ_MEDIA_IMAGES)
             }
+            assertLimitedReadPermission()
         }
         val outcome = operations.executeAfterConsent(listOf(item), false)
         assertEquals(0, outcome.completed)
@@ -383,6 +396,8 @@ class MediaOperationsRobolectricTest {
         assertArrayEquals(original, source.file.readBytes())
         assertEquals(0, provider.updateCount)
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.READ_MEDIA_IMAGES)
+        assertEquals(PackageManager.PERMISSION_GRANTED,
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES))
         val retry = MediaOperations(context, database.dao()).executeAfterConsent(listOf(retained), false)
         assertEquals("Explicit retry failed: ${retry.lastError}", 1, retry.completed)
         assertEquals(item.destinationPath, source.path)
