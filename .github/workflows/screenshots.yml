@@ -88,20 +88,49 @@ jobs:
         if: github.ref == 'refs/heads/ci-emulator'
         shell: bash
         run: |
-          set -euo pipefail
+          set -Eeuo pipefail
+          trap 'echo "::error::Android 17 resolver exited at line $LINENO (status $?)"' ERR
           sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          sdkmanager_bin="$(command -v sdkmanager)"
-          version="$("$sdkmanager_bin" --version | awk '/^[0-9]+(\.[0-9]+)+$/ { v=$0 } END { print v }')"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)*$ ]]
+          # Same absolute SDK discovery that succeeded in the SDK 35 step.
+          # Hosted setup does not guarantee sdkmanager is already on PATH.
+          sdkmanager_bin="$(find "$sdk_root/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
+          if [[ -z "$sdkmanager_bin" || ! -x "$sdkmanager_bin" ]]; then
+            echo "::error::No executable sdkmanager under $sdk_root/cmdline-tools"
+            exit 1
+          fi
+          echo "Android 17 resolver: using $sdkmanager_bin"
+          sdk_version() {
+            local raw parsed
+            raw="$("$1" --sdk_root="$sdk_root" --version)" || return 1
+            parsed="$(printf '%s\n' "$raw" | awk '{ gsub(/^[[:space:]]+|[[:space:]]+$/, "", $0); if ($0 ~ /^[0-9]+(\.[0-9]+)*$/) v=$0 } END { print v }')"
+            if [[ -z "$parsed" ]]; then
+              echo "::error::Unrecognized sdkmanager version: $raw" >&2
+              return 1
+            fi
+            printf '%s\n' "$parsed"
+          }
+          version="$(sdk_version "$sdkmanager_bin")"
+          echo "Android 17 resolver: installed tools $version"
           # Major.Minor API packages require modern avdmanager, not hosted 12.x.
           if (( ${version%%.*} < 22 )); then
+            echo "Android 17 resolver: installing command-line tools 22.0"
             "$sdkmanager_bin" --sdk_root="$sdk_root" --install "cmdline-tools;22.0" --channel=0
             sdkmanager_bin="$sdk_root/cmdline-tools/22.0/bin/sdkmanager"
           fi
           tool_bin="$(dirname "$sdkmanager_bin")"
-          test -x "$sdkmanager_bin" && test -x "$tool_bin/avdmanager"
-          "$sdkmanager_bin" --version
+          if [[ ! -x "$sdkmanager_bin" || ! -x "$tool_bin/avdmanager" ]]; then
+            echo "::error::SDK tools missing after resolver setup: $tool_bin"
+            exit 1
+          fi
+          version="$(sdk_version "$sdkmanager_bin")"
+          if (( ${version%%.*} < 22 )); then
+            echo "::error::Expected SDK tools 22 or newer; got $version"
+            exit 1
+          fi
+          echo "Android 17 resolver: modern tools $version at $tool_bin"
+          export PATH="$tool_bin:$PATH"
           printf '%s\n' "$tool_bin" >> "$GITHUB_PATH"
+          echo "Android 17 resolver: querying stable SDK catalog"
           # sdkmanager publishes separate major.minor runtime image identifiers;
           # do not force the runner to install a nonexistent android-37 platform.
           "$sdkmanager_bin" --sdk_root="$sdk_root" --list --channel=0 > "$RUNNER_TEMP/spc-sdk-packages.txt"
