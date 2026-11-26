@@ -1,11 +1,11 @@
 # Phase 3 independent engineering audit
 
-AUDIT_STATUS: IN_PROGRESS
-OPEN_BLOCKING_FINDINGS: 3
-RUNTIME_EVIDENCE: PENDING_AFFECTED_REGRESSION
-VISUAL_EVIDENCE: PRIOR_REVIEW_AFFECTED_STATE_PENDING
-REGRESSION_EVIDENCE: PENDING
-PREVIOUS_AUDITED_SOURCE_COMMIT: 916a3a23559d64b755901fc08be13911056d2972
+AUDIT_STATUS: PASS
+OPEN_BLOCKING_FINDINGS: 0
+RUNTIME_EVIDENCE: VERIFIED
+VISUAL_EVIDENCE: VERIFIED
+REGRESSION_EVIDENCE: VERIFIED
+AUDITED_SOURCE_COMMIT: 9b70e385f199d3a404a07fea80645aa86506b1de
 
 Baseline source: `805703ac382bd2a1f06acda2c9b27342532105c5` (not a sign-off SHA).
 Evidence: [CI #45560930127](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45560930127), job 139024197379: compilation/lint, 52 JVM and 42 Android tests, no failures/errors/skips; standalone restart, selected photo access and live consent revocation passed. The baseline's exact removed-empty, partial result/retry, native move/trash cancel, permission denied/limited, retarget dialog and retained trash selection images were directly inspected. Previous Phase 2 evidence is indexed in STATUS.md. No final APK, audit PASS, or claim of whole-app coverage.
@@ -299,3 +299,15 @@ All changes preserve English UI, six approved screen layouts, stable app ID/vers
 ## A-12–A-14 selective Android 17 regression dispatch
 
 Nonforce fast-forward `ci-emulator` from `26993f9f66e13d02481741010096c7acdd94ff62` to exact main checkpoint `9b70e385f199d3a404a07fea80645aa86506b1de` (ahead 6, behind 0); ref verified. [Screenshots #45887976979](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45887976979) observed **in_progress** on this exact source. No overlapping active run before dispatch. Await actual compile/lint/JVM, connected Android 17 and nine standalone native stages; inspect the affected Review regression and evidence before restoring M05/M06/M10 or audit PASS. No new test/visual pass claimed, no final APK, no intermediate user QA. Signing setup remains an independent future release prerequisite.
+
+## A-12–A-14 re-audit sign-off (2026-11-26)
+
+[CI #45887976979](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45887976979), job `140143327146`, exact source `9b70e385f199d3a404a07fea80645aa86506b1de`: compilation, lint and harness checks passed. **60/60 JVM and 49/49 Android 17 instrumentation tests** passed with zero failures, errors or skips. The job log shows the 49 tests starting and finishing on Android 17. All nine reported native stages passed: boot, connected tests, force-stop, three-photo restart, pre-provider recovery, selected photos, permission revoke, live-consent revoke and screenshots. A-05, A-09 and A-10 regression cases and A-11 JVM boundary cases passed.
+
+- **A-12 resolved.** Reviewed state ownership, consent result restoration and the authoritative queue filter. The device suite includes `actualReviewPreviewSelectionAndCancelledBatchKeepsOriginalImage`, which checks exact selection after Activity recreation and app-confirmation cancellation, unchanged queue/path/bytes and pruning the check from an unverified pending row. Previously covered native consent and process-death recovery remain green in the current suite. Native dialog cancellation after an OS kill was not reproduced as a combined scenario.
+- **A-13 resolved.** Reviewed the root gate requiring the first emission of all four Room collections and pruning against the first authoritative pending emission. The source-matched device restart, queue isolation, restored route and limited-access regressions passed. No change to Room schema or saved-route identity.
+- **A-14 resolved.** Reviewed the Room transaction around chunks of at most 500 URIs. The source-matched JVM suite includes a 2,201-row removal, unchanged unselected row and empty-input no-op. The list operation does not invoke MediaStore.
+
+Directly inspected six bitmaps from this run, with decoded PNG byte counts matching the CI markers: [populated Review](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45887976979/job/140143327146#step:19:896), [selected Review](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45887976979/job/140143327146#step:19:904), [confirmation after Activity recreation](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45887976979/job/140143327146#step:19:908), [compact seven-item selection](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45887976979/job/140143327146#step:19:952), [compact long-destination confirmation](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45887976979/job/140143327146#step:19:956), and [retryable failed selection](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45887976979/job/140143327146#step:19:948). Counts and checkmarks were consistent with the action, the destination and Cancel/Continue remained readable, and the failed item retained its retry action. Cancellation evidence came from the device assertions. Prior six-screen review covers unchanged layouts.
+
+The diff from the previous sign-off changes only the three scoped app files, their tests and documentation. Main after the tested source differs only in audit and status documents. No blocker, critical, high or actionable medium findings remain in the audited scope. Previously recorded Samsung hardware, removable-volume and provider race limitations still apply. M06 and M10 are restored. M11/M12 require configured signing secrets, a verified signed APK, successful install/launch and upgrade on Android 17, and delivery from the private release.
