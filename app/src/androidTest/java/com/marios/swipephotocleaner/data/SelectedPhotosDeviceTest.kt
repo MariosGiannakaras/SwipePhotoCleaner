@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.room.Room
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -456,6 +457,45 @@ class SelectedPhotosDeviceTest {
                 val hidden = photos.single { it !in visible }
                 assertFalse("Unselected foreign image leaked into MediaStore",
                     catalog.loadPhotos().any { it.uri == hidden })
+                assertEquals(PackageManager.PERMISSION_DENIED,
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES))
+                assertEquals(PackageManager.PERMISSION_GRANTED,
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
+                // Exercise the physical executor directly, as if a stale
+                // approval callback reached it. No actual write grant is
+                // acquired here; the full-read guard must fire first.
+                val selected = catalog.loadPhotos().single { it.uri == visible.single() }
+                val originalHash = photoDigest(selected.uri)
+                val decision = PendingDecision(
+                    photoUri = selected.uri.toString(),
+                    destinationPath = "Pictures/M06LimitedAccessSorted/",
+                    target = "folder",
+                    originalPath = selected.path,
+                    sourceVolume = selected.volume,
+                    originalName = selected.name,
+                    captureMs = selected.captureMs,
+                    modifiedMs = selected.modifiedMs,
+                    sourceSize = selected.size
+                )
+                val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+                try {
+                    db.dao().savePending(decision)
+                    val rejected = MediaOperations(context, db.dao())
+                        .executeAfterConsent(listOf(decision), false)
+                    assertEquals(0, rejected.completed)
+                    assertTrue(rejected.lastError.orEmpty().contains("Full photo access is required"))
+                    val retained = requireNotNull(db.dao().pendingFor(decision.photoUri))
+                    assertEquals("failed", retained.operationState)
+                    assertNull(retained.expectedSha256)
+                    val after = catalog.loadPhotos().single { it.uri == selected.uri }
+                    assertEquals(selected.path, after.path)
+                    assertEquals(selected.name, after.name)
+                    assertEquals(selected.size, after.size)
+                    assertEquals(originalHash, photoDigest(selected.uri))
+                    println("A11_REAL_LIMITED_EXECUTOR_REJECTED")
+                } finally {
+                    db.close()
+                }
                 println("M06_REAL_SELECTED_SCOPE_PASS one of two foreign JPEGs visible")
             }
         } finally {

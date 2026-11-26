@@ -63,6 +63,11 @@ class MediaStoreDeviceTest {
         // front of the next ActivityScenario. Every test starts from Home.
         UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome()
         context = InstrumentationRegistry.getInstrumentation().targetContext
+        // This suite exercises fully authorized move/collision operations.
+        // The independent SelectedPhotosDeviceTest owns actual limited/denied access.
+        InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
+            context.packageName, Manifest.permission.READ_MEDIA_IMAGES
+        )
         resolver = context.contentResolver
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries().build()

@@ -71,6 +71,9 @@ jobs:
       - name: 'JVM evidence ${{ steps.jvm_summary.outputs.counts }}'
         if: always()
         run: 'true'
+      - name: 'JVM audit regressions ${{ steps.jvm_summary.outputs.cases }}'
+        if: always()
+        run: 'true'
       # Unit test and lint results remain visible in the GitHub Actions job logs.
       # Do not upload transient reports: this repo's Actions artifact quota is exhausted.
       - name: Enable hardware-accelerated Android emulator
@@ -80,19 +83,22 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Run on actual Android 35 MediaStore in disposable emulator
+      - name: Run on actual Android 37 MediaStore in disposable emulator
         if: github.ref == 'refs/heads/ci-emulator'
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 37
           target: google_apis
           arch: x86_64
           profile: pixel_7
+          ram-size: 4096M
           disable-animations: true
           # Emulator 37.x: swiftshader_indirect is deprecated since 36.4.9.
           # Use the supported software backend after recurring gfxstream loss.
           emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim
           script: |
+            # The app still compiles/targets API 35; execute on Android 17.
+            test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
             # Even when an instrumentation assertion fails, preserve any
             # synthetic screenshots already captured in shell-only storage.
             # Keep the Android test task's nonzero result; never treat partial

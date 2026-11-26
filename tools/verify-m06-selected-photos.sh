@@ -18,4 +18,5 @@ if [[ "$instrument_result" -ne 0 ]] || ! grep -Fq "OK (1 test)" /tmp/m06-selecte
   adb logcat -d -s M06_PARTIAL:I '*:S' | grep -E "M06_SELECTED|PNG_CHUNK" || true
   exit 1
 fi
-echo "M06_REAL_SELECTED_PHOTOS_PASS one of two separate-UID synthetic JPEGs"
+grep -Fq "A11_REAL_LIMITED_EXECUTOR_REJECTED" /tmp/m06-selected-photo-ui.log
+echo "M06_REAL_SELECTED_PHOTOS_PASS one of two separate-UID synthetic JPEGs; A11 limited move rejected"

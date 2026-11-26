@@ -1,12 +1,16 @@
 package com.marios.swipephotocleaner.data
 
+import android.Manifest
 import android.app.PendingIntent
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
 import com.marios.swipephotocleaner.core.CollisionNames
 import com.marios.swipephotocleaner.core.MediaSafety
@@ -124,7 +128,19 @@ class MediaOperations(
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    // A URI-specific write grant is not full gallery read access. A limited
+    // catalog could hide destination occupants, even when the source is readable.
+    private fun requireFullPhotoAccess() {
+        val permission = if (Build.VERSION.SDK_INT >= 33)
+            Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
+        check(ContextCompat.checkSelfPermission(context, permission) ==
+            PackageManager.PERMISSION_GRANTED) {
+            "Full photo access is required to check destination name collisions."
+        }
+    }
+
     private fun destinationNames(volume: String, path: String): Set<String> {
+        requireFullPhotoAccess()
         val names = mutableSetOf<String>()
         resolver.query(
             MediaStore.Images.Media.getContentUri(volume),
@@ -138,6 +154,7 @@ class MediaOperations(
                 cursor.getString(col)?.let { names += it.lowercase(Locale.ROOT) }
             }
         } ?: error("Cannot verify destination contents.")
+        requireFullPhotoAccess()
         return names
     }
 
@@ -245,6 +262,7 @@ class MediaOperations(
             }
             error("Previous move is unverified; do not modify this photo.")
         }
+        requireFullPhotoAccess()
         val destination = entry.destinationPath ?: error("Destination missing.")
         val before = read(uri) ?: error("Photo is unavailable or access has changed.")
         if (matchedMove(entry, before)) {
@@ -299,6 +317,8 @@ class MediaOperations(
                 error("Destination filename became occupied. Reconfirm to retry.")
             }
             if (read(uri) != before) error("Photo metadata changed before moving. Review the selection.")
+            // Recheck at the last reversible boundary, including after consent.
+            requireFullPhotoAccess()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {

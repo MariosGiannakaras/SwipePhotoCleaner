@@ -7,7 +7,11 @@ import re
 from xml.etree import ElementTree as ET
 
 COUNTS = ("tests", "failures", "errors", "skipped")
-CASES = {
+JVM_CASES = {
+    "A11_limited": ("MediaOperationsRobolectricTest", "limitedReadAfterConsentRejectsMoveEvenWhenSourceIsReadable"),
+    "A11_boundary": ("MediaOperationsRobolectricTest", "fullAccessLossAtDurableBoundaryReleasesJournalWithoutWrite"),
+}
+ANDROID_CASES = {
     "A05": ("MediaPerformanceDeviceTest", "boundedProviderScanThumbnailAndVerifiedMoveCosts"),
     "A09": ("RestoredPairRouteDeviceTest", "restoredPairRouteWaitsForMatchingRoomRowRatherThanMountingNullMode"),
     "A10": ("MediaStoreDeviceTest", "newPermissionRevisionClearsStaleGalleryButPreservesQueuedDecisions"),
@@ -30,7 +34,8 @@ def emit(output, key, value):
 def run(args):
     reports = sorted(args.reports.rglob("TEST-*.xml"))
     totals = dict.fromkeys(COUNTS, 0)
-    statuses = {key: [] for key in CASES}
+    cases = JVM_CASES if args.mode == "jvm" else ANDROID_CASES
+    statuses = {key: [] for key in cases}
     for report in reports:
         root = ET.parse(report).getroot()
         for key in COUNTS:
@@ -41,7 +46,7 @@ def run(args):
                 detail = issue.get("message") or (issue.text or "").strip()
                 print("FAILED " + case.get("classname", "") + "." +
                       case.get("name", "") + ": " + detail[:1200])
-            for label, (cls, method) in CASES.items():
+            for label, (cls, method) in cases.items():
                 if (case.get("classname", "").split(".")[-1] == cls and
                         case.get("name") == method):
                     statuses[label].append(
@@ -50,13 +55,13 @@ def run(args):
     counts = " ".join(f"{key}={totals[key]}" for key in COUNTS)
     emit(args.output, "counts", counts)
     ok = bool(reports) and totals["tests"] > 0 and not any(totals[k] for k in COUNTS[1:])
+    case_result = {
+        key: values[0] if len(values) == 1 else "MISSING" if not values else "DUPLICATE"
+        for key, values in statuses.items()
+    }
+    emit(args.output, "cases", " ".join(f"{k}={v}" for k, v in case_result.items()))
+    ok = ok and all(value == "PASS" for value in case_result.values())
     if args.mode == "android":
-        case_result = {
-            key: values[0] if len(values) == 1 else "MISSING" if not values else "DUPLICATE"
-            for key, values in statuses.items()
-        }
-        emit(args.output, "cases", " ".join(f"{k}={v}" for k, v in case_result.items()))
-        ok = ok and all(value == "PASS" for value in case_result.values())
         trace = args.trace.read_text(encoding="utf-8", errors="replace") if args.trace.is_file() else ""
         matches = PERF.findall(trace)
         if len(matches) == 1:

@@ -1,5 +1,6 @@
 package com.marios.swipephotocleaner.data
 
+import android.Manifest
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.pm.ProviderInfo
@@ -18,6 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
@@ -37,6 +39,7 @@ class MediaOperationsRobolectricTest {
 
     @Before fun prepare() {
         context = RuntimeEnvironment.getApplication()
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.READ_MEDIA_IMAGES)
         provider = SyntheticMediaProvider()
         // A registered fake still needs attachInfo: openInputStream ultimately uses
         // the provider's Android transport, which requires a non-null mContext.
@@ -329,6 +332,63 @@ class MediaOperationsRobolectricTest {
         assertNotNull(outcome.lastError)
         assertEquals("failed", database.dao().pendingFor(item.photoUri)?.operationState)
         assertEquals(0, provider.updateCount)
+    }
+
+    @Test fun limitedReadAfterConsentRejectsMoveEvenWhenSourceIsReadable() = runBlocking {
+        val item = photo(175)
+        val occupant = photo(176, "Pictures/Sorted/", item.originalName)
+        database.dao().savePending(item)
+        val source = provider.items.getValue(175)
+        val existing = provider.items.getValue(176)
+        val sourceBytes = source.file.readBytes()
+        val existingBytes = existing.file.readBytes()
+        shadowOf(RuntimeEnvironment.getApplication()).apply {
+            grantPermissions(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+            revokePermissions(Manifest.permission.READ_MEDIA_IMAGES)
+        }
+        // The synthetic provider deliberately keeps the source and occupant
+        // readable: even a favorable query must not substitute for full access.
+        val outcome = MediaOperations(context, database.dao())
+            .executeAfterConsent(listOf(item), false)
+        assertEquals(0, outcome.completed)
+        assertTrue(outcome.lastError.orEmpty().contains("Full photo access is required"))
+        assertEquals("failed", database.dao().pendingFor(item.photoUri)?.operationState)
+        assertNull(database.dao().pendingFor(item.photoUri)?.expectedSha256)
+        assertEquals(item.originalPath, source.path)
+        assertEquals(occupant.originalPath, existing.path)
+        assertArrayEquals(sourceBytes, source.file.readBytes())
+        assertArrayEquals(existingBytes, existing.file.readBytes())
+        assertEquals(0, provider.updateCount)
+    }
+
+    @Test fun fullAccessLossAtDurableBoundaryReleasesJournalWithoutWrite() = runBlocking {
+        val item = photo(177)
+        val source = provider.items.getValue(177)
+        val original = source.file.readBytes()
+        database.dao().savePending(item)
+        val operations = MediaOperations(context, database.dao()) {
+            shadowOf(RuntimeEnvironment.getApplication()).apply {
+                grantPermissions(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+                revokePermissions(Manifest.permission.READ_MEDIA_IMAGES)
+            }
+        }
+        val outcome = operations.executeAfterConsent(listOf(item), false)
+        assertEquals(0, outcome.completed)
+        assertTrue(outcome.lastError.orEmpty().contains("Full photo access is required"))
+        val retained = requireNotNull(database.dao().pendingFor(item.photoUri))
+        assertEquals("failed", retained.operationState)
+        assertNull(retained.expectedName)
+        assertNull(retained.expectedSha256)
+        assertEquals(item.originalPath, source.path)
+        assertArrayEquals(original, source.file.readBytes())
+        assertEquals(0, provider.updateCount)
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.READ_MEDIA_IMAGES)
+        val retry = MediaOperations(context, database.dao()).executeAfterConsent(listOf(retained), false)
+        assertEquals("Explicit retry failed: ${retry.lastError}", 1, retry.completed)
+        assertEquals(item.destinationPath, source.path)
+        assertArrayEquals(original, source.file.readBytes())
+        assertEquals(1, provider.updateCount)
+        assertNull(database.dao().pendingFor(item.photoUri))
     }
 
     private data class FakePhoto(
