@@ -36,7 +36,14 @@ interface OrganizerDao {
     suspend fun savePending(item: PendingDecision)
 
     @Query("DELETE FROM pending_decisions WHERE photoUri IN (:uris)")
-    suspend fun removePending(uris: List<String>)
+    suspend fun removePendingChunk(uris: List<String>)
+
+    /** Select all is not limited by Android's consent cap. Bound SQL variables
+     * and make a large list removal atomic; Room rolls back all chunks on failure. */
+    @Transaction
+    suspend fun removePending(uris: List<String>) {
+        uris.chunked(500).forEach { removePendingChunk(it) }
+    }
 
     @Query("SELECT * FROM global_exclusions ORDER BY path")
     fun observeExclusions(): Flow<List<ExcludedFolder>>

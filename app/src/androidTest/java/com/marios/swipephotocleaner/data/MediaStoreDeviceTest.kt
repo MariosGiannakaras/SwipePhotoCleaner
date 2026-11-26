@@ -3453,18 +3453,40 @@ class MediaStoreDeviceTest {
                 val move = device.wait(Until.findObject(By.text("Move (1)")), 8000)
                 assertNotNull("Batch Move button missing", move)
                 captureVisualEvidence("review-selected")
-                move!!.click()
+                // A configuration change must retain the exact checked set,
+                // not just the selection-mode flag while the queue reloads.
+                scenario.recreate()
+                assertNotNull("Review selection must survive Activity recreation",
+                    device.wait(Until.findObject(By.text("1 selected")), 20_000))
+                val restoredMove = device.wait(Until.findObject(By.text("Move (1)")), 8_000)
+                assertNotNull("Move action must retain its exact selected count after recreation", restoredMove)
+                assertEquals(pendingEntry, dao.pendingFor(uri.toString()))
+                restoredMove!!.click()
                 assertNotNull("Batch confirmation did not appear",
                     device.wait(Until.findObject(By.text("Move photos?")), 8000))
                 captureVisualEvidence("move-confirmation")
                 val cancel = device.wait(Until.findObject(By.text("Cancel")), 8000)
                 assertNotNull("Batch confirmation cannot be cancelled", cancel)
                 cancel!!.click()
+                assertNotNull("Cancellation after recreation must preserve selection",
+                    device.wait(Until.findObject(By.text("Move (1)")), 8_000))
                 assertEquals("Cancelled review confirmation must preserve pending row",
                     pendingEntry, dao.pendingFor(uri.toString()))
                 assertEquals(origin, metadata(uri).path)
                 assertArrayEquals(initialBytes, bytes(uri))
-                println("M06_UI_REVIEW_PREVIEW_CANCEL verified")
+                // An uncertain journal may become visible while Review is open.
+                // It remains pending, but must not trap a checked item inside a
+                // batch that can never be submitted again.
+                dao.savePending(pendingEntry.copy(
+                    operationState = "in_flight",
+                    errorMessage = "Previous operation cannot be verified."
+                ))
+                assertNotNull("Unverified entry must leave the checked subset",
+                    device.wait(Until.findObject(By.text("0 selected")), 12_000))
+                assertEquals("in_flight", dao.pendingFor(uri.toString())?.operationState)
+                assertEquals(origin, metadata(uri).path)
+                assertArrayEquals(initialBytes, bytes(uri))
+                println("M06_UI_REVIEW_PREVIEW_CANCEL verified; A12_SELECTION_RECREATE_AND_PRUNE_PASS")
             } finally {
                 scenario.close()
             }

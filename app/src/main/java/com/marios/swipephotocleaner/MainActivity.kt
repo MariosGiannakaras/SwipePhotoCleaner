@@ -83,9 +83,14 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     var approvedUris by rememberSaveable { mutableStateOf(listOf<String>()) }
     var approvedTrash by rememberSaveable { mutableStateOf(false) }
     var approvedDestination by rememberSaveable { mutableStateOf<String?>(null) }
+    var selected by vm.reviewSelection
     val systemConsent = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { response ->
+        // In a recreated process the ViewModel's selection is initially empty.
+        // Restore just the explicitly submitted batch from saved consent state,
+        // including on cancellation; the authoritative Review later prunes it.
+        if (approvedUris.isNotEmpty()) selected = approvedUris.toSet()
         if (response.resultCode == Activity.RESULT_OK) {
             vm.executeApproved(approvedUris.toSet(), approvedTrash, approvedDestination)
         } else {
@@ -122,15 +127,21 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         }
     }
 
-    val pairs by vm.pairs.collectAsState()
-    val pending by vm.pending.collectAsState()
+    val pairsState by vm.pairs.collectAsState()
+    val pendingState by vm.pending.collectAsState()
+    val exclusionsState by vm.exclusions.collectAsState()
+    val keptState by vm.kept.collectAsState()
+    val roomReady = pairsState != null && pendingState != null &&
+        exclusionsState != null && keptState != null
+    val pairs = pairsState.orEmpty()
+    val pending = pendingState.orEmpty()
+    val exclusions = exclusionsState.orEmpty()
+    val kept = keptState.orEmpty()
     val snapshot by vm.gallerySnapshot.collectAsState()
     // A single state publication pairs the exact permission revision with its
     // photos, preventing independent collectors from mixing old/new values.
     val photos = if (access != Access.DENIED &&
         snapshot.permissionRevision == permissionRefresh) snapshot.photos else emptyList()
-    val exclusions by vm.exclusions.collectAsState()
-    val kept by vm.kept.collectAsState()
     val message by vm.message.collectAsState()
     val working by vm.working.collectAsState()
     var route by rememberSaveable { mutableStateOf("home") }
@@ -152,20 +163,23 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var reviewScroll by rememberSaveable { mutableIntStateOf(0) }
     var reviewScrollOffset by rememberSaveable { mutableIntStateOf(0) }
-    var selected by remember { mutableStateOf(setOf<String>()) }
     var confirmation by remember { mutableStateOf<Set<String>?>(null) }
     val consentScope = rememberCoroutineScope()
 
     // Retain failed selections in this Review, but drop decisions that have left
     // its queue. Cancellation leaves the queue and selection unchanged.
-    LaunchedEffect(pending, route, reviewPath, reviewTrash) {
-        if (route == "review") {
-            val stillPending = pending.filter {
+    LaunchedEffect(pendingState, route, reviewPath, reviewTrash, approvedUris.isEmpty()) {
+        if (route == "review" && pendingState != null) {
+            val queue = pending.filter {
                 if (reviewTrash) it.target == "trash"
                 else it.target == "folder" && it.destinationPath == reviewPath
-            }.map { it.photoUri }.toSet()
-            selected = selected.intersect(stillPending)
-            if (stillPending.isEmpty()) selectionMode = false
+            }
+            // Failed but retryable entries stay selected. An unverified journal
+            // must never remain checked or block the retry of a safe subset.
+            val selectable = queue.filter { it.operationState != "in_flight" }
+                .map { it.photoUri }.toSet()
+            selected = selected.intersect(selectable)
+            if (queue.isEmpty()) selectionMode = false
         }
     }
 
@@ -211,6 +225,12 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                         OutlinedButton(onClick = ::openAppSettings) {
                             Text("Open Android settings")
                         }
+                    }
+                } else if (!roomReady) {
+                    // Do not mount an actionable deck, editor or empty Review
+                    // before persisted exclusions, decisions and Keep state load.
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("Loading saved decisions…")
                     }
                 } else {
                     when (route) {

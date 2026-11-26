@@ -1,6 +1,7 @@
 package com.marios.swipephotocleaner.data
 
 import androidx.room.Room
+import androidx.room.withTransaction
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -38,6 +39,19 @@ class OrganizerDaoRobolectricTest {
         captureMs = 1720000000000L,
         modifiedMs = 1720000000000L
     )
+
+    @Test fun largePendingRemovalIsChunkedAndLeavesUnselectedRows() = runBlocking {
+        val uris = (1..2201).map { "content://media/external_primary/images/media/$it" }
+        val untouched = pending("content://media/external_primary/images/media/9999")
+        db.withTransaction {
+            uris.forEach { dao.savePending(pending(it)) }
+            dao.savePending(untouched)
+        }
+        dao.removePending(uris)
+        assertEquals(listOf(untouched), dao.allPending())
+        dao.removePending(emptyList())
+        assertEquals(untouched, dao.pendingFor(untouched.photoUri))
+    }
 
     @Test fun queuedPhotoAndCursorCommitTogetherAndDuplicateCannotOverwrite() = runBlocking {
         val item = pending("content://media/external/images/media/1")

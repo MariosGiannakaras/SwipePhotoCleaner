@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.PendingIntent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.marios.swipephotocleaner.core.FolderRules
@@ -40,10 +41,17 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     private val _working = MutableStateFlow(false)
     val working = _working.asStateFlow()
 
-    val pairs = dao.observePairs().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    val pending = dao.observePending().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    val exclusions = dao.observeExclusions().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    val kept = dao.observeKept().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    // Null means Room has not emitted its initial authoritative list. An empty
+    // list is real data, and must not be used as a loading sentinel in restored routes.
+    val pairs = dao.observePairs().stateIn<List<FolderPair>?>(viewModelScope, SharingStarted.Eagerly, null)
+    val pending = dao.observePending().stateIn<List<PendingDecision>?>(viewModelScope, SharingStarted.Eagerly, null)
+    val exclusions = dao.observeExclusions().stateIn<List<ExcludedFolder>?>(viewModelScope, SharingStarted.Eagerly, null)
+    val kept = dao.observeKept().stateIn<List<KeepReview>?>(viewModelScope, SharingStarted.Eagerly, null)
+
+    // A retained ViewModel survives Activity recreation without stuffing a
+    // potentially large Select all list into the Android saved-state Bundle.
+    // Native consent's bounded URI list is separately saved by the Activity.
+    val reviewSelection = mutableStateOf<Set<String>>(emptySet())
 
     private var galleryRefresh: Job? = null
     private val refreshGeneration = AtomicLong(0L) // suppress stale out-of-order gallery refreshes
@@ -140,8 +148,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         viewModelScope.launch {
-            val current = pairs.value.firstOrNull { it.id == id }
-            val excluded = exclusions.value.map { it.path }
+            val current = pairs.value.orEmpty().firstOrNull { it.id == id }
+            val excluded = exclusions.value.orEmpty().map { it.path }
             dao.savePair(
                 FolderPair(
                     id = current?.id ?: 0L,
@@ -360,7 +368,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     suspend fun selectedPending(uris: Set<String>): List<PendingDecision> =
-        pending.value.filter { it.photoUri in uris }
+        pending.value.orEmpty().filter { it.photoUri in uris }
 
     suspend fun savePendingChange(item: PendingDecision) = dao.savePending(item)
     suspend fun removeCompleted(uris: List<String>) = if (uris.isNotEmpty()) dao.removePending(uris) else Unit
