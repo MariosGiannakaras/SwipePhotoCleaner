@@ -199,3 +199,8 @@ Exact-source [CI #45838553657](https://github.com/MariosGiannakaras/SwipePhotoCl
 Replace PATH-dependent discovery with the proven SDK-root absolute find, require executable sdkmanager and avdmanager, parse trimmed version output (blank/CRLF lines handled), explicitly log discovered path, original/modern version, upgrade and catalog stage, check final version >=22, and export the directory for both resolver and action. ERR trap logs line and status. Keep exact stable Android 17 selection, SDK=37 boot check and all device tests unchanged. Local YAML/independent SDK+image input validation, Bash and 31 individual shell commands PASS; mocked tests with SDK absent from PATH, old 12.0 + padded/CRLF version, explicit 22.0 upgrade, already-modern absolute SDK, no API37 catalog and missing SDK correctly succeeded/rejected. These are synthetic shell tests, not real SDK install/boot evidence. No production source change.
 
 A-11 native limited permission and actual API 37 runtime remain unverified. No audit PASS.
+
+
+## Corrected SDK lookup dispatch
+
+Nonforce fast-forward `ci-emulator` from `5781f8499c069526f1c9e656aa26851c63cee320` to `51ae80b55756e833342f05311869905da026aa59` (ahead 2, behind 0) verified; [CI #45839833263](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45839833263) observed in_progress on the exact revised workflow. Prior run completed and failed in SDK lookup before catalog/boot; no overlapping runs. App/test/build inputs remain unchanged from verified 59 JVM PASS, full native API37 and A11 scope test pending. M05 [x], M09 [x], M10 [ ]; 9/12 (75%), Phase 3/4. No audit PASS or final APK. User action: None required.
