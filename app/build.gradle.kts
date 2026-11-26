@@ -8,6 +8,8 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val syntheticUpgradeBaseline = providers.gradleProperty("spcSyntheticUpgradeBaseline").orNull == "true"
+
 android {
     namespace = "com.marios.swipephotocleaner"
     compileSdk = 35
@@ -16,8 +18,8 @@ android {
         applicationId = "com.marios.swipephotocleaner"
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = if (syntheticUpgradeBaseline) 1 else 2
+        versionName = if (syntheticUpgradeBaseline) "0.1.0" else "0.1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

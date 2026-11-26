@@ -1,23 +1,39 @@
 name: Build APK
 
-# Only dispatch after Phase 3 deep audit PASS, never for ordinary compilation.
-# No push/PR/schedule triggers. All APK packaging is blocked without fresh audit evidence.
+# Post-audit only. Never build or publish on an ordinary push, PR or schedule.
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: swipephotocleaner-release
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Block APK build without audited source and PASS evidence
         run: bash tools/check-audit-gate.sh
+      - name: Check one-time signing configuration and main ref
+        env:
+          SPC_RELEASE_KEYSTORE_B64: ${{ secrets.SPC_RELEASE_KEYSTORE_B64 }}
+          SPC_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.SPC_RELEASE_KEYSTORE_PASSWORD }}
+          SPC_RELEASE_CERT_SHA256: ${{ secrets.SPC_RELEASE_CERT_SHA256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          : "${SPC_RELEASE_KEYSTORE_B64:?Missing release key; use the one-time signing setup}"
+          : "${SPC_RELEASE_KEYSTORE_PASSWORD:?Missing release key password}"
+          : "${SPC_RELEASE_CERT_SHA256:?Missing pinned release certificate}"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -44,12 +60,156 @@ jobs:
           set -o pipefail
           [[ "$license_result" -eq 0 ]] || exit "$license_result"
           "$sdkmanager_bin" --sdk_root="$sdk_root" --install "platforms;android-35" "build-tools;35.0.0"
-      - name: Compile and unit test
-        run: gradle :app:assembleDebug :app:testDebugUnitTest --no-daemon --stacktrace
-      - uses: actions/upload-artifact@v4
-        if: success()
+      - name: Verify release shell scripts
+        run: bash -n tools/sign-release-apks.sh && bash -n tools/verify-release-upgrade.sh
+      - name: Build first-release synthetic version 1 upgrade baseline (never distribute)
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle :app:assembleRelease -PspcSyntheticUpgradeBaseline=true --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/spc-baseline-unsigned.apk"
+      - name: Build version 2 release candidate, temporary test APK, unit tests and lint
+        run: gradle :app:assembleRelease :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintRelease --no-daemon --stacktrace
+      - name: Verify release JVM evidence
+        shell: bash
+        run: python3 tools/summarize-ci-evidence.py jvm --reports app/build/test-results/testDebugUnitTest --output "$RUNNER_TEMP/release-jvm-summary.txt"
+      - name: Sign and verify both versions and temporary instrumentation with pinned key
+        env:
+          SPC_RELEASE_KEYSTORE_B64: ${{ secrets.SPC_RELEASE_KEYSTORE_B64 }}
+          SPC_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.SPC_RELEASE_KEYSTORE_PASSWORD }}
+          SPC_RELEASE_CERT_SHA256: ${{ secrets.SPC_RELEASE_CERT_SHA256 }}
+        run: bash tools/sign-release-apks.sh
+      - name: Enable hardware-accelerated Android emulator
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Reclaim disposable runner disk space for Android 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          # API 37.2 requires a 7.2 GiB AVD userdata partition in addition
+          # to its installed image. The previous runner had only 2.6 GiB free.
+          # Only the GitHub-hosted, disposable VM may be cleaned.
+          if [[ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
+            echo "::error::Refusing to remove preinstalled tools on a non-hosted runner"
+            exit 1
+          fi
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Disk before removing unused preinstalled toolchains:"
+          df -h "$HOME" "$sdk_root"
+          # Neither application module builds native code or needs .NET,
+          # Haskell or Boost. Preserve Gradle, Java, Android platforms,
+          # build-tools, cmdline-tools, emulator and platform-tools.
+          for path in /usr/share/dotnet /opt/ghc /usr/local/share/boost "$sdk_root/ndk"; do
+            if [[ -d "$path" ]]; then
+              echo "Reclaiming unused hosted runner toolchain: $path"
+              sudo rm -rf -- "$path"
+            fi
+          done
+          echo "Disk after cleanup (before image installation):"
+          df -h "$HOME" "$sdk_root"
+      - name: Resolve available stable Android 17 system image with modern SDK tools
+        id: android17_image
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          trap 'echo "::error::Android 17 resolver exited at line $LINENO (status $?)"' ERR
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          # Same absolute SDK discovery that succeeded in the SDK 35 step.
+          # Hosted setup does not guarantee sdkmanager is already on PATH.
+          sdkmanager_bin="$(find "$sdk_root/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
+          if [[ -z "$sdkmanager_bin" || ! -x "$sdkmanager_bin" ]]; then
+            echo "::error::No executable sdkmanager under $sdk_root/cmdline-tools"
+            exit 1
+          fi
+          echo "Android 17 resolver: using $sdkmanager_bin"
+          sdk_version() {
+            local raw parsed
+            raw="$("$1" --sdk_root="$sdk_root" --version)" || return 1
+            parsed="$(printf '%s\n' "$raw" | awk '{ gsub(/^[[:space:]]+|[[:space:]]+$/, "", $0); if ($0 ~ /^[0-9]+(\.[0-9]+)*$/) v=$0 } END { print v }')"
+            if [[ -z "$parsed" ]]; then
+              echo "::error::Unrecognized sdkmanager version: $raw" >&2
+              return 1
+            fi
+            printf '%s\n' "$parsed"
+          }
+          version="$(sdk_version "$sdkmanager_bin")"
+          echo "Android 17 resolver: installed tools $version"
+          # Major.Minor API packages require modern avdmanager, not hosted 12.x.
+          if (( ${version%%.*} < 22 )); then
+            echo "Android 17 resolver: installing command-line tools 22.0"
+            "$sdkmanager_bin" --sdk_root="$sdk_root" --install "cmdline-tools;22.0" --channel=0
+            sdkmanager_bin="$sdk_root/cmdline-tools/22.0/bin/sdkmanager"
+          fi
+          tool_bin="$(dirname "$sdkmanager_bin")"
+          if [[ ! -x "$sdkmanager_bin" || ! -x "$tool_bin/avdmanager" ]]; then
+            echo "::error::SDK tools missing after resolver setup: $tool_bin"
+            exit 1
+          fi
+          version="$(sdk_version "$sdkmanager_bin")"
+          if (( ${version%%.*} < 22 )); then
+            echo "::error::Expected SDK tools 22 or newer; got $version"
+            exit 1
+          fi
+          echo "Android 17 resolver: modern tools $version at $tool_bin"
+          export PATH="$tool_bin:$PATH"
+          printf '%s\n' "$tool_bin" >> "$GITHUB_PATH"
+          echo "Android 17 resolver: querying stable SDK catalog"
+          # sdkmanager publishes separate major.minor runtime image identifiers;
+          # do not force the runner to install a nonexistent android-37 platform.
+          "$sdkmanager_bin" --sdk_root="$sdk_root" --list --channel=0 > "$RUNNER_TEMP/spc-sdk-packages.txt"
+          package="$(awk -F '|' '{ p=$1; gsub(/^[[:space:]]+|[[:space:]]+$/, "", p); if (p ~ /^system-images;android-37(\.[0-9]+)?;google_apis(_ps16k)?;x86_64$/) print p }' "$RUNNER_TEMP/spc-sdk-packages.txt" | sort -Vu | tail -n 1)"
+          if [[ -z "$package" ]]; then
+            echo "::error::No stable Android 17 x86_64 Google APIs system image is available"
+            grep -E 'system-images;android-37([.]|;)' "$RUNNER_TEMP/spc-sdk-packages.txt" || true
+            exit 1
+          fi
+          IFS=';' read -r _ api_package target _arch <<< "$package"
+          printf 'api=%s\ntarget=%s\npackage=%s\n' "${api_package#android-}" "$target" "$package" >> "$GITHUB_OUTPUT"
+          echo "Selected Android 17 image: $package"
+      - name: 'Android 17 image ${{ steps.android17_image.outputs.package }}'
+        run: 'true'
+      - name: Install, launch and verify signed version upgrade on actual Android 17
+        uses: reactivecircus/android-emulator-runner@v2
         with:
-          name: SwipePhotoCleaner-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
+          # Compile SDK is 35. Use the separate, discovered Android 17 runtime image.
+          api-level: 35
+          system-image-api-level: ${{ steps.android17_image.outputs.api }}
+          target: ${{ steps.android17_image.outputs.target }}
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          disable-animations: true
+          # Emulator 37.x: swiftshader_indirect is deprecated since 36.4.9.
+          # Use the supported software backend after recurring gfxstream loss.
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim
+          # Measure the AVD filesystem after SDK/image installation and creation,
+          # before the emulator allocates userdata. Do not change AVD disk size.
+          pre-emulator-launch-script: |
+            df -h "$HOME/.android/avd" "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          script: |
+            bash tools/verify-release-upgrade.sh
+      - name: Publish only the verified signed APK to the private repository release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/spc-release"
+          sha256sum -c SHA256SUMS.txt
+          # First delivered release: the version-1 baseline and signed test
+          # APK are never uploaded. A duplicate release/tag fails rather than
+          # replacing an already distributed APK.
+          printf '%s\n' 'Signed Android release 0.1.1 (versionCode 2).' '' "Source: $GITHUB_SHA" 'Android 17 install/launch and synthetic version 1 -> 2 upgrade with preserved pair, pending row and photo SHA-256 passed.' 'The v1 baseline was not previously distributed.' > release-notes.txt
+          # Refuse an existing tag unless it already refers to this exact
+          # audited build; never overwrite the released asset.
+          if tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.1" --jq .object.sha 2>/dev/null)"; then
+            [[ "$tag_sha" == "$GITHUB_SHA" ]] || { echo "::error::Release tag points at another source"; exit 1; }
+          fi
+          gh release create v0.1.1 SwipePhotoCleaner-0.1.1.apk SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'SwipePhotoCleaner 0.1.1' --notes-file release-notes.txt
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.1" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          assets="$(gh release view v0.1.1 --repo "$GITHUB_REPOSITORY" --json tagName,assets --jq '.assets | map(.name) | sort | join(",")')"
+          [[ "$assets" == 'SHA256SUMS.txt,SwipePhotoCleaner-0.1.1.apk' ]]
+          echo "VERIFIED_PRIVATE_RELEASE_ASSETS $assets"

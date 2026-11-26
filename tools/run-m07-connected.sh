@@ -24,7 +24,7 @@ cleanup() {
 trap cleanup EXIT
 # Focused editor/grid evidence was collected in CI #45467207173.
 # All 41 tests and full screenshot requirements remain in this invocation.
-if gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=com.marios.swipephotocleaner.data.SelectedPhotosDeviceTest --no-daemon --stacktrace; then
+if gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=com.marios.swipephotocleaner.data.SelectedPhotosDeviceTest,com.marios.swipephotocleaner.data.ReleaseUpgradeDeviceTest --no-daemon --stacktrace; then
     exit 0
 else
     result=$?
