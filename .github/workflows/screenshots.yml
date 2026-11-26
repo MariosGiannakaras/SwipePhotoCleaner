@@ -83,12 +83,48 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Resolve available stable Android 17 system image with modern SDK tools
+        id: android17_image
+        if: github.ref == 'refs/heads/ci-emulator'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          sdkmanager_bin="$(command -v sdkmanager)"
+          version="$("$sdkmanager_bin" --version | awk '/^[0-9]+(\.[0-9]+)+$/ { v=$0 } END { print v }')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)*$ ]]
+          # Major.Minor API packages require modern avdmanager, not hosted 12.x.
+          if (( ${version%%.*} < 22 )); then
+            "$sdkmanager_bin" --sdk_root="$sdk_root" --install "cmdline-tools;22.0" --channel=0
+            sdkmanager_bin="$sdk_root/cmdline-tools/22.0/bin/sdkmanager"
+          fi
+          tool_bin="$(dirname "$sdkmanager_bin")"
+          test -x "$sdkmanager_bin" && test -x "$tool_bin/avdmanager"
+          "$sdkmanager_bin" --version
+          printf '%s\n' "$tool_bin" >> "$GITHUB_PATH"
+          # sdkmanager publishes separate major.minor runtime image identifiers;
+          # do not force the runner to install a nonexistent android-37 platform.
+          "$sdkmanager_bin" --sdk_root="$sdk_root" --list --channel=0 > "$RUNNER_TEMP/spc-sdk-packages.txt"
+          package="$(awk -F '|' '{ p=$1; gsub(/^[[:space:]]+|[[:space:]]+$/, "", p); if (p ~ /^system-images;android-37(\.[0-9]+)?;google_apis(_ps16k)?;x86_64$/) print p }' "$RUNNER_TEMP/spc-sdk-packages.txt" | sort -Vu | tail -n 1)"
+          if [[ -z "$package" ]]; then
+            echo "::error::No stable Android 17 x86_64 Google APIs system image is available"
+            grep -E 'system-images;android-37([.]|;)' "$RUNNER_TEMP/spc-sdk-packages.txt" || true
+            exit 1
+          fi
+          IFS=';' read -r _ api_package target _arch <<< "$package"
+          printf 'api=%s\ntarget=%s\npackage=%s\n' "${api_package#android-}" "$target" "$package" >> "$GITHUB_OUTPUT"
+          echo "Selected Android 17 image: $package"
+      - name: 'Android 17 image ${{ steps.android17_image.outputs.package }}'
+        if: github.ref == 'refs/heads/ci-emulator'
+        run: 'true'
       - name: Run on actual Android 37 MediaStore in disposable emulator
         if: github.ref == 'refs/heads/ci-emulator'
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 37
-          target: google_apis
+          # Compile SDK is 35. Use the separate, discovered Android 17 runtime image.
+          api-level: 35
+          system-image-api-level: ${{ steps.android17_image.outputs.api }}
+          target: ${{ steps.android17_image.outputs.target }}
           arch: x86_64
           profile: pixel_7
           ram-size: 4096M
@@ -99,6 +135,8 @@ jobs:
           script: |
             # The app still compiles/targets API 35; execute on Android 17.
             test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
+            adb shell getprop ro.build.version.release
+            adb shell getprop ro.build.fingerprint
             # Even when an instrumentation assertion fails, preserve any
             # synthetic screenshots already captured in shell-only storage.
             # Keep the Android test task's nonzero result; never treat partial
