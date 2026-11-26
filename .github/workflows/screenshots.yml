@@ -54,6 +54,8 @@ jobs:
           "$sdkmanager_bin" --sdk_root="$sdk_root" --install "platforms;android-35" "build-tools;35.0.0"
       - name: Validate visual-harness Python syntax (no APK)
         run: python3 -m py_compile tools/capture-m06-screen.py tools/capture-m07-basic.py tools/log-m06-screenshots.py tools/log-m07-screenshots.py tools/log-m07-device-screens.py tools/check-emulator-shell.py tools/summarize-ci-evidence.py
+      - name: Test compact CI evidence summaries (no APK)
+        run: python3 tools/test-summarize-ci-evidence.py
       - name: Validate individual emulator runner shell commands (no APK)
         run: |
           python3 tools/check-emulator-shell.py
@@ -73,6 +75,12 @@ jobs:
         run: 'true'
       - name: 'JVM audit regressions ${{ steps.jvm_summary.outputs.cases }}'
         if: always()
+        run: 'true'
+      - name: 'JVM failure 1 ${{ steps.jvm_summary.outputs.failure_1 }}'
+        if: always() && steps.jvm_summary.outputs.failure_1 != 'NONE'
+        run: 'true'
+      - name: 'JVM failure 2 ${{ steps.jvm_summary.outputs.failure_2 }} additional=${{ steps.jvm_summary.outputs.additional_failures }}'
+        if: always() && steps.jvm_summary.outputs.failure_2 != 'NONE'
         run: 'true'
       # Unit test and lint results remain visible in the GitHub Actions job logs.
       # Do not upload transient reports: this repo's Actions artifact quota is exhausted.
@@ -192,10 +200,14 @@ jobs:
           pre-emulator-launch-script: |
             df -h "$HOME/.android/avd" "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           script: |
+            # Record a fixed host-side prefix of completed checkpoints. Each
+            # script line runs in its own shell; retain nonzero status with &&.
+            printf '%s\n' 'boot:START' > "$RUNNER_TEMP/spc-emulator-stages.txt"
             # The app still compiles/targets API 35; execute on Android 17.
             test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
             adb shell getprop ro.build.version.release
             adb shell getprop ro.build.fingerprint
+            printf '%s\n' 'boot:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
             # Even when an instrumentation assertion fails, preserve any
             # synthetic screenshots already captured in shell-only storage.
             # Keep the Android test task's nonzero result; never treat partial
@@ -203,30 +215,32 @@ jobs:
             # The fixture is a different app UID. Its tiny synthetic JPEGs
             # exercise the real Android third-party MediaStore write dialog.
             # Install only on this disposable emulator; never distribute it.
+            printf '%s\n' 'connected:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
             gradle :m06fixture:assembleDebug --no-daemon --stacktrace
             adb install -r m06fixture/build/outputs/apk/debug/m06fixture-debug.apk
-            bash tools/run-m07-connected.sh
+            bash tools/run-m07-connected.sh && printf '%s\n' 'connected:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
             # Two additional standalone synthetic test phases in this emulator:
             # stage an in-flight Room journal, kill a live app PID externally,
             # relaunch production MainActivity, then verify reconciliation.
-            bash tools/verify-m06-force-stop.sh
+            printf '%s\n' 'force_stop:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt" && bash tools/verify-m06-force-stop.sh && printf '%s\n' 'force_stop:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
             # Three EXIF-bearing synthetic photos survive a real OS process
             # force-stop and fresh MainActivity; move two, keep one queued.
-            bash tools/verify-m06-three-photo-restart.sh
+            printf '%s\n' 'three_photo:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt" && bash tools/verify-m06-three-photo-restart.sh && printf '%s\n' 'three_photo:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
             # Actual process kill at a durable pre-MediaStore.update boundary.
-            bash tools/verify-m06-before-provider-update.sh
+            printf '%s\n' 'pre_provider:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt" && bash tools/verify-m06-before-provider-update.sh && printf '%s\n' 'pre_provider:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
             # Two truly user-selected foreign JPEGs; system UI grants only one.
             # Excluded from default 30-case suite; fail on scope leakage.
-            bash tools/verify-m06-selected-photos.sh
+            printf '%s\n' 'selected:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt" && bash tools/verify-m06-selected-photos.sh && printf '%s\n' 'selected:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
             # Real Android full-media permission revoked after a durable
             # foreign-UID pending decision, then restored in independent
             # instrumentation sessions. No user photos or release APKs.
-            bash tools/verify-m06-permission-revocation.sh
+            printf '%s\n' 'revoke:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt" && bash tools/verify-m06-permission-revocation.sh && printf '%s\n' 'revoke:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
             # Revoke actual OS photo permission while foreign write consent
             # remains visibly open; then independently verify denial/restoration.
-            bash tools/verify-m06-live-consent-revocation.sh
+            printf '%s\n' 'live_revoke:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt" && bash tools/verify-m06-live-consent-revocation.sh && printf '%s\n' 'live_revoke:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
             # Gradle's connected test harness uninstalls the app after testing.
             # Reinstall the existing ephemeral debug APK for real launch/screen evidence.
+            printf '%s\n' 'screenshots:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell pm revoke com.marios.swipephotocleaner android.permission.READ_MEDIA_IMAGES || true
             adb shell pm revoke com.marios.swipephotocleaner android.permission.READ_MEDIA_VISUAL_USER_SELECTED || true
@@ -255,13 +269,22 @@ jobs:
             python3 tools/log-m07-screenshots.py
             # Actual synthetic populated/selection/preview surfaces captured by
             # instrumented UI tests before Gradle uninstalls the app.
-            python3 tools/log-m07-device-screens.py
+            python3 tools/log-m07-device-screens.py && printf '%s\n' 'screenshots:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
       - name: Summarize AndroidJUnit results and synthetic provider metrics
         id: android_summary
         if: always() && github.ref == 'refs/heads/ci-emulator'
         shell: bash
-        run: python3 tools/summarize-ci-evidence.py android --reports app/build/outputs/androidTest-results/connected --trace "$RUNNER_TEMP/spc-a05-performance.txt"
+        run: python3 tools/summarize-ci-evidence.py android --reports app/build/outputs/androidTest-results/connected --trace "$RUNNER_TEMP/spc-a05-performance.txt" --stages "$RUNNER_TEMP/spc-emulator-stages.txt"
       - name: 'Android evidence ${{ steps.android_summary.outputs.counts }}'
+        if: always() && github.ref == 'refs/heads/ci-emulator'
+        run: 'true'
+      - name: 'Android failure 1 ${{ steps.android_summary.outputs.failure_1 }}'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && steps.android_summary.outputs.failure_1 != 'NONE'
+        run: 'true'
+      - name: 'Android failure 2 ${{ steps.android_summary.outputs.failure_2 }} additional=${{ steps.android_summary.outputs.additional_failures }}'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && steps.android_summary.outputs.failure_2 != 'NONE'
+        run: 'true'
+      - name: 'Native stage evidence ${{ steps.android_summary.outputs.stages }}'
         if: always() && github.ref == 'refs/heads/ci-emulator'
         run: 'true'
       - name: 'Audit regressions ${{ steps.android_summary.outputs.cases }}'

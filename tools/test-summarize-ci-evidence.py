@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Synthetic host-only regression tests for compact evidence (no device or APK)."""
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+SCRIPT = Path(__file__).with_name("summarize-ci-evidence.py")
+STAGES = ("boot", "connected", "force_stop", "three_photo", "pre_provider",
+          "selected", "revoke", "live_revoke", "screenshots")
+ANDROID_CASES = (
+    ("MediaPerformanceDeviceTest", "boundedProviderScanThumbnailAndVerifiedMoveCosts"),
+    ("RestoredPairRouteDeviceTest", "restoredPairRouteWaitsForMatchingRoomRowRatherThanMountingNullMode"),
+    ("MediaStoreDeviceTest", "newPermissionRevisionClearsStaleGalleryButPreservesQueuedDecisions"),
+)
+JVM_CASES = (
+    ("MediaOperationsRobolectricTest", "limitedReadAfterConsentRejectsMoveEvenWhenSourceIsReadable"),
+    ("MediaOperationsRobolectricTest", "fullAccessLossAtDurableBoundaryReleasesJournalWithoutWrite"),
+)
+METRICS = ("A05_PROVIDER_PASS fixtures=1 catalog_rows=1 scan_ms=1,2,3 "
+           "thumbnail_12_ms=4,5 thumbnail_max_bytes=6 preview_ms=7 preview_bytes=8 "
+           "pss_before_kb=9 pss_after_kb=10 jpeg_bytes=11 single_sha256_ms=12 verified_move_ms=13")
+
+class EvidenceTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.reports = self.root / "reports"
+        self.reports.mkdir()
+        self.trace = self.root / "trace"
+        self.trace.write_text(METRICS)
+        self.ledger = self.root / "stages"
+        self.output = self.root / "output"
+        self.events = [f"{stage}:{state}" for stage in STAGES for state in ("START", "PASS")]
+        self.ledger.write_text("\n".join(self.events) + "\n")
+
+    def report(self, mode, failed=0):
+        cases = ANDROID_CASES if mode == "android" else JVM_CASES
+        root = ET.Element("testsuite", tests=str(len(cases) + failed),
+                          failures=str(failed), errors="0", skipped="0")
+        for cls, method in cases:
+            ET.SubElement(root, "testcase", classname=f"com.marios.swipephotocleaner.{cls}", name=method)
+        for index in range(failed):
+            case = ET.SubElement(root, "testcase",
+                                 classname="com.marios.swipephotocleaner.ExampleDeviceTest",
+                                 name=f"exampleFailure{index}")
+            issue = ET.SubElement(case, "failure", type="java.lang.AssertionError",
+                                  message="Never disclose arbitrary assertion messages")
+            issue.text = ("java.lang.AssertionError: private-looking fixture string\n"
+                          "\tat com.marios.swipephotocleaner.ExampleDeviceTest.example(ExampleDeviceTest.kt:123)")
+        ET.ElementTree(root).write(self.reports / "TEST-synthetic.xml")
+
+    def run_summary(self, mode, expected_code):
+        self.output.unlink(missing_ok=True)
+        cmd = [sys.executable, str(SCRIPT), mode, "--reports", str(self.reports),
+               "--output", str(self.output)]
+        if mode == "android":
+            cmd += ["--trace", str(self.trace), "--stages", str(self.ledger)]
+        result = subprocess.run(cmd, text=True, capture_output=True)
+        self.assertEqual(result.returncode, expected_code, result.stdout + result.stderr)
+        return dict(line.split("=", 1) for line in self.output.read_text().splitlines())
+
+    def test_all_android_stages_pass(self):
+        self.report("android")
+        out = self.run_summary("android", 0)
+        self.assertEqual(out["failure_1"], "NONE")
+        self.assertEqual(out["stages"], " ".join(f"{stage}=PASS" for stage in STAGES))
+        self.assertIn("fixtures=1", out["perf_decode"])
+
+    def test_connected_failure_identified_without_message(self):
+        self.report("android", failed=1)
+        self.ledger.write_text("\n".join(self.events[:3]) + "\n")
+        out = self.run_summary("android", 1)
+        self.assertEqual(out["failure_1"], "ExampleDeviceTest.exampleFailure0 AssertionError ExampleDeviceTest.kt:123")
+        self.assertEqual(out["failure_2"], "NONE")
+        self.assertNotIn("private-looking", str(out))
+        self.assertNotIn("Never disclose", str(out))
+        self.assertIn("boot=PASS connected=INCOMPLETE force_stop=NOT_RUN", out["stages"])
+
+    def test_native_failure_with_green_junit_is_not_a_pass(self):
+        self.report("android")
+        self.ledger.write_text("\n".join(self.events[:11]) + "\n")
+        out = self.run_summary("android", 1)
+        self.assertIn("pre_provider=PASS selected=INCOMPLETE revoke=NOT_RUN", out["stages"])
+
+    def test_missing_reordered_or_duplicate_stages_fail_closed(self):
+        self.report("android")
+        for events in ([], self.events[1:], self.events + ["screenshots:PASS"]):
+            with self.subTest(events=events):
+                self.ledger.write_text("\n".join(events) + ("\n" if events else ""))
+                out = self.run_summary("android", 1)
+                self.assertTrue("INVALID_LEDGER" == out["stages"] or "boot=NOT_RUN" in out["stages"])
+        self.ledger.unlink()
+        self.assertIn("boot=NOT_RUN", self.run_summary("android", 1)["stages"])
+
+    def test_more_failure_details_bounded_in_jvm(self):
+        self.report("jvm", failed=3)
+        out = self.run_summary("jvm", 1)
+        self.assertIn("exampleFailure0", out["failure_1"])
+        self.assertIn("exampleFailure1", out["failure_2"])
+        self.assertEqual(out["additional_failures"], "1")
+        self.assertNotIn("stages", out)
+
+    def test_missing_metrics_still_fails(self):
+        self.report("android")
+        self.trace.unlink()
+        self.assertEqual(self.run_summary("android", 1)["perf_decode"], "MISSING_OR_AMBIGUOUS")
+
+if __name__ == "__main__":
+    unittest.main()

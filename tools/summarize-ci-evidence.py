@@ -16,6 +16,16 @@ ANDROID_CASES = {
     "A09": ("RestoredPairRouteDeviceTest", "restoredPairRouteWaitsForMatchingRoomRowRatherThanMountingNullMode"),
     "A10": ("MediaStoreDeviceTest", "newPermissionRevisionClearsStaleGalleryButPreservesQueuedDecisions"),
 }
+ANDROID_STAGES = (
+    "boot", "connected", "force_stop", "three_photo", "pre_provider",
+    "selected", "revoke", "live_revoke", "screenshots",
+)
+# Only code identifiers and a source line derived from the synthetic JUnit
+# report may appear in Jobs API metadata. Never include assertion messages.
+IDENTIFIER = re.compile(r"[A-Za-z0-9_.$-]+")
+PROJECT_FRAME = re.compile(
+    r"\bat com\.marios\.swipephotocleaner\.[\w.$]+\(([\w]+\.(?:kt|java):\d+)\)"
+)
 PERF = re.compile(
     r"A05_PROVIDER_PASS fixtures=(\d+) catalog_rows=(\d+) "
     r"scan_ms=(\d+,\d+,\d+) thumbnail_12_ms=(\d+,\d+) "
@@ -25,23 +35,52 @@ PERF = re.compile(
 )
 
 def emit(output, key, value):
-    # Only fixed labels and XML-derived numbers or regex-validated metrics
-    # enter step metadata. No raw process traces, file names or test messages.
+    # Only fixed labels, bounded code identifiers, XML-derived counts or
+    # regex-validated metrics enter metadata. No raw traces or test messages.
     print(f"{key}: {value}")
     with output.open("a", encoding="utf-8") as handle:
         handle.write(f"{key}={value}\n")
+
+def code_identifier(value, limit):
+    return value[:limit] if IDENTIFIER.fullmatch(value) else "UNKNOWN"
+
+def failed_case(case, issue):
+    cls = code_identifier(case.get("classname", "").split(".")[-1], 42)
+    method = code_identifier(case.get("name", ""), 80)
+    issue_type = issue.get("type", "")
+    if not issue_type:
+        match = re.match(r"\s*([\w.$]+(?:Error|Exception|Failure))\b", issue.text or "")
+        issue_type = match.group(1) if match else "UNKNOWN"
+    kind = code_identifier(issue_type.split(".")[-1], 38)
+    frame = PROJECT_FRAME.search(issue.text or "")
+    location = frame.group(1)[:45] if frame else "NO_PROJECT_FRAME"
+    return f"{cls}.{method} {kind} {location}"
+
+def stage_evidence(path):
+    expected = [f"{stage}:{state}" for stage in ANDROID_STAGES for state in ("START", "PASS")]
+    observed = path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else []
+    if observed != expected[:len(observed)]:
+        return "INVALID_LEDGER", False
+    statuses = []
+    for index, stage in enumerate(ANDROID_STAGES):
+        status = "PASS" if len(observed) >= 2 * index + 2 else "INCOMPLETE" if len(observed) == 2 * index + 1 else "NOT_RUN"
+        statuses.append(f"{stage}={status}")
+    return " ".join(statuses), observed == expected
 
 def run(args):
     reports = sorted(args.reports.rglob("TEST-*.xml"))
     totals = dict.fromkeys(COUNTS, 0)
     cases = JVM_CASES if args.mode == "jvm" else ANDROID_CASES
     statuses = {key: [] for key in cases}
+    failed = []
     for report in reports:
         root = ET.parse(report).getroot()
         for key in COUNTS:
             totals[key] += int(root.get(key, "0"))
         for case in root.iter("testcase"):
             issues = list(case.findall("failure")) + list(case.findall("error"))
+            if issues:
+                failed.append(failed_case(case, issues[0]))
             for issue in issues:
                 detail = issue.get("message") or (issue.text or "").strip()
                 print("FAILED " + case.get("classname", "") + "." +
@@ -54,6 +93,11 @@ def run(args):
                     )
     counts = " ".join(f"{key}={totals[key]}" for key in COUNTS)
     emit(args.output, "counts", counts)
+    # Keep separate bounded metadata entries for the first two failed cases;
+    # the counts still report every failure, including any not shown here.
+    for index in range(2):
+        emit(args.output, f"failure_{index + 1}", failed[index] if index < len(failed) else "NONE")
+    emit(args.output, "additional_failures", str(max(0, len(failed) - 2)))
     ok = bool(reports) and totals["tests"] > 0 and not any(totals[k] for k in COUNTS[1:])
     case_result = {
         key: values[0] if len(values) == 1 else "MISSING" if not values else "DUPLICATE"
@@ -62,6 +106,9 @@ def run(args):
     emit(args.output, "cases", " ".join(f"{k}={v}" for k, v in case_result.items()))
     ok = ok and all(value == "PASS" for value in case_result.values())
     if args.mode == "android":
+        stages, stages_ok = stage_evidence(args.stages)
+        emit(args.output, "stages", stages)
+        ok = ok and stages_ok
         trace = args.trace.read_text(encoding="utf-8", errors="replace") if args.trace.is_file() else ""
         matches = PERF.findall(trace)
         if len(matches) == 1:
@@ -83,8 +130,9 @@ if __name__ == "__main__":
     parser.add_argument("mode", choices=("jvm", "android"))
     parser.add_argument("--reports", type=Path, required=True)
     parser.add_argument("--trace", type=Path)
+    parser.add_argument("--stages", type=Path)
     parser.add_argument("--output", type=Path, default=os.environ.get("GITHUB_OUTPUT"))
     args = parser.parse_args()
-    if args.output is None or (args.mode == "android" and args.trace is None):
-        parser.error("output and (for android) trace are required")
+    if args.output is None or (args.mode == "android" and (args.trace is None or args.stages is None)):
+        parser.error("output and (for android) trace and stages are required")
     raise SystemExit(run(args))
