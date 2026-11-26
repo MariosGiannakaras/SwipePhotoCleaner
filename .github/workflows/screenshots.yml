@@ -83,6 +83,32 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Reclaim disposable runner disk space for Android 17
+        if: github.ref == 'refs/heads/ci-emulator'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # API 37.2 requires a 7.2 GiB AVD userdata partition in addition
+          # to its installed image. The previous runner had only 2.6 GiB free.
+          # Only the GitHub-hosted, disposable VM may be cleaned.
+          if [[ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
+            echo "::error::Refusing to remove preinstalled tools on a non-hosted runner"
+            exit 1
+          fi
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Disk before removing unused preinstalled toolchains:"
+          df -h "$HOME" "$sdk_root"
+          # Neither application module builds native code or needs .NET,
+          # Haskell or Boost. Preserve Gradle, Java, Android platforms,
+          # build-tools, cmdline-tools, emulator and platform-tools.
+          for path in /usr/share/dotnet /opt/ghc /usr/local/share/boost "$sdk_root/ndk"; do
+            if [[ -d "$path" ]]; then
+              echo "Reclaiming unused hosted runner toolchain: $path"
+              sudo rm -rf -- "$path"
+            fi
+          done
+          echo "Disk after cleanup (before image installation):"
+          df -h "$HOME" "$sdk_root"
       - name: Resolve available stable Android 17 system image with modern SDK tools
         id: android17_image
         if: github.ref == 'refs/heads/ci-emulator'
@@ -161,6 +187,10 @@ jobs:
           # Emulator 37.x: swiftshader_indirect is deprecated since 36.4.9.
           # Use the supported software backend after recurring gfxstream loss.
           emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim
+          # Measure the AVD filesystem after SDK/image installation and creation,
+          # before the emulator allocates userdata. Do not change AVD disk size.
+          pre-emulator-launch-script: |
+            df -h "$HOME/.android/avd" "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           script: |
             # The app still compiles/targets API 35; execute on Android 17.
             test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
