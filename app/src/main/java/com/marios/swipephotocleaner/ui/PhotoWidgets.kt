@@ -6,6 +6,7 @@ import android.util.Size
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
@@ -29,10 +30,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import com.marios.swipephotocleaner.core.SwipeAxis
 import com.marios.swipephotocleaner.core.SwipeGesturePolicy
 import com.marios.swipephotocleaner.core.SwipeRelease
 import com.marios.swipephotocleaner.data.GalleryPhoto
@@ -48,10 +51,11 @@ fun GalleryImage(
     modifier: Modifier = Modifier,
     thumbnailPx: Int = 1024,
     scale: ContentScale = ContentScale.Fit,
-    photoRevision: GalleryPhoto? = null
+    photoRevision: GalleryPhoto? = null,
+    placeholder: (@Composable () -> Unit)? = null
 ) {
     val bitmap = rememberGalleryBitmap(uri, thumbnailPx, photoRevision)
-    GalleryBitmap(bitmap, modifier, scale)
+    GalleryBitmap(bitmap, modifier, scale, placeholder)
 }
 
 // Key the state object itself, not just the producer coroutine. A new URI must
@@ -76,7 +80,10 @@ private fun rememberGalleryBitmap(uri: Uri, thumbnailPx: Int, photoRevision: Gal
 }
 
 @Composable
-private fun GalleryBitmap(bitmap: Bitmap?, modifier: Modifier, scale: ContentScale) {
+private fun GalleryBitmap(
+    bitmap: Bitmap?, modifier: Modifier, scale: ContentScale,
+    placeholder: (@Composable () -> Unit)? = null
+) {
     Box(modifier.background(Color(0xFF161616)), contentAlignment = Alignment.Center) {
         if (bitmap != null) {
             Image(
@@ -86,7 +93,8 @@ private fun GalleryBitmap(bitmap: Bitmap?, modifier: Modifier, scale: ContentSca
                 contentScale = scale
             )
         } else {
-            Text("Image unavailable", color = Color.White)
+            if (placeholder != null) placeholder()
+            else Text("Image unavailable", color = Color.White)
         }
     }
 }
@@ -124,18 +132,26 @@ fun SwipePhoto(
     var cardWidthPx by remember { mutableFloatStateOf(1f) }
     var dragX by remember { mutableFloatStateOf(0f) }
     var dragY by remember { mutableFloatStateOf(0f) }
+    var dragAxis by remember { mutableStateOf<SwipeAxis?>(null) }
     val release = remember { Animatable(0f) }
 
     // Uncommitted gestures settle back without changing a photo or its queue.
     fun settleBack() {
         if (departing || returning) return
+        val startX = (if (dragAxis == SwipeAxis.HORIZONTAL) dragX else 0f) + release.value
+        if (abs(startX) < 1f) {
+            dragX = 0f
+            dragY = 0f
+            dragAxis = null
+            return
+        }
         returning = true
-        val startX = dragX + release.value
         scope.launch {
             try {
                 release.snapTo(startX)
                 dragX = 0f
                 dragY = 0f
+                dragAxis = null
                 release.animateTo(
                     0f,
                     animationSpec = spring(
@@ -167,30 +183,29 @@ fun SwipePhoto(
         if (foreground != null) Box(
             Modifier.fillMaxSize()
                 .onSizeChanged { cardWidthPx = it.width.toFloat().coerceAtLeast(1f) }
-                .graphicsLayer {
-                    val offset = dragX + release.value
-                    translationX = offset
-                    rotationZ = (offset / size.width.coerceAtLeast(1f) * 11f)
-                        .coerceIn(-11f, 11f)
-                    // Reveal the next image as the outgoing card exits.
-                    alpha = 1f - (abs(release.value) / size.width.coerceAtLeast(1f)) * 0.45f
-                    shape = RoundedCornerShape(18.dp)
-                    clip = abs(offset) > 8f
-                }
                 .pointerInput(foreground, displayLeftName, displayRightName) {
+                    var gestureStarted = false
                     var decodedAtStart = false
                     fun matchesCurrent() = newestPhoto == foreground &&
                         newestLeftName == displayLeftName && newestRightName == displayRightName
                     detectDragGestures(
                         onDragStart = {
-                            decodedAtStart = matchesCurrent() && latestBitmap != null
+                            gestureStarted = !departing && !returning && matchesCurrent()
+                            decodedAtStart = gestureStarted && latestBitmap != null
+                            if (gestureStarted) {
+                                dragX = 0f
+                                dragY = 0f
+                                dragAxis = null
+                            }
                         },
                         onDragEnd = {
-                            if (!departing && !returning && !matchesCurrent()) {
+                            if (!gestureStarted) {
+                                // A new pointer may arrive during an earlier release.
+                            } else if (!departing && !returning && !matchesCurrent()) {
                                 settleBack()
                             } else if (!departing && !returning) {
                                 val action = SwipeGesturePolicy.classify(
-                                    dragX, dragY, size.width.toFloat(), size.height.toFloat()
+                                    dragX, dragY, size.width.toFloat(), size.height.toFloat(), dragAxis
                                 )
                                 when (action) {
                                     SwipeRelease.LEFT, SwipeRelease.RIGHT -> {
@@ -211,6 +226,7 @@ fun SwipePhoto(
                                                 release.snapTo(startX)
                                                 dragX = 0f
                                                 dragY = 0f
+                                                dragAxis = null
                                                 release.animateTo(targetX, animationSpec = tween(220))
                                                 release.snapTo(0f)
                                                 departing = false
@@ -223,11 +239,13 @@ fun SwipePhoto(
                                         latestNextBrowse()
                                         dragX = 0f
                                         dragY = 0f
+                                        dragAxis = null
                                     }
                                     SwipeRelease.PREVIOUS -> {
                                         latestPreviousBrowse()
                                         dragX = 0f
                                         dragY = 0f
+                                        dragAxis = null
                                     }
                                     SwipeRelease.CANCEL -> settleBack()
                                 }
@@ -236,75 +254,96 @@ fun SwipePhoto(
                         onDragCancel = { settleBack() },
                         onDrag = { change, amount ->
                             change.consume()
-                            if (!departing && !returning) {
+                            if (gestureStarted && !departing && !returning) {
                                 dragX += amount.x
                                 dragY += amount.y
+                                if (dragAxis == null) {
+                                    dragAxis = SwipeGesturePolicy.axis(
+                                        dragX, dragY, size.width.toFloat(), size.height.toFloat()
+                                    )
+                                }
                             }
                         }
                     )
                 }
         ) {
-            GalleryBitmap(foregroundBitmap, Modifier.fillMaxSize(), ContentScale.Fit)
-            val effectiveX = dragX + release.value
-            // Vertical browsing remains visually neutral and never selects a destination.
-            if (abs(effectiveX) > 12f && (departing || abs(effectiveX) > abs(dragY))) {
-                val isRight = effectiveX > 0f
-                val tint = if (isRight) Color(0xFF188A4F) else Color(0xFFB32632)
-                val strength = (abs(effectiveX) / (cardWidthPx * 0.30f))
-                    .coerceIn(0f, 1f)
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(
-                            0f to tint.copy(alpha = 0.82f * strength),
-                            0.38f to tint.copy(alpha = 0.55f * strength),
-                            0.72f to tint.copy(alpha = 0.22f * strength),
-                            1f to tint.copy(alpha = 0.08f * strength)
-                        )
-                    ),
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                    // Fit the label to the remaining visible strip rather than
-                    // translating a full-width row through the card's own clip.
-                    // Reserve extra space for rotation near the top of the card.
-                    val visibleFraction = (1f - abs(effectiveX) / cardWidthPx * 1.35f)
-                        .coerceIn(0.30f, 1f)
-                    val maxLabelShift = cardWidthPx * (1f - visibleFraction) / 2f
-                    val labelShift = (-effectiveX * 0.65f)
-                        .coerceIn(-maxLabelShift, maxLabelShift)
-                    val labelScale = 0.65f + 0.35f * visibleFraction
-                    Row(
-                        Modifier.fillMaxWidth(visibleFraction).statusBarsPadding()
-                            .padding(start = 8.dp, end = 8.dp, top = 64.dp)
-                            .graphicsLayer { translationX = labelShift },
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+            // Pointer coordinates belong to the fixed viewport above, never to
+            // the translating/rotating card below.
+            Box(
+                Modifier.fillMaxSize()
+                    .graphicsLayer {
+                        val offset = (if (dragAxis == SwipeAxis.HORIZONTAL) dragX else 0f) + release.value
+                        translationX = offset
+                        rotationZ = (offset / size.width.coerceAtLeast(1f) * 11f)
+                            .coerceIn(-11f, 11f)
+                        // Reveal the next image as the outgoing card exits.
+                        alpha = 1f - (abs(release.value) / size.width.coerceAtLeast(1f)) * 0.45f
+                        shape = RoundedCornerShape(18.dp)
+                        clip = abs(offset) > 8f
+                    }
+            ) {
+                GalleryBitmap(foregroundBitmap, Modifier.fillMaxSize(), ContentScale.Fit)
+                val effectiveX = (if (dragAxis == SwipeAxis.HORIZONTAL) dragX else 0f) + release.value
+                // Vertical browsing remains visually neutral and never selects a destination.
+                if (abs(effectiveX) > 12f && (departing || returning || dragAxis == SwipeAxis.HORIZONTAL)) {
+                    val isRight = effectiveX > 0f
+                    val tint = if (isRight) Color(0xFF188A4F) else Color(0xFFB32632)
+                    val strength = (abs(effectiveX) / (cardWidthPx * 0.30f))
+                        .coerceIn(0f, 1f)
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(
+                                0f to tint.copy(alpha = 0.65f * strength),
+                                0.38f to tint.copy(alpha = 0.36f * strength),
+                                0.72f to tint.copy(alpha = 0.13f * strength),
+                                1f to tint.copy(alpha = 0.05f * strength)
+                            )
+                        ),
+                        contentAlignment = Alignment.TopCenter
                     ) {
-                        Text(
-                            if (isRight) "→" else "←",
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontSize = MaterialTheme.typography.titleLarge.fontSize * labelScale
-                            ),
-                            modifier = Modifier.padding(end = 6.dp)
-                        )
-                        Text(
-                            if (isRight) displayRightName else displayLeftName,
-                            color = Color.White,
-                            style = MaterialTheme.typography.headlineLarge.copy(
-                                fontSize = MaterialTheme.typography.headlineLarge.fontSize * labelScale,
-                                lineHeight = MaterialTheme.typography.headlineLarge.lineHeight * labelScale,
-                                fontWeight = FontWeight.ExtraBold,
-                                shadow = Shadow(
-                                    color = Color.Black.copy(alpha = 0.65f),
-                                    offset = Offset(0f, 2f),
-                                    blurRadius = 7f
-                                )
-                            ),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.widthIn(max = 260.dp),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        // Fit the label to the remaining visible strip rather than
+                        // translating a full-width row through the card's own clip.
+                        // Reserve extra space for rotation near the top of the card.
+                        val visibleFraction = (1f - abs(effectiveX) / cardWidthPx * 1.35f)
+                            .coerceIn(0.30f, 1f)
+                        val maxLabelShift = cardWidthPx * (1f - visibleFraction) / 2f
+                        val labelShift = (-effectiveX * 0.65f)
+                            .coerceIn(-maxLabelShift, maxLabelShift)
+                        val labelScale = 0.65f + 0.35f * visibleFraction
+                        Row(
+                            Modifier.fillMaxWidth(visibleFraction).statusBarsPadding()
+                                .padding(start = 8.dp, end = 8.dp, top = 64.dp)
+                                .graphicsLayer { translationX = labelShift },
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                if (isRight) "→" else "←",
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = MaterialTheme.typography.titleLarge.fontSize * labelScale
+                                ),
+                                modifier = Modifier.padding(end = 6.dp)
+                            )
+                            Text(
+                                if (isRight) displayRightName else displayLeftName,
+                                color = Color.White,
+                                style = MaterialTheme.typography.headlineLarge.copy(
+                                    fontSize = MaterialTheme.typography.headlineLarge.fontSize * labelScale,
+                                    lineHeight = MaterialTheme.typography.headlineLarge.lineHeight * labelScale,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    shadow = Shadow(
+                                        color = Color.Black.copy(alpha = 0.65f),
+                                        offset = Offset(0f, 2f),
+                                        blurRadius = 7f
+                                    )
+                                ),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.widthIn(max = 260.dp),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -313,26 +352,57 @@ fun SwipePhoto(
 }
 
 @Composable
-fun ZoomablePreview(uri: Uri, modifier: Modifier = Modifier, photoRevision: GalleryPhoto? = null) {
+fun ZoomablePreview(
+    uri: Uri,
+    modifier: Modifier = Modifier,
+    photoRevision: GalleryPhoto? = null,
+    onZoomChanged: (Boolean) -> Unit = {}
+) {
+    val bitmap = rememberGalleryBitmap(uri, 2048, photoRevision)
     var zoom by remember(uri, photoRevision) { mutableFloatStateOf(1f) }
     var pan by remember(uri, photoRevision) { mutableStateOf(Offset.Zero) }
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
+    val latestOnZoomChanged by rememberUpdatedState(onZoomChanged)
+
+    fun boundedPan(candidate: Offset, scale: Float): Offset {
+        val image = bitmap ?: return Offset.Zero
+        if (viewport.width <= 0 || viewport.height <= 0 || scale <= 1f) return Offset.Zero
+        val fit = minOf(viewport.width.toFloat() / image.width, viewport.height.toFloat() / image.height)
+        val limitX = ((image.width * fit * scale - viewport.width) / 2f).coerceAtLeast(0f)
+        val limitY = ((image.height * fit * scale - viewport.height) / 2f).coerceAtLeast(0f)
+        return Offset(candidate.x.coerceIn(-limitX, limitX), candidate.y.coerceIn(-limitY, limitY))
+    }
+
+    // The pager owns one-finger horizontal navigation at fit scale. Pinch
+    // remains available there; after zoom, one-finger movement pans only.
     val transform = rememberTransformableState { deltaZoom, deltaPan, _ ->
         zoom = (zoom * deltaZoom).coerceIn(1f, 5f)
-        pan = if (zoom > 1f) pan + deltaPan else Offset.Zero
+        pan = boundedPan(pan + deltaPan, zoom)
+        latestOnZoomChanged(zoom > 1f)
     }
-    // Clip the transformed image to its own viewport, never the sibling header
-    // or system inset areas. The Back control must remain visible while zoomed.
-    Box(modifier.clipToBounds().background(Color.Black).transformable(transform), contentAlignment = Alignment.Center) {
-        GalleryImage(
-            uri,
+    Box(
+        modifier.clipToBounds().background(Color.Black)
+            .onSizeChanged { viewport = it; pan = boundedPan(pan, zoom) }
+            .transformable(transform, canPan = { zoom > 1f })
+            .pointerInput(uri, photoRevision, bitmap, viewport) {
+                detectTapGestures(onDoubleTap = { point ->
+                    zoom = if (zoom > 1f) 1f else 2.5f
+                    val center = Offset(viewport.width / 2f, viewport.height / 2f)
+                    pan = boundedPan((center - point) * (zoom - 1f), zoom)
+                    latestOnZoomChanged(zoom > 1f)
+                })
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        GalleryBitmap(
+            bitmap,
             Modifier.fillMaxSize().graphicsLayer {
                 scaleX = zoom
                 scaleY = zoom
                 translationX = pan.x
                 translationY = pan.y
             },
-            thumbnailPx = 2048,
-            photoRevision = photoRevision
+            ContentScale.Fit
         )
     }
 }

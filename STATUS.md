@@ -2,6 +2,40 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+- **Milestones completed: 4/12 (33%). Phase 1/4 — v0.1.2 functional validation reopened.** Source fixes for the user's real Samsung feedback are in this checkpoint; exact-source CI and new visual/audit gates pending. Last delivered v0.1.1 remains verified and unchanged.
+- User action: None required. No new APK before audit PASS.
+- Branch: `main`; no open PR.
+
+### Fixed milestones and evidence (12 total)
+
+Count only milestones whose **exact evidence criterion** is satisfied. M01–M04 certify source/document presence only, not compilation or end-to-end behavior. Phase 1 is not complete until M05 and M06 pass.
+
+| ID | Phase | Required evidence | Done |
+| --- | --- | --- | --- |
+| M01 | 1/4 | Approved product and repository workflow instructions | [x] |
+| M02 | 1/4 | Android/Compose module and entry point committed | [x] |
+| M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
+| M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
+| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [ ] |
+| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
+| M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
+
+Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
+
+## Resume here
+
+- **2026-11-27 — v0.1.2 corrective maintenance, source checkpoint.** User's Samsung recording and follow-up confirm unusable Up/Down browsing in both modes, single-photo-only preview, and missing/stale Home pair covers. Actual file moves work per user. The transient Image unavailable while going Back is not an accepted bug; no unrelated Review decode change. Preserve safe MediaStore operations, queues, selection, signing identity and application ID. Keep Sort rest free of persistent arrows/counters; Home/album use explicit folder previews and album counter.
+- Source changes: stationary gesture viewport, dominant-axis guard and short vertical threshold; album unified with ordered destination queue and saved URI, paging at fit scale, pinch/double-tap and bounded pan, unchanged Review scroll; Home covers newest accessible pending then physical exact-directory photo, or folder placeholder, current data only; restrained tint, visible Undo and clearer editor copy. Added device test of compact strokes in both modes without decisions; actual album page/cover pixel, queue and byte checks; double-tap/paging regression; pure policy and cover/queue tests. Updated screenshot evidence list. New candidate 0.1.2 / code 3; release upgrade workflow downloads the **actual** prior signed v0.1.1 APK (pinned digest) rather than synthesizing/re-signing it; verify signature, install over it and preserve synthetic state. No schema or mutation logic change.
+- **Current Phase 1/4: 4/12.** M05–M12 reopened for changed production UI and release inputs; prior v0.1.1 sign-off is historical, not evidence for this source. Next: intentional `ci-emulator` fast-forward to exact checkpoint, inspect actual Kotlin/lint/JVM totals, Android 17 connected and native chains, then inspect new affected visuals and independently re-audit. Local Bash syntax, workflow YAML and embedded shell syntax, Python screenshot logger compile, and negative audit-gate check PASS (gate rejected PENDING). No local Android SDK/Gradle/Kotlin compiler available; no new compiled/automated/runtime/visual pass claimed until CI execution. Audit gate set PENDING; do not package/publish.
+- User action: None required. v0.1.1 remains available, do not overwrite. No intermediate device QA requested.
+
+## Historical v0.1.1 final snapshot (superseded by v0.1.2 checkpoint)
+
 - **Milestones completed: 12/12 (100%). Phase 4/4 — signed release build and delivery COMPLETE; all four phase gates passed.** The verified [SwipePhotoCleaner v0.1.1 release](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.1) contains [the installable signed APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.1/SwipePhotoCleaner-0.1.1.apk) (versionCode 2; application ID unchanged; 42,739,592 bytes) and SHA256SUMS.txt. Exact [Build APK #45897499726](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45897499726) at `ed42ee910a1f13f7f5fc7dfbc621d14fafe568f6`, job `140174922872`, passed audit gate, signing prerequisite, compilation, lint, 60/60 JVM tests, pinned certificate/manifest verification, actual Android 17 installation/launch and synthetic signed v1→v2 upgrade, including saved pair, pending photo and unchanged bytes; checksum verified, release uploaded and exact tag SHA/assets independently confirmed. Fresh Phase 3 audit PASS for `9b70e385f199d3a404a07fea80645aa86506b1de` and [CI #45887976979](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45887976979) (60 JVM, 49 Android 17, nine native stages, affected Review visuals). M11/M12 complete. No actual Samsung hardware test claimed. User action: None required for development; install the linked APK to use the app.
 - **Latest verified source (A-05/A-09/A-10):** Exact `0cb420523aa8646de3b21bf9d4e3b72ba4b22578` [CI #45783956262](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45783956262), job `139785938448`: all checkout/preflight/compile/lint/emulator/summary steps SUCCESS; Jobs API exposes actual XML-derived totals **57/57 JVM, 49/49 Android, zero failures/errors/skips**, explicit A05=PASS A09=PASS A10=PASS. The complete emulator step (including original standalone scripts and screenshot collection) succeeded. Compact evidence output verified on real CI; no new direct PNG inspection or individual standalone-log extraction claimed. Main differed only by STATUS.md before this checkpoint.
 - **A-05 measurements:** A-05 real owned synthetic Android 35 provider measurements (observations, not speed SLA): 49 fixtures/49 catalog rows; scans 21/10/12 ms, twelve-thumbnail passes 74/22 ms, largest thumbnail 1,228,800 B, preview 49 ms/1,396,736 B; process PSS 85,325→85,556 KiB; textured JPEG 2,592,798 B, SHA-256 13 ms, verified journaled move 134 ms. Byte/path/name/size assertions and identity coverage passed. Together with earlier 20,000-row catalog correctness/cooperative cancellation and memoization evidence, bounded A-05 candidate characterized; no measured blocker within tested scope. Not evidence of huge real-gallery UI responsiveness, long-run memory/GC, interrupting a blocking provider query or actual Samsung hardware.
@@ -28,30 +62,6 @@
 - **User action: None required for project completion.** Keep the owner-held encrypted signing backup and its recovery passphrase private; install the release APK when desired.
 - **Branch:** `main`; no open PR.
 
-### Fixed milestones and evidence (12 total)
-
-Count only milestones whose **exact evidence criterion** is satisfied. M01–M04 certify source/document presence only, not compilation or end-to-end behavior. Phase 1 is not complete until M05 and M06 pass.
-
-| ID | Phase | Required evidence | Done |
-| --- | --- | --- | --- |
-| M01 | 1/4 | Approved product and repository workflow instructions | [x] |
-| M02 | 1/4 | Android/Compose module and entry point committed | [x] |
-| M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
-| M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
-| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
-| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
-| M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [x] |
-| M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [x] |
-
-Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
-
-## Resume here
-
-- **Release delivered — no unfinished milestone.** v0.1.1 (versionCode 2) [APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.1/SwipePhotoCleaner-0.1.1.apk) / [release](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.1), source `ed42ee910a1f13f7f5fc7dfbc621d14fafe568f6`, [Build APK #45897499726](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45897499726), SHA-256 `06dada9c8cbef4a8c6587ff1263eeddf68d720f6b2521d624634177beff9c9c3`. M01–M12 [x]. Future changes must follow the existing audit/CI process, retain the same signing identity, increment versionCode and verify upgrade from this actual distributed APK. No further CI or release dispatch for unchanged source. Actual Samsung One UI hardware remains outside verified emulator scope.
 
 The following checkpoint entries are historical evidence and are superseded by the completed release above.
 

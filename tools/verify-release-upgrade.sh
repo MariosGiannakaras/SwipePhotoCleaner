@@ -24,16 +24,16 @@ launch() {
   [[ -n "$(adb shell pidof "$app" | tr -d '\r')" ]]
 }
 
-adb install "$dir/synthetic-baseline.apk"
+adb install "$dir/SwipePhotoCleaner-0.1.1.apk"
 adb install "$dir/instrumentation.apk"
 adb shell pm grant "$app" android.permission.READ_MEDIA_IMAGES
-launch 1
+launch 2
 phase stage
 adb shell am force-stop "$app"
 [[ -z "$(adb shell pidof "$app" | tr -d '\r' || true)" ]]
 # No uninstall, clear-data, downgrade, debug signature or replacement signing key.
-adb install -r "$dir/SwipePhotoCleaner-0.1.1.apk"
-launch 2
+adb install -r "$dir/SwipePhotoCleaner-0.1.2.apk"
+launch 3
 phase verify
-launch 2
-echo "RELEASE_INSTALL_UPGRADE_PASS signed version 1 -> 2; saved pair, queued photo and unchanged synthetic bytes"
+launch 3
+echo "RELEASE_INSTALL_UPGRADE_PASS actual distributed signed version 2 -> 3; saved pair, queued photo and unchanged synthetic bytes"

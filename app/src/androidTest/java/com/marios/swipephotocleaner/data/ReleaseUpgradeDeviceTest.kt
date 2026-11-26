@@ -33,7 +33,7 @@ class ReleaseUpgradeDeviceTest {
         val dao = AppDatabase.get(context).dao()
         when (InstrumentationRegistry.getArguments().getString("spc_release_upgrade")) {
             "stage" -> {
-                assertEquals(1L, version)
+                assertEquals(2L, version)
                 assertFalse(pref.contains("uri"))
                 assertTrue(dao.observePairs().first().isEmpty())
                 assertTrue(dao.allPending().isEmpty())
@@ -70,7 +70,7 @@ class ReleaseUpgradeDeviceTest {
                     .putLong("size", meta.size).putLong("modified", meta.modifiedMs).commit())
             }
             "verify" -> {
-                assertEquals(2L, version)
+                assertEquals(3L, version)
                 val uri = Uri.parse(requireNotNull(pref.getString("uri", null)))
                 val pairId = pref.getLong("pairId", -1)
                 val pair = dao.observePairs().first().single()

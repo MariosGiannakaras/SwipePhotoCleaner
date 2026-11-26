@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,7 +46,8 @@ fun Header(
     title: String,
     onBack: (() -> Unit)? = null,
     onSettings: (() -> Unit)? = null,
-    onDarkSurface: Boolean = false
+    onDarkSurface: Boolean = false,
+    trailingText: String? = null
 ) {
     Row(
         Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 16.dp),
@@ -57,12 +59,15 @@ fun Header(
         }
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (trailingText != null) Text(trailingText, Modifier.padding(start = 8.dp),
+            style = MaterialTheme.typography.bodyMedium)
         if (onSettings != null) IconButton(onClick = onSettings) {
             Icon(Icons.Default.Settings, contentDescription = "Settings")
         }
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun HomeScreen(
     pairs: List<FolderPair>,
@@ -74,7 +79,12 @@ fun HomeScreen(
     onReview: (String?, Boolean) -> Unit,
     onSettings: () -> Unit
 ) {
-    Column {
+    val activePaths = remember(pairs) { pairs.flatMap { listOf(it.leftPath, it.rightPath) }.toSet() }
+    val previews = remember(activePaths, pending, photos) { destinationPreviews(activePaths, pending, photos) }
+    val pendingCounts = remember(pending) {
+        pending.filter { it.target == "folder" }.groupingBy { it.destinationPath }.eachCount()
+    }
+    Column(Modifier.semantics { testTagsAsResourceId = true }) {
         Header("SwipePhotoCleaner", onSettings = onSettings)
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -101,14 +111,16 @@ fun HomeScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             DestinationCard(
                                 pair.leftPath,
-                                pending.count { it.target == "folder" && it.destinationPath == pair.leftPath },
-                                photos.firstOrNull { FolderRules.isWithin(it.path, pair.leftPath) },
+                                pendingCounts[pair.leftPath] ?: 0,
+                                previews[pair.leftPath],
+                                "←",
                                 Modifier.weight(1f)
                             ) { onReview(pair.leftPath, false) }
                             DestinationCard(
                                 pair.rightPath,
-                                pending.count { it.target == "folder" && it.destinationPath == pair.rightPath },
-                                photos.firstOrNull { FolderRules.isWithin(it.path, pair.rightPath) },
+                                pendingCounts[pair.rightPath] ?: 0,
+                                previews[pair.rightPath],
+                                "→",
                                 Modifier.weight(1f)
                             ) { onReview(pair.rightPath, false) }
                         }
@@ -132,7 +144,6 @@ fun HomeScreen(
                     }
                 }
             }
-            val activePaths = pairs.flatMap { listOf(it.leftPath, it.rightPath) }.toSet()
             val oldPaths = pending.filter { it.target == "folder" }
                 .mapNotNull { it.destinationPath }
                 .filter { it !in activePaths }.distinct()
@@ -149,17 +160,39 @@ fun HomeScreen(
 }
 
 @Composable
-private fun DestinationCard(path: String, count: Int, preview: GalleryPhoto?, modifier: Modifier, onClick: () -> Unit) {
-    OutlinedCard(modifier.clickable(onClick = onClick)) {
-        Column(Modifier.padding(10.dp)) {
-            if (preview != null) GalleryImage(preview.uri, Modifier.fillMaxWidth().height(80.dp), 300, ContentScale.Crop, preview)
-            Text(path.trimEnd('/').substringAfterLast('/'),
-                style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                overflow = TextOverflow.Ellipsis)
+private fun DestinationCard(
+    path: String, count: Int, preview: GalleryPhoto?, direction: String,
+    modifier: Modifier, onClick: () -> Unit
+) {
+    OutlinedCard(modifier.clickable(onClick = onClick).testTag("folderPreview:$path")) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val thumbnail = Modifier.fillMaxWidth().height(80.dp)
+            if (preview != null) {
+                GalleryImage(preview.uri, thumbnail, 300, ContentScale.Crop, preview) {
+                    FolderCoverPlaceholder(Modifier.fillMaxSize())
+                }
+            } else {
+                FolderCoverPlaceholder(thumbnail)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(direction, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(end = 4.dp))
+                Text(path.trimEnd('/').substringAfterLast('/'),
+                    style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
             Text(path, style = MaterialTheme.typography.bodySmall, maxLines = 2,
                 overflow = TextOverflow.Ellipsis)
             Text("Pending: " + count, style = MaterialTheme.typography.labelMedium)
         }
+    }
+}
+
+@Composable
+private fun FolderCoverPlaceholder(modifier: Modifier) {
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+        Icon(Icons.Default.Folder, contentDescription = "Folder",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(36.dp))
     }
 }
 
@@ -217,7 +250,7 @@ fun PairEditorScreen(
                 label = { Text("Destination path") })
             OutlinedButton(onClick = { pickerFor = "left" }) { Text("Choose existing or new folder") }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Show photos from this folder", Modifier.weight(1f))
+                Text("Include this folder in sorting sources", Modifier.weight(1f))
                 Switch(
                     modifier = Modifier.testTag("pairEditorLeftSource"),
                     checked = showLeft && l != null && !FolderRules.isExcluded(l, exclusions),
@@ -231,7 +264,7 @@ fun PairEditorScreen(
                 label = { Text("Destination path") })
             OutlinedButton(onClick = { pickerFor = "right" }) { Text("Choose existing or new folder") }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Show photos from this folder", Modifier.weight(1f))
+                Text("Include this folder in sorting sources", Modifier.weight(1f))
                 Switch(
                     modifier = Modifier.testTag("pairEditorRightSource"),
                     checked = showRight && r != null && !FolderRules.isExcluded(r, exclusions),
@@ -422,9 +455,13 @@ fun SortDeckScreen(
                         }
                     }
                 },
+                colors = ButtonDefaults.textButtonColors(
+                    containerColor = Color(0xCC242424), contentColor = Color.White,
+                    disabledContentColor = Color.LightGray
+                ),
                 modifier = Modifier.align(Alignment.BottomCenter)
-                    .navigationBarsPadding().padding(16.dp)
-            ) { Text("Undo", color = Color.White) }
+                    .navigationBarsPadding().padding(20.dp).sizeIn(minWidth = 88.dp, minHeight = 48.dp)
+            ) { Text("Undo", style = MaterialTheme.typography.labelLarge) }
         }
     }
 }
@@ -449,12 +486,7 @@ fun ReviewScreen(
     onExecute: (Set<String>) -> Unit,
     onBack: () -> Unit
 ) {
-    val queue = remember(pending, isTrash, path) {
-        pending.filter {
-            if (isTrash) it.target == "trash"
-            else it.target == "folder" && it.destinationPath == path
-        }
-    }
+    val queue = remember(pending, isTrash, path) { reviewQueue(pending, path, isTrash) }
     // Empty queues must render browse state immediately, even before the root's
     // asynchronous selection reconciliation effect has run.
     val showSelection = selectionMode && queue.isNotEmpty()

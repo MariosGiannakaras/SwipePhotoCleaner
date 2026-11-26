@@ -62,18 +62,22 @@ jobs:
           "$sdkmanager_bin" --sdk_root="$sdk_root" --install "platforms;android-35" "build-tools;35.0.0"
       - name: Verify release shell scripts
         run: bash -n tools/sign-release-apks.sh && bash -n tools/verify-release-upgrade.sh
-      - name: Build first-release synthetic version 1 upgrade baseline (never distribute)
+      - name: Download and pin the actual previously distributed v0.1.1 APK
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          gradle :app:assembleRelease -PspcSyntheticUpgradeBaseline=true --no-daemon --stacktrace
-          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/spc-baseline-unsigned.apk"
-      - name: Build version 2 release candidate, temporary test APK, unit tests and lint
+          mkdir -p "$RUNNER_TEMP/spc-release"
+          gh release download v0.1.1 --repo "$GITHUB_REPOSITORY" --pattern SwipePhotoCleaner-0.1.1.apk --dir "$RUNNER_TEMP/spc-release"
+          cd "$RUNNER_TEMP/spc-release"
+          printf '%s\n' '06dada9c8cbef4a8c6587ff1263eeddf68d720f6b2521d624634177beff9c9c3  SwipePhotoCleaner-0.1.1.apk' | sha256sum -c -
+      - name: Build version 3 release candidate, temporary test APK, unit tests and lint
         run: gradle :app:assembleRelease :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintRelease --no-daemon --stacktrace
       - name: Verify release JVM evidence
         shell: bash
         run: python3 tools/summarize-ci-evidence.py jvm --reports app/build/test-results/testDebugUnitTest --output "$RUNNER_TEMP/release-jvm-summary.txt"
-      - name: Sign and verify both versions and temporary instrumentation with pinned key
+      - name: Sign candidate and instrumentation; verify prior distributed APK and pinned key
         env:
           SPC_RELEASE_KEYSTORE_B64: ${{ secrets.SPC_RELEASE_KEYSTORE_B64 }}
           SPC_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.SPC_RELEASE_KEYSTORE_PASSWORD }}
@@ -199,17 +203,16 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/spc-release"
           sha256sum -c SHA256SUMS.txt
-          # First delivered release: the version-1 baseline and signed test
-          # APK are never uploaded. A duplicate release/tag fails rather than
-          # replacing an already distributed APK.
-          printf '%s\n' 'Signed Android release 0.1.1 (versionCode 2).' '' "Source: $GITHUB_SHA" 'Android 17 install/launch and synthetic version 1 -> 2 upgrade with preserved pair, pending row and photo SHA-256 passed.' 'The v1 baseline was not previously distributed.' > release-notes.txt
+          # Do not upload the prior distributed APK or instrumentation again.
+          # A duplicate release/tag fails rather than overwriting a release.
+          printf '%s\n' 'Signed Android release 0.1.2 (versionCode 3).' '' "Source: $GITHUB_SHA" 'Android 17 install/launch and upgrade from the actual distributed v0.1.1 APK, preserving pair, pending row and synthetic photo SHA-256, passed.' > release-notes.txt
           # Refuse an existing tag unless it already refers to this exact
           # audited build; never overwrite the released asset.
-          if tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.1" --jq .object.sha 2>/dev/null)"; then
+          if tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.2" --jq .object.sha 2>/dev/null)"; then
             [[ "$tag_sha" == "$GITHUB_SHA" ]] || { echo "::error::Release tag points at another source"; exit 1; }
           fi
-          gh release create v0.1.1 SwipePhotoCleaner-0.1.1.apk SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'SwipePhotoCleaner 0.1.1' --notes-file release-notes.txt
-          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.1" --jq .object.sha)" == "$GITHUB_SHA" ]]
-          assets="$(gh release view v0.1.1 --repo "$GITHUB_REPOSITORY" --json tagName,assets --jq '.assets | map(.name) | sort | join(",")')"
-          [[ "$assets" == 'SHA256SUMS.txt,SwipePhotoCleaner-0.1.1.apk' ]]
+          gh release create v0.1.2 SwipePhotoCleaner-0.1.2.apk SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'SwipePhotoCleaner 0.1.2' --notes-file release-notes.txt
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.2" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          assets="$(gh release view v0.1.2 --repo "$GITHUB_REPOSITORY" --json tagName,assets --jq '.assets | map(.name) | sort | join(",")')"
+          [[ "$assets" == 'SHA256SUMS.txt,SwipePhotoCleaner-0.1.2.apk' ]]
           echo "VERIFIED_PRIVATE_RELEASE_ASSETS $assets"

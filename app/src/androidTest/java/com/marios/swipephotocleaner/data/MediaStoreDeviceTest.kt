@@ -1197,7 +1197,7 @@ class MediaStoreDeviceTest {
                 }
                 fun preview(label: String, portraitAspect: Boolean) {
                     requireNotNull(device.wait(Until.findObject(By.desc("Photo")), 12_000)).click()
-                    expect("Photo preview")
+                    assertNotNull(device.wait(Until.findObject(By.res("albumPreview")), 12_000))
                     val file = File(context.cacheDir, "$label.png")
                     val deadline = SystemClock.uptimeMillis() + 12_000
                     var aspect = 0.0
@@ -3137,11 +3137,13 @@ class MediaStoreDeviceTest {
                 stage("enter folder sort")
                 entries.first().click()
                 awaitShade(0, "pair start")
-                swipe(.5f, .72f, .5f, .28f)
+                // Representative short one-handed gesture on a tall viewport.
+                val compactTravel = device.displayWidth * .26f / device.displayHeight
+                swipe(.5f, .62f, .5f, .62f - compactTravel)
                 awaitShade(1, "vertical up")
                 awaitCursor(pairKey, 1)
                 captureVisualEvidence("sort-vertical-next")
-                swipe(.5f, .28f, .5f, .72f)
+                swipe(.5f, .38f, .5f, .38f + compactTravel)
                 awaitShade(0, "vertical down")
                 awaitCursor(pairKey, 0)
                 captureVisualEvidence("sort-vertical-previous")
@@ -3160,6 +3162,13 @@ class MediaStoreDeviceTest {
                 stage("enter Keep / Trash")
                 keepEntries.last().click()
                 awaitShade(0, "keep/trash start")
+                swipe(.5f, .62f, .5f, .62f - compactTravel)
+                awaitShade(1, "keep/trash short up")
+                awaitCursor(keepKey, 1)
+                swipe(.5f, .38f, .5f, .38f + compactTravel)
+                awaitShade(0, "keep/trash short down")
+                awaitCursor(keepKey, 0)
+                assertNoDecisions()
 
                 fun heldChoice(right: Boolean) {
                     stage("held gesture: right=$right")
@@ -3331,7 +3340,7 @@ class MediaStoreDeviceTest {
                     device.wait(Until.findObject(By.text("Select")), 8_000))
                 assertTrue(device.click(target.centerX(), target.centerY()))
                 assertNotNull("Tap must open Preview before testing offset restoration",
-                    device.wait(Until.findObject(By.text("Photo preview")), 12_000))
+                    device.wait(Until.findObject(By.res("albumPreview")), 12_000))
                 assertNotNull(device.wait(Until.findObject(By.desc("Photo")), 12_000))
                 requireNotNull(device.wait(Until.findObject(By.text("Back")), 8_000)).click()
                 assertNotNull(device.wait(Until.findObject(By.text("30 pending photos")), 12_000))
@@ -3348,6 +3357,139 @@ class MediaStoreDeviceTest {
             images.forEach {
                 assertEquals(originalHashes[it], hash(it))
                 assertEquals(originalMetadata[it], metadata(it))
+            }
+        } finally {
+            dao.removePending(images.map { it.toString() })
+            dao.deletePair(pair.copy(id = pairId))
+        }
+    }
+
+
+    @Test fun pendingAlbumPagesAndLiveFolderCoversStayReadOnlyAndCurrent() = runBlocking {
+        val token = System.nanoTime()
+        val shades = listOf(Color.BLUE, Color.RED, Color.GREEN)
+        val images = shades.mapIndexed { index, shade ->
+            create("album_${token}_$index.jpg", shade = shade)
+        }
+        val pair = FolderPair(leftPath = "Pictures/AlbumL$token/", rightPath = "Pictures/AlbumR$token/")
+        val dao = AppDatabase.get(context).dao()
+        val pairId = dao.savePair(pair)
+        val entries = images.mapIndexed { index, uri ->
+            decision(uri, if (index < 2) pair.leftPath else pair.rightPath)
+                .copy(queuedAt = index.toLong())
+        }
+        val original = images.associateWith(::metadata)
+        val fingerprints = images.associateWith(::hash)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = UiDevice.getInstance(instrumentation)
+        try {
+            entries.forEach { dao.savePending(it) }
+            ActivityScenario.launch(MainActivity::class.java).use {
+                fun node(text: String) = requireNotNull(device.wait(Until.findObject(By.text(text)), 12_000)) {
+                    "Missing album state: $text"
+                }
+                fun colorAt(x: Int, y: Int): Int {
+                    val raw = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                    try {
+                        val bitmap = if (raw.config == Bitmap.Config.HARDWARE)
+                            requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
+                        try { return bitmap.getPixel(x, y) }
+                        finally { if (bitmap !== raw) bitmap.recycle() }
+                    } finally { raw.recycle() }
+                }
+                fun matches(actual: Int, expected: Int) =
+                    kotlin.math.abs(Color.red(actual) - Color.red(expected)) < 65 &&
+                    kotlin.math.abs(Color.green(actual) - Color.green(expected)) < 65 &&
+                    kotlin.math.abs(Color.blue(actual) - Color.blue(expected)) < 65
+                fun awaitColor(label: String, expected: Int, point: () -> Pair<Int, Int>) {
+                    val deadline = SystemClock.uptimeMillis() + 12_000
+                    var actual = Color.BLACK
+                    do {
+                        val (x, y) = point()
+                        actual = colorAt(x, y)
+                        if (matches(actual, expected)) return
+                        SystemClock.sleep(150)
+                    } while (SystemClock.uptimeMillis() < deadline)
+                    fail("$label expected $expected, saw $actual")
+                }
+                fun coverPoint(path: String): Pair<Int, Int> {
+                    val card = requireNotNull(device.wait(
+                        Until.findObject(By.res("folderPreview:$path")), 12_000))
+                    val rect = card.visibleBounds
+                    return rect.centerX() to (rect.top + rect.height() / 4)
+                }
+                fun pagePoint() = device.displayWidth / 2 to device.displayHeight / 2
+                fun pageSwipe(left: Boolean) {
+                    val x = (device.displayWidth * if (left) .8f else .2f).toInt()
+                    val end = (device.displayWidth * if (left) .2f else .8f).toInt()
+                    val y = device.displayHeight / 2
+                    device.executeShellCommand("input swipe $x $y $end $y 250")
+                }
+
+                // Pending photos exist outside these as-yet-uncreated destination
+                // folders. The card must show the newest current queued image.
+                awaitColor("left cover", Color.RED) { coverPoint(pair.leftPath) }
+                awaitColor("right cover", Color.GREEN) { coverPoint(pair.rightPath) }
+                captureVisualEvidence("home-live-covers")
+                node(pair.leftPath).click()
+                node("2 pending photos")
+                assertNotNull(device.wait(Until.findObject(By.desc("Photo")), 12_000))
+                // Wait for the intended first (blue) tile rather than trusting a
+                // transient accessibility enumeration during thumbnail decoding.
+                val deadline = SystemClock.uptimeMillis() + 12_000
+                var blueTile: androidx.test.uiautomator.UiObject2? = null
+                while (SystemClock.uptimeMillis() < deadline) {
+                    val decoded = device.findObjects(By.desc("Photo"))
+                    val found = decoded.firstOrNull { tile ->
+                        val b = tile.visibleBounds
+                        matches(colorAt(b.centerX(), b.centerY()), Color.BLUE)
+                    }
+                    if (found != null) { blueTile = found; break }
+                    SystemClock.sleep(150)
+                }
+                requireNotNull(blueTile) { "First blue album tile never decoded" }.click()
+                node("1/2")
+                awaitColor("album first", Color.BLUE, ::pagePoint)
+                captureVisualEvidence("album-first")
+                pageSwipe(left = true)
+                node("2/2")
+                awaitColor("album second", Color.RED, ::pagePoint)
+                captureVisualEvidence("album-next")
+                pageSwipe(left = true)
+                node("2/2")
+                pageSwipe(left = false)
+                node("1/2")
+                awaitColor("album previous", Color.BLUE, ::pagePoint)
+                pageSwipe(left = false)
+                node("1/2")
+                node("Back").click()
+                node("2 pending photos")
+                node("Select")
+                entries.forEach { assertEquals(it, dao.pendingFor(it.photoUri)) }
+                images.forEach {
+                    assertEquals(original[it], metadata(it))
+                    assertEquals(fingerprints[it], hash(it))
+                }
+                node("Back").click()
+                // Observe live Room-driven cover changes without restarting.
+                dao.removePending(listOf(entries[1].photoUri))
+                awaitColor("left cover after removal", Color.BLUE) { coverPoint(pair.leftPath) }
+                dao.removePending(listOf(entries[0].photoUri))
+                val clearDeadline = SystemClock.uptimeMillis() + 12_000
+                var cleared = false
+                do {
+                    val (x, y) = coverPoint(pair.leftPath)
+                    val color = colorAt(x, y)
+                    if (!matches(color, Color.BLUE) && !matches(color, Color.RED) &&
+                        device.wait(Until.hasObject(By.desc("Folder")), 500) == true) {
+                        cleared = true
+                        break
+                    }
+                    SystemClock.sleep(150)
+                } while (SystemClock.uptimeMillis() < clearDeadline)
+                assertTrue("Empty destination must clear the stale cover", cleared)
+                awaitColor("right cover unchanged", Color.GREEN) { coverPoint(pair.rightPath) }
+                captureVisualEvidence("home-cover-cleared")
             }
         } finally {
             dao.removePending(images.map { it.toString() })
@@ -3390,7 +3532,7 @@ class MediaStoreDeviceTest {
                 assertNotNull("Image thumbnail not visible in Review", previewImage)
                 previewImage!!.click()
                 assertNotNull("Photo preview screen did not open",
-                    device.wait(Until.findObject(By.text("Photo preview")), 10000))
+                    device.wait(Until.findObject(By.res("albumPreview")), 10000))
                 captureVisualEvidence("preview")
                 assertBlueSyntheticPhotoVisible("preview")
                 // A square JPEG is letterboxed at rest. Pinch to increase the

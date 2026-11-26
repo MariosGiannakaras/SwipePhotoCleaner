@@ -1,0 +1,81 @@
+package com.marios.swipephotocleaner.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import com.marios.swipephotocleaner.data.GalleryPhoto
+import com.marios.swipephotocleaner.data.PendingDecision
+import kotlinx.coroutines.flow.collect
+
+/** Read-only album for the exact Review queue; pages never classify or execute media. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun AlbumPreviewScreen(
+    title: String,
+    queue: List<PendingDecision>,
+    photos: List<GalleryPhoto>,
+    openedUri: String?,
+    onPageChanged: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    val uris = remember(queue) { queue.map { it.photoUri } }
+    val photosByUri = remember(photos) { photos.associateBy { it.uri.toString() } }
+    Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.testTag("albumPreview")) {
+        if (uris.isEmpty()) {
+            Header(title, onBack, onDarkSurface = true, trailingText = "0/0")
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Text("No pending photos", color = Color.White)
+            }
+        } else {
+            // Re-anchor on queue membership/order changes; do not silently reuse
+            // a page index for a different folder or an unavailable stale URI.
+            key(uris) {
+                val start = uris.indexOfFirst { it == openedUri }.coerceAtLeast(0)
+                val pager = rememberPagerState(initialPage = start) { uris.size }
+                val latestOnPageChanged by rememberUpdatedState(onPageChanged)
+                var zoomedUri by remember { mutableStateOf<String?>(null) }
+                val currentUri = uris.getOrNull(pager.currentPage)
+                LaunchedEffect(pager) {
+                    snapshotFlow { pager.settledPage }.collect { page ->
+                        uris.getOrNull(page)?.let(latestOnPageChanged)
+                    }
+                }
+                Header(title, onBack, onDarkSurface = true,
+                    trailingText = "${pager.currentPage + 1}/${uris.size}")
+                HorizontalPager(
+                    state = pager,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    key = { uris[it] },
+                    userScrollEnabled = zoomedUri == null || zoomedUri != currentUri
+                ) { page ->
+                    val uri = uris[page]
+                    val photo = photosByUri[uri]
+                    if (photo != null) {
+                        // Reset both the image transform and pager lock when a
+                        // media revision/access snapshot replaces this page.
+                        DisposableEffect(photo) {
+                            onDispose { if (zoomedUri == uri) zoomedUri = null }
+                        }
+                        ZoomablePreview(photo.uri, Modifier.fillMaxSize(), photo) { zoomed ->
+                            if (zoomed) zoomedUri = uri
+                            else if (zoomedUri == uri) zoomedUri = null
+                        }
+                    } else {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("Photo unavailable with current gallery access.", color = Color.White)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

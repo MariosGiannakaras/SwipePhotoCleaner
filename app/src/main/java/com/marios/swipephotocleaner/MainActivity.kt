@@ -313,23 +313,19 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             onExecute = { uris -> confirmation = uris },
                             onBack = ::back
                         )
-                        "preview" -> Column(Modifier.fillMaxSize()) {
-                            Header("Photo preview", onBack = ::back, onDarkSurface = true)
-                            // Preview may outlive a permission change or a provider
-                            // refresh. Never decode an old URI that is absent from the
-                            // currently authorized MediaStore snapshot.
-                            val availablePreview = photos.firstOrNull {
-                                it.uri.toString() == previewUri
+                        "preview" -> {
+                            val queue = remember(pending, reviewPath, reviewTrash) {
+                                reviewQueue(pending, reviewPath, reviewTrash)
                             }
-                            if (availablePreview != null) {
-                                ZoomablePreview(availablePreview.uri, Modifier.weight(1f), availablePreview)
-                            } else {
-                                Box(Modifier.fillMaxWidth().weight(1f),
-                                    contentAlignment = Alignment.Center) {
-                                    Text("Photo unavailable with current gallery access.",
-                                        color = Color.White)
-                                }
-                            }
+                            AlbumPreviewScreen(
+                                title = if (reviewTrash) "Pending trash"
+                                    else reviewPath?.trimEnd('/')?.substringAfterLast('/') ?: "Pending",
+                                queue = queue,
+                                photos = photos,
+                                openedUri = previewUri,
+                                onPageChanged = { previewUri = it },
+                                onBack = ::back
+                            )
                         }
                     }
                 }

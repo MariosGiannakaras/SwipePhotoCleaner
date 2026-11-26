@@ -18,15 +18,19 @@ out="$RUNNER_TEMP/spc-release"
 mkdir -p "$out"
 
 sign() {
-  local source="$1" output="$2" cert
+  local source="$1" output="$2"
   [[ -s "$source" ]] || { echo "::error::Missing required APK: $(basename "$source")"; exit 1; }
   "$tools/zipalign" -P 16 -f 4 "$source" "$temp/aligned.apk"
   "$tools/apksigner" sign --ks "$temp/release.p12" --ks-type PKCS12 \
     --ks-key-alias swipephotocleaner --ks-pass env:SPC_RELEASE_KEYSTORE_PASSWORD \
     --key-pass env:SPC_RELEASE_KEYSTORE_PASSWORD --out "$output" "$temp/aligned.apk"
-  "$tools/zipalign" -c -P 16 4 "$output"
-  local verification
-  verification="$("$tools/apksigner" verify --verbose --print-certs "$output")"
+  verify_signed "$output"
+}
+
+verify_signed() {
+  local apk="$1" verification cert
+  "$tools/zipalign" -c -P 16 4 "$apk"
+  verification="$("$tools/apksigner" verify --verbose --print-certs "$apk")"
   printf '%s\n' "$verification"
   cert="$(printf '%s\n' "$verification" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]')"
   [[ "$cert" == "$expected" ]] || { echo "::error::APK signer differs from pinned release certificate"; exit 1; }
@@ -41,13 +45,18 @@ assert_release() {
   ! grep -q "android.permission.INTERNET\|android.permission.MANAGE_EXTERNAL_STORAGE" <<< "$badging"
 }
 
-sign "$RUNNER_TEMP/spc-baseline-unsigned.apk" "$out/synthetic-baseline.apk"
-sign app/build/outputs/apk/release/app-release-unsigned.apk "$out/SwipePhotoCleaner-0.1.1.apk"
-sign app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$out/instrumentation.apk"
-assert_release "$out/synthetic-baseline.apk" 1 0.1.0
-assert_release "$out/SwipePhotoCleaner-0.1.1.apk" 2 0.1.1
+# Never rebuild or re-sign the baseline: it must be the actual distributed APK.
 (
   cd "$out"
-  sha256sum SwipePhotoCleaner-0.1.1.apk > SHA256SUMS.txt
+  printf '%s\n' '06dada9c8cbef4a8c6587ff1263eeddf68d720f6b2521d624634177beff9c9c3  SwipePhotoCleaner-0.1.1.apk' | sha256sum -c -
 )
-echo "RELEASE_SIGNATURE_AND_MANIFEST_PASS version=0.1.1 code=2"
+verify_signed "$out/SwipePhotoCleaner-0.1.1.apk"
+assert_release "$out/SwipePhotoCleaner-0.1.1.apk" 2 0.1.1
+sign app/build/outputs/apk/release/app-release-unsigned.apk "$out/SwipePhotoCleaner-0.1.2.apk"
+sign app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$out/instrumentation.apk"
+assert_release "$out/SwipePhotoCleaner-0.1.2.apk" 3 0.1.2
+(
+  cd "$out"
+  sha256sum SwipePhotoCleaner-0.1.2.apk > SHA256SUMS.txt
+)
+echo "RELEASE_SIGNATURE_AND_MANIFEST_PASS version=0.1.2 code=3"

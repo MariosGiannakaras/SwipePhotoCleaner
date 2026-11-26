@@ -77,6 +77,10 @@ SCREEN_IDS = (
     "review-change-destination",
     "review-reassigned-empty",
     "review-removed-empty",
+    "home-live-covers",
+    "album-first",
+    "album-next",
+    "home-cover-cleared",
 )
 SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 MAX_BYTES = 500_000

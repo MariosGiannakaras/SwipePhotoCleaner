@@ -27,8 +27,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.doubleClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.marios.swipephotocleaner.data.GalleryPhoto
+import com.marios.swipephotocleaner.data.PendingDecision
 import org.junit.Assert.assertEquals
 import org.junit.After
 import org.junit.Rule
@@ -274,6 +276,46 @@ class SwipeReleaseDeviceTest {
      * clock so Android screencap samples repeatable early/mid release frames.
      * No production decisions or personal images are involved.
      */
+    @Test fun albumDoubleTapZoomKeepsHorizontalPanSeparateFromPaging() {
+        val first = decodedFixture("album-doubletap-blue.jpg", android.graphics.Color.BLUE)
+        val second = decodedFixture("album-doubletap-yellow.jpg", android.graphics.Color.YELLOW)
+        val images = listOf(first, second)
+        val queue = images.mapIndexed { index, photo ->
+            PendingDecision(photo.uri.toString(), "Pictures/Album/", "folder", photo.path,
+                photo.volume, photo.name, photo.captureMs, photo.modifiedMs, queuedAt = index.toLong())
+        }
+        val opened = mutableStateOf(first.uri.toString())
+        compose.setContent {
+            MaterialTheme {
+                AlbumPreviewScreen(
+                    "Album", queue, images, opened.value,
+                    onPageChanged = { opened.value = it }, onBack = {}
+                )
+            }
+        }
+        compose.waitUntil(timeoutMillis = 12_000) {
+            compose.onAllNodesWithContentDescription("Photo").fetchSemanticsNodes().isNotEmpty()
+        }
+        fun doubleTap() = compose.onNodeWithTag("albumPreview").performTouchInput { doubleClick(center) }
+        fun pageLeft() = compose.onNodeWithTag("albumPreview").performTouchInput {
+            swipe(Offset(width * .8f, height * .55f), Offset(width * .2f, height * .55f),
+                durationMillis = 250)
+        }
+        compose.onNodeWithText("1/2").assertExists()
+        doubleTap()
+        compose.waitForIdle()
+        pageLeft()
+        compose.waitForIdle()
+        compose.onNodeWithText("1/2").assertExists()
+        compose.runOnIdle { assertEquals(first.uri.toString(), opened.value) }
+        doubleTap()
+        compose.waitForIdle()
+        pageLeft()
+        compose.waitForIdle()
+        compose.onNodeWithText("2/2").assertExists()
+        compose.runOnIdle { assertEquals(second.uri.toString(), opened.value) }
+    }
+
     @Test fun captureDecodedSyntheticReleaseFrames() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val resolver = instrumentation.targetContext.contentResolver

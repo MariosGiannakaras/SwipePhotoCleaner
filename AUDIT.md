@@ -1,11 +1,24 @@
 # Phase 3 independent engineering audit
 
-AUDIT_STATUS: PASS
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: 9b70e385f199d3a404a07fea80645aa86506b1de
+AUDIT_STATUS: PENDING
+OPEN_BLOCKING_FINDINGS: 2
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+
+Prior v0.1.1 audited source: `9b70e385f199d3a404a07fea80645aa86506b1de` (historical, not sign-off for v0.1.2).
+
+## v0.1.2 reopening — real Samsung feedback (2026-11-27)
+
+| ID | Priority | Finding and source correction | Evidence still required |
+| --- | --- | --- | --- |
+| U-01 | Blocker | User cannot navigate Up/Down in either mode. Prior policy uses 12% full height and pointer handling attached to moving card. Fixed stationary input viewport, width-bounded vertical threshold, stable axis lock and release agreement. Exact cause on Samsung not proven. | Compact and diagonal real-device gestures without queue mutation, correct cursor/restore, existing cancel/release/permission regressions; visual review. |
+| U-02 | Blocker | Preview opens one URI and no adjacent pages. Same ordered Review queue now pages with name and position, no decisions changed; fit-scale paging only, bounded pan/pinch/double tap. | Actual album paging and boundaries, zoom/pan separation, grid position return, permission loss and stale-entry handling. |
+| U-03 | High | User reports missing/stale pair covers. Prior selector looked at physical folder only, excluded queued media. New current pending-first/exact physical-folder fallback and neutral placeholder; no cached cross-folder cover. | Pending addition/removal/reassign/move/refresh, denied or unavailable data, rendered cover tests. |
+| U-04 | Medium | Held overlays obscure photos, Undo hard to see, editor source copy unclear. Restrained tint, visible Undo, consistent destination cards and more explicit source switch. Resting Sort remains minimal. | Inspect affected current Home/Sort/Preview/editor captures and release frames. |
+| U-05 | Release gate | Actual distributed v0.1.1 APK now upgrade baseline for v0.1.2 (code 3); pinned prior digest, verify signer, no re-signing or synthetic substitute. | Source/CI checks, actual post-audit install/launch and upgrade state/bytes, candidate signature and checksum. |
+
+The brief thumbnail message on Back was not confirmed as a defect by the user. Physical moves work per their device report. No code or runtime result inferred from video alone. Previous audit evidence below is retained only as the v0.1.1 baseline. No current PASS.
 
 Baseline source: `805703ac382bd2a1f06acda2c9b27342532105c5` (not a sign-off SHA).
 Evidence: [CI #45560930127](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45560930127), job 139024197379: compilation/lint, 52 JVM and 42 Android tests, no failures/errors/skips; standalone restart, selected photo access and live consent revocation passed. The baseline's exact removed-empty, partial result/retry, native move/trash cancel, permission denied/limited, retarget dialog and retained trash selection images were directly inspected. Previous Phase 2 evidence is indexed in STATUS.md. No final APK, audit PASS, or claim of whole-app coverage.
