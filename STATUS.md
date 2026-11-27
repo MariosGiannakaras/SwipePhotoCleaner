@@ -2,7 +2,7 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-- **Milestones completed: 4/12 (33%). Phase 1/4 — follow-up implementation and validation.** Scope reopened per user's approval of album-like vertical navigation and additional UX features. M01/M02/M04 carry forward approved decisions, existing app/module and unchanged MediaStore mutation source. M03 restored for the implemented enhancement source; M05 reopened for corrected instrumentation/harness candidate (previous production app compile/lint/80 JVM PASS); M06–M12 remain open until Android validation, visuals, audit, signing/upgrade and delivery criteria pass. Released v0.1.2 remains complete, available and untouched; no new APK yet.
+- **Milestones completed: 5/12 (42%). Phase 1/4 — follow-up implementation and validation.** Scope reopened per user's approval of album-like vertical navigation and additional UX features. M01/M02/M04 carry forward approved decisions, existing app/module and unchanged MediaStore mutation source. M03 restored for the implemented enhancement source; M05 restored by corrected candidate compilation, lint, 80 JVM tests and compiled JUnit contract PASS; M06–M12 remain open until Android validation, visuals, audit, signing/upgrade and delivery criteria pass. Released v0.1.2 remains complete, available and untouched; no new APK yet.
 - **User action: None required.** Agent owns implementation/CI/emulator verification; no intermediate phone QA, signing changes, tokens or computer commands required.
 - Branch: `main`; no open PR.
 
@@ -16,7 +16,7 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M02 | 1/4 | Android/Compose module and entry point committed | [x] |
 | M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
-| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [ ] |
+| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
 | M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
 | M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
 | M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
@@ -28,6 +28,10 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+- **2026-11-27 — Corrected candidate pre-emulator PASS.** [CI #46007156069](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46007156069), exact source `dc5609667639c19eb7acdb89e16de8d03e6fa52c`: compilation, lint, 80/80 JVM and the compiled AndroidJUnit4 signature gate passed. Native stage not yet completed. M05 restored, 5/12 (42%), Phase 1/4. 
+- **Platform currency review, user question:** actual candidate compiles/targets SDK 35, tests on API 37.2; this is not a native Android 17 target. Reviewed Android and Samsung official materials; relevant modernization recommendations (SDK/AGP stable migration, adaptive UI, Live Updates eligibility and fallback, media permissions and formats, Samsung hardware test) recorded in AUDIT.md as potential follow-up scope, not claimed implemented. No source/dependency change or extra CI while existing candidate runs. No One UI 9 physical-device result claimed. User action: None required for ongoing CI.
+
 
 - **2026-11-27 — Corrected integrated run started.** [Screenshots #46007156069](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46007156069) observed `in_progress` on exact source `dc5609667639c19eb7acdb89e16de8d03e6fa52c`; non-force ci-emulator fast-forward, no other active run before dispatch. Await Kotlin/80 JVM/lint, compiled 60-method JUnit4 discovery preflight, actual connected Android and standalone native stages, then inspect screenshots and finalize audit prior to signed APK. M05–M12 remain open; 4/12 (33%), Phase 1/4. User action: None required.
 

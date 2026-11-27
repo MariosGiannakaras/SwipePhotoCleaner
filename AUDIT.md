@@ -9,6 +9,21 @@ PREVIOUS_AUDITED_SOURCE_COMMIT: d759a6538e23f9b76ef499f54e4b5f5f93ad778e
 
 The previous release below is historical PASS evidence for v0.1.2. The expanded user-approved follow-up is in Phase 1. Current pre-CI review is in progress; preserve the fail-closed packaging gate until actual runtime/visual/regression evidence and final sign-off.
 
+### Corrected candidate pre-emulator evidence and platform currency review
+
+[CI #46007156069](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46007156069) on exact source `dc5609667639c19eb7acdb89e16de8d03e6fa52c`: Android compilation, lint, 80/80 JVM, compiled AndroidJUnit4 method signatures preflight passed. Native verification not yet complete. M05 restored.
+
+User asked whether the app makes use of the latest Android 17/One UI 9 technology. Observed source: compileSdk 35, targetSdk 35, minSdk 30, AGP 8.9.2, Compose BOM 2025.04.01, Material3, Kotlin 2.1.20; real emulator image API 37.2 16 KiB; MediaStore image catalog, restricted selected-photo access, SAF folder selection, FGS dataSync with ordinary NotificationCompat progress and persistent receipt. No Samsung-specific hardware test. Distinguish running on Android 17 from targeting its newer behavior. Relevant possible follow-up, not implemented/authorized by this question alone:
+
+- [Android 17 SDK](https://developer.android.com/about/versions/17/setup-sdk), [AGP compatibility table](https://developer.android.com/build/releases/about-agp): compile/target 37 requires a supported toolchain (official table minimum AGP 9.1.1). Major build/Gradle/Kotlin/KSP migration and refreshed validation; retain minimum Android 11 unless user changes compatibility. Prefer stable compatible versions, not arbitrary newest/beta.
+- [Android 17 target behavior](https://developer.android.com/about/versions/17/behavior-changes-17), [Android 16 target behavior](https://developer.android.com/about/versions/16/behavior-changes-16): adaptive resize/landscape/multi-window including DeX, predictive Back, permission/partial access including owned-media deselection, foreground lifecycle and regression tests. 
+- [Live Update notifications](https://developer.android.com/develop/ui/views/notifications/live-update), [Android 17 features](https://developer.android.com/about/versions/17/features): evaluate user-initiated time-sensitive foreground batches for progress-centric native notification style and promotion; semantic colors on 37 where appropriate. OEM/user can restrict promotion; ordinary progress fallback remains mandatory, do not promise Samsung Now Bar. No promoted notification permission or API currently present.
+- [Compose Material3 stable releases](https://developer.android.com/jetpack/androidx/releases/compose-material3): evaluate stable compatible BOM/dependencies, preserve existing compact UX and accessibility; no wholesale proprietary UI copy. 
+- [Ultra HDR rendering](https://developer.android.com/media/grow/ultra-hdr/display), [16 KB pages](https://developer.android.com/guide/practices/page-sizes): test HEIF/HEIC, AVIF, Ultra HDR and supported RAW/DNG catalog/preview and byte-preserving operations; no transcoding or fake decoded support; verify page-size packaging/runtime.
+- [Samsung One UI 9](https://www.samsung.com/us/apps/one-ui/), [Samsung application management](https://developer.samsung.com/mobile/app-management.html), [Remote Test Lab](https://developer.samsung.com/remote-test-lab): actual Samsung API/OS settings can influence battery, notification surfaces and multi-window; check on real Galaxy One UI 9 when authorized access available; no forced battery exemption and no unsupported OEM private APIs.
+
+This is a platform gap analysis, not a claim of new implementation or physical-device validation. Current active candidate and its evidence remain unchanged.
+
 ### Corrected integrated candidate pending
 
 [CI #46007156069](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46007156069), exact source `dc5609667639c19eb7acdb89e16de8d03e6fa52c`, observed `in_progress` after all corrections and local signature preflight fixture checks; no other active run at dispatch. Runtime/visual/regression evidence and audit gate remain PENDING.
