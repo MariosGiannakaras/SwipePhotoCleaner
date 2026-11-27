@@ -9,6 +9,10 @@ PREVIOUS_AUDITED_SOURCE_COMMIT: d759a6538e23f9b76ef499f54e4b5f5f93ad778e
 
 The previous release below is historical PASS evidence for v0.1.2. The expanded user-approved follow-up is in Phase 1. Current pre-CI review is in progress; preserve the fail-closed packaging gate until actual runtime/visual/regression evidence and final sign-off.
 
+### Integrated candidate compile/lint/JVM evidence
+
+[CI #46003645193](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46003645193), job 140521268503, source `4756dc34fb8edd0b4fc0298bafc8db71becb0461`: actual application/instrumented Kotlin compilation, lint, harness syntax and checks passed; **80/80 JVM tests**, zero errors/failures/skips, A11 limited/boundary PASS. M05 restored. Android 17 connected and native stages remain in progress; runtime/visual/regression evidence and audit gate remain PENDING.
+
 ### Integrated candidate evidence pending
 
 [CI #46003645193](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46003645193), exact source `4756dc34fb8edd0b4fc0298bafc8db71becb0461`, deliberately dispatched only after implementation, pre-CI review, PC-08–10 corrections and available preflight. Status observed `in_progress`; no overlapping run. All runtime, regression and visual gates remain pending; no packaging authorized.
