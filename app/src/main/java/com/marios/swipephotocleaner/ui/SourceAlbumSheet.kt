@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,15 +53,22 @@ internal fun sourceAlbums(visible: List<GalleryPhoto>, remaining: List<GalleryPh
 
 /** The system browser is only a way to select a local MediaStore directory.
  * Do not take broad URI grants or treat a cloud/document provider as a photo source. */
-internal fun matchingTreeAlbum(uri: Uri, albums: List<SourceAlbum>): SourceAlbum? {
+internal data class LocalTreeFolder(val volume: String, val path: String)
+
+internal fun localTreeFolder(uri: Uri): LocalTreeFolder? {
     if (uri.authority != "com.android.externalstorage.documents") return null
     val doc = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull() ?: return null
     val volumeToken = doc.substringBefore(':', "")
     val path = doc.substringAfter(':', "").trimEnd('/')
     if (volumeToken.isBlank() || path.isBlank()) return null
     val volume = if (volumeToken.equals("primary", ignoreCase = true)) "external_primary" else volumeToken
+    return LocalTreeFolder(volume, path)
+}
+
+internal fun matchingTreeAlbum(uri: Uri, albums: List<SourceAlbum>): SourceAlbum? {
+    val folder = localTreeFolder(uri) ?: return null
     return albums.singleOrNull {
-        it.volume.equals(volume, ignoreCase = true) && it.path.trimEnd('/') == path
+        it.volume.equals(folder.volume, ignoreCase = true) && it.path.trimEnd('/') == folder.path
     }
 }
 
@@ -78,6 +86,12 @@ internal fun SourceAlbumSheet(
     val draft = draftList.toSet()
     fun choose(keys: Set<String>) { draftList = ArrayList(keys) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var showSearch by rememberSaveable { mutableStateOf(false) }
+    var search by rememberSaveable { mutableStateOf("") }
+    val displayed = remember(albums, search) {
+        albums.filter { it.path.contains(search.trim(), ignoreCase = true) ||
+            it.volume.contains(search.trim(), ignoreCase = true) }
+    }
     var pendingTree by rememberSaveable { mutableStateOf<String?>(null) }
     val browser = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) pendingTree = uri.toString()
@@ -104,6 +118,9 @@ internal fun SourceAlbumSheet(
                     Text(if (draft.isEmpty()) "All eligible albums" else "${draft.size} selected",
                         style = MaterialTheme.typography.bodySmall)
                 }
+                IconButton(onClick = { showSearch = !showSearch; if (!showSearch) search = "" }) {
+                    Icon(Icons.Default.Search, contentDescription = "Search albums")
+                }
                 TextButton(onClick = {
                     runCatching { browser.launch(null) }.onFailure {
                         error = "Android folder browser is unavailable."
@@ -114,6 +131,8 @@ internal fun SourceAlbumSheet(
                     Text("Browse")
                 }
             }
+            if (showSearch) OutlinedTextField(search, { search = it }, singleLine = true,
+                label = { Text("Search albums") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp))
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -122,7 +141,7 @@ internal fun SourceAlbumSheet(
                     SourceAlbumCard("All photos", "$total remaining", null, draft.isEmpty(),
                         "sourceAlbumAll") { choose(emptySet()) }
                 }
-                items(albums, key = { it.key }) { album ->
+                items(displayed, key = { it.key }) { album ->
                     SourceAlbumCard(album.title, "${album.remaining} remaining", album.cover,
                         album.key in draft, "sourceAlbum:${album.key}", album.path + " · " + album.volume) {
                         choose(if (album.key in draft) draft - album.key else draft + album.key)

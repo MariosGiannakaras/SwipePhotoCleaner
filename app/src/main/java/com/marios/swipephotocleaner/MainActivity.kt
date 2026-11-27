@@ -253,6 +253,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             PairEditorScreen(
                                 pair = resolved,
                                 knownPaths = knownPaths,
+                                photos = photos,
                                 exclusions = exclusions.map { it.path },
                                 onSave = { l, r, sl, sr, name ->
                                     vm.savePair(resolved?.id ?: 0, l, r, sl, sr, name) { route = "home" }
@@ -263,6 +264,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                         "settings" -> SettingsScreen(
                             exclusions = exclusions,
                             knownPaths = knownPaths,
+                                photos = photos,
                             accessDescription = if (access == Access.FULL)
                                 "Full photo access" else "Limited photo access. Only selected photos are visible.",
                             onAdd = vm::addExclusion,

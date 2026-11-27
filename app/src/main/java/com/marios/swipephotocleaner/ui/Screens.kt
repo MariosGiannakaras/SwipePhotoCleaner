@@ -254,48 +254,22 @@ private fun FolderCoverPlaceholder(modifier: Modifier) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun FolderPicker(paths: List<String>, onChoose: (String) -> Unit, onClose: () -> Unit) {
-    var newFolder by remember { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onClose) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Text("Choose folder", style = MaterialTheme.typography.titleLarge)
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 310.dp)) {
-                items(paths.distinct().sorted()) { path ->
-                    TextButton(onClick = { onChoose(path) }) { Text(path) }
-                }
-            }
-            HorizontalDivider()
-            OutlinedTextField(
-                newFolder, { newFolder = it },
-                label = { Text("New folder (e.g. Pictures/Sorted)") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            Button(
-                onClick = { FolderRules.normalize(newFolder)?.let(onChoose) },
-                enabled = FolderRules.normalize(newFolder) != null,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Use new folder") }
-        }
-    }
-}
-
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun PairEditorScreen(
     pair: FolderPair?,
     knownPaths: List<String>,
+    photos: List<GalleryPhoto>,
     exclusions: List<String>,
     onSave: (String, String, Boolean, Boolean, String?) -> Unit,
     onBack: () -> Unit
 ) {
     var name by rememberSaveable(pair?.id) { mutableStateOf(pair?.name.orEmpty()) }
-    var left by remember(pair?.id) { mutableStateOf(pair?.leftPath ?: "") }
-    var right by remember(pair?.id) { mutableStateOf(pair?.rightPath ?: "") }
-    var showLeft by remember(pair?.id) { mutableStateOf(pair?.showLeftSource ?: false) }
-    var showRight by remember(pair?.id) { mutableStateOf(pair?.showRightSource ?: false) }
-    var pickerFor by remember { mutableStateOf<String?>(null) }
+    var left by rememberSaveable(pair?.id) { mutableStateOf(pair?.leftPath ?: "") }
+    var right by rememberSaveable(pair?.id) { mutableStateOf(pair?.rightPath ?: "") }
+    var showLeft by rememberSaveable(pair?.id) { mutableStateOf(pair?.showLeftSource ?: false) }
+    var showRight by rememberSaveable(pair?.id) { mutableStateOf(pair?.showRightSource ?: false) }
+    var pickerFor by rememberSaveable { mutableStateOf<String?>(null) }
     val l = FolderRules.normalize(left)
     val r = FolderRules.normalize(right)
     Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
@@ -343,7 +317,7 @@ fun PairEditorScreen(
             ) { Text("Save pair") }
         }
     }
-    if (pickerFor != null) FolderPicker(knownPaths, onChoose = { path ->
+    if (pickerFor != null) FolderPicker(knownPaths, photos, onChoose = { path ->
         if (pickerFor == "left") left = path else right = path
         pickerFor = null
     }, onClose = { pickerFor = null })
@@ -353,13 +327,14 @@ fun PairEditorScreen(
 fun SettingsScreen(
     exclusions: List<ExcludedFolder>,
     knownPaths: List<String>,
+    photos: List<GalleryPhoto>,
     accessDescription: String,
     onAdd: (String) -> Unit,
     onRemove: (ExcludedFolder) -> Unit,
     onManageAccess: () -> Unit,
     onBack: () -> Unit
 ) {
-    var showPicker by remember { mutableStateOf(false) }
+    var showPicker by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Header("Settings", onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -379,7 +354,7 @@ fun SettingsScreen(
             OutlinedButton(onClick = onManageAccess) { Text("Manage access") }
         }
     }
-    if (showPicker) FolderPicker(knownPaths, onChoose = {
+    if (showPicker) FolderPicker(knownPaths, photos, exclusions = true, onChoose = {
         onAdd(it)
         showPicker = false
     }, onClose = { showPicker = false })
@@ -706,8 +681,9 @@ fun ReviewScreen(
     val allSelected = selectableUris.isNotEmpty() && selected.containsAll(selectableUris)
     val photosByUri = remember(photos) { photos.associateBy { it.uri.toString() } }
     var overflow by remember { mutableStateOf(false) }
-    var changeDestination by remember { mutableStateOf(false) }
-    var destinationText by remember { mutableStateOf("") }
+    var changeDestination by rememberSaveable { mutableStateOf(false) }
+    var changeFolderPicker by rememberSaveable { mutableStateOf(false) }
+    var destinationText by rememberSaveable { mutableStateOf("") }
     var showingErrors by remember { mutableStateOf(false) }
     val problemEntries = remember(queue) { queue.filter { !it.errorMessage.isNullOrBlank() } }
     val gridState = rememberLazyGridState(
@@ -866,8 +842,15 @@ fun ReviewScreen(
             onDismissRequest = { changeDestination = false },
             title = { Text("Change destination") },
             text = {
-                OutlinedTextField(destinationText, { destinationText = it },
-                    label = { Text("New folder path") })
+                Column {
+                    OutlinedTextField(destinationText, { destinationText = it },
+                        label = { Text("New folder path") })
+                    TextButton(onClick = { changeDestination = false; changeFolderPicker = true }) {
+                        Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Choose folder")
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
@@ -881,4 +864,8 @@ fun ReviewScreen(
             dismissButton = { TextButton(onClick = { changeDestination = false }) { Text("Cancel") } }
         )
     }
+    if (changeFolderPicker) FolderPicker(photos.map { it.path }.distinct(), photos,
+        onChoose = { destinationText = it; changeFolderPicker = false; changeDestination = true },
+        onClose = { changeFolderPicker = false; changeDestination = true })
+
 }
