@@ -2550,7 +2550,7 @@ class MediaStoreDeviceTest {
         println("M06_SYSTEM_WRITE_APPROVED verified")
     }
 
-    @Test fun approvedForeignBatchContinuesAfterActivityClosesAndReportsNotification() = runBlocking {
+    @Test fun approvedForeignBatchContinuesAfterActivityClosesAndReportsNotification() = runBlocking<Unit> {
         val token = System.nanoTime()
         val target = "Pictures/BackgroundBatch$token/"
         val owner = Uri.parse("content://com.marios.swipephotocleaner.m06fixture")

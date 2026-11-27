@@ -1,13 +1,19 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
 AUDIT_STATUS: PENDING
-OPEN_BLOCKING_FINDINGS: 10
+OPEN_BLOCKING_FINDINGS: 11
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 PREVIOUS_AUDITED_SOURCE_COMMIT: d759a6538e23f9b76ef499f54e4b5f5f93ad778e
 
 The previous release below is historical PASS evidence for v0.1.2. The expanded user-approved follow-up is in Phase 1. Current pre-CI review is in progress; preserve the fail-closed packaging gate until actual runtime/visual/regression evidence and final sign-off.
+
+### Integrated candidate Android initialization failure and correction
+
+[CI #46003645193](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46003645193) completed FAILURE on source `4756dc34fb8edd0b4fc0298bafc8db71becb0461`; actual 80/80 JVM and lint/compile succeeded. Android ran 9 reported cases, 8 passed and 1 initialization error (MediaStoreDeviceTest not discovered; its 50 methods did NOT run). Actual XML stack in job 140521268503: `InvalidTestClassError: Method approvedForeignBatchContinuesAfterActivityClosesAndReportsNotification() should be void`. Other native stages and full screenshots not run. A05/A09 passed, A10 missing.
+
+PC-11 (test harness blocking): inferred return type from the final expression inside Kotlin runBlocking (receipt observation returns a List) does not satisfy JUnit4 void-method contract. Explicit `runBlocking<Unit>` fixes that method without changing any background/notification/receipt assertions or production app code. Add a pre-emulator JDK javap check against actual compiled AndroidJUnit4 methods, requiring public, non-static, no parameters, void, matching every source @Test annotation (60 across 6 classes), with missing class/count rejected. Local Java synthetic bytecode tests demonstrate positive void acceptance and negative non-void, missing annotation and missing compiled class rejection; Python syntax passed. Actual Kotlin/Android and visual validation of corrected revision remains pending. No production source change; no skipped tests, no APK.
 
 ### Integrated candidate compile/lint/JVM evidence
 
