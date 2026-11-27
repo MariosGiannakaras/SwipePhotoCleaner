@@ -15,12 +15,22 @@ Keep the six-screen architecture. The user's newer approval requests the followi
 - Pair management: optional custom display name with derived destination-name fallback, independent of destination paths and stable pair identity. Reorder user pairs with long-press/drag on header or dedicated handle, persist positions; keep fixed Keep/Trash entry distinct. Show an appropriate Start or Continue label according to saved progress.
 - User's approved design work includes compact modern UI and a dedicated app icon. Implement in coherent source/test checkpoints, preserve actual release identity and existing media invariants, reopen all affected phase gates and only distribute a signed APK after refreshed independent audit.
 
+### Sorting screen refinement from reference (2026-11-27)
+
+The user likes the reference's smaller inset image (but wants ours considerably larger), folder-to-sort selector, storage/size information, image information, time-range selection, and immediate corner pending-selection indication. Dislikes the extra Keep/Trash/etc. buttons duplicating gestures. Interpret this as functional inspiration, not a request to reproduce that app's visual identity, layout or artwork.
+
+- Use an original compact layout: small header with Close/back, current sorting mode/pair name and actual filtered remaining photo count/aggregate byte size; compact source-folder and time filter controls below, no additional full screens. Show a large aspect-fit image on a subtly separated dark surface with rounded inset corners and approximately 8–16dp side margins (responsive to display/aspect ratio; use available height). No crop/stretch; still permit pinch/double-tap inspection. Ensure the viewport remains stationary and vertical paging shows both neighboring cards with neutral animation.
+- Time scope options: All time, Last 7 days, Last 30 days, Last 12 months (clearly labeled rolling ranges). Use capture date first, modified date fallback, unknown date only in All time. Combine date and folder positive filter with existing exclusion/eligibility rules; per-mode saved scope, reconcile cursor/progress safely, never change a pending decision or physically move/delete just by adjusting filters. Define range reference/time zone and test boundaries/future dates. No actual video sorting added.
+- Keep storage summary truthful: accessible filtered remaining count and total bytes (unknown sizes explicitly not included if present); show current photo's file size subtly on the card/hud, long-press to see detailed photo metadata. Queue review may show pending count/size but not claim freed storage before verified physical trash. Do not imply device total/free capacity from gallery byte sums.
+- Corner review indicator: in Keep/Trash, a compact pending-trash icon with count badge opens its Review queue; user folder-pair mode offers compact distinguishable destination queue indicators/counts (accessible folder names). These are navigation/read-only feedback, not replacement swipe controls. Reuse existing Review screens, preserve pending decisions and sorting cursor when returning; review must be explicitly confirmed before execution. Keep selected-thumbnail checkmarks in Review.
+- Bottom area: fixed subtle Undo and thin true-sorting-progress indicator only. No permanent Keep/Trash/left/right classification buttons, arrow overlays, redundant zoom controls, or new thumbnail strip; gestures are primary. Maintain accessible actions without clutter or duplicate visible buttons.
+
 ### Six screens
 
 | Screen | Purpose |
 | --- | --- |
 | Home | Style C. One card per saved left/right folder pair and a built-in Keep / Trash mode. Enter sorting or review pending items. |
-| Sort | Resting state shows the complete photo and a discreet close control. Up browses next, down browses previous. Neither action flags or hides anything. |
+| Sort | Resting state shows the complete inset photo, compact source/time controls, filtered count/size and corner queue access, with discreet Close, Undo and progress. Up browses next, down browses previous. Neither action flags or hides anything. |
 | Review | Style A. A three-column gallery for one destination or Pending trash. Tap to preview. Select or long-press to begin multi-select. Blue corner checks and batch actions appear in selection mode. |
 | Pair editor | Create or edit the two destinations and their individual source visibility. Pick an existing path or specify a new folder. |
 | Settings | Manage global source exclusions directly. |
