@@ -77,7 +77,8 @@ object FolderRules {
         }
         val rows = mutableListOf<DirectoryRow>()
         fun visit(parent: String?, depth: Int) {
-            children[parent].orEmpty().sortedBy(::directoryKey).forEach { path ->
+            // Compare directory names without the trailing slash: A sorts before A-Other.
+            children[parent].orEmpty().sortedBy { directoryKey(it).trimEnd('/') }.forEach { path ->
                 rows += DirectoryRow(path, depth)
                 visit(directoryKey(path), depth + 1)
             }
