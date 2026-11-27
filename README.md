@@ -1,21 +1,91 @@
+<div align="center">
+
+<img src="docs/assets/app-icon.svg" width="124" alt="SwipePhotoCleaner logo" />
+
 # SwipePhotoCleaner
 
-Android photo organizer using Kotlin, Jetpack Compose, Room and MediaStore. See [PLAN.md](PLAN.md) for approved product behavior and [STATUS.md](STATUS.md) for current implementation state.
+**Sort your photos with a swipe. Review before you move.**
+
+A local Android photo organizer for decluttering your gallery and sorting images into your own folders.
+
+**Android 11+** · **Kotlin** · **Jetpack Compose** · **Room** · **MediaStore**
+
+[Download latest release](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/latest) · [All releases](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases) · [Development status](STATUS.md)
+
+</div>
+
+## Overview
+
+SwipePhotoCleaner separates deciding what to do with a photo from actually changing the file. Choose two destination folders or use Keep / Trash, swipe through your accessible gallery, and review the pending decisions before applying them. Decisions persist across sessions so you can continue later.
+
+## Features in the released app
+
+- **Folder sorting** — choose two destinations and assign images by swiping left or right.
+- **Keep / Trash** — swipe right to keep a photo or left to queue it for Android's system trash.
+- **Browse without sorting** — swipe up or down to view adjacent photos without making a decision.
+- **Undo and resume** — reverse the last eligible decision and resume your saved sorting position.
+- **Review and batch actions** — preview queued images, select items, change their destination or remove them from the queue.
+- **Photo preview** — browse pending images as an album, with pinch and double-tap zoom.
+- **Folder exclusions** — exclude folders and their descendants from the sorting gallery while keeping them selectable as destinations.
+
+### How to use
+
+| Gesture / action | Result |
+| --- | --- |
+| Swipe left | Queue for the left destination (Trash in Keep / Trash). |
+| Swipe right | Queue for the right destination (Keep in Keep / Trash). |
+| Swipe up / down | Browse next / previous photo; no classification. |
+| Undo | Reverse an eligible local sorting decision. |
+| Review → Move / Move to trash | Apply selected decisions after confirmation and any required Android consent. |
+
+## Download and install
+
+The latest published signed release is available in [GitHub Releases](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/latest). Download the release APK and, if desired, verify it against the accompanying `SHA256SUMS.txt`. Open the APK on an Android 11 or newer device and allow installation from that source if Android prompts. Grant photo access to the app; limited access means only accessible images can be sorted.
+
+For updates, install the newer signed APK over the existing app. Do not uninstall first if you want to preserve the app's local state. This repository and its release assets are private; access requires an authorized GitHub account.
+
+## Photo safety and privacy
+
+- Photo decisions are stored locally using Room. A swipe does not physically move or trash a file.
+- Selected images are moved through Android MediaStore, with user/system confirmation as required; no copy-and-delete fallback is used.
+- Trash uses Android's system-managed trash and retention, not permanent deletion.
+- Name collisions preserve existing files; interrupted or failed operations remain subject to reconciliation.
+- The app works with locally indexed, accessible images. It does not request Internet permission or broad all-files access. Video sorting is not part of the released scope.
 
 ## Development
 
-- Android project module: `app`.
-- Package/application ID: `com.marios.swipephotocleaner`.
-- Minimum OS: Android 11 (API 30); compile/target SDK 35.
-- JDK 17, Gradle 8.11.1, Android SDK 35 and an Android-capable development environment are required.
-- Open the project in Android Studio, or run `gradle :app:assembleDebug :app:testDebugUnitTest` with Gradle 8.11.1 installed.
-- Do not use personal photos for tests; use synthetic disposable media. No destructive media operation is allowed without explicit user/system confirmation.
-- Routine `main` pushes do not run CI. Selective source/emulator validation and manual release dispatch follow AGENTS.md.
+| Component | Requirement |
+| --- | --- |
+| Minimum Android version | Android 11 (API 30) |
+| Compile / target SDK | 35 |
+| Java | JDK 17 |
+| Gradle | 8.11.1 |
+| App module | `app` |
+| Application ID | `com.marios.swipephotocleaner` |
 
-## Signed release update (candidate 0.1.2 / versionCode 3)
+Open the repository in Android Studio with the required SDK and Gradle installed. For source validation:
 
-Only after the current audited-source gate is green, run the manual **Build APK** workflow on `main`. Never replace this with a debug key. The package ID stays `com.marios.swipephotocleaner`.
+```sh
+gradle :app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug
+```
+
+Use only synthetic disposable media for tests. Follow [AGENTS.md](AGENTS.md) for selective CI and release gates; routine pushes do not run CI. APK packaging and distribution are subject to the approved release workflow.
+
+### Project documentation
+
+| File | Purpose |
+| --- | --- |
+| [PLAN.md](PLAN.md) | Approved features, interactions and acceptance criteria |
+| [STATUS.md](STATUS.md) | Current milestone progress, verification and handoff |
+| [AUDIT.md](AUDIT.md) | Audit evidence and release gate |
+| [AGENTS.md](AGENTS.md) | Engineering, validation and delivery instructions |
+
+The next development update includes approved UX improvements in progress; see STATUS.md rather than treating proposed or unverified features as part of the released APK.
+
+## Signed releases (maintainer)
+
+Only after the current audited-source gate is green, manually run **Build APK** on `main`. Never replace the existing signing key with a debug key.
 
 One-time signing setup (already completed for distributed v0.1.1) on the repository owner's Windows computer (JDK/keytool and GitHub CLI required): sign in with `gh auth login`, then run the committed `tools/setup-release-signing.ps1`. It creates or reuses the password-protected PKCS12 key in `$HOME/SwipePhotoCleaner-signing/release.p12`, provisions three private Actions secrets without printing them, and refuses to overwrite an existing signing configuration. Preserve a private backup of the keystore and password; **do not send either in chat or commit them**. The three secret names are `SPC_RELEASE_KEYSTORE_B64`, `SPC_RELEASE_KEYSTORE_PASSWORD`, `SPC_RELEASE_CERT_SHA256`. No passwords or private key bytes are committed. If setup is partial, inspect before any retry; never regenerate a signing identity just because a build failed.
 
-The candidate workflow verifies the pinned signing certificate, non-debuggable application ID/version, SHA-256, actual Android 17 install and launch, and an upgrade from the **actual distributed v0.1.1 APK** downloaded from its immutable private release and checked against its verified SHA-256. The prior APK is never re-signed or rebuilt; the upgrade must preserve a real Room pair, queued synthetic photo and provider path/name/size/modified/hash. Only the verified v0.1.2 APK and checksum may be published after all audit gates pass; the test APK remains ephemeral. v0.1.1 remains unchanged. For every later update, test from the actual prior distributed APK and increment versionCode.
+The release workflow verifies the pinned signing certificate, non-debuggable application ID/version, SHA-256, Android install and launch, and an upgrade from the actual prior distributed APK downloaded from its immutable private release and checked against its verified SHA-256. Never re-sign or rebuild that baseline. Verify persisted Room state and synthetic media integrity. Increment `versionCode` for each update and keep the application ID unchanged. Publish only the verified signed release APK and checksum; test APKs remain ephemeral.
