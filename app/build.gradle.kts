@@ -1,3 +1,5 @@
+import java.net.URI
+import java.security.MessageDigest
 import org.gradle.api.tasks.Copy
 import org.gradle.api.tasks.testing.Test
 
@@ -51,6 +53,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
+    implementation("com.google.mediapipe:tasks-vision:1.1.0")
     implementation("androidx.room:room-runtime:2.8.5")
     implementation("androidx.room:room-ktx:2.8.5")
     ksp("androidx.room:room-compiler:2.8.5")
@@ -97,4 +100,34 @@ tasks.withType<Test>().configureEach {
         "robolectric.dependency.dir",
         robolectricJarDirectory.get().asFile.absolutePath
     )
+}
+
+// The documented Google model is a build input, never a runtime download.
+// Pin both its exact artifact version and the model-card SHA-256.
+val similarityModelDir = layout.buildDirectory.dir("generated/similarityModel")
+val prepareSimilarityModel = tasks.register("prepareSimilarityModel") {
+    val output = similarityModelDir.map { it.file("mobilenet_v3_small.tflite") }
+    outputs.file(output)
+    val modelUrl = "https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite"
+    val modelHash = "bbbb4c51a55a53905af1daec995ca1aae355046f8839bb8c9f5ce9271394bc40"
+    inputs.property("modelUrl", modelUrl)
+    inputs.property("modelSha256", modelHash)
+    doLast {
+        val file = output.get().asFile
+        file.parentFile.mkdirs()
+        val connection = URI(modelUrl).toURL().openConnection()
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 60_000
+        val bytes = connection.getInputStream().use { it.readNBytes(4_117_671) }
+        val sha = MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+        check(bytes.size == 4_117_670 && sha == modelHash) { "Similarity model integrity check failed" }
+        file.writeBytes(bytes)
+    }
+}
+android.sourceSets.getByName("main").assets.srcDir(similarityModelDir)
+android.androidResources.noCompress += "tflite"
+tasks.configureEach {
+    if ((name.startsWith("merge") && name.endsWith("Assets")) || name == "compileDebugKotlin")
+        dependsOn(prepareSimilarityModel)
 }

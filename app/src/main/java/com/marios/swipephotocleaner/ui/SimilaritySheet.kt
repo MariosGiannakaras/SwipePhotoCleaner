@@ -1,0 +1,118 @@
+package com.marios.swipephotocleaner.ui
+
+import android.text.format.Formatter
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.marios.swipephotocleaner.core.SimilarityKind
+import com.marios.swipephotocleaner.data.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SimilaritySheet(
+    photos: List<GalleryPhoto>,
+    onGroup: (SimilarityGroup) -> Unit,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val close by rememberUpdatedState(onClose)
+    var attempt by remember { mutableIntStateOf(0) }
+    var progress by remember(photos, attempt) { mutableStateOf(SimilarityProgress("Checking photos", 0, photos.size)) }
+    var result by remember(photos, attempt) { mutableStateOf<SimilarityResult?>(null) }
+    var failed by remember(photos, attempt) { mutableStateOf(false) }
+    var kind by remember { mutableStateOf(SimilarityKind.EXACT) }
+    // Foreground-only analysis: closing or backgrounding cancels this scan.
+    // Persisted fingerprints let a subsequent scan reuse verified work.
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) close() }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(photos, attempt) {
+        try {
+            val scanned = SimilarityScanner(context.applicationContext).scan(photos) {
+                withContext(Dispatchers.Main.immediate) { progress = it }
+            }
+            result = scanned
+            kind = SimilarityKind.entries.firstOrNull { k -> scanned.groups.any { it.kind == k } }
+                ?: SimilarityKind.EXACT
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { failed = true }
+        catch (_: LinkageError) { failed = true }
+    }
+    ModalBottomSheet(onDismissRequest = onClose,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Find similar photos", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = onClose) { Text(if (result == null && !failed) "Cancel" else "Done") }
+            }
+            val current = result
+            if (failed) {
+                Text("Unable to complete scan. Your photos and decisions are unchanged.")
+                TextButton(onClick = { attempt++ }) { Text("Retry scan") }
+            } else if (current == null) {
+                Text("${progress.stage} · ${progress.done} / ${progress.total}")
+                if (progress.total > 0) LinearProgressIndicator(
+                    progress = { (progress.done.toFloat() / progress.total).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().testTag("similarityProgress"))
+                else LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text("Checking only the current source and time filters. No photos are changed.",
+                    style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text("Possible matches only. Inspect each photo before sorting.", style = MaterialTheme.typography.bodySmall)
+                SimilarityKind.entries.forEach { category ->
+                    val count = current.groups.count { it.kind == category }
+                    FilterChip(selected = kind == category, onClick = { kind = category },
+                        label = { Text("${category.label} ($count)") })
+                }
+                if (current.skipped > 0) Text("${current.skipped} photos could not be fully checked.",
+                    style = MaterialTheme.typography.bodySmall)
+                if (current.aiUnavailable) Text("AI unavailable. Exact and visual matches are still available.",
+                    style = MaterialTheme.typography.bodySmall)
+                if (current.cacheUnavailable) Text("Scan cache unavailable; next scan may take longer.",
+                    style = MaterialTheme.typography.bodySmall)
+                val groups = current.groups.filter { it.kind == kind }
+                if (groups.isEmpty()) Text("No matches found in this category.")
+                else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(groups, key = { it.id }) { group ->
+                        OutlinedCard(onClick = { onGroup(group) }, modifier = Modifier.fillMaxWidth()
+                            .testTag("similarityGroup:${group.id}")) {
+                            Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                group.photos.take(3).forEach { photo ->
+                                    GalleryImage(photo.uri, Modifier.size(48.dp), 128, ContentScale.Crop, photo)
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text("${group.photos.size} photos", style = MaterialTheme.typography.titleSmall)
+                                    Text(Formatter.formatShortFileSize(context,
+                                        group.photos.sumOf { it.size.coerceAtLeast(0) }),
+                                        style = MaterialTheme.typography.bodySmall)
+                                    Text("Sort group", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}

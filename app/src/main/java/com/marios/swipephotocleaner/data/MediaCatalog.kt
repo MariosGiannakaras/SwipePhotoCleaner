@@ -17,7 +17,8 @@ data class GalleryPhoto(
     val name: String,
     val captureMs: Long?,
     val modifiedMs: Long?,
-    val size: Long
+    val size: Long,
+    val generation: Long? = null
 ) {
     val chronologicalMs: Long get() = captureMs ?: modifiedMs ?: 0L
 }
@@ -34,7 +35,8 @@ class MediaCatalog(private val context: Context) {
             MediaStore.MediaColumns.DISPLAY_NAME,
             MediaStore.Images.Media.DATE_TAKEN,
             MediaStore.MediaColumns.DATE_MODIFIED,
-            MediaStore.MediaColumns.SIZE
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.GENERATION_MODIFIED
         )
         val cursor = context.contentResolver.query(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
@@ -51,6 +53,7 @@ class MediaCatalog(private val context: Context) {
             val takenCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN)
             val modifiedCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
             val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+            val generationCol = cursor.getColumnIndex(MediaStore.MediaColumns.GENERATION_MODIFIED)
             while (true) {
                 scanContext.ensureActive()
                 if (!cursor.moveToNext()) break
@@ -68,7 +71,9 @@ class MediaCatalog(private val context: Context) {
                     name = name,
                     captureMs = taken,
                     modifiedMs = modified,
-                    size = cursor.getLong(sizeCol)
+                    size = cursor.getLong(sizeCol),
+                    generation = if (generationCol >= 0 && !cursor.isNull(generationCol))
+                        cursor.getLong(generationCol).takeIf { it > 0L } else null
                 )
             }
         }

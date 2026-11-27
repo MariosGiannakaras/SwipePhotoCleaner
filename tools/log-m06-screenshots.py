@@ -11,7 +11,7 @@ import os
 
 COMPACT = os.environ.get("SPC_COMPACT_VISUAL") == "1"
 if COMPACT:
-    from compact_visual_evidence import emit_compact
+    from compact_visual_evidence import emit_compact, MAX_COMPACT_SOURCE_BYTES
 
 SCREENSHOTS = (
     ("DENIED", Path("/tmp/swipe-m06-denied.png")),
@@ -27,7 +27,7 @@ for label, filename in SCREENSHOTS:
     raw = filename.read_bytes()
     if not raw.startswith(PNG_SIGNATURE):
         raise SystemExit(f"Invalid PNG for emulator state {label}: {filename}")
-    if not 100 < len(raw) <= MAX_BYTES:
+    if not 100 < len(raw) <= (MAX_COMPACT_SOURCE_BYTES if COMPACT else MAX_BYTES):
         raise SystemExit(
             f"Emulator {label} screenshot length {len(raw)} exceeds max {MAX_BYTES} bytes"
         )

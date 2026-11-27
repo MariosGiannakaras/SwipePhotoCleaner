@@ -57,19 +57,24 @@ internal fun StorageUsageHeader(
                     "$label: ${media.count} · " + Formatter.formatShortFileSize(context, media.bytes) +
                         (if (media.unknownSizes > 0) " + unknown sizes" else "") +
                         (if (limited) " (selected only)" else "")
-                Text(line("Photos", current.images, limitedImages), style = MaterialTheme.typography.bodySmall)
                 val videos = current.videos
-                if (videos != null) Text(line("Videos", videos, current.videoLimited),
-                    style = MaterialTheme.typography.bodySmall)
-                else if (!current.videoAccess) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Videos: access not granted", Modifier.weight(1f),
+                if (videos != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(line("Photos", current.images, limitedImages), Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = onGrantVideo) { Text("Allow") }
+                        Text(line("Videos", videos, current.videoLimited), Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall)
                     }
-                } else Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Videos: unavailable", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = onRetry) { Text("Retry") }
+                    if (current.videoLimited) TextButton(onClick = onGrantVideo) { Text("Manage video access") }
+                } else {
+                    Text(line("Photos", current.images, limitedImages), style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (current.videoAccess) "Videos: unavailable" else "Videos: access not granted",
+                            Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = if (current.videoAccess) onRetry else onGrantVideo) {
+                            Text(if (current.videoAccess) "Retry" else "Allow")
+                        }
+                    }
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {

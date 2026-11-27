@@ -17,11 +17,13 @@ args = parser.parse_args()
 ALLOW_MISSING = args.allow_missing
 COMPACT = os.environ.get("SPC_COMPACT_VISUAL") == "1"
 if COMPACT:
-    from compact_visual_evidence import emit_compact
+    from compact_visual_evidence import emit_compact, MAX_COMPACT_SOURCE_BYTES
 
 DIRECTORY = "/data/local/tmp/SwipePhotoCleanerM07"
 SCREEN_IDS = (
     "home-populated",
+    "home-storage",
+    "similarity-results",
     "home-reordered-pairs",
     "sort-photo",
     "sort-undo",
@@ -101,7 +103,7 @@ SCREEN_IDS = (
 # Current UI changes affect Home, Sort, Preview and Pair editor. Preserve
 # higher-resolution evidence for these plus the key Review entry states.
 FOCUSED = {
-    "background-operation-progress", "background-operation-result",
+    "background-operation-progress", "background-operation-result", "home-storage", "similarity-results",
     "home-populated", "home-reordered-pairs", "home-long-name", "home-live-covers", "home-cover-cleared",
     "sort-photo", "sort-undo", "sort-source-albums", "sort-time-filter", "sort-info", "sort-drag-right", "sort-drag-left",
     "sort-return-right", "sort-return-left", "sort-vertical-next",
@@ -139,6 +141,8 @@ for key in selected:
         raise SystemExit(f"M07 instrumented capture missing/invalid {key}: " +
                          cmd.stderr.decode("utf-8", errors="replace")[:200])
     limit = MAX_RELEASE_EARLY_BYTES if key.startswith("release-") and key.endswith("-early") else MAX_BYTES
+    if COMPACT:
+        limit = MAX_COMPACT_SOURCE_BYTES
     if not 100 < len(raw) <= limit:
         if ALLOW_MISSING:
             print(f"{prefix}_PARTIAL_CAPTURE_INVALID={key} bytes={len(raw)}", flush=True)

@@ -6,7 +6,7 @@ import os
 
 COMPACT = os.environ.get("SPC_COMPACT_VISUAL") == "1"
 if COMPACT:
-    from compact_visual_evidence import emit_compact
+    from compact_visual_evidence import emit_compact, MAX_COMPACT_SOURCE_BYTES
 
 CAPTURES = (
     ("EDITOR", "/tmp/swipe-m07-editor.png"),
@@ -25,7 +25,7 @@ CAPTURES += (present[0],)
 SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 for label, filename in CAPTURES:
     data = Path(filename).read_bytes()
-    if not data.startswith(SIGNATURE) or not 100 < len(data) <= 400000:
+    if not data.startswith(SIGNATURE) or not 100 < len(data) <= (MAX_COMPACT_SOURCE_BYTES if COMPACT else 400000):
         raise SystemExit(f"M07 invalid/oversize PNG: {label} ({len(data)} bytes)")
     if COMPACT:
         emit_compact(f"M07_{label}", data, focused=True)

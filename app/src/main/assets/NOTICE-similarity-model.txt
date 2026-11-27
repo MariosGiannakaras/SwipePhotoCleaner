@@ -1,0 +1,9 @@
+MediaPipe MobileNet-V3 Small Image Embedder
+Author: MediaPipe / Google
+License: Apache License, Version 2.0 (see LICENSE-MobileNet-V3.txt).
+Model unmodified; SHA-256:
+bbbb4c51a55a53905af1daec995ca1aae355046f8839bb8c9f5ce9271394bc40
+Model documentation and provenance:
+https://huggingface.co/litert-community/MediaPipe-ImageEmbedder-MobileNet-V3-Small
+https://developers.google.com/edge/mediapipe/solutions/vision/image_embedder
+Reference: Howard et al., Searching for MobileNetV3, ICCV 2019.

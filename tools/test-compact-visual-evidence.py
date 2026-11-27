@@ -4,6 +4,12 @@ import base64
 import contextlib
 import io
 import random
+import os
+import runpy
+import sys
+from unittest.mock import patch
+from pathlib import Path
+from types import SimpleNamespace
 import unittest
 
 from PIL import Image, ImageDraw, ImageFont
@@ -84,6 +90,25 @@ class CompactVisualTest(unittest.TestCase):
         self.assertEqual(decoded[:4], b"RIFF")
         self.assertEqual(decoded[8:12], b"WEBP")
         self.assertIn("SHA256=", lines[0])
+
+    def test_real_transport_accepts_large_raw_only_in_compact_mode(self):
+        rng = random.Random(42)
+        raw = png(Image.frombytes("RGB", (720, 1280), rng.randbytes(720 * 1280 * 3)))
+        self.assertGreater(len(raw), 1_380_134)
+        script = Path(__file__).with_name("log-m07-device-screens.py")
+        args = [str(script), "--only", "background-operation-progress"]
+        response = SimpleNamespace(stdout=raw, stderr=b"", returncode=0)
+        with patch.object(sys, "argv", args), patch("subprocess.run", return_value=response):
+            with patch.dict(os.environ, {"SPC_COMPACT_VISUAL": "1"}), contextlib.redirect_stdout(io.StringIO()) as output:
+                runpy.run_path(str(script), run_name="__main__")
+                self.assertIn("M07_FOCUSED_BACKGROUND_OPERATION_PROGRESS_WEBP_BASE64_END", output.getvalue())
+            with patch.dict(os.environ, {"SPC_COMPACT_VISUAL": "0"}):
+                with self.assertRaises(SystemExit):
+                    runpy.run_path(str(script), run_name="__main__")
+
+    def test_excessive_source_dimensions_rejected(self):
+        with self.assertRaises(ValueError):
+            encode_frame(png(Image.new("RGB", (3000, 3000))), focused=True)
 
     def test_corrupt_source_rejected(self):
         with self.assertRaises(OSError):

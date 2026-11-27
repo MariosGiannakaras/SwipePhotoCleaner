@@ -71,6 +71,7 @@ import com.marios.swipephotocleaner.data.FolderPair
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.KeepReview
 import com.marios.swipephotocleaner.data.PendingDecision
+import com.marios.swipephotocleaner.data.SimilarityGroup
 
 @Composable
 fun Header(
@@ -429,7 +430,11 @@ fun SortDeckScreen(
         storedScope = viewModel.sortScope(baseMode)
     }
     val scopeReady = storedScope != null
-    val modeKey = remember(baseMode, scope) { scope.cursorKey(baseMode) }
+    var activeGroup by remember(baseMode, scope, permissionRevision) { mutableStateOf<SimilarityGroup?>(null) }
+    var showSimilarity by remember(baseMode, scope, permissionRevision) { mutableStateOf(false) }
+    val modeKey = remember(baseMode, scope, activeGroup?.id) {
+        scope.cursorKey(baseMode) + (activeGroup?.let { ":similar:" + it.id } ?: "")
+    }
     var showAlbums by rememberSaveable(baseMode) { mutableStateOf(false) }
     var showDates by remember { mutableStateOf(false) }
     var showQueues by remember { mutableStateOf(false) }
@@ -480,11 +485,15 @@ fun SortDeckScreen(
             uri !in pendingUris && (pair != null || uri !in reviewedUris)
         }
     }
-    val scoped = remember(datedSources, scope.folders) {
-        datedSources.filter { scope.containsFolder(it.volume, it.path) }
+    val groupPhotos = remember(activeGroup) { activeGroup?.photos?.toHashSet() }
+    val scoped = remember(datedSources, scope.folders, groupPhotos) {
+        datedSources.filter { scope.containsFolder(it.volume, it.path) && (groupPhotos == null || it in groupPhotos) }
     }
-    val options = remember(remaining, scope.folders) {
+    val baseOptions = remember(remaining, scope.folders) {
         remaining.filter { scope.containsFolder(it.volume, it.path) }
+    }
+    val options = remember(baseOptions, groupPhotos) {
+        if (groupPhotos == null) baseOptions else baseOptions.filter { it in groupPhotos }
     }
     val albums = remember(visibleSources, remaining) { sourceAlbums(visibleSources, remaining) }
     val classifiedFraction = if (scoped.isEmpty()) 0f else
@@ -581,7 +590,8 @@ fun SortDeckScreen(
                     !scopeReady || cursorFailed -> "Saved progress unavailable"
                     galleryFailed -> "Gallery unavailable"
                     !galleryReady || !cursorLoaded -> "Loading photos…"
-                    else -> "${options.size} remaining · " + Formatter.formatShortFileSize(context, knownBytes) +
+                    else -> (activeGroup?.let { it.kind.label + " · " } ?: "") +
+                        "${options.size} remaining · " + Formatter.formatShortFileSize(context, knownBytes) +
                         (if (unknownSizes) " + unknown sizes" else "")
                 },
                     color = Color.White.copy(alpha = 0.72f),
@@ -633,6 +643,16 @@ fun SortDeckScreen(
                             })
                     }
                 }
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton(
+                enabled = !isCommitting && !scopeSaving && cursorLoaded && galleryReady &&
+                    (activeGroup != null || baseOptions.size > 1),
+                onClick = { if (activeGroup != null) activeGroup = null else showSimilarity = true },
+                modifier = Modifier.testTag("sortSimilarPhotos")
+            ) {
+                Text(if (activeGroup == null) "Find similar" else "Clear group",
+                    color = Color.White.copy(alpha = 0.92f))
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -738,6 +758,15 @@ fun SortDeckScreen(
             color = Color(0xFF8AC8A6), trackColor = Color.White.copy(alpha = 0.13f)
         )
     }
+    if (showSimilarity && galleryReady) SimilaritySheet(baseOptions, onGroup = { group ->
+        // The current filtered snapshot is authoritative. Never widen it with
+        // expired results or change the ordinary chronological cursor.
+        val available = baseOptions.toHashSet()
+        if (group.photos.size > 1 && group.photos.all { it in available }) {
+            activeGroup = group
+            showSimilarity = false
+        } else viewModel.report("Source photos changed. Scan again.")
+    }, onClose = { showSimilarity = false })
     if (showAlbums) SourceAlbumSheet(albums, scope.folders, remaining.size, galleryReady,
         galleryFailed = galleryFailed, onRetryGallery = onRetryGallery,
         onApply = { folders -> setScope(scope.copy(folders = folders)); showAlbums = false },

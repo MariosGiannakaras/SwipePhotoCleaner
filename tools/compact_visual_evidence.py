@@ -13,10 +13,17 @@ from io import BytesIO
 from PIL import Image
 
 
+MAX_COMPACT_SOURCE_BYTES = 16_000_000
+MAX_SOURCE_PIXELS = 6_000_000
+
 def encode_frame(raw, *, focused):
+    if len(raw) > MAX_COMPACT_SOURCE_BYTES:
+        raise ValueError("Original PNG exceeds bounded compact source size")
     with Image.open(BytesIO(raw)) as source:
         if source.format != "PNG":
             raise ValueError("Expected original PNG")
+        if source.width * source.height > MAX_SOURCE_PIXELS:
+            raise ValueError("Original PNG exceeds bounded source dimensions")
         source.load()
         frame = source.convert("RGB")
 
