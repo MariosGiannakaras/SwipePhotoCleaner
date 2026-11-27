@@ -32,7 +32,7 @@ The user likes the reference's smaller inset image (but wants ours considerably 
 | --- | --- |
 | Home | Style C. One card per saved left/right folder pair and a built-in Keep / Trash mode. Enter sorting or review pending items. |
 | Sort | Resting state shows the complete inset photo, compact source/time controls, filtered count/size and corner queue access, with discreet Close, Undo and progress. Up browses next, down browses previous. Neither action flags or hides anything. |
-| Review | Style A. A three-column gallery for one destination or Pending trash. Tap to preview. Select or long-press to begin multi-select. Blue corner checks and batch actions appear in selection mode. |
+| Review | Style A. A three-column gallery for one destination or Pending trash. Tap to preview. Select or long-press to begin multi-select. Blue corner checks and batch actions appear in selection mode. Hold a selectable tile to enter selection, then drag through its contiguous grid range, reversing to retract the new range; holding an already selected tile deselects its range. Scroll at viewport edges; normal unheld swipes remain grid scrolling. Never include in-flight rows. |
 | Pair editor | Create or edit the two destinations and their individual source visibility. Pick an existing path or specify a new folder. |
 | Settings | Manage global source exclusions directly. |
 | Photo preview | Browse the current destination's pending photos as a read-only album, inspect at full size, and return to the same review position and selection. |

@@ -28,6 +28,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -665,6 +667,7 @@ fun ReviewScreen(
     onToggleMode: () -> Unit,
     onToggle: (String) -> Unit,
     onSelectAll: () -> Unit,
+    onSetSelection: (Set<String>) -> Unit,
     onPreview: (String, Int, Int) -> Unit,
     onChangeDestination: (Set<String>, String) -> Unit,
     onRemove: (Set<String>) -> Unit,
@@ -756,7 +759,16 @@ fun ReviewScreen(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 state = gridState,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).reviewGridGestures(
+                    gridState, queue.map { it.photoUri }, selectableUris, selected,
+                    onTap = { uri ->
+                        if (showSelection) onToggle(uri)
+                        else onPreview(uri, gridState.firstVisibleItemIndex,
+                            gridState.firstVisibleItemScrollOffset)
+                    },
+                    onIneligible = onToggle,
+                    onSelection = onSetSelection
+                ),
                 contentPadding = PaddingValues(3.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -765,14 +777,18 @@ fun ReviewScreen(
                     val photo = photosByUri[item.photoUri]
                     Box(
                         Modifier.aspectRatio(1f).background(Color.DarkGray)
-                            .combinedClickable(
-                                onClick = {
+                            .semantics {
+                                onClick {
                                     if (showSelection) onToggle(item.photoUri)
                                     else onPreview(item.photoUri, gridState.firstVisibleItemIndex,
                                         gridState.firstVisibleItemScrollOffset)
-                                },
-                                onLongClick = { onToggle(item.photoUri) }
-                            )
+                                    true
+                                }
+                                onLongClick(label = "Select photo") {
+                                    onToggle(item.photoUri)
+                                    true
+                                }
+                            }
                     ) {
                         if (photo != null) {
                             GalleryImage(photo.uri, Modifier.fillMaxSize(), 260, ContentScale.Crop, photo)

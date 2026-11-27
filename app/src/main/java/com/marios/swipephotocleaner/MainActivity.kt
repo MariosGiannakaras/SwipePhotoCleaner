@@ -311,6 +311,16 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 selected = if (selectable.isNotEmpty() && selected.containsAll(selectable))
                                     emptySet() else selectable
                             },
+                            onSetSelection = { requested ->
+                                // Revalidate against the current authoritative Review queue.
+                                val eligible = pending.filter {
+                                    it.operationState != "in_flight" &&
+                                        (if (reviewTrash) it.target == "trash"
+                                        else it.target == "folder" && it.destinationPath == reviewPath)
+                                }.map { it.photoUri }.toSet()
+                                selectionMode = true
+                                selected = requested.intersect(eligible)
+                            },
                             onPreview = { uri, scroll, offset ->
                                 previewUri = uri
                                 reviewScroll = scroll

@@ -2994,6 +2994,70 @@ class MediaStoreDeviceTest {
         }
     }
 
+    @Test fun longPressReviewDragSelectsRangeAndSkipsUnverifiedRows() = runBlocking {
+        val token = System.nanoTime()
+        val pair = FolderPair(leftPath = "Pictures/RangeLeft$token/", rightPath = "Pictures/RangeRight$token/")
+        val dao = AppDatabase.get(context).dao()
+        val pairId = dao.savePair(pair)
+        val images = (0 until 6).map { create("m07_range_${token}_$it.jpg") }
+        val originals = images.associateWith { hash(it) }
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        try {
+            images.forEachIndexed { index, uri ->
+                dao.savePending(decision(uri, pair.rightPath).copy(
+                    queuedAt = index.toLong(), operationState = if (index == 2) "in_flight" else "pending"
+                ))
+            }
+            ActivityScenario.launch(MainActivity::class.java).use {
+                requireNotNull(device.wait(Until.findObject(By.text(pair.rightPath)), 20_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.text("6 pending photos")), 12_000))
+                fun tiles() = device.findObjects(By.desc("Photo")).map { it.visibleBounds }
+                    .sortedWith(compareBy({ it.top }, { it.left }))
+                val before = tiles()
+                assertEquals(6, before.size)
+                val first = before.first()
+                val downTime = SystemClock.uptimeMillis()
+                fun inject(action: Int, x: Float, y: Float) {
+                    val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0)
+                    try {
+                        event.source = InputDevice.SOURCE_TOUCHSCREEN
+                        assertTrue(automation.injectInputEvent(event, true))
+                    } finally { event.recycle() }
+                }
+                val x = first.centerX().toFloat()
+                val y = first.centerY().toFloat()
+                inject(MotionEvent.ACTION_DOWN, x, y)
+                var held = true
+                try {
+                    SystemClock.sleep(750)
+                    assertNotNull(device.wait(Until.findObject(By.text("1 selected")), 8_000))
+                    val last = tiles().last()
+                    for (step in 1..8) {
+                        val ratio = step / 8f
+                        inject(MotionEvent.ACTION_MOVE,
+                            x + (last.centerX() - x) * ratio, y + (last.centerY() - y) * ratio)
+                        SystemClock.sleep(40)
+                    }
+                    inject(MotionEvent.ACTION_UP, last.centerX().toFloat(), last.centerY().toFloat())
+                    held = false
+                } finally {
+                    if (held) inject(MotionEvent.ACTION_CANCEL, x, y)
+                }
+                assertNotNull(device.wait(Until.findObject(By.text("5 selected")), 12_000))
+                assertEquals(5, device.findObjects(By.desc("Selected")).size)
+                captureVisualEvidence("review-drag-selected")
+                images.forEach { uri ->
+                    assertNotNull(dao.pendingFor(uri.toString()))
+                    assertEquals(originals[uri], hash(uri))
+                }
+            }
+        } finally {
+            dao.removePending(images.map { it.toString() })
+            dao.deletePair(pair.copy(id = pairId))
+        }
+    }
+
     @Test fun sortingSourceAlbumAndTimeFilterPersistWithoutMediaMutations() = runBlocking {
         val token = System.nanoTime()
         val album = "000ScopeAlbum"
