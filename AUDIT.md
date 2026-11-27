@@ -9,6 +9,10 @@ PREVIOUS_AUDITED_SOURCE_COMMIT: d759a6538e23f9b76ef499f54e4b5f5f93ad778e
 
 The previous release below is historical PASS evidence for v0.1.2. The expanded user-approved follow-up is in Phase 1. Current pre-CI review is in progress; preserve the fail-closed packaging gate until actual runtime/visual/regression evidence and final sign-off.
 
+### Integrated candidate evidence pending
+
+[CI #46003645193](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46003645193), exact source `4756dc34fb8edd0b4fc0298bafc8db71becb0461`, deliberately dispatched only after implementation, pre-CI review, PC-08–10 corrections and available preflight. Status observed `in_progress`; no overlapping run. All runtime, regression and visual gates remain pending; no packaging authorized.
+
 ### Pre-CI follow-up: actual older Android regression results
 
 Prior run [#45994964294](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45994964294) completed on source `5e28b5dc04a5a22e4219b55b28770edba928b4ab`: exact 76/76 JVM tests, compile/lint succeeded; actual Android 17 connected suite 54/57 passed, 3 failures, 71/73 historical captures. Standalone native stages/screenshot stage did not run because connected failed. Provider A05/A09/A10 checks passed. Retrieved actual job logs and directly decoded/inspected Sort info, exclusion picker, settings picker and multi-Review evidence. These are **historical, not current candidate results**.

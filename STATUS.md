@@ -29,6 +29,9 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
+- **2026-11-27 — Integrated CI dispatched deliberately.** All accepted source implementations and pre-CI review complete, including prior-run fixes PC-08–10. No other active run before dispatch. Fast-forwarded `ci-emulator` to main source `4756dc34fb8edd0b4fc0298bafc8db71becb0461` without force; [Screenshots #46003645193](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46003645193) observed `in_progress` on that exact SHA. Await application/instrumented Kotlin, Room/JVM/lint, full Android 17 workflow, foreground-service/notification/receipt/restart and all native stages/screenshots. No new pass claimed; after results, inspect logs and real visuals and resolve any findings before sign-off, then signed v0.1.3 build/upgrade. 4/12 (33%), Phase 1/4. User action: None required.
+
+
 - **2026-11-27 — Previous CI outcome and integrated candidate corrections.** #45994964294 (earlier source) completed: compile/lint, 76/76 JVM PASS, Android 54/57, three failures, 71/73 historical captures; subsequent native stages not run. Examined exact logs and affected evidence; PC-08 fixes hidden photo-info Done with pinned header and expanded sheet, PC-09 fixes folder picker with IME-safe pinned input/action and bounded list, PC-10 synchronizes range-selection test with all six decoded stable tiles without removing gesture or byte-safety assertions. Extend CI timeout to 100 minutes to accommodate full connected and native stages. Local workflow YAML/Python/Bash syntax and 35-command emulator preflight passed. Candidate 0.1.3 remains uncompiled; no release. 4/12 (33%), Phase 1/4. User action: None required.
 
 
