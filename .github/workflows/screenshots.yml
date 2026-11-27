@@ -53,7 +53,7 @@ jobs:
           [[ "$license_result" -eq 0 ]] || exit "$license_result"
           "$sdkmanager_bin" --sdk_root="$sdk_root" --install "platforms;android-35" "build-tools;35.0.0"
       - name: Validate visual-harness Python syntax (no APK)
-        run: python3 -m py_compile tools/capture-m06-screen.py tools/capture-m07-basic.py tools/log-m06-screenshots.py tools/log-m07-screenshots.py tools/log-m07-device-screens.py tools/check-emulator-shell.py tools/summarize-ci-evidence.py
+        run: python3 -m py_compile tools/capture-m06-screen.py tools/capture-m07-basic.py tools/log-m06-screenshots.py tools/log-m07-screenshots.py tools/log-m07-device-screens.py tools/check-emulator-shell.py tools/summarize-ci-evidence.py tools/compact_visual_evidence.py tools/test-compact-visual-evidence.py
       - name: Test compact CI evidence summaries (no APK)
         run: python3 tools/test-summarize-ci-evidence.py
       - name: Validate individual emulator runner shell commands (no APK)
@@ -180,9 +180,19 @@ jobs:
       - name: 'Android 17 image ${{ steps.android17_image.outputs.package }}'
         if: github.ref == 'refs/heads/ci-emulator'
         run: 'true'
+      - name: Prepare bounded synthetic screenshot log encoder
+        if: github.ref == 'refs/heads/ci-emulator'
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/spc-visual-env"
+          "$RUNNER_TEMP/spc-visual-env/bin/python" -m pip install --disable-pip-version-check Pillow==12.1.1
+          "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-compact-visual-evidence.py
+          echo "$RUNNER_TEMP/spc-visual-env/bin" >> "$GITHUB_PATH"
       - name: Run on actual Android 37 MediaStore in disposable emulator
         if: github.ref == 'refs/heads/ci-emulator'
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SPC_COMPACT_VISUAL: '1'
         with:
           # Compile SDK is 35. Use the separate, discovered Android 17 runtime image.
           api-level: 35

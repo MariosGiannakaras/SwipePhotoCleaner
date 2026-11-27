@@ -18,6 +18,10 @@ Prior v0.1.1 audited source: `9b70e385f199d3a404a07fea80645aa86506b1de` (histori
 | U-04 | Medium | Held overlays obscure photos, Undo hard to see, editor source copy unclear. Restrained tint, visible Undo, consistent destination cards and more explicit source switch. Resting Sort remains minimal. | Inspect affected current Home/Sort/Preview/editor captures and release frames. |
 | U-05 | Release gate | Actual distributed v0.1.1 APK now upgrade baseline for v0.1.2 (code 3); pinned prior digest, verify signer, no re-signing or synthetic substitute. | Source/CI checks, actual post-audit install/launch and upgrade state/bytes, candidate signature and checksum. |
 
+### v0.1.2 Phase 1 runtime checkpoint (2026-11-27)
+
+Exact `d1af56ccdad6f3ca307fb2a6f47fbdee0e3bb501` [Screenshots #45913285397](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45913285397), job `140226446578`: compilation/lint, 64/64 JVM, 51/51 connected on Android 17, zero failures/errors/skips, A11 limited/boundary and A05/A09/A10 PASS, all nine ordered native stages PASS. This is actual synthetic emulator evidence for M05/M06 and includes the new gesture and album/cover tests; it is not direct visual sign-off or real Samsung verification. Full logs could not be retrieved after two attempts, although Jobs API confirms exact test totals and stages. Recovery uses bounded full-frame JPEG evidence from the same capture suite; no new production changes or signing. M07/M08 and independent audit remain open; AUDIT_STATUS stays PENDING, no release.
+
 The brief thumbnail message on Back was not confirmed as a defect by the user. Physical moves work per their device report. No code or runtime result inferred from video alone. Previous audit evidence below is retained only as the v0.1.1 baseline. No current PASS.
 
 Baseline source: `805703ac382bd2a1f06acda2c9b27342532105c5` (not a sign-off SHA).

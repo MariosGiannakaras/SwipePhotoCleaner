@@ -8,12 +8,16 @@ never personal media or public gallery. Bounded CI logs replace artifacts.
 import base64
 import subprocess
 import argparse
+import os
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--allow-missing", action="store_true")
 parser.add_argument("--only", nargs="+", metavar="SCREEN_ID")
 args = parser.parse_args()
 ALLOW_MISSING = args.allow_missing
+COMPACT = os.environ.get("SPC_COMPACT_VISUAL") == "1"
+if COMPACT:
+    from compact_visual_evidence import emit_compact
 
 DIRECTORY = "/data/local/tmp/SwipePhotoCleanerM07"
 SCREEN_IDS = (
@@ -82,6 +86,20 @@ SCREEN_IDS = (
     "album-next",
     "home-cover-cleared",
 )
+# Current UI changes affect Home, Sort, Preview and Pair editor. Preserve
+# higher-resolution evidence for these plus the key Review entry states.
+FOCUSED = {
+    "home-populated", "home-long-name", "home-live-covers", "home-cover-cleared",
+    "sort-photo", "sort-undo", "sort-drag-right", "sort-drag-left",
+    "sort-return-right", "sort-return-left", "sort-vertical-next",
+    "sort-vertical-previous", "sort-diagonal-next",
+    "keep-held", "trash-held", "keep-settled", "trash-settled",
+    "release-next-rest", "release-final-empty",
+    "review-populated", "review-selected", "preview", "preview-zoom",
+    "preview-return", "preview-portrait", "preview-panorama", "album-first",
+    "album-next", "editor-populated-long", "editor-duplicate-disabled",
+    "editor-excluded-source", "settings-exclusions",
+}
 SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 MAX_BYTES = 500_000
 # Rotated/translucent release frames are less compressible (up to 548 kB
@@ -113,10 +131,13 @@ for key in selected:
             continue
         raise SystemExit(f"M07 capture size invalid for {key}: {len(raw)}")
     label = key.upper().replace("-", "_")
-    print(f"{prefix}_{label}_PNG_BASE64_BEGIN", flush=True)
-    print(base64.b64encode(raw).decode("ascii"), flush=True)
-    print(f"{prefix}_{label}_PNG_BASE64_END", flush=True)
-    print(f"{prefix}_{label}_PNG_BYTES={len(raw)}", flush=True)
+    if COMPACT:
+        emit_compact(f"{prefix}_{label}", raw, focused=key in FOCUSED)
+    else:
+        print(f"{prefix}_{label}_PNG_BASE64_BEGIN", flush=True)
+        print(base64.b64encode(raw).decode("ascii"), flush=True)
+        print(f"{prefix}_{label}_PNG_BASE64_END", flush=True)
+        print(f"{prefix}_{label}_PNG_BYTES={len(raw)}", flush=True)
     captured += 1
 if ALLOW_MISSING:
     print(f"{prefix}_PARTIAL_CAPTURE_COUNT={captured}/{len(selected)}", flush=True)

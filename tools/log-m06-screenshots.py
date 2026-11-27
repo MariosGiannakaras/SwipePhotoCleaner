@@ -7,6 +7,11 @@ No personal images or built APKs are transmitted or uploaded as artifacts.
 """
 from base64 import b64encode
 from pathlib import Path
+import os
+
+COMPACT = os.environ.get("SPC_COMPACT_VISUAL") == "1"
+if COMPACT:
+    from compact_visual_evidence import emit_compact
 
 SCREENSHOTS = (
     ("DENIED", Path("/tmp/swipe-m06-denied.png")),
@@ -26,7 +31,10 @@ for label, filename in SCREENSHOTS:
         raise SystemExit(
             f"Emulator {label} screenshot length {len(raw)} exceeds max {MAX_BYTES} bytes"
         )
-    print(f"M06_{label}_PNG_BASE64_BEGIN", flush=True)
-    print(b64encode(raw).decode("ascii"), flush=True)
-    print(f"M06_{label}_PNG_BASE64_END", flush=True)
-    print(f"M06_{label}_PNG_BYTES={len(raw)}", flush=True)
+    if COMPACT:
+        emit_compact(f"M06_{label}", raw, focused=True)
+    else:
+        print(f"M06_{label}_PNG_BASE64_BEGIN", flush=True)
+        print(b64encode(raw).decode("ascii"), flush=True)
+        print(f"M06_{label}_PNG_BASE64_END", flush=True)
+        print(f"M06_{label}_PNG_BYTES={len(raw)}", flush=True)

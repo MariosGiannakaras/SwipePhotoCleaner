@@ -2,6 +2,11 @@
 """Encode real UI captures with verified Sort identity; never mislabel them."""
 from base64 import b64encode
 from pathlib import Path
+import os
+
+COMPACT = os.environ.get("SPC_COMPACT_VISUAL") == "1"
+if COMPACT:
+    from compact_visual_evidence import emit_compact
 
 CAPTURES = (
     ("EDITOR", "/tmp/swipe-m07-editor.png"),
@@ -22,7 +27,10 @@ for label, filename in CAPTURES:
     data = Path(filename).read_bytes()
     if not data.startswith(SIGNATURE) or not 100 < len(data) <= 400000:
         raise SystemExit(f"M07 invalid/oversize PNG: {label} ({len(data)} bytes)")
-    print(f"M07_{label}_PNG_BASE64_BEGIN", flush=True)
-    print(b64encode(data).decode("ascii"), flush=True)
-    print(f"M07_{label}_PNG_BASE64_END", flush=True)
-    print(f"M07_{label}_PNG_BYTES={len(data)}", flush=True)
+    if COMPACT:
+        emit_compact(f"M07_{label}", data, focused=True)
+    else:
+        print(f"M07_{label}_PNG_BASE64_BEGIN", flush=True)
+        print(b64encode(data).decode("ascii"), flush=True)
+        print(f"M07_{label}_PNG_BASE64_END", flush=True)
+        print(f"M07_{label}_PNG_BYTES={len(data)}", flush=True)
