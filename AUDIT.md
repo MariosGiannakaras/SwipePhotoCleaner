@@ -9,6 +9,10 @@ PREVIOUS_AUDITED_SOURCE_COMMIT: d759a6538e23f9b76ef499f54e4b5f5f93ad778e
 
 The previous release below is historical PASS evidence for v0.1.2. The expanded user-approved follow-up is in Phase 1. Current pre-CI review is in progress; preserve the fail-closed packaging gate until actual runtime/visual/regression evidence and final sign-off.
 
+### Corrected integrated candidate pending
+
+[CI #46007156069](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46007156069), exact source `dc5609667639c19eb7acdb89e16de8d03e6fa52c`, observed `in_progress` after all corrections and local signature preflight fixture checks; no other active run at dispatch. Runtime/visual/regression evidence and audit gate remain PENDING.
+
 ### Integrated candidate Android initialization failure and correction
 
 [CI #46003645193](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46003645193) completed FAILURE on source `4756dc34fb8edd0b4fc0298bafc8db71becb0461`; actual 80/80 JVM and lint/compile succeeded. Android ran 9 reported cases, 8 passed and 1 initialization error (MediaStoreDeviceTest not discovered; its 50 methods did NOT run). Actual XML stack in job 140521268503: `InvalidTestClassError: Method approvedForeignBatchContinuesAfterActivityClosesAndReportsNotification() should be void`. Other native stages and full screenshots not run. A05/A09 passed, A10 missing.

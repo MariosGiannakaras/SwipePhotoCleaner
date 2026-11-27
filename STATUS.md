@@ -29,6 +29,9 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
+- **2026-11-27 — Corrected integrated run started.** [Screenshots #46007156069](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46007156069) observed `in_progress` on exact source `dc5609667639c19eb7acdb89e16de8d03e6fa52c`; non-force ci-emulator fast-forward, no other active run before dispatch. Await Kotlin/80 JVM/lint, compiled 60-method JUnit4 discovery preflight, actual connected Android and standalone native stages, then inspect screenshots and finalize audit prior to signed APK. M05–M12 remain open; 4/12 (33%), Phase 1/4. User action: None required.
+
+
 - **2026-11-27 — AndroidJUnit4 initialization fix, test-only.** #46003645193 completed failure, 80/80 JVM/compile/lint PASS, actual Android 8/9; MediaStoreDeviceTest's 50 methods were not run because `approvedForeignBatchContinuesAfterActivityClosesAndReportsNotification()` inferred a non-void return type. Explicit `runBlocking<Unit>`; add compiled JUnit signatures/count gate before emulator. Local synthetic Java bytecode accepts a valid method and rejects non-void/missing annotations/missing class; Python syntax passed. Production app unchanged, all assertions retained, no APK. Reopen M05 for exact corrected source/harness. Next: one integrated validation run; 4/12 (33%), Phase 1/4. User action: None required.
 
 
