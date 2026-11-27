@@ -46,7 +46,10 @@ jobs:
       - name: Validate visual-harness Python syntax (no APK)
         run: python3 -m py_compile tools/capture-m06-screen.py tools/capture-m07-basic.py tools/log-m06-screenshots.py tools/log-m07-screenshots.py tools/log-m07-device-screens.py tools/check-emulator-shell.py tools/summarize-ci-evidence.py tools/compact_visual_evidence.py tools/test-compact-visual-evidence.py
       - name: Test compact CI evidence summaries (no APK)
-        run: python3 tools/test-summarize-ci-evidence.py
+        run: |
+          python3 tools/test-summarize-ci-evidence.py
+          python3 -c 'import runpy; from pathlib import Path; cases = runpy.run_path("tools/summarize-ci-evidence.py")["source_inventory"](Path("app/src/androidTest/java")); assert len(cases) == 60, len(cases); print("CONNECTED_TEST_INVENTORY_PASS", len(cases))'
+          python3 tools/test-audit-gate.py
       - name: Validate individual emulator runner shell commands (no APK)
         run: |
           python3 tools/check-emulator-shell.py
@@ -212,8 +215,11 @@ jobs:
         id: android_summary
         if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected'
         shell: bash
-        run: python3 tools/summarize-ci-evidence.py android --lane connected --expected-tests 60 --reports app/build/outputs/androidTest-results/connected --trace "$RUNNER_TEMP/spc-a05-performance.txt" --stages "$RUNNER_TEMP/spc-emulator-stages.txt"
+        run: python3 tools/summarize-ci-evidence.py android --lane connected --expected-tests 60 --sources app/src/androidTest/java --reports app/build/outputs/androidTest-results/connected --trace "$RUNNER_TEMP/spc-a05-performance.txt" --stages "$RUNNER_TEMP/spc-emulator-stages.txt"
       - name: 'Android evidence ${{ steps.android_summary.outputs.counts }}'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected'
+        run: 'true'
+      - name: 'Android test inventory ${{ steps.android_summary.outputs.inventory }}'
         if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected'
         run: 'true'
       - name: 'Android failure 1 ${{ steps.android_summary.outputs.failure_1 }}'

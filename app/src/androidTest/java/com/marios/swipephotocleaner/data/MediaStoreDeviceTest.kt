@@ -17,6 +17,10 @@ import android.content.IntentSender
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Rect
+import java.nio.ByteBuffer
+import java.util.regex.Pattern
+import kotlin.math.roundToInt
 import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import android.provider.MediaStore
@@ -974,6 +978,164 @@ class MediaStoreDeviceTest {
         }
     }
 
+    // Stable URI-keyed tile identities are the actionable accessibility
+    // nodes. Android can prune or delay individual decorative child nodes.
+    private fun reviewTiles(device: UiDevice): Map<String, UiObject2> =
+        device.findObjects(By.res(Pattern.compile("^reviewTile:.*"))).associateBy {
+            it.resourceName.orEmpty().removePrefix("reviewTile:")
+        }
+
+    private fun awaitReviewCheckedTiles(
+        device: UiDevice, expected: Map<String, Boolean>,
+        verifyPixels: Boolean = false
+    ) {
+        val deadline = SystemClock.uptimeMillis() + 15_000
+        var diagnostic = "No stable tile sample"
+        do {
+            try {
+                val tiles = reviewTiles(device)
+                val missing = expected.keys - tiles.keys
+                val mismatched = expected.filter { (uri, checked) ->
+                    tiles[uri]?.isChecked != checked
+                }.keys
+                diagnostic = "missing=${missing.size} mismatched=${mismatched.size}"
+                if (missing.isEmpty() && mismatched.isEmpty()) {
+                    if (!verifyPixels) return
+                    val raw = requireNotNull(InstrumentationRegistry.getInstrumentation()
+                        .uiAutomation.takeScreenshot())
+                    try {
+                        val bitmap = if (raw.config == Bitmap.Config.HARDWARE)
+                            requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
+                        try {
+                            val density = context.resources.displayMetrics.density
+                            val inset = (6 * density).roundToInt() +
+                                ((26 * density).roundToInt() - (16 * density).roundToInt()) / 2
+                            val side = (16 * density).roundToInt()
+                            for ((uri, checked) in expected) {
+                                val tile = requireNotNull(tiles[uri]).visibleBounds
+                                assertTrue("Expected fully visible square tile", tile.width() > 0 &&
+                                    kotlin.math.abs(tile.width() - tile.height()) <= 3)
+                                val bounds = Rect(tile.right - inset - side, tile.top + inset,
+                                    tile.right - inset, tile.top + inset + side)
+                                assertTrue("Invalid selected glyph bounds: $bounds",
+                                    bounds.left >= tile.left && bounds.bottom <= tile.bottom &&
+                                        bounds.left >= 0 && bounds.top >= 0 &&
+                                        bounds.right <= bitmap.width && bounds.bottom <= bitmap.height)
+                                var white = 0
+                                var shortArmWhite = 0
+                                var longArmWhite = 0
+                                var blue = 0
+                                for (y in bounds.top until bounds.bottom) {
+                                    for (x in bounds.left until bounds.right) {
+                                        val color = bitmap.getPixel(x, y)
+                                        if (Color.red(color) >= 240 && Color.green(color) >= 240 &&
+                                            Color.blue(color) >= 240) {
+                                            white++
+                                            val u = (x - bounds.left + 0.5f) / bounds.width()
+                                            val v = (y - bounds.top + 0.5f) / bounds.height()
+                                            if (u in 0.18f..0.42f && v in 0.48f..0.78f) shortArmWhite++
+                                            if (u in 0.56f..0.85f && v in 0.24f..0.56f) longArmWhite++
+                                        }
+                                        if (Color.red(color) in 20..45 && Color.green(color) in 75..110 &&
+                                            Color.blue(color) in 180..220) blue++
+                                    }
+                                }
+                                val area = bounds.width() * bounds.height()
+                                val hasBadge = white > area / 30 && shortArmWhite > area / 100 &&
+                                    longArmWhite > area / 100 && blue > area / 2
+                                assertEquals("Actual selection badge at $bounds (white=$white, " +
+                                    "short=$shortArmWhite, long=$longArmWhite, blue=$blue, area=$area)",
+                                    checked, hasBadge)
+                            }
+                            return
+                        } finally { if (bitmap !== raw) bitmap.recycle() }
+                    } finally { raw.recycle() }
+                }
+            } catch (stale: StaleObjectException) {
+                diagnostic = "Replaced accessibility sample"
+            } catch (failure: AssertionError) {
+                diagnostic = failure.message.orEmpty()
+            }
+            SystemClock.sleep(200)
+        } while (SystemClock.uptimeMillis() < deadline)
+        fail("Expected exact checked tile identities and rendered glyphs: $diagnostic")
+    }
+
+    private data class ReviewGridFrame(
+        val bounds: Rect, val hash: String, val rowStarts: List<Int>
+    )
+
+    /**
+     * Verify real, decoded pixels across the three columns, then hash every
+     * pixel in the actual grid viewport. Child Photo nodes are not an oracle
+     * for layout: they may be stale, clipped or omitted even with correct pixels.
+     */
+    private fun reviewGridFrame(device: UiDevice, palette: List<Int>): ReviewGridFrame? {
+        val bounds = device.findObject(By.res("reviewGrid"))?.visibleBounds ?: return null
+        if (bounds.width() <= 0 || bounds.height() <= 0) return null
+        val raw = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        try {
+            val bitmap = if (raw.config == Bitmap.Config.HARDWARE)
+                requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
+            try {
+                if (bounds.left < 0 || bounds.top < 0 ||
+                    bounds.right > bitmap.width || bounds.bottom > bitmap.height) return null
+                val rowStarts = mutableListOf<Int>()
+                val columns = (0..2).map { bounds.left + bounds.width() * (2 * it + 1) / 6 }
+                val maxGap = (3 * context.resources.displayMetrics.density).roundToInt() + 4
+                var gap = 0
+                var wasDecoded = false
+                fun matches(pixel: Int, color: Int) =
+                    kotlin.math.abs(Color.red(pixel) - Color.red(color)) <= 10 &&
+                        kotlin.math.abs(Color.green(pixel) - Color.green(color)) <= 10 &&
+                        kotlin.math.abs(Color.blue(pixel) - Color.blue(color)) <= 10
+                for (y in bounds.top until bounds.bottom) {
+                    val decoded = columns.all { x ->
+                        val pixel = bitmap.getPixel(x, y)
+                        palette.any { matches(pixel, it) }
+                    }
+                    if (decoded) {
+                        if (!wasDecoded) rowStarts += y
+                        gap = 0
+                    } else if (++gap > maxGap) return null
+                    wasDecoded = decoded
+                }
+                if (rowStarts.size < 3) return null
+                val digest = MessageDigest.getInstance("SHA-256")
+                val row = IntArray(bounds.width())
+                val packed = ByteBuffer.allocate(row.size * 4)
+                val ints = packed.asIntBuffer()
+                for (y in bounds.top until bounds.bottom) {
+                    bitmap.getPixels(row, 0, row.size, bounds.left, y, row.size, 1)
+                    ints.clear()
+                    ints.put(row)
+                    digest.update(packed.array())
+                }
+                val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                return ReviewGridFrame(bounds, hash, rowStarts)
+            } finally { if (bitmap !== raw) bitmap.recycle() }
+        } finally { raw.recycle() }
+    }
+
+    private fun awaitReviewGridFrame(
+        device: UiDevice, palette: List<Int>, expected: ReviewGridFrame? = null
+    ): ReviewGridFrame {
+        val deadline = SystemClock.uptimeMillis() + 18_000
+        var previous: ReviewGridFrame? = null
+        do {
+            try {
+                val frame = reviewGridFrame(device, palette)
+                if (frame != null && frame == previous && (expected == null || frame == expected))
+                    return frame
+                previous = frame
+            } catch (_: StaleObjectException) {
+                previous = null
+            }
+            SystemClock.sleep(250)
+        } while (SystemClock.uptimeMillis() < deadline)
+        throw AssertionError("Review grid must retain exact decoded viewport: expected=$expected last=$previous")
+    }
+
     @Test fun phaseTwoPickerExclusionsAndHighContrastMultiSelectScreens() = runBlocking {
         // Capture the Phase 2 gaps on genuine Compose screens using only
         // disposable, app-owned synthetic JPEGs. Real photographs are never read.
@@ -1095,69 +1257,16 @@ class MediaStoreDeviceTest {
                 requireNotNull(device.wait(Until.findObject(By.desc("Deselect all")), 8_000)).click()
                 assertNotNull("Deselect all must keep selection mode and clear the entire selection",
                     device.wait(Until.findObject(By.text("0 selected")), 8_000))
+                awaitReviewCheckedTiles(device, photos.associate { it.toString() to false },
+                    verifyPixels = true)
                 requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
                 assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
-                val badgeDeadline = SystemClock.uptimeMillis() + 8_000
-                while (device.findObjects(By.desc("Selected")).size != 7 &&
-                    SystemClock.uptimeMillis() < badgeDeadline) SystemClock.sleep(120)
-                assertEquals("Every synthetic thumbnail must show a selected mark", 7,
-                    device.findObjects(By.desc("Selected")).size)
+                // Capture the actual frame even on failure. Verify every
+                // URI's actionable checked state and every rendered glyph.
                 captureVisualEvidence("review-multi-selected")
-                // Inspect real rendered pixels inside every glyph, not just
-                // accessibility: the old cutout took on the photo's color.
-                val screenshot = File(context.cacheDir, "m07-selection-contrast.png")
-                try {
-                    assertTrue("Could not capture selection contrast", device.takeScreenshot(screenshot))
-                    val pixels = requireNotNull(BitmapFactory.decodeFile(screenshot.absolutePath))
-                    try {
-                        for (mark in device.findObjects(By.desc("Selected"))) {
-                            val bounds = mark.visibleBounds
-                            assertTrue("Invalid selected glyph bounds: $bounds",
-                                bounds.width() > 0 && bounds.height() > 0 &&
-                                    bounds.left >= 0 && bounds.top >= 0 &&
-                                    bounds.right <= pixels.width && bounds.bottom <= pixels.height)
-                            var white = 0
-                            var shortArmWhite = 0
-                            var longArmWhite = 0
-                            var blue = 0
-                            for (y in bounds.top until bounds.bottom) {
-                                for (x in bounds.left until bounds.right) {
-                                    val color = pixels.getPixel(x, y)
-                                    if (Color.red(color) >= 240 && Color.green(color) >= 240 &&
-                                        Color.blue(color) >= 240) {
-                                        white++
-                                        val u = (x - bounds.left + 0.5f) / bounds.width()
-                                        val v = (y - bounds.top + 0.5f) / bounds.height()
-                                        // Check's two diagonal arms occupy separate interior
-                                        // regions of its 24-unit vector; the white outer
-                                        // badge border cannot satisfy these regions.
-                                        if (u in 0.18f..0.42f && v in 0.48f..0.78f) shortArmWhite++
-                                        if (u in 0.56f..0.85f && v in 0.24f..0.56f) longArmWhite++
-                                    }
-                                    if (Color.red(color) in 20..45 && Color.green(color) in 75..110 &&
-                                        Color.blue(color) in 180..220) blue++
-                                }
-                            }
-                            val area = bounds.width() * bounds.height()
-                            // A thin Material Check has much less than 1/12
-                            // fully white coverage after antialiasing (101/1764
-                            // in the inspected API 35 frame). Require both
-                            // arms, not just an arbitrary white-area threshold.
-                            assertTrue("Selected mark lacks opaque white glyph: $bounds, " +
-                                "white=$white/$area, short=$shortArmWhite, long=$longArmWhite",
-                                white > area / 30 && shortArmWhite > area / 100 &&
-                                    longArmWhite > area / 100)
-                            assertTrue("Selected mark lacks opaque blue background: $bounds, $blue/$area",
-                                blue > area / 2)
-                            println("M07_SELECTION_GLYPH bounds=$bounds white=$white/$area " +
-                                "short=$shortArmWhite long=$longArmWhite blue=$blue/$area")
-                        }
-                    } finally {
-                        pixels.recycle()
-                    }
-                } finally {
-                    screenshot.delete()
-                }
+                awaitReviewCheckedTiles(device, photos.associate { it.toString() to true },
+                    verifyPixels = true)
+                captureVisualEvidence("review-multi-selected")
                 assertNotNull("Seven-photo batch button missing",
                     device.wait(Until.findObject(By.res("reviewExecute:move:7").enabled(true)), 10_000))
             }
@@ -1215,7 +1324,7 @@ class MediaStoreDeviceTest {
                     val tilesDeadline = SystemClock.uptimeMillis() + 12_000
                     var rowCount = 0
                     while (SystemClock.uptimeMillis() < tilesDeadline) {
-                        val tiles = device.findObjects(By.res("reviewTile")).map { it.visibleBounds }
+                        val tiles = reviewTiles(device).values.map { it.visibleBounds }
                             .filter { it.width() > 0 && it.height() > 0 }
                         val top = tiles.minOfOrNull { it.top }
                         rowCount = tiles.count { it.top == top }
@@ -1828,6 +1937,8 @@ class MediaStoreDeviceTest {
                 label("Choose folder")
                 val search = requireNotNull(device.wait(Until.findObject(By.res("folderPickerSearch")), 12_000))
                 search.setText("M06Tree$token")
+                assertNotNull("Search field must retain typed query", device.wait(
+                    Until.findObject(By.res("folderPickerSearch").text("M06Tree$token")), 8_000))
                 requireNotNull(device.wait(
                     Until.findObject(By.res("folderPickerPath:$root")), 12_000)) {
                     "Parent tree row missing: " + foregroundSnapshot(device)
@@ -3477,24 +3588,40 @@ class MediaStoreDeviceTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 requireNotNull(device.wait(Until.findObject(By.text(pair.rightPath)), 20_000)).click()
                 assertNotNull(device.wait(Until.findObject(By.text("6 pending photos")), 12_000))
-                // The Room count is published before the asynchronous catalog
-                // and thumbnail decodes. Wait for all six real decoded tiles,
-                // not just the header or a single accessibility node.
-                fun tiles(): List<android.graphics.Rect> {
+                // The Room count is published before the asynchronous catalog.
+                // Verify the six specific actionable tiles and actual decoded
+                // blue center pixels, not the number of child Photo nodes.
+                fun tiles(): List<Rect> {
                     val deadline = SystemClock.uptimeMillis() + 15_000
-                    var bounds = emptyList<android.graphics.Rect>()
-                    var decoded = 0
+                    val expected = images.map { it.toString() }.toSet()
                     do {
-                        bounds = device.findObjects(By.res("reviewTile")).map { it.visibleBounds }
-                            .filter { it.width() > 0 && it.height() > 0 }
-                            .sortedWith(compareBy({ it.top }, { it.left }))
-                        decoded = device.findObjects(By.desc("Photo")).size
-                        if (bounds.size == 6 && decoded == 6) return bounds
-                        SystemClock.sleep(120)
+                        try {
+                            val nodes = reviewTiles(device)
+                            if (nodes.keys.containsAll(expected)) {
+                                val bounds = expected.map { nodes.getValue(it).visibleBounds }
+                                    .sortedWith(compareBy({ it.top }, { it.left }))
+                                if (bounds.all { it.width() > 0 &&
+                                        kotlin.math.abs(it.width() - it.height()) <= 3 }) {
+                                    val raw = requireNotNull(automation.takeScreenshot())
+                                    try {
+                                        val bitmap = if (raw.config == Bitmap.Config.HARDWARE)
+                                            requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
+                                        try {
+                                            if (bounds.all {
+                                                val color = bitmap.getPixel(it.centerX(), it.centerY())
+                                                Color.blue(color) >= 175 && Color.red(color) <= 85 &&
+                                                    Color.green(color) <= 85
+                                            }) return bounds
+                                        } finally { if (bitmap !== raw) bitmap.recycle() }
+                                    } finally { raw.recycle() }
+                                }
+                            }
+                        } catch (_: StaleObjectException) {
+                            // Retry on a fresh accessibility/rendered snapshot.
+                        }
+                        SystemClock.sleep(160)
                     } while (SystemClock.uptimeMillis() < deadline)
-                    fail("Expected six visible decoded Review tiles: tiles=${bounds.size}, decoded=$decoded; " +
-                        foregroundSnapshot(device))
-                    return bounds
+                    throw AssertionError("Expected six exact decoded visible Review tiles")
                 }
                 val before = tiles()
                 assertEquals(6, before.size)
@@ -3528,22 +3655,10 @@ class MediaStoreDeviceTest {
                 }
                 assertNotNull(device.wait(Until.findObject(By.text("5 selected")), 12_000))
                 val expectedSelected = images.filterIndexed { index, _ -> index != 2 }
-                val badgeDeadline = SystemClock.uptimeMillis() + 12_000
-                // The count and LazyGrid children's accessibility updates are
-                // published separately. Wait for every specific marked tile.
-                while (SystemClock.uptimeMillis() < badgeDeadline &&
-                    (device.findObjects(By.desc("Selected")).size != 5 ||
-                        expectedSelected.any { !device.hasObject(By.res("reviewSelectedBadge:$it")) })) {
-                    SystemClock.sleep(120)
-                }
-                // Preserve the actual frame even if accessibility or rendering is still wrong.
                 captureVisualEvidence("review-drag-selected")
-                assertEquals("Every selected tile must expose its rendered check", 5,
-                    device.findObjects(By.desc("Selected")).size)
-                assertTrue("The exact five eligible tiles must show selection",
-                    expectedSelected.all { device.hasObject(By.res("reviewSelectedBadge:$it")) })
-                assertFalse("Unverified operation must not show a selected mark",
-                    device.hasObject(By.res("reviewSelectedBadge:${images[2]}")))
+                awaitReviewCheckedTiles(device, images.associate {
+                    it.toString() to (it in expectedSelected)
+                }, verifyPixels = true)
                 images.forEach { uri ->
                     assertNotNull(dao.pendingFor(uri.toString()))
                     assertEquals(originals[uri], hash(uri))
@@ -3901,10 +4016,13 @@ class MediaStoreDeviceTest {
         )
         val dao = AppDatabase.get(context).dao()
         val pairId = dao.savePair(pair)
-        val shades = listOf(Color.BLUE, Color.RED, Color.GREEN, Color.YELLOW,
-            Color.MAGENTA, Color.CYAN, Color.WHITE, Color.BLACK, Color.DKGRAY, Color.LTGRAY)
-        val images = (0 until 30).map { index ->
-            create("m07_scroll_${token}_$index.jpg", shade = shades[index / 3])
+        // Distinct synthetic colors for all 30 tiles detect horizontal
+        // identity swaps as well as any changed vertical offset.
+        val shades = List(30) { index ->
+            Color.rgb(40 + (index % 5) * 40, 50 + (index / 5) * 32, 200)
+        }
+        val images = shades.mapIndexed { index, shade ->
+            create("m07_scroll_${token}_$index.jpg", shade = shade)
         }
         val entries = images.mapIndexed { index, uri ->
             decision(uri, pair.rightPath).copy(queuedAt = index.toLong())
@@ -3917,91 +4035,51 @@ class MediaStoreDeviceTest {
             entries.forEach { dao.savePending(it) }
             instrumentation.uiAutomation.grantRuntimePermission(
                 context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
-            fun fullTiles(): List<android.graphics.Rect> =
-                device.findObjects(By.desc("Photo"))
-                    .map { it.visibleBounds }
-                    .filter { it.width() > 0 && it.height() >= it.width() - 3 }
-                    .sortedWith(compareBy({ it.top }, { it.left }))
-            fun awaitTiles(): List<android.graphics.Rect> {
-                val deadline = SystemClock.uptimeMillis() + 15_000
-                var previous: List<android.graphics.Rect>? = null
-                do {
-                    device.waitForIdle()
-                    try {
-                        // Compose can recycle a grid node between enumeration
-                        // and reading its bounds. Discard the entire sample.
-                        val tiles = fullTiles()
-                        if (tiles.size >= 6 && tiles.map { it.top }.distinct().size >= 2) {
-                            if (tiles == previous) return tiles
-                            previous = tiles
-                        } else previous = null
-                    } catch (_: StaleObjectException) {
-                        previous = null
-                    }
-                    SystemClock.sleep(250)
-                } while (SystemClock.uptimeMillis() < deadline)
-                throw AssertionError("Expected two stable complete rows in Review")
-            }
-            // Sample decoded center colors, not just layout/accessibility bounds.
-            fun colors(tiles: List<android.graphics.Rect>): List<Int> {
-                val raw = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
-                try {
-                    val bitmap = if (raw.config == Bitmap.Config.HARDWARE)
-                        requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
-                    try {
-                        return tiles.map { bitmap.getPixel(it.centerX(), it.centerY()) }
-                    } finally { if (bitmap !== raw) bitmap.recycle() }
-                } finally { raw.recycle() }
-            }
             ActivityScenario.launch(MainActivity::class.java).use {
                 requireNotNull(device.wait(Until.findObject(By.text(pair.rightPath)), 20_000)).click()
                 assertNotNull(device.wait(Until.findObject(By.text("30 pending photos")), 12_000))
-                val initial = awaitTiles()
-                val pitch = initial.map { it.top }.distinct().let { it[1] - it[0] }
+                val initial = awaitReviewGridFrame(device, shades)
+                val pitch = initial.rowStarts[2] - initial.rowStarts[1]
                 assertTrue("Review row spacing must be positive", pitch > 0)
-                val x = device.displayWidth / 2
-                val y = (device.displayHeight * .75f).toInt()
-                // An 80-step UiDevice gesture entered long-press selection on
-                // the previous loaded emulator. Use a bounded-duration real
-                // input swipe and assert browse mode before testing restoration.
+                val x = initial.bounds.centerX()
+                val y = initial.bounds.top + initial.bounds.height() * 3 / 4
                 assertNotNull(device.wait(Until.findObject(By.text("Select")), 8_000))
-                device.executeShellCommand("input swipe $x $y $x ${(device.displayHeight * .42f).toInt()} 220")
-                SystemClock.sleep(650)
+                device.executeShellCommand("input swipe $x $y $x ${y - initial.bounds.height() / 3} 220")
                 assertNotNull("Scroll must not enter selection mode",
                     device.wait(Until.findObject(By.text("Select")), 8_000))
-                var scrolled = awaitTiles()
-                fun phase(tiles: List<android.graphics.Rect>): Int {
-                    val delta = kotlin.math.abs(tiles.first().top - initial.first().top) % pitch
+                var scrolled = awaitReviewGridFrame(device, shades)
+                fun phase(frame: ReviewGridFrame): Int {
+                    val delta = kotlin.math.abs(frame.rowStarts[1] - initial.rowStarts[1]) % pitch
                     return minOf(delta, pitch - delta)
                 }
                 if (phase(scrolled) <= 12) {
                     device.executeShellCommand("input swipe $x $y $x ${y - pitch / 3} 180")
-                    SystemClock.sleep(650)
                     assertNotNull("Offset adjustment must remain in browse mode",
                         device.wait(Until.findObject(By.text("Select")), 8_000))
-                    scrolled = awaitTiles()
+                    scrolled = awaitReviewGridFrame(device, shades)
                 }
                 assertTrue("Test must exercise a nonzero intra-row scroll offset",
                     phase(scrolled) > 12)
+                assertNotEquals("The viewport must have actually scrolled", initial.hash, scrolled.hash)
                 captureVisualEvidence("review-scrolled-before")
-                val before = awaitTiles()
-                val beforeColors = colors(before)
-                val target = before[before.size / 2]
-                assertNotNull("Preview must begin in browse mode",
-                    device.wait(Until.findObject(By.text("Select")), 8_000))
-                assertTrue(device.click(target.centerX(), target.centerY()))
+                val before = awaitReviewGridFrame(device, shades)
+                assertTrue("Settled offset must remain nonzero", phase(before) > 12)
+                assertNotEquals("Settled viewport must remain scrolled", initial.hash, before.hash)
+                val targetY = before.rowStarts[1] + pitch / 2
+                assertTrue(targetY in before.bounds.top until before.bounds.bottom)
+                assertTrue(device.click(before.bounds.centerX(), targetY))
                 assertNotNull("Tap must open Preview before testing offset restoration",
                     device.wait(Until.findObject(By.res("albumPreview")), 12_000))
                 assertNotNull(device.wait(Until.findObject(By.desc("Photo")), 12_000))
                 requireNotNull(device.wait(Until.findObject(By.text("Back")), 8_000)).click()
                 assertNotNull(device.wait(Until.findObject(By.text("30 pending photos")), 12_000))
-                val restored = awaitTiles()
+                // Require the exact same raw pixels and viewport coordinates,
+                // including partial rows. Bounded wait permits fresh bitmap
+                // delivery, not an approximate or shifted restoration.
                 captureVisualEvidence("review-scrolled-return")
-                val after = awaitTiles()
-                assertEquals("Same complete tiles must remain visible", before.size, after.size)
-                assertEquals("Grid rows must retain exact pixel positions after Preview", before, after)
-                assertEquals("Returned grid must show the same decoded images", beforeColors, colors(after))
-                assertEquals("Restored geometry changed after settling", restored, after)
+                val after = awaitReviewGridFrame(device, shades, before)
+                captureVisualEvidence("review-scrolled-return")
+                assertEquals("Exact decoded grid must survive Preview", before, after)
                 assertNotNull(device.wait(Until.findObject(By.text("Select")), 8_000))
             }
             entries.forEach { assertEquals(it, dao.pendingFor(it.photoUri)) }

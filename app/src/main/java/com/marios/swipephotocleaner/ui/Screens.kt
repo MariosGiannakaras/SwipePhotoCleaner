@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -895,7 +896,7 @@ fun ReviewScreen(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(reviewGridColumnCount(LocalConfiguration.current.screenWidthDp)),
                 state = gridState,
-                modifier = Modifier.weight(1f).reviewGridGestures(
+                modifier = Modifier.weight(1f).testTag("reviewGrid").reviewGridGestures(
                     gridState, queue.map { it.photoUri }, selectableUris, selected,
                     onTap = { uri ->
                         if (showSelection) onToggle(uri)
@@ -911,10 +912,16 @@ fun ReviewScreen(
             ) {
                 items(queue, key = { it.photoUri }) { item ->
                     val photo = photosByUri[item.photoUri]
+                    val isSelected = item.photoUri in selected
                     Box(
                         Modifier.aspectRatio(1f).background(Color.DarkGray)
-                            .testTag("reviewTile")
+                            .testTag("reviewTile:${item.photoUri}")
                             .semantics {
+                                // Expose selection on the actionable tile itself. The
+                                // badge is decorative and its child node may be pruned.
+                                if (showSelection && item.photoUri in selectableUris) {
+                                    this.selected = isSelected
+                                }
                                 onClick {
                                     if (showSelection) onToggle(item.photoUri)
                                     else onPreview(item.photoUri, gridState.firstVisibleItemIndex,
@@ -932,7 +939,7 @@ fun ReviewScreen(
                         } else {
                             Text("Unavailable", Modifier.align(Alignment.Center), color = Color.White)
                         }
-                        if (item.photoUri in selected) {
+                        if (isSelected) {
                             // An opaque badge and white glyph keep the check visible
                             // independently of the underlying thumbnail's color.
                             Box(

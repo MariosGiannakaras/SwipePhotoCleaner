@@ -121,6 +121,37 @@ class EvidenceTest(unittest.TestCase):
         self.ledger.write_text("\n".join(self.events) + "\n")
         self.assertEqual(self.run_summary("native", 1)["stages"], "INVALID_LEDGER")
 
+    def test_connected_inventory_rejects_missing_duplicate_and_replacement(self):
+        self.report("android")
+        sources = self.root / "sources"
+        sources.mkdir()
+        for cls, method in ANDROID_CASES:
+            (sources / (cls + ".kt")).write_text(
+                "package com.marios.swipephotocleaner\n@Test fun " + method + "() {}\n"
+            )
+        stages = ("boot", "connected", "screenshots")
+        self.ledger.write_text("\n".join(f"{s}:{state}" for s in stages for state in ("START", "PASS")) + "\n")
+        flags = ("--lane", "connected", "--sources", str(sources), "--expected-tests", "3")
+        passed = self.run_summary("android", 0, flags)
+        self.assertEqual(passed["inventory"], "expected=3 actual=3 missing=0 unexpected=0 duplicates=0")
+        path = self.reports / "TEST-synthetic.xml"
+        tree = ET.parse(path)
+        root = tree.getroot()
+        first, second = root.findall("testcase")[:2]
+        # Preserve the XML count while replacing one required test with a duplicate.
+        second.set("classname", first.get("classname"))
+        second.set("name", first.get("name"))
+        tree.write(path)
+        out = self.run_summary("android", 1, flags)
+        self.assertIn("missing=1", out["inventory"])
+        self.assertIn("duplicates=1", out["inventory"])
+        # Replace one case with an unknown name instead (same total).
+        self.report("android")
+        tree = ET.parse(path)
+        tree.getroot().findall("testcase")[1].set("name", "unapprovedReplacement")
+        tree.write(path)
+        self.assertIn("unexpected=1", self.run_summary("android", 1, flags)["inventory"])
+
     def test_more_failure_details_bounded_in_jvm(self):
         self.report("jvm", failed=3)
         out = self.run_summary("jvm", 1)

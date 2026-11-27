@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Expose bounded CI evidence via step outputs, without artifacts or repo writes."""
 import argparse
+from collections import Counter
 import os
 from pathlib import Path
 import re
@@ -70,6 +71,31 @@ def stage_evidence(path, stages=ANDROID_STAGES):
         statuses.append(f"{stage}={status}")
     return " ".join(statuses), observed == expected
 
+# These cases require separate instrumentation phases and are not part of
+# the connected Gradle suite; recovery/upgrade workflows own their execution.
+CONNECTED_EXCLUDED_CLASSES = {
+    "com.marios.swipephotocleaner.data.SelectedPhotosDeviceTest",
+    "com.marios.swipephotocleaner.data.ReleaseUpgradeDeviceTest",
+}
+
+def source_inventory(sources):
+    expected = set()
+    for path in sorted(sources.rglob("*Test.kt")):
+        text = path.read_text(encoding="utf-8")
+        annotations = re.findall(r"(?m)^\s*@Test\b", text)
+        if not annotations:
+            continue
+        package = re.search(r"(?m)^package\s+([\w.]+)\s*$", text)
+        methods = re.findall(r"(?m)^\s*@Test\s+fun\s+(\w+)\s*\(", text)
+        if not package or len(methods) != len(annotations) or len(set(methods)) != len(methods):
+            raise ValueError(f"Cannot enumerate all JUnit methods in {path.name}")
+        cls = package.group(1) + "." + path.stem
+        if cls not in CONNECTED_EXCLUDED_CLASSES:
+            expected.update((cls, method) for method in methods)
+    if not expected:
+        raise ValueError("Empty connected Android test inventory")
+    return expected
+
 def run(args):
     if args.mode == "native":
         stages, ok = stage_evidence(args.stages, NATIVE_STAGES)
@@ -80,11 +106,13 @@ def run(args):
     cases = JVM_CASES if args.mode == "jvm" else ANDROID_CASES
     statuses = {key: [] for key in cases}
     failed = []
+    observed_tests = Counter()
     for report in reports:
         root = ET.parse(report).getroot()
         for key in COUNTS:
             totals[key] += int(root.get(key, "0"))
         for case in root.iter("testcase"):
+            observed_tests[(case.get("classname", ""), case.get("name", ""))] += 1
             issues = list(case.findall("failure")) + list(case.findall("error"))
             if issues:
                 failed.append(failed_case(case, issues[0]))
@@ -108,6 +136,23 @@ def run(args):
     ok = bool(reports) and totals["tests"] > 0 and not any(totals[k] for k in COUNTS[1:])
     if args.expected_tests is not None:
         ok = ok and totals["tests"] == args.expected_tests
+    if args.sources is not None:
+        try:
+            expected = source_inventory(args.sources)
+            missing = expected - observed_tests.keys()
+            unexpected = observed_tests.keys() - expected
+            duplicates = sum(count - 1 for count in observed_tests.values())
+            valid = not missing and not unexpected and duplicates == 0 and totals["tests"] == len(expected)
+            emit(args.output, "inventory",
+                 f"expected={len(expected)} actual={sum(observed_tests.values())} "
+                 f"missing={len(missing)} unexpected={len(unexpected)} duplicates={duplicates}")
+            # Only project code identifiers, never raw assertion/fixture content.
+            for cls, method in sorted(missing | unexpected):
+                print(f"INVENTORY_DIFFERENCE {code_identifier(cls, 100)}.{code_identifier(method, 100)}")
+            ok = ok and valid
+        except (ValueError, OSError):
+            emit(args.output, "inventory", "INVALID_SOURCE_INVENTORY")
+            ok = False
     case_result = {
         key: values[0] if len(values) == 1 else "MISSING" if not values else "DUPLICATE"
         for key, values in statuses.items()
@@ -140,6 +185,7 @@ if __name__ == "__main__":
     parser.add_argument("--reports", type=Path)
     parser.add_argument("--lane", choices=("all", "connected"), default="all")
     parser.add_argument("--expected-tests", type=int)
+    parser.add_argument("--sources", type=Path, help="Verify exact connected Android test inventory")
     parser.add_argument("--trace", type=Path)
     parser.add_argument("--stages", type=Path)
     parser.add_argument("--output", type=Path, default=os.environ.get("GITHUB_OUTPUT"))
@@ -148,4 +194,6 @@ if __name__ == "__main__":
             or (args.mode in ("android", "native") and args.stages is None)
             or (args.mode == "android" and args.trace is None)):
         parser.error("output, mode-specific reports, stages and trace are required")
+    if args.sources is not None and (args.mode != "android" or args.lane != "connected"):
+        parser.error("source inventory applies only to the connected Android lane")
     raise SystemExit(run(args))

@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,7 +83,9 @@ fun FolderPicker(
                 else "Destinations are relative to each photo's current storage volume; no cross-volume moves.",
                 style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(query, { query = it }, singleLine = true,
-                label = { Text("Search folders") }, modifier = Modifier.fillMaxWidth().testTag("folderPickerSearch"))
+                placeholder = { if (query.isEmpty()) Text("Search folders") },
+                modifier = Modifier.fillMaxWidth().testTag("folderPickerSearch")
+                    .semantics { contentDescription = "Search folders" })
             LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 280.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(visible, key = { it.path }) { row ->

@@ -7,7 +7,11 @@ report="AUDIT.md"
 [[ -f "$report" ]] || fail "AUDIT.md is missing. Complete Phase 3 deep audit first."
 
 require_exact() {
-  grep -Fxq "$1" "$report" || fail "Missing required audit evidence: $1"
+  local key="${1%%:*}"
+  local -a directives
+  mapfile -t directives < <(grep -E "^${key}:" "$report" || true)
+  [[ "${#directives[@]}" == 1 && "${directives[0]}" == "$1" ]] ||
+    fail "Missing, conflicting or duplicate required audit evidence: $key"
 }
 require_exact "AUDIT_STATUS: PASS"
 require_exact "OPEN_BLOCKING_FINDINGS: 0"
@@ -17,6 +21,7 @@ require_exact "REGRESSION_EVIDENCE: VERIFIED"
 
 refs="$(sed -nE 's/^AUDITED_SOURCE_COMMIT: ([0-9a-f]{40})$/\1/p' "$report")"
 [[ "$refs" =~ ^[0-9a-f]{40}$ ]] || fail "Specify one full 40-character AUDITED_SOURCE_COMMIT."
+require_exact "AUDITED_SOURCE_COMMIT: $refs"
 git cat-file -e "${refs}^{commit}" 2>/dev/null || fail "Audited source commit not found."
 git merge-base --is-ancestor "$refs" HEAD || fail "Audited source commit is not an ancestor of HEAD."
 
