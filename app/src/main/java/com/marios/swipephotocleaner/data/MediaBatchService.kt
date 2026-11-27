@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
@@ -36,6 +37,8 @@ class MediaBatchService : Service() {
     companion object {
         internal const val CHANNEL = "media_operations"
         internal const val NOTIFICATION = 710
+        // Reserve prominent system surfaces for a substantial, user-approved batch.
+        internal const val LIVE_UPDATE_MIN_ITEMS = 10
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -55,7 +58,7 @@ class MediaBatchService : Service() {
             receipt.isTrash -> "Verifying system trash"
             else -> "Moving photos"
         }
-        val checked = receipt.processed
+        val checked = receipt.processed.coerceIn(0, receipt.total)
         val verified = receipt.verified
         val summary = "$checked/${receipt.total} checked · $verified verified · " +
             "${receipt.total - verified} not yet verified"
@@ -63,23 +66,44 @@ class MediaBatchService : Service() {
         val open = PendingIntent.getActivity(this, 0,
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(this, CHANNEL)
+        val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(title)
             .setContentText(if (ongoing) summary else finalSummary)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(if (ongoing) summary else finalSummary))
             .setContentIntent(open)
             .setOnlyAlertOnce(true)
             .setOngoing(ongoing)
             .setAutoCancel(!ongoing)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setShowWhen(!ongoing)
             .setProgress(if (ongoing) receipt.total else 0, if (ongoing) checked else 0, false)
-            .build()
+        if (ongoing && receipt.total > 0 && Build.VERSION.SDK_INT >= 36) {
+            // Android 16+ native progress UI. The ordinary progress extras are
+            // still set for compatible listeners. A Live Update is a request,
+            // never a guarantee: system/user/OEM policy may keep it ordinary.
+            builder.setStyle(NotificationCompat.ProgressStyle()
+                .setProgressSegments(listOf(NotificationCompat.ProgressStyle.Segment(receipt.total)))
+                .setProgress(checked))
+            if (receipt.total >= LIVE_UPDATE_MIN_ITEMS && checked < receipt.total) {
+                builder.setRequestPromotedOngoing(true)
+                    .setShortCriticalText("${checked * 100L / receipt.total}%")
+            }
+        } else {
+            builder.setStyle(NotificationCompat.BigTextStyle()
+                .bigText(if (ongoing) summary else finalSummary))
+        }
+        return builder.build()
     }
 
     private fun publish(receipt: BatchReceipt) {
         // A denied/disabled notification permission must not alter media outcome.
-        runCatching { notifications.notify(NOTIFICATION, notification(receipt)) }
+        runCatching {
+            // Do not recreate a progress notification the user dismissed.
+            // The durable receipt still advances and final status is ordinary.
+            if (receipt.status != "running" || notifications.activeNotifications.any {
+                    it.id == NOTIFICATION
+                }) notifications.notify(NOTIFICATION, notification(receipt))
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -158,8 +182,10 @@ class MediaBatchService : Service() {
                     runCatching { dao?.saveBatchReceipt(receipt.copy(updatedAt = System.currentTimeMillis())) }
                 }
                 try {
-                    publish(receipt)
+                    // Detach first; otherwise Android can retain foreground/ongoing
+                    // flags on the completed notification.
                     stopForeground(STOP_FOREGROUND_DETACH)
+                    publish(receipt)
                     stopSelf(startId)
                 } finally {
                     MediaBatchRuntime.finish(ticket.id, message)

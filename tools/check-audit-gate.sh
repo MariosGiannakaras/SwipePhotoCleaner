@@ -24,6 +24,7 @@ git merge-base --is-ancestor "$refs" HEAD || fail "Audited source commit is not 
 # source, dependencies, build pipeline or validation scripts require re-audit.
 if ! git diff --quiet "$refs" HEAD -- \
   app/ \
+  m06fixture/ \
   build.gradle.kts \
   settings.gradle.kts \
   gradle.properties \

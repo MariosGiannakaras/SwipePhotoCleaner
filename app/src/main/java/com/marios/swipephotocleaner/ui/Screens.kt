@@ -5,6 +5,7 @@ import android.text.format.Formatter
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Delete
 import com.marios.swipephotocleaner.core.SortScope
@@ -852,7 +853,7 @@ fun ReviewScreen(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
+                columns = GridCells.Fixed(reviewGridColumnCount(LocalConfiguration.current.screenWidthDp)),
                 state = gridState,
                 modifier = Modifier.weight(1f).reviewGridGestures(
                     gridState, queue.map { it.photoUri }, selectableUris, selected,

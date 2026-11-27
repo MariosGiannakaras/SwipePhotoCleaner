@@ -8,6 +8,17 @@ An English-language Android photo organizer for the user's Samsung / Android 17 
 
 Target Android 17 (API 37) and use current compatible stable Kotlin/Compose/AndroidX tools; retain Android 11 minimum where functionality is backportable. Use system-native progress/eligible Live Updates with standard notification and in-app receipt fallback; preserve exact explicit consent, original bytes and conservative interruption recovery. Validate target-36/37 partial-access revocation, adaptive layout/landscape and system Back, actual native formats and Samsung-specific limitations (no physical One UI evidence unless actually tested). No experimental or unrelated features, extra permissions or changed media mutation semantics. New competitor-inspired enhancements remain proposals pending scope selection.
 
+### Competitor review — proposals, not approved implementation (2026-11-27)
+
+- Highest-value enhancement: persistent month/year sessions with completed/remaining count, newest/oldest/largest ordering and since-last-review. Preserve existing source/time filters, sorting gestures and durable decisions; new controls belong in the existing filter sheet, not another toolbar.
+- Exact duplicate detection entirely on-device: group by size, then cancellable bounded SHA-256 over accessible bytes; keep confirmation per item, no auto-deletion. Distinguish exact duplicates from visually similar photos.
+- Similar/burst comparison: side-by-side zoom with understandable best-shot hints (resolution/sharpness, not definitive quality), manual decision. Scope separately because of compute and thumbnail memory.
+- Protect marked favorites using observable MediaStore metadata where available, optionally exclude from trash suggestions; no claim to read all Samsung Gallery/private-app favorites. Allow explicit review and override.
+- End-of-session summary: reviewed/kept/pending/moved/trashed, potential reclaimable bytes distinct from actual freed storage; a move does not free storage, trash may not immediately reclaim bytes. No extra gesture buttons.
+- Defer background AI, destructive automatic cleanup, cloud uploads, subscription/gamification, video support and a separate analytics screen. User approval is required for material additions.
+
+References: [Swipewipe](https://swipewipe.com/), [Slidebox](https://play.google.com/store/apps/details?id=co.slidebox), [Google Play: SwipeDelete](https://play.google.com/store/apps/details?id=top.fuadreza.swipe_delete), [Google Play: PhotoSweep](https://play.google.com/store/apps/details?id=app.actinfinity.photosweep). Competitor capabilities are observations from descriptions; no competitor code or visual assets copied. 
+
 ### Approved v0.1.2 follow-up (2026-11-27)
 
 Keep the six-screen architecture. The user's newer approval requests the following changes in addition to continuous album-style vertical Sort navigation and the recording's loading/picker corrections. Prefer compact modern Material 3 styling, consistent hierarchy, restrained animation, accessible icon actions instead of redundant text, and no decorative arrows or unnecessary icons. Do not add permanent destination labels or numeric counters to the resting Sort photo; the newly requested subtle Undo and thin progress bar are deliberate exceptions to the earlier minimal chrome. Keep explicit text where it clarifies a destructive or ambiguous action. Every action has a descriptive accessibility label and an adequate touch target.

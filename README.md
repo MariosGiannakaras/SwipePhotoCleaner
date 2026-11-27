@@ -57,9 +57,11 @@ For updates, install the newer signed APK over the existing app. Do not uninstal
 | Component | Requirement |
 | --- | --- |
 | Minimum Android version | Android 11 (API 30) |
-| Compile / target SDK | 35 |
+| Compile / target SDK | Android 17 (API 37) — development candidate |
 | Java | JDK 17 |
-| Gradle | 8.11.1 |
+| Gradle | 9.6.0 |
+| Android Gradle plugin | 9.5.0 (built-in Kotlin) |
+| SDK build tools | 37.0.0 |
 | App module | `app` |
 | Application ID | `com.marios.swipephotocleaner` |
 

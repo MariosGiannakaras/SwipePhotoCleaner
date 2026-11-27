@@ -511,6 +511,57 @@ class MediaStoreDeviceTest {
         }
     }
 
+    @Test fun modernMediaFormatsDecodeAndMoveWithoutReencoding() = runBlocking<Unit> {
+        // Generated synthetic original, 64x48 AVIF, not a renamed JPEG.
+        val avif = android.util.Base64.decode(
+            "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAALwAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAQAAAADAAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAN21kYXQSAAoJGBV/vaICGg0IMiASB/f2qQCCCD5AAADPzAvYbJhEg1QcmuyT5dAxCa5zqg==",
+            android.util.Base64.DEFAULT)
+        val bitmap = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888)
+        val encoded = try {
+            bitmap.eraseColor(Color.BLUE)
+            listOf(
+                Triple("png", "image/png", java.io.ByteArrayOutputStream().use {
+                    check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)); it.toByteArray()
+                }),
+                Triple("webp", "image/webp", java.io.ByteArrayOutputStream().use {
+                    check(bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSLESS, 100, it)); it.toByteArray()
+                }),
+                Triple("avif", "image/avif", avif)
+            )
+        } finally { bitmap.recycle() }
+        for ((extension, mime, original) in encoded) {
+            val name = "m06_format_${System.nanoTime()}.$extension"
+            val uri = requireNotNull(resolver.insert(
+                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, origin)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }))
+            fixtures += uri
+            requireNotNull(resolver.openOutputStream(uri, "w")).use { it.write(original) }
+            assertEquals(1, resolver.update(uri, ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }, null, null))
+            val catalogPhoto = requireNotNull(MediaCatalog(context).loadPhotos().firstOrNull { it.uri == uri })
+            assertEquals(name, catalogPhoto.name)
+            assertEquals(mime, resolver.getType(uri))
+            val thumbnail = resolver.loadThumbnail(uri, android.util.Size(128, 128), null)
+            try {
+                assertTrue("Actual platform $mime thumbnail", thumbnail.width > 0 && thumbnail.height > 0)
+            } finally { thumbnail.recycle() }
+            val entry = decision(uri)
+            db.dao().savePending(entry)
+            val outcome = MediaOperations(context, db.dao()).executeAfterConsent(listOf(entry), false)
+            assertEquals("Move $mime: ${outcome.lastError}", 1, outcome.completed)
+            assertEquals(destination, metadata(uri).path)
+            assertEquals(name, metadata(uri).name)
+            assertArrayEquals("Original $mime bytes must not change", original, bytes(uri))
+            assertNull(db.dao().pendingFor(uri.toString()))
+        }
+    }
+
     @Test fun realMediaProviderMovesOwnedJpegWithoutRewritingBytes() = runBlocking {
         val uri = create("m06_single_${System.nanoTime()}.jpg")
         val expected = bytes(uri)
@@ -1152,6 +1203,37 @@ class MediaStoreDeviceTest {
                     captureVisualEvidence("review-compact-confirmation")
                     requireNotNull(device.wait(Until.findObject(By.text("Cancel")), 8_000)).click()
                     assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
+                }
+
+                // Expanded window: retain selection affordances and use four
+                // columns rather than stretching phone thumbnails. Capture
+                // actual pixels for the Android 17 visual acceptance gate.
+                val expandedWidth = (650 * density).toInt()
+                val expandedHeight = (580 * density).toInt()
+                device.executeShellCommand("wm size ${expandedWidth}x${expandedHeight}")
+                val expandedDeadline = SystemClock.uptimeMillis() + 15_000
+                while (device.displayWidth != expandedWidth &&
+                    SystemClock.uptimeMillis() < expandedDeadline) SystemClock.sleep(250)
+                assertEquals("Expanded viewport was not applied", expandedWidth, device.displayWidth)
+                ActivityScenario.launch(MainActivity::class.java).use {
+                    requireNotNull(device.wait(Until.findObject(By.text(rightPath)), 20_000)).click()
+                    assertNotNull(device.wait(Until.findObject(By.text("7 pending photos")), 12_000))
+                    requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
+                    requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
+                    assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
+                    val tilesDeadline = SystemClock.uptimeMillis() + 12_000
+                    var rowCount = 0
+                    while (SystemClock.uptimeMillis() < tilesDeadline) {
+                        val tiles = device.findObjects(By.res("reviewTile")).map { it.visibleBounds }
+                            .filter { it.width() > 0 && it.height() > 0 }
+                        val top = tiles.minOfOrNull { it.top }
+                        rowCount = tiles.count { it.top == top }
+                        if (rowCount == 4) break
+                        SystemClock.sleep(200)
+                    }
+                    assertEquals("Expanded Review should contain four columns", 4, rowCount)
+                    assertNotNull(device.wait(Until.findObject(By.text("Move (7)")), 8_000))
+                    captureVisualEvidence("review-expanded-selected")
                 }
             } finally {
                 device.executeShellCommand(
@@ -2601,9 +2683,24 @@ class MediaStoreDeviceTest {
                 val ongoing = requireNotNull(notifications.activeNotifications.firstOrNull {
                     it.id == MediaBatchService.NOTIFICATION
                 })
-                assertEquals("Progress bar must use the actual approved batch size", photos.size,
-                    ongoing.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS_MAX))
-                assertEquals(0, ongoing.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS))
+                if (android.os.Build.VERSION.SDK_INT >= 36) {
+                    val nativeStyle = android.app.Notification.Builder
+                        .recoverBuilder(context, ongoing.notification).style
+                    assertTrue("Android 16+ must receive native ProgressStyle",
+                        nativeStyle is android.app.Notification.ProgressStyle)
+                    nativeStyle as android.app.Notification.ProgressStyle
+                    assertEquals("Progress bar must use the approved batch size", photos.size,
+                        nativeStyle.progressSegments.sumOf { it.length })
+                    assertEquals(0, nativeStyle.progress)
+                    assertTrue("Large ongoing batch must request Live Update eligibility",
+                        ongoing.notification.extras.getBoolean(
+                            androidx.core.app.NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING))
+                    // Actual promotion depends on user, system and OEM settings.
+                } else {
+                    assertEquals("Progress bar must use the actual approved batch size", photos.size,
+                        ongoing.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS_MAX))
+                    assertEquals(0, ongoing.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS))
+                }
                 // The production grant must remain valid after Activity destruction.
                 activity.close()
                 device.pressHome()
@@ -2633,6 +2730,13 @@ class MediaStoreDeviceTest {
             }
             assertTrue("Final notification must show verified count: $summary",
                 summary.contains("${photos.size} of ${photos.size} verified"))
+            val finalNotification = requireNotNull(notifications.activeNotifications
+                .firstOrNull { it.id == MediaBatchService.NOTIFICATION }).notification
+            assertFalse("Completed batch must stop requesting Live Update",
+                finalNotification.extras.getBoolean(
+                    androidx.core.app.NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING))
+            assertEquals("Completed batch must no longer be ongoing", 0,
+                finalNotification.flags and android.app.Notification.FLAG_ONGOING_EVENT)
             photos.forEach {
                 assertNull(dao.pendingFor(it.toString()))
                 assertEquals(target, metadata(it).path)

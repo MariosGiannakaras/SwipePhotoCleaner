@@ -7,6 +7,14 @@ class ReviewRangeSelectionTest {
     private val order = listOf("a", "b", "c", "d", "e", "f")
     private val eligible = order.toSet() - "c"
 
+    @Test fun gridDensityAdaptsToWindowWithoutChangingPhoneLayout() {
+        assertEquals(3, reviewGridColumnCount(320))
+        assertEquals(3, reviewGridColumnCount(599))
+        assertEquals(4, reviewGridColumnCount(600))
+        assertEquals(5, reviewGridColumnCount(760))
+        assertEquals(8, reviewGridColumnCount(1600))
+    }
+
     @Test fun selectionCanReverseAndNeverRechecksInFlightRows() {
         val initial = setOf("f")
         assertEquals(setOf("b", "d", "e", "f"),

@@ -15,6 +15,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
+/** Keep the established phone grid; use more stable-sized cells on large windows. */
+internal fun reviewGridColumnCount(widthDp: Int): Int =
+    if (widthDp < 600) 3 else (widthDp / 145).coerceIn(4, 8)
+
 /** Drag rebases on the selection at hold start, so reversing never toggles twice. */
 internal fun reviewRangeSelection(
     order: List<String>,

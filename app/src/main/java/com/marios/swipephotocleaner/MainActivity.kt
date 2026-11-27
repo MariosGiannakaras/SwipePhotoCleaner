@@ -15,7 +15,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.graphics.Color
-import androidx.activity.compose.BackHandler
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,6 +38,7 @@ import com.marios.swipephotocleaner.core.ConsentBatch
 import com.marios.swipephotocleaner.data.FolderPair
 import com.marios.swipephotocleaner.data.asFolderRules
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -232,8 +234,18 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
             else -> "home"
         }
     }
-    BackHandler(route != "home") {
-        if (route != "editor" || !pairSaving) back()
+    // A cancelled system gesture never changes routes or saves a decision.
+    // Root Home is left to the system's own predictive-back animation.
+    var backProgress by remember(route) { mutableFloatStateOf(0f) }
+    PredictiveBackHandler(route != "home") { events ->
+        try {
+            events.collect { event ->
+                if (route != "editor" || !pairSaving) backProgress = event.progress.coerceIn(0f, 1f)
+            }
+            if (route != "editor" || !pairSaving) back()
+        } finally {
+            backProgress = 0f
+        }
     }
 
     MaterialTheme {
@@ -246,7 +258,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
             // dialogs and touch controls remain clear of status/nav/cutouts.
             Box(
                 if (darkPhotoSurface && route == "sort") Modifier.fillMaxSize()
-                else Modifier.fillMaxSize().safeDrawingPadding()
+                else Modifier.fillMaxSize().safeDrawingPadding(),
+                contentAlignment = Alignment.TopCenter
             ) {
                 if (access == Access.DENIED) {
                     Column(
@@ -271,141 +284,153 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             else "Unable to load saved decisions. Retrying…")
                     }
                 } else {
-                    when (route) {
-                        "home" -> HomeScreen(
-                            pairs, pending, photos,
-                            onCreate = { pairId = -1; route = "editor" },
-                            onEdit = { pairId = it; route = "editor" },
-                            onSort = { pairId = it ?: -1; route = "sort" },
-                            onReview = ::openReview,
-                            onReorder = vm::reorderPairs,
-                            onSettings = { route = "settings" },
-                            batchReceipt = batchReceipt,
-                            onDismissBatchReceipt = vm::dismissBatchReceipt
-                        )
-                        "editor" -> ResolvedPairRoute(pairId, pair, ::back) { resolved ->
-                            PairEditorScreen(
-                                pair = resolved,
-                                knownPaths = knownPaths,
-                                photos = photos,
-                                exclusions = exclusions.asFolderRules(),
-                                onSave = { l, r, sl, sr, name ->
-                                    val editingId = pairId
-                                    vm.savePair(resolved?.id ?: 0, l, r, sl, sr, name) {
-                                        if (route == "editor" && pairId == editingId) route = "home"
-                                    }
-                                },
-                                saving = pairSaving,
-                                onBack = { if (!pairSaving) back() }
-                            )
-                        }
-                        "settings" -> SettingsScreen(
-                            exclusions = exclusions,
-                            knownPaths = knownPaths,
-                                photos = photos,
-                            accessDescription = if (access == Access.FULL)
-                                "Full photo access" else "Limited photo access. Only selected photos are visible.",
-                            onSetExcluded = vm::setFolderExcluded,
-                            onManageAccess = ::openAppSettings,
-                            notificationEnabled = operationNotificationsEnabled,
-                            onManageNotifications = ::openNotificationSettings,
-                            onBack = ::back
-                        )
-                        "sort" -> ResolvedPairRoute(pairId, pair, ::back) { resolved ->
-                            SortDeckScreen(
-                                pair = resolved, photos = photos, pending = pending,
-                                kept = kept, exclusions = exclusions.asFolderRules(),
-                                viewModel = vm, onClose = ::back,
-                                permissionRevision = permissionRefresh,
-                                galleryReady = galleryCurrent && !snapshot.failed,
-                                galleryFailed = galleryCurrent && snapshot.failed,
-                                onRetryGallery = ::renewPermissionRevision,
-                                onReview = ::openReview
-                            )
-                        }
-                        "review" -> ReviewScreen(
-                            path = reviewPath,
-                            isTrash = reviewTrash,
-                            pending = pending, photos = photos,
-                            selectionMode = selectionMode, selected = selected,
-                            busy = reviewBusy,
-                            batchReceipt = batchReceipt,
-                            onDismissBatchReceipt = vm::dismissBatchReceipt,
-                            initialScroll = reviewScroll,
-                            initialScrollOffset = reviewScrollOffset,
-                            onToggleMode = {
-                                selectionMode = !selectionMode
-                                if (!selectionMode) selected = emptySet()
-                            },
-                            onToggle = { uri ->
-                                if (pending.any { it.photoUri == uri && it.operationState == "in_flight" }) {
-                                    vm.report("This photo has an unverified operation. Inspect its details first.")
-                                } else {
-                                    selectionMode = true
-                                    selected = if (uri in selected) selected - uri else selected + uri
-                                }
-                            },
-                            onSelectAll = {
-                                val queue = pending.filter {
-                                    if (reviewTrash) it.target == "trash"
-                                    else it.target == "folder" && it.destinationPath == reviewPath
-                                }
-                                val selectable = queue.filter { it.operationState != "in_flight" }
-                                    .map { it.photoUri }.toSet()
-                                selected = if (selectable.isNotEmpty() && selected.containsAll(selectable))
-                                    emptySet() else selectable
-                            },
-                            onSetSelection = { requested ->
-                                // Revalidate against the current authoritative Review queue.
-                                val eligible = pending.filter {
-                                    it.operationState != "in_flight" &&
-                                        (if (reviewTrash) it.target == "trash"
-                                        else it.target == "folder" && it.destinationPath == reviewPath)
-                                }.map { it.photoUri }.toSet()
-                                selectionMode = true
-                                selected = requested.intersect(eligible)
-                            },
-                            onPreview = { uri, scroll, offset ->
-                                previewUri = uri
-                                reviewScroll = scroll
-                                reviewScrollOffset = offset
-                                route = "preview"
-                            },
-                            onChangeDestination = { uris, path ->
-                                val currentPath = reviewPath
-                                val currentTrash = reviewTrash
-                                vm.changeDestinations(uris, path) { saved ->
-                                    if (saved && route == "review" && reviewPath == currentPath && reviewTrash == currentTrash) {
-                                        selected = selected - uris
-                                        if (selected.isEmpty()) selectionMode = false
-                                    }
-                                }
-                            },
-                            onRemove = vm::removeDecisions,
-                            onExecute = { uris ->
-                                confirmation = uris
-                                if (Build.VERSION.SDK_INT >= 33 &&
-                                    !granted(Manifest.permission.POST_NOTIFICATIONS) &&
-                                    vm.shouldPromptForOperationNotifications()) {
-                                    runCatching { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
-                                        .onFailure { vm.report("Notification permission unavailable; you can still continue.") }
-                                }
-                            },
-                            onBack = ::back
-                        )
-                        "preview" -> {
-                            val queue = remember(pending, reviewPath, reviewTrash) {
-                                reviewQueue(pending, reviewPath, reviewTrash)
+                    // Keep text-heavy routes readable in expanded windows (DeX,
+                    // multi-window, tablet), but let the gallery use its space.
+                    Box(
+                        (if (route == "home" || route == "editor" || route == "settings")
+                            Modifier.widthIn(max = 760.dp) else Modifier)
+                            .fillMaxSize().graphicsLayer {
+                                val scale = 1f - 0.02f * backProgress
+                                scaleX = scale
+                                scaleY = scale
                             }
-                            AlbumPreviewScreen(
-                                title = if (reviewTrash) "Pending trash"
-                                    else reviewPath?.trimEnd('/')?.substringAfterLast('/') ?: "Pending",
-                                queue = queue,
-                                photos = photos,
-                                openedUri = previewUri,
-                                onPageChanged = { previewUri = it },
+                    ) {
+                        when (route) {
+                            "home" -> HomeScreen(
+                                pairs, pending, photos,
+                                onCreate = { pairId = -1; route = "editor" },
+                                onEdit = { pairId = it; route = "editor" },
+                                onSort = { pairId = it ?: -1; route = "sort" },
+                                onReview = ::openReview,
+                                onReorder = vm::reorderPairs,
+                                onSettings = { route = "settings" },
+                                batchReceipt = batchReceipt,
+                                onDismissBatchReceipt = vm::dismissBatchReceipt
+                            )
+                            "editor" -> ResolvedPairRoute(pairId, pair, ::back) { resolved ->
+                                PairEditorScreen(
+                                    pair = resolved,
+                                    knownPaths = knownPaths,
+                                    photos = photos,
+                                    exclusions = exclusions.asFolderRules(),
+                                    onSave = { l, r, sl, sr, name ->
+                                        val editingId = pairId
+                                        vm.savePair(resolved?.id ?: 0, l, r, sl, sr, name) {
+                                            if (route == "editor" && pairId == editingId) route = "home"
+                                        }
+                                    },
+                                    saving = pairSaving,
+                                    onBack = { if (!pairSaving) back() }
+                                )
+                            }
+                            "settings" -> SettingsScreen(
+                                exclusions = exclusions,
+                                knownPaths = knownPaths,
+                                    photos = photos,
+                                accessDescription = if (access == Access.FULL)
+                                    "Full photo access" else "Limited photo access. Only selected photos are visible.",
+                                onSetExcluded = vm::setFolderExcluded,
+                                onManageAccess = ::openAppSettings,
+                                notificationEnabled = operationNotificationsEnabled,
+                                onManageNotifications = ::openNotificationSettings,
                                 onBack = ::back
                             )
+                            "sort" -> ResolvedPairRoute(pairId, pair, ::back) { resolved ->
+                                SortDeckScreen(
+                                    pair = resolved, photos = photos, pending = pending,
+                                    kept = kept, exclusions = exclusions.asFolderRules(),
+                                    viewModel = vm, onClose = ::back,
+                                    permissionRevision = permissionRefresh,
+                                    galleryReady = galleryCurrent && !snapshot.failed,
+                                    galleryFailed = galleryCurrent && snapshot.failed,
+                                    onRetryGallery = ::renewPermissionRevision,
+                                    onReview = ::openReview
+                                )
+                            }
+                            "review" -> ReviewScreen(
+                                path = reviewPath,
+                                isTrash = reviewTrash,
+                                pending = pending, photos = photos,
+                                selectionMode = selectionMode, selected = selected,
+                                busy = reviewBusy,
+                                batchReceipt = batchReceipt,
+                                onDismissBatchReceipt = vm::dismissBatchReceipt,
+                                initialScroll = reviewScroll,
+                                initialScrollOffset = reviewScrollOffset,
+                                onToggleMode = {
+                                    selectionMode = !selectionMode
+                                    if (!selectionMode) selected = emptySet()
+                                },
+                                onToggle = { uri ->
+                                    if (pending.any { it.photoUri == uri && it.operationState == "in_flight" }) {
+                                        vm.report("This photo has an unverified operation. Inspect its details first.")
+                                    } else {
+                                        selectionMode = true
+                                        selected = if (uri in selected) selected - uri else selected + uri
+                                    }
+                                },
+                                onSelectAll = {
+                                    val queue = pending.filter {
+                                        if (reviewTrash) it.target == "trash"
+                                        else it.target == "folder" && it.destinationPath == reviewPath
+                                    }
+                                    val selectable = queue.filter { it.operationState != "in_flight" }
+                                        .map { it.photoUri }.toSet()
+                                    selected = if (selectable.isNotEmpty() && selected.containsAll(selectable))
+                                        emptySet() else selectable
+                                },
+                                onSetSelection = { requested ->
+                                    // Revalidate against the current authoritative Review queue.
+                                    val eligible = pending.filter {
+                                        it.operationState != "in_flight" &&
+                                            (if (reviewTrash) it.target == "trash"
+                                            else it.target == "folder" && it.destinationPath == reviewPath)
+                                    }.map { it.photoUri }.toSet()
+                                    selectionMode = true
+                                    selected = requested.intersect(eligible)
+                                },
+                                onPreview = { uri, scroll, offset ->
+                                    previewUri = uri
+                                    reviewScroll = scroll
+                                    reviewScrollOffset = offset
+                                    route = "preview"
+                                },
+                                onChangeDestination = { uris, path ->
+                                    val currentPath = reviewPath
+                                    val currentTrash = reviewTrash
+                                    vm.changeDestinations(uris, path) { saved ->
+                                        if (saved && route == "review" && reviewPath == currentPath && reviewTrash == currentTrash) {
+                                            selected = selected - uris
+                                            if (selected.isEmpty()) selectionMode = false
+                                        }
+                                    }
+                                },
+                                onRemove = vm::removeDecisions,
+                                onExecute = { uris ->
+                                    confirmation = uris
+                                    if (Build.VERSION.SDK_INT >= 33 &&
+                                        !granted(Manifest.permission.POST_NOTIFICATIONS) &&
+                                        vm.shouldPromptForOperationNotifications()) {
+                                        runCatching { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                                            .onFailure { vm.report("Notification permission unavailable; you can still continue.") }
+                                    }
+                                },
+                                onBack = ::back
+                            )
+                            "preview" -> {
+                                val queue = remember(pending, reviewPath, reviewTrash) {
+                                    reviewQueue(pending, reviewPath, reviewTrash)
+                                }
+                                AlbumPreviewScreen(
+                                    title = if (reviewTrash) "Pending trash"
+                                        else reviewPath?.trimEnd('/')?.substringAfterLast('/') ?: "Pending",
+                                    queue = queue,
+                                    photos = photos,
+                                    openedUri = previewUri,
+                                    onPageChanged = { previewUri = it },
+                                    onBack = ::back
+                                )
+                            }
                         }
                     }
                 }

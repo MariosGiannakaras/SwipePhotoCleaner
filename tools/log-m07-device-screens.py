@@ -51,6 +51,7 @@ SCREEN_IDS = (
     "review-partial-retry",
     "review-compact-selected",
     "review-compact-confirmation",
+    "review-expanded-selected",
     "release-before",
     "release-right-next-early",
     "release-right-next-mid",
