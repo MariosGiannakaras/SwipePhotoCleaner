@@ -48,6 +48,10 @@ The following traces the production entry point, durable state, provider boundar
 | Large catalog, slow/low-memory/storage/provider | Bounded thumbnails and cancellation, per-photo hashing streamed, folder summary allocation reduction; Room retry capped backoff not stale empty, failed DB journal prevents new mutation. No personal media in harness; no network processing. | Large gallery/performance, decode and move metrics, cancellation and Room recovery. |
 | Upgrade and shipping | Room SQL migrations 1→6 retain queue/pair/progress/exclusion semantics; no destructive fallback or stable ID/signing change. CI tool gate requires exact audited source and 0 blocking findings; only synthetic debug APK used for testing. | Room generated schema tests, signed install/upgrade over version 3, real regression/visual review before release. |
 
+### Release candidate upgrade readiness
+
+Verified private GitHub release v0.1.2 asset digest `2a71fd12792390fca98a21cadfe056382a14ef19ec5b1a4046bd635353253204` (42,772,360 bytes, versionCode 3; real distributed database schema 3). Updated candidate to 0.1.3/versionCode 4 and the exact download/checksum/signing/upgrade/tag expectations. The release test stages the real old tables via SQLite instead of linking candidate-generated FolderPair constructor ABI to the previous APK; candidate Room verifies the pair, original pending row/bytes, migrated exclusion, cursor and empty batch receipt. No release built or signed yet.
+
 ### Available local programmatic evidence
 
 - Python compilation of all tracked Python harness scripts and Bash syntax of all tracked shell harness scripts: passed.

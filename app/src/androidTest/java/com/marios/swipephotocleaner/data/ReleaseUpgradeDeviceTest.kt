@@ -2,6 +2,7 @@ package com.marios.swipephotocleaner.data
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -30,13 +31,10 @@ class ReleaseUpgradeDeviceTest {
 
     @Test fun signedUpgradePreservesPairAndPendingPhoto() = runBlocking {
         val version = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
-        val dao = AppDatabase.get(context).dao()
         when (InstrumentationRegistry.getArguments().getString("spc_release_upgrade")) {
             "stage" -> {
-                assertEquals(2L, version)
+                assertEquals(3L, version)
                 assertFalse(pref.contains("uri"))
-                assertTrue(dao.observePairs().first().isEmpty())
-                assertTrue(dao.allPending().isEmpty())
                 val uri = requireNotNull(resolver.insert(
                     MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
                     ContentValues().apply {
@@ -58,19 +56,61 @@ class ReleaseUpgradeDeviceTest {
                 }, null, null))
                 val meta = metadata(uri)
                 assertEquals(origin, meta.path)
-                val pairId = dao.savePair(FolderPair(leftPath = origin, rightPath = destination,
-                    showLeftSource = true))
-                dao.savePending(PendingDecision(photoUri = uri.toString(),
-                    destinationPath = destination, target = "folder", originalPath = meta.path,
-                    sourceVolume = MediaStore.VOLUME_EXTERNAL_PRIMARY, originalName = meta.name,
-                    captureMs = null, modifiedMs = meta.modifiedMs, sourceSize = meta.size))
-                assertEquals(1, dao.allPending().size)
+                // Instrumentation is compiled against the candidate, but the
+                // APK under test is still v0.1.2 (Room v3). Stage actual legacy
+                // tables without referencing a newer generated entity ABI.
+                val pairId = SQLiteDatabase.openDatabase(
+                    context.getDatabasePath("swipe-photo-cleaner.db").absolutePath,
+                    null, SQLiteDatabase.OPEN_READWRITE
+                ).use { legacy ->
+                    assertEquals(3, legacy.version)
+                    legacy.beginTransaction()
+                    try {
+                        listOf("folder_pairs", "pending_decisions", "global_exclusions").forEach { table ->
+                            legacy.rawQuery("SELECT COUNT(*) FROM $table", null).use {
+                                check(it.moveToFirst())
+                                assertEquals(0, it.getInt(0))
+                            }
+                        }
+                        val id = legacy.insertOrThrow("folder_pairs", null, ContentValues().apply {
+                            put("leftPath", origin)
+                            put("rightPath", destination)
+                            put("showLeftSource", 1)
+                            put("showRightSource", 0)
+                            put("createdAt", System.currentTimeMillis())
+                        })
+                        legacy.insertOrThrow("pending_decisions", null, ContentValues().apply {
+                            put("photoUri", uri.toString())
+                            put("destinationPath", destination)
+                            put("target", "folder")
+                            put("originalPath", meta.path)
+                            put("sourceVolume", MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                            put("originalName", meta.name)
+                            put("modifiedMs", meta.modifiedMs)
+                            put("sourceSize", meta.size)
+                            put("operationState", "pending")
+                            put("queuedAt", System.currentTimeMillis())
+                        })
+                        legacy.insertOrThrow("global_exclusions", null, ContentValues().apply {
+                            put("path", "Pictures/UpgradeExcluded/")
+                        })
+                        legacy.insertOrThrow("sort_progress", null, ContentValues().apply {
+                            put("modeKey", "pair:$id")
+                            put("anchorCaptureMs", 123L)
+                            put("anchorId", 7L)
+                            put("anchorVolume", MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                        })
+                        legacy.setTransactionSuccessful()
+                        id
+                    } finally { legacy.endTransaction() }
+                }
                 assertTrue(pref.edit().putString("uri", uri.toString()).putString("hash", hash(uri))
                     .putLong("pairId", pairId).putString("name", meta.name)
                     .putLong("size", meta.size).putLong("modified", meta.modifiedMs).commit())
             }
             "verify" -> {
-                assertEquals(3L, version)
+                assertEquals(4L, version)
+                val dao = AppDatabase.get(context).dao()
                 val uri = Uri.parse(requireNotNull(pref.getString("uri", null)))
                 val pairId = pref.getLong("pairId", -1)
                 val pair = dao.observePairs().first().single()
@@ -79,6 +119,12 @@ class ReleaseUpgradeDeviceTest {
                 assertEquals(destination, pair.rightPath)
                 assertTrue(pair.showLeftSource)
                 assertFalse(pair.showRightSource)
+                assertNull(pair.name)
+                assertEquals(0L, pair.sortOrder)
+                assertEquals(mapOf("Pictures/UpgradeExcluded/" to true), dao.allExclusions().asFolderRules())
+                assertEquals(SortProgress("pair:$pairId", 123L, 7L, MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                    dao.progressFor("pair:$pairId"))
+                assertNull(dao.lastBatchReceipt())
                 val pending = dao.allPending().single()
                 assertEquals(uri.toString(), pending.photoUri)
                 assertEquals(destination, pending.destinationPath)

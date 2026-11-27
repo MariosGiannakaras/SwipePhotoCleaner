@@ -29,6 +29,9 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
+- **2026-11-27 — Release upgrade test readiness (not release execution).** Version candidate 0.1.3/code 4, previous authenticated distributed 0.1.2/code 3 asset digest verified and pinned. Corrected signing/upgrade workflow and staged actual schema-3 tables without using incompatible candidate entity constructors; verify migrated pair, pending original media, exclusion and cursor in Room 6. No signing secrets modified, no APK built or delivered. 4/12 (33%), Phase 1/4; final CI waits for older active run.
+
+
 - **2026-11-27 — Static whole-app matrix and local pre-CI checks.** PC-07 follow-up preserves final and interrupted receipt in Home/Review until explicit dismissal, even with notification disabled, and checks in-app reopening in the foreign-owner instrumentation case. Local checks: Python/Bash syntax, 11/11 harness tests, 35 emulator shell commands, extracted v1→v6 SQLite migration/rollback/old-row checks, manifest/FGS permission assertions and workflow YAML parse all passed. Pending audit gate correctly blocks packaging. Foreign-owner background test deterministically holds shared lock until Activity closes and captures initial and final notification screens. Matrix in AUDIT.md covers all workflows, cross-screen chains, permission/Room/provider failure, interruption and release gate; source-level only. Remaining: old #45994964294 native outcome (earlier source, still in progress), resolve any old regressions, then one integrated candidate CI and actual visual/runtime verification before audit PASS and new signed APK. 4/12 (33%), Phase 1/4. User action: None required.
 
 
