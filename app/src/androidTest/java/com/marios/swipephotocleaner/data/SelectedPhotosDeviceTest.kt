@@ -63,7 +63,9 @@ class SelectedPhotosDeviceTest {
         try {
             val deadline = SystemClock.uptimeMillis() + 20_000
             while (SystemClock.uptimeMillis() < deadline) {
-                if (device.takeScreenshot(png)) {
+                val foregroundPackage = device.currentPackageName
+                if (device.takeScreenshot(png) && !foregroundPackage.isNullOrBlank() &&
+                    foregroundPackage != context.packageName) {
                     val bitmap = BitmapFactory.decodeFile(png.absolutePath)
                     if (bitmap != null) {
                         try {
@@ -390,46 +392,43 @@ class SelectedPhotosDeviceTest {
             assertTrue("Foreign synthetic photos visible before user selection",
                 catalog.loadPhotos().none { it.uri in photos })
             ActivityScenario.launch(MainActivity::class.java).use {
-                val grant = device.wait(Until.findObject(By.text("Grant photo access")), 20_000)
-                assertNotNull("Denied-permission prompt missing: " + foreground(), grant)
-                grant!!.click()
-                // Android 35 PermissionController (Pixel 7 emulator)
-                // labels its actual partial-access button "Allow limited access".
-                // Do not confuse this with "Allow all": only the former opens
-                // the native one-or-more-photos chooser.
+                // A disappeared permission button alone does not establish that
+                // the picker opened. Retry once only when Android actually
+                // returned to the denied app without granting either permission.
                 val partialButton = By.text("Allow limited access")
-                assertNotNull("Android partial access action missing: " + foreground(),
-                    device.wait(Until.findObject(partialButton), 15_000))
-                // UI Automator can report click success while PermissionController
-                // is still completing its entrance animation; the prior run
-                // captured this exact three-button dialog 20 seconds later.
-                // Re-find ONLY "Allow limited access" and require that exact
-                // button to disappear. Never select "Allow all" as fallback.
-                var pickerOpened = false
-                for (attempt in 1..4) {
-                    val button = device.findObject(partialButton)
-                    if (button == null) {
-                        pickerOpened = true
-                        break
+                val grantButton = By.text("Grant photo access")
+                var green: Pair<Int, Int>? = null
+                for (requestAttempt in 1..2) {
+                    val grant = device.wait(Until.findObject(grantButton), 20_000)
+                    assertNotNull("Denied-permission prompt missing: " + foreground(), grant)
+                    grant!!.click()
+                    assertNotNull("Android partial access action missing: " + foreground(),
+                        device.wait(Until.findObject(partialButton), 15_000))
+                    for (clickAttempt in 1..4) {
+                        val button = device.findObject(partialButton) ?: break
+                        runCatching { button.click() }.onFailure {
+                            Log.i("M06_PARTIAL", "M06_LIMITED_CLICK_RETRY attempt=" + clickAttempt +
+                                " error=" + it.javaClass.simpleName)
+                        }
+                        if (device.wait(Until.gone(partialButton), 4_000) == true) break
                     }
-                    runCatching { button.click() }.onFailure {
-                        Log.i("M06_PARTIAL", "M06_LIMITED_CLICK_RETRY attempt=" + attempt +
-                            " error=" + it.javaClass.simpleName)
-                    }
-                    if (device.wait(Until.gone(partialButton), 4_000) == true) {
-                        pickerOpened = true
-                        break
-                    }
-                    Log.i("M06_PARTIAL", "M06_LIMITED_DIALOG_STILL_OPEN attempt=" + attempt +
-                        " " + foreground())
+                    assertTrue("Native limited-photo dialog did not transition: " + foreground(),
+                        !device.hasObject(partialButton))
+                    Log.i("M06_PARTIAL", "M06_SELECTED_AFTER_LIMITED_CLICK: " + foreground())
+                    green = greenThumbnail()
+                    if (green != null) break
+                    val stillDenied = ContextCompat.checkSelfPermission(context,
+                        Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_DENIED &&
+                        ContextCompat.checkSelfPermission(context,
+                            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_DENIED
+                    if (requestAttempt == 2 || !stillDenied ||
+                        device.currentPackageName != context.packageName ||
+                        !device.hasObject(grantButton)) break
+                    Log.i("M06_PARTIAL", "M06_SELECTED_RETRY_ACTUAL_DENIED_PROMPT: " + foreground())
                 }
-                assertTrue("Native limited-photo dialog did not transition: " +
-                    foreground(), pickerOpened)
-                Log.i("M06_PARTIAL", "M06_SELECTED_AFTER_LIMITED_CLICK: " + foreground())
-                val green = greenThumbnail()
-                assertNotNull("System selector lacks green synthetic thumbnails: " +
-                    foreground(), green)
-                device.click(green!!.first, green.second)
+                assertNotNull("System selector lacks green synthetic thumbnails: " + foreground(), green)
+                val thumbnail = requireNotNull(green)
+                device.click(thumbnail.first, thumbnail.second)
                 SystemClock.sleep(400)
                 if (device.currentPackageName != context.packageName) {
                     val confirmation = device.findObjects(By.clazz("android.widget.Button"))

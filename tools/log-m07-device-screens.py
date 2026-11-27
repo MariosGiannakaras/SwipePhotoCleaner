@@ -9,10 +9,13 @@ import base64
 import subprocess
 import argparse
 import os
+from connected_test_plan import LANES, screen_shard
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--allow-missing", action="store_true")
-parser.add_argument("--only", nargs="+", metavar="SCREEN_ID")
+selection = parser.add_mutually_exclusive_group()
+selection.add_argument("--only", nargs="+", metavar="SCREEN_ID")
+selection.add_argument("--shard", choices=LANES)
 args = parser.parse_args()
 ALLOW_MISSING = args.allow_missing
 COMPACT = os.environ.get("SPC_COMPACT_VISUAL") == "1"
@@ -122,7 +125,8 @@ MAX_BYTES = 500_000
 # observed in CI #45408035464). Keep a separate bounded allowance for them.
 MAX_RELEASE_EARLY_BYTES = 700_000
 
-selected = tuple(args.only) if args.only else SCREEN_IDS
+selected = (screen_shard(SCREEN_IDS, args.shard) if args.shard else
+            tuple(args.only) if args.only else SCREEN_IDS)
 if len(set(selected)) != len(selected) or any(key not in SCREEN_IDS for key in selected):
     parser.error("--only requires unique known screen IDs")
 prefix = "M07_FOCUSED" if args.only else "M07"

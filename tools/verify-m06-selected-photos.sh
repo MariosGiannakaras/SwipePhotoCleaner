@@ -8,6 +8,11 @@ instrument_log=/tmp/m06-selected-photo-ui.log
 device_log=/tmp/m06-selected-photo-logcat.log
 adb shell pm revoke "$app" android.permission.READ_MEDIA_IMAGES || true
 adb shell pm revoke "$app" android.permission.READ_MEDIA_VISUAL_USER_SELECTED || true
+# Prior recovery scenarios may have set denial flags. Reset permission
+# request history only on this disposable test package; never grant access.
+for permission in android.permission.READ_MEDIA_IMAGES android.permission.READ_MEDIA_VISUAL_USER_SELECTED; do
+  adb shell pm clear-permission-flags "$app" "$permission" user-set user-fixed
+done
 adb shell am force-stop "$app"
 # Clear old evidence before this independent invocation. Android redirects
 # System.out.println to the System.out logcat tag, not am instrument stdout.

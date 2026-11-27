@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 from xml.etree import ElementTree as ET
+from connected_test_plan import LANES, source_inventory, test_shard
 
 COUNTS = ("tests", "failures", "errors", "skipped")
 JVM_CASES = {
@@ -71,31 +72,6 @@ def stage_evidence(path, stages=ANDROID_STAGES):
         statuses.append(f"{stage}={status}")
     return " ".join(statuses), observed == expected
 
-# These cases require separate instrumentation phases and are not part of
-# the connected Gradle suite; recovery/upgrade workflows own their execution.
-CONNECTED_EXCLUDED_CLASSES = {
-    "com.marios.swipephotocleaner.data.SelectedPhotosDeviceTest",
-    "com.marios.swipephotocleaner.data.ReleaseUpgradeDeviceTest",
-}
-
-def source_inventory(sources):
-    expected = set()
-    for path in sorted(sources.rglob("*Test.kt")):
-        text = path.read_text(encoding="utf-8")
-        annotations = re.findall(r"(?m)^\s*@Test\b", text)
-        if not annotations:
-            continue
-        package = re.search(r"(?m)^package\s+([\w.]+)\s*$", text)
-        methods = re.findall(r"(?m)^\s*@Test\s+fun\s+(\w+)\s*\(", text)
-        if not package or len(methods) != len(annotations) or len(set(methods)) != len(methods):
-            raise ValueError(f"Cannot enumerate all JUnit methods in {path.name}")
-        cls = package.group(1) + "." + path.stem
-        if cls not in CONNECTED_EXCLUDED_CLASSES:
-            expected.update((cls, method) for method in methods)
-    if not expected:
-        raise ValueError("Empty connected Android test inventory")
-    return expected
-
 def run(args):
     if args.mode == "native":
         stages, ok = stage_evidence(args.stages, NATIVE_STAGES)
@@ -104,6 +80,9 @@ def run(args):
     reports = sorted(args.reports.rglob("TEST-*.xml"))
     totals = dict.fromkeys(COUNTS, 0)
     cases = JVM_CASES if args.mode == "jvm" else ANDROID_CASES
+    if args.shard:
+        # Only A05/A09/A10 owners are responsible for the audit markers.
+        cases = ANDROID_CASES if args.shard == "connected" else {}
     statuses = {key: [] for key in cases}
     failed = []
     observed_tests = Counter()
@@ -139,6 +118,8 @@ def run(args):
     if args.sources is not None:
         try:
             expected = source_inventory(args.sources)
+            if args.shard:
+                expected = test_shard(expected, args.shard)
             missing = expected - observed_tests.keys()
             unexpected = observed_tests.keys() - expected
             duplicates = sum(count - 1 for count in observed_tests.values())
@@ -163,6 +144,8 @@ def run(args):
         stages, stages_ok = stage_evidence(args.stages, CONNECTED_STAGES if args.lane == "connected" else ANDROID_STAGES)
         emit(args.output, "stages", stages)
         ok = ok and stages_ok
+        if args.shard == "connected-extra":
+            return 0 if ok else 1
         trace = args.trace.read_text(encoding="utf-8", errors="replace") if args.trace.is_file() else ""
         matches = PERF.findall(trace)
         if len(matches) == 1:
@@ -185,6 +168,7 @@ if __name__ == "__main__":
     parser.add_argument("--reports", type=Path)
     parser.add_argument("--lane", choices=("all", "connected"), default="all")
     parser.add_argument("--expected-tests", type=int)
+    parser.add_argument("--shard", choices=LANES)
     parser.add_argument("--sources", type=Path, help="Verify exact connected Android test inventory")
     parser.add_argument("--trace", type=Path)
     parser.add_argument("--stages", type=Path)
@@ -196,4 +180,6 @@ if __name__ == "__main__":
         parser.error("output, mode-specific reports, stages and trace are required")
     if args.sources is not None and (args.mode != "android" or args.lane != "connected"):
         parser.error("source inventory applies only to the connected Android lane")
+    if args.shard and (args.sources is None or args.lane != "connected" or args.mode != "android"):
+        parser.error("shards require connected Android source inventory")
     raise SystemExit(run(args))

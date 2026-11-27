@@ -4,7 +4,7 @@
 set -euo pipefail
 lane="${1:-}"
 case "$lane" in
-    connected|recovery) ;;
+    connected|connected-extra|recovery) ;;
     *) echo "::error::Unknown emulator lane: $lane"; exit 2 ;;
 esac
 printf '%s\n' 'boot:START' > "$RUNNER_TEMP/spc-emulator-stages.txt"
@@ -13,20 +13,24 @@ test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
 adb shell getprop ro.build.version.release
 adb shell getprop ro.build.fingerprint
 printf '%s\n' 'boot:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
-if [[ "$lane" == connected ]]; then
+if [[ "$lane" == connected || "$lane" == connected-extra ]]; then
     printf '%s\n' 'connected:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
-    gradle :m06fixture:assembleDebug --no-daemon --stacktrace
+    test -s app/build/outputs/apk/debug/app-debug.apk
+    test -s app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+    test -s m06fixture/build/outputs/apk/debug/m06fixture-debug.apk
     adb install -r m06fixture/build/outputs/apk/debug/m06fixture-debug.apk
     # Preserve the original test failure code and any captured visual evidence.
-    bash tools/run-m07-connected.sh
+    bash tools/run-m07-connected.sh "$lane"
     printf '%s\n' 'connected:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
     printf '%s\n' 'screenshots:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
-    python3 tools/log-m07-device-screens.py
+    python3 tools/log-m07-device-screens.py --shard "$lane"
     printf '%s\n' 'screenshots:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
 else
     printf '%s\n' 'prepare:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
-    # This lane does not depend on the connected job's APKs or state.
-    gradle :app:assembleDebug :app:assembleDebugAndroidTest :m06fixture:assembleDebug --no-daemon --stacktrace
+    # This lane uses only its own prebuilt ephemeral debug outputs.
+    test -s app/build/outputs/apk/debug/app-debug.apk
+    test -s app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+    test -s m06fixture/build/outputs/apk/debug/m06fixture-debug.apk
     adb install -r m06fixture/build/outputs/apk/debug/m06fixture-debug.apk
     printf '%s\n' 'prepare:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
     # Two additional standalone synthetic test phases in this emulator:
