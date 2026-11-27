@@ -29,6 +29,36 @@ class FolderRulesTest {
         ))
     }
 
+    @Test fun closestFolderRuleWinsWithoutOverridingPairDestinationPolicy() {
+        val rules = mapOf("Pictures/" to true, "Pictures/Family/" to false,
+            "Pictures/Family/Private/" to true)
+        assertTrue(FolderRules.isExcluded("Pictures/", rules))
+        assertTrue(FolderRules.isExcluded("Pictures/Screenshots/", rules))
+        assertFalse(FolderRules.isExcluded("pictures/FAMILY/", rules))
+        assertFalse(FolderRules.isExcluded("Pictures/Family/New/Trip/", rules))
+        assertTrue(FolderRules.isExcluded("Pictures/Family/Private/Trip/", rules))
+        assertTrue(FolderRules.isExcluded("Pictures/Family2/", rules))
+        assertFalse(FolderRules.isExcluded("Pictures2/Family/", rules))
+        assertFalse(FolderRules.isVisibleSource("Pictures/Family/New/", "Pictures/Family/",
+            "DCIM/Other/", false, false, rules))
+        assertTrue(FolderRules.isVisibleSource("Pictures/Family/New/", "Pictures/Family/",
+            "DCIM/Other/", true, false, rules))
+    }
+
+    @Test fun directoryTreeIncludesIntermediateAndPersistedEmptyFoldersInPreorder() {
+        val paths = listOf("Pictures/A/Deep/Leaf/", "Pictures/A-Other/", "DCIM/Camera/",
+            "pictures/A/deep/Second/", "Pictures/Direct/")
+        val roots = listOf("Pictures/", "Pictures/A/Empty/")
+        val rows = FolderRules.directoryTree(paths, roots)
+        assertEquals(listOf("Pictures/", "Pictures/A/", "Pictures/A/Deep/",
+            "Pictures/A/Deep/Leaf/", "pictures/A/deep/Second/", "Pictures/A/Empty/",
+            "Pictures/A-Other/", "Pictures/Direct/").map(FolderRules::directoryKey),
+            rows.map { FolderRules.directoryKey(it.path) })
+        assertEquals(listOf(0, 1, 2, 3, 3, 2, 1, 1), rows.map { it.depth })
+        assertTrue(FolderRules.directoryTree(paths).any { it.path == "DCIM/" && it.depth == 0 })
+        assertTrue(FolderRules.directoryTree(paths, emptyList()).isEmpty())
+    }
+
     @Test fun collisionRenamesOnlyIncomingFile() {
         val existing = setOf("photo.jpg")
         val name = CollisionNames.pick("photo.jpg", 1000, null) { it in existing }

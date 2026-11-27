@@ -63,6 +63,8 @@ import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.SortCursor
 import com.marios.swipephotocleaner.core.SortKey
 import com.marios.swipephotocleaner.data.ExcludedFolder
+import com.marios.swipephotocleaner.data.asFolderRules
+import androidx.compose.material.icons.filled.Add
 import com.marios.swipephotocleaner.data.FolderPair
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.KeepReview
@@ -262,7 +264,7 @@ fun PairEditorScreen(
     pair: FolderPair?,
     knownPaths: List<String>,
     photos: List<GalleryPhoto>,
-    exclusions: List<String>,
+    exclusions: Map<String, Boolean>,
     onSave: (String, String, Boolean, Boolean, String?) -> Unit,
     onBack: () -> Unit
 ) {
@@ -331,33 +333,58 @@ fun SettingsScreen(
     knownPaths: List<String>,
     photos: List<GalleryPhoto>,
     accessDescription: String,
-    onAdd: (String) -> Unit,
-    onRemove: (ExcludedFolder) -> Unit,
+    onSetExcluded: (String, Boolean) -> Unit,
     onManageAccess: () -> Unit,
     onBack: () -> Unit
 ) {
     var showPicker by rememberSaveable { mutableStateOf(false) }
+    val rules = remember(exclusions) { exclusions.asFolderRules() }
+    val rows = remember(knownPaths, exclusions) {
+        FolderRules.directoryTree(knownPaths + exclusions.map { it.path },
+            exclusions.filter { it.excluded }.map { it.path })
+    }
+    val summaries = remember(photos) { folderTreeSummaries(photos) }
     Column(Modifier.fillMaxSize()) {
         Header("Settings", onBack)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Excluded folders", style = MaterialTheme.typography.titleLarge)
-            Text("Photos in these folders and their subfolders are hidden from sorting. You can still choose them as destinations.")
-            exclusions.forEach { folder ->
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            item {
+                Text("Excluded folders", style = MaterialTheme.typography.titleLarge)
+                Text("Excluded folders hide their photos and subfolders. Use × to include a branch again. Destinations remain available.",
+                    style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { showPicker = true }) { Text("Add folder") }
+            }
+            items(rows, key = { FolderRules.directoryKey(it.path) }) { row ->
+                val hidden = FolderRules.isExcluded(row.path, rules)
+                val summary = summaries[FolderRules.directoryKey(row.path)]
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(folder.path, Modifier.weight(1f))
-                    TextButton(onClick = { onRemove(folder) }) { Text("Remove") }
+                    FolderTreeIndent(row.depth)
+                    FolderTreeThumbnail(summary?.cover, 36.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (row.depth == 0) row.path else row.path.trimEnd('/').substringAfterLast('/'),
+                            style = MaterialTheme.typography.bodyMedium)
+                        Text((if (hidden) "Excluded" else "Included") + " · " +
+                            "${summary?.count ?: 0} photos", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { onSetExcluded(row.path, !hidden) }) {
+                        Icon(if (hidden) Icons.Default.Close else Icons.Default.Add,
+                            contentDescription = if (hidden) "Include ${row.path}" else "Exclude ${row.path}")
+                    }
                 }
             }
-            OutlinedButton(onClick = { showPicker = true }) { Text("Add folder") }
-            HorizontalDivider()
-            Text("Photo access", style = MaterialTheme.typography.titleLarge)
-            Text(accessDescription)
-            OutlinedButton(onClick = onManageAccess) { Text("Manage access") }
+            item {
+                HorizontalDivider()
+                Spacer(Modifier.height(12.dp))
+                Text("Photo access", style = MaterialTheme.typography.titleLarge)
+                Text(accessDescription)
+                OutlinedButton(onClick = onManageAccess) { Text("Manage access") }
+            }
         }
     }
     if (showPicker) FolderPicker(knownPaths, photos, exclusions = true, onChoose = {
-        onAdd(it)
+        onSetExcluded(it, true)
         showPicker = false
     }, onClose = { showPicker = false })
 }
@@ -368,7 +395,7 @@ fun SortDeckScreen(
     photos: List<GalleryPhoto>,
     pending: List<PendingDecision>,
     kept: List<KeepReview>,
-    exclusions: List<String>,
+    exclusions: Map<String, Boolean>,
     viewModel: OrganizerViewModel,
     onClose: () -> Unit,
     permissionRevision: Int = 0,

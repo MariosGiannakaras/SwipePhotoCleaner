@@ -1711,6 +1711,107 @@ class MediaStoreDeviceTest {
         }
     }
 
+    @Test fun settingsTreeCanIncludeAndReexcludeOneSubtreeWithoutMutatingMedia() = runBlocking {
+        val token = System.nanoTime()
+        val root = "Pictures/M06Tree$token/"
+        val restored = root + "A-Allowed/"
+        val nested = restored + "Nested/"
+        val other = root + "B-Hidden/"
+        val third = root + "C-Hidden/"
+        val fixturesByPath = listOf(root, restored, nested, other, third).associateWith {
+            create("tree_${it.trimEnd('/').substringAfterLast('/')}_$token.jpg", it, Color.BLUE)
+        }
+        val bytesBefore = fixturesByPath.values.associateWith(::hash)
+        val metadataBefore = fixturesByPath.values.associateWith(::metadata)
+        val dao = AppDatabase.get(context).dao()
+        val pair = FolderPair(leftPath = "Pictures/TreeLeft$token/", rightPath = "Pictures/TreeRight$token/")
+        val id = dao.savePair(pair)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val catalog = MediaCatalog(context)
+        val all = catalog.loadPhotos()
+        assertTrue(fixturesByPath.values.all { uri -> all.any { it.uri == uri } })
+        val existingRules = dao.allExclusions().asFolderRules()
+        val pendingUris = dao.allPending().map { it.photoUri }.toSet()
+        val keptUris = dao.observeKept().first().map { it.photoUri }.toSet()
+        val baseline = all.filter {
+            !FolderRules.isWithin(it.path, root) &&
+                FolderRules.isVisibleSource(it.path, pair.leftPath, pair.rightPath,
+                    false, false, existingRules) && it.uri.toString() !in pendingUris
+        }
+        suspend fun waitForRule(path: String, excluded: Boolean) {
+            val deadline = SystemClock.uptimeMillis() + 12_000
+            while (SystemClock.uptimeMillis() < deadline &&
+                FolderRules.isExcluded(path, dao.allExclusions().asFolderRules()) != excluded)
+                SystemClock.sleep(120)
+            assertEquals("Persisted effective rule for $path", excluded,
+                FolderRules.isExcluded(path, dao.allExclusions().asFolderRules()))
+        }
+        fun desc(label: String) = requireNotNull(device.wait(Until.findObject(By.desc(label)), 12_000)) {
+            "Missing $label: " + foregroundSnapshot(device)
+        }
+        fun label(text: String) = requireNotNull(device.wait(Until.findObject(By.text(text)), 12_000)) {
+            "Missing $text: " + foregroundSnapshot(device)
+        }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                desc("Settings").click()
+                label("Add folder").click()
+                label("Choose folder")
+                val search = requireNotNull(device.wait(Until.findObject(By.res("folderPickerSearch")), 12_000))
+                search.setText("M06Tree$token")
+                requireNotNull(device.wait(
+                    Until.findObject(By.res("folderPickerPath:$root")), 12_000)) {
+                    "Parent tree row missing: " + foregroundSnapshot(device)
+                }
+                // Capture before choosing, then reacquire the node after the frame settles.
+                captureVisualEvidence("exclusion-picker-tree")
+                requireNotNull(device.findObject(By.res("folderPickerPath:$root"))).click()
+                waitForRule(root, true)
+                desc("Include $restored").click()
+                waitForRule(restored, false)
+                desc("Exclude $restored")
+                assertTrue(FolderRules.isExcluded(root, dao.allExclusions().asFolderRules()))
+                assertTrue(FolderRules.isExcluded(other, dao.allExclusions().asFolderRules()))
+                assertTrue(FolderRules.isExcluded(third, dao.allExclusions().asFolderRules()))
+                assertFalse(FolderRules.isExcluded(nested, dao.allExclusions().asFolderRules()))
+                assertFalse(FolderRules.isExcluded(restored + "Future/", dao.allExclusions().asFolderRules()))
+                captureVisualEvidence("settings-exclusion-tree")
+                scenario.recreate()
+                desc("Exclude $restored").click()
+                waitForRule(restored, true)
+                desc("Include $restored").click()
+                waitForRule(restored, false)
+                desc("Exclude $restored")
+                label("Back").click()
+                label(pair.leftPath)
+                device.findObjects(By.text("Start / Continue sorting")).first().click()
+                assertNotNull("Both photos from the included subtree must be sortable",
+                    device.wait(Until.findObject(By.textStartsWith("${baseline.size + 2} remaining ·")), 20_000))
+                desc("Close sorting").click()
+                label("Keep / Trash")
+                device.findObjects(By.text("Start / Continue sorting")).last().click()
+                assertNotNull("The same rule must apply to Keep / Trash",
+                    device.wait(Until.findObject(By.textStartsWith(
+                        "${baseline.count { it.uri.toString() !in keptUris } + 2} remaining ·")), 20_000))
+                desc("Close sorting").click()
+                desc("Settings").click()
+                desc("Include $root").click()
+                waitForRule(root, false)
+                assertTrue("Removing the parent must clear its now-redundant overrides",
+                    dao.allExclusions().none { FolderRules.isWithin(it.path, root) })
+            }
+            fixturesByPath.values.forEach { uri ->
+                assertNull(dao.pendingFor(uri.toString()))
+                assertNull(dao.keptFor(uri.toString()))
+                assertEquals(bytesBefore[uri], hash(uri))
+                assertEquals(metadataBefore[uri], metadata(uri))
+            }
+        } finally {
+            dao.setFolderExcluded(root, false)
+            dao.deletePair(pair.copy(id = id))
+        }
+    }
+
     @Test fun approvedSubsetAfterReopeningDiskQueueLeavesThirdPhotoPending() = runBlocking {
         // This test has a normal disk-backed Room regression and two separate
         // CI-only stages that prove actual Android process restart via adb.

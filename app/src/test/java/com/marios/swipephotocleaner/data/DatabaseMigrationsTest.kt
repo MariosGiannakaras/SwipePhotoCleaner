@@ -48,7 +48,7 @@ class DatabaseMigrationsTest {
         }
     }
 
-    @Test fun opensRealVersionOneDatabaseWithPendingRowsViaRoomFour() = runBlocking {
+    @Test fun opensRealVersionOneDatabaseWithPendingRowsViaRoomFive() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val name = "legacy-v1-to-v2-test.db"
         context.deleteDatabase(name)
@@ -81,16 +81,21 @@ class DatabaseMigrationsTest {
                 legacy.execSQL("INSERT INTO sort_progress VALUES ('pair:9', 123, 7)")
                 legacy.execSQL("INSERT INTO folder_pairs VALUES (9, 'Pictures/Left/', 'Pictures/Right/', 0, 1, 100)")
                 legacy.execSQL("INSERT INTO folder_pairs VALUES (7, 'Pictures/Other/', 'Pictures/Again/', 0, 0, 200)")
+                legacy.execSQL("INSERT INTO global_exclusions VALUES ('Pictures/Old/')")
                 legacy.execSQL("PRAGMA user_version = 1")
             }
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
                 .addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
-                    DatabaseMigrations.MIGRATION_3_4)
+                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5)
                 .allowMainThreadQueries()
                 .build()
             try {
                 val uri = "content://media/external_primary/images/media/9"
                 val original = requireNotNull(migrated.dao().pendingFor(uri))
+                assertEquals(listOf(ExcludedFolder("Pictures/Old/", true)), migrated.dao().allExclusions())
+                migrated.dao().setFolderExcluded("Pictures/Old/Allowed/", false)
+                assertEquals(mapOf("Pictures/Old/" to true, "Pictures/Old/Allowed/" to false),
+                    migrated.dao().allExclusions().asFolderRules())
                 assertEquals(listOf(9L, 7L), migrated.dao().orderedPairIds())
                 val pair = requireNotNull(migrated.dao().pairFor(9L))
                 assertNull(pair.name)

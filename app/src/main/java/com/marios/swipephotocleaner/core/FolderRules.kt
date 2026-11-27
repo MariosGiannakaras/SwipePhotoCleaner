@@ -5,6 +5,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
+import java.util.Locale
 
 /** Paths are MediaStore volume-relative directories, not absolute filesystem paths. */
 object FolderRules {
@@ -42,6 +43,49 @@ object FolderRules {
     fun isExcluded(path: String, rules: Collection<String>): Boolean =
         rules.any { isWithin(path, it) }
 
+    /** Most-specific rule wins; exclusion wins an equal-length tie (legacy case variants). */
+    fun isExcluded(path: String, rules: Map<String, Boolean>): Boolean =
+        rules.entries.filter { isWithin(path, it.key) }
+            .maxWithOrNull(compareBy<Map.Entry<String, Boolean>> { it.key.trimEnd('/').length }
+                .thenBy { it.value })?.value ?: false
+
+    fun directoryKey(path: String): String = (path.trimEnd('/') + "/").lowercase(Locale.ROOT)
+
+    /** Include the actual directory and all volume-relative ancestors. */
+    fun ancestors(path: String): List<String> {
+        val components = path.trim('/').split('/').filter { it.isNotEmpty() }
+        return components.indices.map { index -> components.take(index + 1).joinToString("/", postfix = "/") }
+    }
+
+    data class DirectoryRow(val path: String, val depth: Int)
+
+    /** True directory preorder, including missing intermediate directories.
+     * With roots supplied, show only their subtrees, even when no photo is visible. */
+    fun directoryTree(paths: Collection<String>, roots: Collection<String>? = null): List<DirectoryRow> {
+        val directories = linkedMapOf<String, String>()
+        (roots.orEmpty() + paths).forEach { path ->
+            ancestors(path).forEach { ancestor ->
+                if (roots == null || roots.any { isWithin(ancestor, it) }) {
+                    directories.putIfAbsent(directoryKey(ancestor), ancestor)
+                }
+            }
+        }
+        // A named root with another displayed ancestor is nested, not duplicated.
+        val children = directories.values.groupBy { path ->
+            ancestors(path).dropLast(1).lastOrNull()?.let(::directoryKey)
+                ?.takeIf { it in directories }
+        }
+        val rows = mutableListOf<DirectoryRow>()
+        fun visit(parent: String?, depth: Int) {
+            children[parent].orEmpty().sortedBy(::directoryKey).forEach { path ->
+                rows += DirectoryRow(path, depth)
+                visit(directoryKey(path), depth + 1)
+            }
+        }
+        visit(null, 0)
+        return rows
+    }
+
     fun isVisibleSource(
         path: String,
         left: String,
@@ -52,6 +96,12 @@ object FolderRules {
     ): Boolean = !isExcluded(path, globalExclusions) &&
         (showLeft || !isWithin(path, left)) &&
         (showRight || !isWithin(path, right))
+
+    fun isVisibleSource(
+        path: String, left: String, right: String, showLeft: Boolean, showRight: Boolean,
+        globalExclusions: Map<String, Boolean>
+    ): Boolean = !isExcluded(path, globalExclusions) &&
+        (showLeft || !isWithin(path, left)) && (showRight || !isWithin(path, right))
 }
 
 object CollisionNames {

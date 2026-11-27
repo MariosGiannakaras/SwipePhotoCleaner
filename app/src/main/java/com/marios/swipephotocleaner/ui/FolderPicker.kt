@@ -2,7 +2,6 @@ package com.marios.swipephotocleaner.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,7 +20,6 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,8 +41,15 @@ fun FolderPicker(
     var query by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val grouped = remember(photos) { photos.groupBy { it.path } }
-    val visible = remember(paths, query) {
-        paths.distinct().sorted().filter { it.contains(query.trim(), ignoreCase = true) }
+    val rows = remember(paths, exclusions) {
+        if (exclusions) FolderRules.directoryTree(paths)
+        else paths.distinct().sorted().map { FolderRules.DirectoryRow(it, 0) }
+    }
+    val visible = remember(rows, query) {
+        rows.filter { it.path.contains(query.trim(), ignoreCase = true) }
+    }
+    val summaries = remember(photos, exclusions) {
+        if (exclusions) folderTreeSummaries(photos) else emptyMap()
     }
     val latestChoose by rememberUpdatedState(onChoose)
     val browser = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -76,24 +81,27 @@ fun FolderPicker(
                 else "Destinations are relative to each photo's current storage volume; no cross-volume moves.",
                 style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(query, { query = it }, singleLine = true,
-                label = { Text("Search folders") }, modifier = Modifier.fillMaxWidth())
+                label = { Text("Search folders") }, modifier = Modifier.fillMaxWidth().testTag("folderPickerSearch"))
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 230.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(visible, key = { it }) { path ->
+                items(visible, key = { it.path }) { row ->
+                    val path = row.path
                     val images = grouped[path].orEmpty()
+                    val summary = summaries[FolderRules.directoryKey(path)]
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                        .clickable { onChoose(path) }.padding(vertical = 4.dp, horizontal = 2.dp),
+                        .testTag("folderPickerPath:$path").clickable { onChoose(path) }
+                        .padding(vertical = 4.dp, horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                            val cover = images.firstOrNull()
-                            if (cover != null) GalleryImage(cover.uri, Modifier.fillMaxSize(), 192, ContentScale.Crop, cover)
-                            else Icon(Icons.Default.Folder, contentDescription = null)
-                        }
+                        FolderTreeIndent(row.depth)
+                        FolderTreeThumbnail(if (exclusions) summary?.cover else images.firstOrNull(),
+                            if (exclusions) 40.dp else 48.dp)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(path, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("${images.size} accessible photos", style = MaterialTheme.typography.labelSmall)
+                            Text(if (exclusions && row.depth > 0 && query.isBlank())
+                                path.trimEnd('/').substringAfterLast('/') else path,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("${if (exclusions) summary?.count ?: 0 else images.size} accessible photos",
+                                style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }

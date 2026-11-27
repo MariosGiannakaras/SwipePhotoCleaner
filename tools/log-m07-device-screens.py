@@ -40,6 +40,8 @@ SCREEN_IDS = (
     "review-long-name",
     "review-error-details",
     "settings-exclusions",
+    "settings-exclusion-tree",
+    "exclusion-picker-tree",
     "folder-picker-settings",
     "folder-picker-editor",
     "review-multi",
@@ -106,7 +108,7 @@ FOCUSED = {
     "review-populated", "review-selected", "review-drag-selected", "preview", "preview-zoom",
     "preview-return", "preview-portrait", "preview-panorama", "album-first",
     "album-next", "editor-populated-long", "editor-duplicate-disabled",
-    "editor-excluded-source", "settings-exclusions",
+    "editor-excluded-source", "settings-exclusions", "settings-exclusion-tree", "exclusion-picker-tree",
 }
 SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 MAX_BYTES = 500_000

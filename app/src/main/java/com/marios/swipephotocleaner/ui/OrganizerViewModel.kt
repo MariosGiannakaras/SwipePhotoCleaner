@@ -15,6 +15,7 @@ import com.marios.swipephotocleaner.core.ConsentBatch
 import com.marios.swipephotocleaner.core.ConsentRow
 import com.marios.swipephotocleaner.data.AppDatabase
 import com.marios.swipephotocleaner.data.ExcludedFolder
+import com.marios.swipephotocleaner.data.asFolderRules
 import com.marios.swipephotocleaner.data.FolderPair
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.KeepReview
@@ -165,8 +166,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         viewModelScope.launch {
-            val excluded = exclusions.value.orEmpty().map { it.path }
             try {
+                val excluded = dao.allExclusions().asFolderRules()
                 val saved = dao.savePairWithOrder(
                     FolderPair(
                         id = id,
@@ -200,17 +201,21 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun addExclusion(path: String) {
+    fun setFolderExcluded(path: String, excluded: Boolean) {
         val normalized = FolderRules.normalize(path)
         if (normalized == null) {
             _message.value = "Choose a valid folder."
             return
         }
-        viewModelScope.launch { dao.addExclusion(ExcludedFolder(normalized)) }
-    }
-
-    fun removeExclusion(item: ExcludedFolder) {
-        viewModelScope.launch { dao.removeExclusion(item) }
+        viewModelScope.launch {
+            try {
+                dao.setFolderExcluded(normalized, excluded)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                report("Could not update folder exclusion. Try again.")
+            }
+        }
     }
 
     suspend fun progress(modeKey: String): SortKey? = progressLock.withLock {

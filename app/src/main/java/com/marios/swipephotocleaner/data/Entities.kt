@@ -37,7 +37,13 @@ data class PendingDecision(
 )
 
 @Entity(tableName = "global_exclusions")
-data class ExcludedFolder(@PrimaryKey val path: String)
+data class ExcludedFolder(
+    @PrimaryKey val path: String,
+    @ColumnInfo(defaultValue = "1") val excluded: Boolean = true
+)
+
+/** Preserve case-spelling in storage while matching whole directory components. */
+fun List<ExcludedFolder>.asFolderRules(): Map<String, Boolean> = associate { it.path to it.excluded }
 
 @Entity(tableName = "keep_reviews")
 data class KeepReview(@PrimaryKey val photoUri: String, val reviewedAt: Long = System.currentTimeMillis())

@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.marios.swipephotocleaner.ui.*
 import com.marios.swipephotocleaner.core.ConsentBatch
 import com.marios.swipephotocleaner.data.FolderPair
+import com.marios.swipephotocleaner.data.asFolderRules
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -254,7 +255,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 pair = resolved,
                                 knownPaths = knownPaths,
                                 photos = photos,
-                                exclusions = exclusions.map { it.path },
+                                exclusions = exclusions.asFolderRules(),
                                 onSave = { l, r, sl, sr, name ->
                                     vm.savePair(resolved?.id ?: 0, l, r, sl, sr, name) { route = "home" }
                                 },
@@ -267,15 +268,14 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 photos = photos,
                             accessDescription = if (access == Access.FULL)
                                 "Full photo access" else "Limited photo access. Only selected photos are visible.",
-                            onAdd = vm::addExclusion,
-                            onRemove = vm::removeExclusion,
+                            onSetExcluded = vm::setFolderExcluded,
                             onManageAccess = ::openAppSettings,
                             onBack = ::back
                         )
                         "sort" -> ResolvedPairRoute(pairId, pair, ::back) { resolved ->
                             SortDeckScreen(
                                 pair = resolved, photos = photos, pending = pending,
-                                kept = kept, exclusions = exclusions.map { it.path },
+                                kept = kept, exclusions = exclusions.asFolderRules(),
                                 viewModel = vm, onClose = ::back,
                                 permissionRevision = permissionRefresh,
                                 galleryReady = snapshot.permissionRevision == permissionRefresh,

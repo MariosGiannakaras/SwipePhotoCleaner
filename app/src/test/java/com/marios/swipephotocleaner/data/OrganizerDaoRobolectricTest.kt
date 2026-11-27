@@ -40,6 +40,26 @@ class OrganizerDaoRobolectricTest {
         modifiedMs = 1720000000000L
     )
 
+    @Test fun exclusionSubtreeOverridesAreAtomicAndDoNotLeaveOrphanRules() = runBlocking {
+        val root = "Pictures/"
+        val branch = "Pictures/Family/"
+        val nested = "Pictures/Family/Private/"
+        val other = "DCIM/"
+        dao.setFolderExcluded(root, true)
+        dao.setFolderExcluded(other, true)
+        dao.setFolderExcluded(branch, false)
+        assertEquals(mapOf(root to true, branch to false, other to true),
+            dao.allExclusions().asFolderRules())
+        dao.setFolderExcluded(nested, true)
+        assertEquals(false, dao.allExclusions().asFolderRules()[branch])
+        assertEquals(true, dao.allExclusions().asFolderRules()[nested])
+        dao.setFolderExcluded("pictures/FAMILY/", true)
+        assertEquals(mapOf(root to true, other to true), dao.allExclusions().asFolderRules())
+        dao.setFolderExcluded(branch, false)
+        dao.setFolderExcluded(root, false)
+        assertEquals(mapOf(other to true), dao.allExclusions().asFolderRules())
+    }
+
     @Test fun largePendingRemovalIsChunkedAndLeavesUnselectedRows() = runBlocking {
         val uris = (1..2201).map { "content://media/external_primary/images/media/$it" }
         val untouched = pending("content://media/external_primary/images/media/9999")

@@ -11,6 +11,7 @@ import androidx.room.Transaction
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
+import com.marios.swipephotocleaner.core.FolderRules
 
 @Dao
 interface OrganizerDao {
@@ -84,6 +85,25 @@ interface OrganizerDao {
     @Delete
     suspend fun removeExclusion(item: ExcludedFolder)
 
+    @Query("SELECT * FROM global_exclusions")
+    suspend fun allExclusions(): List<ExcludedFolder>
+
+    @Delete
+    suspend fun removeExclusionRows(items: List<ExcludedFolder>)
+
+    /** Set this entire subtree to the chosen state. Keep only overrides that
+     * differ from its nearest ancestor, and never leave orphan exceptions. */
+    @Transaction
+    suspend fun setFolderExcluded(path: String, excluded: Boolean) {
+        val normalized = FolderRules.normalize(path) ?: return
+        val current = allExclusions()
+        val subtree = current.filter { FolderRules.isWithin(it.path, normalized) }
+        val inherited = FolderRules.isExcluded(normalized,
+            current.filterNot { it in subtree }.asFolderRules())
+        if (subtree.isNotEmpty()) removeExclusionRows(subtree)
+        if (excluded != inherited) addExclusion(ExcludedFolder(normalized, excluded))
+    }
+
     @Query("SELECT * FROM keep_reviews")
     fun observeKept(): Flow<List<KeepReview>>
 
@@ -149,7 +169,7 @@ interface OrganizerDao {
         KeepReview::class,
         SortProgress::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -163,7 +183,7 @@ abstract class AppDatabase : RoomDatabase() {
                 AppDatabase::class.java,
                 "swipe-photo-cleaner.db"
             ).addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
-                DatabaseMigrations.MIGRATION_3_4).build().also { INSTANCE = it }
+                DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5).build().also { INSTANCE = it }
         }
     }
 }
