@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.zIndex
@@ -127,7 +128,7 @@ fun HomeScreen(
         Header("SwipePhotoCleaner", onSettings = onSettings)
         BatchStatusStrip(batchReceipt, onDismissBatchReceipt)
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().testTag("homeList"),
             state = listState,
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -220,9 +221,11 @@ fun HomeScreen(
                 .mapNotNull { it.destinationPath }
                 .filter { it !in activePaths }.distinct()
             if (oldPaths.isNotEmpty()) {
-                item { Text("Pending folders", style = MaterialTheme.typography.titleLarge) }
+                item { Text("Pending folders", Modifier.testTag("pendingFoldersHeader"),
+                    style = MaterialTheme.typography.titleLarge) }
                 items(oldPaths) { path ->
-                    TextButton(onClick = { onReview(path, false) }) {
+                    TextButton(onClick = { onReview(path, false) },
+                        modifier = Modifier.testTag("pendingFolder:$path")) {
                         Text(path + " (" + pending.count { it.destinationPath == path } + ")")
                     }
                 }
@@ -336,6 +339,7 @@ fun PairEditorScreen(
     }, onClose = { pickerFor = null })
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun SettingsScreen(
     exclusions: List<ExcludedFolder>,
@@ -355,7 +359,7 @@ fun SettingsScreen(
             exclusions.filter { it.excluded }.map { it.path })
     }
     val summaries = remember(photos) { folderTreeSummaries(photos) }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         Header("Settings", onBack)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -379,9 +383,14 @@ fun SettingsScreen(
                             "${summary?.count ?: 0} photos", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = { onSetExcluded(row.path, !hidden) }) {
+                    val action = if (hidden) "Include" else "Exclude"
+                    IconButton(
+                        onClick = { onSetExcluded(row.path, !hidden) },
+                        modifier = Modifier.testTag("exclusionToggle:$action:${row.path}")
+                            .semantics { contentDescription = "$action ${row.path}" }
+                    ) {
                         Icon(if (hidden) Icons.Default.Close else Icons.Default.Add,
-                            contentDescription = if (hidden) "Include ${row.path}" else "Exclude ${row.path}")
+                            contentDescription = null)
                     }
                 }
             }
@@ -940,6 +949,7 @@ fun ReviewScreen(
                                         contentDescription = "Selected",
                                         tint = Color.White,
                                         modifier = Modifier.size(16.dp)
+                                            .testTag("reviewSelectedBadge:${item.photoUri}")
                                     )
                                 }
                             }
@@ -957,6 +967,7 @@ fun ReviewScreen(
                     enabled = !busy && selected.isNotEmpty(),
                     onClick = { onExecute(selected) },
                     modifier = Modifier.fillMaxWidth().padding(12.dp)
+                        .testTag("reviewExecute:${if (isTrash) "trash" else "move"}:${selected.size}")
                 ) {
                     Text((if (isTrash) "Move to trash (" else "Move (") + selected.size + ")")
                 }

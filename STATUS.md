@@ -2,7 +2,7 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-- **Milestones completed: 4/12 (33%). Phase 1/4 — follow-up implementation and validation.** Scope reopened per user's approval of album-like vertical navigation and additional UX features. M01/M02/M04 carry forward approved decisions, existing app/module and unchanged MediaStore mutation source. M03 restored for the implemented enhancement source; M05 reopened for the newly authorized Android 17 target/toolchain migration; M06–M12 remain open until Android validation, visuals, audit, signing/upgrade and delivery criteria pass. Released v0.1.2 remains complete, available and untouched; no new APK yet.
+- **Milestones completed: 5/12 (41%). Phase 1/4 — follow-up implementation and validation.** Scope reopened per user's approval of album-like vertical navigation and additional UX features. M01/M02/M04 carry forward approved decisions, existing app/module and unchanged MediaStore mutation source. M03 restored for the implemented enhancement source; M05 now evidenced by successful SDK-37.2 compilation, JVM and lint on source 081b7b328b52325754218cef54c828d4af8bf3a3; corrected source must be revalidated. M06–M12 remain open until Android validation, visuals, audit, signing/upgrade and delivery criteria pass. Released v0.1.2 remains complete, available and untouched; no new APK yet.
 - **User action: None required.** Agent owns implementation/CI/emulator verification; no intermediate phone QA, signing changes, tokens or computer commands required.
 - Branch: `main`; no open PR.
 
@@ -16,7 +16,7 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M02 | 1/4 | Android/Compose module and entry point committed | [x] |
 | M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
-| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [ ] |
+| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
 | M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
 | M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
 | M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
@@ -28,6 +28,8 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+- **2026-11-27 — First successful target-37.2 compile/JVM/lint and actual device regression batch.** [CI #46023442031](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46023442031) on exact source 081b7b328b52325754218cef54c828d4af8bf3a3: SDK/host/model preparation, app and instrumentation compile, lint, 88/88 JVM, JUnit signatures PASS (M05 evidenced on that revision); stable Android 37.2 google_apis_ps16k x86_64 boot PASS. Connected tests 53/60 passed, 7 failed; native post-suite stages skipped, 69/78 partial captures. A05 provider, A09 and A10 regression evidence PASS. Diagnosed actual reorder regression: storage item shifted lazy-list indices by one; derive offset from stable keyed layout and add JVM coverage. Three Home navigation failures assumed nonvisible/overshot list content; use bounded bidirectional native scrolling and exact visible resource IDs for folder entry/orphan pending list, preserving independent Room/review/byte assertions. Actual multi-select screenshot shows seven badges and visible Move (7), but text selector failed; target the enabled exact-count/type button tag. Range test reported 5 selected but only one badge at immediate query; await and assert exact eligible-URI badges, no in-flight badge, and retain real screenshot even if assertions fail. Exclusion rule persisted and labels changed to Included; publish action description/tag on actual clickable icon button and require exact updated action, then exercise recurrence/relaunch. All seven scenarios remain mandatory; none are disabled. Local full diff review, independent offset arithmetic (99 cases), 51/51 test method inventory and tag consistency PASS; actual new Kotlin/Android execution still needed. M05 5/12 (41% floor), Phase 1/4; rerun compile/lint/JVM on corrected source required before source sign-off, M06 next; no signed APK. User action: None required.
 
 - **2026-11-27 — Generated-assets fix candidate dispatched.** Non-force fast-forward of ci-emulator from 0fe1c52dffc4cdb2988691aa61a104c28993fe50 to exact source `081b7b328b52325754218cef54c828d4af8bf3a3` (ahead 2, behind 0) after checking no active/queued/waiting/requested workflows. [CI #46023442031](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46023442031) observed in progress. Await model preparation checksum, compile/lint/JVM, compiled test method signatures, emulator/device and screenshot evidence. No duplicated run or final APK. 4/12 (33%), Phase 1/4. User action: None required.
 

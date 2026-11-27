@@ -27,6 +27,9 @@ import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.ui.OrganizerViewModel
 import androidx.test.core.app.ActivityScenario
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.Until
@@ -884,24 +887,12 @@ class MediaStoreDeviceTest {
         val keepKey = "keep-trash"
         val selected = listOf(first, second, trash, reviewedKeep).map { it.toString() }
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        fun findHomeText(text: String): androidx.test.uiautomator.UiObject2 {
-            repeat(7) {
-                val node = device.findObject(By.text(text))
-                if (node != null) return node
-                device.swipe(
-                    device.displayWidth / 2, (device.displayHeight * 0.78f).toInt(),
-                    device.displayWidth / 2, (device.displayHeight * 0.28f).toInt(),
-                    18
-                )
-                SystemClock.sleep(250)
-            }
-            throw AssertionError("Home item missing: " + text + "; " +
-                foregroundSnapshot(device))
-        }
         fun showReview(homeLabel: String, title: String, pendingCount: Int, captureTrash: Boolean = false) {
             assertNotNull("Home did not render",
                 device.wait(Until.findObject(By.text("SwipePhotoCleaner")), 15_000))
-            findHomeText(homeLabel).click()
+            val homeSelector = if (homeLabel.endsWith('/')) By.res("folderPreview:$homeLabel")
+                else By.text(homeLabel)
+            findHomeNode(device, homeSelector, homeLabel).click()
             assertNotNull("Wrong review title for " + homeLabel,
                 device.wait(Until.findObject(By.text(title)), 10_000))
             val expected = if (pendingCount == 1) "1 pending photo"
@@ -1168,7 +1159,7 @@ class MediaStoreDeviceTest {
                     screenshot.delete()
                 }
                 assertNotNull("Seven-photo batch button missing",
-                    device.wait(Until.findObject(By.text("Move (7)")), 10_000))
+                    device.wait(Until.findObject(By.res("reviewExecute:move:7").enabled(true)), 10_000))
             }
             // Use the same disposable photos at a genuinely narrower logical
             // viewport. Restore the emulator's previous override even if a
@@ -1193,7 +1184,7 @@ class MediaStoreDeviceTest {
                     requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
                     requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
                     assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
-                    val move = requireNotNull(device.wait(Until.findObject(By.text("Move (7)")), 8_000))
+                    val move = requireNotNull(device.wait(Until.findObject(By.res("reviewExecute:move:7").enabled(true)), 8_000))
                     assertTrue("Compact move action is outside viewport",
                         move.visibleBounds.bottom <= device.displayHeight)
                     captureVisualEvidence("review-compact-selected")
@@ -1232,7 +1223,7 @@ class MediaStoreDeviceTest {
                         SystemClock.sleep(200)
                     }
                     assertEquals("Expanded Review should contain four columns", 4, rowCount)
-                    assertNotNull(device.wait(Until.findObject(By.text("Move (7)")), 8_000))
+                    assertNotNull(device.wait(Until.findObject(By.res("reviewExecute:move:7").enabled(true)), 8_000))
                     captureVisualEvidence("review-expanded-selected")
                 }
             } finally {
@@ -1504,13 +1495,8 @@ class MediaStoreDeviceTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertNotNull("New pair destination missing after relaunch",
                     device.wait(Until.findObject(By.text(newRight)), 20_000))
-                assertNotNull("Old pending folder section missing after pair edit",
-                    device.wait(Until.findObject(By.text("Pending folders")), 12_000))
-                val previous = device.wait(
-                    Until.findObject(By.text("$oldRight (1)")), 12_000
-                )
-                assertNotNull("Old queued destination must remain reviewable", previous)
-                previous!!.click()
+                findHomeNode(device, By.res("pendingFoldersHeader"), "Pending folders")
+                findHomeNode(device, By.res("pendingFolder:$oldRight"), "Old queued destination").click()
                 assertNotNull("Old destination Review did not open",
                     device.wait(Until.findObject(By.text("1 pending photo")), 12_000))
                 assertNotNull("Old destination Review title changed",
@@ -1594,13 +1580,8 @@ class MediaStoreDeviceTest {
 
                 assertNotNull("New right destination not shown after UI save",
                     device.wait(Until.findObject(By.text(newRight)), 16_000))
-                assertNotNull("Old queue no longer visible in Pending folders",
-                    device.wait(Until.findObject(By.text("Pending folders")), 12_000))
-                val oldFolder = device.wait(
-                    Until.findObject(By.text("$oldRight (1)")), 12_000
-                )
-                assertNotNull("Old queue destination not selectable", oldFolder)
-                oldFolder!!.click()
+                findHomeNode(device, By.res("pendingFoldersHeader"), "Pending folders")
+                findHomeNode(device, By.res("pendingFolder:$oldRight"), "Old queued destination").click()
                 assertNotNull("Old Review lost queued photo after editor Save",
                     device.wait(Until.findObject(By.text("1 pending photo")), 12_000))
             }
@@ -1614,11 +1595,7 @@ class MediaStoreDeviceTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertNotNull("Edited destination missing after Activity relaunch",
                     device.wait(Until.findObject(By.text(newRight)), 20_000))
-                val oldFolder = device.wait(
-                    Until.findObject(By.text("$oldRight (1)")), 12_000
-                )
-                assertNotNull("Old pending folder lost after Activity relaunch", oldFolder)
-                oldFolder!!.click()
+                findHomeNode(device, By.res("pendingFolder:$oldRight"), "Old queued destination after relaunch").click()
                 assertNotNull("Old Review not restored on Activity relaunch",
                     device.wait(Until.findObject(By.text("1 pending photo")), 12_000))
                 assertNotNull("Original photo absent in restored Review",
@@ -1834,6 +1811,13 @@ class MediaStoreDeviceTest {
         fun desc(label: String) = requireNotNull(device.wait(Until.findObject(By.desc(label)), 12_000)) {
             "Missing $label: " + foregroundSnapshot(device)
         }
+        fun exclusionAction(path: String, include: Boolean): UiObject2 {
+            val action = if (include) "Include" else "Exclude"
+            return requireNotNull(device.wait(Until.findObject(
+                By.res("exclusionToggle:$action:$path").desc("$action $path")), 12_000)) {
+                "Missing $action $path: " + foregroundSnapshot(device)
+            }
+        }
         fun label(text: String) = requireNotNull(device.wait(Until.findObject(By.text(text)), 12_000)) {
             "Missing $text: " + foregroundSnapshot(device)
         }
@@ -1852,9 +1836,9 @@ class MediaStoreDeviceTest {
                 captureVisualEvidence("exclusion-picker-tree")
                 requireNotNull(device.findObject(By.res("folderPickerPath:$root"))).click()
                 waitForRule(root, true)
-                desc("Include $restored").click()
+                exclusionAction(restored, include = true).click()
                 waitForRule(restored, false)
-                desc("Exclude $restored")
+                exclusionAction(restored, include = false)
                 assertTrue(FolderRules.isExcluded(root, dao.allExclusions().asFolderRules()))
                 assertTrue(FolderRules.isExcluded(other, dao.allExclusions().asFolderRules()))
                 assertTrue(FolderRules.isExcluded(third, dao.allExclusions().asFolderRules()))
@@ -1862,11 +1846,11 @@ class MediaStoreDeviceTest {
                 assertFalse(FolderRules.isExcluded(restored + "Future/", dao.allExclusions().asFolderRules()))
                 captureVisualEvidence("settings-exclusion-tree")
                 scenario.recreate()
-                desc("Exclude $restored").click()
+                exclusionAction(restored, include = false).click()
                 waitForRule(restored, true)
-                desc("Include $restored").click()
+                exclusionAction(restored, include = true).click()
                 waitForRule(restored, false)
-                desc("Exclude $restored")
+                exclusionAction(restored, include = false)
                 label("Back").click()
                 label(pair.leftPath)
                 device.findObjects(By.text("Start / Continue sorting")).first().click()
@@ -1880,7 +1864,7 @@ class MediaStoreDeviceTest {
                         "${baseline.count { it.uri.toString() !in keptUris } + 2} remaining ·")), 20_000))
                 desc("Close sorting").click()
                 desc("Settings").click()
-                desc("Include $root").click()
+                exclusionAction(root, include = true).click()
                 waitForRule(root, false)
                 assertTrue("Removing the parent must clear its now-redundant overrides",
                     dao.allExclusions().none { FolderRules.isWithin(it.path, root) })
@@ -2477,6 +2461,42 @@ class MediaStoreDeviceTest {
         assertNull("Verified completed move should be reconciled", db.dao().pendingFor(uri.toString()))
         assertEquals(destination, metadata(uri).path)
         assertEquals(expectedHash, hash(uri))
+    }
+
+    /** Home has a scrollable storage header and potentially many pair cards.
+     * Search real visible controls from either direction; never click a clipped
+     * stale offscreen node or assume all queued folders fit on one screen. */
+    private fun findHomeNode(device: UiDevice, selector: BySelector, label: String): UiObject2 {
+        requireNotNull(device.wait(Until.findObject(By.res("homeList")), 15_000)) {
+            "Home list missing: " + foregroundSnapshot(device)
+        }
+        fun visible(): UiObject2? = try {
+            val node = device.findObject(selector)
+            val viewport = device.findObject(By.res("homeList"))?.visibleBounds
+            val bounds = node?.visibleBounds
+            if (node != null && viewport != null && bounds != null &&
+                bounds.width() > 0 && bounds.height() > 0 &&
+                viewport.contains(bounds.centerX(), bounds.centerY())) node else null
+        } catch (_: StaleObjectException) { null }
+
+        visible()?.let { return it }
+        for (direction in listOf(Direction.UP, Direction.DOWN)) {
+            for (attempt in 0 until 12) {
+                val list = requireNotNull(device.findObject(By.res("homeList")))
+                val more = try { list.scroll(direction, 0.45f) }
+                    catch (_: StaleObjectException) { true }
+                // Let the newly composed LazyColumn children publish semantics.
+                SystemClock.sleep(300)
+                visible()?.let { return it }
+                if (!more) break
+            }
+        }
+        // Last bounded wait also covers an asynchronously loaded Room list.
+        return requireNotNull(device.wait(Until.findObject(selector), 5_000)) {
+            "Home item missing: $label; " + foregroundSnapshot(device)
+        }.let {
+            requireNotNull(visible()) { "Home item not visible: $label; " + foregroundSnapshot(device) }
+        }
     }
 
     private fun foregroundSnapshot(device: UiDevice): String {
@@ -3453,8 +3473,23 @@ class MediaStoreDeviceTest {
                     if (held) inject(MotionEvent.ACTION_CANCEL, x, y)
                 }
                 assertNotNull(device.wait(Until.findObject(By.text("5 selected")), 12_000))
-                assertEquals(5, device.findObjects(By.desc("Selected")).size)
+                val expectedSelected = images.filterIndexed { index, _ -> index != 2 }
+                val badgeDeadline = SystemClock.uptimeMillis() + 12_000
+                // The count and LazyGrid children's accessibility updates are
+                // published separately. Wait for every specific marked tile.
+                while (SystemClock.uptimeMillis() < badgeDeadline &&
+                    (device.findObjects(By.desc("Selected")).size != 5 ||
+                        expectedSelected.any { !device.hasObject(By.res("reviewSelectedBadge:$it")) })) {
+                    SystemClock.sleep(120)
+                }
+                // Preserve the actual frame even if accessibility or rendering is still wrong.
                 captureVisualEvidence("review-drag-selected")
+                assertEquals("Every selected tile must expose its rendered check", 5,
+                    device.findObjects(By.desc("Selected")).size)
+                assertTrue("The exact five eligible tiles must show selection",
+                    expectedSelected.all { device.hasObject(By.res("reviewSelectedBadge:$it")) })
+                assertFalse("Unverified operation must not show a selected mark",
+                    device.hasObject(By.res("reviewSelectedBadge:${images[2]}")))
                 images.forEach { uri ->
                     assertNotNull(dao.pendingFor(uri.toString()))
                     assertEquals(originals[uri], hash(uri))

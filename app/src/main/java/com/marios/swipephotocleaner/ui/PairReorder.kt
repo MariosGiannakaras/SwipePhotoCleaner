@@ -15,6 +15,12 @@ internal fun movedPair(ids: List<Long>, id: Long, to: Int): List<Long> {
     return ids.toMutableList().apply { removeAt(from); add(to, id) }
 }
 
+/** Offset of the first reorderable card in the actual lazy list layout. */
+internal fun pairLayoutOffset(layoutIndex: Int, ids: List<Long>, id: Long): Int? {
+    val pairIndex = ids.indexOf(id)
+    return if (pairIndex >= 0 && layoutIndex >= pairIndex) layoutIndex - pairIndex else null
+}
+
 @Composable
 internal fun rememberPairReorder(
     pairs: List<FolderPair>,
@@ -43,6 +49,7 @@ internal class PairReorderState(
     var dragId by mutableStateOf<Long?>(null)
         private set
     private var dragCenter by mutableFloatStateOf(0f)
+    private var firstPairLayoutIndex = 0
 
     val visiblePairs: List<FolderPair>
         get() {
@@ -65,7 +72,11 @@ internal class PairReorderState(
     fun start(id: Long): Boolean {
         if (draft != null || dragId != null) return false
         val item = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id } ?: return false
-        draft = pairs.map { it.id }
+        val order = pairs.map { it.id }
+        // The list may include storage/header items before the reorderable cards.
+        // Derive the actual offset from the keyed item, not a fixed header count.
+        firstPairLayoutIndex = pairLayoutOffset(item.index, order, id) ?: return false
+        draft = order
         dragCenter = item.offset + item.size / 2f
         dragId = id
         return true
@@ -83,9 +94,9 @@ internal class PairReorderState(
         val index = order.indexOf(id)
         val items = list.layoutInfo.visibleItemsInfo
         val dragged = items.firstOrNull { it.key == id } ?: return
-        // Header is one item. Wait until the keyed LazyColumn has applied the
-        // previous reorder, avoiding oscillation from stale layout positions.
-        if (dragged.index != index + 1) return
+        // Wait until the keyed LazyColumn has applied the previous reorder,
+        // avoiding oscillation from stale layout positions.
+        if (dragged.index != index + firstPairLayoutIndex) return
         val currentCenter = dragged.offset + dragged.size / 2f
         val otherPairs = items.filter { (it.key as? Long)?.let { key -> key != id && key in order } == true }
         val target = if (dragCenter > currentCenter) {
