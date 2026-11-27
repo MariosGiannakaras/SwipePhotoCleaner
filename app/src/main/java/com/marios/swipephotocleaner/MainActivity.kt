@@ -115,6 +115,18 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val requestAccess = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { renewPermissionRevision() }
+    // Video read access is optional and used only for aggregate storage metadata.
+    val requestVideoAccess = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { renewPermissionRevision() }
+    fun allowVideoAccess() {
+        if (Build.VERSION.SDK_INT >= 34) requestVideoAccess.launch(arrayOf(
+            Manifest.permission.READ_MEDIA_IMAGES,
+            Manifest.permission.READ_MEDIA_VIDEO,
+            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+        )) else if (Build.VERSION.SDK_INT >= 33) requestVideoAccess.launch(
+            arrayOf(Manifest.permission.READ_MEDIA_VIDEO))
+    }
     fun openAppSettings() {
         // RequestMultiplePermissions immediately succeeds for already-granted
         // access, so it cannot act as the Settings "Manage access" action.
@@ -280,8 +292,12 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                     // Do not mount an actionable deck, editor or empty Review
                     // before persisted exclusions, decisions and Keep state load.
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(if (storageFaults.isEmpty()) "Loading saved decisions…"
-                            else "Unable to load saved decisions. Retrying…")
+                        Column(horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (storageFaults.isEmpty()) CircularProgressIndicator(Modifier.size(28.dp))
+                            Text(if (storageFaults.isEmpty()) "Loading saved decisions…"
+                                else "Unable to load saved decisions. Retrying…")
+                        }
                     }
                 } else {
                     // Keep text-heavy routes readable in expanded windows (DeX,
@@ -305,7 +321,12 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 onReorder = vm::reorderPairs,
                                 onSettings = { route = "settings" },
                                 batchReceipt = batchReceipt,
-                                onDismissBatchReceipt = vm::dismissBatchReceipt
+                                onDismissBatchReceipt = vm::dismissBatchReceipt,
+                                storageHeader = {
+                                    StorageUsageHeader(photos, galleryCurrent && !snapshot.failed,
+                                        galleryCurrent && snapshot.failed, access == Access.LIMITED,
+                                        permissionRefresh, mediaRevision, ::allowVideoAccess, ::renewPermissionRevision)
+                                }
                             )
                             "editor" -> ResolvedPairRoute(pairId, pair, ::back) { resolved ->
                                 PairEditorScreen(

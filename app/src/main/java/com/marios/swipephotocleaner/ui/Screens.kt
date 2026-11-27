@@ -111,7 +111,8 @@ fun HomeScreen(
     onSettings: () -> Unit,
     onReorder: (List<Long>, (Boolean) -> Unit) -> Unit,
     batchReceipt: BatchReceipt? = null,
-    onDismissBatchReceipt: (String) -> Unit = {}
+    onDismissBatchReceipt: (String) -> Unit = {},
+    storageHeader: @Composable () -> Unit = {}
 ) {
     val activePaths = remember(pairs) { pairs.flatMap { listOf(it.leftPath, it.rightPath) }.toSet() }
     val previews = remember(activePaths, pending, photos) { destinationPreviews(activePaths, pending, photos) }
@@ -130,6 +131,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            item(key = "storage-usage") { storageHeader() }
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Folder pairs", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)

@@ -8,7 +8,12 @@ An English-language Android photo organizer for the user's Samsung / Android 17 
 
 Target Android 17 (API 37) and use current compatible stable Kotlin/Compose/AndroidX tools; retain Android 11 minimum where functionality is backportable. Use system-native progress/eligible Live Updates with standard notification and in-app receipt fallback; preserve exact explicit consent, original bytes and conservative interruption recovery. Validate target-36/37 partial-access revocation, adaptive layout/landscape and system Back, actual native formats and Samsung-specific limitations (no physical One UI evidence unless actually tested). No experimental or unrelated features, extra permissions or changed media mutation semantics. New competitor-inspired enhancements remain proposals pending scope selection.
 
-### Competitor review — proposals, not approved implementation (2026-11-27)
+### Approved combined photo similarity and startup/storage (2026-11-27)
+
+- On-demand, entirely local photo similarity: exact file-size + SHA-256, perceptual visual fingerprint, optional Google MediaPipe embedding for contextual near shots; distinguish exact, visual and similar evidence. No automatic deletion, no network access at runtime, no synthetic delay. Candidate groups stay within the currently accessible source/date/exclusion and pending/Keep filters. Validate the selected model, thresholds, rights, decode formats, bounded processing, cancellation, stale permissions and false-positive cases before release.
+- Home begins with primary device used/free/total space and accessible photo/video counts and sizes across volumes. Explicitly identify partial/unknown results; ask for optional video read permission only in context, do not add video sorting or mutations. Show native indeterminate animation only during actual metadata scan, settled determinate storage bar and existing Room startup progress only while saved decisions load. Never delay startup to show animation; no extra launch screen. Avoid inaccessible media content or misleading all-device media totals. Refresh with existing permission/batch revision, no network.
+
+### Competitor review — remaining proposals (2026-11-27)
 
 - Highest-value enhancement: persistent month/year sessions with completed/remaining count, newest/oldest/largest ordering and since-last-review. Preserve existing source/time filters, sorting gestures and durable decisions; new controls belong in the existing filter sheet, not another toolbar.
 - Exact duplicate detection entirely on-device: group by size, then cancellable bounded SHA-256 over accessible bytes; keep confirmation per item, no auto-deletion. Distinguish exact duplicates from visually similar photos.
