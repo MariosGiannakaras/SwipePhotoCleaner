@@ -55,7 +55,13 @@ internal fun SimilaritySheet(
         catch (_: Exception) { failed = true }
         catch (_: LinkageError) { failed = true }
     }
+    // Reserve the status-bar region above the light sheet, even when
+    // expanded; the modal's independent system bars cover a dark photo.
     ModalBottomSheet(onDismissRequest = onClose,
+        modifier = Modifier.statusBarsPadding(),
+        properties = ModalBottomSheetProperties(
+            isAppearanceLightStatusBars = false,
+            isAppearanceLightNavigationBars = true),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {

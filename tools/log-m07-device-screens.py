@@ -163,3 +163,23 @@ for key in selected:
     captured += 1
 if ALLOW_MISSING:
     print(f"{prefix}_PARTIAL_CAPTURE_COUNT={captured}/{len(selected)}", flush=True)
+
+# An assertion failure may preserve a separate native diagnostic screenshot.
+# These are never part of SCREEN_IDS, the captured count, or a passing gate.
+if ALLOW_MISSING and args.shard == "connected":
+    for key in ("background-operation-progress", "background-operation-result"):
+        try:
+            cmd = subprocess.run(["adb", "exec-out", "cat", f"{DIRECTORY}/{key}-diagnostic.png"],
+                                 capture_output=True, timeout=15, check=False)
+            raw = cmd.stdout
+            if cmd.returncode or not raw.startswith(SIGNATURE):
+                continue
+            label = "M07_DIAGNOSTIC_" + key.upper().replace("-", "_")
+            if COMPACT and 100 < len(raw) <= MAX_COMPACT_SOURCE_BYTES:
+                emit_compact(label, raw, focused=True)
+            elif not COMPACT and 100 < len(raw) <= MAX_BYTES:
+                print(f"{label}_PNG_BASE64_BEGIN", flush=True)
+                print(base64.b64encode(raw).decode("ascii"), flush=True)
+                print(f"{label}_PNG_BASE64_END", flush=True)
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            print(f"M07_DIAGNOSTIC_UNAVAILABLE={key}: {exc}", flush=True)

@@ -62,7 +62,13 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, onClose: () -> Unit) {
     )
     // Start expanded and keep the dismiss action outside the scroll area.
     // A tall metadata list or large fonts must never hide Done.
+    // Reserve the status-bar region above the light sheet, even when
+    // expanded; the modal's independent system bars cover a dark photo.
     ModalBottomSheet(onDismissRequest = onClose,
+        modifier = Modifier.statusBarsPadding(),
+        properties = ModalBottomSheetProperties(
+            isAppearanceLightStatusBars = false,
+            isAppearanceLightNavigationBars = true),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

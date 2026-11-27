@@ -106,6 +106,26 @@ class CompactVisualTest(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     runpy.run_path(str(script), run_name="__main__")
 
+    def test_native_failure_diagnostic_never_counts_as_required_frame(self):
+        script = Path(__file__).with_name("log-m07-device-screens.py")
+        def response(command, **kwargs):
+            if command[-1].endswith("/background-operation-result-diagnostic.png"):
+                return SimpleNamespace(stdout=self.raw, stderr=b"", returncode=0)
+            return SimpleNamespace(stdout=b"", stderr=b"missing", returncode=1)
+
+        with patch("subprocess.run", side_effect=response), patch.dict(os.environ, {"SPC_COMPACT_VISUAL": "1"}):
+            args = [str(script), "--shard", "connected", "--allow-missing"]
+            with patch.object(sys, "argv", args), contextlib.redirect_stdout(io.StringIO()) as output:
+                runpy.run_path(str(script), run_name="__main__")
+                evidence = output.getvalue()
+            self.assertIn("M07_PARTIAL_CAPTURE_MISSING=background-operation-result", evidence)
+            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/36", evidence)
+            self.assertIn("M07_DIAGNOSTIC_BACKGROUND_OPERATION_RESULT_WEBP_BASE64_END", evidence)
+            self.assertNotIn("M07_BACKGROUND_OPERATION_RESULT_WEBP_BASE64_END", evidence)
+            with patch.object(sys, "argv", [str(script), "--shard", "connected"]):
+                with self.assertRaises(SystemExit):
+                    runpy.run_path(str(script), run_name="__main__")
+
     def test_excessive_source_dimensions_rejected(self):
         with self.assertRaises(ValueError):
             encode_frame(png(Image.new("RGB", (3000, 3000))), focused=True)

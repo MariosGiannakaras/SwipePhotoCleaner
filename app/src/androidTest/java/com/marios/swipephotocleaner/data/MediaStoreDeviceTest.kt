@@ -2836,7 +2836,8 @@ class MediaStoreDeviceTest {
                 activity.close()
                 device.pressHome()
                 assertTrue("Operation still reserved after Activity closes", MediaBatchRuntime.busy.value)
-                captureNotificationEvidence(device, "Moving photos", "background-operation-progress")
+                captureNotificationEvidence(device, "Moving photos", "0/${photos.size} checked",
+                    "background-operation-progress")
             } finally {
                 MediaBatchRuntime.queueLock.unlock()
             }
@@ -2861,6 +2862,9 @@ class MediaStoreDeviceTest {
                 summary.contains("${photos.size} of ${photos.size} verified"))
             val finalNotification = requireNotNull(notifications.activeNotifications
                 .firstOrNull { it.id == MediaBatchService.NOTIFICATION }).notification
+            assertEquals("Final notification must contain the actual completion title",
+                "Photo operation completed", finalNotification.extras
+                    .getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString())
             assertFalse("Completed batch must stop requesting Live Update",
                 finalNotification.extras.getBoolean(
                     androidx.core.app.NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING))
@@ -2871,7 +2875,8 @@ class MediaStoreDeviceTest {
                 assertEquals(target, metadata(it).path)
                 assertEquals(originals[it], hash(it))
             }
-            captureNotificationEvidence(device, "Photo operation completed", "background-operation-result")
+            captureNotificationEvidence(device, "Photo operation completed",
+                "${photos.size} of ${photos.size} verified", "background-operation-result")
             // The two real native states must not be duplicate launcher frames.
             val notificationFrames = listOf("background-operation-progress", "background-operation-result")
                 .map { label ->
@@ -3130,45 +3135,76 @@ class MediaStoreDeviceTest {
      * can report success before the shade is visible; a launcher capture is
      * not evidence of an operation notification.
      */
-    private fun captureNotificationEvidence(device: UiDevice, title: String, label: String) {
-        // RemoteViews can expose either the notification owner's or the
-        // SystemUI package. The Activity is closed and the native title is
-        // unique; require visible row bounds below the status-bar area.
-        val selectors = listOf(By.text(title), By.descContains(title))
-        fun visibleNotification(): Boolean = try {
-            selectors.any { selector ->
-                device.findObjects(selector).any { node ->
-                    val bounds = node.visibleBounds
-                    bounds.width() > 0 && bounds.height() > 0 &&
-                        bounds.centerY() > device.displayHeight / 10
-                }
+    private fun captureNotificationEvidence(
+        device: UiDevice, title: String, summary: String, label: String
+    ) {
+        // RemoteViews may expose either the app or SystemUI package. The
+        // Activity is closed; require both the unique title and the actual
+        // batch count in the visible shade, not merely a successful open call.
+        fun visibleText(value: String): Boolean = listOf(By.textContains(value),
+            By.descContains(value)).any { selector ->
+            device.findObjects(selector).any { node ->
+                val bounds = node.visibleBounds
+                bounds.width() > 0 && bounds.height() > 0 &&
+                    bounds.centerY() > device.displayHeight / 10
             }
+        }
+        fun visibleNotification(): Boolean = try {
+            visibleText(title) && visibleText(summary)
         } catch (_: StaleObjectException) { false }
-        fun awaitNotification(): Boolean {
-            val deadline = SystemClock.uptimeMillis() + 8_000
+        fun awaitNotification(timeoutMs: Long): Boolean {
+            val deadline = SystemClock.uptimeMillis() + timeoutMs
             do {
                 if (visibleNotification()) return true
-                SystemClock.sleep(150)
+                SystemClock.sleep(200)
             } while (SystemClock.uptimeMillis() < deadline)
             return false
         }
-        try {
-            // AOSP shell command is test-only on the disposable emulator.
-            device.executeShellCommand("cmd statusbar expand-notifications")
-            if (!awaitNotification()) {
-                device.executeShellCommand("cmd statusbar collapse")
-                SystemClock.sleep(300)
-                val opened = device.openNotification()
-                assertTrue("Notification shade missing actual row: $title (opened=$opened)",
-                    awaitNotification())
+        fun visibleAfterScrolling(): Boolean {
+            if (awaitNotification(5_000)) return true
+            // Completed notifications are ordinary low-importance rows, not
+            // pinned Live Updates. Reveal the Silent section if below the fold.
+            repeat(2) {
+                device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4,
+                    device.displayWidth / 2, device.displayHeight * 2 / 5, 30)
+                if (awaitNotification(3_000)) return true
             }
-            // The running batch is intentionally held at zero progress; do not
-            // wait indefinitely for idle SystemUI animation.
+            return false
+        }
+        fun shadeSnapshot(): String = runCatching {
+            val nodes = device.findObjects(By.pkg("com.android.systemui"))
+                .mapNotNull { node -> (node.text ?: node.contentDescription)?.takeIf { it.isNotBlank() } }
+                .distinct().take(40).joinToString(" | ").take(1200)
+            "foreground=${device.currentPackageName}; SystemUI=$nodes"
+        }.getOrDefault("SystemUI hierarchy unavailable")
+        try {
+            // Start from a fresh collapsed shade; the ongoing-to-ordinary
+            // reclassification and shade-close animations are asynchronous.
+            device.executeShellCommand("cmd statusbar collapse")
+            device.pressHome()
+            SystemClock.sleep(650)
+            device.executeShellCommand("cmd statusbar expand-notifications")
+            if (!visibleAfterScrolling()) {
+                device.executeShellCommand("cmd statusbar collapse")
+                device.pressHome()
+                SystemClock.sleep(650)
+                val opened = device.openNotification()
+                if (!visibleAfterScrolling()) fail("Notification shade missing actual row: $title / $summary " +
+                    "(opened=$opened; ${shadeSnapshot()})")
+            }
+            // Never accept a blank/launcher/stale progress frame. If a row
+            // moves while capturing, fail and preserve a separate diagnostic.
             captureVisualEvidence(label, awaitIdle = false)
-            assertTrue("SystemUI notification disappeared while capturing $label",
+            assertTrue("SystemUI notification disappeared while capturing $label: ${shadeSnapshot()}",
                 visibleNotification())
+        } catch (failure: AssertionError) {
+            runCatching { captureVisualEvidence("$label-diagnostic", awaitIdle = false) }
+            // A failed capture must not survive as a required success frame.
+            runCatching { device.executeShellCommand("rm -f /data/local/tmp/SwipePhotoCleanerM07/$label.png") }
+            throw failure
         } finally {
             device.executeShellCommand("cmd statusbar collapse")
+            SystemClock.sleep(650)
         }
     }
 
@@ -3713,7 +3749,8 @@ class MediaStoreDeviceTest {
                 awaitText("All photos").click()
                 awaitText("Source albums")
                 awaitText(album).click()
-                captureVisualEvidence("sort-source-albums")
+                try { assertDarkPhotoSheetStatusBar(scenario, "Source albums") }
+                finally { captureVisualEvidence("sort-source-albums") }
                 awaitText("Apply").click()
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
                 awaitText("All time").click()
@@ -3728,7 +3765,8 @@ class MediaStoreDeviceTest {
                 awaitText("scope_recent_$token.jpg")
                 // Done remains visible without scrolling the metadata.
                 assertNotNull(device.wait(Until.findObject(By.text("Format")), 12_000))
-                captureVisualEvidence("sort-info")
+                try { assertDarkPhotoSheetStatusBar(scenario, "Photo information") }
+                finally { captureVisualEvidence("sort-info") }
                 awaitText("Done").click()
                 awaitText("Last 7 days")
                 scenario.recreate()

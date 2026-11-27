@@ -119,7 +119,7 @@ class SimilarityDeviceTest {
                 assertTrue(device.executeShellCommand("ls -l $dir/$label.png").contains("$label.png"))
             }
             try {
-                ActivityScenario.launch(MainActivity::class.java).use {
+                ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                     node("Device storage")
                     requireNotNull(device.wait(Until.findObject(By.textStartsWith("Photos:")), 30_000))
                     requireNotNull(device.wait(Until.findObject(By.textStartsWith("Videos:")), 30_000))
@@ -139,7 +139,8 @@ class SimilarityDeviceTest {
                     }
                     requireNotNull(device.wait(Until.findObject(By.text("Find similar").enabled(true)), 30_000)).click()
                     node("Possible matches only. Inspect each photo before sorting.")
-                    capture("similarity-results")
+                    try { assertDarkPhotoSheetStatusBar(scenario, "Find similar photos") }
+                    finally { capture("similarity-results") }
                     node("2 photos").click()
                     requireNotNull(device.wait(Until.findObject(By.textStartsWith("Exact files · 2 remaining")), 30_000))
                     node("Clear group").click()

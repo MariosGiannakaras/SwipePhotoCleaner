@@ -118,7 +118,13 @@ internal fun SourceAlbumSheet(
         }
         pendingTree = null
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // The modal has its own window. Keep light clock/icons over the dark
+    // photo/scrim, and dark navigation icons over the light sheet surface.
+    ModalBottomSheet(onDismissRequest = onDismiss,
+        modifier = Modifier.statusBarsPadding(),
+        properties = ModalBottomSheetProperties(
+            isAppearanceLightStatusBars = false,
+            isAppearanceLightNavigationBars = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
