@@ -2585,27 +2585,41 @@ class MediaStoreDeviceTest {
             requireNotNull(device.wait(Until.findObject(By.text("Continue")), 12_000)).click()
             val approve = device.wait(Until.findObject(By.res("android", "button1")), 12_000)
                 ?: requireNotNull(device.wait(Until.findObject(By.text("Allow")), 8_000))
-            approve.click()
-            val started = kotlinx.coroutines.withTimeout(30_000) {
-                dao.observeBatchReceipt().first { rows -> rows.any { it.batchId != oldReceipt } }.single()
-            }
-            receiptId = started.batchId
-            assertEquals("Must observe an approved foreground service before its Activity closes",
-                "running", started.status)
             val notifications = requireNotNull(context.getSystemService(android.app.NotificationManager::class.java))
-            val ongoing = requireNotNull(notifications.activeNotifications.firstOrNull {
-                it.id == MediaBatchService.NOTIFICATION
-            })
-            assertEquals("Progress bar must use the actual approved batch size", photos.size,
-                ongoing.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS_MAX))
-            // Finishing the Activity must not remove the service's exact granted URI access.
-            activity.close()
-            device.pressHome()
+            notifications.cancel(MediaBatchService.NOTIFICATION)
+            // Hold the same queue lock as the service, so the fixture proves
+            // actual writes occur after Activity destruction even on a fast runner.
+            MediaBatchRuntime.queueLock.lock()
+            try {
+                approve.click()
+                val startDeadline = SystemClock.uptimeMillis() + 20_000
+                while (SystemClock.uptimeMillis() < startDeadline &&
+                    (!MediaBatchRuntime.busy.value || notifications.activeNotifications.none {
+                        it.id == MediaBatchService.NOTIFICATION
+                    })) SystemClock.sleep(100)
+                assertTrue("Service must reserve the exact approved batch", MediaBatchRuntime.busy.value)
+                val ongoing = requireNotNull(notifications.activeNotifications.firstOrNull {
+                    it.id == MediaBatchService.NOTIFICATION
+                })
+                assertEquals("Progress bar must use the actual approved batch size", photos.size,
+                    ongoing.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS_MAX))
+                assertEquals(0, ongoing.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS))
+                // The production grant must remain valid after Activity destruction.
+                activity.close()
+                device.pressHome()
+                assertTrue("Operation still reserved after Activity closes", MediaBatchRuntime.busy.value)
+                device.openNotification()
+                captureVisualEvidence("background-operation-progress")
+                device.pressBack()
+            } finally {
+                MediaBatchRuntime.queueLock.unlock()
+            }
             val receipt = kotlinx.coroutines.withTimeout(60_000) {
                 dao.observeBatchReceipt().first { rows ->
-                    rows.any { it.batchId == started.batchId && it.status != "running" }
+                    rows.any { it.batchId != oldReceipt && it.status != "running" }
                 }.single()
             }
+            receiptId = receipt.batchId
             assertEquals("completed", receipt.status)
             assertEquals(photos.size, receipt.processed)
             assertEquals(photos.size, receipt.verified)
@@ -2687,8 +2701,9 @@ class MediaStoreDeviceTest {
             assertEquals("Image bytes must remain unchanged", beforeHash, hash(photo))
             assertEquals("No spurious collision suffix should be generated",
                 before.name, metadata(photo).name)
-            assertTrue("First execution must report exactly one move",
-                vm.message.value.orEmpty().contains("Completed 1 of 1"))
+            kotlinx.coroutines.withTimeout(5_000) {
+                vm.message.first { it.orEmpty().contains("Completed 1 of 1") }
+            }
 
             // A late, third callback with the same old approval cannot
             // resurrect or execute a decision already removed by the first.
@@ -2698,9 +2713,9 @@ class MediaStoreDeviceTest {
                 SystemClock.sleep(100)
             }
             assertFalse("Late callback must finish safely", vm.working.value)
-            assertTrue("Rejected stale callback must explain its state",
-                vm.message.value.orEmpty().contains(
-                    "Pending selection changed during Android confirmation"))
+            kotlinx.coroutines.withTimeout(5_000) {
+                vm.message.first { it.orEmpty().contains("Pending selection changed during Android confirmation") }
+            }
             assertNull("Late consent must not recreate a pending decision",
                 dao.pendingFor(photo.toString()))
             assertEquals(destination, metadata(photo).path)
@@ -2711,6 +2726,7 @@ class MediaStoreDeviceTest {
         } finally {
             visibleActivity.close()
             dao.removePending(listOf(photo.toString()))
+            dao.lastBatchReceipt()?.let { dao.clearBatchReceipt(it.batchId) }
         }
     }
 
@@ -2786,9 +2802,9 @@ class MediaStoreDeviceTest {
             vm.executeApproved(selectionSecond, isTrash = false, approvedDestination = stalePath)
             assertTrue("Stale callback must be processed as a rejection", vm.working.value)
             awaitIdle(vm)
-            assertTrue("Destination changed after consent must require new review",
-                vm.message.value.orEmpty().contains(
-                    "Pending selection changed during Android confirmation"))
+            kotlinx.coroutines.withTimeout(5_000) {
+                vm.message.first { it.orEmpty().contains("Pending selection changed during Android confirmation") }
+            }
             assertEquals(updatedEntry, dao.pendingFor(secondPhoto.toString()))
             assertEquals(secondOriginal, metadata(secondPhoto))
             assertEquals(hashes.getValue(secondPhoto), hash(secondPhoto))
@@ -2826,6 +2842,7 @@ class MediaStoreDeviceTest {
         } finally {
             visibleActivity.close()
             dao.removePending(ids)
+            dao.lastBatchReceipt()?.let { dao.clearBatchReceipt(it.batchId) }
         }
     }
 

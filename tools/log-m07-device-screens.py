@@ -62,6 +62,7 @@ SCREEN_IDS = (
     "release-right-final-mid",
     "system-write-cancel",
     "system-write-approve",
+    "background-operation-progress",
     "background-operation-result",
     "system-trash-cancel",
     "system-trash-approve",
@@ -99,6 +100,7 @@ SCREEN_IDS = (
 # Current UI changes affect Home, Sort, Preview and Pair editor. Preserve
 # higher-resolution evidence for these plus the key Review entry states.
 FOCUSED = {
+    "background-operation-progress", "background-operation-result",
     "home-populated", "home-reordered-pairs", "home-long-name", "home-live-covers", "home-cover-cleared",
     "sort-photo", "sort-undo", "sort-source-albums", "sort-time-filter", "sort-info", "sort-drag-right", "sort-drag-left",
     "sort-return-right", "sort-return-left", "sort-vertical-next",
