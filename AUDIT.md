@@ -1,13 +1,26 @@
-# Phase 3 independent engineering audit
+# Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
 AUDIT_STATUS: PENDING
-OPEN_BLOCKING_FINDINGS: 0
+OPEN_BLOCKING_FINDINGS: 4
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 PREVIOUS_AUDITED_SOURCE_COMMIT: d759a6538e23f9b76ef499f54e4b5f5f93ad778e
 
-The previous release below is historical PASS evidence for v0.1.2. The expanded user-approved follow-up is in Phase 1; current-source audit is not yet performed, and zero recorded findings is not a sign-off. Fail closed for packaging until all new requirements and the fresh independent audit pass.
+The previous release below is historical PASS evidence for v0.1.2. The expanded user-approved follow-up is in Phase 1. Current pre-CI review is in progress; preserve the fail-closed packaging gate until actual runtime/visual/regression evidence and final sign-off.
+
+## 2026-11-27 — User-approved pre-CI audit and complete implementation pass
+
+No new CI dispatch until all accepted source features, static workflow/backend review, relevant fixes and available local checks are complete. Run #45994964294 was dispatched **before** the changed instruction; retain its outcome as historical evidence, not a new authorization. New findings from reading MainActivity, OrganizerViewModel, Screens, SourceAlbumSheet, MediaOperations and the Room DAO:
+
+| ID | Severity | Reproduction and root cause | Resolution / evidence |
+| --- | --- | --- | --- |
+| PC-01 | High | Room observation/read failure (opening DB, disk/SQLite failure) can terminate an uncaught stateIn collection, expose a stale list, or leave a permanent loading screen. Progress read/write in ViewModel also lacks error handling; optimistic browse may present the wrong saved cursor after I/O failure. | Open; fail closed on unknown authoritative data, recoverable error/retry, serialize persistence and handle failure explicitly. |
+| PC-02 | High | Review multi-select → Change destination / Remove from list → Room I/O failure or stale selection: retarget is a per-row nontransactional loop, errors escape the coroutine, UI clears selection before actual success. | Open; validate exact selection and queue safety in atomic DAO operations, preserve selection on failure and report actionable errors; test mixed in-flight/same-folder/stale rows. |
+| PC-03 | Medium | Pair editor → quick repeated Save before first Room completion can create two pairs; delayed save callback may navigate an unrelated route. | Open; synchronous in-flight guard, disabled editor save, route-safe callback. |
+| PC-04 | Medium | Gallery provider query fails after permission change → snapshot clears but Sort remains “Loading”, SourceAlbumSheet pending SAF result can never resolve. | Open; explicit failure state, retry and safe empty gallery; no widening selected source scope or actionable old photo. |
+
+These are concrete source findings, not actual observed device failures. Matrix continues across all six screens, gestures, safety, lifecycle, collisions, partial/restart/retry, permissions, resource use, error handling and release. No audit PASS or new APK claimed.
 
 ## Phase 4 release execution evidence — 2026-11-27
 
