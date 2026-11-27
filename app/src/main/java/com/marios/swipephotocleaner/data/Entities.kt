@@ -1,6 +1,7 @@
 package com.marios.swipephotocleaner.data
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.PrimaryKey
 
 @Entity(tableName = "folder_pairs")
@@ -10,8 +11,12 @@ data class FolderPair(
     val rightPath: String,
     val showLeftSource: Boolean = false,
     val showRightSource: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
-)
+    val createdAt: Long = System.currentTimeMillis(),
+    val name: String? = null,
+    @ColumnInfo(defaultValue = "0") val sortOrder: Long = 0
+) {
+    fun displayName(): String = name?.takeIf { it.isNotBlank() } ?: "Left / Right"
+}
 
 @Entity(tableName = "pending_decisions")
 data class PendingDecision(

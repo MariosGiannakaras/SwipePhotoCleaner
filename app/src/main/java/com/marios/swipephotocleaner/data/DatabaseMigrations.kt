@@ -17,4 +17,11 @@ object DatabaseMigrations {
             db.execSQL("ALTER TABLE sort_progress ADD COLUMN anchorVolume TEXT")
         }
     }
+    val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE folder_pairs ADD COLUMN name TEXT")
+            // Tied zero values retain the original createdAt/id order.
+            db.execSQL("ALTER TABLE folder_pairs ADD COLUMN sortOrder INTEGER NOT NULL DEFAULT 0")
+        }
+    }
 }

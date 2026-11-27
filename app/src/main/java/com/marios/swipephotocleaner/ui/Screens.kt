@@ -19,6 +19,16 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.border
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -92,17 +102,22 @@ fun HomeScreen(
     onEdit: (Long) -> Unit,
     onSort: (Long?) -> Unit,
     onReview: (String?, Boolean) -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    onReorder: (List<Long>, (Boolean) -> Unit) -> Unit
 ) {
     val activePaths = remember(pairs) { pairs.flatMap { listOf(it.leftPath, it.rightPath) }.toSet() }
     val previews = remember(activePaths, pending, photos) { destinationPreviews(activePaths, pending, photos) }
     val pendingCounts = remember(pending) {
         pending.filter { it.target == "folder" }.groupingBy { it.destinationPath }.eachCount()
     }
+    val listState = rememberLazyListState()
+    val reorder = rememberPairReorder(pairs, listState, onReorder)
+    val haptics = LocalHapticFeedback.current
     Column(Modifier.semantics { testTagsAsResourceId = true }) {
         Header("SwipePhotoCleaner", onSettings = onSettings)
         LazyColumn(
             Modifier.fillMaxSize(),
+            state = listState,
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -115,12 +130,44 @@ fun HomeScreen(
             if (pairs.isEmpty()) item {
                 Text("Create a folder pair to start sorting. Keep / Trash is ready below.")
             }
-            items(pairs, key = { it.id }) { pair ->
-                Card(Modifier.fillMaxWidth()) {
+            items(reorder.visiblePairs, key = { it.id }) { pair ->
+                val dragged = reorder.dragId == pair.id
+                Card(Modifier.fillMaxWidth()
+                    .zIndex(if (dragged) 1f else 0f)
+                    .graphicsLayer {
+                        translationY = reorder.translation(pair.id)
+                        scaleX = if (dragged) 0.98f else 1f
+                        scaleY = if (dragged) 0.98f else 1f
+                    }
+                    .then(if (dragged) Modifier.border(2.dp, MaterialTheme.colorScheme.primary,
+                        RoundedCornerShape(12.dp)) else Modifier)
+                    .pointerInput(pair.id) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                if (reorder.start(pair.id))
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                reorder.dragBy(pair.id, amount.y)
+                            },
+                            onDragEnd = { reorder.finish(pair.id) },
+                            onDragCancel = { reorder.cancel(pair.id) }
+                        )
+                    }
+                    .semantics {
+                        customActions = listOf(
+                            CustomAccessibilityAction("Move pair up") { reorder.moveBy(pair.id, -1) },
+                            CustomAccessibilityAction("Move pair down") { reorder.moveBy(pair.id, 1) }
+                        )
+                    }
+                    .testTag("pairCard:${pair.id}")
+                ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Left / Right", Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleMedium)
+                            Text(pair.displayName(), Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
                             TextButton(onClick = { onEdit(pair.id) }) { Text("Edit") }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -128,14 +175,12 @@ fun HomeScreen(
                                 pair.leftPath,
                                 pendingCounts[pair.leftPath] ?: 0,
                                 previews[pair.leftPath],
-                                "←",
                                 Modifier.weight(1f)
                             ) { onReview(pair.leftPath, false) }
                             DestinationCard(
                                 pair.rightPath,
                                 pendingCounts[pair.rightPath] ?: 0,
                                 previews[pair.rightPath],
-                                "→",
                                 Modifier.weight(1f)
                             ) { onReview(pair.rightPath, false) }
                         }
@@ -176,7 +221,7 @@ fun HomeScreen(
 
 @Composable
 private fun DestinationCard(
-    path: String, count: Int, preview: GalleryPhoto?, direction: String,
+    path: String, count: Int, preview: GalleryPhoto?,
     modifier: Modifier, onClick: () -> Unit
 ) {
     OutlinedCard(modifier.clickable(onClick = onClick).testTag("folderPreview:$path")) {
@@ -190,8 +235,6 @@ private fun DestinationCard(
                 FolderCoverPlaceholder(thumbnail)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(direction, color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(end = 4.dp))
                 Text(path.trimEnd('/').substringAfterLast('/'),
                     style = MaterialTheme.typography.titleMedium, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
@@ -244,9 +287,10 @@ fun PairEditorScreen(
     pair: FolderPair?,
     knownPaths: List<String>,
     exclusions: List<String>,
-    onSave: (String, String, Boolean, Boolean) -> Unit,
+    onSave: (String, String, Boolean, Boolean, String?) -> Unit,
     onBack: () -> Unit
 ) {
+    var name by rememberSaveable(pair?.id) { mutableStateOf(pair?.name.orEmpty()) }
     var left by remember(pair?.id) { mutableStateOf(pair?.leftPath ?: "") }
     var right by remember(pair?.id) { mutableStateOf(pair?.rightPath ?: "") }
     var showLeft by remember(pair?.id) { mutableStateOf(pair?.showLeftSource ?: false) }
@@ -258,8 +302,11 @@ fun PairEditorScreen(
         Header(if (pair == null) "New pair" else "Edit pair", onBack)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            OutlinedTextField(name, { name = it }, singleLine = true,
+                label = { Text("Pair name (optional)") },
+                modifier = Modifier.fillMaxWidth().testTag("pairEditorName"))
             Text("Left swipe", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(left, { left = it }, modifier = Modifier.fillMaxWidth().testTag("pairEditorLeftPath"),
                 label = { Text("Destination path") })
@@ -290,7 +337,7 @@ fun PairEditorScreen(
             Text("Excluded folders cannot be enabled as sources. Existing pending decisions remain attached to their original destinations.",
                 style = MaterialTheme.typography.bodySmall)
             Button(
-                onClick = { onSave(left, right, showLeft, showRight) },
+                onClick = { onSave(left, right, showLeft, showRight, name) },
                 enabled = l != null && r != null && !FolderRules.sameDirectory(l, r),
                 modifier = Modifier.fillMaxWidth().testTag("pairEditorSave")
             ) { Text("Save pair") }
@@ -480,7 +527,7 @@ fun SortDeckScreen(
                 Icon(Icons.Default.Close, contentDescription = "Close sorting", tint = Color.White)
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (pair == null) "Keep / Trash" else "Sort pair",
+                Text(if (pair == null) "Keep / Trash" else pair.displayName(),
                     color = Color.White, style = MaterialTheme.typography.titleMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(if (!galleryReady || !cursorLoaded) "Loading photos…" else

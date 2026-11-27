@@ -246,6 +246,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             onEdit = { pairId = it; route = "editor" },
                             onSort = { pairId = it ?: -1; route = "sort" },
                             onReview = ::openReview,
+                            onReorder = vm::reorderPairs,
                             onSettings = { route = "settings" }
                         )
                         "editor" -> ResolvedPairRoute(pairId, pair, ::back) { resolved ->
@@ -253,8 +254,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 pair = resolved,
                                 knownPaths = knownPaths,
                                 exclusions = exclusions.map { it.path },
-                                onSave = { l, r, sl, sr ->
-                                    vm.savePair(resolved?.id ?: 0, l, r, sl, sr) { route = "home" }
+                                onSave = { l, r, sl, sr, name ->
+                                    vm.savePair(resolved?.id ?: 0, l, r, sl, sr, name) { route = "home" }
                                 },
                                 onBack = ::back
                             )

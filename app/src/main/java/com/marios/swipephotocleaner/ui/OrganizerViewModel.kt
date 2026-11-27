@@ -155,6 +155,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         rightRaw: String,
         showLeft: Boolean,
         showRight: Boolean,
+        name: String?,
         onSaved: () -> Unit
     ) {
         val left = FolderRules.normalize(leftRaw)
@@ -164,19 +165,38 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         viewModelScope.launch {
-            val current = pairs.value.orEmpty().firstOrNull { it.id == id }
             val excluded = exclusions.value.orEmpty().map { it.path }
-            dao.savePair(
-                FolderPair(
-                    id = current?.id ?: 0L,
-                    leftPath = left,
-                    rightPath = right,
-                    showLeftSource = showLeft && !FolderRules.isExcluded(left, excluded),
-                    showRightSource = showRight && !FolderRules.isExcluded(right, excluded),
-                    createdAt = current?.createdAt ?: System.currentTimeMillis()
+            try {
+                val saved = dao.savePairWithOrder(
+                    FolderPair(
+                        id = id,
+                        leftPath = left,
+                        rightPath = right,
+                        showLeftSource = showLeft && !FolderRules.isExcluded(left, excluded),
+                        showRightSource = showRight && !FolderRules.isExcluded(right, excluded),
+                        name = name?.trim()?.takeIf { it.isNotEmpty() }
+                    )
                 )
-            )
-            onSaved()
+                if (saved == null) report("This pair no longer exists.") else onSaved()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                report("Could not save pair: " + (failure.message ?: "Unknown error"))
+            }
+        }
+    }
+
+    fun reorderPairs(ids: List<Long>, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val saved = try {
+                dao.reorderPairs(ids)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                false
+            }
+            if (!saved) report("Pair ordering changed. Try again.")
+            onResult(saved)
         }
     }
 

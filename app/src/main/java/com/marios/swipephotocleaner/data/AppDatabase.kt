@@ -14,11 +14,41 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface OrganizerDao {
-    @Query("SELECT * FROM folder_pairs ORDER BY createdAt ASC, id ASC")
+    @Query("SELECT * FROM folder_pairs ORDER BY sortOrder ASC, createdAt ASC, id ASC")
     fun observePairs(): Flow<List<FolderPair>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun savePair(pair: FolderPair): Long
+
+    @Query("SELECT * FROM folder_pairs WHERE id = :id LIMIT 1")
+    suspend fun pairFor(id: Long): FolderPair?
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM folder_pairs")
+    suspend fun maxPairOrder(): Long
+
+    @Query("SELECT id FROM folder_pairs ORDER BY sortOrder ASC, createdAt ASC, id ASC")
+    suspend fun orderedPairIds(): List<Long>
+
+    @Query("UPDATE folder_pairs SET sortOrder = :position WHERE id = :id")
+    suspend fun setPairOrder(id: Long, position: Long)
+
+    @Transaction
+    suspend fun savePairWithOrder(pair: FolderPair): Long? {
+        val previous = if (pair.id != 0L) pairFor(pair.id) ?: return null else null
+        return savePair(pair.copy(
+            createdAt = previous?.createdAt ?: pair.createdAt,
+            sortOrder = previous?.sortOrder ?: (maxPairOrder() + 1)
+        ))
+    }
+
+    /** Reject stale reorder requests; no queue, cursor or pair identity changes. */
+    @Transaction
+    suspend fun reorderPairs(ids: List<Long>): Boolean {
+        val current = orderedPairIds()
+        if (ids.size != current.size || ids.toSet() != current.toSet()) return false
+        ids.forEachIndexed { index, id -> setPairOrder(id, index.toLong()) }
+        return true
+    }
 
     @Delete
     suspend fun deletePair(pair: FolderPair)
@@ -119,7 +149,7 @@ interface OrganizerDao {
         KeepReview::class,
         SortProgress::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -132,7 +162,8 @@ abstract class AppDatabase : RoomDatabase() {
                 context.applicationContext,
                 AppDatabase::class.java,
                 "swipe-photo-cleaner.db"
-            ).addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3).build().also { INSTANCE = it }
+            ).addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
+                DatabaseMigrations.MIGRATION_3_4).build().also { INSTANCE = it }
         }
     }
 }

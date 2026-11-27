@@ -48,7 +48,7 @@ class DatabaseMigrationsTest {
         }
     }
 
-    @Test fun opensRealVersionOneDatabaseWithPendingRowsViaRoomThree() = runBlocking {
+    @Test fun opensRealVersionOneDatabaseWithPendingRowsViaRoomFour() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val name = "legacy-v1-to-v2-test.db"
         context.deleteDatabase(name)
@@ -79,15 +79,24 @@ class DatabaseMigrationsTest {
                           'external_primary', 'legacy.jpg', NULL, 1730000000000,
                           NULL, NULL, 'pending', NULL, 1720000000000)""".trimIndent())
                 legacy.execSQL("INSERT INTO sort_progress VALUES ('pair:9', 123, 7)")
+                legacy.execSQL("INSERT INTO folder_pairs VALUES (9, 'Pictures/Left/', 'Pictures/Right/', 0, 1, 100)")
+                legacy.execSQL("INSERT INTO folder_pairs VALUES (7, 'Pictures/Other/', 'Pictures/Again/', 0, 0, 200)")
                 legacy.execSQL("PRAGMA user_version = 1")
             }
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3)
+                .addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
+                    DatabaseMigrations.MIGRATION_3_4)
                 .allowMainThreadQueries()
                 .build()
             try {
                 val uri = "content://media/external_primary/images/media/9"
                 val original = requireNotNull(migrated.dao().pendingFor(uri))
+                assertEquals(listOf(9L, 7L), migrated.dao().orderedPairIds())
+                val pair = requireNotNull(migrated.dao().pairFor(9L))
+                assertNull(pair.name)
+                assertEquals(0L, pair.sortOrder)
+                assertTrue(pair.showRightSource)
+                assertEquals("Pictures/Right/", pair.rightPath)
                 assertEquals("legacy.jpg", original.originalName)
                 assertNull(original.sourceSize)
                 assertEquals(SortProgress("pair:9", 123L, 7L), migrated.dao().progressFor("pair:9"))

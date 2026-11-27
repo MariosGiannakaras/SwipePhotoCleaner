@@ -176,4 +176,27 @@ class OrganizerDaoRobolectricTest {
         assertNotNull(dao.keptFor(uri))
         assertEquals(movedCursor, dao.progressFor("keep-trash"))
     }
+
+    @Test fun renameAndReorderPairsPreserveIdentityDestinationsAndProgress() = runBlocking {
+        val a = requireNotNull(dao.savePairWithOrder(FolderPair(leftPath = "Pictures/A/", rightPath = "Pictures/B/")))
+        val b = requireNotNull(dao.savePairWithOrder(FolderPair(leftPath = "Pictures/C/", rightPath = "Pictures/D/")))
+        val original = requireNotNull(dao.pairFor(a))
+        val progress = SortProgress("pair:$a", 100, 6, "external_primary")
+        dao.saveProgress(progress)
+        val queued = pending("content://media/external_primary/images/media/123").copy(destinationPath = original.rightPath)
+        dao.savePending(queued)
+        assertEquals(listOf(a, b), dao.orderedPairIds())
+        assertTrue(dao.reorderPairs(listOf(b, a)))
+        assertFalse(dao.reorderPairs(listOf(a, a)))
+        assertFalse(dao.reorderPairs(listOf(a)))
+        assertEquals(listOf(b, a), dao.orderedPairIds())
+        assertEquals(a, dao.savePairWithOrder(original.copy(name = "Invoices")))
+        assertEquals(listOf(b, a), dao.orderedPairIds())
+        assertEquals("Invoices", dao.pairFor(a)?.name)
+        assertEquals(original.rightPath, dao.pairFor(a)?.rightPath)
+        assertEquals(progress, dao.progressFor(progress.modeKey))
+        assertEquals(queued, dao.pendingFor(queued.photoUri))
+        val c = requireNotNull(dao.savePairWithOrder(FolderPair(leftPath = "Pictures/E/", rightPath = "Pictures/F/")))
+        assertEquals(listOf(b, a, c), dao.orderedPairIds())
+    }
 }
