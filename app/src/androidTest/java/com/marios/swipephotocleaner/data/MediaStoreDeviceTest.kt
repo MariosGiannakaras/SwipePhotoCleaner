@@ -2725,9 +2725,7 @@ class MediaStoreDeviceTest {
                 activity.close()
                 device.pressHome()
                 assertTrue("Operation still reserved after Activity closes", MediaBatchRuntime.busy.value)
-                device.openNotification()
-                captureVisualEvidence("background-operation-progress")
-                device.pressBack()
+                captureNotificationEvidence(device, "Moving photos", "background-operation-progress")
             } finally {
                 MediaBatchRuntime.queueLock.unlock()
             }
@@ -2762,9 +2760,18 @@ class MediaStoreDeviceTest {
                 assertEquals(target, metadata(it).path)
                 assertEquals(originals[it], hash(it))
             }
-            device.openNotification()
-            captureVisualEvidence("background-operation-result")
-            device.pressBack()
+            captureNotificationEvidence(device, "Photo operation completed", "background-operation-result")
+            // The two real native states must not be duplicate launcher frames.
+            val notificationFrames = listOf("background-operation-progress", "background-operation-result")
+                .map { label ->
+                    val sha = device.executeShellCommand(
+                        "sha256sum /data/local/tmp/SwipePhotoCleanerM07/$label.png"
+                    ).trim().substringBefore(' ')
+                    assertTrue("Missing notification screenshot hash: $label", sha.matches(Regex("[0-9a-f]{64}")))
+                    sha
+                }
+            assertNotEquals("Running and completed notifications must show distinct frames",
+                notificationFrames[0], notificationFrames[1])
             // The durable final status must also survive reopening the app;
             // in particular users with notifications disabled need this result.
             val reopened = ActivityScenario.launch(MainActivity::class.java)
@@ -3006,6 +3013,53 @@ class MediaStoreDeviceTest {
         println("M06_SYSTEM_WRITE_CANCEL verified")
     }
 
+
+    /**
+     * Native notification evidence must show the actual SystemUI row. UiDevice
+     * can report success before the shade is visible; a launcher capture is
+     * not evidence of an operation notification.
+     */
+    private fun captureNotificationEvidence(device: UiDevice, title: String, label: String) {
+        // RemoteViews can expose either the notification owner's or the
+        // SystemUI package. The Activity is closed and the native title is
+        // unique; require visible row bounds below the status-bar area.
+        val selectors = listOf(By.text(title), By.descContains(title))
+        fun visibleNotification(): Boolean = try {
+            selectors.any { selector ->
+                device.findObjects(selector).any { node ->
+                    val bounds = node.visibleBounds
+                    bounds.width() > 0 && bounds.height() > 0 &&
+                        bounds.centerY() > device.displayHeight / 10
+                }
+            }
+        } catch (_: StaleObjectException) { false }
+        fun awaitNotification(): Boolean {
+            val deadline = SystemClock.uptimeMillis() + 8_000
+            do {
+                if (visibleNotification()) return true
+                SystemClock.sleep(150)
+            } while (SystemClock.uptimeMillis() < deadline)
+            return false
+        }
+        try {
+            // AOSP shell command is test-only on the disposable emulator.
+            device.executeShellCommand("cmd statusbar expand-notifications")
+            if (!awaitNotification()) {
+                device.executeShellCommand("cmd statusbar collapse")
+                SystemClock.sleep(300)
+                val opened = device.openNotification()
+                assertTrue("Notification shade missing actual row: $title (opened=$opened)",
+                    awaitNotification())
+            }
+            // The running batch is intentionally held at zero progress; do not
+            // wait indefinitely for idle SystemUI animation.
+            captureVisualEvidence(label, awaitIdle = false)
+            assertTrue("SystemUI notification disappeared while capturing $label",
+                visibleNotification())
+        } finally {
+            device.executeShellCommand("cmd statusbar collapse")
+        }
+    }
 
     /**
      * Capture real Compose surfaces while instrumented synthetic fixtures exist.
