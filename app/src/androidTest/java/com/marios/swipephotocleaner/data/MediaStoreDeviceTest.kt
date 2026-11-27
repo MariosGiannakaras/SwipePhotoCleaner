@@ -2627,6 +2627,14 @@ class MediaStoreDeviceTest {
             device.openNotification()
             captureVisualEvidence("background-operation-result")
             device.pressBack()
+            // The durable final status must also survive reopening the app;
+            // in particular users with notifications disabled need this result.
+            val reopened = ActivityScenario.launch(MainActivity::class.java)
+            try {
+                requireNotNull(device.wait(Until.findObject(By.text("Last operation completed")), 12_000))
+                requireNotNull(device.wait(Until.findObject(By.desc("Dismiss last operation status")), 12_000)).click()
+                kotlinx.coroutines.withTimeout(10_000) { dao.observeBatchReceipt().first { it.isEmpty() } }
+            } finally { reopened.close() }
         } finally {
             runCatching { scenario?.close() }
             // Wait for an already-approved operation before deleting disposable fixtures.

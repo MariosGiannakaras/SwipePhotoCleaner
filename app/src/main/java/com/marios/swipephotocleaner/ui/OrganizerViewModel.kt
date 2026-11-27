@@ -189,6 +189,23 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun dismissBatchReceipt(batchId: String) {
+        viewModelScope.launch {
+            try {
+                queueLock.withLock {
+                    val receipt = dao.lastBatchReceipt()
+                    if (receipt?.batchId == batchId && receipt.status != "running") {
+                        dao.clearBatchReceipt(batchId)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                report("Unable to dismiss the last operation status. Try again.")
+            }
+        }
+    }
+
     fun markConsentPending(uris: Set<String>) { MediaBatchRuntime.awaitingConsent.value = uris.toSet() }
     fun clearConsentPending() { MediaBatchRuntime.awaitingConsent.value = emptySet() }
 

@@ -280,7 +280,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             onReview = ::openReview,
                             onReorder = vm::reorderPairs,
                             onSettings = { route = "settings" },
-                            batchReceipt = batchReceipt
+                            batchReceipt = batchReceipt,
+                            onDismissBatchReceipt = vm::dismissBatchReceipt
                         )
                         "editor" -> ResolvedPairRoute(pairId, pair, ::back) { resolved ->
                             PairEditorScreen(
@@ -329,6 +330,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             selectionMode = selectionMode, selected = selected,
                             busy = reviewBusy,
                             batchReceipt = batchReceipt,
+                            onDismissBatchReceipt = vm::dismissBatchReceipt,
                             initialScroll = reviewScroll,
                             initialScrollOffset = reviewScrollOffset,
                             onToggleMode = {

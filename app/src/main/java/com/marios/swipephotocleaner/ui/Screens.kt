@@ -109,7 +109,8 @@ fun HomeScreen(
     onReview: (String?, Boolean) -> Unit,
     onSettings: () -> Unit,
     onReorder: (List<Long>, (Boolean) -> Unit) -> Unit,
-    batchReceipt: BatchReceipt? = null
+    batchReceipt: BatchReceipt? = null,
+    onDismissBatchReceipt: (String) -> Unit = {}
 ) {
     val activePaths = remember(pairs) { pairs.flatMap { listOf(it.leftPath, it.rightPath) }.toSet() }
     val previews = remember(activePaths, pending, photos) { destinationPreviews(activePaths, pending, photos) }
@@ -121,7 +122,7 @@ fun HomeScreen(
     val haptics = LocalHapticFeedback.current
     Column(Modifier.semantics { testTagsAsResourceId = true }) {
         Header("SwipePhotoCleaner", onSettings = onSettings)
-        BatchStatusStrip(batchReceipt)
+        BatchStatusStrip(batchReceipt, onDismissBatchReceipt)
         LazyColumn(
             Modifier.fillMaxSize(),
             state = listState,
@@ -764,7 +765,8 @@ fun ReviewScreen(
     onExecute: (Set<String>) -> Unit,
     onBack: () -> Unit,
     busy: Boolean = false,
-    batchReceipt: BatchReceipt? = null
+    batchReceipt: BatchReceipt? = null,
+    onDismissBatchReceipt: (String) -> Unit = {}
 ) {
     val queue = remember(pending, isTrash, path) { reviewQueue(pending, path, isTrash) }
     // Empty queues must render browse state immediately, even before the root's
@@ -802,7 +804,7 @@ fun ReviewScreen(
         }
         Text(if (queue.size == 1) "1 pending photo" else "${queue.size} pending photos",
             Modifier.padding(horizontal = 16.dp))
-        BatchStatusStrip(batchReceipt)
+        BatchStatusStrip(batchReceipt, onDismissBatchReceipt)
         if (problemEntries.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -981,20 +983,30 @@ fun ReviewScreen(
 
 
 @Composable
-private fun BatchStatusStrip(receipt: BatchReceipt?) {
-    if (receipt == null || receipt.status == "completed") return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(if (receipt.status == "interrupted") "Last operation interrupted"
-            else if (receipt.isTrash) "Verifying system trash" else "Moving photos",
-            style = MaterialTheme.typography.titleSmall)
-        Text(if (receipt.status == "interrupted")
-            "Last recorded: ${receipt.verified} of ${receipt.total} verified. Review remaining photos before retrying."
-            else "${receipt.processed}/${receipt.total} checked · ${receipt.verified} verified",
-            style = MaterialTheme.typography.bodySmall)
-        if (receipt.status == "running" && receipt.total > 0) LinearProgressIndicator(
-            progress = { (receipt.processed.toFloat() / receipt.total).coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().height(3.dp)
-        )
+private fun BatchStatusStrip(receipt: BatchReceipt?, onDismiss: (String) -> Unit) {
+    if (receipt == null) return
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(when {
+                receipt.status == "interrupted" -> "Last operation interrupted"
+                receipt.status == "completed" && receipt.verified == receipt.total -> "Last operation completed"
+                receipt.status == "completed" -> "Last operation needs review"
+                receipt.isTrash -> "Verifying system trash"
+                else -> "Moving photos"
+            }, style = MaterialTheme.typography.titleSmall)
+            Text(when (receipt.status) {
+                "interrupted" -> "Last recorded: ${receipt.verified} of ${receipt.total} verified. Review remaining photos before retrying."
+                "completed" -> "${receipt.verified} of ${receipt.total} verified · ${receipt.total - receipt.verified} need review"
+                else -> "${receipt.processed}/${receipt.total} checked · ${receipt.verified} verified"
+            }, style = MaterialTheme.typography.bodySmall)
+            if (receipt.status == "running" && receipt.total > 0) LinearProgressIndicator(
+                progress = { (receipt.processed.toFloat() / receipt.total).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(3.dp)
+            )
+        }
+        if (receipt.status != "running") IconButton(onClick = { onDismiss(receipt.batchId) }) {
+            Icon(Icons.Default.Close, contentDescription = "Dismiss last operation status")
+        }
     }
 }

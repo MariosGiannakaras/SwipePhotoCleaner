@@ -50,7 +50,8 @@ class MediaBatchService : Service() {
         val ongoing = receipt.status == "running"
         val title = when {
             receipt.status == "interrupted" -> "Photo operation interrupted"
-            !ongoing -> "Photo operation finished"
+            !ongoing && receipt.verified < receipt.total -> "Photo operation needs review"
+            !ongoing -> "Photo operation completed"
             receipt.isTrash -> "Verifying system trash"
             else -> "Moving photos"
         }
