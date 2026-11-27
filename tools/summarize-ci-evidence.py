@@ -20,6 +20,9 @@ ANDROID_STAGES = (
     "boot", "connected", "force_stop", "three_photo", "pre_provider",
     "selected", "revoke", "live_revoke", "screenshots",
 )
+CONNECTED_STAGES = ("boot", "connected", "screenshots")
+NATIVE_STAGES = ("boot", "prepare", "force_stop", "three_photo", "pre_provider",
+                 "selected", "revoke", "live_revoke", "screenshots")
 # Only code identifiers and a source line derived from the synthetic JUnit
 # report may appear in Jobs API metadata. Never include assertion messages.
 IDENTIFIER = re.compile(r"[A-Za-z0-9_.$-]+")
@@ -56,18 +59,22 @@ def failed_case(case, issue):
     location = frame.group(1)[:45] if frame else "NO_PROJECT_FRAME"
     return f"{cls}.{method} {kind} {location}"
 
-def stage_evidence(path):
-    expected = [f"{stage}:{state}" for stage in ANDROID_STAGES for state in ("START", "PASS")]
+def stage_evidence(path, stages=ANDROID_STAGES):
+    expected = [f"{stage}:{state}" for stage in stages for state in ("START", "PASS")]
     observed = path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else []
     if observed != expected[:len(observed)]:
         return "INVALID_LEDGER", False
     statuses = []
-    for index, stage in enumerate(ANDROID_STAGES):
+    for index, stage in enumerate(stages):
         status = "PASS" if len(observed) >= 2 * index + 2 else "INCOMPLETE" if len(observed) == 2 * index + 1 else "NOT_RUN"
         statuses.append(f"{stage}={status}")
     return " ".join(statuses), observed == expected
 
 def run(args):
+    if args.mode == "native":
+        stages, ok = stage_evidence(args.stages, NATIVE_STAGES)
+        emit(args.output, "stages", stages)
+        return 0 if ok else 1
     reports = sorted(args.reports.rglob("TEST-*.xml"))
     totals = dict.fromkeys(COUNTS, 0)
     cases = JVM_CASES if args.mode == "jvm" else ANDROID_CASES
@@ -99,6 +106,8 @@ def run(args):
         emit(args.output, f"failure_{index + 1}", failed[index] if index < len(failed) else "NONE")
     emit(args.output, "additional_failures", str(max(0, len(failed) - 2)))
     ok = bool(reports) and totals["tests"] > 0 and not any(totals[k] for k in COUNTS[1:])
+    if args.expected_tests is not None:
+        ok = ok and totals["tests"] == args.expected_tests
     case_result = {
         key: values[0] if len(values) == 1 else "MISSING" if not values else "DUPLICATE"
         for key, values in statuses.items()
@@ -106,7 +115,7 @@ def run(args):
     emit(args.output, "cases", " ".join(f"{k}={v}" for k, v in case_result.items()))
     ok = ok and all(value == "PASS" for value in case_result.values())
     if args.mode == "android":
-        stages, stages_ok = stage_evidence(args.stages)
+        stages, stages_ok = stage_evidence(args.stages, CONNECTED_STAGES if args.lane == "connected" else ANDROID_STAGES)
         emit(args.output, "stages", stages)
         ok = ok and stages_ok
         trace = args.trace.read_text(encoding="utf-8", errors="replace") if args.trace.is_file() else ""
@@ -127,12 +136,16 @@ def run(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=("jvm", "android"))
-    parser.add_argument("--reports", type=Path, required=True)
+    parser.add_argument("mode", choices=("jvm", "android", "native"))
+    parser.add_argument("--reports", type=Path)
+    parser.add_argument("--lane", choices=("all", "connected"), default="all")
+    parser.add_argument("--expected-tests", type=int)
     parser.add_argument("--trace", type=Path)
     parser.add_argument("--stages", type=Path)
     parser.add_argument("--output", type=Path, default=os.environ.get("GITHUB_OUTPUT"))
     args = parser.parse_args()
-    if args.output is None or (args.mode == "android" and (args.trace is None or args.stages is None)):
-        parser.error("output and (for android) trace and stages are required")
+    if (args.output is None or (args.mode != "native" and args.reports is None)
+            or (args.mode in ("android", "native") and args.stages is None)
+            or (args.mode == "android" and args.trace is None)):
+        parser.error("output, mode-specific reports, stages and trace are required")
     raise SystemExit(run(args))

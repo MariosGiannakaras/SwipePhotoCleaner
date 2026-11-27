@@ -53,13 +53,15 @@ class EvidenceTest(unittest.TestCase):
                           "\tat com.marios.swipephotocleaner.ExampleDeviceTest.example(ExampleDeviceTest.kt:123)")
         ET.ElementTree(root).write(self.reports / "TEST-synthetic.xml")
 
-    def run_summary(self, mode, expected_code):
+    def run_summary(self, mode, expected_code, extra=()):
         self.output.unlink(missing_ok=True)
         cmd = [sys.executable, str(SCRIPT), mode, "--reports", str(self.reports),
                "--output", str(self.output)]
         if mode == "android":
             cmd += ["--trace", str(self.trace), "--stages", str(self.ledger)]
-        result = subprocess.run(cmd, text=True, capture_output=True)
+        if mode == "native":
+            cmd += ["--stages", str(self.ledger)]
+        result = subprocess.run(cmd + list(extra), text=True, capture_output=True)
         self.assertEqual(result.returncode, expected_code, result.stdout + result.stderr)
         return dict(line.split("=", 1) for line in self.output.read_text().splitlines())
 
@@ -95,6 +97,29 @@ class EvidenceTest(unittest.TestCase):
                 self.assertTrue("INVALID_LEDGER" == out["stages"] or "boot=NOT_RUN" in out["stages"])
         self.ledger.unlink()
         self.assertIn("boot=NOT_RUN", self.run_summary("android", 1)["stages"])
+
+    def test_connected_lane_requires_its_own_complete_ledger_and_count(self):
+        self.report("android")
+        stages = ("boot", "connected", "screenshots")
+        self.ledger.write_text("\n".join(f"{s}:{state}" for s in stages for state in ("START", "PASS")) + "\n")
+        out = self.run_summary("android", 0, ("--lane", "connected", "--expected-tests", "3"))
+        self.assertEqual(out["stages"], "boot=PASS connected=PASS screenshots=PASS")
+        self.run_summary("android", 1, ("--lane", "connected", "--expected-tests", "60"))
+        self.run_summary("android", 1)
+        self.ledger.write_text("boot:START\nboot:PASS\nconnected:START\nconnected:PASS\n")
+        self.assertIn("screenshots=NOT_RUN", self.run_summary("android", 1, ("--lane", "connected"))["stages"])
+
+    def test_native_lane_requires_all_recovery_stages_without_junit(self):
+        stages = ("boot", "prepare", "force_stop", "three_photo", "pre_provider",
+                  "selected", "revoke", "live_revoke", "screenshots")
+        events = [f"{s}:{state}" for s in stages for state in ("START", "PASS")]
+        self.ledger.write_text("\n".join(events) + "\n")
+        self.assertEqual(self.run_summary("native", 0)["stages"], " ".join(f"{s}=PASS" for s in stages))
+        for end in range(len(events)):
+            self.ledger.write_text("\n".join(events[:end]) + ("\n" if end else ""))
+            self.run_summary("native", 1)
+        self.ledger.write_text("\n".join(self.events) + "\n")
+        self.assertEqual(self.run_summary("native", 1)["stages"], "INVALID_LEDGER")
 
     def test_more_failure_details_bounded_in_jvm(self):
         self.report("jvm", failed=3)

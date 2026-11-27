@@ -34,6 +34,7 @@ for lineno in range(start, len(lines)):
             f"{command}\n{check.stderr.strip()}"
         )
     checked += 1
-if checked < 10:
-    sys.exit(f"Unexpectedly few emulator commands to validate: {checked}")
+if checked != 1 or 'bash tools/run-m07-emulator-lane.sh "$SPC_EMULATOR_LANE"' not in lines[start].strip():
+    sys.exit("Expected one explicit emulator lane dispatcher")
+subprocess.run(["bash", "-n", "tools/run-m07-emulator-lane.sh"], check=True)
 print(f"EMULATOR_SHELL_PREFLIGHT_PASS commands={checked}")

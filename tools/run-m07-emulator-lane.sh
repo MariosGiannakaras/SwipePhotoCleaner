@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# One lane per disposable emulator; each owns its own stage ledger.
+# Run only with the approved CI debug-APK exception, never upload APKs.
+set -euo pipefail
+lane="${1:-}"
+case "$lane" in
+    connected|recovery) ;;
+    *) echo "::error::Unknown emulator lane: $lane"; exit 2 ;;
+esac
+printf '%s\n' 'boot:START' > "$RUNNER_TEMP/spc-emulator-stages.txt"
+# Verify the selected emulator reports the same major API as the app target.
+test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
+adb shell getprop ro.build.version.release
+adb shell getprop ro.build.fingerprint
+printf '%s\n' 'boot:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+if [[ "$lane" == connected ]]; then
+    printf '%s\n' 'connected:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    gradle :m06fixture:assembleDebug --no-daemon --stacktrace
+    adb install -r m06fixture/build/outputs/apk/debug/m06fixture-debug.apk
+    # Preserve the original test failure code and any captured visual evidence.
+    bash tools/run-m07-connected.sh
+    printf '%s\n' 'connected:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    printf '%s\n' 'screenshots:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    python3 tools/log-m07-device-screens.py
+    printf '%s\n' 'screenshots:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+else
+    printf '%s\n' 'prepare:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    # This lane does not depend on the connected job's APKs or state.
+    gradle :app:assembleDebug :app:assembleDebugAndroidTest :m06fixture:assembleDebug --no-daemon --stacktrace
+    adb install -r m06fixture/build/outputs/apk/debug/m06fixture-debug.apk
+    printf '%s\n' 'prepare:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    # Two additional standalone synthetic test phases in this emulator:
+    # stage an in-flight Room journal, kill a live app PID externally,
+    # relaunch production MainActivity, then verify reconciliation.
+    printf '%s\n' 'force_stop:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    bash tools/verify-m06-force-stop.sh
+    printf '%s\n' 'force_stop:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    # Three EXIF-bearing synthetic photos survive a real OS process
+    # force-stop and fresh MainActivity; move two, keep one queued.
+    printf '%s\n' 'three_photo:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    bash tools/verify-m06-three-photo-restart.sh
+    printf '%s\n' 'three_photo:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    # Actual process kill at a durable pre-MediaStore.update boundary.
+    printf '%s\n' 'pre_provider:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    bash tools/verify-m06-before-provider-update.sh
+    printf '%s\n' 'pre_provider:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    # Two truly user-selected foreign JPEGs; system UI grants only one.
+    # Excluded from the connected suite; fail on scope leakage.
+    printf '%s\n' 'selected:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    bash tools/verify-m06-selected-photos.sh
+    printf '%s\n' 'selected:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    # Real Android full-media permission revoked after a durable
+    # foreign-UID pending decision, then restored in independent
+    # instrumentation sessions. No user photos or release APKs.
+    printf '%s\n' 'revoke:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    bash tools/verify-m06-permission-revocation.sh
+    printf '%s\n' 'revoke:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    # Revoke actual OS photo permission while foreign write consent
+    # remains visibly open; then independently verify denial/restoration.
+    printf '%s\n' 'live_revoke:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    bash tools/verify-m06-live-consent-revocation.sh
+    printf '%s\n' 'live_revoke:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    printf '%s\n' 'screenshots:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    adb install -r app/build/outputs/apk/debug/app-debug.apk
+    adb shell pm revoke com.marios.swipephotocleaner android.permission.READ_MEDIA_IMAGES || true
+    adb shell pm revoke com.marios.swipephotocleaner android.permission.READ_MEDIA_VISUAL_USER_SELECTED || true
+    adb shell am force-stop com.marios.swipephotocleaner || true
+    adb shell am start -n com.marios.swipephotocleaner/.MainActivity
+    python3 tools/capture-m06-screen.py DENIED /tmp/swipe-m06-denied.png
+    # Emulate user-selected (partial) access by granting only the
+    # API 34+ permission. This validates the limited-access UI banner,
+    # not the selection-specific MediaStore filtering semantics.
+    adb shell pm grant com.marios.swipephotocleaner android.permission.READ_MEDIA_VISUAL_USER_SELECTED
+    adb shell am force-stop com.marios.swipephotocleaner
+    adb shell am start -n com.marios.swipephotocleaner/.MainActivity
+    python3 tools/capture-m06-screen.py LIMITED /tmp/swipe-m06-limited.png
+    # The same emulator and test-only package now exercise full-access Home.
+    adb shell pm grant com.marios.swipephotocleaner android.permission.READ_MEDIA_IMAGES
+    adb shell am force-stop com.marios.swipephotocleaner
+    adb shell am start -n com.marios.swipephotocleaner/.MainActivity
+    python3 tools/capture-m06-screen.py FULL /tmp/swipe-m06-full.png
+    adb shell dumpsys activity activities | grep -F "com.marios.swipephotocleaner" | sed -n '1,4p'
+    # Synthetic-only screenshots are bounded and stay in the job logs.
+    # No screenshots, debug APKs or personal images are uploaded as artifacts.
+    python3 tools/log-m06-screenshots.py
+    # Phase 2: inspect additional real empty-state Compose screens.
+    # Fail on an inaccessible/missing screen; do not claim a screenshot without UI.
+    python3 tools/capture-m07-basic.py
+    python3 tools/log-m07-screenshots.py
+    printf '%s\n' 'screenshots:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+fi

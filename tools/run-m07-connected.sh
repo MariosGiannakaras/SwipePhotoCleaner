@@ -23,8 +23,10 @@ cleanup() {
 }
 trap cleanup EXIT
 # Focused editor/grid evidence was collected in CI #45467207173.
-# All 41 tests and full screenshot requirements remain in this invocation.
-if gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=com.marios.swipephotocleaner.data.SelectedPhotosDeviceTest,com.marios.swipephotocleaner.data.ReleaseUpgradeDeviceTest --no-daemon --stacktrace; then
+# All 60 mandatory connected tests remain in this invocation.
+# Bound the long-running test command so a stalled emulator cannot consume
+# the entire runner lifetime before partial evidence and summaries are emitted.
+if timeout --signal=TERM --kill-after=30s 42m gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=com.marios.swipephotocleaner.data.SelectedPhotosDeviceTest,com.marios.swipephotocleaner.data.ReleaseUpgradeDeviceTest --no-daemon --stacktrace; then
     exit 0
 else
     result=$?

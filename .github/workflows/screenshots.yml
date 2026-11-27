@@ -21,10 +21,14 @@ concurrency:
 
 jobs:
   validate:
-    name: Kotlin/Android validation; emulator only for ci-emulator
+    name: Kotlin/Android validation (${{ matrix.lane }})
     runs-on: ubuntu-latest
-    # 57 native cases previously took 46 minutes; retain all restart and
-    # visual stages after the full suite rather than timing out mid-audit.
+    strategy:
+      fail-fast: false
+      matrix:
+        # A single exact-source workflow, with separate disposable emulators.
+        # Source-only validation retains a single job.
+        lane: ${{ github.ref == 'refs/heads/ci-emulator' && fromJSON('["connected","recovery"]') || fromJSON('["connected"]') }}
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
@@ -47,29 +51,32 @@ jobs:
         run: |
           python3 tools/check-emulator-shell.py
           bash -n tools/run-m07-connected.sh
-          bash -n tools/verify-m06-force-stop.sh tools/verify-m06-selected-photos.sh tools/verify-m06-permission-revocation.sh tools/verify-m06-three-photo-restart.sh tools/verify-m06-live-consent-revocation.sh tools/verify-m06-before-provider-update.sh
+          bash -n tools/run-m07-emulator-lane.sh
+          for script in tools/verify-m06-*.sh; do bash -n "$script" || exit; done
       - name: Compile app and instrumented Kotlin, run unit tests and lint (no APK)
+        if: matrix.lane == 'connected'
         run: gradle :app:prepareDebugSimilarityModel :m06fixture:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
       - name: Check compiled AndroidJUnit4 test method signatures
+        if: matrix.lane == 'connected'
         run: python3 tools/check-android-test-signatures.py
       - name: Summarize JUnit counts and failure causes
         id: jvm_summary
-        if: always()
+        if: always() && matrix.lane == 'connected'
         shell: bash
         run: python3 tools/summarize-ci-evidence.py jvm --reports app/build/test-results/testDebugUnitTest
       # Step outputs in the next step's name are readable via the Jobs API
       # even when the full (PNG-heavy) job logs cannot be retrieved.
       - name: 'JVM evidence ${{ steps.jvm_summary.outputs.counts }}'
-        if: always()
+        if: always() && matrix.lane == 'connected'
         run: 'true'
       - name: 'JVM audit regressions ${{ steps.jvm_summary.outputs.cases }}'
-        if: always()
+        if: always() && matrix.lane == 'connected'
         run: 'true'
       - name: 'JVM failure 1 ${{ steps.jvm_summary.outputs.failure_1 }}'
-        if: always() && steps.jvm_summary.outputs.failure_1 != 'NONE'
+        if: always() && matrix.lane == 'connected' && steps.jvm_summary.outputs.failure_1 != 'NONE'
         run: 'true'
       - name: 'JVM failure 2 ${{ steps.jvm_summary.outputs.failure_2 }} additional=${{ steps.jvm_summary.outputs.additional_failures }}'
-        if: always() && steps.jvm_summary.outputs.failure_2 != 'NONE'
+        if: always() && matrix.lane == 'connected' && steps.jvm_summary.outputs.failure_2 != 'NONE'
         run: 'true'
       # Unit test and lint results remain visible in the GitHub Actions job logs.
       # Do not upload transient reports: this repo's Actions artifact quota is exhausted.
@@ -182,6 +189,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           SPC_COMPACT_VISUAL: '1'
+          SPC_EMULATOR_LANE: ${{ matrix.lane }}
         with:
           # The app compiles/targets API 37; select the discovered Android 17 runtime image.
           api-level: 35
@@ -199,99 +207,38 @@ jobs:
           pre-emulator-launch-script: |
             df -h "$HOME/.android/avd" "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           script: |
-            # Record a fixed host-side prefix of completed checkpoints. Each
-            # script line runs in its own shell; retain nonzero status with &&.
-            printf '%s\n' 'boot:START' > "$RUNNER_TEMP/spc-emulator-stages.txt"
-            # Verify the selected emulator reports the same major API as the app target.
-            test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
-            adb shell getprop ro.build.version.release
-            adb shell getprop ro.build.fingerprint
-            printf '%s\n' 'boot:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
-            # Even when an instrumentation assertion fails, preserve any
-            # synthetic screenshots already captured in shell-only storage.
-            # Keep the Android test task's nonzero result; never treat partial
-            # evidence as a successful emulator validation.
-            # The fixture is a different app UID. Its tiny synthetic JPEGs
-            # exercise the real Android third-party MediaStore write dialog.
-            # Install only on this disposable emulator; never distribute it.
-            printf '%s\n' 'connected:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
-            gradle :m06fixture:assembleDebug --no-daemon --stacktrace
-            adb install -r m06fixture/build/outputs/apk/debug/m06fixture-debug.apk
-            bash tools/run-m07-connected.sh && printf '%s\n' 'connected:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
-            # Two additional standalone synthetic test phases in this emulator:
-            # stage an in-flight Room journal, kill a live app PID externally,
-            # relaunch production MainActivity, then verify reconciliation.
-            printf '%s\n' 'force_stop:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt" && bash tools/verify-m06-force-stop.sh && printf '%s\n' 'force_stop:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
-            # Three EXIF-bearing synthetic photos survive a real OS process
-            # force-stop and fresh MainActivity; move two, keep one queued.
-            printf '%s\n' 'three_photo:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt" && bash tools/verify-m06-three-photo-restart.sh && printf '%s\n' 'three_photo:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
-            # Actual process kill at a durable pre-MediaStore.update boundary.
-            printf '%s\n' 'pre_provider:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt" && bash tools/verify-m06-before-provider-update.sh && printf '%s\n' 'pre_provider:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
-            # Two truly user-selected foreign JPEGs; system UI grants only one.
-            # Excluded from default 30-case suite; fail on scope leakage.
-            printf '%s\n' 'selected:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt" && bash tools/verify-m06-selected-photos.sh && printf '%s\n' 'selected:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
-            # Real Android full-media permission revoked after a durable
-            # foreign-UID pending decision, then restored in independent
-            # instrumentation sessions. No user photos or release APKs.
-            printf '%s\n' 'revoke:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt" && bash tools/verify-m06-permission-revocation.sh && printf '%s\n' 'revoke:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
-            # Revoke actual OS photo permission while foreign write consent
-            # remains visibly open; then independently verify denial/restoration.
-            printf '%s\n' 'live_revoke:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt" && bash tools/verify-m06-live-consent-revocation.sh && printf '%s\n' 'live_revoke:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
-            # Gradle's connected test harness uninstalls the app after testing.
-            # Reinstall the existing ephemeral debug APK for real launch/screen evidence.
-            printf '%s\n' 'screenshots:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell pm revoke com.marios.swipephotocleaner android.permission.READ_MEDIA_IMAGES || true
-            adb shell pm revoke com.marios.swipephotocleaner android.permission.READ_MEDIA_VISUAL_USER_SELECTED || true
-            adb shell am force-stop com.marios.swipephotocleaner || true
-            adb shell am start -n com.marios.swipephotocleaner/.MainActivity
-            python3 tools/capture-m06-screen.py DENIED /tmp/swipe-m06-denied.png
-            # Emulate user-selected (partial) access by granting only the
-            # API 34+ permission. This validates the limited-access UI banner,
-            # not the selection-specific MediaStore filtering semantics.
-            adb shell pm grant com.marios.swipephotocleaner android.permission.READ_MEDIA_VISUAL_USER_SELECTED
-            adb shell am force-stop com.marios.swipephotocleaner
-            adb shell am start -n com.marios.swipephotocleaner/.MainActivity
-            python3 tools/capture-m06-screen.py LIMITED /tmp/swipe-m06-limited.png
-            # The same emulator and test-only package now exercise full-access Home.
-            adb shell pm grant com.marios.swipephotocleaner android.permission.READ_MEDIA_IMAGES
-            adb shell am force-stop com.marios.swipephotocleaner
-            adb shell am start -n com.marios.swipephotocleaner/.MainActivity
-            python3 tools/capture-m06-screen.py FULL /tmp/swipe-m06-full.png
-            adb shell dumpsys activity activities | grep -F "com.marios.swipephotocleaner" | head -n 4
-            # Synthetic-only screenshots are bounded and stay in the job logs.
-            # No screenshots, debug APKs or personal images are uploaded as artifacts.
-            python3 tools/log-m06-screenshots.py
-            # Phase 2: inspect additional real empty-state Compose screens.
-            # Fail on an inaccessible/missing screen; do not claim a screenshot without UI.
-            python3 tools/capture-m07-basic.py
-            python3 tools/log-m07-screenshots.py
-            # Actual synthetic populated/selection/preview surfaces captured by
-            # instrumented UI tests before Gradle uninstalls the app.
-            python3 tools/log-m07-device-screens.py && printf '%s\n' 'screenshots:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+            bash tools/run-m07-emulator-lane.sh "$SPC_EMULATOR_LANE"
       - name: Summarize AndroidJUnit results and synthetic provider metrics
         id: android_summary
-        if: always() && github.ref == 'refs/heads/ci-emulator'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected'
         shell: bash
-        run: python3 tools/summarize-ci-evidence.py android --reports app/build/outputs/androidTest-results/connected --trace "$RUNNER_TEMP/spc-a05-performance.txt" --stages "$RUNNER_TEMP/spc-emulator-stages.txt"
+        run: python3 tools/summarize-ci-evidence.py android --lane connected --expected-tests 60 --reports app/build/outputs/androidTest-results/connected --trace "$RUNNER_TEMP/spc-a05-performance.txt" --stages "$RUNNER_TEMP/spc-emulator-stages.txt"
       - name: 'Android evidence ${{ steps.android_summary.outputs.counts }}'
-        if: always() && github.ref == 'refs/heads/ci-emulator'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected'
         run: 'true'
       - name: 'Android failure 1 ${{ steps.android_summary.outputs.failure_1 }}'
-        if: always() && github.ref == 'refs/heads/ci-emulator' && steps.android_summary.outputs.failure_1 != 'NONE'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected' && steps.android_summary.outputs.failure_1 != 'NONE'
         run: 'true'
       - name: 'Android failure 2 ${{ steps.android_summary.outputs.failure_2 }} additional=${{ steps.android_summary.outputs.additional_failures }}'
-        if: always() && github.ref == 'refs/heads/ci-emulator' && steps.android_summary.outputs.failure_2 != 'NONE'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected' && steps.android_summary.outputs.failure_2 != 'NONE'
         run: 'true'
       - name: 'Native stage evidence ${{ steps.android_summary.outputs.stages }}'
-        if: always() && github.ref == 'refs/heads/ci-emulator'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected'
         run: 'true'
       - name: 'Audit regressions ${{ steps.android_summary.outputs.cases }}'
-        if: always() && github.ref == 'refs/heads/ci-emulator'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected'
         run: 'true'
       - name: 'A05 provider decode ${{ steps.android_summary.outputs.perf_decode }}'
-        if: always() && github.ref == 'refs/heads/ci-emulator'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected'
         run: 'true'
       - name: 'A05 provider move ${{ steps.android_summary.outputs.perf_move }}'
-        if: always() && github.ref == 'refs/heads/ci-emulator'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected'
+        run: 'true'
+      - name: Summarize independent native recovery and permission stages
+        id: native_summary
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'recovery'
+        shell: bash
+        run: python3 tools/summarize-ci-evidence.py native --stages "$RUNNER_TEMP/spc-emulator-stages.txt"
+      - name: 'Recovery stage evidence ${{ steps.native_summary.outputs.stages }}'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'recovery'
         run: 'true'
