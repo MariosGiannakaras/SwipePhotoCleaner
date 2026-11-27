@@ -49,7 +49,7 @@ jobs:
           bash -n tools/run-m07-connected.sh
           bash -n tools/verify-m06-force-stop.sh tools/verify-m06-selected-photos.sh tools/verify-m06-permission-revocation.sh tools/verify-m06-three-photo-restart.sh tools/verify-m06-live-consent-revocation.sh tools/verify-m06-before-provider-update.sh
       - name: Compile app and instrumented Kotlin, run unit tests and lint (no APK)
-        run: gradle :m06fixture:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
+        run: gradle :app:prepareDebugSimilarityModel :m06fixture:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
       - name: Check compiled AndroidJUnit4 test method signatures
         run: python3 tools/check-android-test-signatures.py
       - name: Summarize JUnit counts and failure causes

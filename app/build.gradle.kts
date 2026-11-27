@@ -1,6 +1,12 @@
 import java.net.URI
 import java.security.MessageDigest
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Copy
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.testing.Test
 
 plugins {
@@ -105,31 +111,51 @@ tasks.withType<Test>().configureEach {
 }
 
 // The documented Google model is a build input, never a runtime download.
-// Pin both its exact artifact version and the model-card SHA-256.
-val similarityModelDir = layout.buildDirectory.dir("generated/similarityModel")
-val prepareSimilarityModel = tasks.register("prepareSimilarityModel") {
-    val output = similarityModelDir.map { it.file("mobilenet_v3_small.tflite") }
-    outputs.file(output)
-    val modelUrl = "https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite"
-    val modelHash = "bbbb4c51a55a53905af1daec995ca1aae355046f8839bb8c9f5ce9271394bc40"
-    inputs.property("modelUrl", modelUrl)
-    inputs.property("modelSha256", modelHash)
-    doLast {
-        val file = output.get().asFile
-        file.parentFile.mkdirs()
-        val connection = URI(modelUrl).toURL().openConnection()
+// A typed task owns the generated directory for each app variant. AGP wires
+// asset consumers (including merge/packaging) to its output automatically.
+abstract class PrepareSimilarityModel : DefaultTask() {
+    @get:Input
+    abstract val modelUrl: Property<String>
+
+    @get:Input
+    abstract val modelSha256: Property<String>
+
+    @get:Input
+    abstract val modelSize: Property<Int>
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun prepare() {
+        val expectedSize = modelSize.get()
+        val connection = URI(modelUrl.get()).toURL().openConnection()
         connection.connectTimeout = 30_000
         connection.readTimeout = 60_000
-        val bytes = connection.getInputStream().use { it.readNBytes(4_117_671) }
+        val bytes = connection.getInputStream().use { it.readNBytes(expectedSize + 1) }
         val sha = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
-        check(bytes.size == 4_117_670 && sha == modelHash) { "Similarity model integrity check failed" }
+        check(bytes.size == expectedSize && sha == modelSha256.get()) {
+            "Similarity model integrity check failed"
+        }
+        val file = outputDirectory.file("mobilenet_v3_small.tflite").get().asFile
+        file.parentFile.mkdirs()
         file.writeBytes(bytes)
     }
 }
-android.sourceSets.getByName("main").assets.srcDir(similarityModelDir)
-android.androidResources.noCompress += "tflite"
-tasks.configureEach {
-    if ((name.startsWith("merge") && name.endsWith("Assets")) || name == "compileDebugKotlin")
-        dependsOn(prepareSimilarityModel)
+
+androidComponents.onVariants { variant ->
+    val capitalizedName = variant.name.replaceFirstChar { it.uppercaseChar() }
+    val prepareModel = tasks.register<PrepareSimilarityModel>("prepare${capitalizedName}SimilarityModel") {
+        modelUrl.set("https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite")
+        modelSha256.set("bbbb4c51a55a53905af1daec995ca1aae355046f8839bb8c9f5ce9271394bc40")
+        modelSize.set(4_117_670)
+    }
+    // Fail configuration rather than silently omit the model from an app variant.
+    checkNotNull(variant.sources.assets).addGeneratedSourceDirectory(
+        prepareModel,
+        PrepareSimilarityModel::outputDirectory
+    )
 }
+
+android.androidResources.noCompress += "tflite"
