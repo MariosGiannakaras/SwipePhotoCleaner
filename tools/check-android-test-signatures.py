@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 
-def check(sources: Path, classes: Path) -> int:
+def check(sources: Path, classes: Path | None, build: Path = Path("app/build")) -> int:
     javap = ["javap"] if shutil.which("javap") else [
         "java", "-m", "jdk.jdeps/com.sun.tools.javap.Main"
     ]
@@ -20,10 +20,25 @@ def check(sources: Path, classes: Path) -> int:
         expected = len(re.findall(r"(?m)^\s*@Test\b", source.read_text()))
         if not expected:
             continue
-        class_file = classes / source.relative_to(sources).with_suffix(".class")
-        if not class_file.is_file():
-            errors.append(f"Missing compiled test class: {class_file}")
+        relative_class = source.relative_to(sources).with_suffix(".class")
+        if classes is not None:
+            matches = [classes / relative_class] if (classes / relative_class).is_file() else []
+        else:
+            # AGP 9 built-in Kotlin changes the intermediate output layout.
+            # Discover only the debugAndroidTest Kotlin compiler output,
+            # not dex/unpacked APKs or a different build variant's classes.
+            matches = [
+                candidate for candidate in build.rglob(relative_class.name)
+                if candidate.as_posix().endswith("/" + relative_class.as_posix())
+                and "debugAndroidTest" in candidate.parts
+                and ("kotlin-classes" in candidate.parts
+                     or "compileDebugAndroidTestKotlin" in candidate.parts
+                     or "built_in_kotlinc" in candidate.parts)
+            ]
+        if len(matches) != 1:
+            errors.append(f"Expected exactly one compiled test class: {relative_class}; found {matches}")
             continue
+        class_file = matches[0]
         listing = subprocess.run(javap + ["-p", "-v", str(class_file)],
                                  check=True, text=True, capture_output=True).stdout
         # javap lists class members at two-space indentation; method
@@ -57,7 +72,7 @@ def check(sources: Path, classes: Path) -> int:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sources", type=Path, default=Path("app/src/androidTest/java"))
-    parser.add_argument("--classes", type=Path,
-                        default=Path("app/build/tmp/kotlin-classes/debugAndroidTest"))
+    parser.add_argument("--classes", type=Path, help="Explicit compiler output directory")
+    parser.add_argument("--build", type=Path, default=Path("app/build"))
     args = parser.parse_args()
-    check(args.sources, args.classes)
+    check(args.sources, args.classes, args.build)

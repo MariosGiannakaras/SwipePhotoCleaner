@@ -4,6 +4,10 @@
 
 An English-language Android photo organizer for the user's Samsung / Android 17 setup. Folder names retain their actual spelling and language. The primary collection is the accessible, locally indexed gallery. Reflect limited access accurately. System dialogs can follow the device language. Use Kotlin, Jetpack Compose, Room for durable decisions and MediaStore for supported media operations.
 
+### Approved platform modernization (2026-11-27)
+
+Target Android 17 (API 37) and use current compatible stable Kotlin/Compose/AndroidX tools; retain Android 11 minimum where functionality is backportable. Use system-native progress/eligible Live Updates with standard notification and in-app receipt fallback; preserve exact explicit consent, original bytes and conservative interruption recovery. Validate target-36/37 partial-access revocation, adaptive layout/landscape and system Back, actual native formats and Samsung-specific limitations (no physical One UI evidence unless actually tested). No experimental or unrelated features, extra permissions or changed media mutation semantics. New competitor-inspired enhancements remain proposals pending scope selection.
+
 ### Approved v0.1.2 follow-up (2026-11-27)
 
 Keep the six-screen architecture. The user's newer approval requests the following changes in addition to continuous album-style vertical Sort navigation and the recording's loading/picker corrections. Prefer compact modern Material 3 styling, consistent hierarchy, restrained animation, accessible icon actions instead of redundant text, and no decorative arrows or unnecessary icons. Do not add permanent destination labels or numeric counters to the resting Sort photo; the newly requested subtle Undo and thin progress bar are deliberate exceptions to the earlier minimal chrome. Keep explicit text where it clarifies a destructive or ambiguous action. Every action has a descriptive accessibility label and an adequate touch target.

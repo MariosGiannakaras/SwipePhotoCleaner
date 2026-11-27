@@ -13,7 +13,7 @@ printf '%s' "$SPC_RELEASE_KEYSTORE_B64" | base64 --decode > "$temp/release.p12"
 unset SPC_RELEASE_KEYSTORE_B64
 expected="$(printf '%s' "$SPC_RELEASE_CERT_SHA256" | tr '[:upper:]' '[:lower:]' | tr -d ':')"
 [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Invalid pinned certificate fingerprint"; exit 1; }
-tools="$ANDROID_HOME/build-tools/35.0.0"
+tools="$ANDROID_HOME/build-tools/37.0.0"
 out="$RUNNER_TEMP/spc-release"
 mkdir -p "$out"
 
