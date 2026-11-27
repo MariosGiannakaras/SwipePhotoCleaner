@@ -171,12 +171,14 @@ class MediaOperations(
     }
 
     /** Reconcile before a retry. Never infer success merely because a photo disappeared. */
-    suspend fun reconcileInterrupted() = operationLock.withLock {
+    suspend fun reconcileInterrupted(shouldSkip: (String) -> Boolean = { false }) = operationLock.withLock {
         withContext(Dispatchers.IO) {
         dao.allPending().forEach { entry ->
+            if (shouldSkip(entry.photoUri)) return@forEach
             if (entry.operationState != "in_flight" && entry.target != "trash") return@forEach
             try {
                 val current = read(Uri.parse(entry.photoUri))
+                if (shouldSkip(entry.photoUri)) return@forEach
                 when {
                     entry.target == "trash" && current?.isTrashed == true ->
                         dao.removePending(listOf(entry.photoUri))
@@ -217,12 +219,16 @@ class MediaOperations(
         }
     }
 
-    suspend fun executeAfterConsent(queue: List<PendingDecision>, trash: Boolean): BatchOutcome =
+    suspend fun executeAfterConsent(
+        queue: List<PendingDecision>, trash: Boolean,
+        onProgress: suspend (processed: Int, verified: Int) -> Unit = { _, _ -> }
+    ): BatchOutcome =
         operationLock.withLock {
         withContext(Dispatchers.IO) {
             var done = 0
             var lastError: String? = null
-            for (entry in queue) {
+            for ((index, entry) in queue.withIndex()) {
+                currentCoroutineContext().ensureActive()
                 try {
                     val uri = Uri.parse(entry.photoUri)
                     if (trash) {
@@ -252,6 +258,8 @@ class MediaOperations(
                         ))
                     }
                 }
+                // Only report a row after its success/failure journal is durable.
+                onProgress(index + 1, done)
             }
             BatchOutcome(done, queue.size, lastError)
         }

@@ -187,6 +187,18 @@ interface OrganizerDao {
         return true
     }
 
+    @Query("SELECT * FROM batch_receipt WHERE id = 1")
+    fun observeBatchReceipt(): Flow<List<BatchReceipt>>
+
+    @Query("SELECT * FROM batch_receipt WHERE id = 1")
+    suspend fun lastBatchReceipt(): BatchReceipt?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveBatchReceipt(receipt: BatchReceipt)
+
+    @Query("DELETE FROM batch_receipt WHERE batchId = :batchId")
+    suspend fun clearBatchReceipt(batchId: String)
+
     @Query("SELECT * FROM sort_progress WHERE modeKey = :key LIMIT 1")
     suspend fun progressFor(key: String): SortProgress?
 
@@ -200,9 +212,10 @@ interface OrganizerDao {
         PendingDecision::class,
         ExcludedFolder::class,
         KeepReview::class,
-        SortProgress::class
+        SortProgress::class,
+        BatchReceipt::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -216,7 +229,8 @@ abstract class AppDatabase : RoomDatabase() {
                 AppDatabase::class.java,
                 "swipe-photo-cleaner.db"
             ).addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
-                DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5).build().also { INSTANCE = it }
+                DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5,
+                DatabaseMigrations.MIGRATION_5_6).build().also { INSTANCE = it }
         }
     }
 }

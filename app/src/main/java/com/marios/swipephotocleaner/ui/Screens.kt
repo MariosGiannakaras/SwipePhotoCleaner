@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.SortCursor
 import com.marios.swipephotocleaner.core.SortKey
+import com.marios.swipephotocleaner.data.BatchReceipt
 import com.marios.swipephotocleaner.data.ExcludedFolder
 import com.marios.swipephotocleaner.data.asFolderRules
 import androidx.compose.material.icons.filled.Add
@@ -107,7 +108,8 @@ fun HomeScreen(
     onSort: (Long?) -> Unit,
     onReview: (String?, Boolean) -> Unit,
     onSettings: () -> Unit,
-    onReorder: (List<Long>, (Boolean) -> Unit) -> Unit
+    onReorder: (List<Long>, (Boolean) -> Unit) -> Unit,
+    batchReceipt: BatchReceipt? = null
 ) {
     val activePaths = remember(pairs) { pairs.flatMap { listOf(it.leftPath, it.rightPath) }.toSet() }
     val previews = remember(activePaths, pending, photos) { destinationPreviews(activePaths, pending, photos) }
@@ -119,6 +121,7 @@ fun HomeScreen(
     val haptics = LocalHapticFeedback.current
     Column(Modifier.semantics { testTagsAsResourceId = true }) {
         Header("SwipePhotoCleaner", onSettings = onSettings)
+        BatchStatusStrip(batchReceipt)
         LazyColumn(
             Modifier.fillMaxSize(),
             state = listState,
@@ -336,7 +339,9 @@ fun SettingsScreen(
     accessDescription: String,
     onSetExcluded: (String, Boolean) -> Unit,
     onManageAccess: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    notificationEnabled: Boolean = false,
+    onManageNotifications: () -> Unit = {}
 ) {
     var showPicker by rememberSaveable { mutableStateOf(false) }
     val rules = remember(exclusions) { exclusions.asFolderRules() }
@@ -381,6 +386,11 @@ fun SettingsScreen(
                 Text("Photo access", style = MaterialTheme.typography.titleLarge)
                 Text(accessDescription)
                 OutlinedButton(onClick = onManageAccess) { Text("Manage access") }
+                HorizontalDivider()
+                Text("Operation notifications", style = MaterialTheme.typography.titleMedium)
+                Text(if (notificationEnabled) "Enabled" else "Disabled — progress remains available inside the app.",
+                    style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = onManageNotifications) { Text("Manage notifications") }
             }
         }
     }
@@ -753,7 +763,8 @@ fun ReviewScreen(
     onRemove: (Set<String>) -> Unit,
     onExecute: (Set<String>) -> Unit,
     onBack: () -> Unit,
-    busy: Boolean = false
+    busy: Boolean = false,
+    batchReceipt: BatchReceipt? = null
 ) {
     val queue = remember(pending, isTrash, path) { reviewQueue(pending, path, isTrash) }
     // Empty queues must render browse state immediately, even before the root's
@@ -791,6 +802,7 @@ fun ReviewScreen(
         }
         Text(if (queue.size == 1) "1 pending photo" else "${queue.size} pending photos",
             Modifier.padding(horizontal = 16.dp))
+        BatchStatusStrip(batchReceipt)
         if (problemEntries.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -965,4 +977,24 @@ fun ReviewScreen(
         onChoose = { destinationText = it; changeFolderPicker = false; changeDestination = true },
         onClose = { changeFolderPicker = false; changeDestination = true })
 
+}
+
+
+@Composable
+private fun BatchStatusStrip(receipt: BatchReceipt?) {
+    if (receipt == null || receipt.status == "completed") return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(if (receipt.status == "interrupted") "Last operation interrupted"
+            else if (receipt.isTrash) "Verifying system trash" else "Moving photos",
+            style = MaterialTheme.typography.titleSmall)
+        Text(if (receipt.status == "interrupted")
+            "Last recorded: ${receipt.verified} of ${receipt.total} verified. Review remaining photos before retrying."
+            else "${receipt.processed}/${receipt.total} checked · ${receipt.verified} verified",
+            style = MaterialTheme.typography.bodySmall)
+        if (receipt.status == "running" && receipt.total > 0) LinearProgressIndicator(
+            progress = { (receipt.processed.toFloat() / receipt.total).coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().height(3.dp)
+        )
+    }
 }

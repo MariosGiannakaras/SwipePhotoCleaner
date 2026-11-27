@@ -68,6 +68,9 @@ class MediaStoreDeviceTest {
         InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
             context.packageName, Manifest.permission.READ_MEDIA_IMAGES
         )
+        if (android.os.Build.VERSION.SDK_INT >= 33)
+            InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
+                context.packageName, Manifest.permission.POST_NOTIFICATIONS)
         resolver = context.contentResolver
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries().build()
@@ -2270,6 +2273,7 @@ class MediaStoreDeviceTest {
         val dao = AppDatabase.get(context).dao()
         val entry = decision(uri)
         dao.savePending(entry)
+        dao.saveBatchReceipt(BatchReceipt(batchId = "pre-provider:$uri", isTrash = false, total = 1))
         assertTrue("Cannot persist interrupted-operation fixture", pref.edit()
             .putString("uri", uri.toString())
             .putString("name", meta.name)
@@ -2305,6 +2309,10 @@ class MediaStoreDeviceTest {
                 SystemClock.sleep(150)
                 pending = dao.pendingFor(uri.toString())
             }
+            val receipt = requireNotNull(dao.lastBatchReceipt())
+            assertEquals("pre-provider:$uri", receipt.batchId)
+            assertEquals("interrupted", receipt.status)
+            assertEquals(0, receipt.verified)
             val row = requireNotNull(pending) {
                 "After OS restart the interrupted decision must remain durable"
             }
@@ -2345,6 +2353,7 @@ class MediaStoreDeviceTest {
             println("M06_PRE_PROVIDER_KILL_RECOVERY_PASS original safe, fresh consent, one move")
         } finally {
             dao.removePending(listOf(uri.toString()))
+            dao.clearBatchReceipt("pre-provider:$uri")
             runCatching { resolver.delete(uri, null, null) }
             pref.edit().clear().commit()
         }
@@ -2541,6 +2550,99 @@ class MediaStoreDeviceTest {
         println("M06_SYSTEM_WRITE_APPROVED verified")
     }
 
+    @Test fun approvedForeignBatchContinuesAfterActivityClosesAndReportsNotification() = runBlocking {
+        val token = System.nanoTime()
+        val target = "Pictures/BackgroundBatch$token/"
+        val owner = Uri.parse("content://com.marios.swipephotocleaner.m06fixture")
+        val photos = (1..20).map {
+            Uri.parse(requireNotNull(requireNotNull(resolver.call(owner, "create", null, null)).getString("uri")))
+        }
+        val ids = photos.map { it.toString() }.toSet()
+        val originals = photos.associateWith(::hash)
+        val dao = AppDatabase.get(context).dao()
+        val oldReceipt = dao.lastBatchReceipt()?.batchId
+        val pair = FolderPair(leftPath = "Pictures/BackgroundOther$token/", rightPath = target)
+        val pairId = dao.savePair(pair)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        var receiptId: String? = null
+        var scenario: ActivityScenario<MainActivity>? = null
+        try {
+            photos.forEach { photo ->
+                val actualOwner = requireNotNull(resolver.query(photo,
+                    arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME), null, null, null)).use {
+                    check(it.moveToFirst())
+                    it.getString(0)
+                }
+                assertEquals("com.marios.swipephotocleaner.m06fixture", actualOwner)
+                dao.savePending(decision(photo, target))
+            }
+            val activity = ActivityScenario.launch(MainActivity::class.java)
+            scenario = activity
+            requireNotNull(device.wait(Until.findObject(By.text(target)), 20_000)).click()
+            requireNotNull(device.wait(Until.findObject(By.text("Select")), 12_000)).click()
+            requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 12_000)).click()
+            requireNotNull(device.wait(Until.findObject(By.text("Move (${photos.size})")), 12_000)).click()
+            requireNotNull(device.wait(Until.findObject(By.text("Continue")), 12_000)).click()
+            val approve = device.wait(Until.findObject(By.res("android", "button1")), 12_000)
+                ?: requireNotNull(device.wait(Until.findObject(By.text("Allow")), 8_000))
+            approve.click()
+            val started = kotlinx.coroutines.withTimeout(30_000) {
+                dao.observeBatchReceipt().first { rows -> rows.any { it.batchId != oldReceipt } }.single()
+            }
+            receiptId = started.batchId
+            assertEquals("Must observe an approved foreground service before its Activity closes",
+                "running", started.status)
+            val notifications = requireNotNull(context.getSystemService(android.app.NotificationManager::class.java))
+            val ongoing = requireNotNull(notifications.activeNotifications.firstOrNull {
+                it.id == MediaBatchService.NOTIFICATION
+            })
+            assertEquals("Progress bar must use the actual approved batch size", photos.size,
+                ongoing.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS_MAX))
+            // Finishing the Activity must not remove the service's exact granted URI access.
+            activity.close()
+            device.pressHome()
+            val receipt = kotlinx.coroutines.withTimeout(60_000) {
+                dao.observeBatchReceipt().first { rows ->
+                    rows.any { it.batchId == started.batchId && it.status != "running" }
+                }.single()
+            }
+            assertEquals("completed", receipt.status)
+            assertEquals(photos.size, receipt.processed)
+            assertEquals(photos.size, receipt.verified)
+            val notificationDeadline = SystemClock.uptimeMillis() + 10_000
+            var summary = ""
+            while (SystemClock.uptimeMillis() < notificationDeadline) {
+                summary = notifications.activeNotifications.firstOrNull { it.id == MediaBatchService.NOTIFICATION }
+                    ?.notification?.extras?.getCharSequence(android.app.Notification.EXTRA_TEXT).toString()
+                if (!MediaBatchRuntime.busy.value && summary.contains("${photos.size} of ${photos.size} verified")) break
+                SystemClock.sleep(100)
+            }
+            assertTrue("Final notification must show verified count: $summary",
+                summary.contains("${photos.size} of ${photos.size} verified"))
+            photos.forEach {
+                assertNull(dao.pendingFor(it.toString()))
+                assertEquals(target, metadata(it).path)
+                assertEquals(originals[it], hash(it))
+            }
+            device.openNotification()
+            captureVisualEvidence("background-operation-result")
+            device.pressBack()
+        } finally {
+            runCatching { scenario?.close() }
+            // Wait for an already-approved operation before deleting disposable fixtures.
+            val deadline = SystemClock.uptimeMillis() + 60_000
+            while (MediaBatchRuntime.busy.value && SystemClock.uptimeMillis() < deadline)
+                SystemClock.sleep(100)
+            check(!MediaBatchRuntime.busy.value) { "Foreground operation did not stop" }
+            dao.removePending(ids.toList())
+            dao.deletePair(pair.copy(id = pairId))
+            receiptId?.let { dao.clearBatchReceipt(it) }
+            photos.forEach { photo ->
+                requireNotNull(resolver.call(owner, "cleanup", photo.toString(), null))
+            }
+        }
+    }
+
     @Test fun repeatedApprovedWriteResultCannotMoveTheSamePhotoTwice() = runBlocking {
         // A real Android consent happens once. Repeated callbacks at the
         // production ViewModel entry must not repeat the physical move.
@@ -2550,6 +2652,7 @@ class MediaStoreDeviceTest {
         val pending = decision(photo)
         val dao = AppDatabase.get(context).dao()
         dao.savePending(pending)
+        val visibleActivity = ActivityScenario.launch(MainActivity::class.java)
         try {
             InstrumentationRegistry.getInstrumentation().uiAutomation
                 .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
@@ -2598,6 +2701,7 @@ class MediaStoreDeviceTest {
             assertEquals(0, dao.allPending().count { it.photoUri == photo.toString() })
             println("M06_REPEATED_APPROVAL_UI one real move, duplicate and late callbacks safe")
         } finally {
+            visibleActivity.close()
             dao.removePending(listOf(photo.toString()))
         }
     }
@@ -2632,6 +2736,7 @@ class MediaStoreDeviceTest {
             }
             assertFalse("Consent batch did not finish", vm.working.value)
         }
+        val visibleActivity = ActivityScenario.launch(MainActivity::class.java)
         try {
             dao.savePending(firstEntry)
             dao.savePending(secondEntry)
@@ -2711,6 +2816,7 @@ class MediaStoreDeviceTest {
                 dao.allPending().filter { it.photoUri in ids }.map { it.photoUri }.toSet())
             println("M06_SEQUENTIAL_CONSENT retarget rejects stale callback; 2 moved, 1 pending")
         } finally {
+            visibleActivity.close()
             dao.removePending(ids)
         }
     }

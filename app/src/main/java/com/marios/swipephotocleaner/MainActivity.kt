@@ -2,6 +2,7 @@ package com.marios.swipephotocleaner
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
 import android.content.Intent
 import android.provider.Settings
 import android.provider.MediaStore
@@ -84,6 +85,14 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     var approvedUris by rememberSaveable { mutableStateOf(listOf<String>()) }
     var approvedTrash by rememberSaveable { mutableStateOf(false) }
     var approvedDestination by rememberSaveable { mutableStateOf<String?>(null) }
+    // Restore the outstanding exact consent set before gallery reconciliation.
+    var preparingConsent by remember { mutableStateOf(emptySet<String>()) }
+    SideEffect { vm.markConsentPending(approvedUris.toSet() + preparingConsent) }
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { grantedNotification ->
+        if (!grantedNotification) vm.report("Notifications are off. Progress is still available inside the app.")
+    }
     var selected by vm.reviewSelection
     val systemConsent = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
@@ -99,6 +108,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         }
         approvedUris = emptyList()
         approvedDestination = null
+        vm.clearConsentPending()
     }
     val requestAccess = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -112,6 +122,15 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                 Uri.parse("package:" + context.packageName)
             ))
         }.onFailure { vm.report("Unable to open app permission settings.") }
+    }
+    fun openNotificationSettings() {
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+        }.onFailure { vm.report("Unable to open notification settings.") }
+    }
+    val operationNotificationsEnabled = remember(permissionRefresh) {
+        context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
     }
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
@@ -133,17 +152,22 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val exclusionsState by vm.exclusions.collectAsState()
     val keptState by vm.kept.collectAsState()
     val storageFaults by vm.storageFaults.collectAsState()
+    val batchReceipts by vm.batchReceipts.collectAsState()
+    val batchReceipt = batchReceipts?.firstOrNull()
     val roomReady = storageFaults.isEmpty() && pairsState != null && pendingState != null &&
-        exclusionsState != null && keptState != null
+        exclusionsState != null && keptState != null && batchReceipts != null
     val pairs = pairsState.orEmpty()
     val pending = pendingState.orEmpty()
     val exclusions = exclusionsState.orEmpty()
     val kept = keptState.orEmpty()
     val snapshot by vm.gallerySnapshot.collectAsState()
+    val mediaRevision by vm.mediaRevision.collectAsState()
+    val galleryCurrent = snapshot.permissionRevision == permissionRefresh &&
+        snapshot.batchRevision == mediaRevision
     // A single state publication pairs the exact permission revision with its
     // photos, preventing independent collectors from mixing old/new values.
     val photos = if (access != Access.DENIED &&
-        snapshot.permissionRevision == permissionRefresh) snapshot.photos else emptyList()
+        galleryCurrent) snapshot.photos else emptyList()
     val message by vm.message.collectAsState()
     val working by vm.working.collectAsState()
     val pairSaving by vm.pairSaving.collectAsState()
@@ -255,7 +279,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             onSort = { pairId = it ?: -1; route = "sort" },
                             onReview = ::openReview,
                             onReorder = vm::reorderPairs,
-                            onSettings = { route = "settings" }
+                            onSettings = { route = "settings" },
+                            batchReceipt = batchReceipt
                         )
                         "editor" -> ResolvedPairRoute(pairId, pair, ::back) { resolved ->
                             PairEditorScreen(
@@ -281,6 +306,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 "Full photo access" else "Limited photo access. Only selected photos are visible.",
                             onSetExcluded = vm::setFolderExcluded,
                             onManageAccess = ::openAppSettings,
+                            notificationEnabled = operationNotificationsEnabled,
+                            onManageNotifications = ::openNotificationSettings,
                             onBack = ::back
                         )
                         "sort" -> ResolvedPairRoute(pairId, pair, ::back) { resolved ->
@@ -289,8 +316,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 kept = kept, exclusions = exclusions.asFolderRules(),
                                 viewModel = vm, onClose = ::back,
                                 permissionRevision = permissionRefresh,
-                                galleryReady = snapshot.permissionRevision == permissionRefresh && !snapshot.failed,
-                                galleryFailed = snapshot.permissionRevision == permissionRefresh && snapshot.failed,
+                                galleryReady = galleryCurrent && !snapshot.failed,
+                                galleryFailed = galleryCurrent && snapshot.failed,
                                 onRetryGallery = ::renewPermissionRevision,
                                 onReview = ::openReview
                             )
@@ -301,6 +328,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             pending = pending, photos = photos,
                             selectionMode = selectionMode, selected = selected,
                             busy = reviewBusy,
+                            batchReceipt = batchReceipt,
                             initialScroll = reviewScroll,
                             initialScrollOffset = reviewScrollOffset,
                             onToggleMode = {
@@ -352,7 +380,15 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 }
                             },
                             onRemove = vm::removeDecisions,
-                            onExecute = { uris -> confirmation = uris },
+                            onExecute = { uris ->
+                                confirmation = uris
+                                if (Build.VERSION.SDK_INT >= 33 &&
+                                    !granted(Manifest.permission.POST_NOTIFICATIONS) &&
+                                    vm.shouldPromptForOperationNotifications()) {
+                                    runCatching { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                                        .onFailure { vm.report("Notification permission unavailable; you can still continue.") }
+                                }
+                            },
                             onBack = ::back
                         )
                         "preview" -> {
@@ -379,7 +415,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                     )
                 }
                 val galleryFailed = access != Access.DENIED &&
-                    snapshot.permissionRevision == permissionRefresh && snapshot.failed
+                    galleryCurrent && snapshot.failed
                 if (message != null || galleryFailed) {
                     Card(Modifier.align(Alignment.BottomCenter)
                         .navigationBarsPadding().padding(16.dp)) {
@@ -427,23 +463,32 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 confirmation = null
                                 vm.report("Android limits consent batches. Select up to 2000 photos.")
                             } else if (reviewTrash) {
+                                preparingConsent = chosen
+                                vm.markConsentPending(chosen)
                                 consentScope.launch {
                                     val request = vm.prepareTrashConsent(chosen)
-                                    if (confirmation != chosen) return@launch
+                                    preparingConsent = emptySet()
+                                    if (confirmation != chosen || request == null) {
+                                        vm.clearConsentPending()
+                                        confirmation = null
+                                        return@launch
+                                    }
                                     confirmation = null
-                                    if (request == null) return@launch
                                     if (permissions.none { granted(it) }) {
+                                        vm.clearConsentPending()
                                         vm.report("Photo access changed. Selected photos remain pending.")
                                         return@launch
                                     }
                                     try {
                                         approvedUris = entries.map { it.photoUri }
+                                        vm.markConsentPending(approvedUris.toSet())
                                         approvedTrash = true
                                         approvedDestination = null
                                         systemConsent.launch(IntentSenderRequest.Builder(request.intentSender).build())
                                     } catch (error: Exception) {
                                         approvedUris = emptyList()
                                         approvedDestination = null
+                                        vm.clearConsentPending()
                                         vm.report("Unable to request Android permission: " +
                                             (error.message ?: "unknown error"))
                                     }
@@ -453,12 +498,14 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     val uris = entries.map { Uri.parse(it.photoUri) }
                                     val request = MediaStore.createWriteRequest(context.contentResolver, uris)
                                     approvedUris = entries.map { it.photoUri }
+                                    vm.markConsentPending(approvedUris.toSet())
                                     approvedTrash = false
                                     approvedDestination = reviewPath
                                     systemConsent.launch(IntentSenderRequest.Builder(request.intentSender).build())
                                 } catch (error: Exception) {
                                     approvedUris = emptyList()
                                     approvedDestination = null
+                                    vm.clearConsentPending()
                                     vm.report("Unable to request Android permission: " + (error.message ?: "unknown error"))
                                 }
                             }

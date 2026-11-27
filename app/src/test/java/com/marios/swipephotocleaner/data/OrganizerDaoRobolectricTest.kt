@@ -98,6 +98,24 @@ class OrganizerDaoRobolectricTest {
         assertEquals(flight, dao.pendingFor(flight.photoUri))
     }
 
+    @Test fun interruptedReceiptDoesNotAuthorizeOrModifyPendingRows() = runBlocking {
+        val queued = pending("synthetic:unattempted")
+        val flight = pending("synthetic:uncertain").copy(operationState = "in_flight")
+        dao.savePending(queued)
+        dao.savePending(flight)
+        val running = BatchReceipt(batchId = "lost-process", isTrash = false,
+            total = 3, processed = 1, verified = 1)
+        dao.saveBatchReceipt(running)
+        MediaBatchRuntime.markInterruptedIfIdle(dao)
+        val receipt = requireNotNull(dao.lastBatchReceipt())
+        assertEquals("interrupted", receipt.status)
+        assertEquals(1, receipt.verified)
+        assertEquals(3, receipt.total)
+        assertEquals(queued, dao.pendingFor(queued.photoUri))
+        assertEquals(flight, dao.pendingFor(flight.photoUri))
+        assertNull(MediaBatchRuntime.consume(null))
+    }
+
     @Test fun largePendingRemovalIsChunkedAndLeavesUnselectedRows() = runBlocking {
         val uris = (1..2201).map { "content://media/external_primary/images/media/$it" }
         val untouched = pending("content://media/external_primary/images/media/9999")

@@ -1,0 +1,94 @@
+package com.marios.swipephotocleaner.data
+
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.core.content.ContextCompat
+import com.marios.swipephotocleaner.core.ConsentBatch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.UUID
+
+/** Process-local, one-shot authorization; never persisted or restarted. */
+internal object MediaBatchRuntime {
+    data class Ticket(val id: String, val uris: Set<String>, val trash: Boolean, val destination: String?)
+    data class Result(val id: String, val message: String)
+    val queueLock = Mutex()
+    val busy = MutableStateFlow(false)
+    val awaitingConsent = MutableStateFlow<Set<String>>(emptySet())
+    private val _mediaRevision = MutableStateFlow(0L)
+    val mediaRevision = _mediaRevision.asStateFlow()
+    private val _result = MutableStateFlow<Result?>(null)
+    val result = _result.asStateFlow()
+    private var ticket: Ticket? = null
+    private var activeId: String? = null
+
+    @Synchronized private fun reserve(uris: Set<String>, trash: Boolean, destination: String?): Ticket? {
+        if (!ConsentBatch.isWithinLimit(uris.size) || (trash != (destination == null)) ||
+            !busy.compareAndSet(false, true)) return null
+        return Ticket(UUID.randomUUID().toString(), uris.toSet(), trash, destination).also {
+            ticket = it
+            activeId = it.id
+        }
+    }
+
+    /** Called synchronously only after Activity.RESULT_OK. Transfer the exact
+     * write grants using ClipData so finishing the Activity does not lose them. */
+    fun launch(context: Context, uris: Set<String>, trash: Boolean, destination: String?): String? {
+        val request = reserve(uris, trash, destination) ?: return null
+        try {
+            val parsed = request.uris.map(Uri::parse)
+            check(parsed.all { it.scheme == "content" && it.authority == "media" })
+            val clips = ClipData.newRawUri("Approved photos", parsed.first())
+            parsed.drop(1).forEach { clips.addItem(ClipData.Item(it)) }
+            val intent = Intent(context, MediaBatchService::class.java).apply {
+                putExtra("batchId", request.id)
+                clipData = clips
+                if (!trash) addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }
+            ContextCompat.startForegroundService(context, intent)
+            return request.id
+        } catch (failure: Exception) {
+            finish(request.id, "Unable to start operation. No new move was requested; review pending photos and reconfirm.")
+            return null
+        }
+    }
+
+    @Synchronized fun consume(intent: Intent?): Ticket? {
+        val pending = ticket ?: return null
+        val command = intent ?: return null
+        val clip = command.clipData ?: return null
+        val uris = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri?.toString() }
+        if (command.getStringExtra("batchId") != pending.id ||
+            uris.size != pending.uris.size || uris.toSet() != pending.uris) return null
+        ticket = null
+        return pending
+    }
+
+    @Synchronized fun finish(id: String, message: String) {
+        if (activeId != id) return
+        ticket = null
+        activeId = null
+        _mediaRevision.value = _mediaRevision.value + 1
+        _result.value = Result(id, message)
+        busy.value = false
+    }
+
+    @Synchronized fun abandonUnconsumed(id: String?) {
+        if (id != null && ticket?.id == id)
+            finish(id, "Operation interrupted before starting. Review pending photos and reconfirm.")
+    }
+
+    /** No approval survives a process kill. Receipt counts are last recorded,
+     * while per-photo journal reconciliation remains authoritative. */
+    suspend fun markInterruptedIfIdle(dao: OrganizerDao) = queueLock.withLock {
+        if (!busy.value) {
+            val receipt = dao.lastBatchReceipt()
+            if (receipt?.status == "running") dao.saveBatchReceipt(
+                receipt.copy(status = "interrupted", updatedAt = System.currentTimeMillis()))
+        }
+    }
+}

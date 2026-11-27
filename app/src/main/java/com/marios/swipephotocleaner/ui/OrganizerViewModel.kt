@@ -26,9 +26,12 @@ import com.marios.swipephotocleaner.data.PendingDecision
 import com.marios.swipephotocleaner.data.MediaOperations
 import com.marios.swipephotocleaner.data.SortProgress
 import com.marios.swipephotocleaner.data.QueueEditResult
+import com.marios.swipephotocleaner.data.MediaBatchRuntime
 import com.marios.swipephotocleaner.data.recoverableRoomRows
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,7 +45,8 @@ import java.util.concurrent.atomic.AtomicInteger
 data class GallerySnapshot(
     val permissionRevision: Int,
     val photos: List<GalleryPhoto>,
-    val failed: Boolean = false
+    val failed: Boolean = false,
+    val batchRevision: Long = 0L
 )
 
 class OrganizerViewModel(application: Application) : AndroidViewModel(application) {
@@ -102,9 +106,10 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     private val catalog = MediaCatalog(application)
     private val operations = MediaOperations(application, dao)
     private val progressLock = Mutex() // preserve cursor order across browsing and swipes
-    private val queueLock = Mutex() // serialize review edits and Android-approved media execution
-    private val _working = MutableStateFlow(false)
+    private val queueLock = MediaBatchRuntime.queueLock // shared across Activity/service
+    private val _working = MediaBatchRuntime.busy
     val working = _working.asStateFlow()
+    val mediaRevision = MediaBatchRuntime.mediaRevision
     private val _pairSaving = MutableStateFlow(false)
     val pairSaving = _pairSaving.asStateFlow()
     private val _reviewEditing = MutableStateFlow(false)
@@ -123,6 +128,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     val pending = observeSafely("pending", dao.observePending())
     val exclusions = observeSafely("exclusions", dao.observeExclusions())
     val kept = observeSafely("kept", dao.observeKept())
+    val batchReceipts = observeSafely("batch receipt", dao.observeBatchReceipt())
 
     // A retained ViewModel survives Activity recreation without stuffing a
     // potentially large Select all list into the Android saved-state Bundle.
@@ -153,11 +159,51 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         val snapshot = _gallerySnapshot.value
         return permissionRevision > 0 && permissionRevision == permissionSequence.get() &&
             permissionRevision == activePermissionRevision &&
-            snapshot.permissionRevision == permissionRevision && photo in snapshot.photos
+            snapshot.permissionRevision == permissionRevision &&
+            snapshot.batchRevision == MediaBatchRuntime.mediaRevision.value && photo in snapshot.photos
     }
 
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
+
+    init {
+        val initialResultId = MediaBatchRuntime.result.value?.id
+        viewModelScope.launch {
+            MediaBatchRuntime.result.filterNotNull().collect { result ->
+                if (result.id == initialResultId) return@collect
+                report(result.message)
+                if (activePermissionRevision > 0) {
+                    invalidatePhotos(activePermissionRevision)
+                    refreshPhotos()
+                }
+            }
+        }
+        viewModelScope.launch {
+            try {
+                MediaBatchRuntime.markInterruptedIfIdle(dao)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                report("Unable to read the last operation status. Pending decisions are retained.")
+            }
+        }
+    }
+
+    fun markConsentPending(uris: Set<String>) { MediaBatchRuntime.awaitingConsent.value = uris.toSet() }
+    fun clearConsentPending() { MediaBatchRuntime.awaitingConsent.value = emptySet() }
+
+    /** Ask once in the context of initiating an operation, not at app launch. */
+    fun shouldPromptForOperationNotifications(): Boolean = try {
+        val preferences = getApplication<Application>().getSharedPreferences(
+            "operation_notifications", android.content.Context.MODE_PRIVATE)
+        if (preferences.getBoolean("asked", false)) false
+        else {
+            preferences.edit().putBoolean("asked", true).apply()
+            true
+        }
+    } catch (_: Exception) {
+        false // Notification preferences must not block media operations.
+    }
 
     private val _undoAvailable = MutableStateFlow(false)
     val undoAvailable = _undoAvailable.asStateFlow()
@@ -175,19 +221,29 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         if (permissionRevision <= 0 || permissionRevision != permissionSequence.get()) return
         if (permissionRevision != activePermissionRevision) invalidatePhotos(permissionRevision)
         val generation = refreshGeneration.incrementAndGet()
+        val batchRevision = MediaBatchRuntime.mediaRevision.value
         galleryRefresh?.cancel()
         galleryRefresh = viewModelScope.launch {
             try {
                 val gallery = catalog.loadPhotos()
                 if (generation != refreshGeneration.get() ||
-                    permissionRevision != permissionSequence.get()) return@launch
-                _gallerySnapshot.value = GallerySnapshot(permissionRevision, gallery)
+                    permissionRevision != permissionSequence.get() ||
+                    batchRevision != MediaBatchRuntime.mediaRevision.value) return@launch
+                _gallerySnapshot.value = GallerySnapshot(permissionRevision, gallery, batchRevision = batchRevision)
                 // Reconciliation must not turn a revoked provider into an empty gallery.
                 viewModelScope.launch {
                     try {
                         // Reconciliation must not resurrect a decision concurrently
                         // removed through Undo, Review or a system-approved batch.
-                        queueLock.withLock { operations.reconcileInterrupted() }
+                        queueLock.withLock {
+                            // A returning Android trash dialog may already have
+                            // changed MediaStore. Do not consume its exact rows
+                            // before the approved callback can verify its batch.
+                            if (!_working.value)
+                                operations.reconcileInterrupted { uri ->
+                                    _working.value || uri in MediaBatchRuntime.awaitingConsent.value
+                                }
+                        }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
@@ -201,7 +257,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 if (generation == refreshGeneration.get()) {
                     // Failed provider reads must never leave old gallery content
                     // actionable. Room pending decisions remain durable.
-                    _gallerySnapshot.value = GallerySnapshot(permissionRevision, emptyList(), failed = true)
+                    _gallerySnapshot.value = GallerySnapshot(permissionRevision, emptyList(),
+                        failed = true, batchRevision = batchRevision)
                     _message.value = "Unable to read gallery: " +
                         (failure.message ?: "access error")
                 }
@@ -335,6 +392,11 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         permissionRevision: Int,
         onResult: (Boolean) -> Unit
     ) {
+        if (_working.value) {
+            report("Wait for the current media operation to finish.")
+            onResult(false)
+            return
+        }
         if (!isGalleryPhotoCurrent(photo, permissionRevision)) {
             _message.value = "Gallery access or photo information changed. Review the photo again."
             onResult(false)
@@ -351,7 +413,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     progressLock.withLock progress@{
                     // The queue/progress mutexes may have suspended this action.
                     // Recheck the exact snapshot immediately before the transaction.
-                    if (!isGalleryPhotoCurrent(photo, permissionRevision)) {
+                    if (_working.value || !isGalleryPhotoCurrent(photo, permissionRevision)) {
                         _message.value = "Gallery access or photo information changed. Review the photo again."
                         return@progress false
                     }
@@ -498,8 +560,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     suspend fun removeCompleted(uris: List<String>) = if (uris.isNotEmpty()) dao.removePending(uris) else Unit
 
     suspend fun prepareTrashConsent(uris: Set<String>): PendingIntent? {
-        if (uris.isEmpty() || _working.value) return null
-        _working.value = true
+        if (uris.isEmpty() || !_working.compareAndSet(false, true)) return null
         try {
             return queueLock.withLock {
                 val queue = dao.allPending().filter { it.photoUri in uris }
@@ -524,36 +585,15 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun executeApproved(uris: Set<String>, isTrash: Boolean, approvedDestination: String?) {
         if (uris.isEmpty() || _working.value) return
-        // Set synchronously: another consent result cannot start an overlapping batch.
-        _working.value = true
-        viewModelScope.launch {
-            try {
-                val outcome = queueLock.withLock {
-                    // The Android dialog authorizes URIs; user-facing confirmation also
-                    // authorized a specific operation and folder. Recheck all three.
-                    val queue = dao.allPending().filter { it.photoUri in uris }
-                    val unchanged = ConsentBatch.isUnchanged(uris, isTrash, approvedDestination,
-                        queue.map { ConsentRow(it.photoUri, it.target, it.destinationPath, it.operationState) })
-                    if (!unchanged) {
-                        _message.value = "Pending selection changed during Android confirmation. Review it again."
-                        return@withLock null
-                    }
-                    operations.executeAfterConsent(queue, isTrash)
-                }
-                if (outcome != null) {
-                    _message.value = "Completed " + outcome.completed + " of " + outcome.total +
-                        ". " + (outcome.total - outcome.completed) + " remain pending." +
-                        (outcome.lastError?.let { " " + it } ?: "")
-                    refreshPhotos()
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                _message.value = "Operation interrupted; queue retained: " + (error.message ?: "Unknown error")
-            } finally {
-                _working.value = false
-            }
+        // Start while the approved Activity is visible, passing temporary URI
+        // grants to a private service. No persistent job can replay a consent.
+        val id = MediaBatchRuntime.launch(getApplication<Application>(), uris, isTrash, approvedDestination)
+        if (id == null) {
+            if (!_working.value) report("Unable to start operation. Review pending photos and reconfirm.")
+            return
         }
+        // Every current/recreated ViewModel observes the process-wide result.
+        // Its media revision withdraws any pre-operation snapshot immediately.
     }
 
     fun report(message: String) { _message.value = message }

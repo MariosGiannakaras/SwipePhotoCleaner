@@ -30,4 +30,13 @@ object DatabaseMigrations {
             db.execSQL("ALTER TABLE global_exclusions ADD COLUMN excluded INTEGER NOT NULL DEFAULT 1")
         }
     }
+    val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("""CREATE TABLE IF NOT EXISTS batch_receipt (
+                id INTEGER NOT NULL PRIMARY KEY, batchId TEXT NOT NULL,
+                isTrash INTEGER NOT NULL, total INTEGER NOT NULL,
+                processed INTEGER NOT NULL, verified INTEGER NOT NULL,
+                status TEXT NOT NULL, updatedAt INTEGER NOT NULL)""".trimIndent())
+        }
+    }
 }

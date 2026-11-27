@@ -62,6 +62,7 @@ SCREEN_IDS = (
     "release-right-final-mid",
     "system-write-cancel",
     "system-write-approve",
+    "background-operation-result",
     "system-trash-cancel",
     "system-trash-approve",
     "trash-review",

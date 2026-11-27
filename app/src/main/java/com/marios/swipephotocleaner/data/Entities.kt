@@ -55,3 +55,17 @@ data class SortProgress(
     val anchorId: Long,
     val anchorVolume: String? = null
 )
+
+/** Aggregate non-authorizing receipt. PendingDecision remains the media journal.
+ * A killed process may leave counts lower than actual verified provider changes. */
+@Entity(tableName = "batch_receipt")
+data class BatchReceipt(
+    @PrimaryKey val id: Int = 1,
+    val batchId: String,
+    val isTrash: Boolean,
+    val total: Int,
+    val processed: Int = 0,
+    val verified: Int = 0,
+    val status: String = "running", // running, completed, interrupted
+    val updatedAt: Long = System.currentTimeMillis()
+)

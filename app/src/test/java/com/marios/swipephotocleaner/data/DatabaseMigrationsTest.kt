@@ -48,7 +48,7 @@ class DatabaseMigrationsTest {
         }
     }
 
-    @Test fun opensRealVersionOneDatabaseWithPendingRowsViaRoomFive() = runBlocking {
+    @Test fun opensRealVersionOneDatabaseWithPendingRowsViaRoomSix() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val name = "legacy-v1-to-v2-test.db"
         context.deleteDatabase(name)
@@ -86,12 +86,17 @@ class DatabaseMigrationsTest {
             }
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
                 .addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
-                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5)
+                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5, DatabaseMigrations.MIGRATION_5_6)
                 .allowMainThreadQueries()
                 .build()
             try {
                 val uri = "content://media/external_primary/images/media/9"
                 val original = requireNotNull(migrated.dao().pendingFor(uri))
+                assertNull(migrated.dao().lastBatchReceipt())
+                val receipt = BatchReceipt(batchId = "migration-probe", isTrash = false,
+                    total = 3, processed = 1, verified = 1, status = "interrupted")
+                migrated.dao().saveBatchReceipt(receipt)
+                assertEquals(receipt, migrated.dao().lastBatchReceipt())
                 assertEquals(listOf(ExcludedFolder("Pictures/Old/", true)), migrated.dao().allExclusions())
                 migrated.dao().setFolderExcluded("Pictures/Old/Allowed/", false)
                 assertEquals(mapOf("Pictures/Old/" to true, "Pictures/Old/Allowed/" to false),

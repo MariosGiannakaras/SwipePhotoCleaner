@@ -1,0 +1,185 @@
+package com.marios.swipephotocleaner.data
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.IBinder
+import android.os.SystemClock
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import com.marios.swipephotocleaner.MainActivity
+import com.marios.swipephotocleaner.R
+import com.marios.swipephotocleaner.core.ConsentBatch
+import com.marios.swipephotocleaner.core.ConsentRow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** Only the already approved, exact in-memory batch can run. No sticky
+ * restart, no exported command, no file deletion or reusable grant. */
+class MediaBatchService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var job: Job? = null
+    private val notifications get() = requireNotNull(getSystemService(NotificationManager::class.java))
+
+    companion object {
+        internal const val CHANNEL = "media_operations"
+        internal const val NOTIFICATION = 710
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        notifications.createNotificationChannel(NotificationChannel(CHANNEL,
+            "Photo operations", NotificationManager.IMPORTANCE_LOW))
+    }
+
+    private fun notification(receipt: BatchReceipt): Notification {
+        val ongoing = receipt.status == "running"
+        val title = when {
+            receipt.status == "interrupted" -> "Photo operation interrupted"
+            !ongoing -> "Photo operation finished"
+            receipt.isTrash -> "Verifying system trash"
+            else -> "Moving photos"
+        }
+        val checked = receipt.processed
+        val verified = receipt.verified
+        val summary = "$checked/${receipt.total} checked · $verified verified · " +
+            "${receipt.total - verified} not yet verified"
+        val finalSummary = "$verified of ${receipt.total} verified · ${receipt.total - verified} need review"
+        val open = PendingIntent.getActivity(this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(title)
+            .setContentText(if (ongoing) summary else finalSummary)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(if (ongoing) summary else finalSummary))
+            .setContentIntent(open)
+            .setOnlyAlertOnce(true)
+            .setOngoing(ongoing)
+            .setAutoCancel(!ongoing)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setProgress(if (ongoing) receipt.total else 0, if (ongoing) checked else 0, false)
+            .build()
+    }
+
+    private fun publish(receipt: BatchReceipt) {
+        // A denied/disabled notification permission must not alter media outcome.
+        runCatching { notifications.notify(NOTIFICATION, notification(receipt)) }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (job?.isActive == true) return START_NOT_STICKY
+        val ticket = MediaBatchRuntime.consume(intent)
+        if (ticket == null) {
+            // No live authorization is available (e.g. process was killed
+            // before the start arrived). Satisfy the foreground start contract
+            // without touching the MediaStore or accepting a stale intent.
+            try {
+                val rejected = BatchReceipt(batchId = "interrupted", isTrash = false, total = 0,
+                    status = "interrupted")
+                ServiceCompat.startForeground(this, NOTIFICATION, notification(rejected),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            } catch (_: Exception) { }
+            MediaBatchRuntime.abandonUnconsumed(intent?.getStringExtra("batchId"))
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        var receipt = BatchReceipt(batchId = ticket.id, isTrash = ticket.trash, total = ticket.uris.size)
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION, notification(receipt),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } catch (_: Exception) {
+            MediaBatchRuntime.finish(ticket.id, "Unable to start background operation. Review pending photos and reconfirm.")
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        job = scope.launch {
+            var dao: OrganizerDao? = null
+            var message = "Operation interrupted; inspect pending photos before retrying."
+            var persisted = false
+            try {
+                val database = AppDatabase.get(applicationContext).dao()
+                dao = database
+                MediaBatchRuntime.queueLock.withLock {
+                    database.saveBatchReceipt(receipt)
+                    persisted = true
+                    val queue = database.allPending().filter { it.photoUri in ticket.uris }
+                    val unchanged = ConsentBatch.isUnchanged(ticket.uris, ticket.trash, ticket.destination,
+                        queue.map { ConsentRow(it.photoUri, it.target, it.destinationPath, it.operationState) })
+                    if (!unchanged || !ConsentBatch.isWithinLimit(queue.size)) {
+                        message = "Pending selection changed during Android confirmation. Review it again."
+                        receipt = receipt.copy(status = "interrupted")
+                    } else {
+                        var lastUpdate = SystemClock.elapsedRealtime()
+                        val outcome = MediaOperations(applicationContext, database)
+                            .executeAfterConsent(queue, ticket.trash) { processed, verified ->
+                                receipt = receipt.copy(processed = processed, verified = verified,
+                                    updatedAt = System.currentTimeMillis())
+                                database.saveBatchReceipt(receipt)
+                                if (processed == receipt.total || SystemClock.elapsedRealtime() - lastUpdate >= 300) {
+                                    publish(receipt)
+                                    lastUpdate = SystemClock.elapsedRealtime()
+                                }
+                            }
+                        message = "Completed ${outcome.completed} of ${outcome.total}. " +
+                            "${outcome.total - outcome.completed} remain pending." +
+                            (outcome.lastError?.let { " $it" } ?: "")
+                        receipt = receipt.copy(status = "completed")
+                    }
+                    database.saveBatchReceipt(receipt.copy(updatedAt = System.currentTimeMillis()))
+                }
+            } catch (cancelled: CancellationException) {
+                receipt = receipt.copy(status = "interrupted")
+                message = "Operation interrupted; inspect pending photos before retrying."
+                throw cancelled
+            } catch (_: Exception) {
+                receipt = receipt.copy(status = "interrupted")
+                message = "Operation interrupted; queue retained. Inspect pending photos before retrying."
+            } finally {
+                // Best-effort receipt only; if the process is killed, the next
+                // launch marks a running receipt interrupted. Never auto-resume.
+                if (persisted && receipt.status == "interrupted") withContext(NonCancellable + Dispatchers.IO) {
+                    runCatching { dao?.saveBatchReceipt(receipt.copy(updatedAt = System.currentTimeMillis())) }
+                }
+                try {
+                    publish(receipt)
+                    stopForeground(STOP_FOREGROUND_DETACH)
+                    stopSelf(startId)
+                } finally {
+                    MediaBatchRuntime.finish(ticket.id, message)
+                }
+            }
+        }.also { running ->
+            running.invokeOnCompletion {
+                MediaBatchRuntime.finish(ticket.id, "Operation interrupted; inspect pending photos before retrying.")
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        job?.cancel()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+}
