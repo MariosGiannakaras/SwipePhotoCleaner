@@ -41,7 +41,7 @@ class MediaCatalog(private val context: Context) {
         val cursor = context.contentResolver.query(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             projection,
-            MediaStore.MediaColumns.IS_TRASHED + " = 0",
+            MediaStore.MediaColumns.IS_TRASHED + " = 0 AND " + MediaStore.MediaColumns.IS_PENDING + " = 0",
             null,
             MediaStore.Images.Media.DATE_TAKEN + " DESC, " + MediaStore.Images.Media._ID + " DESC"
         ) ?: error("Gallery provider unavailable; photo access may have changed.")

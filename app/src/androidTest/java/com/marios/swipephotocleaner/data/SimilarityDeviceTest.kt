@@ -33,6 +33,7 @@ class SimilarityDeviceTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_VIDEO)
         val resolver = context.contentResolver
         val directory = "Pictures/SPCSimilarity_${System.nanoTime()}/"
         val owned = mutableListOf<Uri>()
@@ -91,6 +92,8 @@ class SimilarityDeviceTest {
             val usage = StorageUsageReader(context).read(inputs)
             assertEquals(3L, usage.images.count)
             assertEquals(inputs.sumOf { it.size }, usage.images.bytes)
+            assertTrue(usage.videoAccess)
+            assertNotNull(usage.videos)
             val again = scanner.scan(inputs) {}
             assertEquals(result.groups.map { it.id }, again.groups.map { it.id })
             // Actual Compose route: top storage summary, on-demand sheet, and
@@ -119,6 +122,7 @@ class SimilarityDeviceTest {
                 ActivityScenario.launch(MainActivity::class.java).use {
                     node("Device storage")
                     requireNotNull(device.wait(Until.findObject(By.textStartsWith("Photos:")), 30_000))
+                    requireNotNull(device.wait(Until.findObject(By.textStartsWith("Videos:")), 30_000))
                     capture("home-storage")
                     // The header is scrollable so existing pair actions remain
                     // reachable under large device font settings.

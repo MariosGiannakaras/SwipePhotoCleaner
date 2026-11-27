@@ -204,7 +204,7 @@ jobs:
         env:
           SPC_COMPACT_VISUAL: '1'
         with:
-          # Compile SDK is 35. Use the separate, discovered Android 17 runtime image.
+          # The app compiles/targets API 37; select the discovered Android 17 runtime image.
           api-level: 35
           system-image-api-level: ${{ steps.android17_image.outputs.api }}
           target: ${{ steps.android17_image.outputs.target }}
@@ -223,7 +223,7 @@ jobs:
             # Record a fixed host-side prefix of completed checkpoints. Each
             # script line runs in its own shell; retain nonzero status with &&.
             printf '%s\n' 'boot:START' > "$RUNNER_TEMP/spc-emulator-stages.txt"
-            # The app still compiles/targets API 35; execute on Android 17.
+            # Verify the selected emulator reports the same major API as the app target.
             test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
             adb shell getprop ro.build.version.release
             adb shell getprop ro.build.fingerprint
