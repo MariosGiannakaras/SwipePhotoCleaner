@@ -20,6 +20,9 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -369,6 +372,7 @@ fun SortDeckScreen(
     // Never show the first image as an actionable swipe before saved progress loads.
     val current = if (cursorLoaded) options.getOrNull(index) else null
     val next = if (cursorLoaded) options.getOrNull(index + 1) else null
+    val previous = if (cursorLoaded && current != null && index > 0) options.getOrNull(index - 1) else null
 
     fun rememberPhoto(item: GalleryPhoto?) {
         val nextCursor = item?.let { SortKey(it.chronologicalMs, it.id, it.volume) } ?: SortCursor.END
@@ -416,8 +420,13 @@ fun SortDeckScreen(
             rightName = pair?.rightPath?.trimEnd('/')?.substringAfterLast('/') ?: "Keep",
             onLeft = { choose(false) },
             onRight = { choose(true) },
-            onNext = { if (!isCommitting && next != null) rememberPhoto(next) },
-            onPrevious = { if (!isCommitting && index > 0) rememberPhoto(options[index - 1]) },
+            onNext = {
+                if (!isCommitting && next != null) { rememberPhoto(next); true } else false
+            },
+            onPrevious = {
+                if (!isCommitting && previous != null) { rememberPhoto(previous); true } else false
+            },
+            previousPhoto = previous,
             modifier = Modifier.fillMaxSize(),
             emptyContent = {
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -437,9 +446,10 @@ fun SortDeckScreen(
             Icon(Icons.Default.Close, contentDescription = "Close sorting", tint = Color.White)
         }
         val undoAvailable by viewModel.undoAvailable.collectAsState()
-        if (undoAvailable && lastQueued != null) {
-            TextButton(
-                enabled = !isCommitting,
+        // Keep Undo in a stable position; only an accepted local decision enables it.
+        val canUndo = undoAvailable && lastQueued != null && !isCommitting
+        IconButton(
+                enabled = canUndo,
                 onClick = {
                     val last = lastQueued
                     if (last != null) {
@@ -455,14 +465,15 @@ fun SortDeckScreen(
                         }
                     }
                 },
-                colors = ButtonDefaults.textButtonColors(
-                    containerColor = Color(0xCC242424), contentColor = Color.White,
-                    disabledContentColor = Color.LightGray
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = Color.Black.copy(alpha = 0.45f),
+                    contentColor = Color.White,
+                    disabledContainerColor = Color.Black.copy(alpha = 0.18f),
+                    disabledContentColor = Color.White.copy(alpha = 0.35f)
                 ),
-                modifier = Modifier.align(Alignment.BottomCenter)
-                    .navigationBarsPadding().padding(20.dp).sizeIn(minWidth = 88.dp, minHeight = 48.dp)
-            ) { Text("Undo", style = MaterialTheme.typography.labelLarge) }
-        }
+                modifier = Modifier.align(Alignment.BottomStart)
+                    .navigationBarsPadding().padding(12.dp).size(48.dp)
+            ) { Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo") }
     }
 }
 
@@ -490,6 +501,10 @@ fun ReviewScreen(
     // Empty queues must render browse state immediately, even before the root's
     // asynchronous selection reconciliation effect has run.
     val showSelection = selectionMode && queue.isNotEmpty()
+    val selectableUris = remember(queue) {
+        queue.filter { it.operationState != "in_flight" }.map { it.photoUri }.toSet()
+    }
+    val allSelected = selectableUris.isNotEmpty() && selected.containsAll(selectableUris)
     val photosByUri = remember(photos) { photos.associateBy { it.uri.toString() } }
     var overflow by remember { mutableStateOf(false) }
     var changeDestination by remember { mutableStateOf(false) }
@@ -532,7 +547,15 @@ fun ReviewScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(selected.size.toString() + " selected", Modifier.weight(1f))
-                TextButton(onClick = onSelectAll) { Text("Select all") }
+                IconButton(
+                    onClick = onSelectAll,
+                    enabled = selectableUris.isNotEmpty()
+                ) {
+                    Icon(
+                        if (allSelected) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                        contentDescription = if (allSelected) "Deselect all" else "Select all"
+                    )
+                }
                 Box {
                     IconButton(onClick = { overflow = true }) { Text("•••") }
                     DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {

@@ -1,11 +1,13 @@
 # Phase 3 independent engineering audit
 
-AUDIT_STATUS: PASS
+AUDIT_STATUS: PENDING
 OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: d759a6538e23f9b76ef499f54e4b5f5f93ad778e
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+PREVIOUS_AUDITED_SOURCE_COMMIT: d759a6538e23f9b76ef499f54e4b5f5f93ad778e
+
+The previous release below is historical PASS evidence for v0.1.2. The expanded user-approved follow-up is in Phase 1; current-source audit is not yet performed, and zero recorded findings is not a sign-off. Fail closed for packaging until all new requirements and the fresh independent audit pass.
 
 ## Phase 4 release execution evidence — 2026-11-27
 

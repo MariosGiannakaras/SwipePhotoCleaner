@@ -54,47 +54,56 @@ fun GalleryImage(
     photoRevision: GalleryPhoto? = null,
     placeholder: (@Composable () -> Unit)? = null
 ) {
-    val bitmap = rememberGalleryBitmap(uri, thumbnailPx, photoRevision)
-    GalleryBitmap(bitmap, modifier, scale, placeholder)
+    val decoded = rememberGalleryBitmap(uri, thumbnailPx, photoRevision)
+    GalleryBitmap(decoded, modifier, scale, placeholder)
 }
 
 // Key the state object itself, not just the producer coroutine. A new URI must
 // never inherit the old decoded bitmap while its own load is outstanding.
 // A changed catalog record for the same URI must also invalidate the bitmap;
 // URI equality alone does not establish unchanged image content.
+private data class GalleryBitmapState(val bitmap: Bitmap? = null, val loading: Boolean = true)
+
 @Composable
-private fun rememberGalleryBitmap(uri: Uri, thumbnailPx: Int, photoRevision: GalleryPhoto?): Bitmap? {
+private fun rememberGalleryBitmap(uri: Uri, thumbnailPx: Int, photoRevision: GalleryPhoto?): GalleryBitmapState {
     val context = LocalContext.current
     return key(context, uri, thumbnailPx, photoRevision) {
-        val bitmap by produceState<Bitmap?>(initialValue = null) {
-            value = withContext(Dispatchers.IO) {
-            runCatching {
-                context.contentResolver.loadThumbnail(
-                    uri, Size(thumbnailPx, thumbnailPx), null
-                )
+        val decoded by produceState(initialValue = GalleryBitmapState()) {
+            val bitmap = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.loadThumbnail(
+                        uri, Size(thumbnailPx, thumbnailPx), null
+                    )
                 }.getOrNull()
             }
+            value = GalleryBitmapState(bitmap, loading = false)
         }
-        bitmap
+        decoded
     }
 }
 
 @Composable
 private fun GalleryBitmap(
-    bitmap: Bitmap?, modifier: Modifier, scale: ContentScale,
+    decoded: GalleryBitmapState, modifier: Modifier, scale: ContentScale,
     placeholder: (@Composable () -> Unit)? = null
 ) {
     Box(modifier.background(Color(0xFF161616)), contentAlignment = Alignment.Center) {
+        val bitmap = decoded.bitmap
         if (bitmap != null) {
             Image(
-                bitmap = bitmap!!.asImageBitmap(),
+                bitmap = bitmap.asImageBitmap(),
                 contentDescription = "Photo",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = scale
             )
         } else {
             if (placeholder != null) placeholder()
-            else Text("Image unavailable", color = Color.White)
+            else if (decoded.loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(24.dp),
+                    color = Color.White.copy(alpha = 0.75f), strokeWidth = 2.dp
+                )
+            } else Text("Image unavailable", color = Color.White)
         }
     }
 }
@@ -107,9 +116,10 @@ fun SwipePhoto(
     rightName: String,
     onLeft: () -> Boolean,
     onRight: () -> Boolean,
-    onNext: () -> Unit,
-    onPrevious: () -> Unit,
+    onNext: () -> Boolean,
+    onPrevious: () -> Boolean,
     modifier: Modifier = Modifier,
+    previousPhoto: GalleryPhoto? = null,
     emptyContent: @Composable BoxScope.() -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
@@ -125,21 +135,36 @@ fun SwipePhoto(
     val latestPreviousBrowse by rememberUpdatedState(onPrevious)
     var visiblePhoto by remember { mutableStateOf(photo) }
     var visibleNext by remember { mutableStateOf(nextPhoto) }
+    var visiblePrevious by remember { mutableStateOf(previousPhoto) }
     var visibleLeftName by remember { mutableStateOf(leftName) }
     var visibleRightName by remember { mutableStateOf(rightName) }
     var departing by remember { mutableStateOf(false) }
     var returning by remember { mutableStateOf(false) }
     var cardWidthPx by remember { mutableFloatStateOf(1f) }
+    var cardHeightPx by remember { mutableFloatStateOf(1f) }
     var dragX by remember { mutableFloatStateOf(0f) }
     var dragY by remember { mutableFloatStateOf(0f) }
     var dragAxis by remember { mutableStateOf<SwipeAxis?>(null) }
     val release = remember { Animatable(0f) }
+    val releaseY = remember { Animatable(0f) }
+    val latestNext by rememberUpdatedState(nextPhoto)
+    val latestPrevious by rememberUpdatedState(previousPhoto)
+
+    fun boundedVertical(raw: Float, height: Float): Float {
+        val neighbor = if (raw < 0) latestNext else latestPrevious
+        val limit = if (neighbor != null) height else height * 0.12f
+        val resistance = if (neighbor != null) 1f else 0.25f
+        return (raw * resistance).coerceIn(-limit, limit)
+    }
 
     // Uncommitted gestures settle back without changing a photo or its queue.
     fun settleBack() {
         if (departing || returning) return
-        val startX = (if (dragAxis == SwipeAxis.HORIZONTAL) dragX else 0f) + release.value
-        if (abs(startX) < 1f) {
+        val vertical = dragAxis == SwipeAxis.VERTICAL
+        val animation = if (vertical) releaseY else release
+        val start = if (vertical) boundedVertical(dragY, cardHeightPx) else
+            if (dragAxis == SwipeAxis.HORIZONTAL) dragX else 0f
+        if (abs(start) < 1f) {
             dragX = 0f
             dragY = 0f
             dragAxis = null
@@ -148,11 +173,11 @@ fun SwipePhoto(
         returning = true
         scope.launch {
             try {
-                release.snapTo(startX)
+                animation.snapTo(start)
                 dragX = 0f
                 dragY = 0f
                 dragAxis = null
-                release.animateTo(
+                animation.animateTo(
                     0f,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioNoBouncy,
@@ -169,20 +194,47 @@ fun SwipePhoto(
     // departure is allowed to retain an earlier visual snapshot.
     val foreground = if (departing) visiblePhoto else photo
     val behind = if (departing) visibleNext else nextPhoto
+    val previous = if (departing) visiblePrevious else previousPhoto
     val displayLeftName = if (departing) visibleLeftName else leftName
     val displayRightName = if (departing) visibleRightName else rightName
-    val foregroundBitmap = if (foreground != null) rememberGalleryBitmap(foreground.uri, 1024, foreground) else null
-    val latestBitmap by rememberUpdatedState(foregroundBitmap)
-    val latestNext by rememberUpdatedState(nextPhoto)
 
-    Box(modifier.background(Color.Black)) {
+    // A small keyed deck preloads at most current/previous/next, and retains
+    // the exact decoded neighbor as it becomes current. Catalog-record changes
+    // invalidate the key, and SortDeckScreen keys the entire deck by permission.
+    val decodedDeck = mutableMapOf<GalleryPhoto, GalleryBitmapState>()
+    for (item in listOfNotNull(foreground, behind, previous).distinct()) {
+        key(item) {
+            decodedDeck[item] = rememberGalleryBitmap(item.uri, 1024, item)
+        }
+    }
+    val foregroundDecoded = foreground?.let { decodedDeck[it] } ?: GalleryBitmapState()
+    val latestBitmap by rememberUpdatedState(foregroundDecoded.bitmap)
+    val offsetY = (if (dragAxis == SwipeAxis.VERTICAL) boundedVertical(dragY, cardHeightPx) else 0f) + releaseY.value
+
+    Box(modifier.background(Color.Black).clipToBounds()) {
         // Keep this deck mounted when the last decision changes photo to null.
         // The empty state may appear behind the outgoing card, never replace it mid-flight.
         if (photo == null) emptyContent()
-        if (behind != null) GalleryImage(behind.uri, Modifier.fillMaxSize(), photoRevision = behind)
+        val neighbor = if (offsetY > 0f) previous else behind
+        if (neighbor != null) {
+            GalleryBitmap(
+                decodedDeck.getValue(neighbor),
+                Modifier.fillMaxSize().graphicsLayer {
+                    translationY = when {
+                        offsetY < 0f -> offsetY + size.height
+                        offsetY > 0f -> offsetY - size.height
+                        else -> 0f
+                    }
+                },
+                ContentScale.Fit
+            )
+        }
         if (foreground != null) Box(
             Modifier.fillMaxSize()
-                .onSizeChanged { cardWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                .onSizeChanged {
+                    cardWidthPx = it.width.toFloat().coerceAtLeast(1f)
+                    cardHeightPx = it.height.toFloat().coerceAtLeast(1f)
+                }
                 .pointerInput(foreground, displayLeftName, displayRightName) {
                     var gestureStarted = false
                     var decodedAtStart = false
@@ -219,6 +271,7 @@ fun SwipePhoto(
                                         if (accepted) {
                                             visiblePhoto = foreground
                                             visibleNext = latestNext
+                                            visiblePrevious = latestPrevious
                                             visibleLeftName = displayLeftName
                                             visibleRightName = displayRightName
                                             departing = true
@@ -235,17 +288,28 @@ fun SwipePhoto(
                                             settleBack()
                                         }
                                     }
-                                    SwipeRelease.NEXT -> {
-                                        latestNextBrowse()
-                                        dragX = 0f
-                                        dragY = 0f
-                                        dragAxis = null
-                                    }
-                                    SwipeRelease.PREVIOUS -> {
-                                        latestPreviousBrowse()
-                                        dragX = 0f
-                                        dragY = 0f
-                                        dragAxis = null
+                                    SwipeRelease.NEXT, SwipeRelease.PREVIOUS -> {
+                                        val forward = action == SwipeRelease.NEXT
+                                        val neighbor = if (forward) latestNext else latestPrevious
+                                        val height = size.height.toFloat()
+                                        val startY = boundedVertical(dragY, height)
+                                        if (neighbor != null && (if (forward) latestNextBrowse() else latestPreviousBrowse())) {
+                                            visiblePhoto = foreground
+                                            visibleNext = latestNext
+                                            visiblePrevious = latestPrevious
+                                            visibleLeftName = displayLeftName
+                                            visibleRightName = displayRightName
+                                            departing = true
+                                            scope.launch {
+                                                releaseY.snapTo(startY)
+                                                dragX = 0f
+                                                dragY = 0f
+                                                dragAxis = null
+                                                releaseY.animateTo(if (forward) -height else height, animationSpec = tween(220))
+                                                releaseY.snapTo(0f)
+                                                departing = false
+                                            }
+                                        } else settleBack()
                                     }
                                     SwipeRelease.CANCEL -> settleBack()
                                 }
@@ -274,6 +338,7 @@ fun SwipePhoto(
                     .graphicsLayer {
                         val offset = (if (dragAxis == SwipeAxis.HORIZONTAL) dragX else 0f) + release.value
                         translationX = offset
+                        translationY = offsetY
                         rotationZ = (offset / size.width.coerceAtLeast(1f) * 11f)
                             .coerceIn(-11f, 11f)
                         // Reveal the next image as the outgoing card exits.
@@ -282,7 +347,7 @@ fun SwipePhoto(
                         clip = abs(offset) > 8f
                     }
             ) {
-                GalleryBitmap(foregroundBitmap, Modifier.fillMaxSize(), ContentScale.Fit)
+                GalleryBitmap(foregroundDecoded, Modifier.fillMaxSize(), ContentScale.Fit)
                 val effectiveX = (if (dragAxis == SwipeAxis.HORIZONTAL) dragX else 0f) + release.value
                 // Vertical browsing remains visually neutral and never selects a destination.
                 if (abs(effectiveX) > 12f && (departing || returning || dragAxis == SwipeAxis.HORIZONTAL)) {
@@ -318,14 +383,6 @@ fun SwipePhoto(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                if (isRight) "→" else "←",
-                                color = Color.White,
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontSize = MaterialTheme.typography.titleLarge.fontSize * labelScale
-                                ),
-                                modifier = Modifier.padding(end = 6.dp)
-                            )
-                            Text(
                                 if (isRight) displayRightName else displayLeftName,
                                 color = Color.White,
                                 style = MaterialTheme.typography.headlineLarge.copy(
@@ -358,7 +415,8 @@ fun ZoomablePreview(
     photoRevision: GalleryPhoto? = null,
     onZoomChanged: (Boolean) -> Unit = {}
 ) {
-    val bitmap = rememberGalleryBitmap(uri, 2048, photoRevision)
+    val decoded = rememberGalleryBitmap(uri, 2048, photoRevision)
+    val bitmap = decoded.bitmap
     var zoom by remember(uri, photoRevision) { mutableFloatStateOf(1f) }
     var pan by remember(uri, photoRevision) { mutableStateOf(Offset.Zero) }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
@@ -395,7 +453,7 @@ fun ZoomablePreview(
         contentAlignment = Alignment.Center
     ) {
         GalleryBitmap(
-            bitmap,
+            decoded,
             Modifier.fillMaxSize().graphicsLayer {
                 scaleX = zoom
                 scaleY = zoom

@@ -858,7 +858,7 @@ class MediaStoreDeviceTest {
             if (captureTrash) {
                 captureVisualEvidence("trash-review")
                 requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
-                requireNotNull(device.wait(Until.findObject(By.text("Select all")), 8_000)).click()
+                requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
                 val trashAction = requireNotNull(device.wait(
                     Until.findObject(By.text("Move to trash (1)")), 8_000))
                 captureVisualEvidence("trash-selected")
@@ -1041,11 +1041,16 @@ class MediaStoreDeviceTest {
                 val select = device.wait(Until.findObject(By.text("Select")), 10_000)
                 assertNotNull("Review selection control missing", select)
                 select!!.click()
-                val all = device.wait(Until.findObject(By.text("Select all")), 10_000)
+                val all = device.wait(Until.findObject(By.desc("Select all")), 10_000)
                 assertNotNull("Review select-all missing", all)
                 all!!.click()
                 assertNotNull("Seven selected decisions not reflected by UI",
                     device.wait(Until.findObject(By.text("7 selected")), 10_000))
+                requireNotNull(device.wait(Until.findObject(By.desc("Deselect all")), 8_000)).click()
+                assertNotNull("Deselect all must keep selection mode and clear the entire selection",
+                    device.wait(Until.findObject(By.text("0 selected")), 8_000))
+                requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
                 assertEquals("Every synthetic thumbnail must show a selected mark", 7,
                     device.findObjects(By.desc("Selected")).size)
                 captureVisualEvidence("review-multi-selected")
@@ -1128,7 +1133,7 @@ class MediaStoreDeviceTest {
                     requireNotNull(device.wait(Until.findObject(By.text(rightPath)), 20_000)).click()
                     assertNotNull(device.wait(Until.findObject(By.text("7 pending photos")), 12_000))
                     requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
-                    requireNotNull(device.wait(Until.findObject(By.text("Select all")), 8_000)).click()
+                    requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
                     assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
                     val move = requireNotNull(device.wait(Until.findObject(By.text("Move (7)")), 8_000))
                     assertTrue("Compact move action is outside viewport",
@@ -1242,7 +1247,7 @@ class MediaStoreDeviceTest {
                 expect("1 pending photo")
                 preview("preview-panorama", false)
                 click("Select")
-                click("Select all")
+                requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
                 expect("1 selected")
                 click("•••")
                 expect("Change destination")
@@ -1268,7 +1273,7 @@ class MediaStoreDeviceTest {
                 click(pair.leftPath)
                 expect("2 pending photos")
                 click("Select")
-                click("Select all")
+                requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
                 expect("2 selected")
                 click("•••")
                 click("Remove from list")
@@ -1280,7 +1285,7 @@ class MediaStoreDeviceTest {
                 captureVisualEvidence("review-removed-empty")
                 assertTrue("Empty Review Select button must be disabled", disabledToggle)
                 assertFalse("Empty Review must not display Done", device.hasObject(By.text("Done")))
-                assertFalse("Empty Review must not offer Select all", device.hasObject(By.text("Select all")))
+                assertFalse("Empty Review must not offer Select all", device.hasObject(By.desc("Select all")))
                 assertFalse("Empty Review must not offer batch actions", device.hasObject(By.text("•••")))
                 photos.forEach { uri ->
                     assertNull("Removed decision must not remain pending", dao.pendingFor(uri.toString()))
@@ -1323,7 +1328,7 @@ class MediaStoreDeviceTest {
                 card!!.click()
                 assertNotNull(device.wait(Until.findObject(By.text("2 pending photos")), 12_000))
                 requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
-                requireNotNull(device.wait(Until.findObject(By.text("Select all")), 8_000)).click()
+                requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
                 requireNotNull(device.wait(Until.findObject(By.text("Move (2)")), 8_000)).click()
                 requireNotNull(device.wait(Until.findObject(By.text("Continue")), 8_000)).click()
                 // The actual MainActivity issues the system request. Some
@@ -3028,7 +3033,7 @@ class MediaStoreDeviceTest {
                 }
                 assertNotNull("Swipe must persist one queued MediaStore URI",
                     dao.pendingFor(uri.toString()))
-                val undo = device.wait(Until.findObject(By.text("Undo")), 12000)
+                val undo = device.wait(Until.findObject(By.desc("Undo").enabled(true)), 12000)
                 assertNotNull("Undo must appear after a durable swipe", undo)
                 captureVisualEvidence("sort-undo")
                 undo!!.click()
@@ -3589,7 +3594,7 @@ class MediaStoreDeviceTest {
                 val select = device.wait(Until.findObject(By.text("Select")), 8000)
                 assertNotNull("Review selection action missing", select)
                 select!!.click()
-                val all = device.wait(Until.findObject(By.text("Select all")), 8000)
+                val all = device.wait(Until.findObject(By.desc("Select all")), 8000)
                 assertNotNull("Select all action missing", all)
                 all!!.click()
                 val move = device.wait(Until.findObject(By.text("Move (1)")), 8000)

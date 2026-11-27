@@ -55,6 +55,7 @@ fun AlbumPreviewScreen(
                     state = pager,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     key = { uris[it] },
+                    beyondViewportPageCount = 1,
                     userScrollEnabled = zoomedUri == null || zoomedUri != currentUri
                 ) { page ->
                     val uri = uris[page]

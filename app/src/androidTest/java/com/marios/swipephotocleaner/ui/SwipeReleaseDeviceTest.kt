@@ -115,8 +115,8 @@ class SwipeReleaseDeviceTest {
                     rightName = "Right destination",
                     onLeft = { accept() },
                     onRight = { accept() },
-                    onNext = {},
-                    onPrevious = {},
+                    onNext = { false },
+                    onPrevious = { false },
                     modifier = Modifier.fillMaxSize().testTag("release-deck"),
                     emptyContent = {
                         Text("No photos to sort", Modifier.align(Alignment.Center), color = Color.White)
@@ -158,6 +158,118 @@ class SwipeReleaseDeviceTest {
         compose.runOnIdle { assertEquals(3, accepted) }
     }
 
+    @Test fun verticalPagingShowsBothAdjacentPhotosAndCancelsWithoutDecisions() {
+        val first = decodedFixture("vertical-blue.jpg", android.graphics.Color.BLUE)
+        val second = decodedFixture("vertical-yellow.jpg", android.graphics.Color.YELLOW)
+        val third = decodedFixture("vertical-red.jpg", android.graphics.Color.RED)
+        val photos = listOf(first, second, third)
+        val page = mutableStateOf(1)
+        var decisions = 0
+        var browses = 0
+        fun browse(delta: Int): Boolean {
+            val target = page.value + delta
+            if (target !in photos.indices) return false
+            page.value = target
+            browses++
+            return true
+        }
+        compose.setContent {
+            MaterialTheme {
+                SwipePhoto(
+                    photo = photos[page.value],
+                    nextPhoto = photos.getOrNull(page.value + 1),
+                    previousPhoto = photos.getOrNull(page.value - 1),
+                    leftName = "Left destination",
+                    rightName = "Right destination",
+                    onLeft = { decisions++; true },
+                    onRight = { decisions++; true },
+                    onNext = { browse(1) },
+                    onPrevious = { browse(-1) },
+                    modifier = Modifier.fillMaxSize().testTag("vertical-deck")
+                )
+            }
+        }
+        waitForDecoded(2)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = UiDevice.getInstance(instrumentation)
+        val directory = "/data/local/tmp/SwipePhotoCleanerM07"
+        // Sample the actual screen while a vertical pointer is still down.
+        // Both decoded colors must be visible at once, not just semantics.
+        fun captureHeld(name: String, incoming: Int) {
+            val deadline = android.os.SystemClock.uptimeMillis() + 12_000L
+            device.executeShellCommand("mkdir -p $directory")
+            var diagnostic = ""
+            do {
+                compose.waitForIdle()
+                device.executeShellCommand("screencap -p $directory/$name.png")
+                val bitmap = ParcelFileDescriptor.AutoCloseInputStream(
+                    instrumentation.uiAutomation.executeShellCommand("cat $directory/$name.png")
+                ).use { requireNotNull(BitmapFactory.decodeStream(it)) }
+                try {
+                    var yellow = 0
+                    var adjacent = 0
+                    var samples = 0
+                    for (y in bitmap.height / 8 until bitmap.height * 7 / 8 step 8) {
+                        for (x in bitmap.width / 5 until bitmap.width * 4 / 5 step 8) {
+                            val pixel = bitmap.getPixel(x, y)
+                            val r = android.graphics.Color.red(pixel)
+                            val g = android.graphics.Color.green(pixel)
+                            val b = android.graphics.Color.blue(pixel)
+                            if (r > 180 && g > 180 && b < 80) yellow++
+                            if (incoming == android.graphics.Color.RED && r > 180 && g < 80 && b < 80) adjacent++
+                            if (incoming == android.graphics.Color.BLUE && b > 180 && r < 80 && g < 80) adjacent++
+                            samples++
+                        }
+                    }
+                    diagnostic = "yellow=$yellow adjacent=$adjacent samples=$samples"
+                    if (yellow > samples / 20 && adjacent > samples / 20) return
+                } finally { bitmap.recycle() }
+                android.os.SystemClock.sleep(100)
+            } while (android.os.SystemClock.uptimeMillis() < deadline)
+            throw AssertionError("Both decoded vertical pages required in $name: $diagnostic")
+        }
+        fun hold(downward: Boolean) {
+            compose.onNodeWithTag("vertical-deck").performTouchInput {
+                down(Offset(width * .5f, height * (if (downward) .25f else .75f)))
+                moveTo(Offset(width * .5f, height * (if (downward) .70f else .30f)), delayMillis = 200)
+            }
+        }
+        fun release() {
+            compose.onNodeWithTag("vertical-deck").performTouchInput { up() }
+            compose.waitForIdle()
+        }
+        fun swipeVertical(downward: Boolean) {
+            compose.onNodeWithTag("vertical-deck").performTouchInput {
+                swipe(
+                    Offset(width * .5f, height * (if (downward) .25f else .75f)),
+                    Offset(width * .5f, height * (if (downward) .75f else .25f)),
+                    durationMillis = 200
+                )
+            }
+            compose.waitForIdle()
+        }
+
+        hold(false)
+        captureHeld("sort-vertical-held-up", android.graphics.Color.RED)
+        compose.runOnIdle { assertEquals(1, page.value); assertEquals(0, browses) }
+        release()
+        compose.runOnIdle { assertEquals(2, page.value); assertEquals(1, browses) }
+        swipeVertical(false) // Last-page boundary must not advance or classify.
+        compose.runOnIdle { assertEquals(2, page.value); assertEquals(1, browses) }
+        swipeVertical(true)
+        compose.runOnIdle { assertEquals(1, page.value); assertEquals(2, browses) }
+        hold(true)
+        captureHeld("sort-vertical-held-down", android.graphics.Color.BLUE)
+        compose.onNodeWithTag("vertical-deck").performTouchInput {
+            moveTo(Offset(width * .5f, height * .25f), delayMillis = 200)
+            up()
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(1, page.value); assertEquals(2, browses); assertEquals(0, decisions) }
+        swipeVertical(true)
+        compose.runOnIdle { assertEquals(0, page.value); assertEquals(3, browses); assertEquals(0, decisions) }
+    }
+
     @Test fun unreadableReplacementCannotInheritThumbnailOrAcceptDecision() {
         val first = decodedFixture("identity-blue.jpg", android.graphics.Color.BLUE)
         val unreadable = photo(999)
@@ -167,13 +279,14 @@ class SwipeReleaseDeviceTest {
             MaterialTheme {
                 SwipePhoto(
                     photo = current.value,
-                    nextPhoto = null,
+                    nextPhoto = if (current.value == first) unreadable else null,
+                    previousPhoto = if (current.value == unreadable) first else null,
                     leftName = "Left destination",
                     rightName = "Right destination",
                     onLeft = { accepted++; true },
                     onRight = { accepted++; true },
-                    onNext = { current.value = unreadable },
-                    onPrevious = { current.value = first },
+                    onNext = { current.value = unreadable; true },
+                    onPrevious = { current.value = first; true },
                     modifier = Modifier.fillMaxSize().testTag("identity-deck")
                 )
             }
@@ -434,8 +547,8 @@ class SwipeReleaseDeviceTest {
                         rightName = "Right destination",
                         onLeft = { accept() },
                         onRight = { accept() },
-                        onNext = {},
-                        onPrevious = {},
+                        onNext = { false },
+                        onPrevious = { false },
                         modifier = Modifier.fillMaxSize().testTag("release-deck"),
                         emptyContent = {
                             Text("No photos to sort", Modifier.align(Alignment.Center), color = Color.White)
