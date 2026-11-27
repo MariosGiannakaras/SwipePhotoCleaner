@@ -37,6 +37,13 @@ The user likes the reference's smaller inset image (but wants ours considerably 
 | Settings | Manage global source exclusions directly. |
 | Photo preview | Browse the current destination's pending photos as a read-only album, inspect at full size, and return to the same review position and selection. |
 
+### Approved background operations and interruption recovery (2026-11-27)
+
+- After explicit app review and Android system consent, a move may continue when the app moves to background or the Activity is destroyed, using a private foreground service for the already-approved batch and only its exact URI write grants. Native trash itself is performed by Android before RESULT_OK; the app reports verification, not permanent deletion. No automatic operations from sorting gestures, background startup, reboot, force-stop or a stale consent callback.
+- Provide a low-noise operation notification with determinate processed/total progress, verified count, needs-review count and final completed/interrupted summary; tapping opens the app. Do not expose filenames, paths or thumbnails on the lock screen. Show equivalent in-app progress/summary; request notification permission contextually on Android 13+, but denial must not prevent user-approved work and must be explained.
+- User can navigate away, press Home, swipe the task away or rotate without transferring ownership of the batch to the Activity. Keep one global serialized batch and shared queue lock. Recheck exact approved operation, destination and selected URI set before any mutation, full access/collisions/source/hash at the existing durable boundary. On process death, force-stop, user system Stop or service timeout, do not automatically retry or persist a reusable approval. Preserve in-flight journal and reconcile actual provider state on next launch, leaving uncertain or unattempted decisions pending for review and new consent. Never claim success for an unverified photo.
+- Add adversarial tests: start approved write, leave/finish Activity, inspect real notification progress/final outcome and existing media bytes; verify permission denied notification fallback; system trash verification; concurrent/replayed approval rejection; task removal, process kill before/after provider update, no stale automatic retry, restart/reconcile and renewed consent. Evidence from real native Android remains mandatory.
+
 ### Sorting, exclusions and persistence
 
 - A completed horizontal swipe queues a photo for the destination and advances. Offer immediate Undo. Save decisions after each completed gesture and resume at the last viewed item for that pair. Vertically browsed photos remain available. Swapping the two sides preserves the pair's progress.

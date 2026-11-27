@@ -45,8 +45,9 @@ internal data class SourceAlbum(
 /** One card per exact directory and volume, including albums with nothing left to sort. */
 internal fun sourceAlbums(visible: List<GalleryPhoto>, remaining: List<GalleryPhoto>): List<SourceAlbum> {
     val counts = remaining.groupingBy { SortScope.folderKey(it.volume, it.path) }.eachCount()
-    return visible.groupBy { SortScope.folderKey(it.volume, it.path) }.map { (key, photos) ->
-        val cover = photos.first()
+    val covers = linkedMapOf<String, GalleryPhoto>()
+    visible.forEach { photo -> covers.putIfAbsent(SortScope.folderKey(photo.volume, photo.path), photo) }
+    return covers.map { (key, cover) ->
         SourceAlbum(key, cover.volume, cover.path, cover, counts[key] ?: 0)
     }.sortedWith(compareBy({ it.title.lowercase(Locale.ROOT) }, { it.path }, { it.volume }))
 }

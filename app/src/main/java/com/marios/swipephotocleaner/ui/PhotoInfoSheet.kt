@@ -17,15 +17,21 @@ import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
+private data class PhotoProbe(
+    val loading: Boolean = true,
+    val dimensions: IntSize? = null,
+    val mimeType: String? = null
+)
+
 /** Read-only details for the exact visible media record; no write access. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PhotoInfoSheet(photo: GalleryPhoto, onClose: () -> Unit) {
     val context = LocalContext.current
-    val dimensions by key(photo) {
-        produceState<Pair<Boolean, IntSize?>>(initialValue = true to null) {
-            val size = withContext(Dispatchers.IO) {
-                runCatching {
+    val probe by key(photo) {
+        produceState(initialValue = PhotoProbe()) {
+            value = withContext(Dispatchers.IO) {
+                val size = runCatching {
                     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     context.contentResolver.openInputStream(photo.uri)?.use {
                         BitmapFactory.decodeStream(it, null, options)
@@ -33,8 +39,11 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, onClose: () -> Unit) {
                     if (options.outWidth > 0 && options.outHeight > 0)
                         IntSize(options.outWidth, options.outHeight) else null
                 }.getOrNull()
+                val mime = runCatching {
+                    context.contentResolver.getType(photo.uri)?.takeIf { it.isNotBlank() }
+                }.getOrNull()
+                PhotoProbe(loading = false, dimensions = size, mimeType = mime)
             }
-            value = false to size
         }
     }
     val format = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
@@ -44,8 +53,9 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, onClose: () -> Unit) {
         "Folder" to photo.path,
         "Storage volume" to photo.volume,
         "File size" to (if (photo.size > 0) Formatter.formatFileSize(context, photo.size) else "Unknown"),
-        "Image resolution" to (if (dimensions.first) "Loading…" else
-            dimensions.second?.let { "${it.width} × ${it.height} px" } ?: "Unavailable"),
+        "Image resolution" to (if (probe.loading) "Loading…" else
+            probe.dimensions?.let { "${it.width} × ${it.height} px" } ?: "Unavailable"),
+        "Format" to (if (probe.loading) "Loading…" else probe.mimeType ?: "Unknown"),
         "Captured" to date(photo.captureMs),
         "Modified" to date(photo.modifiedMs)
     )

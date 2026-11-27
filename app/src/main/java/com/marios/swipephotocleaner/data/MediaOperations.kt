@@ -18,6 +18,8 @@ import com.marios.swipephotocleaner.core.QueuedMediaSource
 import com.marios.swipephotocleaner.core.ObservedMediaSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -114,12 +116,14 @@ class MediaOperations(
         }
     }.getOrNull()
 
-    private fun sha256(uri: Uri): String {
+    private suspend fun sha256(uri: Uri): String {
+        val operation = currentCoroutineContext()
         val digest = MessageDigest.getInstance("SHA-256")
         val stream = resolver.openInputStream(uri) ?: error("Cannot read the original image.")
         stream.use { input ->
             val buffer = ByteArray(64 * 1024)
             while (true) {
+                operation.ensureActive()
                 val n = input.read(buffer)
                 if (n < 0) break
                 digest.update(buffer, 0, n)
@@ -158,7 +162,7 @@ class MediaOperations(
         return names
     }
 
-    private fun matchedMove(item: PendingDecision, now: Current?): Boolean {
+    private suspend fun matchedMove(item: PendingDecision, now: Current?): Boolean {
         val expected = item.expectedName ?: return false
         if (now == null || now.isTrashed || now.volume != item.sourceVolume ||
             now.path != item.destinationPath || now.name != expected) return false

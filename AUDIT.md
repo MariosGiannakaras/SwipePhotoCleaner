@@ -1,7 +1,7 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
 AUDIT_STATUS: PENDING
-OPEN_BLOCKING_FINDINGS: 4
+OPEN_BLOCKING_FINDINGS: 7
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
@@ -19,6 +19,10 @@ No new CI dispatch until all accepted source features, static workflow/backend r
 | PC-02 | High | Review multi-select → Change destination / Remove from list → Room I/O failure or stale selection: retarget is a per-row nontransactional loop, errors escape the coroutine, UI clears selection before actual success. | Source fix: Room retargetSelected/removeSelected transactions reject complete stale/unsafe/mixed selection before changing any row; clear stale Undo, preserve failed Review selection; busy controls and error reporting. DAO tests cover rejected mixtures and successful reset/removal. Actual tests pending. |
 | PC-03 | Medium | Pair editor → quick repeated Save before first Room completion can create two pairs; delayed save callback may navigate an unrelated route. | Source fix: atomic in-flight guard, disabled editable controls/Save, route-safe callback and Back guard while saving. Native regression pending. |
 | PC-04 | Medium | Gallery provider query fails after permission change → snapshot clears but Sort remains “Loading”, SourceAlbumSheet pending SAF result can never resolve. | Source fix: GallerySnapshot.failed, explicit failure/retry banner, no actionable old photo; source sheet clears unresolved SAF result with retry guidance, no implicit scope widening. Runtime regression pending. |
+
+| PC-05 | Medium | Photo information omitted the promised format/MIME; TalkBack had only zoom and info actions, no equivalent classification or vertical browsing. | Source fix: provider MIME probe with unavailable fallback; accessible custom actions use the same current-image/decision gates without extra visible controls. Runtime/visual evidence pending. |
+| PC-06 | Medium | Sudden swipe/scroll or access-key changes cancelled Compose state but did not interrupt provider thumbnail decode; long SHA verification lacked cooperative cancellation. Folder rule matching and album grouping allocated lists on every filtering pass. | Source fix: cancellation signal on thumbnail decode, cooperative hash cancellation, no per-photo rule-match list or grouped album-photo lists. Runtime/performance evidence pending. |
+| PC-07 | High / new approved scope | Activity-owned ViewModel coroutine and temporary MediaStore grants alone are insufficient for ongoing approved work after leaving/finishing Activity; no progress notification or final background status. A killed process must not resume a stale approval. | Open: private foreground dataSync service, exact one-shot in-memory approval plus ClipData URI grant, shared queue serialization, durable journal/reconciliation and truthful notification progress/summary. Native background/kill/permission tests required. |
 
 These are concrete source findings, not actual observed device failures. Source corrections PC-01–04 are committed; they remain gate-open pending final batched validation. The pre-CI audit continues. Matrix continues across all six screens, gestures, safety, lifecycle, collisions, partial/restart/retry, permissions, resource use, error handling and release. No audit PASS or new APK claimed.
 

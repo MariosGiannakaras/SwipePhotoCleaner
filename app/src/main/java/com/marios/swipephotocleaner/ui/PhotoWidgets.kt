@@ -2,6 +2,7 @@ package com.marios.swipephotocleaner.ui
 
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.CancellationSignal
 import android.util.Size
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -40,6 +41,9 @@ import com.marios.swipephotocleaner.core.SwipeGesturePolicy
 import com.marios.swipephotocleaner.core.SwipeRelease
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -70,11 +74,26 @@ private fun rememberGalleryBitmap(uri: Uri, thumbnailPx: Int, photoRevision: Gal
     return key(context, uri, thumbnailPx, photoRevision) {
         val decoded by produceState(initialValue = GalleryBitmapState()) {
             val bitmap = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.loadThumbnail(
-                        uri, Size(thumbnailPx, thumbnailPx), null
-                    )
-                }.getOrNull()
+                // A rapid swipe/scroll or permission-key change cancels the old
+                // provider decode rather than leaving unused reads queued.
+                suspendCancellableCoroutine<Bitmap?> { continuation ->
+                    val signal = CancellationSignal()
+                    continuation.invokeOnCancellation { runCatching { signal.cancel() } }
+                    try {
+                        if (continuation.isActive) {
+                            val thumbnail = context.contentResolver.loadThumbnail(
+                                uri, Size(thumbnailPx, thumbnailPx), signal
+                            )
+                            if (continuation.isActive) continuation.resume(thumbnail)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        continuation.cancel(cancelled)
+                    } catch (_: Exception) {
+                        if (continuation.isActive) continuation.resume(null)
+                    } catch (_: OutOfMemoryError) {
+                        if (continuation.isActive) continuation.resume(null)
+                    }
+                }
             }
             value = GalleryBitmapState(bitmap, loading = false)
         }
@@ -266,12 +285,29 @@ fun SwipePhoto(
                         if (newestPhoto == foreground && !departing && !returning) { latestInfo(foreground); true }
                         else false
                     }
-                    customActions = listOf(CustomAccessibilityAction(
-                        if (zoom > 1f) "Reset zoom" else "Zoom in"
-                    ) {
-                        doubleTap(Offset(cardWidthPx / 2f, cardHeightPx / 2f))
-                        true
-                    })
+                    fun actionable() = newestPhoto == foreground && !departing && !returning
+                    customActions = buildList {
+                        add(CustomAccessibilityAction(if (zoom > 1f) "Reset zoom" else "Zoom in") {
+                            if (!actionable() || latestBitmap == null) false else {
+                                doubleTap(Offset(cardWidthPx / 2f, cardHeightPx / 2f))
+                                true
+                            }
+                        })
+                        if (zoom <= 1f) {
+                            add(CustomAccessibilityAction("Swipe left: $displayLeftName") {
+                                actionable() && latestBitmap != null && latestLeft()
+                            })
+                            add(CustomAccessibilityAction("Swipe right: $displayRightName") {
+                                actionable() && latestBitmap != null && latestRight()
+                            })
+                            if (latestNext != null) add(CustomAccessibilityAction("Next photo") {
+                                actionable() && latestNextBrowse()
+                            })
+                            if (latestPrevious != null) add(CustomAccessibilityAction("Previous photo") {
+                                actionable() && latestPreviousBrowse()
+                            })
+                        }
+                    }
                 }
                 .pointerInput(foreground, displayLeftName, displayRightName) {
                     var gestureStarted = false
@@ -508,8 +544,10 @@ fun ZoomablePreview(
                 customActions = listOf(CustomAccessibilityAction(
                     if (zoom > 1f) "Reset zoom" else "Zoom in"
                 ) {
-                    doubleTap(Offset(viewport.width / 2f, viewport.height / 2f))
-                    true
+                    if (bitmap == null) false else {
+                        doubleTap(Offset(viewport.width / 2f, viewport.height / 2f))
+                        true
+                    }
                 })
             }
             .pointerInput(uri, photoRevision, bitmap, viewport) {

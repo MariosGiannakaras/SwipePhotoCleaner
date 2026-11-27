@@ -44,10 +44,18 @@ object FolderRules {
         rules.any { isWithin(path, it) }
 
     /** Most-specific rule wins; exclusion wins an equal-length tie (legacy case variants). */
-    fun isExcluded(path: String, rules: Map<String, Boolean>): Boolean =
-        rules.entries.filter { isWithin(path, it.key) }
-            .maxWithOrNull(compareBy<Map.Entry<String, Boolean>> { it.key.trimEnd('/').length }
-                .thenBy { it.value })?.value ?: false
+    fun isExcluded(path: String, rules: Map<String, Boolean>): Boolean {
+        var bestLength = -1
+        var excluded = false
+        for ((directory, rule) in rules) {
+            val length = directory.trimEnd('/').length
+            if ((length > bestLength || (length == bestLength && rule)) && isWithin(path, directory)) {
+                bestLength = length
+                excluded = rule
+            }
+        }
+        return excluded
+    }
 
     fun directoryKey(path: String): String = (path.trimEnd('/') + "/").lowercase(Locale.ROOT)
 
