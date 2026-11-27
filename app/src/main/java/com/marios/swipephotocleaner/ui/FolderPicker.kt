@@ -15,6 +15,9 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,7 +30,7 @@ import com.marios.swipephotocleaner.data.GalleryPhoto
 
 /** Destination/exclusion paths deliberately remain volume-relative, unlike
  * exact source-album identities. The browser chooses only a local directory. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun FolderPicker(
     paths: List<String>,
@@ -53,7 +56,8 @@ fun FolderPicker(
         }
     }
     ModalBottomSheet(onDismissRequest = onClose) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        Column(Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }
+            .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Choose folder", style = MaterialTheme.typography.titleLarge,
@@ -105,7 +109,7 @@ fun FolderPicker(
             Button(
                 onClick = { FolderRules.normalize(newFolder)?.let(onChoose) },
                 enabled = FolderRules.normalize(newFolder) != null,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().testTag("folderPickerUseNew")
             ) { Text("Use new folder") }
         }
     }

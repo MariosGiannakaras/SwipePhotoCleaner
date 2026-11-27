@@ -140,7 +140,7 @@ class MediaStoreDeviceTest {
      * EXIF, since provider metadata scanning can race the queue snapshot.
      */
     private fun createWithCaptureExif(
-        name: String, directory: String, shade: Int, captured: String
+        name: String, directory: String, shade: Int, captured: String, offset: String? = null
     ): Uri {
         val scratch = File.createTempFile("m06-capture-", ".jpg", context.cacheDir)
         try {
@@ -155,6 +155,7 @@ class MediaStoreDeviceTest {
             }
             ExifInterface(scratch.absolutePath).apply {
                 setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, captured)
+                offset?.let { setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, it) }
                 saveAttributes()
             }
             val uri = requireNotNull(resolver.insert(
@@ -1597,13 +1598,10 @@ class MediaStoreDeviceTest {
                 add!!.click()
                 assertNotNull("Real folder picker was not displayed",
                     device.wait(Until.findObject(By.text("Choose folder")), 12_000))
-                val fields = device.wait(
-                    Until.findObjects(By.clazz("android.widget.EditText")), 12_000
-                )
-                val newPath = fields.orEmpty().firstOrNull()
+                val newPath = device.wait(Until.findObject(By.res("folderPickerNew")), 12_000)
                 assertNotNull("Folder picker new-path input missing", newPath)
                 newPath!!.setText(excludedRoot)
-                val use = device.wait(Until.findObject(By.text("Use new folder")), 12_000)
+                val use = device.wait(Until.findObject(By.res("folderPickerUseNew").enabled(true)), 12_000)
                 assertNotNull("Cannot select excluded ancestor as new folder", use)
                 use!!.click()
                 val deadline = SystemClock.uptimeMillis() + 12_000
@@ -3120,7 +3118,8 @@ class MediaStoreDeviceTest {
         val album = "000ScopeAlbum"
         val path = "Pictures/$album/"
         val recent = create("scope_recent_$token.jpg", path, Color.BLUE)
-        val old = createWithCaptureExif("scope_old_$token.jpg", path, Color.RED, "2001:01:01 12:00:00")
+        val old = createWithCaptureExif("scope_old_$token.jpg", path, Color.RED,
+            "2001:01:01 12:00:00", offset = "+00:00")
         val other = create("scope_other_$token.jpg", "Pictures/ZZScopeOther/", Color.GREEN)
         val images = listOf(recent, old, other)
         val original = images.associateWith { hash(it) }
@@ -3130,6 +3129,24 @@ class MediaStoreDeviceTest {
         val key = "pair:$id"
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         try {
+            // DATE_TAKEN is provider-indexed from the original time AND offset.
+            // Verify the real fixture rather than assuming the JPEG was indexed.
+            val expectedOldCapture = java.time.Instant.parse("2001-01-01T12:00:00Z").toEpochMilli()
+            val catalog = MediaCatalog(context)
+            val deadline = SystemClock.uptimeMillis() + 12_000
+            var indexed = catalog.loadPhotos()
+            while (SystemClock.uptimeMillis() < deadline &&
+                (indexed.none { it.uri == old && it.captureMs == expectedOldCapture } ||
+                    indexed.none { it.uri == recent })) {
+                SystemClock.sleep(120)
+                indexed = catalog.loadPhotos()
+            }
+            assertEquals("Old fixture must have its indexed EXIF capture time", expectedOldCapture,
+                indexed.firstOrNull { it.uri == old }?.captureMs ?: -1L)
+            val now = System.currentTimeMillis()
+            assertTrue("Recent fixture must be within the real last-seven-days interval",
+                (indexed.firstOrNull { it.uri == recent }?.chronologicalMs ?: -1L) in
+                    (now - 7 * 86_400_000L)..now)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 fun awaitText(label: String) = requireNotNull(device.wait(Until.findObject(By.text(label)), 20_000)) {
                     "Missing $label: " + foregroundSnapshot(device)
@@ -3144,8 +3161,9 @@ class MediaStoreDeviceTest {
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
                 awaitText("All time").click()
                 awaitText("Last 7 days").click()
-                assertNotNull(device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000))
+                val filtered = device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000)
                 captureVisualEvidence("sort-time-filter")
+                assertNotNull("Unexpected date-filter count: " + foregroundSnapshot(device), filtered)
                 val centerX = device.displayWidth / 2
                 val centerY = device.displayHeight / 2
                 assertTrue(device.swipe(centerX, centerY, centerX, centerY, 160))
