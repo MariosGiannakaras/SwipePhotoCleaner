@@ -166,8 +166,12 @@ if ALLOW_MISSING:
 
 # An assertion failure may preserve a separate native diagnostic screenshot.
 # These are never part of SCREEN_IDS, the captured count, or a passing gate.
-if ALLOW_MISSING and args.shard == "connected":
-    for key in ("background-operation-progress", "background-operation-result"):
+diagnostic_frames = {
+    "connected": ("background-operation-progress", "background-operation-result"),
+    "connected-extra": ("pair-editor-navigation",),
+}
+if ALLOW_MISSING and args.shard in diagnostic_frames:
+    for key in diagnostic_frames[args.shard]:
         try:
             cmd = subprocess.run(["adb", "exec-out", "cat", f"{DIRECTORY}/{key}-diagnostic.png"],
                                  capture_output=True, timeout=15, check=False)

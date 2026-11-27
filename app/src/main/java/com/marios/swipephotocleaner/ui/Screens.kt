@@ -138,7 +138,7 @@ fun HomeScreen(
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Folder pairs", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = onCreate) { Text("New pair") }
+                    TextButton(onClick = onCreate, modifier = Modifier.testTag("homeNewPair")) { Text("New pair") }
                 }
             }
             if (pairs.isEmpty()) item {
@@ -301,7 +301,8 @@ fun PairEditorScreen(
             Text("Left swipe", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(left, { left = it }, enabled = !saving, modifier = Modifier.fillMaxWidth().testTag("pairEditorLeftPath"),
                 label = { Text("Destination path") })
-            OutlinedButton(onClick = { pickerFor = "left" }, enabled = !saving) { Text("Choose existing or new folder") }
+            OutlinedButton(onClick = { pickerFor = "left" }, enabled = !saving,
+                modifier = Modifier.testTag("pairEditorLeftPicker")) { Text("Choose existing or new folder") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Include this folder in sorting sources", Modifier.weight(1f))
                 Switch(
@@ -315,7 +316,8 @@ fun PairEditorScreen(
             Text("Right swipe", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(right, { right = it }, enabled = !saving, modifier = Modifier.fillMaxWidth().testTag("pairEditorRightPath"),
                 label = { Text("Destination path") })
-            OutlinedButton(onClick = { pickerFor = "right" }, enabled = !saving) { Text("Choose existing or new folder") }
+            OutlinedButton(onClick = { pickerFor = "right" }, enabled = !saving,
+                modifier = Modifier.testTag("pairEditorRightPicker")) { Text("Choose existing or new folder") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Include this folder in sorting sources", Modifier.weight(1f))
                 Switch(

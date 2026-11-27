@@ -1219,30 +1219,67 @@ class MediaStoreDeviceTest {
                 assertNotNull("Settings Back did not return Home",
                     device.wait(Until.findObject(By.text("SwipePhotoCleaner")), 10_000))
 
-                val newPair = device.wait(Until.findObject(By.text("New pair")), 10_000)
-                assertNotNull("Pair editor entry missing", newPair)
-                newPair!!.click()
-                assertNotNull("Pair editor did not open",
-                    device.wait(Until.findObject(By.text("New pair")), 10_000))
-                val choose = device.wait(
-                    Until.findObjects(By.text("Choose existing or new folder")), 10_000)
-                assertNotNull("Pair editor folder pickers missing", choose)
-                assertEquals("Pair must expose left and right folder pickers", 2,
-                    choose!!.size)
-                choose.first().click()
-                assertNotNull("Editor folder picker did not appear",
-                    device.wait(Until.findObject(By.text("Choose folder")), 10_000))
-                captureVisualEvidence("folder-picker-editor")
-                device.pressBack()
-                assertTrue("Editor sheet did not dismiss",
-                    device.wait(Until.gone(By.text("Choose folder")), 10_000) == true)
-                device.pressBack()
-                assertNotNull("Editor Back did not return Home",
-                    device.wait(Until.findObject(By.text("SwipePhotoCleaner")), 10_000))
+                // Home and the editor both display "New pair"; a text lookup
+                // can match the Home button and falsely report navigation. The
+                // loading storage header can also move the tap target.
+                try {
+                    requireNotNull(device.wait(Until.findObject(By.res("homeList")), 15_000)) {
+                        "Settings Back did not return to actual Home: " + foregroundSnapshot(device)
+                    }
+                    assertTrue("Settings route remained visible",
+                        device.wait(Until.gone(By.text("Excluded folders")), 10_000) == true)
+                    awaitStableHomeControl(device, By.res("homeNewPair").enabled(true), "New pair").click()
+                    if (device.wait(Until.gone(By.res("homeList")), 15_000) != true)
+                        fail("New pair tap did not leave Home: " + foregroundSnapshot(device))
+                    requireNotNull(device.wait(Until.findObject(By.res("pairEditorName")), 15_000)) {
+                        "Pair editor form did not open: " + foregroundSnapshot(device)
+                    }
+                    // Both distinct actionable buttons must exist. Exercise
+                    // both actual folder dialogs, including native Back.
+                    requireNotNull(device.wait(
+                        Until.findObject(By.res("pairEditorLeftPicker").enabled(true)), 12_000)) {
+                        "Left folder picker missing: " + foregroundSnapshot(device)
+                    }
+                    assertNotNull("Right folder picker missing",
+                        device.wait(Until.findObject(By.res("pairEditorRightPicker").enabled(true)), 12_000))
+                    requireNotNull(device.wait(
+                        Until.findObject(By.res("pairEditorLeftPicker").enabled(true)), 12_000)).click()
+                    requireNotNull(device.wait(Until.findObject(By.res("folderPickerSearch")), 12_000)) {
+                        "Left folder dialog did not appear: " + foregroundSnapshot(device)
+                    }
+                    assertNotNull(device.wait(Until.findObject(By.text("Choose folder")), 8_000))
+                    captureVisualEvidence("folder-picker-editor")
+                    device.pressBack()
+                    assertTrue("Left folder dialog did not dismiss",
+                        device.wait(Until.gone(By.res("folderPickerSearch")), 12_000) == true)
+                    assertTrue("Left folder sheet title did not disappear",
+                        device.wait(Until.gone(By.text("Choose folder")), 12_000) == true)
+                    device.waitForIdle()
+                    requireNotNull(device.wait(
+                        Until.findObject(By.res("pairEditorRightPicker").enabled(true)), 12_000)).click()
+                    requireNotNull(device.wait(Until.findObject(By.res("folderPickerSearch")), 12_000)) {
+                        "Right folder dialog did not appear: " + foregroundSnapshot(device)
+                    }
+                    assertNotNull(device.wait(Until.findObject(By.text("Choose folder")), 8_000))
+                    device.pressBack()
+                    assertTrue("Right folder dialog did not dismiss",
+                        device.wait(Until.gone(By.res("folderPickerSearch")), 12_000) == true)
+                    assertTrue("Right folder sheet title did not disappear",
+                        device.wait(Until.gone(By.text("Choose folder")), 12_000) == true)
+                    device.waitForIdle()
+                    requireNotNull(device.wait(Until.findObject(By.res("pairEditorName")), 12_000))
+                    device.pressBack()
+                    requireNotNull(device.wait(Until.findObject(By.res("homeList")), 15_000)) {
+                        "Editor Back did not return to actual Home: " + foregroundSnapshot(device)
+                    }
+                    assertTrue("Editor form remained visible",
+                        device.wait(Until.gone(By.res("pairEditorName")), 10_000) == true)
+                } catch (failure: Throwable) {
+                    runCatching { captureVisualEvidence("pair-editor-navigation-diagnostic", awaitIdle = false) }
+                    throw failure
+                }
 
-                val destination = device.wait(Until.findObject(By.text(rightPath)), 10_000)
-                assertNotNull("Synthetic destination missing from Home", destination)
-                destination!!.click()
+                awaitStableHomeControl(device, By.text(rightPath), "Synthetic destination").click()
                 assertNotNull("Seven queued synthetic media missing in Review",
                     device.wait(Until.findObject(By.text("7 pending photos")), 12_000))
                 captureVisualEvidence("review-multi")
@@ -1288,7 +1325,7 @@ class MediaStoreDeviceTest {
                 assertEquals("Compact emulator width was not applied", compactWidth, device.displayWidth)
                 assertTrue("Compact viewport must be narrower", compactWidth < originalWidth)
                 ActivityScenario.launch(MainActivity::class.java).use {
-                    requireNotNull(device.wait(Until.findObject(By.text(rightPath)), 20_000)).click()
+                    awaitStableHomeControl(device, By.text(rightPath), "Synthetic destination").click()
                     assertNotNull(device.wait(Until.findObject(By.text("7 pending photos")), 12_000))
                     requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
                     requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
@@ -1316,7 +1353,7 @@ class MediaStoreDeviceTest {
                     SystemClock.uptimeMillis() < expandedDeadline) SystemClock.sleep(250)
                 assertEquals("Expanded viewport was not applied", expandedWidth, device.displayWidth)
                 ActivityScenario.launch(MainActivity::class.java).use {
-                    requireNotNull(device.wait(Until.findObject(By.text(rightPath)), 20_000)).click()
+                    awaitStableHomeControl(device, By.text(rightPath), "Synthetic destination").click()
                     assertNotNull(device.wait(Until.findObject(By.text("7 pending photos")), 12_000))
                     requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
                     requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
@@ -2608,6 +2645,45 @@ class MediaStoreDeviceTest {
         }.let {
             requireNotNull(visible()) { "Home item not visible: $label; " + foregroundSnapshot(device) }
         }
+    }
+
+    /**
+     * Home's asynchronous storage summary and batch receipt can change list
+     * geometry. Do not tap a node whose location is still shifting, or a
+     * generic route title that happens to exist in more than one screen.
+     */
+    private fun awaitStableHomeControl(device: UiDevice, selector: BySelector, label: String): UiObject2 {
+        if (device.wait(Until.gone(By.res("storageScanning")), 20_000) != true)
+            fail("Storage summary did not settle before locating $label")
+        findHomeNode(device, selector, label)
+        val deadline = SystemClock.uptimeMillis() + 20_000
+        var last: Rect? = null
+        var stableSince = 0L
+        while (SystemClock.uptimeMillis() < deadline) {
+            try {
+                val viewport = device.findObject(By.res("homeList"))?.visibleBounds
+                val candidate = device.findObject(selector)
+                val bounds = candidate?.visibleBounds
+                if (viewport != null && candidate != null && bounds != null &&
+                    bounds.width() > 0 && bounds.height() > 0 &&
+                    viewport.contains(bounds.centerX(), bounds.centerY()) &&
+                    !device.hasObject(By.res("storageScanning"))) {
+                    val now = SystemClock.uptimeMillis()
+                    if (bounds != last) {
+                        last = Rect(bounds)
+                        stableSince = now
+                    } else if (now - stableSince >= 600L) {
+                        return candidate
+                    }
+                } else {
+                    last = null
+                }
+            } catch (_: StaleObjectException) {
+                last = null
+            }
+            SystemClock.sleep(200)
+        }
+        throw AssertionError("Home control did not settle: $label; " + foregroundSnapshot(device))
     }
 
     private fun foregroundSnapshot(device: UiDevice): String {
