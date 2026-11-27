@@ -4,6 +4,8 @@ import android.app.Application
 import android.app.PendingIntent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -23,7 +25,11 @@ import com.marios.swipephotocleaner.data.MediaCatalog
 import com.marios.swipephotocleaner.data.PendingDecision
 import com.marios.swipephotocleaner.data.MediaOperations
 import com.marios.swipephotocleaner.data.SortProgress
+import com.marios.swipephotocleaner.data.QueueEditResult
+import com.marios.swipephotocleaner.data.recoverableRoomRows
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -33,23 +39,65 @@ import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicInteger
 
-data class GallerySnapshot(val permissionRevision: Int, val photos: List<GalleryPhoto>)
+data class GallerySnapshot(
+    val permissionRevision: Int,
+    val photos: List<GalleryPhoto>,
+    val failed: Boolean = false
+)
 
 class OrganizerViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = AppDatabase.get(application).dao()
     // Only the non-authoritative UI scope lives in preferences. Queue, Keep,
     // and all progress/Undo transactions continue to use Room.
     private val scopes = application.getSharedPreferences("sort_scopes", android.content.Context.MODE_PRIVATE)
+    private val _scopeSavingModes = MutableStateFlow<Set<String>>(emptySet())
+    val scopeSavingModes = _scopeSavingModes.asStateFlow()
+    private val _scopeRevision = MutableStateFlow(0L)
+    val scopeRevision = _scopeRevision.asStateFlow()
 
-    fun sortScope(mode: String): SortScope = SortScope(
-        scopes.getStringSet("$mode:folders", emptySet()).orEmpty().toSet(),
-        SortRange.entries.firstOrNull { it.name == scopes.getString("$mode:range", null) } ?: SortRange.ALL
-    )
+    fun sortScope(mode: String): SortScope? = try {
+        val savedRange = scopes.getString("$mode:range", null)
+        SortScope(
+            scopes.getStringSet("$mode:folders", emptySet()).orEmpty().toSet(),
+            if (savedRange == null) SortRange.ALL else SortRange.valueOf(savedRange)
+        )
+    } catch (failure: Exception) {
+        report("Could not read the saved source filter. Retry before sorting.")
+        null
+    }
 
-    fun saveSortScope(mode: String, scope: SortScope) {
-        scopes.edit().putStringSet("$mode:folders", scope.folders.toSet())
-            .putString("$mode:range", scope.range.name).apply()
-        invalidateUndoForOtherMode(scope.cursorKey(mode))
+    fun saveSortScope(mode: String, scope: SortScope, onResult: (Boolean) -> Unit) {
+        if (mode in _scopeSavingModes.value) {
+            onResult(false)
+            return
+        }
+        _scopeSavingModes.update { it + mode }
+        viewModelScope.launch {
+            val previous = sortScope(mode)
+            val saved = if (previous == null) false else try {
+                withContext(Dispatchers.IO) {
+                    fun persist(value: SortScope) = scopes.edit()
+                        .putStringSet("$mode:folders", value.folders.toSet())
+                        .putString("$mode:range", value.range.name).commit()
+                    if (persist(scope)) true else {
+                        // SharedPreferences changes memory even on disk failure.
+                        // Restore the old filter best-effort and keep the UI unchanged.
+                        persist(previous)
+                        false
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                false
+            }
+            if (saved) invalidateUndoForOtherMode(scope.cursorKey(mode))
+            else report("Could not save the source filter. Try again.")
+            // A re-entered Sort must re-read the actual value even if saving failed.
+            _scopeRevision.update { it + 1 }
+            _scopeSavingModes.update { it - mode }
+            onResult(saved)
+        }
     }
     private val catalog = MediaCatalog(application)
     private val operations = MediaOperations(application, dao)
@@ -57,13 +105,24 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     private val queueLock = Mutex() // serialize review edits and Android-approved media execution
     private val _working = MutableStateFlow(false)
     val working = _working.asStateFlow()
+    private val _pairSaving = MutableStateFlow(false)
+    val pairSaving = _pairSaving.asStateFlow()
+    private val _reviewEditing = MutableStateFlow(false)
+    val reviewEditing = _reviewEditing.asStateFlow()
+    private val _storageFaults = MutableStateFlow<Set<String>>(emptySet())
+    val storageFaults = _storageFaults.asStateFlow()
 
-    // Null means Room has not emitted its initial authoritative list. An empty
-    // list is real data, and must not be used as a loading sentinel in restored routes.
-    val pairs = dao.observePairs().stateIn<List<FolderPair>?>(viewModelScope, SharingStarted.Eagerly, null)
-    val pending = dao.observePending().stateIn<List<PendingDecision>?>(viewModelScope, SharingStarted.Eagerly, null)
-    val exclusions = dao.observeExclusions().stateIn<List<ExcludedFolder>?>(viewModelScope, SharingStarted.Eagerly, null)
-    val kept = dao.observeKept().stateIn<List<KeepReview>?>(viewModelScope, SharingStarted.Eagerly, null)
+    // A failed Room collection must withdraw the stale list, not crash the
+    // ViewModel or turn unknown data into a real, actionable empty queue.
+    private fun <T> observeSafely(name: String, source: Flow<List<T>>) =
+        recoverableRoomRows(source, onFault = { failed ->
+            _storageFaults.update { if (failed) it + name else it - name }
+        }).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val pairs = observeSafely("pairs", dao.observePairs())
+    val pending = observeSafely("pending", dao.observePending())
+    val exclusions = observeSafely("exclusions", dao.observeExclusions())
+    val kept = observeSafely("kept", dao.observeKept())
 
     // A retained ViewModel survives Activity recreation without stuffing a
     // potentially large Select all list into the Android saved-state Bundle.
@@ -142,7 +201,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 if (generation == refreshGeneration.get()) {
                     // Failed provider reads must never leave old gallery content
                     // actionable. Room pending decisions remain durable.
-                    _gallerySnapshot.value = GallerySnapshot(-1, emptyList())
+                    _gallerySnapshot.value = GallerySnapshot(permissionRevision, emptyList(), failed = true)
                     _message.value = "Unable to read gallery: " +
                         (failure.message ?: "access error")
                 }
@@ -165,6 +224,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             _message.value = "Choose two distinct valid destination folders."
             return
         }
+        if (!_pairSaving.compareAndSet(false, true)) return
         viewModelScope.launch {
             try {
                 val excluded = dao.allExclusions().asFolderRules()
@@ -183,6 +243,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 throw cancelled
             } catch (failure: Exception) {
                 report("Could not save pair: " + (failure.message ?: "Unknown error"))
+            } finally {
+                _pairSaving.value = false
             }
         }
     }
@@ -218,21 +280,38 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    suspend fun progress(modeKey: String): SortKey? = progressLock.withLock {
-        dao.progressFor(modeKey)?.let { SortKey(it.anchorCaptureMs, it.anchorId, it.anchorVolume) }
+    suspend fun progress(modeKey: String): Result<SortKey?> = try {
+        Result.success(progressLock.withLock {
+            dao.progressFor(modeKey)?.let { SortKey(it.anchorCaptureMs, it.anchorId, it.anchorVolume) }
+        })
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        Result.failure(failure)
     }
 
-    fun saveProgress(modeKey: String, cursor: SortKey) {
-        // Browsing is not an undoable decision; invalidate a stale swipe Undo.
-        if (undoState?.modeKey == modeKey) {
-            undoState = null
-            _undoAvailable.value = false
-        }
+    fun saveProgress(modeKey: String, cursor: SortKey, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
-            progressLock.withLock {
-                dao.saveProgress(SortProgress(modeKey, cursor.captureMs, cursor.id, cursor.volume))
+            val saved = try {
+                progressLock.withLock {
+                    dao.saveProgress(SortProgress(modeKey, cursor.captureMs, cursor.id, cursor.volume))
+                    // Browsing is not Undo-able; invalidate only after a durable save.
+                    if (undoState?.modeKey == modeKey) clearUndo()
+                }
+                true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                report("Could not save the sorting position. Try again.")
+                false
             }
+            onResult(saved)
         }
+    }
+
+    private fun clearUndo() {
+        undoState = null
+        _undoAvailable.value = false
     }
 
     fun invalidateUndoForOtherMode(modeKey: String) {
@@ -297,6 +376,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (failure: Exception) {
                 _message.value = "Could not save decision: " + (failure.message ?: "unknown error")
                 false
@@ -341,6 +422,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         }
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (failure: Exception) {
                 _message.value = "Undo failed: " + (failure.message ?: "unknown error")
                 false
@@ -355,58 +438,58 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun changeDestinations(uris: Set<String>, pathRaw: String) {
-        val path = FolderRules.normalize(pathRaw)
-        if (path == null) {
-            _message.value = "Choose a valid destination."
+    private fun editReview(uris: Set<String>, change: suspend () -> QueueEditResult,
+                           onResult: (Boolean) -> Unit) {
+        if (uris.isEmpty() || _working.value || _reviewEditing.value) {
+            report("Wait for the current operation, or select photos first.")
+            onResult(false)
             return
         }
+        _reviewEditing.value = true
         viewModelScope.launch {
-            queueLock.withLock {
-                if (_working.value) {
-                    _message.value = "Wait for the current media operation to finish."
-                    return@withLock
-                }
-                dao.allPending().filter { it.photoUri in uris }.forEach { entry ->
-                    if (entry.operationState == "in_flight") {
-                        _message.value = "Unverified operations cannot change destination; reconcile them first."
-                    } else if (FolderRules.sameDirectory(entry.originalPath, path)) {
-                        _message.value = "A selected photo is already in that destination."
+            val success = try {
+                queueLock.withLock {
+                    if (_working.value) {
+                        report("Wait for the current media operation to finish.")
+                        false
                     } else {
-                        dao.savePending(entry.copy(
-                            target = "folder",
-                            destinationPath = path,
-                            expectedName = null,
-                            expectedSha256 = null,
-                            operationState = "pending",
-                            errorMessage = null
-                        ))
+                        when (change()) {
+                            QueueEditResult.APPLIED -> {
+                                if (undoState?.uri in uris) clearUndo()
+                                true
+                            }
+                            QueueEditResult.SELECTION_CHANGED -> {
+                                report("Selection changed or includes an unverified photo. Nothing changed; review the list.")
+                                false
+                            }
+                            QueueEditResult.SAME_DESTINATION -> {
+                                report("A selected photo is already in that folder. Nothing changed; adjust your selection.")
+                                false
+                            }
+                            QueueEditResult.INVALID_DESTINATION -> {
+                                report("Choose a valid destination. Nothing changed.")
+                                false
+                            }
+                        }
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                report("Could not save the Review changes. Nothing changed; try again.")
+                false
+            } finally {
+                _reviewEditing.value = false
             }
+            onResult(success)
         }
     }
 
-    fun removeDecisions(uris: Set<String>) {
-        if (uris.isEmpty()) return
-        viewModelScope.launch {
-            queueLock.withLock {
-                if (_working.value) {
-                    _message.value = "Wait for the current media operation to finish."
-                    return@withLock
-                }
-                val unsafe = dao.allPending().filter { it.photoUri in uris && it.operationState == "in_flight" }
-                    .map { it.photoUri }.toSet()
-                if (unsafe.isNotEmpty()) _message.value = "Unverified operations remain pending and cannot be removed."
-                val removable = uris - unsafe
-                if (removable.isNotEmpty()) dao.removePending(removable.toList())
-                if (undoState?.uri in removable) {
-                    undoState = null
-                    _undoAvailable.value = false
-                }
-            }
-        }
-    }
+    fun changeDestinations(uris: Set<String>, pathRaw: String, onResult: (Boolean) -> Unit = {}) =
+        editReview(uris, { dao.retargetSelected(uris, pathRaw) }, onResult)
+
+    fun removeDecisions(uris: Set<String>) =
+        editReview(uris, { dao.removeSelected(uris) }, {})
 
     suspend fun selectedPending(uris: Set<String>): List<PendingDecision> =
         pending.value.orEmpty().filter { it.photoUri in uris }
@@ -463,6 +546,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         (outcome.lastError?.let { " " + it } ?: "")
                     refreshPhotos()
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 _message.value = "Operation interrupted; queue retained: " + (error.message ?: "Unknown error")
             } finally {

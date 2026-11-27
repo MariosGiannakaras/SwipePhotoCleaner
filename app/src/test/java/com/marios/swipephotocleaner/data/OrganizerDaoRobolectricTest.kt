@@ -60,6 +60,44 @@ class OrganizerDaoRobolectricTest {
         assertEquals(mapOf(other to true), dao.allExclusions().asFolderRules())
     }
 
+    @Test fun reviewEditsRejectStaleMixedAndUnsafeSelectionsWithoutPartialChanges() = runBlocking {
+        val first = pending("synthetic:first").copy(operationState = "failed",
+            errorMessage = "prior failure", expectedName = "old.jpg")
+        val second = pending("synthetic:second").copy(originalPath = "Pictures/Already/")
+        val flight = pending("synthetic:flight").copy(operationState = "in_flight",
+            expectedName = "journal.jpg", expectedSha256 = "dedicated hash")
+        val trash = pending("synthetic:trash").copy(target = "trash", destinationPath = null)
+        listOf(first, second, flight, trash).forEach { dao.savePending(it) }
+        val original = dao.allPending().associateBy { it.photoUri }
+        assertEquals(QueueEditResult.SAME_DESTINATION,
+            dao.retargetSelected(setOf(first.photoUri, second.photoUri), "Pictures/Already/"))
+        assertEquals(QueueEditResult.SELECTION_CHANGED,
+            dao.retargetSelected(setOf(first.photoUri, flight.photoUri), "Pictures/New/"))
+        assertEquals(QueueEditResult.SELECTION_CHANGED,
+            dao.retargetSelected(setOf(first.photoUri, trash.photoUri), "Pictures/New/"))
+        assertEquals(QueueEditResult.SELECTION_CHANGED,
+            dao.removeSelected(setOf(first.photoUri, flight.photoUri)))
+        assertEquals(QueueEditResult.SELECTION_CHANGED,
+            dao.removeSelected(setOf(first.photoUri, "synthetic:missing")))
+        assertEquals(original, dao.allPending().associateBy { it.photoUri })
+
+        assertEquals(QueueEditResult.APPLIED,
+            dao.retargetSelected(setOf(first.photoUri, second.photoUri), "Pictures/New/"))
+        val changed = requireNotNull(dao.pendingFor(first.photoUri))
+        assertEquals("Pictures/New/", changed.destinationPath)
+        assertEquals("pending", changed.operationState)
+        assertNull(changed.expectedName)
+        assertNull(changed.errorMessage)
+        assertEquals(first.originalPath, changed.originalPath)
+        assertEquals(first.originalName, changed.originalName)
+        assertEquals(flight, dao.pendingFor(flight.photoUri))
+        assertEquals(trash, dao.pendingFor(trash.photoUri))
+        assertEquals(QueueEditResult.APPLIED, dao.removeSelected(setOf(first.photoUri, second.photoUri)))
+        assertNull(dao.pendingFor(first.photoUri))
+        assertNull(dao.pendingFor(second.photoUri))
+        assertEquals(flight, dao.pendingFor(flight.photoUri))
+    }
+
     @Test fun largePendingRemovalIsChunkedAndLeavesUnselectedRows() = runBlocking {
         val uris = (1..2201).map { "content://media/external_primary/images/media/$it" }
         val untouched = pending("content://media/external_primary/images/media/9999")

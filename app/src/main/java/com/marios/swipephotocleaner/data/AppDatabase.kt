@@ -13,6 +13,10 @@ import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
 import com.marios.swipephotocleaner.core.FolderRules
 
+enum class QueueEditResult {
+    APPLIED, SELECTION_CHANGED, SAME_DESTINATION, INVALID_DESTINATION
+}
+
 @Dao
 interface OrganizerDao {
     @Query("SELECT * FROM folder_pairs ORDER BY sortOrder ASC, createdAt ASC, id ASC")
@@ -74,6 +78,35 @@ interface OrganizerDao {
     @Transaction
     suspend fun removePending(uris: List<String>) {
         uris.chunked(500).forEach { removePendingChunk(it) }
+    }
+
+    /** Review edits are all-or-nothing; stale/in-flight rows cannot be replaced or removed. */
+    @Transaction
+    suspend fun retargetSelected(uris: Set<String>, rawPath: String): QueueEditResult {
+        val path = FolderRules.normalize(rawPath) ?: return QueueEditResult.INVALID_DESTINATION
+        val rows = allPending().filter { it.photoUri in uris }
+        if (uris.isEmpty() || rows.size != uris.size ||
+            rows.any { it.operationState == "in_flight" || it.target != "folder" })
+            return QueueEditResult.SELECTION_CHANGED
+        if (rows.any { FolderRules.sameDirectory(it.originalPath, path) })
+            return QueueEditResult.SAME_DESTINATION
+        rows.forEach { entry ->
+            savePending(entry.copy(
+                target = "folder", destinationPath = path,
+                expectedName = null, expectedSha256 = null,
+                operationState = "pending", errorMessage = null
+            ))
+        }
+        return QueueEditResult.APPLIED
+    }
+
+    @Transaction
+    suspend fun removeSelected(uris: Set<String>): QueueEditResult {
+        val rows = allPending().filter { it.photoUri in uris }
+        if (uris.isEmpty() || rows.size != uris.size || rows.any { it.operationState == "in_flight" })
+            return QueueEditResult.SELECTION_CHANGED
+        removePending(uris.toList())
+        return QueueEditResult.APPLIED
     }
 
     @Query("SELECT * FROM global_exclusions ORDER BY path")

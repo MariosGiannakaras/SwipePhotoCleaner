@@ -266,7 +266,8 @@ fun PairEditorScreen(
     photos: List<GalleryPhoto>,
     exclusions: Map<String, Boolean>,
     onSave: (String, String, Boolean, Boolean, String?) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    saving: Boolean = false
 ) {
     var name by rememberSaveable(pair?.id) { mutableStateOf(pair?.name.orEmpty()) }
     var left by rememberSaveable(pair?.id) { mutableStateOf(pair?.leftPath ?: "") }
@@ -282,33 +283,33 @@ fun PairEditorScreen(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedTextField(name, { name = it }, singleLine = true,
+            OutlinedTextField(name, { name = it }, singleLine = true, enabled = !saving,
                 label = { Text("Pair name (optional)") },
                 modifier = Modifier.fillMaxWidth().testTag("pairEditorName"))
             Text("Left swipe", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(left, { left = it }, modifier = Modifier.fillMaxWidth().testTag("pairEditorLeftPath"),
+            OutlinedTextField(left, { left = it }, enabled = !saving, modifier = Modifier.fillMaxWidth().testTag("pairEditorLeftPath"),
                 label = { Text("Destination path") })
-            OutlinedButton(onClick = { pickerFor = "left" }) { Text("Choose existing or new folder") }
+            OutlinedButton(onClick = { pickerFor = "left" }, enabled = !saving) { Text("Choose existing or new folder") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Include this folder in sorting sources", Modifier.weight(1f))
                 Switch(
                     modifier = Modifier.testTag("pairEditorLeftSource"),
                     checked = showLeft && l != null && !FolderRules.isExcluded(l, exclusions),
-                    enabled = l != null && !FolderRules.isExcluded(l, exclusions),
+                    enabled = !saving && l != null && !FolderRules.isExcluded(l, exclusions),
                     onCheckedChange = { showLeft = it }
                 )
             }
             HorizontalDivider()
             Text("Right swipe", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(right, { right = it }, modifier = Modifier.fillMaxWidth().testTag("pairEditorRightPath"),
+            OutlinedTextField(right, { right = it }, enabled = !saving, modifier = Modifier.fillMaxWidth().testTag("pairEditorRightPath"),
                 label = { Text("Destination path") })
-            OutlinedButton(onClick = { pickerFor = "right" }) { Text("Choose existing or new folder") }
+            OutlinedButton(onClick = { pickerFor = "right" }, enabled = !saving) { Text("Choose existing or new folder") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Include this folder in sorting sources", Modifier.weight(1f))
                 Switch(
                     modifier = Modifier.testTag("pairEditorRightSource"),
                     checked = showRight && r != null && !FolderRules.isExcluded(r, exclusions),
-                    enabled = r != null && !FolderRules.isExcluded(r, exclusions),
+                    enabled = !saving && r != null && !FolderRules.isExcluded(r, exclusions),
                     onCheckedChange = { showRight = it }
                 )
             }
@@ -316,9 +317,9 @@ fun PairEditorScreen(
                 style = MaterialTheme.typography.bodySmall)
             Button(
                 onClick = { onSave(left, right, showLeft, showRight, name) },
-                enabled = l != null && r != null && !FolderRules.sameDirectory(l, r),
+                enabled = !saving && l != null && r != null && !FolderRules.sameDirectory(l, r),
                 modifier = Modifier.fillMaxWidth().testTag("pairEditorSave")
-            ) { Text("Save pair") }
+            ) { Text(if (saving) "Saving…" else "Save pair") }
         }
     }
     if (pickerFor != null) FolderPicker(knownPaths, photos, onChoose = { path ->
@@ -400,10 +401,20 @@ fun SortDeckScreen(
     onClose: () -> Unit,
     permissionRevision: Int = 0,
     galleryReady: Boolean = true,
+    galleryFailed: Boolean = false,
+    onRetryGallery: () -> Unit = {},
     onReview: (String?, Boolean) -> Unit = { _, _ -> }
 ) {
     val baseMode = if (pair == null) "keep-trash" else "pair:" + pair.id
-    var scope by remember(baseMode) { mutableStateOf(viewModel.sortScope(baseMode)) }
+    var storedScope by remember(baseMode) { mutableStateOf(viewModel.sortScope(baseMode)) }
+    val scope = storedScope ?: SortScope()
+    val scopeRevision by viewModel.scopeRevision.collectAsState()
+    val savingModes by viewModel.scopeSavingModes.collectAsState()
+    val scopeSaving = baseMode in savingModes
+    LaunchedEffect(baseMode, scopeRevision) {
+        storedScope = viewModel.sortScope(baseMode)
+    }
+    val scopeReady = storedScope != null
     val modeKey = remember(baseMode, scope) { scope.cursorKey(baseMode) }
     var showAlbums by rememberSaveable(baseMode) { mutableStateOf(false) }
     var showDates by remember { mutableStateOf(false) }
@@ -418,14 +429,20 @@ fun SortDeckScreen(
     }
     var anchor by remember(modeKey) { mutableStateOf<SortKey?>(null) }
     var cursorLoaded by remember(modeKey) { mutableStateOf(false) }
+    var cursorFailed by remember(modeKey) { mutableStateOf(false) }
+    var cursorAttempt by remember(modeKey) { mutableIntStateOf(0) }
     var localQueued by remember(modeKey) { mutableStateOf(setOf<String>()) }
     var isCommitting by remember(modeKey) { mutableStateOf(false) }
     var lastQueued by remember(modeKey) { mutableStateOf<GalleryPhoto?>(null) }
-    LaunchedEffect(modeKey) {
+    LaunchedEffect(modeKey, scopeReady, cursorAttempt) {
         cursorLoaded = false
+        cursorFailed = false
+        if (!scopeReady) return@LaunchedEffect
         viewModel.invalidateUndoForOtherMode(modeKey)
-        anchor = viewModel.progress(modeKey)
-        cursorLoaded = true
+        viewModel.progress(modeKey).fold(
+            onSuccess = { anchor = it; cursorLoaded = true },
+            onFailure = { cursorFailed = true }
+        )
     }
     // Browsing changes only the anchor; do not rebuild the deck on every frame.
     val pendingUris = remember(pending, localQueued) { pending.map { it.photoUri }.toSet() + localQueued }
@@ -467,22 +484,32 @@ fun SortDeckScreen(
         else -> "${scope.folders.size} albums"
     }
     fun setScope(updated: SortScope) {
-        if (updated != scope && !isCommitting) {
-            viewModel.saveSortScope(baseMode, updated)
-            scope = updated
+        if (scopeReady && updated != scope && !isCommitting) {
+            isCommitting = true
+            viewModel.saveSortScope(baseMode, updated) { saved ->
+                if (saved) storedScope = updated
+                isCommitting = false
+            }
         }
     }
     val cursorKeys = remember(options) { options.map { SortKey(it.chronologicalMs, it.id, it.volume) } }
     val index = remember(cursorKeys, anchor) { SortCursor.nextIndex(cursorKeys, anchor) }
     // Never show the first image as an actionable swipe before saved progress loads.
-    val current = if (cursorLoaded && galleryReady) options.getOrNull(index) else null
-    val next = if (cursorLoaded && galleryReady) options.getOrNull(index + 1) else null
+    val current = if (scopeReady && cursorLoaded && galleryReady && !scopeSaving) options.getOrNull(index) else null
+    val next = if (scopeReady && cursorLoaded && galleryReady && !scopeSaving) options.getOrNull(index + 1) else null
     val previous = if (cursorLoaded && current != null && index > 0) options.getOrNull(index - 1) else null
 
     fun rememberPhoto(item: GalleryPhoto?) {
+        if (isCommitting) return
+        val previousAnchor = anchor
         val nextCursor = item?.let { SortKey(it.chronologicalMs, it.id, it.volume) } ?: SortCursor.END
+        isCommitting = true
         anchor = nextCursor
-        viewModel.saveProgress(modeKey, nextCursor)
+        viewModel.saveProgress(modeKey, nextCursor) { saved ->
+            if (!saved) anchor = previousAnchor
+            else lastQueued = null
+            isCommitting = false
+        }
     }
 
     fun choose(right: Boolean): Boolean {
@@ -535,9 +562,14 @@ fun SortDeckScreen(
                 Text(if (pair == null) "Keep / Trash" else pair.displayName(),
                     color = Color.White, style = MaterialTheme.typography.titleMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (!galleryReady || !cursorLoaded) "Loading photos…" else
-                    "${options.size} remaining · " + Formatter.formatShortFileSize(context, knownBytes) +
-                        (if (unknownSizes) " + unknown sizes" else ""),
+                Text(when {
+                    scopeSaving -> "Saving source filter…"
+                    !scopeReady || cursorFailed -> "Saved progress unavailable"
+                    galleryFailed -> "Gallery unavailable"
+                    !galleryReady || !cursorLoaded -> "Loading photos…"
+                    else -> "${options.size} remaining · " + Formatter.formatShortFileSize(context, knownBytes) +
+                        (if (unknownSizes) " + unknown sizes" else "")
+                },
                     color = Color.White.copy(alpha = 0.72f),
                     style = MaterialTheme.typography.bodySmall)
             }
@@ -569,7 +601,7 @@ fun SortDeckScreen(
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Box {
-                OutlinedButton(enabled = !isCommitting && cursorLoaded,
+                OutlinedButton(enabled = !isCommitting && !scopeSaving && cursorLoaded,
                     onClick = { showDates = true },
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                     modifier = Modifier.testTag("sortTimeFilter")) {
@@ -616,10 +648,22 @@ fun SortDeckScreen(
                     emptyContent = {
                         Column(Modifier.align(Alignment.Center),
                             horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(if (cursorLoaded && galleryReady) "No photos to sort" else "Loading progress…",
-                                color = Color.White)
-                            if (cursorLoaded && options.isNotEmpty()) {
-                                TextButton(onClick = { rememberPhoto(options.first()) }) {
+                            Text(when {
+                                scopeSaving -> "Saving source filter…"
+                                !scopeReady || cursorFailed -> "Unable to read saved sorting progress."
+                                galleryFailed -> "Unable to read gallery."
+                                cursorLoaded && galleryReady -> "No photos to sort"
+                                else -> "Loading progress…"
+                            }, color = Color.White)
+                            if (scopeSaving) {
+                                // Await the durable preference write, including after re-entry.
+                            } else if (!scopeReady || cursorFailed) {
+                                TextButton(onClick = {
+                                    if (!scopeReady) storedScope = viewModel.sortScope(baseMode)
+                                    else cursorAttempt++
+                                }) { Text("Retry progress", color = Color.White) }
+                            } else if (cursorLoaded && galleryReady && options.isNotEmpty()) {
+                                TextButton(enabled = !isCommitting, onClick = { rememberPhoto(options.first()) }) {
                                     Text("Start from newest", color = Color.White)
                                 }
                             }
@@ -665,7 +709,7 @@ fun SortDeckScreen(
             ) { Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo") }
             Spacer(Modifier.width(12.dp))
             OutlinedButton(onClick = { showAlbums = true },
-                enabled = !isCommitting && cursorLoaded && galleryReady,
+                enabled = !isCommitting && !scopeSaving && cursorLoaded && galleryReady,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                 modifier = Modifier.weight(1f).testTag("sortSourceAlbums")) {
                 Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -681,6 +725,7 @@ fun SortDeckScreen(
         )
     }
     if (showAlbums) SourceAlbumSheet(albums, scope.folders, remaining.size, galleryReady,
+        galleryFailed = galleryFailed, onRetryGallery = onRetryGallery,
         onApply = { folders -> setScope(scope.copy(folders = folders)); showAlbums = false },
         onDismiss = { showAlbums = false })
     infoPhoto?.takeIf { galleryReady && it == current }?.let { photo ->
@@ -707,7 +752,8 @@ fun ReviewScreen(
     onChangeDestination: (Set<String>, String) -> Unit,
     onRemove: (Set<String>) -> Unit,
     onExecute: (Set<String>) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    busy: Boolean = false
 ) {
     val queue = remember(pending, isTrash, path) { reviewQueue(pending, path, isTrash) }
     // Empty queues must render browse state immediately, even before the root's
@@ -770,17 +816,17 @@ fun ReviewScreen(
                     )
                 }
                 Box {
-                    IconButton(onClick = { overflow = true }) { Text("•••") }
+                    IconButton(onClick = { overflow = true }, enabled = !busy) { Text("•••") }
                     DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
                         if (!isTrash) DropdownMenuItem(
                             text = { Text("Change destination") },
                             onClick = { overflow = false; changeDestination = true },
-                            enabled = selected.isNotEmpty()
+                            enabled = !busy && selected.isNotEmpty()
                         )
                         DropdownMenuItem(
                             text = { Text("Remove from list") },
                             onClick = { overflow = false; onRemove(selected) },
-                            enabled = selected.isNotEmpty()
+                            enabled = !busy && selected.isNotEmpty()
                         )
                     }
                 }
@@ -861,7 +907,7 @@ fun ReviewScreen(
             }
             if (showSelection) {
                 Button(
-                    enabled = selected.isNotEmpty(),
+                    enabled = !busy && selected.isNotEmpty(),
                     onClick = { onExecute(selected) },
                     modifier = Modifier.fillMaxWidth().padding(12.dp)
                 ) {
@@ -909,7 +955,7 @@ fun ReviewScreen(
                         onChangeDestination(selected, destinationText)
                         changeDestination = false
                     },
-                    enabled = FolderRules.normalize(destinationText) != null
+                    enabled = !busy && FolderRules.normalize(destinationText) != null
                 ) { Text("Change") }
             },
             dismissButton = { TextButton(onClick = { changeDestination = false }) { Text("Cancel") } }

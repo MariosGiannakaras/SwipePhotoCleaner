@@ -80,7 +80,9 @@ internal fun SourceAlbumSheet(
     total: Int,
     galleryReady: Boolean,
     onApply: (Set<String>) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    galleryFailed: Boolean = false,
+    onRetryGallery: () -> Unit = {}
 ) {
     var draftList by rememberSaveable { mutableStateOf(ArrayList(selected)) }
     val draft = draftList.toSet()
@@ -96,8 +98,13 @@ internal fun SourceAlbumSheet(
     val browser = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) pendingTree = uri.toString()
     }
-    LaunchedEffect(pendingTree, galleryReady, albums) {
+    LaunchedEffect(pendingTree, galleryReady, galleryFailed, albums) {
         val result = pendingTree ?: return@LaunchedEffect
+        if (galleryFailed) {
+            pendingTree = null
+            error = "Gallery unavailable. Retry, then choose the folder again."
+            return@LaunchedEffect
+        }
         if (!galleryReady) return@LaunchedEffect
         val album = matchingTreeAlbum(Uri.parse(result), albums)
         if (album != null) {
@@ -152,6 +159,8 @@ internal fun SourceAlbumSheet(
                 Text("A selected album is currently unavailable. Choose All photos to clear the filter.",
                     Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall)
             }
+            if (galleryFailed) TextButton(onClick = onRetryGallery,
+                modifier = Modifier.padding(horizontal = 20.dp)) { Text("Retry gallery") }
             error?.let {
                 Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall)

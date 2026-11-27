@@ -132,7 +132,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val pendingState by vm.pending.collectAsState()
     val exclusionsState by vm.exclusions.collectAsState()
     val keptState by vm.kept.collectAsState()
-    val roomReady = pairsState != null && pendingState != null &&
+    val storageFaults by vm.storageFaults.collectAsState()
+    val roomReady = storageFaults.isEmpty() && pairsState != null && pendingState != null &&
         exclusionsState != null && keptState != null
     val pairs = pairsState.orEmpty()
     val pending = pendingState.orEmpty()
@@ -145,6 +146,9 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         snapshot.permissionRevision == permissionRefresh) snapshot.photos else emptyList()
     val message by vm.message.collectAsState()
     val working by vm.working.collectAsState()
+    val pairSaving by vm.pairSaving.collectAsState()
+    val reviewEditing by vm.reviewEditing.collectAsState()
+    val reviewBusy = working || reviewEditing
     var route by rememberSaveable { mutableStateOf("home") }
     // Dark status/navigation icons on light content, light icons above dark
     // full-bleed photo surfaces. Readjust when navigating between screen types.
@@ -204,7 +208,9 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
             else -> "home"
         }
     }
-    BackHandler(route != "home") { back() }
+    BackHandler(route != "home") {
+        if (route != "editor" || !pairSaving) back()
+    }
 
     MaterialTheme {
         Surface(
@@ -237,7 +243,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                     // Do not mount an actionable deck, editor or empty Review
                     // before persisted exclusions, decisions and Keep state load.
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Loading saved decisions…")
+                        Text(if (storageFaults.isEmpty()) "Loading saved decisions…"
+                            else "Unable to load saved decisions. Retrying…")
                     }
                 } else {
                     when (route) {
@@ -257,9 +264,13 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 photos = photos,
                                 exclusions = exclusions.asFolderRules(),
                                 onSave = { l, r, sl, sr, name ->
-                                    vm.savePair(resolved?.id ?: 0, l, r, sl, sr, name) { route = "home" }
+                                    val editingId = pairId
+                                    vm.savePair(resolved?.id ?: 0, l, r, sl, sr, name) {
+                                        if (route == "editor" && pairId == editingId) route = "home"
+                                    }
                                 },
-                                onBack = ::back
+                                saving = pairSaving,
+                                onBack = { if (!pairSaving) back() }
                             )
                         }
                         "settings" -> SettingsScreen(
@@ -278,7 +289,9 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 kept = kept, exclusions = exclusions.asFolderRules(),
                                 viewModel = vm, onClose = ::back,
                                 permissionRevision = permissionRefresh,
-                                galleryReady = snapshot.permissionRevision == permissionRefresh,
+                                galleryReady = snapshot.permissionRevision == permissionRefresh && !snapshot.failed,
+                                galleryFailed = snapshot.permissionRevision == permissionRefresh && snapshot.failed,
+                                onRetryGallery = ::renewPermissionRevision,
                                 onReview = ::openReview
                             )
                         }
@@ -287,6 +300,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             isTrash = reviewTrash,
                             pending = pending, photos = photos,
                             selectionMode = selectionMode, selected = selected,
+                            busy = reviewBusy,
                             initialScroll = reviewScroll,
                             initialScrollOffset = reviewScrollOffset,
                             onToggleMode = {
@@ -328,9 +342,14 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 route = "preview"
                             },
                             onChangeDestination = { uris, path ->
-                                vm.changeDestinations(uris, path)
-                                selected = emptySet()
-                                selectionMode = false
+                                val currentPath = reviewPath
+                                val currentTrash = reviewTrash
+                                vm.changeDestinations(uris, path) { saved ->
+                                    if (saved && route == "review" && reviewPath == currentPath && reviewTrash == currentTrash) {
+                                        selected = selected - uris
+                                        if (selected.isEmpty()) selectionMode = false
+                                    }
+                                }
                             },
                             onRemove = vm::removeDecisions,
                             onExecute = { uris -> confirmation = uris },
@@ -359,12 +378,18 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                         color = MaterialTheme.colorScheme.error
                     )
                 }
-                if (message != null) {
+                val galleryFailed = access != Access.DENIED &&
+                    snapshot.permissionRevision == permissionRefresh && snapshot.failed
+                if (message != null || galleryFailed) {
                     Card(Modifier.align(Alignment.BottomCenter)
                         .navigationBarsPadding().padding(16.dp)) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(message.orEmpty(), Modifier.weight(1f))
-                            TextButton(onClick = vm::clearMessage) { Text("Dismiss") }
+                            Text(message ?: "Gallery unavailable.", Modifier.weight(1f))
+                            if (galleryFailed) TextButton(onClick = {
+                                vm.clearMessage()
+                                renewPermissionRevision()
+                            }) { Text("Retry") }
+                            else TextButton(onClick = vm::clearMessage) { Text("Dismiss") }
                         }
                     }
                 }
@@ -384,7 +409,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = !working && approvedUris.isEmpty(),
+                        enabled = roomReady && !reviewBusy && approvedUris.isEmpty(),
                         onClick = {
                             val entries = pending.filter { it.photoUri in chosen &&
                                 (if (reviewTrash) it.target == "trash"
