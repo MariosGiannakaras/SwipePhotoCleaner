@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
@@ -59,19 +60,27 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, onClose: () -> Unit) {
         "Captured" to date(photo.captureMs),
         "Modified" to date(photo.modifiedMs)
     )
-    ModalBottomSheet(onDismissRequest = onClose) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Photo information", style = MaterialTheme.typography.titleLarge)
-            fields.forEach { (label, value) ->
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(label, style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(value, style = MaterialTheme.typography.bodyMedium)
+    // Start expanded and keep the dismiss action outside the scroll area.
+    // A tall metadata list or large fonts must never hide Done.
+    ModalBottomSheet(onDismissRequest = onClose,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Photo information", Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = onClose) { Text("Done") }
+            }
+            Column(Modifier.weight(1f, fill = false).fillMaxWidth()
+                .verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                fields.forEach { (label, value) ->
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(label, style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(value, style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
-            TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("Done") }
         }
     }
 }

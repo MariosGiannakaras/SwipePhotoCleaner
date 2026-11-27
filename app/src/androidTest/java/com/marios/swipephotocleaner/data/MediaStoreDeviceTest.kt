@@ -3299,8 +3299,25 @@ class MediaStoreDeviceTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 requireNotNull(device.wait(Until.findObject(By.text(pair.rightPath)), 20_000)).click()
                 assertNotNull(device.wait(Until.findObject(By.text("6 pending photos")), 12_000))
-                fun tiles() = device.findObjects(By.desc("Photo")).map { it.visibleBounds }
-                    .sortedWith(compareBy({ it.top }, { it.left }))
+                // The Room count is published before the asynchronous catalog
+                // and thumbnail decodes. Wait for all six real decoded tiles,
+                // not just the header or a single accessibility node.
+                fun tiles(): List<android.graphics.Rect> {
+                    val deadline = SystemClock.uptimeMillis() + 15_000
+                    var bounds = emptyList<android.graphics.Rect>()
+                    var decoded = 0
+                    do {
+                        bounds = device.findObjects(By.res("reviewTile")).map { it.visibleBounds }
+                            .filter { it.width() > 0 && it.height() > 0 }
+                            .sortedWith(compareBy({ it.top }, { it.left }))
+                        decoded = device.findObjects(By.desc("Photo")).size
+                        if (bounds.size == 6 && decoded == 6) return bounds
+                        SystemClock.sleep(120)
+                    } while (SystemClock.uptimeMillis() < deadline)
+                    fail("Expected six visible decoded Review tiles: tiles=${bounds.size}, decoded=$decoded; " +
+                        foregroundSnapshot(device))
+                    return bounds
+                }
                 val before = tiles()
                 assertEquals(6, before.size)
                 val first = before.first()
@@ -3401,6 +3418,8 @@ class MediaStoreDeviceTest {
                 assertTrue(device.swipe(centerX, centerY, centerX, centerY, 160))
                 awaitText("Photo information")
                 awaitText("scope_recent_$token.jpg")
+                // Done remains visible without scrolling the metadata.
+                assertNotNull(device.wait(Until.findObject(By.text("Format")), 12_000))
                 captureVisualEvidence("sort-info")
                 awaitText("Done").click()
                 awaitText("Last 7 days")

@@ -872,6 +872,7 @@ fun ReviewScreen(
                     val photo = photosByUri[item.photoUri]
                     Box(
                         Modifier.aspectRatio(1f).background(Color.DarkGray)
+                            .testTag("reviewTile")
                             .semantics {
                                 onClick {
                                     if (showSelection) onToggle(item.photoUri)

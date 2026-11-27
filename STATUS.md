@@ -29,6 +29,9 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
+- **2026-11-27 — Previous CI outcome and integrated candidate corrections.** #45994964294 (earlier source) completed: compile/lint, 76/76 JVM PASS, Android 54/57, three failures, 71/73 historical captures; subsequent native stages not run. Examined exact logs and affected evidence; PC-08 fixes hidden photo-info Done with pinned header and expanded sheet, PC-09 fixes folder picker with IME-safe pinned input/action and bounded list, PC-10 synchronizes range-selection test with all six decoded stable tiles without removing gesture or byte-safety assertions. Extend CI timeout to 100 minutes to accommodate full connected and native stages. Local workflow YAML/Python/Bash syntax and 35-command emulator preflight passed. Candidate 0.1.3 remains uncompiled; no release. 4/12 (33%), Phase 1/4. User action: None required.
+
+
 - **2026-11-27 — Release upgrade test readiness (not release execution).** Version candidate 0.1.3/code 4, previous authenticated distributed 0.1.2/code 3 asset digest verified and pinned. Corrected signing/upgrade workflow and staged actual schema-3 tables without using incompatible candidate entity constructors; verify migrated pair, pending original media, exclusion and cursor in Room 6. No signing secrets modified, no APK built or delivered. 4/12 (33%), Phase 1/4; final CI waits for older active run.
 
 

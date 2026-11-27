@@ -6,9 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.*
@@ -60,9 +58,12 @@ fun FolderPicker(
             else latestChoose(path)
         }
     }
-    ModalBottomSheet(onDismissRequest = onClose) {
+    // An expanded sheet with a bounded list leaves the new-folder input and
+    // confirmation visible when Android's IME reduces the available height.
+    ModalBottomSheet(onDismissRequest = onClose,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }
-            .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            .imePadding().padding(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Choose folder", style = MaterialTheme.typography.titleLarge,
@@ -82,7 +83,7 @@ fun FolderPicker(
                 style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(query, { query = it }, singleLine = true,
                 label = { Text("Search folders") }, modifier = Modifier.fillMaxWidth().testTag("folderPickerSearch"))
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 230.dp),
+            LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 280.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(visible, key = { it.path }) { row ->
                     val path = row.path

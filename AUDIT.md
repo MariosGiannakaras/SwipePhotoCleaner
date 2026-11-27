@@ -1,13 +1,24 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
 AUDIT_STATUS: PENDING
-OPEN_BLOCKING_FINDINGS: 7
+OPEN_BLOCKING_FINDINGS: 10
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 PREVIOUS_AUDITED_SOURCE_COMMIT: d759a6538e23f9b76ef499f54e4b5f5f93ad778e
 
 The previous release below is historical PASS evidence for v0.1.2. The expanded user-approved follow-up is in Phase 1. Current pre-CI review is in progress; preserve the fail-closed packaging gate until actual runtime/visual/regression evidence and final sign-off.
+
+### Pre-CI follow-up: actual older Android regression results
+
+Prior run [#45994964294](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/45994964294) completed on source `5e28b5dc04a5a22e4219b55b28770edba928b4ab`: exact 76/76 JVM tests, compile/lint succeeded; actual Android 17 connected suite 54/57 passed, 3 failures, 71/73 historical captures. Standalone native stages/screenshot stage did not run because connected failed. Provider A05/A09/A10 checks passed. Retrieved actual job logs and directly decoded/inspected Sort info, exclusion picker, settings picker and multi-Review evidence. These are **historical, not current candidate results**.
+
+- PC-08 (medium): the historical Sort photo info sheet starts partially expanded and hides Done below the screen (observed screenshot and missing action). Start expanded, keep the header and Done fixed, scroll only fields. Source regression also requires Format.
+- PC-09 (medium): the folder picker places new path/use-button below a scrollable list in a half-height sheet; real native test cannot find enabled button after text entry, and earlier capture confirms clipped tree. Start expanded; keep path input & button visible with IME padding, constrain folder list to remaining height. Preserve native Browse, search, tree, counts and thumbnails.
+- PC-10 (medium): native long-press range test immediately queried decoded Photo nodes after authoritative pending count, observed 0/6 and never exercised touch. Add stable tile semantics tag and bounded wait for **all six decoded visible** tiles before injection and again after toolbar re-layout; retain actual long-press/drag, 5 eligible selection assertions and unchanged original bytes. Classification/gesture assertions remain mandatory on candidate CI.
+- CI runner budget: earlier connected tests took ~46 min and native standalone stages had not yet run after ~56 min elapsed. Increase only job timeout to 100 minutes so complete batched suite and all stages have a chance to run; no test skipped and no additional parallel CI.
+
+Local workflow YAML parsing, Python syntax, audit gate shell syntax and all 35 emulator shell command checks passed against the edited candidate. The three corrections are source changes awaiting compilation and Android verification. Audit remains PENDING and no APK may be packaged.
 
 ## 2026-11-27 — User-approved pre-CI audit and complete implementation pass
 
