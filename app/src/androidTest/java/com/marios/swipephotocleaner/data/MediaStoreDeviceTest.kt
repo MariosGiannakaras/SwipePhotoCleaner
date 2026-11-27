@@ -2994,6 +2994,61 @@ class MediaStoreDeviceTest {
         }
     }
 
+    @Test fun sortingSourceAlbumAndTimeFilterPersistWithoutMediaMutations() = runBlocking {
+        val token = System.nanoTime()
+        val album = "000ScopeAlbum"
+        val path = "Pictures/$album/"
+        val recent = create("scope_recent_$token.jpg", path, Color.BLUE)
+        val old = createWithCaptureExif("scope_old_$token.jpg", path, Color.RED, "2001:01:01 12:00:00")
+        val other = create("scope_other_$token.jpg", "Pictures/ZZScopeOther/", Color.GREEN)
+        val images = listOf(recent, old, other)
+        val original = images.associateWith { hash(it) }
+        val dao = AppDatabase.get(context).dao()
+        val pair = FolderPair(leftPath = "Pictures/ScopeLeft$token/", rightPath = "Pictures/ScopeRight$token/")
+        val id = dao.savePair(pair)
+        val key = "pair:$id"
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                fun awaitText(label: String) = requireNotNull(device.wait(Until.findObject(By.text(label)), 20_000)) {
+                    "Missing $label: " + foregroundSnapshot(device)
+                }
+                assertNotNull(device.wait(Until.findObject(By.text(pair.leftPath)), 20_000))
+                device.findObjects(By.text("Start / Continue sorting")).first().click()
+                awaitText("All photos").click()
+                awaitText("Source albums")
+                awaitText(album).click()
+                captureVisualEvidence("sort-source-albums")
+                awaitText("Apply").click()
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
+                awaitText("All time").click()
+                awaitText("Last 7 days").click()
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000))
+                captureVisualEvidence("sort-time-filter")
+                scenario.recreate()
+                awaitText(album)
+                awaitText("Last 7 days")
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000))
+                // A corner queue entry reuses Review and returns to the filtered Sort.
+                requireNotNull(device.wait(Until.findObject(By.desc("Pending folders (0)")), 12_000)).click()
+                awaitText("ScopeLeft$token (0)").click()
+                awaitText("No pending photos")
+                device.pressBack()
+                awaitText(album)
+                awaitText("Last 7 days")
+                images.forEach {
+                    assertNull(dao.pendingFor(it.toString()))
+                    assertNull(dao.keptFor(it.toString()))
+                    assertEquals(original[it], hash(it))
+                }
+            }
+        } finally {
+            context.getSharedPreferences("sort_scopes", Context.MODE_PRIVATE).edit()
+                .remove("$key:folders").remove("$key:range").commit()
+            dao.deletePair(pair.copy(id = id))
+        }
+    }
+
     @Test fun realActivitySwipeQueuesThenUndoRestoresExactlyOnePhoto() = runBlocking {
         val uri = create("m06_ui_swipe_${System.nanoTime()}.jpg")
         val dao = AppDatabase.get(context).dao()

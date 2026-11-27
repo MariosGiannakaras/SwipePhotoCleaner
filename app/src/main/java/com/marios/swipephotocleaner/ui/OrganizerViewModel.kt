@@ -9,6 +9,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.SortKey
+import com.marios.swipephotocleaner.core.SortScope
+import com.marios.swipephotocleaner.core.SortRange
 import com.marios.swipephotocleaner.core.ConsentBatch
 import com.marios.swipephotocleaner.core.ConsentRow
 import com.marios.swipephotocleaner.data.AppDatabase
@@ -34,6 +36,20 @@ data class GallerySnapshot(val permissionRevision: Int, val photos: List<Gallery
 
 class OrganizerViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = AppDatabase.get(application).dao()
+    // Only the non-authoritative UI scope lives in preferences. Queue, Keep,
+    // and all progress/Undo transactions continue to use Room.
+    private val scopes = application.getSharedPreferences("sort_scopes", android.content.Context.MODE_PRIVATE)
+
+    fun sortScope(mode: String): SortScope = SortScope(
+        scopes.getStringSet("$mode:folders", emptySet()).orEmpty().toSet(),
+        SortRange.entries.firstOrNull { it.name == scopes.getString("$mode:range", null) } ?: SortRange.ALL
+    )
+
+    fun saveSortScope(mode: String, scope: SortScope) {
+        scopes.edit().putStringSet("$mode:folders", scope.folders.toSet())
+            .putString("$mode:range", scope.range.name).apply()
+        invalidateUndoForOtherMode(scope.cursorKey(mode))
+    }
     private val catalog = MediaCatalog(application)
     private val operations = MediaOperations(application, dao)
     private val progressLock = Mutex() // preserve cursor order across browsing and swipes

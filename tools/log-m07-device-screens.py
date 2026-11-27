@@ -24,6 +24,8 @@ SCREEN_IDS = (
     "home-populated",
     "sort-photo",
     "sort-undo",
+    "sort-source-albums",
+    "sort-time-filter",
     "sort-drag-right",
     "sort-drag-left",
     "sort-return-right",
@@ -92,7 +94,7 @@ SCREEN_IDS = (
 # higher-resolution evidence for these plus the key Review entry states.
 FOCUSED = {
     "home-populated", "home-long-name", "home-live-covers", "home-cover-cleared",
-    "sort-photo", "sort-undo", "sort-drag-right", "sort-drag-left",
+    "sort-photo", "sort-undo", "sort-source-albums", "sort-time-filter", "sort-drag-right", "sort-drag-left",
     "sort-return-right", "sort-return-left", "sort-vertical-next",
     "sort-vertical-previous", "sort-diagonal-next",
     "sort-vertical-held-up", "sort-vertical-held-down",

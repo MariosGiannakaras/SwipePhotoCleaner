@@ -1,6 +1,18 @@
 package com.marios.swipephotocleaner.ui
 
 import android.net.Uri
+import android.text.format.Formatter
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Delete
+import com.marios.swipephotocleaner.core.SortScope
+import com.marios.swipephotocleaner.core.SortRange
+import com.marios.swipephotocleaner.core.matchesSortTime
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -335,9 +347,23 @@ fun SortDeckScreen(
     exclusions: List<String>,
     viewModel: OrganizerViewModel,
     onClose: () -> Unit,
-    permissionRevision: Int = 0
+    permissionRevision: Int = 0,
+    galleryReady: Boolean = true,
+    onReview: (String?, Boolean) -> Unit = { _, _ -> }
 ) {
-    val modeKey = if (pair == null) "keep-trash" else "pair:" + pair.id
+    val baseMode = if (pair == null) "keep-trash" else "pair:" + pair.id
+    var scope by remember(baseMode) { mutableStateOf(viewModel.sortScope(baseMode)) }
+    val modeKey = remember(baseMode, scope) { scope.cursorKey(baseMode) }
+    var showAlbums by rememberSaveable(baseMode) { mutableStateOf(false) }
+    var showDates by remember { mutableStateOf(false) }
+    var showQueues by remember { mutableStateOf(false) }
+    var now by remember(scope.range, permissionRevision) { mutableStateOf(Instant.now()) }
+    LaunchedEffect(scope.range, permissionRevision) {
+        while (scope.range != SortRange.ALL) {
+            delay(60_000)
+            now = Instant.now()
+        }
+    }
     var anchor by remember(modeKey) { mutableStateOf<SortKey?>(null) }
     var cursorLoaded by remember(modeKey) { mutableStateOf(false) }
     var localQueued by remember(modeKey) { mutableStateOf(setOf<String>()) }
@@ -361,17 +387,44 @@ fun SortDeckScreen(
             )
         }
     }
-    val options = remember(visibleSources, pendingUris, reviewedUris, pair) {
-        visibleSources.filter {
+    val cutoff = remember(scope.range, now) { scope.range.cutoff(now, ZoneId.systemDefault()) }
+    val datedSources = remember(visibleSources, cutoff, now) {
+        visibleSources.filter { matchesSortTime(it.captureMs, it.modifiedMs, cutoff, now.toEpochMilli()) }
+    }
+    val remaining = remember(datedSources, pendingUris, reviewedUris, pair) {
+        datedSources.filter {
             val uri = it.uri.toString()
             uri !in pendingUris && (pair != null || uri !in reviewedUris)
+        }
+    }
+    val scoped = remember(datedSources, scope.folders) {
+        datedSources.filter { scope.containsFolder(it.volume, it.path) }
+    }
+    val options = remember(remaining, scope.folders) {
+        remaining.filter { scope.containsFolder(it.volume, it.path) }
+    }
+    val albums = remember(visibleSources, remaining) { sourceAlbums(visibleSources, remaining) }
+    val classifiedFraction = if (scoped.isEmpty()) 0f else
+        ((scoped.size - options.size).toFloat() / scoped.size).coerceIn(0f, 1f)
+    val knownBytes = remember(options) { options.sumOf { it.size.coerceAtLeast(0L) } }
+    val unknownSizes = remember(options) { options.any { it.size <= 0L } }
+    val context = LocalContext.current
+    val sourceLabel = when (scope.folders.size) {
+        0 -> "All photos"
+        1 -> albums.firstOrNull { it.key in scope.folders }?.title ?: "Unavailable album"
+        else -> "${scope.folders.size} albums"
+    }
+    fun setScope(updated: SortScope) {
+        if (updated != scope && !isCommitting) {
+            viewModel.saveSortScope(baseMode, updated)
+            scope = updated
         }
     }
     val cursorKeys = remember(options) { options.map { SortKey(it.chronologicalMs, it.id, it.volume) } }
     val index = remember(cursorKeys, anchor) { SortCursor.nextIndex(cursorKeys, anchor) }
     // Never show the first image as an actionable swipe before saved progress loads.
-    val current = if (cursorLoaded) options.getOrNull(index) else null
-    val next = if (cursorLoaded) options.getOrNull(index + 1) else null
+    val current = if (cursorLoaded && galleryReady) options.getOrNull(index) else null
+    val next = if (cursorLoaded && galleryReady) options.getOrNull(index + 1) else null
     val previous = if (cursorLoaded && current != null && index > 0) options.getOrNull(index - 1) else null
 
     fun rememberPhoto(item: GalleryPhoto?) {
@@ -409,46 +462,127 @@ fun SortDeckScreen(
         return true
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // A null current photo is an empty deck, not a reason to dispose the
-        // outgoing animation. SwipePhoto owns the departing frame until it settles.
-        key(modeKey, permissionRevision) {
-        SwipePhoto(
-            photo = current,
-            nextPhoto = next,
-            leftName = pair?.leftPath?.trimEnd('/')?.substringAfterLast('/') ?: "Trash",
-            rightName = pair?.rightPath?.trimEnd('/')?.substringAfterLast('/') ?: "Keep",
-            onLeft = { choose(false) },
-            onRight = { choose(true) },
-            onNext = {
-                if (!isCommitting && next != null) { rememberPhoto(next); true } else false
-            },
-            onPrevious = {
-                if (!isCommitting && previous != null) { rememberPhoto(previous); true } else false
-            },
-            previousPhoto = previous,
-            modifier = Modifier.fillMaxSize(),
-            emptyContent = {
-                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (cursorLoaded) "No photos to sort" else "Loading progress…",
-                        color = Color.White)
-                    if (cursorLoaded && options.isNotEmpty()) {
-                        TextButton(onClick = { rememberPhoto(options.first()) }) {
-                            Text("Start from newest", color = Color.White)
-                        }
+    val pendingTrash = pair == null
+    val queues = remember(pair, pending) {
+        if (pair == null) listOf(null to pending.count { it.target == "trash" })
+        else listOf(pair.leftPath, pair.rightPath).map { path ->
+            path to pending.count { it.target == "folder" && it.destinationPath == path }
+        }
+    }
+    val pendingCount = queues.sumOf { it.second }
+    val undoAvailable by viewModel.undoAvailable.collectAsState()
+    val canUndo = undoAvailable && lastQueued != null && !isCommitting
+
+    Column(Modifier.fillMaxSize().background(Color(0xFF131820)).safeDrawingPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose) {
+                Icon(Icons.Default.Close, contentDescription = "Close sorting", tint = Color.White)
+            }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(if (pair == null) "Keep / Trash" else "Sort pair",
+                    color = Color.White, style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (!galleryReady || !cursorLoaded) "Loading photos…" else
+                    "${options.size} remaining · " + Formatter.formatShortFileSize(context, knownBytes) +
+                        (if (unknownSizes) " + unknown sizes" else ""),
+                    color = Color.White.copy(alpha = 0.72f),
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            Box {
+                IconButton(enabled = !isCommitting, onClick = {
+                    if (pendingTrash) onReview(null, true) else showQueues = true
+                }) {
+                    BadgedBox(badge = {
+                        if (pendingCount > 0) Badge { Text(pendingCount.toString()) }
+                    }) {
+                        Icon(if (pendingTrash) Icons.Default.Delete else Icons.Default.Folder,
+                            contentDescription = if (pendingTrash) "Pending trash ($pendingCount)"
+                                else "Pending folders ($pendingCount)", tint = Color.White)
+                    }
+                }
+                DropdownMenu(expanded = showQueues, onDismissRequest = { showQueues = false }) {
+                    queues.forEach { (path, count) ->
+                        DropdownMenuItem(text = {
+                            Column {
+                                Text("${path?.trimEnd('/')?.substringAfterLast('/') ?: "Pending trash"} ($count)")
+                                if (path != null) Text(path, style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }, onClick = { showQueues = false; onReview(path, pendingTrash) })
                     }
                 }
             }
-        )
         }
-        IconButton(onClick = onClose,
-            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp)) {
-            Icon(Icons.Default.Close, contentDescription = "Close sorting", tint = Color.White)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                OutlinedButton(enabled = !isCommitting && cursorLoaded,
+                    onClick = { showDates = true },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                    modifier = Modifier.testTag("sortTimeFilter")) {
+                    Text(scope.range.label, maxLines = 1)
+                }
+                DropdownMenu(expanded = showDates, onDismissRequest = { showDates = false }) {
+                    SortRange.entries.forEach { range ->
+                        DropdownMenuItem(text = { Text(range.label) },
+                            leadingIcon = if (range == scope.range) {
+                                { Icon(Icons.Default.Check, contentDescription = "Selected") }
+                            } else null,
+                            onClick = {
+                                showDates = false
+                                setScope(scope.copy(range = range))
+                            })
+                    }
+                }
+            }
         }
-        val undoAvailable by viewModel.undoAvailable.collectAsState()
-        // Keep Undo in a stable position; only an accepted local decision enables it.
-        val canUndo = undoAvailable && lastQueued != null && !isCommitting
-        IconButton(
+        Spacer(Modifier.height(6.dp))
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
+            .clip(RoundedCornerShape(16.dp)).background(Color.Black)) {
+            // A scope/permission switch cancels the old pointer and bitmap composition.
+            key(modeKey, permissionRevision) {
+                SwipePhoto(
+                    photo = current,
+                    nextPhoto = next,
+                    leftName = pair?.leftPath?.trimEnd('/')?.substringAfterLast('/') ?: "Trash",
+                    rightName = pair?.rightPath?.trimEnd('/')?.substringAfterLast('/') ?: "Keep",
+                    onLeft = { choose(false) },
+                    onRight = { choose(true) },
+                    onNext = {
+                        if (!isCommitting && next != null) { rememberPhoto(next); true } else false
+                    },
+                    onPrevious = {
+                        if (!isCommitting && previous != null) { rememberPhoto(previous); true } else false
+                    },
+                    previousPhoto = previous,
+                    modifier = Modifier.fillMaxSize(),
+                    emptyContent = {
+                        Column(Modifier.align(Alignment.Center),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(if (cursorLoaded && galleryReady) "No photos to sort" else "Loading progress…",
+                                color = Color.White)
+                            if (cursorLoaded && options.isNotEmpty()) {
+                                TextButton(onClick = { rememberPhoto(options.first()) }) {
+                                    Text("Start from newest", color = Color.White)
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+            current?.let { photo ->
+                Surface(Modifier.align(Alignment.BottomStart).padding(8.dp),
+                    shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.68f)) {
+                    Text(if (photo.size > 0L) Formatter.formatShortFileSize(context, photo.size) else "Size unknown",
+                        Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall, color = Color.White)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
                 enabled = canUndo,
                 onClick = {
                     val last = lastQueued
@@ -466,15 +600,33 @@ fun SortDeckScreen(
                     }
                 },
                 colors = IconButtonDefaults.iconButtonColors(
-                    containerColor = Color.Black.copy(alpha = 0.45f),
+                    containerColor = Color.White.copy(alpha = 0.09f),
                     contentColor = Color.White,
-                    disabledContainerColor = Color.Black.copy(alpha = 0.18f),
+                    disabledContainerColor = Color.White.copy(alpha = 0.03f),
                     disabledContentColor = Color.White.copy(alpha = 0.35f)
                 ),
-                modifier = Modifier.align(Alignment.BottomStart)
-                    .navigationBarsPadding().padding(12.dp).size(48.dp)
+                modifier = Modifier.size(48.dp)
             ) { Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo") }
+            Spacer(Modifier.width(12.dp))
+            OutlinedButton(onClick = { showAlbums = true },
+                enabled = !isCommitting && cursorLoaded && galleryReady,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                modifier = Modifier.weight(1f).testTag("sortSourceAlbums")) {
+                Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(sourceLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        LinearProgressIndicator(
+            progress = { classifiedFraction },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+                .height(3.dp).testTag("sortProgress"),
+            color = Color(0xFF8AC8A6), trackColor = Color.White.copy(alpha = 0.13f)
+        )
     }
+    if (showAlbums) SourceAlbumSheet(albums, scope.folders, remaining.size, galleryReady,
+        onApply = { folders -> setScope(scope.copy(folders = folders)); showAlbums = false },
+        onDismiss = { showAlbums = false })
 }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)

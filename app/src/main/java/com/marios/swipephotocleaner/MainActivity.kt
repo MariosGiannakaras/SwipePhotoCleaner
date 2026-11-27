@@ -157,6 +157,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         }
     }
     var pairId by rememberSaveable { mutableLongStateOf(-1L) }
+    var reviewReturnRoute by rememberSaveable { mutableStateOf("home") }
     var reviewPath by rememberSaveable { mutableStateOf<String?>(null) }
     var reviewTrash by rememberSaveable { mutableStateOf(false) }
     var previewUri by rememberSaveable { mutableStateOf<String?>(null) }
@@ -186,6 +187,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val pair = pairs.firstOrNull { it.id == pairId }
     val knownPaths = photos.map { it.path }.distinct()
     fun openReview(path: String?, isTrash: Boolean) {
+        reviewReturnRoute = if (route == "sort") "sort" else "home"
         reviewPath = path
         reviewTrash = isTrash
         selected = emptySet()
@@ -195,7 +197,11 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         route = "review"
     }
     fun back() {
-        route = if (route == "preview") "review" else "home"
+        route = when (route) {
+            "preview" -> "review"
+            "review" -> reviewReturnRoute
+            else -> "home"
+        }
     }
     BackHandler(route != "home") { back() }
 
@@ -268,7 +274,9 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 pair = resolved, photos = photos, pending = pending,
                                 kept = kept, exclusions = exclusions.map { it.path },
                                 viewModel = vm, onClose = ::back,
-                                permissionRevision = permissionRefresh
+                                permissionRevision = permissionRefresh,
+                                galleryReady = snapshot.permissionRevision == permissionRefresh,
+                                onReview = ::openReview
                             )
                         }
                         "review" -> ReviewScreen(
