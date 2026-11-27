@@ -29,6 +29,12 @@ fun AlbumPreviewScreen(
 ) {
     val uris = remember(queue) { queue.map { it.photoUri } }
     val photosByUri = remember(photos) { photos.associateBy { it.uri.toString() } }
+    var infoPhoto by remember { mutableStateOf<GalleryPhoto?>(null) }
+    LaunchedEffect(photosByUri, uris) {
+        val current = infoPhoto
+        if (current != null &&
+            (photosByUri[current.uri.toString()] != current || current.uri.toString() !in uris)) infoPhoto = null
+    }
     Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.testTag("albumPreview")) {
         if (uris.isEmpty()) {
             Header(title, onBack, onDarkSurface = true, trailingText = "0/0")
@@ -66,7 +72,8 @@ fun AlbumPreviewScreen(
                         DisposableEffect(photo) {
                             onDispose { if (zoomedUri == uri) zoomedUri = null }
                         }
-                        ZoomablePreview(photo.uri, Modifier.fillMaxSize(), photo) { zoomed ->
+                        ZoomablePreview(photo.uri, Modifier.fillMaxSize(), photo,
+                            onInfo = { if (uri == currentUri) infoPhoto = photo }) { zoomed ->
                             if (zoomed) zoomedUri = uri
                             else if (zoomedUri == uri) zoomedUri = null
                         }
@@ -78,5 +85,8 @@ fun AlbumPreviewScreen(
                 }
             }
         }
+    }
+    infoPhoto?.takeIf { photosByUri[it.uri.toString()] == it && it.uri.toString() in uris }?.let { photo ->
+        PhotoInfoSheet(photo, onClose = { infoPhoto = null })
     }
 }

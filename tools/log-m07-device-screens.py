@@ -22,10 +22,12 @@ if COMPACT:
 DIRECTORY = "/data/local/tmp/SwipePhotoCleanerM07"
 SCREEN_IDS = (
     "home-populated",
+    "home-reordered-pairs",
     "sort-photo",
     "sort-undo",
     "sort-source-albums",
     "sort-time-filter",
+    "sort-info",
     "sort-drag-right",
     "sort-drag-left",
     "sort-return-right",
@@ -94,8 +96,8 @@ SCREEN_IDS = (
 # Current UI changes affect Home, Sort, Preview and Pair editor. Preserve
 # higher-resolution evidence for these plus the key Review entry states.
 FOCUSED = {
-    "home-populated", "home-long-name", "home-live-covers", "home-cover-cleared",
-    "sort-photo", "sort-undo", "sort-source-albums", "sort-time-filter", "sort-drag-right", "sort-drag-left",
+    "home-populated", "home-reordered-pairs", "home-long-name", "home-live-covers", "home-cover-cleared",
+    "sort-photo", "sort-undo", "sort-source-albums", "sort-time-filter", "sort-info", "sort-drag-right", "sort-drag-left",
     "sort-return-right", "sort-return-left", "sort-vertical-next",
     "sort-vertical-previous", "sort-diagonal-next",
     "sort-vertical-held-up", "sort-vertical-held-down",

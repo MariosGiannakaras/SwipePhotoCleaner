@@ -1051,6 +1051,9 @@ class MediaStoreDeviceTest {
                     device.wait(Until.findObject(By.text("0 selected")), 8_000))
                 requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
                 assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
+                val badgeDeadline = SystemClock.uptimeMillis() + 8_000
+                while (device.findObjects(By.desc("Selected")).size != 7 &&
+                    SystemClock.uptimeMillis() < badgeDeadline) SystemClock.sleep(120)
                 assertEquals("Every synthetic thumbnail must show a selected mark", 7,
                     device.findObjects(By.desc("Selected")).size)
                 captureVisualEvidence("review-multi-selected")
@@ -2994,6 +2997,60 @@ class MediaStoreDeviceTest {
         }
     }
 
+    @Test fun longPressPairReorderPersistsNamesAndStableIdentifiers() = runBlocking {
+        val token = System.nanoTime()
+        val first = FolderPair(leftPath = "Pictures/DragLeft$token/", rightPath = "Pictures/DragRight$token/",
+            name = "First pair")
+        val second = FolderPair(leftPath = "Pictures/DragOther$token/", rightPath = "Pictures/DragAgain$token/",
+            name = "Second pair")
+        val dao = AppDatabase.get(context).dao()
+        val firstId = dao.savePair(first)
+        val secondId = dao.savePair(second)
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                fun title(label: String) = requireNotNull(device.wait(Until.findObject(By.text(label)), 20_000))
+                val from = title("First pair").visibleBounds
+                val to = title("Second pair").visibleBounds
+                assertTrue("Both fixture pairs should be visible before dragging", to.centerY() > from.centerY())
+                val x = from.centerX().toFloat()
+                val y = from.centerY().toFloat()
+                val dy = (to.centerY() - from.centerY()).toFloat() + device.displayHeight * .02f
+                val downTime = SystemClock.uptimeMillis()
+                fun inject(action: Int, atY: Float) {
+                    val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, atY, 0)
+                    try { event.source = InputDevice.SOURCE_TOUCHSCREEN; assertTrue(automation.injectInputEvent(event, true)) }
+                    finally { event.recycle() }
+                }
+                inject(MotionEvent.ACTION_DOWN, y)
+                var held = true
+                try {
+                    SystemClock.sleep(750)
+                    for (step in 1..12) {
+                        inject(MotionEvent.ACTION_MOVE, y + dy * step / 12f)
+                        SystemClock.sleep(45)
+                    }
+                    inject(MotionEvent.ACTION_UP, y + dy)
+                    held = false
+                } finally { if (held) inject(MotionEvent.ACTION_CANCEL, y) }
+                val deadline = SystemClock.uptimeMillis() + 12_000
+                while (dao.orderedPairIds().filter { it == firstId || it == secondId } != listOf(secondId, firstId) &&
+                    SystemClock.uptimeMillis() < deadline) SystemClock.sleep(150)
+                assertEquals(listOf(secondId, firstId), dao.orderedPairIds().filter { it == firstId || it == secondId })
+                scenario.recreate()
+                assertTrue(title("Second pair").visibleBounds.centerY() < title("First pair").visibleBounds.centerY())
+                assertEquals(first.leftPath, dao.pairFor(firstId)?.leftPath)
+                assertEquals(second.rightPath, dao.pairFor(secondId)?.rightPath)
+                assertEquals("First pair", dao.pairFor(firstId)?.name)
+                captureVisualEvidence("home-reordered-pairs")
+            }
+        } finally {
+            dao.deletePair(first.copy(id = firstId))
+            dao.deletePair(second.copy(id = secondId))
+        }
+    }
+
     @Test fun longPressReviewDragSelectsRangeAndSkipsUnverifiedRows() = runBlocking {
         val token = System.nanoTime()
         val pair = FolderPair(leftPath = "Pictures/RangeLeft$token/", rightPath = "Pictures/RangeRight$token/")
@@ -3089,6 +3146,14 @@ class MediaStoreDeviceTest {
                 awaitText("Last 7 days").click()
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000))
                 captureVisualEvidence("sort-time-filter")
+                val centerX = device.displayWidth / 2
+                val centerY = device.displayHeight / 2
+                assertTrue(device.swipe(centerX, centerY, centerX, centerY, 160))
+                awaitText("Photo information")
+                awaitText("scope_recent_$token.jpg")
+                captureVisualEvidence("sort-info")
+                awaitText("Done").click()
+                awaitText("Last 7 days")
                 scenario.recreate()
                 awaitText(album)
                 awaitText("Last 7 days")
@@ -3547,7 +3612,7 @@ class MediaStoreDeviceTest {
                     val x = (device.displayWidth * if (left) .8f else .2f).toInt()
                     val end = (device.displayWidth * if (left) .2f else .8f).toInt()
                     val y = device.displayHeight / 2
-                    device.executeShellCommand("input swipe $x $y $end $y 250")
+                    assertTrue("Album swipe injection failed", device.swipe(x, y, end, y, 24))
                 }
 
                 // Pending photos exist outside these as-yet-uncreated destination

@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.longClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.PendingDecision
@@ -389,6 +390,55 @@ class SwipeReleaseDeviceTest {
      * clock so Android screencap samples repeatable early/mid release frames.
      * No production decisions or personal images are involved.
      */
+    @Test fun sortZoomPinchAndHoldAreNeverClassificationOrBrowsing() {
+        val first = decodedFixture("sort-inspection-blue.jpg", android.graphics.Color.BLUE)
+        val second = decodedFixture("sort-inspection-yellow.jpg", android.graphics.Color.YELLOW)
+        var decisions = 0
+        var browses = 0
+        var details: GalleryPhoto? = null
+        compose.setContent {
+            MaterialTheme {
+                SwipePhoto(first, second, "Left", "Right",
+                    onLeft = { decisions++; true }, onRight = { decisions++; true },
+                    onNext = { browses++; true }, onPrevious = { browses++; true },
+                    onInfo = { details = it }, modifier = Modifier.fillMaxSize().testTag("sort-inspection"))
+            }
+        }
+        waitForDecoded(2)
+        fun doubleTap() = compose.onNodeWithTag("sort-inspection").performTouchInput { doubleClick(center) }
+        fun horizontal() = compose.onNodeWithTag("sort-inspection").performTouchInput {
+            swipe(Offset(width * .2f, height * .5f), Offset(width * .8f, height * .5f), durationMillis = 250)
+        }
+        fun vertical() = compose.onNodeWithTag("sort-inspection").performTouchInput {
+            swipe(Offset(width * .5f, height * .7f), Offset(width * .5f, height * .3f), durationMillis = 250)
+        }
+        doubleTap()
+        compose.waitForIdle()
+        horizontal()
+        vertical()
+        compose.runOnIdle { assertEquals(0, decisions); assertEquals(0, browses) }
+        doubleTap()
+        compose.waitForIdle()
+        compose.onNodeWithTag("sort-inspection").performTouchInput {
+            down(0, Offset(width * .4f, height * .5f))
+            down(1, Offset(width * .6f, height * .5f))
+            moveTo(0, Offset(width * .2f, height * .5f), delayMillis = 100)
+            moveTo(1, Offset(width * .8f, height * .5f), delayMillis = 100)
+            up(1)
+            up(0)
+        }
+        compose.waitForIdle()
+        horizontal()
+        compose.runOnIdle { assertEquals(0, decisions); assertEquals(0, browses) }
+        doubleTap() // reset enlarged image to fit
+        compose.waitForIdle()
+        compose.onNodeWithTag("sort-inspection").performTouchInput { longClick(center) }
+        compose.runOnIdle { assertEquals(first, details); assertEquals(0, decisions); assertEquals(0, browses) }
+        horizontal()
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(1, decisions); assertEquals(0, browses) }
+    }
+
     @Test fun albumDoubleTapZoomKeepsHorizontalPanSeparateFromPaging() {
         val first = decodedFixture("album-doubletap-blue.jpg", android.graphics.Color.BLUE)
         val second = decodedFixture("album-doubletap-yellow.jpg", android.graphics.Color.YELLOW)

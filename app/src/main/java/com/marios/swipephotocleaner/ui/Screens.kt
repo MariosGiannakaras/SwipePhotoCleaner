@@ -381,6 +381,7 @@ fun SortDeckScreen(
     var showAlbums by rememberSaveable(baseMode) { mutableStateOf(false) }
     var showDates by remember { mutableStateOf(false) }
     var showQueues by remember { mutableStateOf(false) }
+    var infoPhoto by remember(modeKey, permissionRevision) { mutableStateOf<GalleryPhoto?>(null) }
     var now by remember(scope.range, permissionRevision) { mutableStateOf(Instant.now()) }
     LaunchedEffect(scope.range, permissionRevision) {
         while (scope.range != SortRange.ALL) {
@@ -580,6 +581,10 @@ fun SortDeckScreen(
                         if (!isCommitting && previous != null) { rememberPhoto(previous); true } else false
                     },
                     previousPhoto = previous,
+                    onInfo = { photo ->
+                        if (!isCommitting && viewModel.isGalleryPhotoCurrent(photo, permissionRevision))
+                            infoPhoto = photo
+                    },
                     modifier = Modifier.fillMaxSize(),
                     emptyContent = {
                         Column(Modifier.align(Alignment.Center),
@@ -651,6 +656,9 @@ fun SortDeckScreen(
     if (showAlbums) SourceAlbumSheet(albums, scope.folders, remaining.size, galleryReady,
         onApply = { folders -> setScope(scope.copy(folders = folders)); showAlbums = false },
         onDismiss = { showAlbums = false })
+    infoPhoto?.takeIf { galleryReady && it == current }?.let { photo ->
+        PhotoInfoSheet(photo, onClose = { infoPhoto = null })
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)

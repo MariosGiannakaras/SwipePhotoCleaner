@@ -5,10 +5,6 @@ import android.net.Uri
 import android.util.Size
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -23,6 +19,10 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -120,6 +120,7 @@ fun SwipePhoto(
     onPrevious: () -> Boolean,
     modifier: Modifier = Modifier,
     previousPhoto: GalleryPhoto? = null,
+    onInfo: (GalleryPhoto) -> Unit = {},
     emptyContent: @Composable BoxScope.() -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
@@ -133,6 +134,7 @@ fun SwipePhoto(
     val latestRight by rememberUpdatedState(onRight)
     val latestNextBrowse by rememberUpdatedState(onNext)
     val latestPreviousBrowse by rememberUpdatedState(onPrevious)
+    val latestInfo by rememberUpdatedState(onInfo)
     var visiblePhoto by remember { mutableStateOf(photo) }
     var visibleNext by remember { mutableStateOf(nextPhoto) }
     var visiblePrevious by remember { mutableStateOf(previousPhoto) }
@@ -209,6 +211,29 @@ fun SwipePhoto(
     }
     val foregroundDecoded = foreground?.let { decodedDeck[it] } ?: GalleryBitmapState()
     val latestBitmap by rememberUpdatedState(foregroundDecoded.bitmap)
+    var zoom by remember(foreground) { mutableFloatStateOf(1f) }
+    var pan by remember(foreground) { mutableStateOf(Offset.Zero) }
+    val detailed = if (zoom > 1f && foreground != null)
+        rememberGalleryBitmap(foreground.uri, 2048, foreground) else null
+    val displayDecoded = detailed?.takeIf { it.bitmap != null } ?: foregroundDecoded
+
+    fun bound(candidate: Offset, scale: Float): Offset {
+        val bitmap = latestBitmap ?: return Offset.Zero
+        return boundedPhotoPan(candidate, scale, bitmap.width, bitmap.height, cardWidthPx, cardHeightPx)
+    }
+    fun transform(centroid: Offset, ratio: Float, movement: Offset) {
+        if (latestBitmap == null) return
+        val previous = zoom
+        val nextZoom = (previous * ratio).coerceIn(1f, 5f)
+        pan = bound(focalPan(pan, centroid, Offset(cardWidthPx / 2f, cardHeightPx / 2f),
+            nextZoom / previous, movement), nextZoom)
+        zoom = nextZoom
+    }
+    fun doubleTap(point: Offset) {
+        if (latestBitmap == null) return
+        val target = if (zoom > 1f) 1f else 2.5f
+        transform(point, target / zoom, Offset.Zero)
+    }
     val offsetY = (if (dragAxis == SwipeAxis.VERTICAL) boundedVertical(dragY, cardHeightPx) else 0f) + releaseY.value
 
     Box(modifier.background(Color.Black).clipToBounds()) {
@@ -234,14 +259,30 @@ fun SwipePhoto(
                 .onSizeChanged {
                     cardWidthPx = it.width.toFloat().coerceAtLeast(1f)
                     cardHeightPx = it.height.toFloat().coerceAtLeast(1f)
+                    pan = bound(pan, zoom)
+                }
+                .semantics {
+                    onLongClick(label = "Photo information") {
+                        if (newestPhoto == foreground && !departing && !returning) { latestInfo(foreground); true }
+                        else false
+                    }
+                    customActions = listOf(CustomAccessibilityAction(
+                        if (zoom > 1f) "Reset zoom" else "Zoom in"
+                    ) {
+                        doubleTap(Offset(cardWidthPx / 2f, cardHeightPx / 2f))
+                        true
+                    })
                 }
                 .pointerInput(foreground, displayLeftName, displayRightName) {
                     var gestureStarted = false
                     var decodedAtStart = false
                     fun matchesCurrent() = newestPhoto == foreground &&
                         newestLeftName == displayLeftName && newestRightName == displayRightName
-                    detectDragGestures(
-                        onDragStart = {
+                    detectPhotoGestures(
+                        canStart = { !departing && !returning && matchesCurrent() },
+                        isZoomed = { zoom > 1f },
+                        delegateFitDrag = false,
+                        onSwipeStart = {
                             gestureStarted = !departing && !returning && matchesCurrent()
                             decodedAtStart = gestureStarted && latestBitmap != null
                             if (gestureStarted) {
@@ -250,7 +291,7 @@ fun SwipePhoto(
                                 dragAxis = null
                             }
                         },
-                        onDragEnd = {
+                        onSwipeRelease = {
                             if (!gestureStarted) {
                                 // A new pointer may arrive during an earlier release.
                             } else if (!departing && !returning && !matchesCurrent()) {
@@ -315,9 +356,14 @@ fun SwipePhoto(
                                 }
                             }
                         },
-                        onDragCancel = { settleBack() },
-                        onDrag = { change, amount ->
-                            change.consume()
+                        onSwipeCancel = { settleBack() },
+                        onSwipeInterrupted = {
+                            gestureStarted = false
+                            dragX = 0f
+                            dragY = 0f
+                            dragAxis = null
+                        },
+                        onSwipeMotion = { amount ->
                             if (gestureStarted && !departing && !returning) {
                                 dragX += amount.x
                                 dragY += amount.y
@@ -327,7 +373,10 @@ fun SwipePhoto(
                                     )
                                 }
                             }
-                        }
+                        },
+                        onTransform = ::transform,
+                        onDoubleTap = ::doubleTap,
+                        onHold = { if (matchesCurrent()) latestInfo(foreground) }
                     )
                 }
         ) {
@@ -347,7 +396,12 @@ fun SwipePhoto(
                         clip = abs(offset) > 8f
                     }
             ) {
-                GalleryBitmap(foregroundDecoded, Modifier.fillMaxSize(), ContentScale.Fit)
+                GalleryBitmap(displayDecoded, Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = zoom
+                    scaleY = zoom
+                    translationX = pan.x
+                    translationY = pan.y
+                }, ContentScale.Fit)
                 val effectiveX = (if (dragAxis == SwipeAxis.HORIZONTAL) dragX else 0f) + release.value
                 // Vertical browsing remains visually neutral and never selects a destination.
                 if (abs(effectiveX) > 12f && (departing || returning || dragAxis == SwipeAxis.HORIZONTAL)) {
@@ -413,6 +467,7 @@ fun ZoomablePreview(
     uri: Uri,
     modifier: Modifier = Modifier,
     photoRevision: GalleryPhoto? = null,
+    onInfo: () -> Unit = {},
     onZoomChanged: (Boolean) -> Unit = {}
 ) {
     val decoded = rememberGalleryBitmap(uri, 2048, photoRevision)
@@ -421,34 +476,51 @@ fun ZoomablePreview(
     var pan by remember(uri, photoRevision) { mutableStateOf(Offset.Zero) }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val latestOnZoomChanged by rememberUpdatedState(onZoomChanged)
+    val latestInfo by rememberUpdatedState(onInfo)
 
-    fun boundedPan(candidate: Offset, scale: Float): Offset {
+    fun bound(candidate: Offset, scale: Float): Offset {
         val image = bitmap ?: return Offset.Zero
-        if (viewport.width <= 0 || viewport.height <= 0 || scale <= 1f) return Offset.Zero
-        val fit = minOf(viewport.width.toFloat() / image.width, viewport.height.toFloat() / image.height)
-        val limitX = ((image.width * fit * scale - viewport.width) / 2f).coerceAtLeast(0f)
-        val limitY = ((image.height * fit * scale - viewport.height) / 2f).coerceAtLeast(0f)
-        return Offset(candidate.x.coerceIn(-limitX, limitX), candidate.y.coerceIn(-limitY, limitY))
+        return boundedPhotoPan(candidate, scale, image.width, image.height,
+            viewport.width.toFloat(), viewport.height.toFloat())
     }
-
-    // The pager owns one-finger horizontal navigation at fit scale. Pinch
-    // remains available there; after zoom, one-finger movement pans only.
-    val transform = rememberTransformableState { deltaZoom, deltaPan, _ ->
-        zoom = (zoom * deltaZoom).coerceIn(1f, 5f)
-        pan = boundedPan(pan + deltaPan, zoom)
+    fun transform(centroid: Offset, ratio: Float, movement: Offset) {
+        if (bitmap == null) return
+        val previous = zoom
+        val nextZoom = (previous * ratio).coerceIn(1f, 5f)
+        pan = bound(focalPan(pan, centroid, Offset(viewport.width / 2f, viewport.height / 2f),
+            nextZoom / previous, movement), nextZoom)
+        zoom = nextZoom
         latestOnZoomChanged(zoom > 1f)
     }
+    fun doubleTap(point: Offset) {
+        if (bitmap == null) return
+        val target = if (zoom > 1f) 1f else 2.5f
+        transform(point, target / zoom, Offset.Zero)
+    }
+
+    // Fit-scale one-finger drags explicitly belong to the parent pager.
+    // No transformable child competes with the pager for that same swipe.
     Box(
         modifier.clipToBounds().background(Color.Black)
-            .onSizeChanged { viewport = it; pan = boundedPan(pan, zoom) }
-            .transformable(transform, canPan = { zoom > 1f })
-            .pointerInput(uri, photoRevision, bitmap, viewport) {
-                detectTapGestures(onDoubleTap = { point ->
-                    zoom = if (zoom > 1f) 1f else 2.5f
-                    val center = Offset(viewport.width / 2f, viewport.height / 2f)
-                    pan = boundedPan((center - point) * (zoom - 1f), zoom)
-                    latestOnZoomChanged(zoom > 1f)
+            .onSizeChanged { viewport = it; pan = bound(pan, zoom) }
+            .semantics {
+                onLongClick(label = "Photo information") { latestInfo(); true }
+                customActions = listOf(CustomAccessibilityAction(
+                    if (zoom > 1f) "Reset zoom" else "Zoom in"
+                ) {
+                    doubleTap(Offset(viewport.width / 2f, viewport.height / 2f))
+                    true
                 })
+            }
+            .pointerInput(uri, photoRevision, bitmap, viewport) {
+                detectPhotoGestures(
+                    canStart = { true },
+                    isZoomed = { zoom > 1f },
+                    delegateFitDrag = true,
+                    onTransform = ::transform,
+                    onDoubleTap = ::doubleTap,
+                    onHold = { latestInfo() }
+                )
             },
         contentAlignment = Alignment.Center
     ) {
