@@ -32,7 +32,15 @@ echo "M06_FORCESTOP_CONFIRMED old_pid=$pid_before"
 # production MainActivity can now automatically reconcile the disk journal.
 adb shell pm grant "$app" android.permission.READ_MEDIA_IMAGES
 adb shell am start -W -n "$app/.MainActivity"
-sleep 3
+pid_restarted="$(adb shell pidof "$app" | tr -d '\r' || true)"
+if [[ -z "$pid_restarted" || "$pid_restarted" == "$pid_before" ]]; then
+  echo "::error::No distinct live app PID after force-stop/relaunch"
+  exit 1
+fi
+echo "M06_FORCESTOP_RELAUNCHED pid=$pid_restarted"
+# Starting instrumentation may replace this process; the verifying case
+# launches production MainActivity in its own process and waits for its
+# asynchronous recovery rather than directly calling reconciliation.
 adb shell am instrument -w -e class "$case_name" -e m06_force_stop_phase verify "$runner" | tee /tmp/m06-force-stop-verify.log
 grep -Fq "OK (1 test)" /tmp/m06-force-stop-verify.log
 echo "M06_FORCESTOP_RECOVERY_VERIFIED two standalone instrumentation invocations beyond the regular suite"

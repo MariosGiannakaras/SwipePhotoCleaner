@@ -1196,6 +1196,79 @@ class MediaStoreDeviceTest {
         fail("Expected all seven actual decoded contrast thumbnails: $diagnostic")
     }
 
+    /**
+     * The wide viewport can omit or clip bottom-row accessibility child
+     * bounds even when the thumbnails are drawn. Derive seven actual cell
+     * interiors from the four measured first-row squares and grid gaps.
+     * Require all fixture colors (one each) and the decoded checkerboard.
+     */
+    private fun awaitExpandedContrastGrid(device: UiDevice, shades: List<Int>) {
+        val deadline = SystemClock.uptimeMillis() + 20_000L
+        var stable = 0
+        var diagnostic = "No measured grid"
+        fun near(pixel: Int, color: Int): Boolean =
+            kotlin.math.abs(Color.red(pixel) - Color.red(color)) <= 16 &&
+                kotlin.math.abs(Color.green(pixel) - Color.green(color)) <= 16 &&
+                kotlin.math.abs(Color.blue(pixel) - Color.blue(color)) <= 16
+        do {
+            try {
+                val grid = device.findObject(By.res("reviewGrid"))?.visibleBounds
+                val tiles = reviewTiles(device).values.map { it.visibleBounds }
+                    .filter { it.width() > 0 && it.height() > 0 }
+                val top = tiles.minOfOrNull { it.top }
+                val first = tiles.filter { it.top == top && it.width() > 0 &&
+                    kotlin.math.abs(it.width() - it.height()) <= 3 }.sortedBy { it.left }
+                if (grid != null && first.size == 4) {
+                    val gap = first[1].left - first[0].right
+                    val height = first[0].height()
+                    val rects = first + first.take(3).map { Rect(it.left,
+                        it.top + height + gap, it.right, it.bottom + height + gap) }
+                    val raw = requireNotNull(InstrumentationRegistry.getInstrumentation()
+                        .uiAutomation.takeScreenshot())
+                    try {
+                        val bitmap = if (raw.config == Bitmap.Config.HARDWARE)
+                            requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
+                        try {
+                            val matched = mutableListOf<Int>()
+                            var checker = 0
+                            rects.forEach { rect ->
+                                val samples = if (grid.contains(rect) && rect.left >= 0 &&
+                                    rect.top >= 0 && rect.right <= bitmap.width &&
+                                    rect.bottom <= bitmap.height && gap > 0) {
+                                    (5..11 step 2).flatMap { y ->
+                                        (5..11 step 2).map { x ->
+                                            bitmap.getPixel(rect.left + rect.width() * x / 16,
+                                                rect.top + rect.height() * y / 16)
+                                        }
+                                    }
+                                } else emptyList()
+                                val color = shades.firstOrNull { expected ->
+                                    samples.count { near(it, expected) } >= 14
+                                }
+                                if (color != null) matched += color
+                                else if (samples.count { near(it, Color.BLACK) } >= 6 &&
+                                    samples.count { near(it, Color.WHITE) } >= 6) checker++
+                            }
+                            diagnostic = "firstRow=${first.size}, gap=$gap, grid=$grid, " +
+                                "matched=${matched.size}, distinct=${matched.distinct().size}, checker=$checker"
+                            stable = if (matched.sorted() == shades.sorted() && checker == 1)
+                                stable + 1 else 0
+                            if (stable >= 2) return
+                        } finally { if (bitmap !== raw) bitmap.recycle() }
+                    } finally { raw.recycle() }
+                } else {
+                    stable = 0
+                    diagnostic = "firstRow=${first.size}, grid=$grid, accessibleTiles=${tiles.size}"
+                }
+            } catch (_: StaleObjectException) {
+                stable = 0
+                diagnostic = "Replaced tile hierarchy"
+            }
+            SystemClock.sleep(250)
+        } while (SystemClock.uptimeMillis() < deadline)
+        fail("Expected seven decoded cells in actual four-column grid: $diagnostic")
+    }
+
     @Test fun phaseTwoPickerExclusionsAndHighContrastMultiSelectScreens() = runBlocking {
         // Capture the Phase 2 gaps on genuine Compose screens using only
         // disposable, app-owned synthetic JPEGs. Real photographs are never read.
@@ -1434,8 +1507,13 @@ class MediaStoreDeviceTest {
                     }
                     assertEquals("Expanded Review should contain four columns", 4, rowCount)
                     assertNotNull(device.wait(Until.findObject(By.res("reviewExecute:move:7").enabled(true)), 8_000))
-                    awaitDecodedContrastTiles(device, expectedSolidTiles, patterned.toString())
-                    captureVisualEvidence("review-expanded-selected")
+                    try {
+                        awaitExpandedContrastGrid(device, shades)
+                        captureVisualEvidence("review-expanded-selected")
+                    } catch (failure: AssertionError) {
+                        runCatching { captureVisualEvidence("review-expanded-selected-diagnostic", awaitIdle = false) }
+                        throw failure
+                    }
                 }
             } finally {
                 device.executeShellCommand(
@@ -2492,10 +2570,17 @@ class MediaStoreDeviceTest {
         val altered = requireNotNull(pref.getString("altered", null))
         val dao = AppDatabase.get(context).dao()
         val ids = listOf(moved, still, unsafe).map { it.toString() }
+        var recoveryActivity: ActivityScenario<MainActivity>? = null
         try {
             // CI has already confirmed a live target PID, force-stopped it,
             // confirmed PID gone, then launched actual MainActivity anew.
-            val deadline = SystemClock.uptimeMillis() + 25_000L
+            // am instrument may replace the process launched by adb. In that
+            // case recovery in the old ViewModel can stop partway through its
+            // durable per-row work. Launch the actual Activity in this observing
+            // process too; never call the reconciliation function from the test.
+            println("M06_FORCESTOP_VERIFY_PROCESS pid=${android.os.Process.myPid()}")
+            recoveryActivity = ActivityScenario.launch(MainActivity::class.java)
+            val deadline = SystemClock.uptimeMillis() + 60_000L
             while (SystemClock.uptimeMillis() < deadline) {
                 val retry = dao.pendingFor(still.toString())
                 val unsafeRow = dao.pendingFor(unsafe.toString())
@@ -2514,7 +2599,10 @@ class MediaStoreDeviceTest {
             val blocked = requireNotNull(dao.pendingFor(unsafe.toString()))
             assertEquals("Externally changed source must stay unverified",
                 "in_flight", blocked.operationState)
-            assertTrue("Unsafe item must report a reason", !blocked.errorMessage.isNullOrEmpty())
+            assertTrue("Unsafe item must report a reason after production startup; " +
+                "state=${blocked.operationState}, reason=${blocked.errorMessage}, " +
+                "observedName=${metadata(unsafe).name}, expectedName=$altered",
+                !blocked.errorMessage.isNullOrEmpty())
             assertEquals("No duplicate or silent queue loss", 2,
                 dao.allPending().count { it.photoUri in ids })
             assertEquals(destination, metadata(moved).path)
@@ -2526,6 +2614,7 @@ class MediaStoreDeviceTest {
             assertEquals(unsafeHash, hash(unsafe))
             println("M06_FORCESTOP_RECOVERY_PASS")
         } finally {
+            runCatching { recoveryActivity?.close() }
             dao.removePending(ids)
             listOf(moved, still, unsafe).forEach { uri ->
                 runCatching { resolver.delete(uri, null, null) }
@@ -3308,32 +3397,44 @@ class MediaStoreDeviceTest {
             } while (SystemClock.uptimeMillis() < deadline)
             return false
         }
+        fun expandedQuickSettings(): Boolean = try {
+            // This control is only exposed in the full Quick Settings panel,
+            // not by the collapsed notification shade on the API-37 runner.
+            device.hasObject(By.descContains("Edit order of Quick Settings")) ||
+                device.hasObject(By.textContains("Edit order of Quick Settings"))
+        } catch (_: StaleObjectException) { false }
         fun awaitRowInShade(): Boolean {
-            if (awaitNotification(5_000)) return true
-            // A completion row can migrate to the Silent section. Scroll only
-            // the actual SystemUI stack, never a launcher or arbitrary screen.
-            if (!notificationShadeVisible(device)) return false
-            repeat(2) {
-                val scroller = device.findObject(By.res("com.android.systemui",
-                    "notification_stack_scroller").scrollable(true))
-                if (scroller != null) {
-                    try { scroller.scroll(Direction.DOWN, 0.5f) }
-                    catch (_: StaleObjectException) { /* hierarchy changed; recheck row */ }
+            // Wait for the actual target row, not generic SystemUI content.
+            // Never send a second expansion gesture during a slow animation.
+            if (awaitNotification(12_000)) return true
+            if (expandedQuickSettings()) {
+                // The prior diagnostic showed *full* Quick Settings. Back
+                // may return to notifications or close the panel; observe it.
+                device.pressBack()
+                if (awaitNotification(6_000)) return true
+            }
+            // Completion can migrate into the Silent section. Scroll only
+            // a genuine SystemUI notification stack, never Quick Settings/Home.
+            if (!expandedQuickSettings()) {
+                repeat(2) {
+                    val scroller = device.findObject(By.res("com.android.systemui",
+                        "notification_stack_scroller").scrollable(true))
+                    if (scroller != null) {
+                        try { scroller.scroll(Direction.DOWN, 0.5f) }
+                        catch (_: StaleObjectException) { /* hierarchy changed; recheck row */ }
+                        if (awaitNotification(3_000)) return true
+                    }
                 }
-                if (awaitNotification(3_000)) return true
             }
             return false
         }
-        fun openShadeIfClosed() {
-            if (notificationShadeVisible(device)) return
-            device.executeShellCommand("cmd statusbar expand-notifications")
-            if (!awaitNotificationShade(device, visible = true, timeoutMs = 3_000)) {
-                // Verify the actual panel instead of trusting openNotification's
-                // boolean. A real status-bar gesture is the bounded fallback.
-                device.swipe(device.displayWidth / 2, 2,
-                    device.displayWidth / 2, device.displayHeight * 2 / 3, 45)
-                awaitNotificationShade(device, visible = true, timeoutMs = 5_000)
-            }
+        fun collapseShade() {
+            device.executeShellCommand("cmd statusbar collapse")
+            assertTrue("Native panel did not close before opening notifications",
+                awaitNotificationShade(device, visible = false, timeoutMs = 8_000))
+            // Allow the panel animation to finish on a loaded emulator;
+            // do not use this delay instead of the actual hierarchy check.
+            SystemClock.sleep(700)
         }
         fun shadeSnapshot(): String = runCatching {
             val nodes = device.findObjects(By.pkg("com.android.systemui"))
@@ -3342,17 +3443,17 @@ class MediaStoreDeviceTest {
             "foreground=${device.currentPackageName}; SystemUI=$nodes"
         }.getOrDefault("SystemUI hierarchy unavailable")
         try {
-            // If the ongoing shade is already open, observe the update in
-            // place. Only open when the panel actually disappeared.
+            // Preserve a genuine open shade across the update. If it is
+            // closed, make one native accessibility open request and wait.
+            // A second attempt uses the shell action only after real collapse.
             if (!visibleNotification()) {
-                openShadeIfClosed()
+                if (!notificationShadeVisible(device)) {
+                    collapseShade()
+                    device.openNotification()
+                }
                 if (!awaitRowInShade()) {
-                    // One deliberate recovery if the hierarchy is stuck.
-                    // Confirm collapse before reopening; never swipe up on Home.
-                    device.executeShellCommand("cmd statusbar collapse")
-                    assertTrue("Native shade did not close: ${shadeSnapshot()}",
-                        awaitNotificationShade(device, visible = false, timeoutMs = 5_000))
-                    openShadeIfClosed()
+                    collapseShade()
+                    device.executeShellCommand("cmd statusbar expand-notifications")
                     if (!awaitRowInShade()) fail("Notification shade missing actual row: $title / $summary; " +
                         shadeSnapshot())
                 }
