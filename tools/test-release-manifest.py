@@ -4,6 +4,7 @@ import contextlib
 import importlib.util
 import io
 from pathlib import Path
+import re
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -96,6 +97,26 @@ class ManifestTest(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()) as log:
                 guard.print_merger_provenance(p)
             self.assertIn("REMOVED from lib example", log.getvalue())
+
+    def test_candidate_workflow_manifest_versions_match_app(self):
+        # Keep explicitly pinned expected identity (independent of the actual
+        # merged XML/APK), but reject stale pins when updating the candidate.
+        gradle = (ROOT / "app/build.gradle.kts").read_text()
+        codes = re.findall(r'^\s*versionCode\s*=\s*(\d+)\s*$', gradle, re.M)
+        names = re.findall(r'^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle, re.M)
+        self.assertEqual(len(codes), 1)
+        self.assertEqual(len(names), 1)
+        expected = (codes[0], names[0])
+        for workflow in ("screenshots.yml", "build-apk.yml"):
+            with self.subTest(workflow=workflow):
+                lines = (ROOT / ".github/workflows" / workflow).read_text().splitlines()
+                checks = [line for line in lines if
+                          "python3 tools/verify-release-manifest.py " in line]
+                self.assertEqual(len(checks), 2)
+                for check in checks:
+                    pin = re.search(r"--code (\d+) --version ([^\s]+)", check)
+                    self.assertIsNotNone(pin, check)
+                    self.assertEqual(pin.groups(), expected, check)
 
     def test_source_has_explicit_forbidden_removals(self):
         source = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
