@@ -534,17 +534,22 @@ fun SortDeckScreen(
     val next = if (scopeReady && cursorLoaded && galleryReady && !scopeSaving) options.getOrNull(index + 1) else null
     val previous = if (cursorLoaded && current != null && index > 0) options.getOrNull(index - 1) else null
 
-    fun rememberPhoto(item: GalleryPhoto?) {
-        if (isCommitting) return
+    fun rememberPhoto(item: GalleryPhoto): Boolean {
+        if (isCommitting) return false
+        if (!viewModel.isGalleryPhotoCurrent(item, permissionRevision)) {
+            viewModel.report("Gallery access or photo information changed. Review the photo again.")
+            return false
+        }
         val previousAnchor = anchor
-        val nextCursor = item?.let { SortKey(it.chronologicalMs, it.id, it.volume) } ?: SortCursor.END
+        val nextCursor = SortKey(item.chronologicalMs, item.id, item.volume)
         isCommitting = true
         anchor = nextCursor
-        viewModel.saveProgress(modeKey, nextCursor) { saved ->
+        viewModel.saveProgress(modeKey, item, permissionRevision) { saved ->
             if (!saved) anchor = previousAnchor
             else lastQueued = null
             isCommitting = false
         }
+        return true
     }
 
     fun choose(right: Boolean): Boolean {
@@ -679,12 +684,8 @@ fun SortDeckScreen(
                     rightName = pair?.rightPath?.trimEnd('/')?.substringAfterLast('/') ?: "Keep",
                     onLeft = { choose(false) },
                     onRight = { choose(true) },
-                    onNext = {
-                        if (!isCommitting && next != null) { rememberPhoto(next); true } else false
-                    },
-                    onPrevious = {
-                        if (!isCommitting && previous != null) { rememberPhoto(previous); true } else false
-                    },
+                    onNext = { next?.let { rememberPhoto(it) } == true },
+                    onPrevious = { previous?.let { rememberPhoto(it) } == true },
                     previousPhoto = previous,
                     onInfo = { photo ->
                         if (!isCommitting && viewModel.isGalleryPhotoCurrent(photo, permissionRevision))

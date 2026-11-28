@@ -426,8 +426,19 @@ class MediaStoreDeviceTest {
             val decision = decision(photo).copy(target = "trash", destinationPath = null)
             db.dao().savePending(decision)
             assertFalse("Fixture must not start in Android trash", isTrashed(photo))
-            val intentSender = MediaOperations(context, db.dao())
-                .prepareTrashRequest(listOf(decision)).intentSender
+            val operations = MediaOperations(context, db.dao())
+            // Invalid/legacy sentinel metadata must not produce a native
+            // request, even for a readable, separately owned synthetic JPEG.
+            for (incomplete in listOf(decision.copy(sourceSize = 0L),
+                decision.copy(modifiedMs = 0L), decision.copy(sourceSize = null))) {
+                val refusal = runCatching { operations.prepareTrashRequest(listOf(incomplete)) }.exceptionOrNull()
+                assertNotNull("Incomplete identity must reject before native trash consent", refusal)
+                assertTrue(refusal?.message.orEmpty().contains("metadata is incomplete"))
+                assertEquals(decision, db.dao().pendingFor(photo.toString()))
+                assertEquals(hashBefore, hash(photo))
+                assertFalse(isTrashed(photo))
+            }
+            val intentSender = operations.prepareTrashRequest(listOf(decision)).intentSender
             assertEquals("User cancellation must be delivered by Android",
                 Activity.RESULT_CANCELED,
                 confirmSystemDialog(intentSender, approve = false, evidence = "system-trash-cancel"))
@@ -1232,15 +1243,23 @@ class MediaStoreDeviceTest {
                             val matched = mutableListOf<Int>()
                             var checker = 0
                             rects.forEach { rect ->
-                                val samples = if (grid.contains(rect) && rect.left >= 0 &&
-                                    rect.top >= 0 && rect.right <= bitmap.width &&
-                                    rect.bottom <= bitmap.height && gap > 0) {
-                                    (5..11 step 2).flatMap { y ->
-                                        (5..11 step 2).map { x ->
-                                            bitmap.getPixel(rect.left + rect.width() * x / 16,
-                                                rect.top + rect.height() * y / 16)
-                                        }
+                                // The wide grid is scrollable. Android can clip
+                                // a few pixels of the last row (CI #128), but
+                                // all interior sample points and at least 90%
+                                // of each nominal cell must actually be visible.
+                                val visible = Rect(rect)
+                                val points = (5..11 step 2).flatMap { y ->
+                                    (5..11 step 2).map { x ->
+                                        (rect.left + rect.width() * x / 16) to
+                                            (rect.top + rect.height() * y / 16)
                                     }
+                                }
+                                val samples = if (gap > 0 && visible.intersect(grid) &&
+                                    visible.intersect(0, 0, bitmap.width, bitmap.height) &&
+                                    visible.width() * 10 >= rect.width() * 9 &&
+                                    visible.height() * 10 >= rect.height() * 9 &&
+                                    points.all { (x, y) -> visible.contains(x, y) }) {
+                                    points.map { (x, y) -> bitmap.getPixel(x, y) }
                                 } else emptyList()
                                 val color = shades.firstOrNull { expected ->
                                     samples.count { near(it, expected) } >= 14
@@ -4935,6 +4954,10 @@ class MediaStoreDeviceTest {
             vm.decide(oldPhoto, null, true, true, mode,
                 com.marios.swipephotocleaner.core.SortCursor.END, firstRevision) { rejected.complete(it) }
             assertFalse(kotlinx.coroutines.withTimeout(10_000) { rejected.await() })
+            val rejectedBrowse = kotlinx.coroutines.CompletableDeferred<Boolean>()
+            vm.saveProgress(mode, oldPhoto, firstRevision) { rejectedBrowse.complete(it) }
+            assertFalse("Old vertical gesture must not advance the durable cursor",
+                kotlinx.coroutines.withTimeout(10_000) { rejectedBrowse.await() })
             assertNull(persistentDao.keptFor(unqueuedUri.toString()))
             assertNull(persistentDao.pendingFor(unqueuedUri.toString()))
             assertNull(persistentDao.progressFor(mode))
@@ -4955,8 +4978,17 @@ class MediaStoreDeviceTest {
                     snapshot.permissionRevision == newRevision && snapshot.photos.any { it.uri == unqueuedUri }
                 }
             }
-            assertTrue(vm.isGalleryPhotoCurrent(after.photos.single { it.uri == unqueuedUri }, newRevision))
+            val freshPhoto = after.photos.single { it.uri == unqueuedUri }
+            assertTrue(vm.isGalleryPhotoCurrent(freshPhoto, newRevision))
             assertFalse(vm.isGalleryPhotoCurrent(oldPhoto, firstRevision))
+            val acceptedBrowse = kotlinx.coroutines.CompletableDeferred<Boolean>()
+            vm.saveProgress(mode, freshPhoto, newRevision) { acceptedBrowse.complete(it) }
+            assertTrue("Current vertical gesture must save only its actual cursor",
+                kotlinx.coroutines.withTimeout(10_000) { acceptedBrowse.await() })
+            assertEquals(SortProgress(mode, freshPhoto.chronologicalMs, freshPhoto.id, freshPhoto.volume),
+                persistentDao.progressFor(mode))
+            assertNull(persistentDao.pendingFor(unqueuedUri.toString()))
+            assertNull(persistentDao.keptFor(unqueuedUri.toString()))
         } finally {
             persistentDao.removePending(listOf(uri.toString(), unqueuedUri.toString()))
             persistentDao.removeKept(unqueuedUri.toString())

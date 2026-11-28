@@ -58,6 +58,24 @@ class MediaSafetyTest {
         assertNotNull(MediaSafety.rejectTrash(original.copy(modifiedMs = null), actual))
     }
 
+    @Test fun incompleteNonpositiveMetadataMustNeverAuthorizeTrash() {
+        val validQueued = queued.copy(size = 2048L)
+        val validObserved = current.copy(size = 2048L)
+        for (invalid in listOf(0L, -1L)) {
+            assertNotNull(MediaSafety.rejectTrash(validQueued.copy(size = invalid),
+                validObserved.copy(size = invalid)))
+            assertNotNull(MediaSafety.rejectTrash(validQueued.copy(modifiedMs = invalid),
+                validObserved.copy(modifiedMs = invalid)))
+        }
+    }
+
+    @Test fun pendingMediaCannotBeMovedOrTrashed() {
+        val validQueued = queued.copy(size = 2048L)
+        val unpublished = current.copy(size = 2048L, pending = true)
+        assertNotNull(MediaSafety.rejectMove(validQueued, unpublished, destination))
+        assertNotNull(MediaSafety.rejectTrash(validQueued, unpublished))
+    }
+
     @Test fun trashedOrAlreadyLocatedInDestinationIsRejected() {
         assertNotNull(MediaSafety.rejectMove(queued,
             current.copy(trashed = true), destination))

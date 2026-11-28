@@ -19,18 +19,22 @@ data class ObservedMediaSource(
     val name: String,
     val modifiedMs: Long?,
     val trashed: Boolean,
-    val size: Long? = null
+    val size: Long? = null,
+    val pending: Boolean = false
 )
 
 object MediaSafety {
     /** Trash executes inside the OS dialog; incomplete evidence must not authorize it. */
     fun rejectTrash(queued: QueuedMediaSource, observed: ObservedMediaSource): String? = when {
+        observed.pending -> "Photo is still pending publication or editing."
         observed.trashed -> "Photo is already in system trash."
         observed.volume != queued.volume -> "Photo volume changed."
         observed.path != queued.path -> "Photo was moved externally."
         observed.name != queued.name -> "Photo was renamed since it was queued."
-        queued.modifiedMs == null || observed.modifiedMs == null ||
-            queued.size == null || observed.size == null -> "Photo metadata is incomplete."
+        queued.modifiedMs == null || queued.modifiedMs <= 0L ||
+            observed.modifiedMs == null || observed.modifiedMs <= 0L ||
+            queued.size == null || queued.size <= 0L ||
+            observed.size == null || observed.size <= 0L -> "Photo metadata is incomplete."
         queued.modifiedMs != observed.modifiedMs -> "Photo was modified since it was queued."
         queued.size != observed.size -> "Photo size changed since it was queued."
         else -> null
@@ -41,6 +45,7 @@ object MediaSafety {
         observed: ObservedMediaSource,
         destination: String
     ): String? = when {
+        observed.pending -> "Photo is still pending publication or editing."
         observed.trashed -> "Photo is already in system trash."
         observed.volume != queued.volume -> "Photo volume changed."
         observed.path != queued.path -> "Photo was moved externally; review its location."

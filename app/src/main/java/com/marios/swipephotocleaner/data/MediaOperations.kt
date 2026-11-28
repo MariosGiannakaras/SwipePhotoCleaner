@@ -48,9 +48,10 @@ class MediaOperations(
         val volume: String,
         val path: String,
         val name: String,
-        val size: Long,
+        val size: Long?,
         val modifiedMs: Long?,
-        val isTrashed: Boolean
+        val isTrashed: Boolean,
+        val isPending: Boolean
     )
 
     private fun read(uri: Uri): Current? {
@@ -60,7 +61,8 @@ class MediaOperations(
             MediaStore.MediaColumns.DISPLAY_NAME,
             MediaStore.MediaColumns.SIZE,
             MediaStore.MediaColumns.DATE_MODIFIED,
-            MediaStore.MediaColumns.IS_TRASHED
+            MediaStore.MediaColumns.IS_TRASHED,
+            MediaStore.MediaColumns.IS_PENDING
         )
         val args = Bundle().apply {
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
@@ -71,11 +73,15 @@ class MediaOperations(
                 volume = c.getString(c.getColumnIndexOrThrow(MediaStore.MediaColumns.VOLUME_NAME)),
                 path = c.getString(c.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)),
                 name = c.getString(c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)),
-                size = c.getLong(c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)),
-                modifiedMs = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED).let { idx ->
-                    if (c.isNull(idx)) null else c.getLong(idx) * 1000L
+                // Cursor.getLong(null) is not evidence of zero-sized content.
+                size = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE).let { idx ->
+                    if (c.isNull(idx)) null else c.getLong(idx).takeIf { it >= 0L }
                 },
-                isTrashed = c.getInt(c.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_TRASHED)) == 1
+                modifiedMs = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED).let { idx ->
+                    if (c.isNull(idx)) null else c.getLong(idx).takeIf { it > 0L }?.times(1000L)
+                },
+                isTrashed = c.getInt(c.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_TRASHED)) == 1,
+                isPending = c.getInt(c.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_PENDING)) == 1
             )
         }
     }
@@ -99,7 +105,7 @@ class MediaOperations(
                         QueuedMediaSource(entry.sourceVolume, entry.originalPath,
                             entry.originalName, entry.modifiedMs, entry.sourceSize),
                         ObservedMediaSource(current.volume, current.path, current.name,
-                            current.modifiedMs, current.isTrashed, current.size)
+                            current.modifiedMs, current.isTrashed, current.size, current.isPending)
                     )
                     if (reason != null) error(entry.originalName + ": " + reason)
                 }
@@ -164,7 +170,7 @@ class MediaOperations(
 
     private suspend fun matchedMove(item: PendingDecision, now: Current?): Boolean {
         val expected = item.expectedName ?: return false
-        if (now == null || now.isTrashed || now.volume != item.sourceVolume ||
+        if (now == null || now.isTrashed || now.isPending || now.volume != item.sourceVolume ||
             now.path != item.destinationPath || now.name != expected) return false
         val hash = item.expectedSha256 ?: return false
         return sha256(Uri.parse(item.photoUri)) == hash
@@ -180,12 +186,13 @@ class MediaOperations(
                 val current = read(Uri.parse(entry.photoUri))
                 if (shouldSkip(entry.photoUri)) return@forEach
                 when {
-                    entry.target == "trash" && current?.isTrashed == true ->
+                    entry.target == "trash" && current?.isTrashed == true && !current.isPending ->
                         dao.removePending(listOf(entry.photoUri))
                     entry.target == "folder" && matchedMove(entry, current) ->
                         dao.removePending(listOf(entry.photoUri))
                     entry.operationState == "in_flight" && entry.target == "folder" &&
                         current?.volume == entry.sourceVolume &&
+                        !current.isPending && !current.isTrashed &&
                         current.path == entry.originalPath &&
                         current.name == entry.originalName &&
                         entry.expectedSha256 != null &&
@@ -197,7 +204,7 @@ class MediaOperations(
                             errorMessage = "Prior move did not complete. Reconfirm to retry."
                         ))
                     entry.operationState == "in_flight" && entry.target == "trash" &&
-                        current != null && !current.isTrashed ->
+                        current != null && !current.isTrashed && !current.isPending ->
                         dao.savePending(entry.copy(
                             operationState = "pending",
                             errorMessage = "System trash was not completed. Reconfirm to retry."
@@ -234,7 +241,8 @@ class MediaOperations(
                     if (trash) {
                         // The Android system performed the trash request before reporting success.
                         dao.savePending(entry.copy(operationState = "in_flight"))
-                        if (read(uri)?.isTrashed == true) {
+                        val verifiedTrash = read(uri)
+                        if (verifiedTrash?.isTrashed == true && !verifiedTrash.isPending) {
                             dao.removePending(listOf(entry.photoUri))
                             done++
                         } else {
@@ -288,7 +296,7 @@ class MediaOperations(
             ),
             observed = ObservedMediaSource(
                 before.volume, before.path, before.name, before.modifiedMs,
-                before.isTrashed, before.size
+                before.isTrashed, before.size, before.isPending
             ),
             destination = destination
         )
@@ -347,7 +355,7 @@ class MediaOperations(
         val changed = resolver.update(uri, values, null, null)
         if (changed != 1) error("Android did not confirm a move.")
         val after = read(uri)
-        if (after == null || after.isTrashed || after.path != destination || after.name != chosen ||
+        if (after == null || after.isTrashed || after.isPending || after.path != destination || after.name != chosen ||
             after.volume != entry.sourceVolume || after.size != before.size ||
             sha256(uri) != hash) {
             error("Moved image could not be fully verified. Pending entry retained.")

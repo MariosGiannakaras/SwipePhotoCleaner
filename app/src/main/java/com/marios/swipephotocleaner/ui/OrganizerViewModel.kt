@@ -364,15 +364,28 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         Result.failure(failure)
     }
 
-    fun saveProgress(modeKey: String, cursor: SortKey, onResult: (Boolean) -> Unit) {
+    fun saveProgress(modeKey: String, photo: GalleryPhoto, permissionRevision: Int,
+                     onResult: (Boolean) -> Unit) {
+        fun rejectStale(): Boolean {
+            report("Gallery access or photo information changed. Review the photo again.")
+            return false
+        }
+        if (!isGalleryPhotoCurrent(photo, permissionRevision)) {
+            onResult(rejectStale())
+            return
+        }
         viewModelScope.launch {
             val saved = try {
                 progressLock.withLock {
-                    dao.saveProgress(SortProgress(modeKey, cursor.captureMs, cursor.id, cursor.volume))
+                    // Waiting for another swipe/Undo can suspend this action.
+                    // The target itself, not merely its old cursor, must still
+                    // belong to this exact permission and media revision.
+                    if (!isGalleryPhotoCurrent(photo, permissionRevision)) return@withLock rejectStale()
+                    dao.saveProgress(SortProgress(modeKey, photo.chronologicalMs, photo.id, photo.volume))
                     // Browsing is not Undo-able; invalidate only after a durable save.
                     if (undoState?.modeKey == modeKey) clearUndo()
+                    true
                 }
-                true
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -447,8 +460,10 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                                 sourceVolume = photo.volume,
                                 originalName = photo.name,
                                 captureMs = photo.captureMs,
-                                modifiedMs = photo.modifiedMs,
-                                sourceSize = photo.size
+                                // The gallery uses zero for unknown size; never turn
+                                // an unknown snapshot into complete trash evidence.
+                                modifiedMs = photo.modifiedMs?.takeIf { it > 0L },
+                                sourceSize = photo.size.takeIf { it > 0L }
                             ),
                             progress
                         )
