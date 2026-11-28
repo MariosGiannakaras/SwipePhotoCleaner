@@ -3,7 +3,7 @@
 ## Progress snapshot — mandatory report for every repository chat
 
 - **Milestones completed: 4/12 (33%). Phase 1/4 — approved v0.1.4 maintenance, source checkpoint.** Prior v0.1.3 remains the delivered signed release (12/12 for its own source). M01–04 source/document presence remain satisfied; M05–M12 reopened. Source changes for FIELD-01–05 and independent all-accessible-image A/B are present; actual compile, device/visual regression, deep-audit sign-off and APK not yet verified for new code.
-- **User action: None required.** Integrated [CI #134](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46170591407) is in progress on `4cff1d2f44e0aa57235ea48c2f9e6f3d8ebf0e38`; next checkpoint: reconcile actual runtime/visual evidence, correct any failure, audit sign-off, then signed release. No APK before audit PASS. Existing [v0.1.3 APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.3/SwipePhotoCleaner-0.1.3.apk) remains valid; no v0.1.4 yet.
+- **User action: None required.** Integrated [CI #134](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46170591407) failed at compilation on all lanes (duplicate annotation), corrected in source. Next checkpoint: deliberate integrated revalidation of corrected candidate, then runtime/visual reconciliation, independent audit and signed release. No APK before audit PASS. Existing [v0.1.3 APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.3/SwipePhotoCleaner-0.1.3.apk) remains valid; no v0.1.4 yet.
 - Branch: `main`; no open PR.
 
 ### Fixed milestones and evidence (12 total)
@@ -28,6 +28,8 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+- **2026-11-28 — CI #134 compiler failure diagnosed and fixed.** Retrieved actual logs for all three [CI #134](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46170591407) jobs; each failed `:app:compileDebugKotlin` with identical `Screens.kt:306:1 This annotation is not repeatable`. Removed one repeated PairEditorScreen OptIn; no other source/behavior change. All app Kotlin annotation stacks checked (no duplicate adjacent annotations); local connected test-plan 4/4 and git diff --check PASS, release gate blocks PENDING. Compilation halted before runtime or screenshots, so 4/12 remains (Phase 1/4). Next: push exact correction and deliberate integrated rerun. No user action required.
 
 - **2026-11-28 — CI #134 dispatched, in progress.** [Screenshots #134](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46170591407), exact candidate `4cff1d2f44e0aa57235ea48c2f9e6f3d8ebf0e38`; main pushed and locally matched tree, nonforce fast-forward ci-emulator from `9624dfbe2b7e3b7a134445eb0f9552c0dc55dc0b`, no active runs/open PR prior to dispatch, API observed in_progress. Await exact compile/lint/JVM/60 native tests/84 connected + 7 recovery frames and recovery assertions; no new sign-off or APK yet. 4/12, Phase 1/4; no user action required. Resume by checking this run directly.
 

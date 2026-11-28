@@ -11,6 +11,10 @@ AUDITED_SOURCE_COMMIT: NONE
 
 Release blocked pending exact-source compile, integrated runtime/visual evidence and independent sign-off for FIELD-01–05 and new independent A/B (PLAN; STATUS). v0.1.3 PASS below is historical evidence only. No APK until gate returns PASS.
 
+### CI #134 compile failure — correction 2026-11-28
+
+Exact source `4cff1d2f44e0aa57235ea48c2f9e6f3d8ebf0e38`, [CI #134](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46170591407), all three jobs completed failure. The three actual logs (connected 141057891298, recovery 141057891088, connected-extra 141057891409) each report the same Kotlin compiler error at `Screens.kt:306:1`: "This annotation is not repeatable." The implementation had inserted a second identical `@OptIn(ExperimentalComposeUiApi::class)` above PairEditorScreen. Removed the redundant annotation; no behavior, API, data or permission changes. Inspected the complete app Kotlin source annotation stacks: no identical adjacent repeats remain. Local connected test-plan 4/4 and git diff --check PASS; release audit gate correctly remains blocked. Compiler failure prevented JVM/lint, native flows and visual evidence; missing downstream summaries are consequent, not separate runtime findings. M05–M12 remain open; exact-source integrated CI retry required.
+
 ### Pre-CI chained review — 2026-11-28
 
 | Scenario | Code-level reconciliation and required runtime evidence |

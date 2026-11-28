@@ -303,7 +303,6 @@ private fun FolderCoverPlaceholder(modifier: Modifier) {
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun PairEditorScreen(
     pair: FolderPair?,
