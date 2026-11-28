@@ -1,11 +1,20 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PENDING
-OPEN_BLOCKING_FINDINGS: 1
-RUNTIME_EVIDENCE: PENDING
-VISUAL_EVIDENCE: PENDING
-REGRESSION_EVIDENCE: PENDING
-PREVIOUS_AUDITED_SOURCE_COMMIT: 063e1f919bfb389b7019fa8074ba4c5ee20fa374
+AUDIT_STATUS: PASS
+OPEN_BLOCKING_FINDINGS: 0
+RUNTIME_EVIDENCE: VERIFIED
+VISUAL_EVIDENCE: VERIFIED
+REGRESSION_EVIDENCE: VERIFIED
+AUDITED_SOURCE_COMMIT: 9624dfbe2b7e3b7a134445eb0f9552c0dc55dc0b
+
+## Exact-source #133 completed retry — Phase 1–3 regression sign-off — 2026-11-28
+
+[CI #133 attempt 2](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46161309912/attempts/2), exact source `9624dfbe2b7e3b7a134445eb0f9552c0dc55dc0b`: all three lane conclusions SUCCESS (connected retry 141033425872, carried connected-extra 141033457924 and recovery 141033426850). Independently retrieved all three job logs, confirmed exact checkout SHA, and reconciled their steps, inventories and frame payloads. Attempt 1's isolated Kotlin Compose plugin resolution failure is resolved by the same-source failed-lane retry; no source or dependency edit was needed.
+
+- **Compile/ABI:** 69/69 host regression methods (6+9+4+3+6+11+13+8+9), actual Kotlin/app compile and lintDebug PASS, AndroidJUnit signatures 62 PASS, JVM 91/91 zero failures/errors/skips, A11_limited and A11_boundary PASS. Actual debug Java instrumentation Javac output inspected by the gate: `RELEASE_LEGACY_ABI_PASS`, 40 allowed references, exact `stageLegacyPairAndPendingPhoto` method. Actual merged release manifest and ephemeral debug APK Analyzer verification PASS (versionCode 4, version 0.1.3, expected debuggability, no INTERNET or MANAGE_EXTERNAL_STORAGE). No candidate release packaged in CI.
+- **Native:** Android 17 system-images;android-37.2;google_apis_ps16k;x86_64; exact connected 30/30 + connected-extra 30/30, zero failures/errors/skips/missing/unexpected/duplicates; A05/A09/A10 PASS. A05 actual provider fixtures/catalog rows 49/49, scan 378/209/224 ms, 12 thumbnails 1717/326 ms, preview 363 ms/1,396,736 B, PSS 98,412→97,650 KiB, 2,592,798-byte JPEG hash 136 ms and verified move 1768 ms (emulator observations, not SLA). Recovery nine stages PASS; PID 7728 live OS consent, real revoke, denied/restored five consecutive quiet samples each and both assertion markers PASS. Existing cross-mode, undo/restart, queue integrity, third-party consent, partial failures, data preservation, permissions and performance findings reconciled to these actual exact-source tests.
+- **Visual:** extracted all 88 uniquely labelled compact WebP frames (36 connected +45 extra +7 recovery), checked strict base64, payload byte counts and decoded dimensions/format, reviewed all in 11 labelled contact sheets. Actual Home populated/reorder/live covers, all six screens, info/filter/sources, held/cancelled/settled gestures, selection/confirmation/partial retry, notifications (0/20 checked then 20/20 verified), folder picker and editor duplicate/exclusion states, portrait/panorama/zoom, review scroll restoration, actual OS move/trash consent, denied/limited/full and empty screens, plus A/current b.png and B/reference a.png matching viewport and multiple-reference control. No new actionable visual finding; compressed synthetic evidence only, not original-resolution or Samsung One UI.
+- **Independent changed-scope review:** exact diff from audited #132 source `063e1f919bfb389b7019fa8074ba4c5ee20fa374` is two workflows, two release upgrade fixtures, ABI checker, connected inventory and associated host tests, upgrade shell, AUDIT/STATUS. No production app, manifest, Room schema, model, dependencies or signing changes. Java staging checks actual code 3/schema 3 and pre-created empty tables, transactional exact rows and MediaStore JPEG/preferences hash; no candidate coroutine/Room/entity ABI. Separate Kotlin verification checks actual code 4, migrated defaults/IDs/timestamps/queue/cursor/exclusions/receipt absence and provider metadata/hash. Shell sequence requires real Home readiness, exact JUnit and log markers, force-stop then install -r and final cold launch; no uninstall or destructive reset, failed stage blocks publication. Compiled actual ABI and host negatives now independently verified in CI; the previous whole-app adversarial matrix and #132 audit remain applicable, and integrated runtime and visuals were fully repeated. REL-03 resolved in Phase 3 scope; actual signed v0.1.2→v0.1.3 migration and release proof still mandatory Phase 4. No blocker/critical/high/actionable-medium audit finding remains. Main differs from exact tested SHA only AUDIT.md and STATUS.md. M01–M10 complete; no v0.1.3 tag or release at this checkpoint. Fresh audited Build APK manual dispatch is the next action; do not rerun historical #6.
 
 ## CI #133 — partial exact-source evidence and dependency-resolution retry — 2026-11-28
 

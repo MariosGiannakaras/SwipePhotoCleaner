@@ -2,8 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-- **Milestones completed: 5/12 (41%). Phase 1/4 — exact-source revalidation of release upgrade fixture ABI.** [Build APK #6](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46159170586) actual release assembly, 91 JVM, lint, all three pinned signatures and merged/unsigned/signed manifests PASS, actual v0.1.2 installed and cold-launched; failed in legacy test before staging due to candidate coroutines ABI on old APK. REL-03 corrected by Java-only legacy stage and standalone current Kotlin verify, compiled ABI and staged assertion markers/readiness gates. 60/60 targeted host methods PASS, local Java 17 stub compilation/javap 43 allowed references and derived SQLite migration SQL checks PASS. Product code unchanged; test inputs/integrated workflow changed, so M06–M10 reopened pending exact CI. M11 actual signed upgrade and M12 APK delivery outstanding.
-- **User action: None required.** [CI #133](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46161309912) attempt 1: connected-extra 30/30 and recovery 9/9 PASS, actual debug Java instrumentation compilation verified in both, 52/88 screenshots decoded and visually reviewed. Connected failed before compilation resolving Kotlin Compose plugin 2.4.21; only failed job retried at identical source `9624dfbe2b7e3b7a134445eb0f9552c0dc55dc0b` (attempt 2 in progress). Remaining: compiled ABI gate, 91 JVM, connected 30/30, 36 remaining visuals, audit reconciliation before next Build APK. No release dispatched or published yet.
+- **Milestones completed: 10/12 (83%). Phase 4/4 — final signed APK build, actual upgrade and delivery.** [CI #133 attempt 2](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46161309912/attempts/2) exact `9624dfbe2b7e3b7a134445eb0f9552c0dc55dc0b` all three SUCCESS: 69 host methods, actual Android/java compile and lint, compiled legacy ABI (40 allowed references), 91/91 JVM, exact 60/60 Android instrumentation, all nine recovery stages and 88/88 compact emulator frames visually reviewed. M06–M10 restored, independent audit PASS. M11/M12 remain: verify actual signed in-place upgrade from v0.1.2 to v0.1.3 and deliver APK.
+- **Release dispatch pending.** No new Build APK has been started; #6 is historical, failed before legacy fixture staging. Fresh manually dispatched [Build APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/workflows/build-apk.yml) on main required; agent to attempt dispatch via available authorized controls. No v0.1.3 tag/release yet. No intermediate device QA required.
 - Branch: `main`; no open PR.
 
 ### Fixed milestones and evidence (12 total)
@@ -17,17 +17,19 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
 | M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
-| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
 | M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+- **2026-11-28 — Phase 1–3 COMPLETE, #133 exact-source audit PASS (10/12).** [#133 attempt 2](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46161309912/attempts/2) exact source `9624dfbe2b7e3b7a134445eb0f9552c0dc55dc0b`; failed-lane retry successful, all 3 conclusions green. 69 host, 91 JVM, actual compiled legacy ABI references=40, 62 method signatures, merged/debug manifest PASS, 60 exact Android tests, 9/9 recovery incl. live permission revoke and 88/88 unique actual WebP frames decoded/reviewed in 11 sheets. Changed scope restricted to release test ABI/harness and workflow inputs, no production app changes; independently reconciled with previous whole-app audit in AUDIT.md. M06–M10 restored; no blockers in audit scope. Latest main only docs differ from CI; no open PR/other active run. No v0.1.3 tag. M11 fresh manual Build APK (not #6 rerun), signed prior→candidate upgrade and publication; M12 delivery. No new release dispatch yet.
 
 - **2026-11-28 — CI #133 partial evidence and isolated dependency retry.** [#133](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46161309912) attempt 1 source `9624dfbe2b7e3b7a134445eb0f9552c0dc55dc0b`: connected-extra 141029021198 PASS (30 exact tests, zero failures/errors/skips), recovery 141029021240 PASS (all nine stages; live consent modal PID 7728, real OS revoke, five quiet samples per denied/restored phase, both explicit verified markers and one-test runs PASS). Both actually compiled debug Java instrumentation with Javac; all 69 host methods passed in these jobs. Reviewed 52 actual compact WebP frames (45+7) from those logs: comparison A/B and multiple references, selection/review, empty/permission states, editor/folder chooser, system consent and swipe transitions; no new release-blocking visual issue visible, compact evidence only. Connected 141029020880 failed before compilation with Gradle UnknownPluginException resolving `org.jetbrains.kotlin.plugin.compose:2.4.21` from configured repositories; other same-source jobs resolved and compiled. No source change justified by this isolated failure. GitHub accepted failed-jobs-only retry on same SHA; attempt 2 connected 141033425872 in compile/unit/lint step, other two lanes retained success. M06–M10 still pending compiled ABI gate, 91 JVM, remaining 30 connected cases and 36 actual frames. No release dispatch or user action.
 
