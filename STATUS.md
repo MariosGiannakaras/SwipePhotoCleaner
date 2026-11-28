@@ -2,8 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-- **Milestones completed: 5/12 (41%). Phase 1/4 — approved v0.1.4 maintenance, native validation pending.** Prior v0.1.3 remains the delivered signed release (12/12 for its own source). M01–05 satisfied: app and instrumented Kotlin compile, 93/93 JVM tests and lint PASS in #136; app code unchanged by the manifest-check correction. M06–M12 remain open. Connected-extra 30/30 and recovery 9/9 stages PASS; 55/91 actual frames inspected. Primary connected lane blocked by stale workflow version pins before native execution.
-- **User action: None required.** [CI #136](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46182334918) passed compilation, JVM/lint, extra native and recovery, but primary manifest gate had stale version pins. Both pins corrected, 70/70 host tests PASS. [CI #137](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46188289332) is in progress on exact `a15aea5bb92d924e72cd71ffc8a2a7788b370317`. Next: verify both manifests, compiled ABI/signatures, 60 native tests, recovery and all 91 frames before independent audit. No new APK until audit PASS; existing [v0.1.3 APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.3/SwipePhotoCleaner-0.1.3.apk) remains valid.
+- **Milestones completed: 10/12 (83%). Phase 4/4 — signed APK build, install and delivery pending.** M01–M10 complete for v0.1.4: exact [CI #137](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46188289332) all three lanes PASS, 93/93 JVM, lint, 60/60 native, 9/9 recovery stages, 91/91 unique decoded and visually inspected frames; independent causal whole-app audit PASS at `a15aea5bb92d924e72cd71ffc8a2a7788b370317`. No blocking/critical/high/actionable-medium findings. Physical Samsung v0.1.4 and large whole-gallery performance remain unmeasured.
+- **User action: None required yet; checking release dispatch capability.** Audit sign-off permits manual Build APK on main, unchanged audited source. M11 requires actual stable-signing release, real install/launch and upgrade from distributed v0.1.3; M12 requires verified release delivery. No v0.1.4 APK claimed. Existing [v0.1.3 APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.3/SwipePhotoCleaner-0.1.3.apk) remains valid.
 - Branch: `main`; no open PR.
 
 ### Fixed milestones and evidence (12 total)
@@ -17,17 +17,20 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
 | M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
-| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
 | M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+- **2026-11-28 — Phases 1–3 complete, exact audit PASS; 10/12.** [CI #137](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46188289332), exact `a15aea5bb92d924e72cd71ffc8a2a7788b370317`; fetched logs for jobs 141113048663/8822/8853 and verified same checkout, 70 host checks, compile/lint/93 JVM, merged release and ephemeral debug manifest, 62 compiled signatures, legacy Java ABI 40 references, disjoint 30+30 connected methods, A05/A09/A10/A11 and 9/9 recovery stages. 91 exact unique WebP log frames decoded and length/dimension/inventory verified, all reviewed across 16 sheets. Visual navigation/feedback, independent/scoped A/B, old destinations, consent/error/gesture and recovery regression verified; no new blocking visual findings. Independent causal whole-app re-review in AUDIT.md reconciles previous audited safety engines/schema/manifest (unchanged), all production delta, tests and exact runtime; zero open blocking/critical/high/actionable-medium. Audit directives PASS and exact SHA authorized; no app/build inputs changed after tested candidate. M06–M10 complete. Only post-audit actual signed build, install/launch/upgrade and delivery remain. Check release dispatch capability, no user QA. Existing v0.1.3 remains current installable version.
+
 
 - **2026-11-28 — CI #137 dispatched, in progress.** [Screenshots #137](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46188289332), exact corrected candidate `a15aea5bb92d924e72cd71ffc8a2a7788b370317`; matched local staged tree to remote main, no active runs/open PRs before nonforce advance of ci-emulator from `407ecb0c949e63f4557587d6d7bc249af2b491a4`. App source unchanged; manifest checks and host test updated, 70/70 host regression PASS. M05 independently evidenced by #136, 5/12 (41%) Phase 1/4. Await manifest/ABI/signatures, 60 native methods, recovery and all 91 actual frames (55 prior inspected, 36 not yet captured), then Phase 2 review/reconciliation. No user action required; resume by fetching #137 actual outcome directly.
 
