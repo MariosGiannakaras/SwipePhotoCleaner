@@ -45,8 +45,10 @@ jobs:
         run: python3 tools/test-android-sdk-install.py
       - name: Install Android SDK 37.2 with stable command-line tools
         run: bash tools/install-android-sdk.sh
-      - name: Verify release shell scripts
-        run: bash -n tools/sign-release-apks.sh && bash -n tools/verify-release-upgrade.sh
+      - name: Verify release shell scripts and signer parser (host-only)
+        run: |
+          bash -n tools/sign-release-apks.sh && bash -n tools/verify-release-upgrade.sh
+          python3 tools/test-release-signer.py
       - name: Download and pin the actual previously distributed v0.1.2 APK
         env:
           GH_TOKEN: ${{ github.token }}

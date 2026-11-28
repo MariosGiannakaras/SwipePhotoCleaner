@@ -1,13 +1,23 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-OPEN_BLOCKING_FINDINGS: 0
+AUDIT_STATUS: PENDING
+OPEN_BLOCKING_FINDINGS: 1
 RUNTIME_EVIDENCE: VERIFIED
 VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: 08a7b949c6178013b1ded69d368315945aa58484
+REGRESSION_EVIDENCE: PENDING
+PREVIOUS_AUDITED_SOURCE_COMMIT: 08a7b949c6178013b1ded69d368315945aa58484
 
-Historical #129 and #130 evidence remains below. The exact final integrated source now passes all Phase 1–3 gates. M11/M12 and actual signed delivery remain separate.
+Historic #129–#131 integrated evidence remains below. REL-01 reopened the scoped release-input gate, not the already verified Android runtime/visual scope. M11/M12 and actual signed delivery remain separate.
+
+## Phase 4 release #4 — signing-output compatibility finding REL-01 (2026-11-28)
+
+[Build APK #4 attempt 1](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46144092337), commit `85b7ce4afaabed9e3364c3cdf1e6812e122808a7`, job 140976221546: FAIL in Sign candidate and instrumentation. Actual audited source gate passed for `08a7b949c6178013b1ded69d368315945aa58484`; main difference was docs only. Key configuration nonempty check, SDK 37.2 installation, prior distributed v0.1.2 pinned SHA256 verification, release assembly, temporary instrumentation assembly, lintRelease, and 91/91 JVM PASS with zero failures/errors/skips, A11_limited/boundary PASS. No final signed candidate, emulator upgrade or publication; existing v0.1.2 intact, v0.1.3 absent.
+
+At 12:26:09 UTC actual baseline checksum OK. `apksigner verify --verbose --print-certs` reported Verifies, APK v3 signature true, exactly one signer, DN CN=SwipePhotoCleaner, RSA 3072, certificate SHA-256 masked by Actions. However 37.0.0 output is `V3.0 Signer: certificate SHA-256 digest: ...` (and V3.0 public-key/other cert labels), not historical `Signer #1 certificate SHA-256 digest: ...` observed in successful Build APK #3 with the same pinned distributed signing identity. Existing sed selected no record, causing an empty digest comparison and fatal error **before candidate signing**. This is an observed parser incompatibility, not proof that the key changed. No secrets or keys exposed, rotated, overwritten or reset. Pin verification remains mandatory, actual candidate and previous APK certificate equality must still pass.
+
+REL-01 is a release blocker; scope is host verification only. Fix: dedicated `tools/verify-release-signer.py` on every actual successfully verified APK (baseline, candidate, instrumentation) accepts legacy or scheme-qualified certificate records. Requires exactly one Verifies result and exactly one reported signer; requires ≥1 recognized, well-formed 64-hex SHA256 record, all equal normalized existing secret pin. Reject missing/malformed counts/digests, unknown/mixed formats, duplicate labels, other numbered signers, differing multi-scheme certs and bad pin. Unique multiple scheme records accepted only if every digest equals same pin and actual signer count one. No alternative certificate, bypass or retry. Actual zipalign/apksigner exit success, prior baseline hash, signing with existing keystore alias, manifest ID/version/non-debuggable/no prohibited permission, release candidate hash, actual signed upgrade and publication gates are unchanged. Parser errors never print secret pin or digest; existing tool output remains as before. Scope does not change app, model, Room schema, app dependencies, media logic, screens or integrated emulator/test inputs.
+
+Local validation: 13/13 Python test methods PASS (11 parser tests including exact prior/current prefixes, positive signers and negative/malformed cases; 2 actual shell-chain tests with mocked SDK/sha baseline covering both positive formats and six fail-closed stage cases). Tests use only synthetic pins, dummy fixtures and mock tool outputs; do not claim cryptographic APK verification from these tests. Bash syntax for both sign and verify-upgrade scripts, Python compile, and workflow YAML parse PASS. Release workflow runs regression tests before packaging. The test oracle initially omitted the scheme-prefix colon; corrected test fixtures to match actual run log, then all tests passed. Last audited integrated runtime and 88 visuals remain valid because no production or device test inputs modified; complete scoped review of exact new source and then restore gate. M06–M09 remain complete; M10 temporarily open pending re-signoff. M11 requires actual post-audit signing and upgrade; no distribution until success.
 
 ## Exact-source #131 independent Phase 1–3 audit sign-off — 2026-11-28
 

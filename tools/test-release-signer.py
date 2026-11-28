@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Regression for apksigner 37 output and the release-shell verification chain.
+No actual APK, Android SDK, private key, password or network is used.
+"""
+import base64
+import importlib.util
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parent.parent
+PARSER = ROOT / "tools/verify-release-signer.py"
+SPEC = importlib.util.spec_from_file_location("release_signer", PARSER)
+signer = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(signer)
+PIN = "a" * 64
+OTHER = "b" * 64
+
+# The two prefixes are reproduced from successful prior signing and the failing
+# v0.1.2 baseline verification in Build APK #4; digests are synthetic.
+HEADER = """Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): false
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified for SourceStamp: false
+Number of signers: 1
+"""
+
+
+def report(*records):
+    return HEADER + "\n".join(records) + "\n"
+
+
+def record(prefix, digest=PIN):
+    separator = ":" if prefix.startswith("V") else ""
+    return f"{prefix}{separator} certificate SHA-256 digest: {digest}"
+
+
+class SignerParserTest(unittest.TestCase):
+    def test_legacy_single_signer(self):
+        self.assertEqual(signer.verify_signer(report(record("Signer #1")), PIN), "legacy")
+
+    def test_observed_v3_scheme_signer(self):
+        self.assertEqual(signer.verify_signer(report(record("V3.0 Signer")), PIN), "scheme")
+
+    def test_multiple_scheme_reports_same_certificate(self):
+        self.assertEqual(signer.verify_signer(
+            report(record("V2.0 Signer"), record("V3.0 Signer")), PIN), "scheme")
+
+    def test_pin_normalization(self):
+        pin = ":".join(["AA"] * 32)
+        self.assertEqual(signer.verify_signer(
+            report(record("V3.0 Signer", PIN.upper())), pin), "scheme")
+
+    def test_wrong_certificate_both_formats(self):
+        for prefix in ("Signer #1", "V3.0 Signer"):
+            with self.subTest(prefix=prefix), self.assertRaises(ValueError):
+                signer.verify_signer(report(record(prefix, OTHER)), PIN)
+
+    def test_multiple_schemes_different_certificates_rejected(self):
+        with self.assertRaises(ValueError):
+            signer.verify_signer(report(record("V2.0 Signer"), record("V3.0 Signer", OTHER)), PIN)
+
+    def test_missing_duplicate_or_multiple_signer_count(self):
+        for replacement in ("", "Number of signers: 2", "Number of signers: 1\nNumber of signers: 1"):
+            with self.subTest(replacement=replacement), self.assertRaises(ValueError):
+                signer.verify_signer(report(record("V3.0 Signer")).replace(
+                    "Number of signers: 1", replacement), PIN)
+
+    def test_missing_or_malformed_certificate(self):
+        for records in ([], [record("V3.0 Signer", "a" * 63)],
+                        [record("V3.0 Signer", "g" * 64)],
+                        [record("V3.0 Signer"), "V2.0 Signer certificate SHA-256 digest"]):
+            with self.subTest(records=records), self.assertRaises(ValueError):
+                signer.verify_signer(report(*records), PIN)
+
+    def test_duplicate_mixed_or_other_signer_records(self):
+        for records in ([record("V3.0 Signer"), record("V3.0 Signer")],
+                        [record("Signer #1"), record("V3.0 Signer")],
+                        [record("Signer #1"), record("Signer #2")],
+                        [record("V3.0 Signer"), record("Unrecognized Signer")]):
+            with self.subTest(records=records), self.assertRaises(ValueError):
+                signer.verify_signer(report(*records), PIN)
+
+    def test_missing_verify_success_or_bad_pin(self):
+        for text, pin in ((report(record("Signer #1")).replace("Verifies", "DOES NOT VERIFY"), PIN),
+                          (report(record("Signer #1")), ""),
+                          (report(record("Signer #1")), "a" * 63)):
+            with self.subTest(pin=pin), self.assertRaises(ValueError):
+                signer.verify_signer(text, pin)
+
+    def test_cli_does_not_print_certificate_or_pin(self):
+        env = dict(os.environ, SPC_RELEASE_CERT_SHA256=PIN)
+        p = subprocess.run(["python3", str(PARSER)], env=env, text=True,
+                           input=report(record("V3.0 Signer", OTHER)), capture_output=True)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("differs from pinned", p.stderr)
+        self.assertNotIn(PIN, p.stdout + p.stderr)
+        self.assertNotIn(OTHER, p.stdout + p.stderr)
+
+
+# Simulate the full shell sequence. Verification is a mock, but the actual shell
+# invokes the real parser and real filesystem/checksum operations for candidate.
+MOCK_SDK = r'''#!/usr/bin/env python3
+import os
+from pathlib import Path
+import shutil
+import sys
+tool = Path(sys.argv[0]).name
+args = sys.argv[1:]
+mode = os.environ["MOCK_MODE"]
+name = Path(args[-1]).name
+with open(os.environ["MOCK_EVENTS"], "a") as f:
+    f.write(f"{tool} {args[0]} {name}\n")
+if tool == "zipalign":
+    if args[0] != "-c":
+        shutil.copyfile(args[-2], args[-1])
+elif tool == "apksigner":
+    if args[0] == "sign":
+        shutil.copyfile(args[-1], args[args.index("--out") + 1])
+    elif args[0] == "verify":
+        if mode == "verify-exit" and name == "SwipePhotoCleaner-0.1.2.apk":
+            sys.exit(1)
+        prefix = "Signer #1" if mode == "legacy" else "V3.0 Signer:"
+        wrong = ((mode == "bad-baseline" and name == "SwipePhotoCleaner-0.1.2.apk")
+                 or (mode == "bad-candidate" and name == "SwipePhotoCleaner-0.1.3.apk")
+                 or (mode == "bad-instrumentation" and name == "instrumentation.apk"))
+        print("Verifies\nNumber of signers: 1")
+        print(prefix + " certificate SHA-256 digest: " + ("b" if wrong else "a") * 64)
+    else:
+        sys.exit(2)
+elif tool == "aapt":
+    base = name == "SwipePhotoCleaner-0.1.2.apk"
+    print("package: name='com.marios.swipephotocleaner' versionCode='"
+          + ("3" if base else "4") + "' versionName='" + ("0.1.2" if base else "0.1.3") + "'")
+    if mode == "bad-manifest" and not base:
+        print("application-debuggable")
+else:
+    sys.exit(2)
+'''
+MOCK_SHA = r'''#!/bin/sh
+# The actual v0.1.2 hash is pinned in production; only the mock baseline check
+# is substituted because this fixture is not an APK. Candidate hash is real.
+if [ "$1" = "-c" ]; then
+    cat >/dev/null
+    [ "$MOCK_MODE" != bad-baseline-hash ]
+else
+    exec /usr/bin/sha256sum "$@"
+fi
+'''
+
+
+class SigningChainTest(unittest.TestCase):
+    def run_mode(self, mode):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sdk = root / "sdk/build-tools/37.0.0"
+            sdk.mkdir(parents=True)
+            for name in ("zipalign", "apksigner", "aapt"):
+                path = sdk / name
+                path.write_text(MOCK_SDK)
+                path.chmod(0o755)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            sha = bin_dir / "sha256sum"
+            sha.write_text(MOCK_SHA)
+            sha.chmod(0o755)
+            (root / "tools").mkdir()
+            for name in ("sign-release-apks.sh", "verify-release-signer.py"):
+                shutil.copyfile(ROOT / "tools" / name, root / "tools" / name)
+            for name in ("app/build/outputs/apk/release/app-release-unsigned.apk",
+                         "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+                         "runner/spc-release/SwipePhotoCleaner-0.1.2.apk"):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("synthetic mock fixture: " + name)
+            env = dict(os.environ, MOCK_MODE=mode, MOCK_EVENTS=str(root / "events"),
+                       ANDROID_HOME=str(root / "sdk"), RUNNER_TEMP=str(root / "runner"),
+                       SPC_RELEASE_KEYSTORE_B64=base64.b64encode(b"not-a-key").decode(),
+                       SPC_RELEASE_KEYSTORE_PASSWORD="not-a-password", SPC_RELEASE_CERT_SHA256=PIN,
+                       PATH=str(bin_dir) + os.pathsep + os.environ["PATH"])
+            proc = subprocess.run(["bash", "tools/sign-release-apks.sh"], cwd=root,
+                                  env=env, capture_output=True, text=True, timeout=15)
+            events = (root / "events").read_text().splitlines() if (root / "events").exists() else []
+            output = proc.stdout + proc.stderr
+            sums = (root / "runner/spc-release/SHA256SUMS.txt").exists()
+            return proc.returncode, output, events, sums
+
+    def test_full_signing_chain_both_formats(self):
+        for mode in ("legacy", "scheme"):
+            with self.subTest(mode=mode):
+                code, output, events, sums = self.run_mode(mode)
+                self.assertEqual(code, 0, output)
+                self.assertEqual(output.count("RELEASE_SIGNER_PIN_PASS"), 3)
+                self.assertIn("RELEASE_SIGNATURE_AND_MANIFEST_PASS version=0.1.3 code=4", output)
+                self.assertTrue(sums)
+                verifies = [x for x in events if x.startswith("apksigner verify")]
+                self.assertEqual(verifies, [
+                    "apksigner verify SwipePhotoCleaner-0.1.2.apk",
+                    "apksigner verify SwipePhotoCleaner-0.1.3.apk",
+                    "apksigner verify instrumentation.apk",
+                ])
+
+    def test_fail_closed_at_each_chain_boundary(self):
+        for mode, attempted_verifications in (
+            ("bad-baseline-hash", 0), ("verify-exit", 1), ("bad-baseline", 1),
+            ("bad-candidate", 2), ("bad-instrumentation", 3), ("bad-manifest", 3)
+        ):
+            with self.subTest(mode=mode):
+                code, output, events, sums = self.run_mode(mode)
+                self.assertNotEqual(code, 0, output)
+                self.assertFalse(sums)
+                self.assertNotIn("RELEASE_SIGNATURE_AND_MANIFEST_PASS", output)
+                self.assertEqual(sum(x.startswith("apksigner verify") for x in events),
+                                 attempted_verifications)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

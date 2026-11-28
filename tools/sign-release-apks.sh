@@ -28,13 +28,13 @@ sign() {
 }
 
 verify_signed() {
-  local apk="$1" verification cert
+  local apk="$1" verification
   "$tools/zipalign" -c -P 16 4 "$apk"
   verification="$("$tools/apksigner" verify --verbose --print-certs "$apk")"
   printf '%s\n' "$verification"
-  cert="$(printf '%s\n' "$verification" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]')"
-  [[ "$cert" == "$expected" ]] || { echo "::error::APK signer differs from pinned release certificate"; exit 1; }
-  [[ "$(printf '%s\n' "$verification" | grep -Ec '^Signer #[0-9]+ certificate SHA-256 digest:')" -eq 1 ]]
+  # Accept both historical and current scheme-qualified reports, while
+  # requiring one actual signer and every reported certificate to match.
+  python3 tools/verify-release-signer.py <<< "$verification"
 }
 
 assert_release() {
