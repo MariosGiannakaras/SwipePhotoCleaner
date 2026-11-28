@@ -14,8 +14,8 @@ import org.junit.runner.RunWith
 import java.security.MessageDigest
 
 /**
- * Only runs on the signed v0.1.3 candidate after in-place upgrade.
- * The legacy Java test stages v0.1.2 without candidate dependencies.
+ * Only runs on the signed v0.1.4 candidate after in-place upgrade.
+ * The legacy Java test stages v0.1.3 without candidate dependencies.
  * No release APK includes instrumentation code or synthetic fixture images.
  */
 @RunWith(AndroidJUnit4::class)
@@ -28,7 +28,7 @@ class ReleaseUpgradeDeviceTest {
 
     @Test fun signedUpgradePreservesPairAndPendingPhoto() {
         assertEquals("verify", InstrumentationRegistry.getArguments().getString("spc_release_upgrade"))
-        assertEquals(4L, context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode)
+        assertEquals(5L, context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode)
         assertTrue(pref.contains("uri"))
         runBlocking {
             val dao = AppDatabase.get(context).dao()
@@ -41,13 +41,15 @@ class ReleaseUpgradeDeviceTest {
             assertEquals(destination, pair.rightPath)
             assertTrue(pair.showLeftSource)
             assertFalse(pair.showRightSource)
-            assertNull(pair.name)
-            assertEquals(0L, pair.sortOrder)
+            assertEquals("Upgrade preserved pair", pair.name)
+            assertEquals(7L, pair.sortOrder)
             assertEquals(pref.getLong("createdAt", -1), pair.createdAt)
-            assertEquals(mapOf("Pictures/UpgradeExcluded/" to true), dao.allExclusions().asFolderRules())
+            assertEquals(mapOf("Pictures/UpgradeExcluded/" to true, "Pictures/UpgradeExcluded/Included/" to false), dao.allExclusions().asFolderRules())
             assertEquals(SortProgress("pair:$pairId", 123L, 7L, MediaStore.VOLUME_EXTERNAL_PRIMARY),
                 dao.progressFor("pair:$pairId"))
-            assertNull(dao.lastBatchReceipt())
+            assertEquals(BatchReceipt(batchId = "upgrade-fixture-receipt", isTrash = false, total = 2,
+                processed = 2, verified = 1, status = "completed", updatedAt = pref.getLong("createdAt", -1)),
+                dao.lastBatchReceipt())
             val pending = dao.allPending().single()
             assertEquals(uri.toString(), pending.photoUri)
             assertEquals(destination, pending.destinationPath)
@@ -68,7 +70,7 @@ class ReleaseUpgradeDeviceTest {
             // Only this fixture exists in the disposable emulator; leave
             // its unchanged state for final release launch evidence.
         }
-        Log.i("SPC_RELEASE_UPGRADE", "RELEASE_UPGRADE_VERIFY_PASS version=4 fixture=preserved")
+        Log.i("SPC_RELEASE_UPGRADE", "RELEASE_UPGRADE_VERIFY_PASS version=5 fixture=preserved")
     }
 
     private data class Metadata(val path: String, val name: String, val size: Long, val modifiedMs: Long)

@@ -62,15 +62,15 @@ stop_legacy() {
   [[ -z "$pids" ]] || fail "Legacy app still running after force-stop"
 }
 
-adb install "$dir/SwipePhotoCleaner-0.1.2.apk"
+adb install "$dir/SwipePhotoCleaner-0.1.3.apk"
 adb install "$dir/instrumentation.apk"
 adb shell pm grant "$app" android.permission.READ_MEDIA_IMAGES
-launch 3
-phase stage "$stage_test" "RELEASE_UPGRADE_STAGE_PASS version=3 schema=3 fixture=committed"
+launch 4
+phase stage "$stage_test" "RELEASE_UPGRADE_STAGE_PASS version=4 schema=6 fixture=committed"
 stop_legacy
 # No uninstall, clear-data, downgrade, debug signature or replacement signing key.
-adb install -r "$dir/SwipePhotoCleaner-0.1.3.apk"
-launch 4
-phase verify "$verify_test" "RELEASE_UPGRADE_VERIFY_PASS version=4 fixture=preserved"
-launch 4
-echo "RELEASE_INSTALL_UPGRADE_PASS actual distributed signed version 3 -> 4; saved pair, queued photo and unchanged synthetic bytes"
+adb install -r "$dir/SwipePhotoCleaner-0.1.4.apk"
+launch 5
+phase verify "$verify_test" "RELEASE_UPGRADE_VERIFY_PASS version=5 fixture=preserved"
+launch 5
+echo "RELEASE_INSTALL_UPGRADE_PASS actual distributed signed version 4 -> 5; saved pair, queued photo and unchanged synthetic bytes"

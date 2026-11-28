@@ -7,6 +7,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,6 +42,7 @@ internal fun SimilaritySheet(
     var result by remember(photos, attempt) { mutableStateOf<SimilarityResult?>(null) }
     var failed by remember(photos, attempt) { mutableStateOf(false) }
     var kind by remember { mutableStateOf(SimilarityKind.EXACT) }
+    val resultListState = rememberLazyListState()
     var comparing by remember(photos, attempt) { mutableStateOf<SimilarityGroup?>(null) }
     val available = remember(photos) { photos.toHashSet() }
     // Foreground-only analysis: closing or backgrounding cancels this scan.
@@ -121,7 +123,7 @@ internal fun SimilaritySheet(
                     style = MaterialTheme.typography.bodySmall)
                 val groups = current.groups.filter { it.kind == kind }
                 if (groups.isEmpty()) Text("No matches found in this category.")
-                else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp),
+                else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp), state = resultListState,
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(groups, key = { it.id }) { group ->
                         OutlinedCard(modifier = Modifier.fillMaxWidth()

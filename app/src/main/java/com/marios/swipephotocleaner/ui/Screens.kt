@@ -802,8 +802,11 @@ fun SortDeckScreen(
                                 scopeSaving -> "Saving source filter…"
                                 !scopeReady || cursorFailed -> "Unable to read saved sorting progress."
                                 galleryFailed -> "Unable to read gallery."
-                                cursorLoaded && galleryReady -> if (scope.range != SortRange.ALL || scope.folders.isNotEmpty())
-                                    "No photos match these filters" else "No photos to sort"
+                                cursorLoaded && galleryReady -> when {
+                                    activeGroup != null -> "No photos left in this group"
+                                    scope.range != SortRange.ALL || scope.folders.isNotEmpty() -> "No photos match these filters"
+                                    else -> "No photos to sort"
+                                }
                                 else -> "Loading progress…"
                             }, color = Color.White)
                             if (scopeSaving) {

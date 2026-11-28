@@ -14,7 +14,7 @@ guard = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(guard)
 XML = '''<manifest xmlns:android="http://schemas.android.com/apk/res/android"
  xmlns:tools="http://schemas.android.com/tools" package="com.marios.swipephotocleaner"
- android:versionName="0.1.3" android:versionCode="4">
+ android:versionName="0.1.4" android:versionCode="5">
  <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
  <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
  <application android:allowBackup="false"/>
@@ -22,7 +22,7 @@ XML = '''<manifest xmlns:android="http://schemas.android.com/apk/res/android"
 
 
 class ManifestTest(unittest.TestCase):
-    def check(self, xml=XML, code="4", version="0.1.3", debug=False):
+    def check(self, xml=XML, code="5", version="0.1.4", debug=False):
         with contextlib.redirect_stdout(io.StringIO()):
             return guard.inspect(xml, code, version, debug)
 
@@ -30,8 +30,8 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("android.permission.READ_MEDIA_IMAGES", self.check())
 
     def test_historical_baseline(self):
-        self.check(XML.replace('versionName="0.1.3"', 'versionName="0.1.2"')
-                   .replace('versionCode="4"', 'versionCode="3"'), code="3", version="0.1.2")
+        self.check(XML.replace('versionName="0.1.4"', 'versionName="0.1.3"')
+                   .replace('versionCode="5"', 'versionCode="4"'), code="4", version="0.1.3")
 
     def test_debug_only_when_expected(self):
         debug = XML.replace("<application ", '<application android:debuggable="true" ')
@@ -44,8 +44,8 @@ class ManifestTest(unittest.TestCase):
 
     def test_wrong_package_version_code_or_name(self):
         for old, new in (("com.marios.swipephotocleaner", "com.example.other"),
-                         ('versionCode="4"', 'versionCode="5"'),
-                         ('versionName="0.1.3"', 'versionName="0.1.2"')):
+                         ('versionCode="5"', 'versionCode="6"'),
+                         ('versionName="0.1.4"', 'versionName="0.1.3"')):
             with self.subTest(old=old), self.assertRaisesRegex(ValueError, "identity/version"):
                 self.check(XML.replace(old, new))
 

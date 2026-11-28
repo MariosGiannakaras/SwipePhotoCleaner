@@ -338,9 +338,15 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 else {
                     // Do not reveal a stale empty Home between the transaction and
                     // the Room observer publication. Never retry an already saved insert.
-                    val expected = dao.pairFor(saved)
-                    val observed = if (expected == null) null else withTimeoutOrNull(5_000) {
-                        pairs.filterNotNull().first { expected in it }
+                    val effectiveLeft = showLeft && !FolderRules.isExcluded(left, excluded)
+                    val effectiveRight = showRight && !FolderRules.isExcluded(right, excluded)
+                    val effectiveName = name?.trim()?.takeIf { it.isNotEmpty() }
+                    val observed = withTimeoutOrNull(5_000) {
+                        pairs.filterNotNull().first { rows -> rows.any {
+                            it.id == saved && it.leftPath == left && it.rightPath == right &&
+                                it.showLeftSource == effectiveLeft && it.showRightSource == effectiveRight &&
+                                it.name == effectiveName
+                        } }
                     }
                     if (observed == null) report("Pair saved. The list is still refreshing.")
                     onSaved()

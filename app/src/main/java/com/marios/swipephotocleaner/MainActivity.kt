@@ -21,6 +21,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -183,6 +188,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     }
 
     val pairsState by vm.pairs.collectAsState()
+    val progressKeys by vm.progressKeys.collectAsState()
     val pendingState by vm.pending.collectAsState()
     val exclusionsState by vm.exclusions.collectAsState()
     val keptState by vm.kept.collectAsState()
@@ -190,7 +196,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val batchReceipts by vm.batchReceipts.collectAsState()
     val batchReceipt = batchReceipts?.firstOrNull()
     val roomReady = storageFaults.isEmpty() && pairsState != null && pendingState != null &&
-        exclusionsState != null && keptState != null && batchReceipts != null
+        exclusionsState != null && keptState != null && batchReceipts != null && progressKeys != null
     val pairs = pairsState.orEmpty()
     val pending = pendingState.orEmpty()
     val exclusions = exclusionsState.orEmpty()
@@ -205,7 +211,6 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         galleryCurrent) snapshot.photos else emptyList()
     val message by vm.message.collectAsState()
     val successMessage by vm.successMessage.collectAsState()
-    val progressKeys by vm.progressKeys.collectAsState()
     // The read survives Home leaving/re-entering; a permission or batch
     // revision still discards the old metadata immediately.
     val storageUsage = rememberStorageUsage(photos, galleryCurrent && !snapshot.failed && access != Access.DENIED,
@@ -500,7 +505,9 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                     Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text(feedback, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                            Text(feedback, Modifier.weight(1f).heightIn(max = 96.dp)
+                                .verticalScroll(rememberScrollState()).semantics { liveRegion = LiveRegionMode.Polite },
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface)
                             if (galleryFailed) TextButton(onClick = {
                                 vm.clearMessage()

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -48,6 +49,7 @@ internal fun GalleryCompareScreen(
         focusManager.clearFocus(force = true)
         keyboard?.hide()
     }
+    val gridState = rememberLazyGridState()
     var search by remember { mutableStateOf("") }
     var picks by remember { mutableStateOf(emptyList<GalleryPhoto>()) }
     var comparing by remember { mutableStateOf(false) }
@@ -114,7 +116,7 @@ internal fun GalleryCompareScreen(
                         color = Color.White)
                 }
             } else {
-                LazyVerticalGrid(columns = GridCells.Adaptive(104.dp),
+                LazyVerticalGrid(columns = GridCells.Adaptive(104.dp), state = gridState,
                     modifier = Modifier.weight(1f).fillMaxWidth().testTag("galleryCompareGrid"),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
