@@ -27,6 +27,9 @@ SwipePhotoCleaner separates deciding what to do with a photo from actually chang
 - **Review and batch actions** — preview queued images, select items, change their destination or remove them from the queue.
 - **Photo preview** — browse pending images as an album, with pinch and double-tap zoom.
 - **Folder exclusions** — exclude folders and their descendants from the sorting gallery while keeping them selectable as destinations.
+- **Similarity search and comparison** — find exact files, visual duplicates and similar shots in the current eligible gallery, locally; compare the current photo with another using A/B and cycle references in larger groups. No automatic deletion.
+- **Storage overview** — primary device capacity and accessible photo/video counts and sizes, including limited-access indications. Video sorting is not supported.
+- **Refined sorting and recovery** — persistent source/time filters, photo information, zoom, group review, range selection, batch progress/results and conservative interruption recovery.
 
 ### How to use
 
@@ -42,7 +45,7 @@ SwipePhotoCleaner separates deciding what to do with a photo from actually chang
 
 The latest published signed release is available in [GitHub Releases](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/latest). Download the release APK and, if desired, verify it against the accompanying `SHA256SUMS.txt`. Open the APK on an Android 11 or newer device and allow installation from that source if Android prompts. Grant photo access to the app; limited access means only accessible images can be sorted.
 
-For updates, install the newer signed APK over the existing app. Do not uninstall first if you want to preserve the app's local state. This repository and its release assets are private; access requires an authorized GitHub account.
+For updates, install the newer signed APK over the existing app. Do not uninstall first if you want to preserve the app's local state. The repository and its published release assets are public.
 
 ## Photo safety and privacy
 
@@ -57,7 +60,7 @@ For updates, install the newer signed APK over the existing app. Do not uninstal
 | Component | Requirement |
 | --- | --- |
 | Minimum Android version | Android 11 (API 30) |
-| Compile / target SDK | Android 17 (API 37) — development candidate |
+| Compile / target SDK | Android 17 (compile API 37.2 / target API 37) |
 | Java | JDK 17 |
 | Gradle | 9.6.0 |
 | Android Gradle plugin | 9.5.0 (built-in Kotlin) |
@@ -82,7 +85,7 @@ Use only synthetic disposable media for tests. Follow [AGENTS.md](AGENTS.md) for
 | [AUDIT.md](AUDIT.md) | Audit evidence and release gate |
 | [AGENTS.md](AGENTS.md) | Engineering, validation and delivery instructions |
 
-The next development update includes approved UX improvements in progress; see STATUS.md rather than treating proposed or unverified features as part of the released APK.
+The current verified signed release is [v0.1.3](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.3) (versionCode 4). It passed the integrated Android 17 emulator tests, visual review, independent audit and actual in-place signed v0.1.2 upgrade. See STATUS.md for evidence and remaining device-specific limitations.
 
 ## Signed releases (maintainer)
 
@@ -90,4 +93,4 @@ Only after the current audited-source gate is green, manually run **Build APK** 
 
 One-time signing setup (already completed for distributed v0.1.1) on the repository owner's Windows computer (JDK/keytool and GitHub CLI required): sign in with `gh auth login`, then run the committed `tools/setup-release-signing.ps1`. It creates or reuses the password-protected PKCS12 key in `$HOME/SwipePhotoCleaner-signing/release.p12`, provisions three private Actions secrets without printing them, and refuses to overwrite an existing signing configuration. Preserve a private backup of the keystore and password; **do not send either in chat or commit them**. The three secret names are `SPC_RELEASE_KEYSTORE_B64`, `SPC_RELEASE_KEYSTORE_PASSWORD`, `SPC_RELEASE_CERT_SHA256`. No passwords or private key bytes are committed. If setup is partial, inspect before any retry; never regenerate a signing identity just because a build failed.
 
-The release workflow verifies the pinned signing certificate, non-debuggable application ID/version, SHA-256, Android install and launch, and an upgrade from the actual prior distributed APK downloaded from its immutable private release and checked against its verified SHA-256. Never re-sign or rebuild that baseline. Verify persisted Room state and synthetic media integrity. Increment `versionCode` for each update and keep the application ID unchanged. Publish only the verified signed release APK and checksum; test APKs remain ephemeral.
+The release workflow verifies the pinned signing certificate, non-debuggable application ID/version, SHA-256, Android install and launch, and an upgrade from the actual prior distributed APK downloaded from its published release and checked against its verified SHA-256. Never re-sign or rebuild that baseline. Verify persisted Room state and synthetic media integrity. Increment `versionCode` for each update and keep the application ID unchanged. Publish only the verified signed release APK and checksum; test APKs remain ephemeral.
