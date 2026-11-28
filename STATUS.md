@@ -2,8 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-- **Milestones completed: 9/12 (75%). Phase 3/4 — scoped release-input re-audit.** App integrated #131 evidence remains 91/91 JVM, 60/60 Android, 9/9 recovery and 88/88 visuals; app source unchanged. [Build APK #4](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46144092337) passed audit gate, baseline hash, release build/lint and 91 JVM, but failed baseline signer-output parsing (`V3.0 Signer` rather than legacy prefix). Fixed host parser and regression tests, 13/13 local PASS, no key/identity change. M10 temporarily reopened until exact correction is re-audited; M11/M12 pending, no v0.1.3 APK.
-- **User action: None required during scoped re-audit.** Once gate restored on exact new release-input SHA, manually dispatch new Build APK on main (not rerun old #4 source).
+- **Milestones completed: 10/12 (83%). Phase 4/4 — signed APK packaging, verification and delivery.** [Build APK #4](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46144092337) passed audit gate, release compile/lint, 91 JVM and actual baseline checksum; blocked on changed certificate-output prefix. REL-01 fixed and scoped re-audit PASS for `0942f8323e6771686528b66451e3e55722062d5a` (13/13 host regressions incl. mock full signing chain; strict workflow preflight PASS; no app/Android-test inputs changed). Existing #131 Android runtime 60/60, nine recovery and 88/88 visual evidence preserved. No v0.1.3 signed APK yet; v0.1.2 intact.
+- **User action required: one NEW manual dispatch on main.** Open [Build APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/workflows/build-apk.yml), Run workflow → main → Run workflow. Expect Build APK #5, not rerun old #4 (old source). Connector does not dispatch new workflows; release gate remains manual-only, unchanged. Agent verifies actual signature, upgrade/install/launch and release digest after execution.
 - Branch: `main`; no open PR.
 
 ### Fixed milestones and evidence (12 total)
@@ -21,13 +21,15 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
 | M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
 | M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
 | M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+- **2026-11-28 — REL-01 scoped release-input audit PASS restored (10/12, Phase 4/4).** Actual #4 certificate format incompatibility corrected and exercised with 13 passing host regression methods, including legacy and scheme-prefix mock shell chains, exact pin mismatch/invalid-count/format rejection, baseline/candidate/instrumentation/manifest failure and missing strict preflight command; Python/Bash/YAML checks PASS. Verified exact four changed release inputs match locally tested Git blobs, comparison from `08a7b949c6178013b1ded69d368315945aa58484` to `0942f8323e6771686528b66451e3e55722062d5a` only those four + AUDIT/STATUS docs. No new integrated emulator CI needed; production code/tests unchanged and previous #131 proof applicable. New audit gate records exact corrected release-input SHA. No signing secret changed or exposed; prior signed v0.1.2 intact. User action: open [Build APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/workflows/build-apk.yml), start new Run workflow on main (not rerun #4). M11 signed verification/upgrade and M12 delivery pending.
 
 - **2026-11-28 — Build APK #4 failure diagnosed and host signing parser fixed.** [Run #4 attempt 1](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46144092337), source `85b7ce4afaabed9e3364c3cdf1e6812e122808a7`, job 140976221546: audit gate and signing prerequisites, actual v0.1.2 SHA, compile/package candidate, lintRelease, 91/91 JVM PASS. Actual existing v0.1.2 APK apksigner Verifies, v3 true, one signer, scheme-prefixed certificate record. Old extraction only matches `Signer #1`, hence empty cert; no proof of signing identity change. REL-01 correction accepts legacy/current prefix, preserves exact one-signer/pin/zipalign/apksigner/baseline/manifest/upgrade safety, fail closed unknown or conflicting format. New 13/13 host parser and mock shell chain checks, Bash/Python syntax and workflow YAML parse PASS; release workflow invokes tests ahead of packaging with explicit strict shell and separate syntax checks; exact YAML step PASS, missing first script negative check fails closed. No actual new APK signed/published; no Android product or integrated CI input edit. Scoped audit pending for new exact source; 9/12, Phase 3, M10 next, M11/M12 pending. No user action during re-audit.
 
