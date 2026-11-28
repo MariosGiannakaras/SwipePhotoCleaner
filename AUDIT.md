@@ -1,13 +1,25 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: 0942f8323e6771686528b66451e3e55722062d5a
+AUDIT_STATUS: PENDING
+OPEN_BLOCKING_FINDINGS: 1
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+PREVIOUS_AUDITED_SOURCE_COMMIT: 0942f8323e6771686528b66451e3e55722062d5a
 
-The exact integrated #131 Android runtime/visual proof remains valid; REL-01 release-input scope is re-audited on `0942f8323e6771686528b66451e3e55722062d5a`. M11/M12 and actual signed delivery remain separate.
+The integrated #131 and REL-01 evidence is historical and preserved. REL-02 requires actual manifest proof and exact-source integrated revalidation before another final release.
+
+## Build APK #5 result and REL-02 manifest correction — 2026-11-28
+
+[Build APK #5 attempt 1](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46149732137) on `68e6cba9836c44d718bf84ae42053796ca10be9b`, job 140993546069: audit gate, key configuration, SDK, 13 signer host tests, actual prior v0.1.2 SHA, release assembly, lintRelease and 91/91 JVM PASS. **Three actual APK signature checks passed**: v0.1.2 baseline, signed v0.1.3 candidate and test instrumentation all Verifies, v3 true, exactly one signer, exact configured SHA256 certificate pin, identical public-key SHA256. REL-01 resolved on device-independent actual binary verification. At 13:31:51 UTC script exited code 1 immediately after third signer marker, before final manifest/checksum PASS and before emulator launch/publish. Actual signed candidate was ephemeral only, no distributed v0.1.3. No secret or signing identity edited.
+
+Causal narrowing: baseline already passed legacy `aapt dump badging` check (otherwise no candidate signing); final candidate check was the only next action before checksum. Its contiguous text-field grep or forbidden-permission test can both fail silently; no final manifest/actual badging output was printed, no explicit debuggable error. Source manifest lacks network/all-files permission and Gradle sets package/version 4/0.1.3. A lower-priority dependency can introduce a permission during merge, or text formatting can differ. **The exact failed field is not proven** and no specific dependency is blamed. Both failure modes and diagnostics addressed in one scoped batch. Official [manifest merge rules](https://developer.android.com/build/manage-manifests) and [APK Analyzer manifest print](https://developer.android.com/tools/apkanalyzer) support this approach.
+
+- Main AndroidManifest declares explicit merge removals for INTERNET/MANAGE_EXTERNAL_STORAGE in both normal and SDK23 permission tags; app is approved offline with bundled model and scoped MediaStore, no legitimate use of either permission. Existing read images/video/selected access, notification/FGS, service/activity configuration unchanged; no source functionality, model, dependencies or schema altered. Runtime after merged-manifest change must be revalidated.
+- New `tools/verify-release-manifest.py` parses actual final manifest XML. Requires exact ID/version code/name, one application, release non-debuggable (debug allowed only for explicit disposable target), valid permission declarations, required image permission, no forbidden network/all-files permissions, no unapplied merger markers. Logs actual package/version/debug/permission inventory, merged path, relevant merger report provenance, and a precise fail-closed error. No regex matching attribute order or silent fallback. XML for actual APK from SDK 22.0 official apkanalyzer manifest print, exit checked, bounded 60s. Checks malformed/missing/ambiguous manifest fail closed.
+- Both workflows share the guard: integrated connected lane processes actual release packaged manifest without assembling final APK, prints merger provenance, validates actual ephemeral debug APK and analyzer before emulator; Build APK prechecks merged release XML before packaging and actual unsigned release APK before signing, then same actual signed baseline/candidate XML during signing (candidate manifest before instrumentation signing). Existing exact baseline hash, pinned signers, zipalign, signing identity, version, upgrade/install and publication gates unweakened. Actual APK Analyzer and merged path are not claimed until CI observes them.
+- Pre-CI chain reviewed through signed migration: old actual v0.1.2 repository tag Room version 3 contains folder_pairs, pending_decisions, global_exclusions, sort_progress DAO; v0.1.3 Room 6 and existing dedicated staged upgrade checks remain unchanged. Target app and test certificate verified #5; install v3 → launch → synthetic legacy queue/pair/exclusion/cursor → force-stop → install -r v4 (no uninstall or clear) → exact migration/bytes → launch → release SHA and unique tag. No proof of actual upgrade yet; M11 must run it.
+- Local targeted Python tests 24/24 (11 manifest tests covering wrong ID/version/debug/missing/malformed permission/forbidden both forms/merger marker/unique XML/provenance, plus 13 signer and full mocked chain methods updated for actual XML guard; negative candidate manifest, wrong version and INTERNET blocked before instrumentation signing and checksum). Additional 6 SDK-installer and 3 audit-gate tests PASS, total 33/33 targeted host tests; emulator-shell preflight PASS. Python compile, XML/YAML parse, sign/upgrade shell syntax PASS. Final packaged manifest discovery filters the exact release task or packaged release path under intermediates and rejects missing or multiple candidates; debug/ordinary merge files cannot satisfy the gate. No Android SDK locally. New exact integrated batch must verify release merged XML, actual ephemeral debug XML, 91 JVM, 60 connected tests, nine recovery stages and all 88 real frames before gate restoration. No final APK or new manual dispatch until PASS.
 
 ## Phase 4 release #4 — signing-output compatibility finding REL-01 (2026-11-28)
 

@@ -51,6 +51,8 @@ jobs:
           python3 tools/test-connected-test-plan.py
           python3 tools/test-audit-gate.py
           python3 tools/test-live-consent-harness.py
+          python3 tools/test-release-manifest.py
+          python3 tools/test-release-signer.py
       - name: Validate individual emulator runner shell commands (no APK)
         run: |
           python3 tools/check-emulator-shell.py
@@ -59,7 +61,11 @@ jobs:
           for script in tools/verify-m06-*.sh; do bash -n "$script" || exit; done
       - name: Compile app and instrumented Kotlin, run unit tests and lint (no APK)
         if: matrix.lane == 'connected'
-        run: gradle :app:prepareDebugSimilarityModel :m06fixture:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
+        run: gradle :app:prepareDebugSimilarityModel :m06fixture:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest :app:lintDebug :app:processReleaseManifestForPackage --no-daemon --stacktrace
+      - name: Verify final merged release manifest (no APK)
+        if: matrix.lane == 'connected'
+        run: |
+          python3 tools/verify-release-manifest.py --merged-dir app/build/intermediates --code 4 --version 0.1.3 --merger-report app/build/outputs/logs/manifest-merger-release-report.txt
       - name: Check compiled AndroidJUnit4 test method signatures
         if: matrix.lane == 'connected'
         run: python3 tools/check-android-test-signatures.py
@@ -194,6 +200,9 @@ jobs:
         # The connected command can then reuse packaging outputs and report XML
         # within its bounded runtime; never upload or release these debug APKs.
         run: gradle :app:assembleDebug :app:assembleDebugAndroidTest :m06fixture:assembleDebug --no-daemon --max-workers=2 --stacktrace
+      - name: Verify actual ephemeral debug APK manifest
+        if: github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected'
+        run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 4 --version 0.1.3 --debug
       - name: Run on actual Android 37 MediaStore in disposable emulator
         if: github.ref == 'refs/heads/ci-emulator'
         uses: reactivecircus/android-emulator-runner@v2

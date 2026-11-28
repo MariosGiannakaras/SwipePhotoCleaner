@@ -133,12 +133,18 @@ elif tool == "apksigner":
         print(prefix + " certificate SHA-256 digest: " + ("b" if wrong else "a") * 64)
     else:
         sys.exit(2)
-elif tool == "aapt":
+elif tool == "apkanalyzer":
     base = name == "SwipePhotoCleaner-0.1.2.apk"
-    print("package: name='com.marios.swipephotocleaner' versionCode='"
-          + ("3" if base else "4") + "' versionName='" + ("0.1.2" if base else "0.1.3") + "'")
-    if mode == "bad-manifest" and not base:
-        print("application-debuggable")
+    code = "3" if base else ("99" if mode == "bad-version" else "4")
+    version = "0.1.2" if base else "0.1.3"
+    debug = ' android:debuggable="true"' if mode == "bad-manifest" and not base else ""
+    print('<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
+          'package="com.marios.swipephotocleaner" android:versionCode="' + code
+          + '" android:versionName="' + version + '">')
+    print('<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>')
+    if mode == "bad-permission" and not base:
+        print('<uses-permission android:name="android.permission.INTERNET"/>')
+    print('<application' + debug + '/></manifest>')
 else:
     sys.exit(2)
 '''
@@ -160,17 +166,21 @@ class SigningChainTest(unittest.TestCase):
             root = Path(tmp)
             sdk = root / "sdk/build-tools/37.0.0"
             sdk.mkdir(parents=True)
-            for name in ("zipalign", "apksigner", "aapt"):
+            for name in ("zipalign", "apksigner"):
                 path = sdk / name
                 path.write_text(MOCK_SDK)
                 path.chmod(0o755)
+            analyzer = root / "sdk/cmdline-tools/22.0/bin/apkanalyzer"
+            analyzer.parent.mkdir(parents=True)
+            analyzer.write_text(MOCK_SDK)
+            analyzer.chmod(0o755)
             bin_dir = root / "bin"
             bin_dir.mkdir()
             sha = bin_dir / "sha256sum"
             sha.write_text(MOCK_SHA)
             sha.chmod(0o755)
             (root / "tools").mkdir()
-            for name in ("sign-release-apks.sh", "verify-release-signer.py"):
+            for name in ("sign-release-apks.sh", "verify-release-signer.py", "verify-release-manifest.py"):
                 shutil.copyfile(ROOT / "tools" / name, root / "tools" / name)
             for name in ("app/build/outputs/apk/release/app-release-unsigned.apk",
                          "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
@@ -196,6 +206,7 @@ class SigningChainTest(unittest.TestCase):
                 code, output, events, sums = self.run_mode(mode)
                 self.assertEqual(code, 0, output)
                 self.assertEqual(output.count("RELEASE_SIGNER_PIN_PASS"), 3)
+                self.assertEqual(output.count("RELEASE_MANIFEST_PASS"), 2)
                 self.assertIn("RELEASE_SIGNATURE_AND_MANIFEST_PASS version=0.1.3 code=4", output)
                 self.assertTrue(sums)
                 verifies = [x for x in events if x.startswith("apksigner verify")]
@@ -208,7 +219,8 @@ class SigningChainTest(unittest.TestCase):
     def test_fail_closed_at_each_chain_boundary(self):
         for mode, attempted_verifications in (
             ("bad-baseline-hash", 0), ("verify-exit", 1), ("bad-baseline", 1),
-            ("bad-candidate", 2), ("bad-instrumentation", 3), ("bad-manifest", 3)
+            ("bad-candidate", 2), ("bad-instrumentation", 3), ("bad-manifest", 2),
+            ("bad-version", 2), ("bad-permission", 2)
         ):
             with self.subTest(mode=mode):
                 code, output, events, sums = self.run_mode(mode)

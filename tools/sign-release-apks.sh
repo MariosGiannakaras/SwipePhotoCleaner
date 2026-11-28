@@ -38,11 +38,8 @@ verify_signed() {
 }
 
 assert_release() {
-  local apk="$1" code="$2" name="$3" badging
-  badging="$("$tools/aapt" dump badging "$apk")"
-  grep -Fq "package: name='com.marios.swipephotocleaner' versionCode='$code' versionName='$name'" <<< "$badging"
-  ! grep -q '^application-debuggable' <<< "$badging" || { echo "::error::Release is debuggable"; exit 1; }
-  ! grep -q "android.permission.INTERNET\|android.permission.MANAGE_EXTERNAL_STORAGE" <<< "$badging"
+  local apk="$1" code="$2" name="$3"
+  python3 tools/verify-release-manifest.py --apk "$apk" --code "$code" --version "$name"
 }
 
 # Never rebuild or re-sign the baseline: it must be the actual distributed APK.
@@ -53,8 +50,8 @@ assert_release() {
 verify_signed "$out/SwipePhotoCleaner-0.1.2.apk"
 assert_release "$out/SwipePhotoCleaner-0.1.2.apk" 3 0.1.2
 sign app/build/outputs/apk/release/app-release-unsigned.apk "$out/SwipePhotoCleaner-0.1.3.apk"
-sign app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$out/instrumentation.apk"
 assert_release "$out/SwipePhotoCleaner-0.1.3.apk" 4 0.1.3
+sign app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$out/instrumentation.apk"
 (
   cd "$out"
   sha256sum SwipePhotoCleaner-0.1.3.apk > SHA256SUMS.txt

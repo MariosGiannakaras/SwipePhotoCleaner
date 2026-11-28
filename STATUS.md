@@ -2,8 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-- **Milestones completed: 10/12 (83%). Phase 4/4 — signed APK packaging, verification and delivery.** [Build APK #4](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46144092337) passed audit gate, release compile/lint, 91 JVM and actual baseline checksum; blocked on changed certificate-output prefix. REL-01 fixed and scoped re-audit PASS for `0942f8323e6771686528b66451e3e55722062d5a` (13/13 host regressions incl. mock full signing chain; strict workflow preflight PASS; no app/Android-test inputs changed). Existing #131 Android runtime 60/60, nine recovery and 88/88 visual evidence preserved. No v0.1.3 signed APK yet; v0.1.2 intact.
-- **User action required: one NEW manual dispatch on main.** Open [Build APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/workflows/build-apk.yml), Run workflow → main → Run workflow. Expect Build APK #5, not rerun old #4 (old source). Connector does not dispatch new workflows; release gate remains manual-only, unchanged. Agent verifies actual signature, upgrade/install/launch and release digest after execution.
+- **Milestones completed: 5/12 (41%). Phase 1/4 — exact-source revalidation of manifest privacy correction.** [Build APK #5](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46149732137) passed actual v0.1.2/candidate/test signature pins, release compile/lint, 91 JVM; failed after signer checks on silent final manifest validation. REL-01 verified; REL-02 exact failing field not established. Added explicit no-network/all-files merge removals, shared actual XML guard + diagnostics (merged, unsigned, signed, ephemeral debug), 33/33 targeted host tests PASS. Reopened M06–M10 due to manifest change; prior #131 runtime/visual evidence historical. M11/M12 pending, no distributed v0.1.3; v0.1.2 intact.
+- **User action: None required.** Agent to run one intentional integrated ci-emulator batch before any new release dispatch; reconcile actual manifest, tests and all 88 captures, then sign off exact source.
 - Branch: `main`; no open PR.
 
 ### Fixed milestones and evidence (12 total)
@@ -17,17 +17,19 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
 | M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
-| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
+| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
 | M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+- **2026-11-28 — Build APK #5 signer fix verified; manifest gate failed, proactive batch correction prepared.** [#5](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46149732137) job 140993546069: audit gate, actual prior APK hash, release build/lint, 91 JVM and all three actual pinned signer checks PASS. Exit 1 after third signer before final manifest/checksum; no upgrade/publish. Exact failed manifest field unlogged, no assumption of dependency origin. Explicit privacy-deny merge guards, actual XML verifier with identity/debug/permissions and merger provenance, actual merged release preflight and ephemeral debug APK check, unsigned and final signed checks before publish. 24 new/updated + 9 existing local host tests (33/33), emulator shell preflight and Bash/XML/Python/YAML PASS. No source Kotlin/schema/deps/keys or release version change, but main manifest changed, hence full exact integrated validation planned. M06–M10 reopened, 5/12, Phase 1/4. No user action needed; agent handles integrated run.
 
 - **2026-11-28 — REL-01 scoped release-input audit PASS restored (10/12, Phase 4/4).** Actual #4 certificate format incompatibility corrected and exercised with 13 passing host regression methods, including legacy and scheme-prefix mock shell chains, exact pin mismatch/invalid-count/format rejection, baseline/candidate/instrumentation/manifest failure and missing strict preflight command; Python/Bash/YAML checks PASS. Verified exact four changed release inputs match locally tested Git blobs, comparison from `08a7b949c6178013b1ded69d368315945aa58484` to `0942f8323e6771686528b66451e3e55722062d5a` only those four + AUDIT/STATUS docs. No new integrated emulator CI needed; production code/tests unchanged and previous #131 proof applicable. New audit gate records exact corrected release-input SHA. No signing secret changed or exposed; prior signed v0.1.2 intact. User action: open [Build APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/workflows/build-apk.yml), start new Run workflow on main (not rerun #4). M11 signed verification/upgrade and M12 delivery pending.
 
