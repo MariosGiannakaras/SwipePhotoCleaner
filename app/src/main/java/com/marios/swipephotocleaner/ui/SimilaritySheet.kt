@@ -11,10 +11,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -25,7 +28,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun SimilaritySheet(
     photos: List<GalleryPhoto>,
@@ -86,7 +89,10 @@ internal fun SimilaritySheet(
             isAppearanceLightStatusBars = false,
             isAppearanceLightNavigationBars = true),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding(),
+        // A modal owns a separate accessibility tree; expose the result
+        // identifiers here as well as on the underlying sorting route.
+        Column(Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }
+            .padding(horizontal = 16.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Find similar photos", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -123,7 +129,8 @@ internal fun SimilaritySheet(
                     style = MaterialTheme.typography.bodySmall)
                 val groups = current.groups.filter { it.kind == kind }
                 if (groups.isEmpty()) Text("No matches found in this category.")
-                else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp), state = resultListState,
+                else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)
+                    .testTag("similarityResultsList"), state = resultListState,
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(groups, key = { it.id }) { group ->
                         OutlinedCard(modifier = Modifier.fillMaxWidth()

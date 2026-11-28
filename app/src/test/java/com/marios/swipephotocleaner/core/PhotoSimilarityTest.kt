@@ -28,14 +28,26 @@ class PhotoSimilarityTest {
         }
         val elapsed = System.nanoTime()
         println("SIMILARITY_INDEX_10K buildMs=${(built-started)/1_000_000} queriesMs=${(elapsed-built)/1_000_000}")
+        // The exact root query at radius 18 may legitimately prune every
+        // child. A radius of 64 deterministically visits the entire index,
+        // so cancelling at the tenth visited node exercises traversal.
         var visited = 0
         try {
-            index.within(hashes.first(), 18) {
+            index.within(hashes.first(), 64) {
                 if (++visited == 10) throw java.util.concurrent.CancellationException("test")
             }
-            fail("Cancellation was not observed")
+            fail("Cancellation was not observed during traversal")
         } catch (_: java.util.concurrent.CancellationException) {
             assertEquals(10, visited)
+        }
+        // Even a query pruned at the root must observe cancellation.
+        try {
+            index.within(hashes.first(), 18) {
+                throw java.util.concurrent.CancellationException("test")
+            }
+            fail("Cancellation was not observed at the root")
+        } catch (_: java.util.concurrent.CancellationException) {
+            // Expected.
         }
     }
 

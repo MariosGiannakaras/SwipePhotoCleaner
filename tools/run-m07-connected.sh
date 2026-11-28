@@ -32,7 +32,7 @@ if timeout --signal=TERM --kill-after=30s 42m gradle :app:connectedDebugAndroidT
     exit 0
 else
     result=$?
-    echo "M07_EMULATOR_FAILURE_HOST_MEMORY"
+    echo "M07_EMULATOR_FAILURE_DIAGNOSTICS"
     free -m || true
     adb devices -l || true
     # Kernel diagnostics may be inaccessible on the hosted runner.

@@ -2797,36 +2797,7 @@ class MediaStoreDeviceTest {
      * Search real visible controls from either direction; never click a clipped
      * stale offscreen node or assume all queued folders fit on one screen. */
     private fun findHomeNode(device: UiDevice, selector: BySelector, label: String): UiObject2 {
-        requireNotNull(device.wait(Until.findObject(By.res("homeList")), 15_000)) {
-            "Home list missing: " + foregroundSnapshot(device)
-        }
-        fun visible(): UiObject2? = try {
-            val node = device.findObject(selector)
-            val viewport = device.findObject(By.res("homeList"))?.visibleBounds
-            val bounds = node?.visibleBounds
-            if (node != null && viewport != null && bounds != null &&
-                bounds.width() > 0 && bounds.height() > 0 &&
-                viewport.contains(bounds.centerX(), bounds.centerY())) node else null
-        } catch (_: StaleObjectException) { null }
-
-        visible()?.let { return it }
-        for (direction in listOf(Direction.UP, Direction.DOWN)) {
-            for (attempt in 0 until 12) {
-                val list = requireNotNull(device.findObject(By.res("homeList")))
-                val more = try { list.scroll(direction, 0.45f) }
-                    catch (_: StaleObjectException) { true }
-                // Let the newly composed LazyColumn children publish semantics.
-                SystemClock.sleep(300)
-                visible()?.let { return it }
-                if (!more) break
-            }
-        }
-        // Last bounded wait also covers an asynchronously loaded Room list.
-        return requireNotNull(device.wait(Until.findObject(selector), 5_000)) {
-            "Home item missing: $label; " + foregroundSnapshot(device)
-        }.let {
-            requireNotNull(visible()) { "Home item not visible: $label; " + foregroundSnapshot(device) }
-        }
+        return findVisibleListNode(device, "homeList", selector, label) { foregroundSnapshot(device) }
     }
 
     /**

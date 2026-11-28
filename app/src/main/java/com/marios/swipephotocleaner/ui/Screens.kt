@@ -229,18 +229,7 @@ fun HomeScreen(
                     }
                 }
             }
-            item(key = "compare-photos") {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Compare photos (A/B)", style = MaterialTheme.typography.titleLarge)
-                        Text("Choose any two accessible photos or find similar photos across your library.",
-                            style = MaterialTheme.typography.bodyMedium)
-                        OutlinedButton(onClick = onCompare, modifier = Modifier.fillMaxWidth()
-                            .testTag("homeCompare")) { Text("Compare photos") }
-                    }
-                }
-            }
+            // Preserve access to pending destinations before optional comparison.
             val oldPaths = pending.filter { it.target == "folder" }
                 .mapNotNull { it.destinationPath }
                 .filter { it !in activePaths }.distinct()
@@ -251,6 +240,18 @@ fun HomeScreen(
                     TextButton(onClick = { onReview(path, false) },
                         modifier = Modifier.testTag("pendingFolder:$path")) {
                         Text(path + " (" + pending.count { it.destinationPath == path } + ")")
+                    }
+                }
+            }
+            item(key = "compare-photos") {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Compare photos (A/B)", style = MaterialTheme.typography.titleLarge)
+                        Text("Choose any two accessible photos or find similar photos across your library.",
+                            style = MaterialTheme.typography.bodyMedium)
+                        OutlinedButton(onClick = onCompare, modifier = Modifier.fillMaxWidth()
+                            .testTag("homeCompare")) { Text("Compare photos") }
                     }
                 }
             }

@@ -173,7 +173,8 @@ class SimilarityDeviceTest {
                     // Compare from the result before a sorting decision, then return
                     // to the same retained scan result without starting a cursor.
                     val exactGroup = result.groups.single { it.kind == SimilarityKind.EXACT }
-                    requireNotNull(device.wait(Until.findObject(By.res("similarityCompare:${exactGroup.id}")), 15_000)).click()
+                    findVisibleListNode(device, "similarityResultsList",
+                        By.res("similarityCompare:${exactGroup.id}"), "Exact result Compare A/B").click()
                     node("A · first photo")
                     val resultA = shownPhoto(listOf(a, b))
                     toggle()
@@ -236,10 +237,7 @@ class SimilarityDeviceTest {
                     // not inherit the current Sort scope, Keep or pending rules.
                     requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 8_000)).click()
                     node("SwipePhotoCleaner")
-                    if (!device.hasObject(By.res("homeCompare"))) {
-                        UiScrollable(UiSelector().scrollable(true)).scrollIntoView(UiSelector().resourceId("homeCompare"))
-                    }
-                    requireNotNull(device.wait(Until.findObject(By.res("homeCompare")), 15_000)).click()
+                    findVisibleListNode(device, "homeList", By.res("homeCompare"), "Home Compare photos").click()
                     node("All accessible photos · read-only")
                     val aPhoto = inputs.single { it.uri == a }
                     val pendingA = PendingDecision(a.toString(), null, "trash", aPhoto.path,
@@ -272,7 +270,8 @@ class SimilarityDeviceTest {
                         // classified/excluded photos, but exposes no Sort group.
                         requireNotNull(device.wait(Until.findObject(By.res("galleryCompareSimilar")), 10_000)).click()
                         node("Possible matches only. Compare to inspect; nothing is sorted.")
-                        requireNotNull(device.wait(Until.findObject(By.res("similarityCompare:${exactGroup.id}")), 15_000)).click()
+                        findVisibleListNode(device, "similarityResultsList",
+                            By.res("similarityCompare:${exactGroup.id}"), "Exact result Compare A/B").click()
                         assertTrue(shownPhoto(listOf(a, b)) in listOf(a, b))
                         node("Back").click()
                         assertFalse(device.hasObject(By.text("Sort group")))
