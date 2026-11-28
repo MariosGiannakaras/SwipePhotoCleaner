@@ -2,8 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-- **Milestones completed: 5/12 (41%). Phase 1/4 — exact-source revalidation of manifest privacy correction.** [Build APK #5](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46149732137) passed actual v0.1.2/candidate/test signature pins, release compile/lint, 91 JVM; failed after signer checks on silent final manifest validation. REL-01 verified; REL-02 exact failing field not established. Added explicit no-network/all-files merge removals, shared actual XML guard + diagnostics (merged, unsigned, signed, ephemeral debug), 33/33 targeted host tests PASS. Reopened M06–M10 due to manifest change; prior #131 runtime/visual evidence historical. M11/M12 pending, no distributed v0.1.3; v0.1.2 intact.
-- **User action: None required.** [CI #132](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46151174341) running on exact source `063e1f919bfb389b7019fa8074ba4c5ee20fa374`; reconcile actual manifest, tests and all 88 captures, then sign off exact source before any new release dispatch.
+- **Milestones completed: 10/12 (83%). Phase 4/4 — audited release build, signed upgrade and delivery.** [CI #132](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46151174341) exact source `063e1f919bfb389b7019fa8074ba4c5ee20fa374` PASS all three jobs, 60 host, 91 JVM, exact 60 Android tests, 9 native recovery stages, 88/88 actual compact screenshots visually reviewed. Actual merged release and debug APK manifests passed; merger rejected INTERNET from DataTransport (MediaPipe usage telemetry infrastructure). REL-01 and REL-02 closed in audit scope; no actionable blocker. Signed final candidate and actual prior v0.1.2 update remain unverified. M11/M12 unfinished.
+- **User action required only if manual dispatch cannot be made by agent:** [Build APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/workflows/build-apk.yml) → Run workflow → main → Run workflow. Do not rerun #5 (old SHA). Agent owns signed verification, upgrade and delivery after dispatch.
 - Branch: `main`; no open PR.
 
 ### Fixed milestones and evidence (12 total)
@@ -17,17 +17,19 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
 | M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
-| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
 | M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+- **2026-11-28 — Phase 1–3 COMPLETE, #132 exact-source independent audit PASS (10/12, Phase 4/4).** [CI #132](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46151174341) exact source `063e1f919bfb389b7019fa8074ba4c5ee20fa374` all three jobs SUCCESS; 60 host, 91/91 JVM, compile/lint/signatures, exact 30+30 native tests and nine recovery stages (real consent PID 7847, revoke, denied/restored five quiescent samples and both 1/1 assertions), 88/88 unique compact WebP frames decoded and visually reviewed. Actual merged release manifest and debug APK Analyzer PASS; confirmed INTERNET permission contributed by transport-backend-cct:3.1.0 and rejected during merge; no INTERNET or MANAGE_EXTERNAL_STORAGE in either actual manifest. Scope comparison to #131 and full regression evidence reconciled in AUDIT.md. Zero audit blockers. Main differs from tested revision only docs, no active/queued CI or PR. Existing v0.1.2 release digest intact; v0.1.3 absent. M11: fresh manually dispatched Build APK workflow to verify exact unsigned/signed candidate manifest, stable signing, real install/launch and upgrade; M12: delivery. No final APK yet.
 
 - **2026-11-28 — Integrated CI #132 dispatched.** [CI #132 attempt 1](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46151174341), exact source `063e1f919bfb389b7019fa8074ba4c5ee20fa374`. Verified seven locally tested source/config file blob hashes match remote; delta from Build APK #5 exactly seven inputs plus AUDIT/STATUS; cumulative ci-emulator delta adds prior signer parser only. No active or queued run or open PR before nonforce fast-forward of ci-emulator. All three jobs started; checkout and Java setup passed, Gradle setup in progress. Require real packaged release manifest and ephemeral debug APK manifest verification, 91 JVM, exact 30+30 connected tests, all nine native recovery stages, 88 actual visual frames. No sign-off or final APK until actual evidence. M06 first unfinished, 5/12 (41%), Phase 1/4. User action: None required.
 
