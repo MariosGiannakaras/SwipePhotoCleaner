@@ -2,8 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-- **Milestones completed: 10/12 (83%). Phase 4/4 — audited release build, signed upgrade and delivery.** [CI #132](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46151174341) exact source `063e1f919bfb389b7019fa8074ba4c5ee20fa374` PASS all three jobs, 60 host, 91 JVM, exact 60 Android tests, 9 native recovery stages, 88/88 actual compact screenshots visually reviewed. Actual merged release and debug APK manifests passed; merger rejected INTERNET from DataTransport (MediaPipe usage telemetry infrastructure). REL-01 and REL-02 closed in audit scope; no actionable blocker. Signed final candidate and actual prior v0.1.2 update remain unverified. M11/M12 unfinished.
-- **User action required:** [Build APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/workflows/build-apk.yml) → Run workflow → main → Run workflow. Do not rerun #5 (old SHA). GitHub connector lacks fresh workflow dispatch; connected browser extension unavailable and cloud GitHub workflow page confirmed signed out. Agent owns signed verification, upgrade and delivery after dispatch.
+- **Milestones completed: 5/12 (41%). Phase 1/4 — exact-source revalidation of release upgrade fixture ABI.** [Build APK #6](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46159170586) actual release assembly, 91 JVM, lint, all three pinned signatures and merged/unsigned/signed manifests PASS, actual v0.1.2 installed and cold-launched; failed in legacy test before staging due to candidate coroutines ABI on old APK. REL-03 corrected by Java-only legacy stage and standalone current Kotlin verify, compiled ABI and staged assertion markers/readiness gates. 60/60 targeted host methods PASS, local Java 17 stub compilation/javap 43 allowed references and derived SQLite migration SQL checks PASS. Product code unchanged; test inputs/integrated workflow changed, so M06–M10 reopened pending exact CI. M11 actual signed upgrade and M12 APK delivery outstanding.
+- **User action: None required.** Agent to run one exact-source integrated CI batch to verify actual instrumentation compilation/ABI, 91 JVM, 60 Android, 9 recovery, 88 visuals, then reconcile and restore audit PASS before next Build APK. No release dispatched or published yet.
 - Branch: `main`; no open PR.
 
 ### Fixed milestones and evidence (12 total)
@@ -17,17 +17,19 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
 | M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
-| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
+| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
 | M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+- **2026-11-28 — Build APK #6: signed manifest/signatures PASS, legacy-stage ABI failure fixed.** [#6](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46159170586) job 141022407534; actual signed v0.1.2/v0.1.3 and instrumentation pin, all package manifests, compile/lint/91 JVM passed. Boot and actual prior APK launch passed; `NoSuchMethodError runBlockingK$default` in old APK (coroutines 1.10.2 vs candidate 1.11.0) before staging, not observed migration failure. REL-03 isolated legacy Java platform-only SQLite/provider fixture from candidate-only Kotlin DAO verification, explicit readiness/markers/transport and no destructive operations; shared compiled ABI gate before emulator/sign, strict Java inventory exclusion. 60 local host methods, real Java stub compilation/javap, derived SQLite schema/migration SQL, shell/py/YAML/preflight PASS. No app code/dependency change but CI/test inputs changed; M06–M10 reopened, exact integrated batch needed. No release asset or signing key changed, v0.1.3 tag absent. User action: None required.
 
 - **2026-11-28 — Manual release dispatch blocked on account access.** Current exact-source audit PASS and CI #132 remain valid, latest Build APK still #5 (failed on historical source). GitHub connector has no fresh workflow dispatch tool, prior CLI unauthenticated; local browser extension unavailable and actual cloud GitHub workflow page signed out with no Run workflow control. Do not rerun older SHA, change workflow trigger, or bypass audit. User action required: [Build APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/workflows/build-apk.yml) → Run workflow → main → Run workflow. Agent will inspect new run without needing a link, verify signed candidate, upgrade, assets and delivery. M11/M12 remain; 10/12 (83%), Phase 4/4.
 

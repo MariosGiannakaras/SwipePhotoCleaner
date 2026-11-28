@@ -38,6 +38,19 @@ class ConnectedPlanTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             test_shard(self.expected - {next(iter(a))}, LANES[0])
 
+    def test_legacy_java_stage_is_recognized_but_excluded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "NormalTest.kt").write_text("package sample\n@Test fun normal() {}\n")
+            legacy = root / "ReleaseUpgradeLegacyStageTest.java"
+            legacy.write_text("package com.marios.swipephotocleaner.data;\n@Test\npublic void stageLegacyPairAndPendingPhoto() {}\n")
+            self.assertEqual(source_inventory(root), {("sample.NormalTest", "normal")})
+            (root / "ExtraTest.java").write_text("package sample;\n@Test public void extra() {}\n")
+            self.assertIn(("sample.ExtraTest", "extra"), source_inventory(root))
+            legacy.write_text("package com.marios.swipephotocleaner.data;\n@Test\nprivate void invalid() {}\n")
+            with self.assertRaises(ValueError):
+                source_inventory(root)
+
     def test_screen_partition(self):
         a, b = (set(screen_shard(self.screens, lane)) for lane in LANES)
         self.assertEqual(len(a), 36)

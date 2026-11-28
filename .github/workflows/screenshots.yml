@@ -53,6 +53,7 @@ jobs:
           python3 tools/test-live-consent-harness.py
           python3 tools/test-release-manifest.py
           python3 tools/test-release-signer.py
+          python3 tools/test-release-upgrade.py
       - name: Validate individual emulator runner shell commands (no APK)
         run: |
           python3 tools/check-emulator-shell.py
@@ -200,6 +201,9 @@ jobs:
         # The connected command can then reuse packaging outputs and report XML
         # within its bounded runtime; never upload or release these debug APKs.
         run: gradle :app:assembleDebug :app:assembleDebugAndroidTest :m06fixture:assembleDebug --no-daemon --max-workers=2 --stacktrace
+      - name: Verify compiled release upgrade fixture ABI (no release APK)
+        if: github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected'
+        run: python3 tools/check-release-upgrade-abi.py
       - name: Verify actual ephemeral debug APK manifest
         if: github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected'
         run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 4 --version 0.1.3 --debug

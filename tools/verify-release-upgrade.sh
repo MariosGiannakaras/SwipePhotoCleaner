@@ -4,36 +4,73 @@ set -euo pipefail
 : "${RUNNER_TEMP:?Missing runner temp}"
 app=com.marios.swipephotocleaner
 runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
-test="$app.data.ReleaseUpgradeDeviceTest#signedUpgradePreservesPairAndPendingPhoto"
+stage_test="$app.data.ReleaseUpgradeLegacyStageTest#stageLegacyPairAndPendingPhoto"
+verify_test="$app.data.ReleaseUpgradeDeviceTest#signedUpgradePreservesPairAndPendingPhoto"
 dir="$RUNNER_TEMP/spc-release"
 [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 37 ]]
 
+fail() { echo "::error::Release upgrade: $*" >&2; exit 1; }
+
 phase() {
-  local phase="$1" log="$RUNNER_TEMP/spc-release-$1.log"
-  adb shell am instrument -w -e class "$test" -e spc_release_upgrade "$phase" "$runner" | tee "$log"
-  grep -Fq "OK (1 test)" "$log"
+  local phase="$1" method="$2" marker="$3" log="$RUNNER_TEMP/spc-release-$1.log" trace
+  adb shell am instrument -w -e class "$method" -e spc_release_upgrade "$phase" "$runner" | tr -d '\r' | tee "$log"
+  [[ "$(grep -Fxc 'OK (1 test)' "$log" || true)" == 1 ]] || fail "$phase did not pass exactly one JUnit test"
+  if grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=|Process crashed' "$log"; then
+    fail "$phase reported an instrumentation failure"
+  fi
+  trace="$(adb logcat -d -v raw -s 'SPC_RELEASE_UPGRADE:I' '*:S' | tr -d '\r')"
+  printf '%s\n' "$trace"
+  [[ "$(grep -Fxc "$marker" <<< "$trace" || true)" == 1 ]] || fail "$phase missing unique on-device assertion marker"
+}
+launch_count=0
+await_home() {
+  local code="$1" attempt path tree
+  # Both app versions mount Home's Folder pairs heading only after Room
+  # state is loaded. Do not race initialization or accept a stuck launch.
+  for attempt in 1 2 3 4 5; do
+    path="/sdcard/spc-release-ui-$launch_count-$attempt.xml"
+    if timeout 15s adb shell uiautomator dump "$path" &&
+       tree="$(timeout 10s adb shell cat "$path")"; then
+      if [[ "$tree" == *'text="SwipePhotoCleaner"'* && "$tree" == *'text="Folder pairs"'* ]]; then
+        echo "RELEASE_HOME_READY version=$code launch=$launch_count"
+        return 0
+      fi
+    fi
+    sleep 2
+  done
+  fail "Home with loaded data did not become ready for version $code"
 }
 launch() {
-  local code="$1" package_state result
+  local code="$1" package_state result pids
+  launch_count=$((launch_count+1))
   package_state="$(adb shell dumpsys package "$app" | tr -d '\r')"
-  grep -Eq "versionCode=$code([[:space:]]|$)" <<< "$package_state"
+  grep -Eq "versionCode=$code([[:space:]]|$)" <<< "$package_state" || fail "Expected versionCode=$code"
   result="$(adb shell am start -W -n "$app/.MainActivity" | tr -d '\r')"
   printf '%s\n' "$result"
-  grep -Fq "Status: ok" <<< "$result"
+  grep -Fq "Status: ok" <<< "$result" || fail "Launch failed for version $code"
   sleep 2
-  [[ -n "$(adb shell pidof "$app" | tr -d '\r')" ]]
+  pids="$(adb shell pidof "$app" | tr -d '\r')"
+  [[ -n "$pids" ]] || fail "App not running after launch $code"
+  await_home "$code"
+}
+stop_legacy() {
+  local pids
+  adb shell am force-stop "$app"
+  # Normalize pidof's legitimate no-process result on the device, not a
+  # transport failure on the host. Do not install over a running process.
+  pids="$(adb shell "pidof '$app'; status=\$?; [ \"\$status\" -eq 0 ] || [ \"\$status\" -eq 1 ]" | tr -d '\r')"
+  [[ -z "$pids" ]] || fail "Legacy app still running after force-stop"
 }
 
 adb install "$dir/SwipePhotoCleaner-0.1.2.apk"
 adb install "$dir/instrumentation.apk"
 adb shell pm grant "$app" android.permission.READ_MEDIA_IMAGES
 launch 3
-phase stage
-adb shell am force-stop "$app"
-[[ -z "$(adb shell pidof "$app" | tr -d '\r' || true)" ]]
+phase stage "$stage_test" "RELEASE_UPGRADE_STAGE_PASS version=3 schema=3 fixture=committed"
+stop_legacy
 # No uninstall, clear-data, downgrade, debug signature or replacement signing key.
 adb install -r "$dir/SwipePhotoCleaner-0.1.3.apk"
 launch 4
-phase verify
+phase verify "$verify_test" "RELEASE_UPGRADE_VERIFY_PASS version=4 fixture=preserved"
 launch 4
 echo "RELEASE_INSTALL_UPGRADE_PASS actual distributed signed version 3 -> 4; saved pair, queued photo and unchanged synthetic bytes"

@@ -90,17 +90,22 @@ EXTRA_SCREEN_IDS = {
 CONNECTED_EXCLUDED_CLASSES = {
     "com.marios.swipephotocleaner.data.SelectedPhotosDeviceTest",
     "com.marios.swipephotocleaner.data.ReleaseUpgradeDeviceTest",
+    "com.marios.swipephotocleaner.data.ReleaseUpgradeLegacyStageTest",
 }
 
 def source_inventory(sources):
     expected = set()
-    for path in sorted(sources.rglob("*Test.kt")):
+    for path in sorted([*sources.rglob("*Test.kt"), *sources.rglob("*Test.java")]):
         text = path.read_text(encoding="utf-8")
         annotations = re.findall(r"(?m)^\s*@Test\b", text)
         if not annotations:
             continue
-        package = re.search(r"(?m)^package\s+([\w.]+)\s*$", text)
-        methods = re.findall(r"(?m)^\s*@Test\s+fun\s+(\w+)\s*\(", text)
+        if path.suffix == ".java":
+            package = re.search(r"(?m)^package\s+([\w.]+)\s*;\s*$", text)
+            methods = re.findall(r"(?m)^\s*@Test\s+public\s+void\s+(\w+)\s*\(", text)
+        else:
+            package = re.search(r"(?m)^package\s+([\w.]+)\s*$", text)
+            methods = re.findall(r"(?m)^\s*@Test\s+fun\s+(\w+)\s*\(", text)
         if not package or len(methods) != len(annotations) or len(set(methods)) != len(methods):
             raise ValueError(f"Cannot enumerate all JUnit methods in {path.name}")
         cls = package.group(1) + "." + path.stem
