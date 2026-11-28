@@ -139,7 +139,7 @@ class CompactVisualTest(unittest.TestCase):
                 runpy.run_path(str(script), run_name="__main__")
                 evidence = output.getvalue()
             self.assertIn("M07_PARTIAL_CAPTURE_MISSING=folder-picker-editor", evidence)
-            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/42", evidence)
+            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/45", evidence)
             self.assertIn("M07_DIAGNOSTIC_PAIR_EDITOR_NAVIGATION_WEBP_BASE64_END", evidence)
             self.assertNotIn("M07_FOLDER_PICKER_EDITOR_WEBP_BASE64_END", evidence)
             with patch.object(sys, "argv", [str(script), "--shard", "connected-extra"]):

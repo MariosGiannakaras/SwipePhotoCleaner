@@ -31,8 +31,9 @@ internal fun StorageUsageHeader(
     }
     val current = usage
     val scanning = !galleryFailed && current == null
-    ElevatedCard(Modifier.fillMaxWidth()
-        .testTag("storageUsage")) {
+    Card(Modifier.fillMaxWidth()
+        .testTag("storageUsage"),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Device storage", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -52,7 +53,9 @@ internal fun StorageUsageHeader(
                         Formatter.formatShortFileSize(context, disk.total) + " · primary storage",
                         style = MaterialTheme.typography.bodySmall)
                 } else Text("Device storage unavailable", style = MaterialTheme.typography.bodySmall)
-                Text("Accessible media · all volumes", style = MaterialTheme.typography.labelSmall)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("Accessible media · all volumes", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 fun line(label: String, media: MediaUsage, limited: Boolean): String =
                     "$label: ${media.count} · " + Formatter.formatShortFileSize(context, media.bytes) +
                         (if (media.unknownSizes > 0) " + unknown sizes" else "") +

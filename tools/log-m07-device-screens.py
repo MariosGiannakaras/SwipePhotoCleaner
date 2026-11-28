@@ -27,6 +27,9 @@ SCREEN_IDS = (
     "home-populated",
     "home-storage",
     "similarity-results",
+    "similarity-compare-a",
+    "similarity-compare-b",
+    "similarity-compare-multiple",
     "home-reordered-pairs",
     "sort-photo",
     "sort-undo",
@@ -107,6 +110,7 @@ SCREEN_IDS = (
 # higher-resolution evidence for these plus the key Review entry states.
 FOCUSED = {
     "background-operation-progress", "background-operation-result", "home-storage", "similarity-results",
+    "similarity-compare-a", "similarity-compare-b", "similarity-compare-multiple",
     "home-populated", "home-reordered-pairs", "home-long-name", "home-live-covers", "home-cover-cleared",
     "sort-photo", "sort-undo", "sort-source-albums", "sort-time-filter", "sort-info", "sort-drag-right", "sort-drag-left",
     "sort-return-right", "sort-return-left", "sort-vertical-next",

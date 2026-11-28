@@ -21,7 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun SimilaritySheet(
     photos: List<GalleryPhoto>,
@@ -83,10 +83,12 @@ internal fun SimilaritySheet(
                     style = MaterialTheme.typography.bodySmall)
             } else {
                 Text("Possible matches only. Inspect each photo before sorting.", style = MaterialTheme.typography.bodySmall)
-                SimilarityKind.entries.forEach { category ->
-                    val count = current.groups.count { it.kind == category }
-                    FilterChip(selected = kind == category, onClick = { kind = category },
-                        label = { Text("${category.label} ($count)") })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SimilarityKind.entries.forEach { category ->
+                        val count = current.groups.count { it.kind == category }
+                        FilterChip(selected = kind == category, onClick = { kind = category },
+                            label = { Text("${category.label} ($count)") })
+                    }
                 }
                 if (current.skipped > 0) Text("${current.skipped} photos could not be fully checked.",
                     style = MaterialTheme.typography.bodySmall)

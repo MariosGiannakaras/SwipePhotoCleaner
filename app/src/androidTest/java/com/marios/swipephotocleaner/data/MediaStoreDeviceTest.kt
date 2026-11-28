@@ -1637,7 +1637,7 @@ class MediaStoreDeviceTest {
                 click("Select")
                 requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
                 expect("1 selected")
-                click("•••")
+                requireNotNull(device.wait(Until.findObject(By.desc("More selection actions")), 8_000)).click()
                 expect("Change destination")
                 expect("Remove from list")
                 captureVisualEvidence("review-overflow")
@@ -1647,7 +1647,7 @@ class MediaStoreDeviceTest {
                 click("Cancel")
                 expect("1 selected")
                 assertEquals(pair.rightPath, dao.pendingFor(panorama.toString())?.destinationPath)
-                click("•••")
+                requireNotNull(device.wait(Until.findObject(By.desc("More selection actions")), 8_000)).click()
                 click("Change destination")
                 requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 10_000))
                     .text = pair.leftPath
@@ -1663,7 +1663,7 @@ class MediaStoreDeviceTest {
                 click("Select")
                 requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
                 expect("2 selected")
-                click("•••")
+                requireNotNull(device.wait(Until.findObject(By.desc("More selection actions")), 8_000)).click()
                 click("Remove from list")
                 expect("No pending photos")
                 // Assert enabled state on the tagged button, not its child text.
@@ -1674,7 +1674,7 @@ class MediaStoreDeviceTest {
                 assertTrue("Empty Review Select button must be disabled", disabledToggle)
                 assertFalse("Empty Review must not display Done", device.hasObject(By.text("Done")))
                 assertFalse("Empty Review must not offer Select all", device.hasObject(By.desc("Select all")))
-                assertFalse("Empty Review must not offer batch actions", device.hasObject(By.text("•••")))
+                assertFalse("Empty Review must not offer batch actions", device.hasObject(By.desc("More selection actions")))
                 photos.forEach { uri ->
                     assertNull("Removed decision must not remain pending", dao.pendingFor(uri.toString()))
                     assertEquals(original[uri], metadata(uri))
@@ -1878,7 +1878,16 @@ class MediaStoreDeviceTest {
                     device.hasObject(By.res("pairEditorLeftPath").text(left)))
                 assertTrue("Duplicate destination must disable Save", device.wait(
                     Until.hasObject(By.res("pairEditorSave").enabled(false)), 8_000) == true)
+                assertNotNull("Duplicate destination must explain the disabled Save",
+                    device.wait(Until.findObject(By.text("Choose a different folder for the right swipe.")), 8_000))
                 captureVisualEvidence("editor-duplicate-disabled")
+                requireNotNull(device.wait(Until.findObject(By.res("pairEditorRightPath")), 8_000))
+                    .setText("/Pictures/NotRelative/")
+                settleEditorInput(scenario, device)
+                assertNotNull("Invalid destination must explain the disabled Save",
+                    device.wait(Until.findObject(By.text("Use a valid relative folder path.")), 8_000))
+                assertTrue("Invalid path must disable Save", device.wait(
+                    Until.hasObject(By.res("pairEditorSave").enabled(false)), 8_000) == true)
                 requireNotNull(device.wait(Until.findObject(By.res("pairEditorRightPath")), 8_000))
                     .setText(newRight)
                 settleEditorInput(scenario, device)
@@ -4001,6 +4010,9 @@ class MediaStoreDeviceTest {
                 }
                 assertNotNull(device.wait(Until.findObject(By.text("5 selected")), 12_000))
                 val expectedSelected = images.filterIndexed { index, _ -> index != 2 }
+                assertNotNull("Unverified row must have a plain-language status",
+                    device.wait(Until.findObject(By.text("Awaiting verification")), 8_000))
+                assertFalse("Raw persisted state must not be shown", device.hasObject(By.text("in_flight")))
                 captureVisualEvidence("review-drag-selected")
                 awaitReviewCheckedTiles(device, images.associate {
                     it.toString() to (it in expectedSelected)
@@ -4083,6 +4095,8 @@ class MediaStoreDeviceTest {
                 awaitText(album)
                 awaitText("Last 7 days")
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000))
+                assertTrue("One eligible photo must disable Find similar", device.wait(
+                    Until.hasObject(By.res("sortSimilarPhotos").enabled(false)), 8_000) == true)
                 // A corner queue entry reuses Review and returns to the filtered Sort.
                 requireNotNull(device.wait(Until.findObject(By.desc("Pending folders (0)")), 12_000)).click()
                 awaitText("ScopeLeft$token (0)").click()
@@ -4122,6 +4136,8 @@ class MediaStoreDeviceTest {
                     Until.findObject(By.text("Left / Right")), 20000
                 )
                 assertNotNull("Folder pair did not render in the actual Activity; " + foregroundSnapshot(device), pairTitle)
+                assertNotNull(device.wait(Until.findObject(By.text("Left swipe")), 8_000))
+                assertNotNull(device.wait(Until.findObject(By.text("Right swipe")), 8_000))
                 captureVisualEvidence("home-populated")
                 val buttons = device.findObjects(By.text("Start / Continue sorting"))
                 assertTrue("Expected sorting entry for the pair", buttons.isNotEmpty())
@@ -4782,6 +4798,8 @@ class MediaStoreDeviceTest {
                     device.wait(Until.findObject(By.text("1 pending photo")), 12_000))
                 assertNotNull("Review title should use the exact leaf name",
                     device.wait(Until.findObject(By.text(longName)), 8_000))
+                assertNotNull("Failed row must have a plain-language state",
+                    device.wait(Until.findObject(By.text("Needs review")), 8_000))
                 captureVisualEvidence("review-long-name")
                 assertNotNull("Failed pending decision has no warning",
                     device.wait(Until.findObject(By.text("1 needs attention")), 8_000))

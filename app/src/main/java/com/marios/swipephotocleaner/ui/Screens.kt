@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.automirrored.filled.Undo
@@ -61,6 +62,10 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.SortCursor
@@ -84,7 +89,7 @@ fun Header(
     trailingText: String? = null
 ) {
     Row(
-        Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onBack != null) TextButton(onClick = onBack) {
@@ -92,6 +97,7 @@ fun Header(
             Text("Back", color = if (onDarkSurface) Color.White else Color.Unspecified)
         }
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (trailingText != null) Text(trailingText, Modifier.padding(start = 8.dp),
             style = MaterialTheme.typography.bodyMedium)
@@ -132,7 +138,7 @@ fun HomeScreen(
             Modifier.fillMaxSize().testTag("homeList"),
             state = listState,
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "storage-usage") { storageHeader() }
             item {
@@ -175,9 +181,10 @@ fun HomeScreen(
                             CustomAccessibilityAction("Move pair down") { reorder.moveBy(pair.id, 1) }
                         )
                     }
-                    .testTag("pairCard:${pair.id}")
+                    .testTag("pairCard:${pair.id}"),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(pair.displayName(), Modifier.weight(1f),
                                 style = MaterialTheme.typography.titleMedium,
@@ -186,13 +193,13 @@ fun HomeScreen(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             DestinationCard(
-                                pair.leftPath,
+                                pair.leftPath, "Left swipe",
                                 pendingCounts[pair.leftPath] ?: 0,
                                 previews[pair.leftPath],
                                 Modifier.weight(1f)
                             ) { onReview(pair.leftPath, false) }
                             DestinationCard(
-                                pair.rightPath,
+                                pair.rightPath, "Right swipe",
                                 pendingCounts[pair.rightPath] ?: 0,
                                 previews[pair.rightPath],
                                 Modifier.weight(1f)
@@ -205,8 +212,8 @@ fun HomeScreen(
                 }
             }
             item {
-                Card {
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
                         Text("Keep / Trash", style = MaterialTheme.typography.titleLarge)
                         Text("Right to Keep, left to queue for system trash.")
                         TextButton(onClick = { onReview(null, true) }) {
@@ -237,12 +244,16 @@ fun HomeScreen(
 
 @Composable
 private fun DestinationCard(
-    path: String, count: Int, preview: GalleryPhoto?,
+    path: String, direction: String, count: Int, preview: GalleryPhoto?,
     modifier: Modifier, onClick: () -> Unit
 ) {
-    OutlinedCard(modifier.clickable(onClick = onClick).testTag("folderPreview:$path")) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val thumbnail = Modifier.fillMaxWidth().height(80.dp)
+    OutlinedCard(modifier.clickable(onClickLabel = "Review $direction destination", onClick = onClick)
+        .testTag("folderPreview:$path"),
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(direction, style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary)
+            val thumbnail = Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(8.dp))
             if (preview != null) {
                 GalleryImage(preview.uri, thumbnail, 300, ContentScale.Crop, preview) {
                     FolderCoverPlaceholder(Modifier.fillMaxSize())
@@ -250,14 +261,19 @@ private fun DestinationCard(
             } else {
                 FolderCoverPlaceholder(thumbnail)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(path.trimEnd('/').substringAfterLast('/'),
-                    style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis)
+            // Display the real path once, emphasizing the leaf without repeating it.
+            // The full original path remains the text/accessible destination identity.
+            val leafStart = path.trimEnd('/').lastIndexOf('/') + 1
+            val styledPath = buildAnnotatedString {
+                append(path.substring(0, leafStart))
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+                    append(path.substring(leafStart))
+                }
             }
-            Text(path, style = MaterialTheme.typography.bodySmall, maxLines = 2,
+            Text(styledPath, style = MaterialTheme.typography.bodySmall, maxLines = 3,
                 overflow = TextOverflow.Ellipsis)
-            Text("Pending: " + count, style = MaterialTheme.typography.labelMedium)
+            Text("Pending: " + count, style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -289,6 +305,13 @@ fun PairEditorScreen(
     var pickerFor by rememberSaveable { mutableStateOf<String?>(null) }
     val l = FolderRules.normalize(left)
     val r = FolderRules.normalize(right)
+    val sameDestination = l != null && r != null && FolderRules.sameDirectory(l, r)
+    val leftError = if (left.isNotBlank() && l == null) "Use a valid relative folder path." else null
+    val rightError = when {
+        right.isNotBlank() && r == null -> "Use a valid relative folder path."
+        sameDestination -> "Choose a different folder for the right swipe."
+        else -> null
+    }
     Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         Header(if (pair == null) "New pair" else "Edit pair", onBack)
         Column(
@@ -300,7 +323,8 @@ fun PairEditorScreen(
                 modifier = Modifier.fillMaxWidth().testTag("pairEditorName"))
             Text("Left swipe", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(left, { left = it }, enabled = !saving, modifier = Modifier.fillMaxWidth().testTag("pairEditorLeftPath"),
-                label = { Text("Destination path") })
+                label = { Text("Destination path") }, isError = leftError != null,
+                supportingText = if (leftError != null) ({ Text(leftError) }) else null)
             OutlinedButton(onClick = { pickerFor = "left" }, enabled = !saving,
                 modifier = Modifier.testTag("pairEditorLeftPicker")) { Text("Choose existing or new folder") }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -315,7 +339,8 @@ fun PairEditorScreen(
             HorizontalDivider()
             Text("Right swipe", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(right, { right = it }, enabled = !saving, modifier = Modifier.fillMaxWidth().testTag("pairEditorRightPath"),
-                label = { Text("Destination path") })
+                label = { Text("Destination path") }, isError = rightError != null,
+                supportingText = if (rightError != null) ({ Text(rightError) }) else null)
             OutlinedButton(onClick = { pickerFor = "right" }, enabled = !saving,
                 modifier = Modifier.testTag("pairEditorRightPicker")) { Text("Choose existing or new folder") }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -331,7 +356,7 @@ fun PairEditorScreen(
                 style = MaterialTheme.typography.bodySmall)
             Button(
                 onClick = { onSave(left, right, showLeft, showRight, name) },
-                enabled = !saving && l != null && r != null && !FolderRules.sameDirectory(l, r),
+                enabled = !saving && l != null && r != null && !sameDestination,
                 modifier = Modifier.fillMaxWidth().testTag("pairEditorSave")
             ) { Text(if (saving) "Saving…" else "Save pair") }
         }
@@ -400,14 +425,18 @@ fun SettingsScreen(
             item {
                 HorizontalDivider()
                 Spacer(Modifier.height(12.dp))
-                Text("Photo access", style = MaterialTheme.typography.titleLarge)
-                Text(accessDescription)
-                OutlinedButton(onClick = onManageAccess) { Text("Manage access") }
-                HorizontalDivider()
-                Text("Operation notifications", style = MaterialTheme.typography.titleMedium)
-                Text(if (notificationEnabled) "Enabled" else "Disabled — progress remains available inside the app.",
-                    style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = onManageNotifications) { Text("Manage notifications") }
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Photo access", style = MaterialTheme.typography.titleMedium)
+                        Text(accessDescription, style = MaterialTheme.typography.bodyMedium)
+                        OutlinedButton(onClick = onManageAccess) { Text("Manage access") }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text("Operation notifications", style = MaterialTheme.typography.titleMedium)
+                        Text(if (notificationEnabled) "Enabled" else "Disabled — progress remains available inside the app.",
+                            style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = onManageNotifications) { Text("Manage notifications") }
+                    }
+                }
             }
         }
     }
@@ -417,6 +446,7 @@ fun SettingsScreen(
     }, onClose = { showPicker = false })
 }
 
+@OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun SortDeckScreen(
     pair: FolderPair?,
@@ -534,6 +564,29 @@ fun SortDeckScreen(
     val next = if (scopeReady && cursorLoaded && galleryReady && !scopeSaving) options.getOrNull(index + 1) else null
     val previous = if (cursorLoaded && current != null && index > 0) options.getOrNull(index - 1) else null
 
+    // A comparison is a transient, read-only view of the exact eligible group.
+    // Invalidate immediately on cursor, scope, membership, or permission changes.
+    var comparison by remember(modeKey, permissionRevision) {
+        mutableStateOf<Pair<GalleryPhoto, List<GalleryPhoto>>?>(null)
+    }
+    val requested = comparison
+    val canCompare = activeGroup != null && current != null && options.size > 1 &&
+        !isCommitting && galleryReady
+    if (requested != null) {
+        val valid = canCompare && current == requested.first && options == requested.second &&
+            viewModel.isGalleryPhotoCurrent(requested.first, permissionRevision)
+        if (valid) {
+            SimilarityComparison(
+                current = requested.first,
+                references = remember(requested) { requested.second.filter { it != requested.first } },
+                isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) },
+                onClose = { comparison = null }
+            )
+            return
+        }
+        LaunchedEffect(requested) { comparison = null }
+    }
+
     fun rememberPhoto(item: GalleryPhoto): Boolean {
         if (isCommitting) return false
         if (!viewModel.isGalleryPhotoCurrent(item, permissionRevision)) {
@@ -592,7 +645,8 @@ fun SortDeckScreen(
     val undoAvailable by viewModel.undoAvailable.collectAsState()
     val canUndo = undoAvailable && lastQueued != null && !isCommitting
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF131820)).safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF131820)).safeDrawingPadding()
+        .semantics { testTagsAsResourceId = true }) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) {
@@ -639,12 +693,13 @@ fun SortDeckScreen(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween) {
             Box {
                 OutlinedButton(enabled = !isCommitting && !scopeSaving && cursorLoaded,
                     onClick = { showDates = true },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White,
+                        disabledContentColor = Color.White.copy(alpha = 0.46f)),
                     modifier = Modifier.testTag("sortTimeFilter")) {
                     Text(scope.range.label, maxLines = 1)
                 }
@@ -661,15 +716,31 @@ fun SortDeckScreen(
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
+            if (activeGroup != null) {
+                TextButton(
+                    enabled = canCompare,
+                    onClick = {
+                        current?.takeIf { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }
+                            ?.let { comparison = it to options }
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = Color.White,
+                        disabledContentColor = Color.White.copy(alpha = 0.46f)
+                    ),
+                    modifier = Modifier.testTag("sortCompare")
+                ) { Text("Compare") }
+            }
             TextButton(
                 enabled = !isCommitting && !scopeSaving && cursorLoaded && galleryReady &&
                     (activeGroup != null || baseOptions.size > 1),
                 onClick = { if (activeGroup != null) activeGroup = null else showSimilarity = true },
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = Color.White.copy(alpha = 0.92f),
+                    disabledContentColor = Color.White.copy(alpha = 0.46f)
+                ),
                 modifier = Modifier.testTag("sortSimilarPhotos")
             ) {
-                Text(if (activeGroup == null) "Find similar" else "Clear group",
-                    color = Color.White.copy(alpha = 0.92f))
+                Text(if (activeGroup == null) "Find similar" else "Clear group")
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -757,7 +828,8 @@ fun SortDeckScreen(
             Spacer(Modifier.width(12.dp))
             OutlinedButton(onClick = { showAlbums = true },
                 enabled = !isCommitting && !scopeSaving && cursorLoaded && galleryReady,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White,
+                        disabledContentColor = Color.White.copy(alpha = 0.46f)),
                 modifier = Modifier.weight(1f).testTag("sortSourceAlbums")) {
                 Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -875,7 +947,10 @@ fun ReviewScreen(
                     )
                 }
                 Box {
-                    IconButton(onClick = { overflow = true }, enabled = !busy) { Text("•••") }
+                    IconButton(onClick = { overflow = true }, enabled = !busy,
+                        modifier = Modifier.testTag("reviewMoreActions")) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "More selection actions")
+                    }
                     DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
                         if (!isTrash) DropdownMenuItem(
                             text = { Text("Change destination") },
@@ -964,9 +1039,15 @@ fun ReviewScreen(
                                 }
                             }
                         }
-                        if (item.operationState != "pending") {
-                            Text(item.operationState, Modifier.align(Alignment.BottomStart)
-                                .background(Color.Black.copy(alpha = 0.65f)).padding(3.dp),
+                        val stateLabel = when (item.operationState) {
+                            "pending" -> null
+                            "in_flight" -> "Awaiting verification"
+                            "failed" -> "Needs review"
+                            else -> "Check status"
+                        }
+                        if (stateLabel != null) {
+                            Text(stateLabel, Modifier.align(Alignment.BottomStart)
+                                .background(Color.Black.copy(alpha = 0.78f)).padding(3.dp),
                                 color = Color.White, style = MaterialTheme.typography.labelSmall)
                         }
                     }
@@ -976,6 +1057,10 @@ fun ReviewScreen(
                 Button(
                     enabled = !busy && selected.isNotEmpty(),
                     onClick = { onExecute(selected) },
+                    colors = if (isTrash) ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ) else ButtonDefaults.buttonColors(),
                     modifier = Modifier.fillMaxWidth().padding(12.dp)
                         .testTag("reviewExecute:${if (isTrash) "trash" else "move"}:${selected.size}")
                 ) {

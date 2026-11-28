@@ -141,10 +141,85 @@ class SimilarityDeviceTest {
                     node("Possible matches only. Inspect each photo before sorting.")
                     try { assertDarkPhotoSheetStatusBar(scenario, "Find similar photos") }
                     finally { capture("similarity-results") }
+                    val normalMode = SortScope(setOf(SortScope.folderKey(
+                        MediaStore.VOLUME_EXTERNAL_PRIMARY, directory))).cursorKey("pair:$pairId")
+                    val exactMode = normalMode + ":similar:" +
+                        result.groups.single { it.kind == SimilarityKind.EXACT }.id
+                    val visualMode = normalMode + ":similar:" +
+                        result.groups.first { it.kind == SimilarityKind.VISUAL &&
+                            it.photos.map { p -> p.uri }.containsAll(listOf(a, b, c)) }.id
+                    val normalProgress = dao.progressFor(normalMode)
+                    val beforeExact = dao.progressFor(exactMode)
+                    val beforeVisual = dao.progressFor(visualMode)
+                    val beforeKept = inputs.associate { it.uri to dao.keptFor(it.uri.toString()) }
+
+                    fun enterCompare() {
+                        requireNotNull(device.wait(Until.findObject(By.res("sortCompare").enabled(true)), 15_000)).click()
+                        node("Compare photos")
+                        node("A · current")
+                    }
+                    fun shownPhoto(candidates: List<Uri>): Uri {
+                        assertTrue("Comparison must finish both bounded decodes", device.wait(
+                            Until.hasObject(By.res("compareToggle").enabled(true)), 15_000) == true)
+                        requireNotNull(device.wait(Until.findObject(By.desc("Photo")), 8_000))
+                        val visible = candidates.filter { device.hasObject(By.res("comparisonPhoto:$it")) }
+                        assertEquals("Exactly one eligible photo in the read-only viewport", 1, visible.size)
+                        return visible.single()
+                    }
+                    fun toggle() {
+                        requireNotNull(device.wait(Until.findObject(By.res("compareToggle").enabled(true)), 10_000)).click()
+                    }
+
                     node("2 photos").click()
                     requireNotNull(device.wait(Until.findObject(By.textStartsWith("Exact files · 2 remaining")), 30_000))
+                    enterCompare()
+                    val first = shownPhoto(listOf(a, b))
+                    assertFalse("No extra reference selector for two photos",
+                        device.hasObject(By.res("compareNextReference")))
+                    capture("similarity-compare-a")
+                    toggle()
+                    node("B · reference 1/1")
+                    val second = shownPhoto(listOf(a, b))
+                    assertNotEquals(first, second)
+                    capture("similarity-compare-b")
+                    toggle()
+                    node("A · current")
+                    assertEquals(first, shownPhoto(listOf(a, b)))
+                    // Swipes in comparison cannot classify or advance.
+                    assertTrue(device.swipe(device.displayWidth / 5, device.displayHeight / 2,
+                        device.displayWidth * 4 / 5, device.displayHeight / 2, 20))
+                    assertEquals(first, shownPhoto(listOf(a, b)))
+                    // System Back returns to the same group, not the Home route.
+                    device.pressBack()
+                    requireNotNull(device.wait(Until.findObject(By.textStartsWith("Exact files · 2 remaining")), 15_000))
+                    assertEquals(beforeExact, dao.progressFor(exactMode))
+                    node("Clear group").click()
+                    requireNotNull(device.wait(Until.findObject(By.text("Find similar").enabled(true)), 30_000)).click()
+                    val visualCount = result.groups.count { it.kind == SimilarityKind.VISUAL }
+                    node("Visual duplicates ($visualCount)").click()
+                    node("3 photos").click()
+                    requireNotNull(device.wait(Until.findObject(By.textStartsWith("Visual duplicates · 3 remaining")), 30_000))
+                    enterCompare()
+                    val visualA = shownPhoto(listOf(a, b, c))
+                    toggle()
+                    node("B · reference 1/2")
+                    val visualB = shownPhoto(listOf(a, b, c))
+                    assertNotEquals(visualA, visualB)
+                    requireNotNull(device.wait(Until.findObject(By.res("compareNextReference")), 8_000)).click()
+                    node("B · reference 2/2")
+                    val visualC = shownPhoto(listOf(a, b, c))
+                    assertEquals(setOf(a, b, c), setOf(visualA, visualB, visualC))
+                    capture("similarity-compare-multiple")
+                    toggle()
+                    assertEquals(visualA, shownPhoto(listOf(a, b, c)))
+                    node("Back").click()
+                    requireNotNull(device.wait(Until.findObject(By.textStartsWith("Visual duplicates · 3 remaining")), 15_000))
+                    assertEquals(beforeVisual, dao.progressFor(visualMode))
                     node("Clear group").click()
                     requireNotNull(device.wait(Until.findObject(By.text("Find similar").enabled(true)), 30_000))
+                    assertFalse("Compare is scoped to a selected group", device.hasObject(By.res("sortCompare")))
+                    assertEquals(normalProgress, dao.progressFor(normalMode))
+                    assertEquals(beforeKept, inputs.associate { it.uri to dao.keptFor(it.uri.toString()) })
                 }
                 assertEquals(beforeQueue, dao.allPending().toSet())
             } finally {

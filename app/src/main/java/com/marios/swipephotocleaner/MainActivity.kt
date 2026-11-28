@@ -49,6 +49,27 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// Quiet neutral chrome; blue marks actions and red retains destructive/error meaning.
+private val OrganizerColorScheme = lightColorScheme(
+    primary = Color(0xFF244E78), onPrimary = Color.White,
+    primaryContainer = Color(0xFFD8E8FA), onPrimaryContainer = Color(0xFF183651),
+    secondary = Color(0xFF4B606F), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFDFE8EF), onSecondaryContainer = Color(0xFF273C49),
+    tertiary = Color(0xFF29645C), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFD5ECE6), onTertiaryContainer = Color(0xFF184941),
+    background = Color(0xFFF4F6F8), onBackground = Color(0xFF18232D),
+    surface = Color.White, onSurface = Color(0xFF18232D),
+    surfaceVariant = Color(0xFFE6EBEF), onSurfaceVariant = Color(0xFF455461),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF4F6F8),
+    surfaceContainer = Color(0xFFEDF1F4), surfaceContainerHigh = Color(0xFFE6EBEF),
+    surfaceContainerHighest = Color(0xFFDFE5EA),
+    outline = Color(0xFF687985), outlineVariant = Color(0xFFD3DCE3),
+    error = Color(0xFFA62636), onError = Color.White,
+    errorContainer = Color(0xFFFCE4E7), onErrorContainer = Color(0xFF711625),
+    inverseSurface = Color(0xFF28333C), inverseOnSurface = Color(0xFFF4F6F8),
+    inversePrimary = Color(0xFFA9CFFF), surfaceTint = Color(0xFF244E78)
+)
+
 private enum class Access { FULL, LIMITED, DENIED }
 
 @Composable
@@ -260,7 +281,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         }
     }
 
-    MaterialTheme {
+    MaterialTheme(colorScheme = OrganizerColorScheme) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = if (darkPhotoSurface) Color.Black else MaterialTheme.colorScheme.background,

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.CancellationSignal
 import android.util.Size
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -27,6 +28,8 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -123,6 +126,81 @@ private fun GalleryBitmap(
                     color = Color.White.copy(alpha = 0.75f), strokeWidth = 2.dp
                 )
             } else Text("Image unavailable", color = Color.White)
+        }
+    }
+}
+
+/**
+ * Rapid A/B comparison without the sorting deck, gesture dispatcher or writes.
+ * Decode only the current photo and one reference, at the same fit viewport;
+ * switching between ready bitmaps does not start another provider read.
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+internal fun SimilarityComparison(
+    current: GalleryPhoto,
+    references: List<GalleryPhoto>,
+    isCurrent: (GalleryPhoto) -> Boolean,
+    onClose: () -> Unit
+) {
+    BackHandler(onBack = onClose)
+    var referenceIndex by remember(current, references) { mutableIntStateOf(0) }
+    var showingReference by remember(current, references) { mutableStateOf(false) }
+    val reference = references.getOrNull(referenceIndex)
+    if (reference == null || !isCurrent(current) || !isCurrent(reference)) {
+        // Avoid retaining either decoded image across an invalidated snapshot.
+        LaunchedEffect(current, reference) { onClose() }
+        return
+    }
+    val first = rememberGalleryBitmap(current.uri, 2048, current)
+    val second = rememberGalleryBitmap(reference.uri, 2048, reference)
+    val displayed = if (showingReference) reference else current
+    val ready = !first.loading && !second.loading
+    Column(Modifier.fillMaxSize().background(Color(0xFF131820)).safeDrawingPadding()
+        .semantics { testTagsAsResourceId = true }
+        .testTag("similarityComparison")) {
+        Header("Compare photos", onBack = onClose, onDarkSurface = true)
+        Text(if (showingReference) "B · reference ${referenceIndex + 1}/${references.size}"
+            else "A · current", Modifier.padding(horizontal = 16.dp),
+            color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Text(displayed.name, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodySmall)
+        GalleryBitmap(if (showingReference) second else first,
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
+                .clipToBounds().testTag("comparisonPhoto:${displayed.uri}"), ContentScale.Fit)
+        Text("Compare only · nothing is sorted", Modifier.fillMaxWidth().padding(top = 8.dp),
+            textAlign = TextAlign.Center, color = Color.White.copy(alpha = 0.78f),
+            style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                enabled = ready,
+                onClick = {
+                    if (isCurrent(current) && isCurrent(reference)) showingReference = !showingReference
+                    else onClose()
+                },
+                modifier = Modifier.weight(1f).testTag("compareToggle"),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.White, contentColor = Color(0xFF18232D),
+                    disabledContainerColor = Color.White.copy(alpha = 0.15f),
+                    disabledContentColor = Color.White.copy(alpha = 0.46f)
+                )
+            ) { Text(if (showingReference) "Show A" else "Show B") }
+            if (references.size > 1) {
+                OutlinedButton(
+                    onClick = {
+                        val next = (referenceIndex + 1) % references.size
+                        if (isCurrent(current) && isCurrent(references[next])) {
+                            referenceIndex = next
+                            showingReference = true
+                        } else onClose()
+                    },
+                    modifier = Modifier.weight(1f).testTag("compareNextReference"),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                ) { Text("Next reference") }
+            }
         }
     }
 }
