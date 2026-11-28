@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI-only Android 35 live system consent/revocation on a synthetic other-UID JPEG.
+# CI-only Android live system consent/revocation on a synthetic other-UID JPEG.
 # Never distribute APKs or touch user photos.
 set -euo pipefail
 app="com.marios.swipephotocleaner"
@@ -20,7 +20,8 @@ adb shell am instrument -w -e class "$case_name" \
 stage_pid=$!
 ready=0
 for attempt in $(seq 1 90); do
-  if adb logcat -d -s M06_LIVE_CONSENT:I '*:S' | grep -Fq 'M06_LIVE_CONSENT_DIALOG_VISIBLE'; then
+  if tagged="$(adb logcat -d -s M06_LIVE_CONSENT:I '*:S')" &&
+     grep -Fq 'M06_LIVE_CONSENT_DIALOG_VISIBLE' <<<"$tagged"; then
     ready=1
     break
   fi
@@ -37,7 +38,7 @@ if [[ "$ready" -ne 1 ]]; then
   adb shell am force-stop "$app" || true
   exit 1
 fi
-before="$(adb shell pidof "$app" | tr -d '\r' || true)"
+before="$(adb shell pidof "$app" | tr -d '\r')"
 [[ -n "$before" ]] || { echo "::error::Consent target process absent before OS revoke"; exit 1; }
 echo "M06_LIVE_CONSENT_DIALOG_CONFIRMED pid=$before"
 
@@ -47,18 +48,79 @@ adb shell pm revoke "$app" android.permission.READ_MEDIA_IMAGES
 adb shell pm revoke "$app" android.permission.READ_MEDIA_VISUAL_USER_SELECTED || true
 echo "M06_LIVE_CONSENT_OS_REVOKED while_write_consent_visible"
 
-# If this Android image does not kill the target automatically, stop it only
-# after the revoke, to run the two independent post-state validations.
-adb shell am force-stop "$app" || true
+# Revocation can asynchronously kill the target process. Do not race that
+# teardown with a fresh instrumentation invocation. Require five consecutive
+# quiet samples with the expected full/selected permissions before starting.
+# A failure in either verification phase must NEVER be retried or accepted.
+diagnostics() {
+  echo "::group::Live consent failure diagnostics"
+  tail -n 40 "$stage_log" || true
+  adb shell dumpsys package "$app" | grep -E 'READ_MEDIA_(IMAGES|VISUAL_USER_SELECTED):' || true
+  adb logcat -d -b crash -t 100 || true
+  adb logcat -d -t 200 -s AndroidRuntime:E ActivityManager:W M06_LIVE_CONSENT:I '*:S' || true
+  echo "::endgroup::"
+}
+
+quiesce() {
+  local name="$1" expected="$2" quiet=0 pids grants
+  if ! adb shell am force-stop "$app"; then
+    diagnostics
+    return 1
+  fi
+  for attempt in $(seq 1 20); do
+    # An absent pid is normal; transport errors are not. The remote shell
+    # handles pidof's no-process exit status, not the host adb exit status.
+    if ! pids="$(adb shell "pidof '$app' || true")" ||
+       ! grants="$(adb shell dumpsys package "$app")"; then
+      echo "::error::Unable to observe target state before $name"
+      diagnostics
+      return 1
+    fi
+    if [[ -z "${pids//[[:space:]]/}" ]] &&
+       grep -Eq "^[[:space:]]*android.permission.READ_MEDIA_IMAGES: granted=$expected([,[:space:]]|$)" <<<"$grants" &&
+       { [[ "$expected" == true ]] ||
+         grep -Eq '^[[:space:]]*android.permission.READ_MEDIA_VISUAL_USER_SELECTED: granted=false([,[:space:]]|$)' <<<"$grants"; }; then
+      quiet=$((quiet + 1))
+      if [[ "$quiet" -ge 5 ]]; then
+        echo "M06_LIVE_CONSENT_QUIESCENT phase=$name samples=$quiet"
+        return 0
+      fi
+    else
+      quiet=0
+    fi
+    sleep 1
+  done
+  echo "::error::Process/permission state did not settle before $name"
+  diagnostics
+  return 1
+}
+
+# Even if this Android image does not terminate the target automatically,
+# stop it only after the actual modal-time revoke. Join the old host command
+# before observing quiescence; its intentional termination is not a JUnit pass.
+adb shell am force-stop "$app"
 wait "$stage_pid" || true
+quiesce denied false
 
 phase() {
-  local name="$1"
-  adb shell am instrument -w -e class "$case_name" \
-    -e m06_live_consent_phase "$name" "$runner" | tee "/tmp/m06-live-consent-$name.log"
-  grep -Fq 'OK (1 test)' "/tmp/m06-live-consent-$name.log"
+  local name="$1" marker="$2" log="/tmp/m06-live-consent-$1.log" tagged
+  if ! adb shell am instrument -w -e class "$case_name" \
+    -e m06_live_consent_phase "$name" "$runner" | tee "$log"; then
+    echo "::error::Live consent $name instrumentation command failed"
+    diagnostics
+    return 1
+  fi
+  if ! grep -Fxq 'OK (1 test)' <(tr -d '\r' < "$log") ||
+     ! tagged="$(adb logcat -d -s M06_LIVE_CONSENT:I '*:S')" ||
+     ! grep -Fq "$marker" <<<"$tagged"; then
+    echo "::error::Live consent $name missing successful JUnit result or assertion marker"
+    diagnostics
+    return 1
+  fi
+  echo "$marker"
 }
-phase denied
+phase denied M06_LIVE_CONSENT_DENIED_VERIFIED
 adb shell pm grant "$app" android.permission.READ_MEDIA_IMAGES
-phase restored
+quiesce restored true
+phase restored M06_LIVE_CONSENT_RESTORED_VERIFIED
 echo "M06_LIVE_CONSENT_REVOKE_PASS real OS modal open, no approval, durable Room and original JPEG"

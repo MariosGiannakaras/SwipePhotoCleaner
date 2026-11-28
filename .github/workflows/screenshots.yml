@@ -50,6 +50,7 @@ jobs:
           python3 tools/test-summarize-ci-evidence.py
           python3 tools/test-connected-test-plan.py
           python3 tools/test-audit-gate.py
+          python3 tools/test-live-consent-harness.py
       - name: Validate individual emulator runner shell commands (no APK)
         run: |
           python3 tools/check-emulator-shell.py

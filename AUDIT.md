@@ -1,13 +1,40 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
 AUDIT_STATUS: PENDING
-OPEN_BLOCKING_FINDINGS: 3
+OPEN_BLOCKING_FINDINGS: 1
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 PREVIOUS_AUDITED_SOURCE_COMMIT: fe82b421b1ff88f78cd49531ee399f82d7d933b4
 
-Historical exact-source Phase 1–3 PASS for `fe82b421b1ff88f78cd49531ee399f82d7d933b4` is preserved below. The user approved the documented visual changes and a read-only similarity comparison. This new source invalidates exact-source run/visual/regression gates: UX-01–03 fixes implemented, awaiting integrated runtime/visual verification; new comparison must pass its expanded coverage. M06–M10 reopened; no signed release yet. The earlier review and exact-source evidence are not claims about new source.
+Historical exact-source Phase 1–3 PASS for `fe82b421b1ff88f78cd49531ee399f82d7d933b4` is preserved below. The approved UX and A/B comparison source has passed #130 connected compile/unit/lint, both exact connected Android shards and all 81 connected frames (UX-01–03 verified on that revision). The separate live-consent recovery stage failed before denied/restored verification; RCV-01 remains blocking. New test-harness correction is host-tested, not yet integrated-device verified; M06–M10 remain reopened. No final APK.
+
+## CI #130 post-run evidence and RCV-01 fail-closed correction (2026-11-28)
+
+Exact source `e82f62096da7563b312a8d6b907feb7dd4b72e01`, [run #130 attempt 1](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46133816069). Compiled Kotlin/test signatures, lint, JVM 91/91 (0 failures/errors/skips); connected and connected-extra SUCCESS, exact 30+30, no missing/unexpected/duplicate methods. A05 provider decode/move, A09, A10+A11 regressions PASS. Similarity tests actually assert two distinct A/B identities and three-photo reference cycling, unchanged exact normal/group cursors, Keep and existing queue, source bytes, no classification from compare swipe, Back restores group. This is actual emulator evidence for #130, not a claim for the subsequent harness revision.
+
+### Visual review — 81/88 recovered; recovery remains unavailable
+
+All 36+45 connected frame records were reconstructed as actual compact WebP images, checked for unique planned identifiers, decodable dimensions, payload metadata/length and reviewed in contact sheets; A/B inspected individually at encoded resolution (420×933). Synthetic emulator captures are not physical Samsung evidence or original-resolution PNGs. No new actionable visual finding in these available states.
+
+| Surface | Observed in actual #130 frames |
+| --- | --- |
+| Home, Sort, source/time and gesture states | Neutral background and clear CTA; actual paths appear once, left/right swipe labels, storage separated, true covers, long-name layout intact. Dark photo-first Sort, aligned source selector, muted disabled Find similar, visible Keep/Trash direction and settled/release frames. |
+| Pair editor, Settings and selectors | Distinct inline duplicate error and disabled Save, long paths wrap, excluded source control disabled, grouped photo/notification access, exclusion tree/picker and editor/settings picker visible. |
+| Review and Preview | Selected badges on varied colors, range/scroll/return, partial retry label, Awaiting verification/Needs review instead of raw state, descriptive overflow, red destructive CTA; move/trash confirmations retain distinct explicit system action. Compact and expanded layouts, empty states, portrait/panorama and zoom visible. |
+| Similarity | Results sheet, A current `b.png` versus B reference `a.png`, identical fitted image bounds, clear Show B/Show A controls, no reference selector for a pair; multiple state shows B reference 2/2 and Next reference. Compare-only note and no sorting controls. |
+| OS / asynchronous operation | Actual system write/trash approve/cancel sheets, notification progress/result and synthetic operation receipts visible. No recovery-lane captures. |
+
+A/B original PNG SHA-256 recorded by the transport: A `e48b5579436e93172b4d9a5d7e6e7823343c16c8a690e4c9a33632d4b4a4ca0f`; B `17b04d82d674ee54d7a12e7000cbc70c5acc7a895864494e9b96fb4499837c7f`; multi `43936eb10a0e01e82f038a7ae95655c61d4d1031d6d8b9c6bbb94c4b7b8a48f0`. Visual review preserves UX-01–03 as verified for #130; complete integrated gate still pending.
+
+### RCV-01 — modal-time revocation interrupted independent denied verification (blocking)
+
+Recovery job [140944588135](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46133816069/job/140944588135): boot, prepare, force_stop, three_photo, pre_provider, selected, revoke PASS. At 10:21:10 UTC `M06_LIVE_CONSENT_DIALOG_CONFIRMED pid=7687` and actual `M06_LIVE_CONSENT_OS_REVOKED while_write_consent_visible`. At 10:21:14 UTC separate denied instrument reported `shortMsg=Process crashed.`, code 0, and shell exited 1. live_revoke INCOMPLETE, screenshots NOT_RUN. No successful denied/restored result, no evidence of data loss and no proof of its absence in this run. #129 had passed the unchanged live-consent script and unchanged SelectedPhotosDeviceTest. No crash stack captured; asynchronous old permission/force-stop teardown overlapping next instrument is a plausible harness risk, not an established Android root cause.
+
+Causal pre-CI chain: modal staged with synthetic separate-UID photo and durable pending Room row → real revoke without positive action → old process terminated → stage host joined → new denied instrument requires OS permissions both denied and no foreign URI visibility plus exact pending row → full grant → new restored instrument requires exact path/name/size/digest/row and fixture-owner-only cleanup. Prior shell immediately invoked new instrumentation after stage join, without observing quiescence or grants; crash diagnostics omitted. New shell forces stop and requires **five consecutive** empty target-PID samples with correct runtime grants, bounded to 20 polls, before independent denied and restored phases. Remote no-PID exit is distinct from failed adb transport. Existing Kotlin tests, assertion data, actual modal, OS revocation and provider/Room behavior untouched. Require both actual JUnit OK and explicit marker for each post-state phase; fail closed on any missing/mismatched state, instrument failure or marker. On failure print stage tail, permission lines, crash buffer and filtered ActivityManager/AndroidRuntime evidence. No automatic retry, skip, success substitution or regrant after a denied failure. This reduces a timing hazard and exposes diagnosis if another genuine failure persists.
+
+Host proof (no Android SDK locally): six new mocked-adb checks cover successful handoffs with nonconsecutive empty PID samples (reset), zero-status process crash, missing marker despite JUnit OK, permanently incorrect permissions, adb transport error, restored phase failure. All 6 PASS; 30 existing host tests also PASS (9 summary, 9 compact, 3 plan, 3 gate, 6 SDK); Python syntax, Bash syntax and emulator-shell preflight PASS. Workflow host step runs new tests before native lanes. Exact-source Android runtime remains mandatory; rerun all three lanes together, no final package. RCV-01 remains blocking until real denied/restored and all 9 recovery stages plus 88/88 frames verified.
+
 
 ## Batched UX implementation and comparison — pre-CI causal audit (2026-11-28)
 
