@@ -2,8 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-- **Milestones completed: 5/12 (41%). Phase 1/4 — integrated exact-source revalidation.** M01–M05 complete; [CI #130](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46133816069) on `e82f62096da7563b312a8d6b907feb7dd4b72e01`: compile/lint/compiled test signatures, 91 JVM and exact 30+30 Android tests PASS; 81/81 connected frames decoded and visually reviewed, including A/B and multiple-reference comparison and UX-01–03 corrections. Recovery failed at modal-time permission revocation's separate denied instrumentation startup (7/9 stages, 0/7 recovery captures). Root crash cause not established; corrected test-harness teardown handoff and diagnostic blind spot, with 36/36 host tests PASS. M06–M10 remain open until the new exact-source integrated run and all 88 frames pass. Audit PENDING (one unresolved recovery blocker). M11–M12 pending; no v0.1.3 APK; v0.1.2 intact.
-- **User action: None required.** [CI #131](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46139328670) running all three lanes on exact correction source `08a7b949c6178013b1ded69d368315945aa58484`; checkout and Java setup passed; native runtime and captures not yet verified. Reconcile all lanes and actual visual evidence. Do not dispatch Build APK while audit remains pending.
+- **Milestones completed: 10/12 (83%). Phase 4/4 — signed APK packaging, verification and delivery.** Phases 1–3 complete; [CI #131](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46139328670) exact audited source `08a7b949c6178013b1ded69d368315945aa58484`: 91/91 JVM, 60/60 Android, nine recovery stages (including live revoke denied/restored), compile/lint/signatures, 36 host tests, all 88/88 actual screenshots visually reviewed, no open blocking findings. Audit PASS; M11–M12 pending, no v0.1.3 APK yet; v0.1.2 intact.
+- **User action: None required at this checkpoint.** Next: manually dispatch existing Build APK on main, verify signed APK install/launch and actual v0.1.2 upgrade, verify release asset/digest, then deliver.
 - Branch: `main`; no open PR.
 
 ### Fixed milestones and evidence (12 total)
@@ -17,17 +17,19 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
 | M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
-| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
 | M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+- **2026-11-28 — Phase 1–3 COMPLETE (10/12; 3/4 gates), exact-source CI #131 PASS.** [CI #131 attempt 1](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46139328670) source `08a7b949c6178013b1ded69d368315945aa58484`. All three log sets checked: compile/lint/signatures, 36 host, 91/91 JVM, strict disjoint 30+30 Android, A05/A09/A10/A11, 9/9 native recovery. Live consent real modal PID 7800, OS revoke, quiet denied/restored and both JUnit/explicit assertion markers PASS; RCV-01 closed. Reconstructed and inspected all 88/88 actual unique compact WebP captures (36+45+7), recovered all seven missing recovery states, all six routes/UX corrections and read-only comparison verified. Prior #129 whole-app audit + #130 change review + full exact-source chained evidence reconciled in AUDIT.md; zero blocking/critical/high/actionable-medium findings. Audit gate directive PASS for exact source, main difference only docs, no active CI/PR; no product/build/test edits after audit. Actual v0.1.2 prior APK metadata/digest checked; v0.1.3 absent. Next M11: manually dispatch Build APK on main and inspect actual signature, install/launch, upgrade and assets; M12 deliver candidate after verification. Real Samsung/other device limitations remain documented. User action at checkpoint: None required.
 
 - **2026-11-28 — Single integrated revalidation #131 dispatched.** [CI #131 attempt 1](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46139328670), exact source `08a7b949c6178013b1ded69d368315945aa58484`. Verified main and ci-emulator ancestors, no active runs/PRs, exactly five changed paths since #130 (workflow, two host-harness paths, AUDIT/STATUS; zero production changes). Fast-forwarded ci-emulator nonforce; all three lanes in progress, checkout and Java setup passed, Gradle setup in progress. Require same 91 JVM, exact 30+30 connected Android cases, all nine native recovery stages with denied/restored actual markers and 88 actual frames; reconciled #130 visual data remains historical. First unfinished M06, 5/12 (41%), Phase 1/4. No final APK. User action: None required.
 

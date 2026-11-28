@@ -1,13 +1,46 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PENDING
-OPEN_BLOCKING_FINDINGS: 1
-RUNTIME_EVIDENCE: PENDING
-VISUAL_EVIDENCE: PENDING
-REGRESSION_EVIDENCE: PENDING
-PREVIOUS_AUDITED_SOURCE_COMMIT: fe82b421b1ff88f78cd49531ee399f82d7d933b4
+AUDIT_STATUS: PASS
+OPEN_BLOCKING_FINDINGS: 0
+RUNTIME_EVIDENCE: VERIFIED
+VISUAL_EVIDENCE: VERIFIED
+REGRESSION_EVIDENCE: VERIFIED
+AUDITED_SOURCE_COMMIT: 08a7b949c6178013b1ded69d368315945aa58484
 
-Historical exact-source Phase 1–3 PASS for `fe82b421b1ff88f78cd49531ee399f82d7d933b4` is preserved below. The approved UX and A/B comparison source has passed #130 connected compile/unit/lint, both exact connected Android shards and all 81 connected frames (UX-01–03 verified on that revision). The separate live-consent recovery stage failed before denied/restored verification; RCV-01 remains blocking. New test-harness correction is host-tested, not yet integrated-device verified; M06–M10 remain reopened. No final APK.
+Historical #129 and #130 evidence remains below. The exact final integrated source now passes all Phase 1–3 gates. M11/M12 and actual signed delivery remain separate.
+
+## Exact-source #131 independent Phase 1–3 audit sign-off — 2026-11-28
+
+Audited source `08a7b949c6178013b1ded69d368315945aa58484`, [CI #131 attempt 1](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46139328670), **SUCCESS**. Independently retrieved all three complete logs (connected 140961553469, connected-extra 140961553449, recovery 140961553220), reconciled job-step results and the actual compact frame payloads. All three ran Android 17 `system-images;android-37.2;google_apis_ps16k;x86_64`; compilation, compiled AndroidJUnit4 signatures, lint, 36 host tests, **91/91 JVM, exact 30/30 + 30/30 connected Android** with zero failures/errors/skips and zero missing/unexpected/duplicate cases. A05/A09/A10 and A11_limited/A11_boundary PASS. **Recovery 9/9**: boot, prepare, force_stop, three_photo, pre_provider, selected, revoke, live_revoke, screenshots. No packaging/delivery of final APK in this validation.
+
+### Whole-app causal evidence reconciliation
+
+Comparison from prior audited #129 `fe82b421...` to #131 contains the approved UI changes, corresponding Android tests, connected screenshot inventory/host tests, live-consent harness and workflow, and docs; no DB schema, MediaStore mutator, operation service, model, dependency, application identity, signing or release-input changes. The existing independent 31-production-file whole-app audit and threat/causal matrix below remain applicable; the changed paths were reviewed in the #130 and RCV-01 sections and are now tested on the exact same final revision. All cross-feature original and added assertions passed, not merely a subset.
+
+| Chain | Final #131 disposition |
+| --- | --- |
+| Pair create/edit/reorder → different modes / queue → Undo/restart/exclusion | Actual editor validation, duplicate/invalid path disabled, preserved old pending destination, exact queue separation, reordered Home, restore route, persist source/time/scroll and re-exclude subtree; Room transaction/migration regression suite passes. Local decision alone never mutates physical photos. UX-01 closed. |
+| Sort fit/zoom/drag/cancel/vertical/diagonal → Keep/Trash or destination → Review/Preview → original cursor | Production gesture/state assertions, real scoped thumbnail and aspect/cancel captures, exact selection, review range/overflow, restore previous viewport, literal state labels replaced, clear red Trash CTA; no protected in-flight selection. UX-02 and UX-03 closed. |
+| Similarity candidates → isolated group → compare A/B/multi → Back → sort, stale eligibility/permission | Two and three distinct eligible exact identities exercised in the Android suite including no two-photo ref selector, all three visited, group/normal cursor, queue, Keep and original PNG/JPEG bytes unchanged on compare swipe, toggle and Back. Checked screenshot A current `b.png`, B reference `a.png`, fixed image bounds and visible Show B/Show A; multiple shows B reference 2/2 and Next reference. Existing revision-keyed cancellation, membership and eligibility closure remain read-only; no network, mutation, automatic choice or deletion. |
+| Consent → independent write/trash / background service → verification/receipt/partial retry | Real other-UID consent approve/deny, partial failure + retry, exact subset, no automatic copy/delete, collision/EXIF and metadata/source digest safeguards, source-change rejection and native 20-photo progress/result (0/20 checked then 20/20 verified, 0 need review). Durable journal/receipt, correct queue treatment, unchanged source bytes and rollback checks pass. OS provider TOCTOU boundary remains explicitly handled conservatively, not assumed atomic. |
+| Force-stop / permission changes → restart / recover → exact pending and source byte verification | All nine stages passed. Force-stop two standalone invocations; three-photo two moves/third pending; pre-provider kill reconfirm and single move; selected-only one of two separately owned JPEGs with limited-access move rejected; ordinary actual revoke/regrant. RCV-01 now closed: 11:28:15 UTC modal confirmed PID 7800, real OS revoke 11:28:16, five consecutive quiescent denied samples 11:28:21, JUnit 1/1 and DENIED_VERIFIED 11:28:22; regrant, five quiescent restored samples 11:28:26, JUnit 1/1 and RESTORED_VERIFIED 11:28:28, final REVOKE_PASS. Original pending row, URI hide/restore, path/name/size/hash and fixture-owner cleanup assertions passed. No approval, retry, synthetic success substitution or lost assertions. Prior #130 crash root exact cause remains unknown; timing handoff hazard mitigated and actual complete regression passed. |
+| Catalog/provider/decode/permission/benchmark → cancellation/refresh → safe operation | A05 actual 49 fixtures/49 rows, scan 217/114/66 ms, 12 thumbnails 1884/173 ms, max 1,228,800 B, preview 457 ms/1,396,736 B, PSS 99,154→98,886 KiB, JPEG 2,592,798 B, SHA256 52 ms, verified move 593 ms. A09/A10 and A11 pass; observations not SLA. Existing guarded decoder/model/SHA/perceptual thresholds and cache/large row tests pass. |
+
+### Direct visual reconciliation — 88/88
+
+Decoded actual WebP log payloads with strict base64 and length/dimension checks using Pillow; exact planned unique inventories 36+45+7, 88/88 (no missing/extraneous/duplicate or diagnostic substitutes). Inspected every frame in eleven labeled contact sheets, including prior unobserved recovery states. Synthetic emulator imagery is compressed (not raw PNG or physical Samsung), and original PNG length/digest is supplied by CI, not recomputed from the proxies. UI states are complete and prior actionable visual findings verified:
+
+- Home populated/reordered/long-name/live/cleared covers and storage, actual paths once, direction labels and compact actions; denied screen Grant photo access/settings, limited warning distinct from full access.
+- Sort photo/empty/Undo, source/time/info, horizontal held/cancel, vertical/diagonal, Keep/Trash, outgoing early/mid + next/final rest; intact fit geometry, appropriate contrast/insets, no persistent overlays; isolated component frame-clock evidence distinguishes app route.
+- Pair editor empty/populated-long/duplicate-disabled/excluded source, contextual duplicate error; Settings/exclusion tree, picker from both contexts and search; disabled actions and error hierarchy clear.
+- Review normal/empty/selected/range/compact/expanded/partial/retry/overflow/errors/reassign/remove, explicit state labels, contrasting seven badges and red trash, confirmations. Preview portrait/panorama/zoom/return and album index. Actual native write/trash approve/cancel modal labels and SystemUI progress/result displayed. 
+- Similarity result and A/B/multiple views consistently dark, fixed matched fit viewport, current/ref labels and toggle controls, Next reference only for multiple. Read-only note visible.
+
+Key original PNG SHA-256 evidence: compare A `fd1ba3da7dc269c1235ea42bf8a2d8583b62738a2084fb5f5c8b59304e868a2c`, B `53f7c92f2a7bcc04c041873cdbfd48700d8ce04443d4fc3611aaf970729cf202`, multiple `235dd6b12369bc8820ed9fa3b567e35cd09cb87d26157ba9210a23fd9ce57f18`, permission denied `10920ac320fc8130d3641168494ff3300660558a5c471ed803bb996feba5a21f`, limited `0f4ef8066149e7bfe29cdf7da97bede2afa83c667f239beb0a68756b027a6af2`, full `a8580a3a1a8bea347d8f686baaf7aefe9837ba1c352a1356d4c8a50d6d1da622`, background progress `d6c13ae354297679f93982998d46ef9c308fcd6e532b71aac4cd683d242afb7e` and result `fde8a18a5d424c2fffbf8d5ae6a32045bccb0fa461c09a55de0deac63e73ab48`. All original identifiers/metadata and full-frame compact payloads in the linked jobs. No new blocker/critical/high/actionable-medium finding.
+
+### Release gate
+
+M06–M10 complete; **10/12, Phase 4/4**, three gates passed. Exact audited source is ancestor of main; pre-signoff diff from source to main only STATUS.md, and this signoff modifies AUDIT.md/STATUS.md only. No other active workflow/PR. Preserve remaining limitations: physical Samsung One UI/Gallery, HEIC/HDR/Motion Photo, removable-volume/device-provider races, TalkBack/extreme font and real Android 30–35 runtime not exhaustively verified. Candidate-only similarity not a perfect detection guarantee. No essential tested-scope gap or confirmed actionable defect. Existing actual v0.1.2 APK 42,772,360 bytes, API digest sha256:2a71fd12792390fca98a21cadfe056382a14ef19ec5b1a4046bd635353253204 matches pinned upgrade baseline; v0.1.3 does not yet exist. Existing manual-only Build APK verifies audit gate, stable pinned certificate, version/name/code, nondebuggable, install/launch and signed upgrade preserving Room and original media, then publishes only candidate and checksums to owner-approved repository release. Public visibility was set by owner, workflow label is historical. Actual release signing/install/upgrade, release asset/checksum and delivery remain M11/M12.
 
 ## CI #130 post-run evidence and RCV-01 fail-closed correction (2026-11-28)
 
