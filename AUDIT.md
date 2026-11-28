@@ -1,11 +1,15 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: 9624dfbe2b7e3b7a134445eb0f9552c0dc55dc0b
+AUDIT_STATUS: PENDING
+OPEN_BLOCKING_FINDINGS: 1
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+AUDITED_SOURCE_COMMIT: NONE
+
+## v0.1.4 approved maintenance — audit reopened 2026-11-28
+
+Release blocked pending exact-source compile, targeted regressions, integrated runtime/visual evidence and independent sign-off for FIELD-01–05 and new independent A/B (PLAN; STATUS). v0.1.3 PASS below is historical evidence only. No APK until gate returns PASS. Review changes and candidate paths in the next pre-CI checkpoint.
 
 ## Final signed release v0.1.3 — Phase 4 complete — 2026-11-28
 

@@ -2,8 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-- **Milestones completed: 12/12 (100%). Phase 4/4 COMPLETE — verified signed APK released and delivered.** [Build APK #7](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46165089366) SUCCESS, source `71851e81ffed0a24af04c3c670c643a578870997` (only AUDIT/STATUS differ from exact audited CI #133 `9624dfbe2b7e3b7a134445eb0f9552c0dc55dc0b`). Actual signed versionCode 3→4 in-place Android 17 upgrade, both stage/verify tests and three Home readiness checks PASS, same pinned certificate, 91 JVM, release lint, merged/unsigned/signed manifest and compiled ABI gates PASS. Actual v0.1.3 APK downloaded and independently verified against published checksum and GitHub digest. All four phase gates complete.
-- **User action: None required.** [Download SwipePhotoCleaner 0.1.3 APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.3/SwipePhotoCleaner-0.1.3.apk) · [release](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.3) · [SHA256SUMS](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.3/SHA256SUMS.txt). Install over existing app, not uninstall, if updating. User-supplied Samsung One UI recording reviewed after release (see latest Resume here checkpoint); integrated independent visual/native validation remains Android 17 emulator with synthetic media. All 12 released-scope milestones remain complete. Post-release recording findings are documented separately below; fixes/additional UX scope are pending user decision, not implemented or revalidated.
+- **Milestones completed: 4/12 (33%). Phase 1/4 — approved v0.1.4 maintenance, source checkpoint.** Prior v0.1.3 remains the delivered signed release (12/12 for its own source). M01–04 source/document presence remain satisfied; M05–M12 reopened. Source changes for FIELD-01–05 and independent all-accessible-image A/B are present; actual compile, device/visual regression, deep-audit sign-off and APK not yet verified for new code.
+- **User action: None required.** Next checkpoint: finish versionCode 5 release upgrade harness and targeted pre-CI engineering review, then one final-batch integrated CI run. Existing [v0.1.3 APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.3/SwipePhotoCleaner-0.1.3.apk) remains valid; no v0.1.4 yet.
 - Branch: `main`; no open PR.
 
 ### Fixed milestones and evidence (12 total)
@@ -16,18 +16,20 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M02 | 1/4 | Android/Compose module and entry point committed | [x] |
 | M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
-| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
-| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
-| M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [x] |
-| M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [x] |
+| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [ ] |
+| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
+| M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+- **2026-11-28 — v0.1.4 approved maintenance source checkpoint (FIELD-01–05 and independent A/B).** New Home Compare entry, searchable lazy grid for two accessible photos regardless of sorting classification/exclusion, local whole-gallery similarity entry, read-only bounded A/B and direct result comparison; permission/media revision keys invalidate transient selections, no cursor or decision callbacks. Verified-success result channel expires after 5s; persistent partial/error feedback reserves layout space rather than overlapping controls. Pair editor clears focus/IME, observes saved pair prior to Home, storage metadata read survives Home route changes, derived pair title/start-continue state, searchable vertical source list, branch aggregate/exception labels, filtered empty message. Updated existing native test paths and added direct-result/manual A/B frames and no-mutation assertions, unit regression cases, and synthetic 10,240-hash index/cancellation benchmark. **Locally executed:** Python connected-test-plan (4/4) and git diff --check PASS; no SDK/Gradle/Kotlin compiler available in scratch, no Android result yet. No CI dispatch. Next: update version/signing upgrade baseline and complete pre-CI chained audit (including picker/permission/lifecycle and result UI) before intentional batched validation. Reopen M05–M12; 4/12, Phase 1/4. No user action required.
 
 - **2026-11-28 — Samsung One UI v0.1.3 recording review, post-release design-only checkpoint.** Reviewed the 4:05 user-supplied screen recording with two-second contact sheets and targeted higher-frequency frames; cross-checked released source `71851e81ffed0a24af04c3c670c643a578870997` in `MainActivity.kt`, `OrganizerViewModel.kt`, and UI folder/source/similarity/sort/storage components. No private media, recording, screenshots, device paths, or personal details are committed. This is observational field evidence, not an independent on-device test/benchmark or a new audit sign-off. **Observed working:** large gallery access and storage summary; permission changes; exclusion browsing, swipes and pending counts (01:03–01:27); source/date filtering; visual-duplicate result for a small filtered scan (01:48–01:50); Undo restores one pending photo (01:56–01:57); creating a folder pair and recording 7/8 pending decisions (02:03–03:17); trash selection, app confirmation, native Android permission dialog, and 14/14 successful result with zero pending (03:23–03:32); Review preview/zoom; notification and updated permission-dependent video counts. Folder moves, actual A/B image toggling, full large-gallery similarity completion, restart/recovery, and performance measurements are **not** validated by this recording.
 

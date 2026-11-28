@@ -15,7 +15,7 @@ data class FolderPair(
     val name: String? = null,
     @ColumnInfo(defaultValue = "0") val sortOrder: Long = 0
 ) {
-    fun displayName(): String = name?.takeIf { it.isNotBlank() } ?: "Left / Right"
+    fun displayName(): String = name?.takeIf { it.isNotBlank() } ?: (leftPath.trimEnd('/').substringAfterLast('/') + " / " + rightPath.trimEnd('/').substringAfterLast('/'))
 }
 
 @Entity(tableName = "pending_decisions")

@@ -204,6 +204,12 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val photos = if (access != Access.DENIED &&
         galleryCurrent) snapshot.photos else emptyList()
     val message by vm.message.collectAsState()
+    val successMessage by vm.successMessage.collectAsState()
+    val progressKeys by vm.progressKeys.collectAsState()
+    // The read survives Home leaving/re-entering; a permission or batch
+    // revision still discards the old metadata immediately.
+    val storageUsage = rememberStorageUsage(photos, galleryCurrent && !snapshot.failed && access != Access.DENIED,
+        permissionRefresh, mediaRevision)
     val working by vm.working.collectAsState()
     val pairSaving by vm.pairSaving.collectAsState()
     val reviewEditing by vm.reviewEditing.collectAsState()
@@ -212,7 +218,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     // Dark status/navigation icons on light content, light icons above dark
     // full-bleed photo surfaces. Readjust when navigating between screen types.
     val darkPhotoSurface = access != Access.DENIED &&
-        (route == "sort" || route == "preview")
+        (route == "sort" || route == "preview" || route == "compare")
     SideEffect {
         (context as? Activity)?.window?.let { window ->
             val bars = WindowCompat.getInsetsController(window, window.decorView)
@@ -289,11 +295,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         ) {
             // Preserve edge-to-edge photos in Sort. All text-heavy screens,
             // dialogs and touch controls remain clear of status/nav/cutouts.
-            Box(
-                if (darkPhotoSurface && route == "sort") Modifier.fillMaxSize()
-                else Modifier.fillMaxSize().safeDrawingPadding(),
-                contentAlignment = Alignment.TopCenter
-            ) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+              Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 if (access == Access.DENIED) {
                     Column(
                         Modifier.fillMaxSize().padding(24.dp),
@@ -341,14 +344,25 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 onReview = ::openReview,
                                 onReorder = vm::reorderPairs,
                                 onSettings = { route = "settings" },
+                                onCompare = { route = "compare" },
+                                progressKeys = progressKeys.orEmpty().toSet(),
                                 batchReceipt = batchReceipt,
                                 onDismissBatchReceipt = vm::dismissBatchReceipt,
                                 storageHeader = {
-                                    StorageUsageHeader(photos, galleryCurrent && !snapshot.failed,
-                                        galleryCurrent && snapshot.failed, access == Access.LIMITED,
-                                        permissionRefresh, mediaRevision, ::allowVideoAccess, ::renewPermissionRevision)
+                                    StorageUsageHeader(storageUsage, galleryCurrent && snapshot.failed,
+                                        access == Access.LIMITED, ::allowVideoAccess, ::renewPermissionRevision)
                                 }
                             )
+                            "compare" -> key(permissionRefresh, mediaRevision) {
+                                GalleryCompareScreen(
+                                    photos = photos,
+                                    galleryReady = galleryCurrent && !snapshot.failed,
+                                    galleryFailed = galleryCurrent && snapshot.failed,
+                                    isCurrent = { vm.isGalleryPhotoCurrent(it, permissionRefresh) },
+                                    onRetry = ::renewPermissionRevision,
+                                    onClose = ::back
+                                )
+                            }
                             "editor" -> ResolvedPairRoute(pairId, pair, ::back) { resolved ->
                                 PairEditorScreen(
                                     pair = resolved,
@@ -476,25 +490,25 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                         }
                     }
                 }
-                if (access == Access.LIMITED && route == "home") {
-                    Text(
-                        "Limited photo access — only selected photos are visible.",
-                        Modifier.align(Alignment.BottomCenter).padding(12.dp),
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-                val galleryFailed = access != Access.DENIED &&
-                    galleryCurrent && snapshot.failed
-                if (message != null || galleryFailed) {
-                    Card(Modifier.align(Alignment.BottomCenter)
-                        .navigationBarsPadding().padding(16.dp)) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(message ?: "Gallery unavailable.", Modifier.weight(1f))
+              }
+                // Feedback participates in layout instead of overlaying the deck,
+                // Undo, source selector or review confirmation. Successful batch
+                // feedback expires, but the receipt remains in Home and Review.
+                val galleryFailed = access != Access.DENIED && galleryCurrent && snapshot.failed
+                val feedback = message ?: if (galleryFailed) "Gallery unavailable." else successMessage
+                if (feedback != null) {
+                    Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(feedback, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface)
                             if (galleryFailed) TextButton(onClick = {
                                 vm.clearMessage()
                                 renewPermissionRevision()
                             }) { Text("Retry") }
-                            else TextButton(onClick = vm::clearMessage) { Text("Dismiss") }
+                            else TextButton(onClick = {
+                                if (message != null) vm.clearMessage() else vm.clearSuccess()
+                            }) { Text("Dismiss") }
                         }
                     }
                 }

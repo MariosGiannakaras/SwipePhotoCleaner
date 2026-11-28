@@ -188,7 +188,8 @@ class MediaBatchService : Service() {
                     publish(receipt)
                     stopSelf(startId)
                 } finally {
-                    MediaBatchRuntime.finish(ticket.id, message)
+                    MediaBatchRuntime.finish(ticket.id, message,
+                        success = persisted && receipt.status == "completed" && receipt.verified == receipt.total)
                 }
             }
         }.also { running ->

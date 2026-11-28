@@ -199,6 +199,9 @@ interface OrganizerDao {
     @Query("DELETE FROM batch_receipt WHERE batchId = :batchId")
     suspend fun clearBatchReceipt(batchId: String)
 
+    @Query("SELECT modeKey FROM sort_progress")
+    fun observeProgressKeys(): Flow<List<String>>
+
     @Query("SELECT * FROM sort_progress WHERE modeKey = :key LIMIT 1")
     suspend fun progressFor(key: String): SortProgress?
 

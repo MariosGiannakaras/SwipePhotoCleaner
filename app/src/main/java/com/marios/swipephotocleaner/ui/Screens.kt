@@ -5,6 +5,8 @@ import android.text.format.Formatter
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Delete
@@ -121,6 +123,8 @@ fun HomeScreen(
     onReorder: (List<Long>, (Boolean) -> Unit) -> Unit,
     batchReceipt: BatchReceipt? = null,
     onDismissBatchReceipt: (String) -> Unit = {},
+    onCompare: () -> Unit = {},
+    progressKeys: Set<String> = emptySet(),
     storageHeader: @Composable () -> Unit = {}
 ) {
     val activePaths = remember(pairs) { pairs.flatMap { listOf(it.leftPath, it.rightPath) }.toSet() }
@@ -206,7 +210,7 @@ fun HomeScreen(
                             ) { onReview(pair.rightPath, false) }
                         }
                         Button(onClick = { onSort(pair.id) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Start / Continue sorting")
+                            Text(sortActionLabel("pair:${pair.id}", progressKeys))
                         }
                     }
                 }
@@ -220,8 +224,20 @@ fun HomeScreen(
                             Text("Pending trash (" + pending.count { it.target == "trash" } + ")")
                         }
                         Button(onClick = { onSort(null) }, Modifier.fillMaxWidth()) {
-                            Text("Start / Continue sorting")
+                            Text(sortActionLabel("keep-trash", progressKeys))
                         }
+                    }
+                }
+            }
+            item(key = "compare-photos") {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Compare photos (A/B)", style = MaterialTheme.typography.titleLarge)
+                        Text("Choose any two accessible photos or find similar photos across your library.",
+                            style = MaterialTheme.typography.bodyMedium)
+                        OutlinedButton(onClick = onCompare, modifier = Modifier.fillMaxWidth()
+                            .testTag("homeCompare")) { Text("Compare photos") }
                     }
                 }
             }
@@ -287,6 +303,7 @@ private fun FolderCoverPlaceholder(modifier: Modifier) {
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun PairEditorScreen(
     pair: FolderPair?,
@@ -303,6 +320,13 @@ fun PairEditorScreen(
     var showLeft by rememberSaveable(pair?.id) { mutableStateOf(pair?.showLeftSource ?: false) }
     var showRight by rememberSaveable(pair?.id) { mutableStateOf(pair?.showRightSource ?: false) }
     var pickerFor by rememberSaveable { mutableStateOf<String?>(null) }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun openPicker(side: String) {
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+        pickerFor = side
+    }
     val l = FolderRules.normalize(left)
     val r = FolderRules.normalize(right)
     val sameDestination = l != null && r != null && FolderRules.sameDirectory(l, r)
@@ -325,7 +349,7 @@ fun PairEditorScreen(
             OutlinedTextField(left, { left = it }, enabled = !saving, modifier = Modifier.fillMaxWidth().testTag("pairEditorLeftPath"),
                 label = { Text("Destination path") }, isError = leftError != null,
                 supportingText = if (leftError != null) ({ Text(leftError) }) else null)
-            OutlinedButton(onClick = { pickerFor = "left" }, enabled = !saving,
+            OutlinedButton(onClick = { openPicker("left") }, enabled = !saving,
                 modifier = Modifier.testTag("pairEditorLeftPicker")) { Text("Choose existing or new folder") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Include this folder in sorting sources", Modifier.weight(1f))
@@ -341,7 +365,7 @@ fun PairEditorScreen(
             OutlinedTextField(right, { right = it }, enabled = !saving, modifier = Modifier.fillMaxWidth().testTag("pairEditorRightPath"),
                 label = { Text("Destination path") }, isError = rightError != null,
                 supportingText = if (rightError != null) ({ Text(rightError) }) else null)
-            OutlinedButton(onClick = { pickerFor = "right" }, enabled = !saving,
+            OutlinedButton(onClick = { openPicker("right") }, enabled = !saving,
                 modifier = Modifier.testTag("pairEditorRightPicker")) { Text("Choose existing or new folder") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Include this folder in sorting sources", Modifier.weight(1f))
@@ -387,6 +411,12 @@ fun SettingsScreen(
             exclusions.filter { it.excluded }.map { it.path })
     }
     val summaries = remember(photos) { folderTreeSummaries(photos) }
+    val mixedBranches = remember(rules) {
+        rules.keys.flatMap { path ->
+            val state = FolderRules.isExcluded(path, rules)
+            FolderRules.ancestors(path).dropLast(1).filter { FolderRules.isExcluded(it, rules) != state }
+        }.map(FolderRules::directoryKey).toSet()
+    }
     Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         Header("Settings", onBack)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
@@ -407,8 +437,10 @@ fun SettingsScreen(
                     Column(Modifier.weight(1f)) {
                         Text(if (row.depth == 0) row.path else row.path.trimEnd('/').substringAfterLast('/'),
                             style = MaterialTheme.typography.bodyMedium)
-                        Text((if (hidden) "Excluded" else "Included") + " · " +
-                            "${summary?.count ?: 0} photos", style = MaterialTheme.typography.labelSmall,
+                        Text((if (FolderRules.directoryKey(row.path) in mixedBranches)
+                            (if (hidden) "Excluded · exceptions" else "Included · exceptions")
+                            else if (hidden) "Excluded" else "Included") + " · " +
+                            "${summary?.count ?: 0} photos in branch", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     val action = if (hidden) "Include" else "Exclude"
@@ -728,7 +760,7 @@ fun SortDeckScreen(
                         disabledContentColor = Color.White.copy(alpha = 0.46f)
                     ),
                     modifier = Modifier.testTag("sortCompare")
-                ) { Text("Compare") }
+                ) { Text(if (canCompare) "Compare" else "Compare (2+ needed)") }
             }
             TextButton(
                 enabled = !isCommitting && !scopeSaving && cursorLoaded && galleryReady &&
@@ -770,7 +802,8 @@ fun SortDeckScreen(
                                 scopeSaving -> "Saving source filter…"
                                 !scopeReady || cursorFailed -> "Unable to read saved sorting progress."
                                 galleryFailed -> "Unable to read gallery."
-                                cursorLoaded && galleryReady -> "No photos to sort"
+                                cursorLoaded && galleryReady -> if (scope.range != SortRange.ALL || scope.folders.isNotEmpty())
+                                    "No photos match these filters" else "No photos to sort"
                                 else -> "Loading progress…"
                             }, color = Color.White)
                             if (scopeSaving) {
@@ -780,6 +813,11 @@ fun SortDeckScreen(
                                     if (!scopeReady) storedScope = viewModel.sortScope(baseMode)
                                     else cursorAttempt++
                                 }) { Text("Retry progress", color = Color.White) }
+                            } else if (cursorLoaded && galleryReady && options.isEmpty() &&
+                                activeGroup == null && scope.range != SortRange.ALL) {
+                                TextButton(enabled = !isCommitting, onClick = { setScope(scope.copy(range = SortRange.ALL)) }) {
+                                    Text("Clear date filter", color = Color.White)
+                                }
                             } else if (cursorLoaded && galleryReady && options.isNotEmpty()) {
                                 TextButton(enabled = !isCommitting, onClick = { rememberPhoto(options.first()) }) {
                                     Text("Start from newest", color = Color.White)
@@ -851,7 +889,8 @@ fun SortDeckScreen(
             activeGroup = group
             showSimilarity = false
         } else viewModel.report("Source photos changed. Scan again.")
-    }, onClose = { showSimilarity = false })
+    }, onClose = { showSimilarity = false },
+        isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) })
     if (showAlbums) SourceAlbumSheet(albums, scope.folders, remaining.size, galleryReady,
         galleryFailed = galleryFailed, onRetryGallery = onRetryGallery,
         onApply = { folders -> setScope(scope.copy(folders = folders)); showAlbums = false },

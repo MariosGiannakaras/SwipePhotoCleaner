@@ -15,21 +15,28 @@ import com.marios.swipephotocleaner.data.StorageUsage
 import com.marios.swipephotocleaner.data.StorageUsageReader
 
 @Composable
-internal fun StorageUsageHeader(
+internal fun rememberStorageUsage(
     photos: List<GalleryPhoto>,
     galleryReady: Boolean,
-    galleryFailed: Boolean,
-    limitedImages: Boolean,
     permissionRevision: Int,
-    mediaRevision: Long,
-    onGrantVideo: () -> Unit,
-    onRetry: () -> Unit
-) = key(permissionRevision, mediaRevision, galleryReady, galleryFailed) {
+    mediaRevision: Long
+): StorageUsage? = key(permissionRevision, mediaRevision, galleryReady) {
     val context = LocalContext.current
-    val usage by produceState<StorageUsage?>(null) {
+    val usage by produceState<StorageUsage?>(null, photos) {
         if (galleryReady) value = StorageUsageReader(context.applicationContext).read(photos)
     }
-    val current = usage
+    usage
+}
+
+@Composable
+internal fun StorageUsageHeader(
+    current: StorageUsage?,
+    galleryFailed: Boolean,
+    limitedImages: Boolean,
+    onGrantVideo: () -> Unit,
+    onRetry: () -> Unit
+) {
+    val context = LocalContext.current
     val scanning = !galleryFailed && current == null
     Card(Modifier.fillMaxWidth()
         .testTag("storageUsage"),
@@ -42,6 +49,8 @@ internal fun StorageUsageHeader(
                         style = MaterialTheme.typography.labelMedium)
                 }
             }
+            if (limitedImages) Text("Limited photo access — only selected photos are visible.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             if (scanning) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().testTag("storageScanning"))
                 Text("Checking storage…", style = MaterialTheme.typography.bodySmall)

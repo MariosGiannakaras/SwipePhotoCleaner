@@ -141,7 +141,8 @@ internal fun SimilarityComparison(
     current: GalleryPhoto,
     references: List<GalleryPhoto>,
     isCurrent: (GalleryPhoto) -> Boolean,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    currentLabel: String = "A · current"
 ) {
     BackHandler(onBack = onClose)
     var referenceIndex by remember(current, references) { mutableIntStateOf(0) }
@@ -161,7 +162,7 @@ internal fun SimilarityComparison(
         .testTag("similarityComparison")) {
         Header("Compare photos", onBack = onClose, onDarkSurface = true)
         Text(if (showingReference) "B · reference ${referenceIndex + 1}/${references.size}"
-            else "A · current", Modifier.padding(horizontal = 16.dp),
+            else currentLabel, Modifier.padding(horizontal = 16.dp),
             color = Color.White, style = MaterialTheme.typography.titleMedium)
         Text(displayed.name, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             maxLines = 1, overflow = TextOverflow.Ellipsis,

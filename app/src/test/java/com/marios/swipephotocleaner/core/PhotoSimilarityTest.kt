@@ -15,6 +15,30 @@ class PhotoSimilarityTest {
         }
     }
 
+    @Test fun largeSyntheticIndexPreservesCandidatesAndCanCancel() {
+        val random = Random(20261128)
+        val hashes = List(10_240) { random.nextLong() and Long.MAX_VALUE }
+        val index = HammingIndex<Int>()
+        val started = System.nanoTime()
+        hashes.forEachIndexed { i, hash -> index.add(hash, i) }
+        val built = System.nanoTime()
+        for (query in hashes.filterIndexed { i, _ -> i % 160 == 0 }) for (radius in listOf(6, 18)) {
+            assertEquals(hashes.indices.filter { PhotoSimilarity.distance(query, hashes[it]) <= radius }.toSet(),
+                index.within(query, radius).toSet())
+        }
+        val elapsed = System.nanoTime()
+        println("SIMILARITY_INDEX_10K buildMs=${(built-started)/1_000_000} queriesMs=${(elapsed-built)/1_000_000}")
+        var visited = 0
+        try {
+            index.within(hashes.first(), 18) {
+                if (++visited == 10) throw java.util.concurrent.CancellationException("test")
+            }
+            fail("Cancellation was not observed")
+        } catch (_: java.util.concurrent.CancellationException) {
+            assertEquals(10, visited)
+        }
+    }
+
     @Test fun uniformImagesAndColorOrAspectMismatchAreNotNearDuplicates() {
         val uniform = PhotoSimilarity.fingerprint(IntArray(1024) { 0xFF112233.toInt() }, 32, 32)
         assertFalse(uniform.textured)

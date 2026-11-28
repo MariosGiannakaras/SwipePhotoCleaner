@@ -2,6 +2,9 @@ package com.marios.swipephotocleaner.ui
 
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -25,8 +28,10 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun SimilaritySheet(
     photos: List<GalleryPhoto>,
-    onGroup: (SimilarityGroup) -> Unit,
-    onClose: () -> Unit
+    onGroup: ((SimilarityGroup) -> Unit)? = null,
+    onClose: () -> Unit,
+    isCurrent: (GalleryPhoto) -> Boolean,
+    wholeGallery: Boolean = false
 ) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
@@ -36,6 +41,8 @@ internal fun SimilaritySheet(
     var result by remember(photos, attempt) { mutableStateOf<SimilarityResult?>(null) }
     var failed by remember(photos, attempt) { mutableStateOf(false) }
     var kind by remember { mutableStateOf(SimilarityKind.EXACT) }
+    var comparing by remember(photos, attempt) { mutableStateOf<SimilarityGroup?>(null) }
+    val available = remember(photos) { photos.toHashSet() }
     // Foreground-only analysis: closing or backgrounding cancels this scan.
     // Persisted fingerprints let a subsequent scan reuse verified work.
     DisposableEffect(owner) {
@@ -54,6 +61,20 @@ internal fun SimilaritySheet(
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { failed = true }
         catch (_: LinkageError) { failed = true }
+    }
+    // Keep the result/cached scan alive while comparing. Returning does not
+    // trigger a second scan or mutate the active sorting group's cursor.
+    comparing?.let { group ->
+        if (group.photos.size > 1 && group.photos.all { it in available }) {
+            Dialog(onDismissRequest = { comparing = null },
+                properties = DialogProperties(usePlatformDefaultWidth = false,
+                    decorFitsSystemWindows = false)) {
+                SimilarityComparison(group.photos.first(), remember(group) { group.photos.drop(1) },
+                    isCurrent, onClose = { comparing = null }, currentLabel = "A · first photo")
+            }
+            return
+        }
+        LaunchedEffect(group) { comparing = null }
     }
     // Reserve the status-bar region above the light sheet, even when
     // expanded; the modal's independent system bars cover a dark photo.
@@ -79,10 +100,12 @@ internal fun SimilaritySheet(
                     progress = { (progress.done.toFloat() / progress.total).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().testTag("similarityProgress"))
                 else LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text("Checking only the current source and time filters. No photos are changed.",
+                Text(if (wholeGallery) "Checking all accessible photos. No photos are changed."
+                    else "Checking only the current source and time filters. No photos are changed.",
                     style = MaterialTheme.typography.bodySmall)
             } else {
-                Text("Possible matches only. Inspect each photo before sorting.", style = MaterialTheme.typography.bodySmall)
+                Text(if (wholeGallery) "Possible matches only. Compare to inspect; nothing is sorted."
+                    else "Possible matches only. Compare before sorting.", style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SimilarityKind.entries.forEach { category ->
                         val count = current.groups.count { it.kind == category }
@@ -101,9 +124,11 @@ internal fun SimilaritySheet(
                 else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(groups, key = { it.id }) { group ->
-                        OutlinedCard(onClick = { onGroup(group) }, modifier = Modifier.fillMaxWidth()
+                        OutlinedCard(modifier = Modifier.fillMaxWidth()
                             .testTag("similarityGroup:${group.id}")) {
-                            Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            Row(Modifier.fillMaxWidth()
+                                .then(if (onGroup != null) Modifier.clickable { onGroup(group) } else Modifier)
+                                .padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 group.photos.take(3).forEach { photo ->
                                     GalleryImage(photo.uri, Modifier.size(48.dp), 128, ContentScale.Crop, photo)
@@ -113,8 +138,13 @@ internal fun SimilaritySheet(
                                     Text(Formatter.formatShortFileSize(context,
                                         group.photos.sumOf { it.size.coerceAtLeast(0) }),
                                         style = MaterialTheme.typography.bodySmall)
-                                    Text("Sort group", style = MaterialTheme.typography.labelSmall)
+                                    if (onGroup != null) Text("Sort group", style = MaterialTheme.typography.labelSmall)
                                 }
+                            }
+                            Button(onClick = { if (group.photos.all { it in available }) comparing = group },
+                                modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp)
+                                    .testTag("similarityCompare:${group.id}")) {
+                                Text("Compare A/B")
                             }
                         }
                     }

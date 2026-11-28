@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.core.FolderRules
@@ -50,13 +52,20 @@ fun FolderPicker(
     val summaries = remember(photos, exclusions) {
         if (exclusions) folderTreeSummaries(photos) else emptyMap()
     }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val latestChoose by rememberUpdatedState(onChoose)
+    fun choose(path: String) {
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+        latestChoose(path)
+    }
     val browser = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             val folder = localTreeFolder(uri)
             val path = folder?.let { FolderRules.normalize(it.path + "/") }
             if (path == null) error = "Choose a local storage folder, not a provider or storage root."
-            else latestChoose(path)
+            else choose(path)
         }
     }
     // An expanded sheet with a bounded list leaves the new-folder input and
@@ -70,6 +79,8 @@ fun FolderPicker(
                 Text("Choose folder", style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f))
                 TextButton(onClick = {
+                    focusManager.clearFocus(force = true)
+                    keyboard?.hide()
                     runCatching { browser.launch(null) }.onFailure {
                         error = "Android folder browser is unavailable."
                     }
@@ -86,14 +97,14 @@ fun FolderPicker(
                 placeholder = { if (query.isEmpty()) Text("Search folders") },
                 modifier = Modifier.fillMaxWidth().testTag("folderPickerSearch")
                     .semantics { contentDescription = "Search folders" })
-            LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 280.dp),
+            LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 440.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(visible, key = { it.path }) { row ->
                     val path = row.path
                     val images = grouped[path].orEmpty()
                     val summary = summaries[FolderRules.directoryKey(path)]
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                        .testTag("folderPickerPath:$path").clickable { onChoose(path) }
+                        .testTag("folderPickerPath:$path").clickable { choose(path) }
                         .padding(vertical = 4.dp, horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         FolderTreeIndent(row.depth)
@@ -101,10 +112,13 @@ fun FolderPicker(
                             if (exclusions) 40.dp else 48.dp)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(if (exclusions && row.depth > 0 && query.isBlank())
+                            Text(if (!exclusions || row.depth > 0 && query.isBlank())
                                 path.trimEnd('/').substringAfterLast('/') else path,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("${if (exclusions) summary?.count ?: 0 else images.size} accessible photos",
+                            if (!exclusions) Text(path, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall)
+                            Text("${if (exclusions) summary?.count ?: 0 else images.size} accessible photos" +
+                                if (exclusions) " in branch" else "",
                                 style = MaterialTheme.typography.labelSmall)
                         }
                     }
@@ -119,7 +133,7 @@ fun FolderPicker(
                 modifier = Modifier.fillMaxWidth().testTag("folderPickerNew")
             )
             Button(
-                onClick = { FolderRules.normalize(newFolder)?.let(onChoose) },
+                onClick = { FolderRules.normalize(newFolder)?.let { choose(it) } },
                 enabled = FolderRules.normalize(newFolder) != null,
                 modifier = Modifier.fillMaxWidth().testTag("folderPickerUseNew")
             ) { Text("Use new folder") }

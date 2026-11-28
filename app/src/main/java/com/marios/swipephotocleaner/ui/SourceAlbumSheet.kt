@@ -7,16 +7,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -91,7 +88,6 @@ internal fun SourceAlbumSheet(
     val draft = draftList.toSet()
     fun choose(keys: Set<String>) { draftList = ArrayList(keys) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
-    var showSearch by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     val displayed = remember(albums, search) {
         albums.filter { it.path.contains(search.trim(), ignoreCase = true) ||
@@ -124,8 +120,9 @@ internal fun SourceAlbumSheet(
         modifier = Modifier.statusBarsPadding(),
         properties = ModalBottomSheetProperties(
             isAppearanceLightStatusBars = false,
-            isAppearanceLightNavigationBars = true)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+            isAppearanceLightNavigationBars = true),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().imePadding().padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -133,9 +130,6 @@ internal fun SourceAlbumSheet(
                     Text("Source albums", style = MaterialTheme.typography.titleLarge)
                     Text(if (draft.isEmpty()) "All eligible albums" else "${draft.size} selected",
                         style = MaterialTheme.typography.bodySmall)
-                }
-                IconButton(onClick = { showSearch = !showSearch; if (!showSearch) search = "" }) {
-                    Icon(Icons.Default.Search, contentDescription = "Search albums")
                 }
                 TextButton(onClick = {
                     runCatching { browser.launch(null) }.onFailure {
@@ -147,23 +141,28 @@ internal fun SourceAlbumSheet(
                     Text("Browse")
                 }
             }
-            if (showSearch) OutlinedTextField(search, { search = it }, singleLine = true,
-                placeholder = { if (search.isEmpty()) Text("Search albums") },
+            OutlinedTextField(search, { search = it }, singleLine = true,
+                label = { Text("Search albums") },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
                     .semantics { contentDescription = "Album search field" })
-            LazyRow(
+            LazyColumn(
+                Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 440.dp),
                 contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 item(key = "all") {
-                    SourceAlbumCard("All photos", "$total remaining", null, draft.isEmpty(),
+                    SourceAlbumRow("All photos", "$total remaining", null, draft.isEmpty(),
                         "sourceAlbumAll") { choose(emptySet()) }
                 }
                 items(displayed, key = { it.key }) { album ->
-                    SourceAlbumCard(album.title, "${album.remaining} remaining", album.cover,
-                        album.key in draft, "sourceAlbum:${album.key}", album.path + " · " + album.volume) {
+                    SourceAlbumRow(album.title, "${album.remaining} remaining", album.cover,
+                        album.key in draft, "sourceAlbum:${album.key}", album.path +
+                        (if (album.volume.equals("external_primary", true)) "" else " · ${album.volume}")) {
                         choose(if (album.key in draft) draft - album.key else draft + album.key)
                     }
+                }
+                if (displayed.isEmpty()) item {
+                    Text("No matching albums", style = MaterialTheme.typography.bodySmall)
                 }
             }
             if (galleryReady && draft.any { key -> albums.none { it.key == key } }) {
@@ -183,7 +182,7 @@ internal fun SourceAlbumSheet(
 }
 
 @Composable
-private fun SourceAlbumCard(
+private fun SourceAlbumRow(
     title: String,
     count: String,
     cover: GalleryPhoto?,
@@ -193,34 +192,33 @@ private fun SourceAlbumCard(
     onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(14.dp)
-    Column(
-        Modifier.width(142.dp).clip(shape)
+    Row(
+        Modifier.fillMaxWidth().clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .border(if (selected) 2.dp else 1.dp,
                 if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, shape)
             .selectable(selected = selected, role = Role.Checkbox, onClick = onClick).testTag(tag)
             .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.fillMaxWidth().height(98.dp).clip(RoundedCornerShape(9.dp))
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(9.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
             if (cover == null) {
-                Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(32.dp))
+                Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(25.dp))
             } else {
-                GalleryImage(cover.uri, Modifier.fillMaxSize(), 300, ContentScale.Crop, cover)
-            }
-            if (selected) Surface(
-                modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(24.dp),
-                shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary
-            ) {
-                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.padding(3.dp),
-                    tint = MaterialTheme.colorScheme.onPrimary)
+                GalleryImage(cover.uri, Modifier.fillMaxSize(), 160, ContentScale.Crop, cover)
             }
         }
-        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.titleSmall)
-        Text(count, style = MaterialTheme.typography.labelSmall)
-        if (detail != null) Text(detail, style = MaterialTheme.typography.labelSmall,
-            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleSmall)
+            Text(count, style = MaterialTheme.typography.bodySmall)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (selected) Icon(Icons.Default.Check, contentDescription = "Selected",
+            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
     }
 }

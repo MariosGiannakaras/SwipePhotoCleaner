@@ -96,7 +96,7 @@ def main() -> None:
     tap("Pending trash (0)")
     capture("REVIEW_EMPTY", Path("/tmp/swipe-m07-review-empty.png"))
     back_to_home()
-    tap("Start / Continue sorting")
+    tap("Continue sorting" if "Continue sorting" in common["hierarchy"]() else "Start sorting")
     # The MediaStore collection may legitimately contain a photo even when
     # the app's own synthetic fixtures were cleaned up. Never assert that
     # the Sort screen is empty or mislabel a populated screen as empty.

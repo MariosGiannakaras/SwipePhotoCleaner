@@ -24,6 +24,17 @@ class GalleryPresentationTest {
         PendingDecision(photo.uri.toString(), path, target, photo.path, photo.volume,
             photo.name, photo.captureMs, photo.modifiedMs, sourceSize = photo.size, queuedAt = photo.id)
 
+    @Test fun progressLabelsAndDerivedDestinationNamesDoNotConflatePairsOrGroups() {
+        val pair = com.marios.swipephotocleaner.data.FolderPair(leftPath = left, rightPath = right)
+        assertEquals("Left / Right", pair.displayName())
+        assertEquals("Other / Right", pair.copy(leftPath = other).displayName())
+        assertEquals("My pair", pair.copy(name = "My pair").displayName())
+        assertEquals("Start sorting", sortActionLabel("pair:1", setOf("pair:10", "pair:1:similar:g")))
+        assertEquals("Continue sorting", sortActionLabel("pair:1", setOf("pair:1:scope:filter")))
+        assertEquals("Start sorting", sortActionLabel("pair:1", setOf("pair:1:scope:filter:similar:g")))
+        assertEquals("Continue sorting", sortActionLabel("keep-trash", setOf("keep-trash")))
+    }
+
     @Test fun coversFollowPendingMembershipGalleryRefreshAndActualExactFolder() {
         val actual = photo(10, left)
         val nested = photo(11, left + "Nested/")

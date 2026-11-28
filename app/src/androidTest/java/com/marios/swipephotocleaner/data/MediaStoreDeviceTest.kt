@@ -1999,7 +1999,7 @@ class MediaStoreDeviceTest {
                 assertNotNull("Settings Back action missing", back)
                 back!!.click()
                 val sort = device.wait(
-                    Until.findObjects(By.text("Start / Continue sorting")), 12_000
+                    Until.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$"))), 12_000
                 )
                 assertTrue("Pair sorting entry missing", !sort.isNullOrEmpty())
                 sort.first().click()
@@ -2045,7 +2045,7 @@ class MediaStoreDeviceTest {
                     device.wait(Until.findObject(By.text(excludedRoot)), 16_000))
 
                 val sorting = device.wait(
-                    Until.findObjects(By.text("Start / Continue sorting")), 12_000
+                    Until.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$"))), 12_000
                 )
                 assertTrue("No sorting entry after editing destination",
                     !sorting.isNullOrEmpty())
@@ -2172,12 +2172,12 @@ class MediaStoreDeviceTest {
                 exclusionAction(restored, include = false)
                 label("Back").click()
                 label(pair.leftPath)
-                device.findObjects(By.text("Start / Continue sorting")).first().click()
+                device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$"))).first().click()
                 assertNotNull("Both photos from the included subtree must be sortable",
                     device.wait(Until.findObject(By.textStartsWith("${baseline.size + 2} remaining ·")), 20_000))
                 desc("Close sorting").click()
                 label("Keep / Trash")
-                device.findObjects(By.text("Start / Continue sorting")).last().click()
+                device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$"))).last().click()
                 assertNotNull("The same rule must apply to Keep / Trash",
                     device.wait(Until.findObject(By.textStartsWith(
                         "${baseline.count { it.uri.toString() !in keptUris } + 2} remaining ·")), 20_000))
@@ -3214,8 +3214,11 @@ class MediaStoreDeviceTest {
             assertEquals("No spurious collision suffix should be generated",
                 before.name, metadata(photo).name)
             kotlinx.coroutines.withTimeout(5_000) {
-                vm.message.first { it.orEmpty().contains("Completed 1 of 1") }
+                vm.successMessage.first { it.orEmpty().contains("Completed 1 of 1") }
             }
+
+            kotlinx.coroutines.withTimeout(8_000) { vm.successMessage.first { it == null } }
+            assertEquals("completed", dao.lastBatchReceipt()?.status)
 
             // A late, third callback with the same old approval cannot
             // resurrect or execute a decision already removed by the first.
@@ -3689,7 +3692,7 @@ class MediaStoreDeviceTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertNotNull("Drag pair missing in actual Home",
                     device.wait(Until.findObject(By.text(pair.leftPath)), 20_000))
-                val buttons = device.findObjects(By.text("Start / Continue sorting"))
+                val buttons = device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$")))
                 assertTrue("Missing sorting entry for drag pair", buttons.isNotEmpty())
                 buttons.first().click()
                 assertNotNull("Synthetic photo not rendered in Sort",
@@ -3792,7 +3795,7 @@ class MediaStoreDeviceTest {
                     "Native-cancel pair did not render on Home",
                     device.wait(Until.findObject(By.text(pair.leftPath)), 20_000)
                 )
-                val sortButtons = device.findObjects(By.text("Start / Continue sorting"))
+                val sortButtons = device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$")))
                 assertTrue("Native-cancel test missing sorting entry", sortButtons.isNotEmpty())
                 sortButtons.first().click()
                 assertNotNull(
@@ -4067,7 +4070,7 @@ class MediaStoreDeviceTest {
                     "Missing $label: " + foregroundSnapshot(device)
                 }
                 assertNotNull(device.wait(Until.findObject(By.text(pair.leftPath)), 20_000))
-                device.findObjects(By.text("Start / Continue sorting")).first().click()
+                device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$"))).first().click()
                 awaitText("All photos").click()
                 awaitText("Source albums")
                 awaitText(album).click()
@@ -4133,13 +4136,13 @@ class MediaStoreDeviceTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 val pairTitle = device.wait(
-                    Until.findObject(By.text("Left / Right")), 20000
+                    Until.findObject(By.text("SwipeM06Left / SwipeM06Right")), 20000
                 )
                 assertNotNull("Folder pair did not render in the actual Activity; " + foregroundSnapshot(device), pairTitle)
                 assertNotNull(device.wait(Until.findObject(By.text("Left swipe")), 8_000))
                 assertNotNull(device.wait(Until.findObject(By.text("Right swipe")), 8_000))
                 captureVisualEvidence("home-populated")
-                val buttons = device.findObjects(By.text("Start / Continue sorting"))
+                val buttons = device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$")))
                 assertTrue("Expected sorting entry for the pair", buttons.isNotEmpty())
                 buttons.first().click()
                 SystemClock.sleep(1700)
@@ -4262,7 +4265,7 @@ class MediaStoreDeviceTest {
             stage("launch MainActivity")
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertNotNull(device.wait(Until.findObject(By.text(pair.leftPath)), 20_000))
-                val entries = device.findObjects(By.text("Start / Continue sorting"))
+                val entries = device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$")))
                 assertEquals("Expected one folder pair and Keep / Trash", 2, entries.size)
                 stage("enter folder sort")
                 entries.first().click()
@@ -4287,7 +4290,7 @@ class MediaStoreDeviceTest {
                 assertTrue(device.wait(Until.gone(By.text("M07BrowseRight")), 8_000) == true)
                 requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 8_000)).click()
                 assertNotNull(device.wait(Until.findObject(By.text("Keep / Trash")), 12_000))
-                val keepEntries = device.findObjects(By.text("Start / Continue sorting"))
+                val keepEntries = device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$")))
                 assertEquals(2, keepEntries.size)
                 stage("enter Keep / Trash")
                 keepEntries.last().click()

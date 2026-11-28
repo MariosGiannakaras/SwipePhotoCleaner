@@ -15,7 +15,7 @@ import java.util.UUID
 /** Process-local, one-shot authorization; never persisted or restarted. */
 internal object MediaBatchRuntime {
     data class Ticket(val id: String, val uris: Set<String>, val trash: Boolean, val destination: String?)
-    data class Result(val id: String, val message: String)
+    data class Result(val id: String, val message: String, val success: Boolean = false)
     val queueLock = Mutex()
     val busy = MutableStateFlow(false)
     val awaitingConsent = MutableStateFlow<Set<String>>(emptySet())
@@ -68,12 +68,12 @@ internal object MediaBatchRuntime {
         return pending
     }
 
-    @Synchronized fun finish(id: String, message: String) {
+    @Synchronized fun finish(id: String, message: String, success: Boolean = false) {
         if (activeId != id) return
         ticket = null
         activeId = null
         _mediaRevision.value = _mediaRevision.value + 1
-        _result.value = Result(id, message)
+        _result.value = Result(id, message, success)
         busy.value = false
     }
 

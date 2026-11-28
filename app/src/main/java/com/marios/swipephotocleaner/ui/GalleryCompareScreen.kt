@@ -1,0 +1,171 @@
+package com.marios.swipephotocleaner.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.marios.swipephotocleaner.data.GalleryPhoto
+
+/**
+ * Independent, read-only comparison. The caller keys this session by current
+ * permission and media revision. There is deliberately no Room, sorting
+ * cursor or media operation callback in this screen.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun GalleryCompareScreen(
+    photos: List<GalleryPhoto>,
+    galleryReady: Boolean,
+    galleryFailed: Boolean,
+    isCurrent: (GalleryPhoto) -> Boolean,
+    onRetry: () -> Unit,
+    onClose: () -> Unit
+) {
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun closeKeyboard() {
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+    }
+    var search by remember { mutableStateOf("") }
+    var picks by remember { mutableStateOf(emptyList<GalleryPhoto>()) }
+    var comparing by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
+    val available = remember(photos) { photos.toHashSet() }
+    val validPicks = remember(picks, available) { picks.filter { it in available } }
+    val visible = remember(photos, search) {
+        val query = search.trim()
+        if (query.isEmpty()) photos else photos.filter {
+            it.name.contains(query, ignoreCase = true) || it.path.contains(query, ignoreCase = true)
+        }
+    }
+
+    LaunchedEffect(validPicks, galleryReady) {
+        if (validPicks != picks) picks = validPicks
+        if (!galleryReady || validPicks.size != 2) comparing = false
+        if (!galleryReady) scanning = false
+    }
+
+    if (galleryReady && comparing && validPicks.size == 2 && validPicks.all(isCurrent)) {
+        SimilarityComparison(validPicks[0], listOf(validPicks[1]), isCurrent,
+            onClose = { comparing = false }, currentLabel = "A · first photo")
+        return
+    }
+
+    Column(Modifier.fillMaxSize().background(Color(0xFF131820)).safeDrawingPadding()
+        .semantics { testTagsAsResourceId = true }.testTag("galleryCompare")) {
+        Header("Compare photos (A/B)", onBack = onClose, onDarkSurface = true)
+        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("All accessible photos · read-only", color = Color.White,
+                style = MaterialTheme.typography.titleMedium)
+            Text("Choose two photos, or find similar photos across the entire accessible gallery.",
+                color = Color.White.copy(alpha = 0.82f), style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { closeKeyboard(); scanning = true }, enabled = galleryReady && photos.size > 1,
+                modifier = Modifier.fillMaxWidth().testTag("galleryCompareSimilar"),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White,
+                    disabledContentColor = Color.White.copy(alpha = 0.46f))) {
+                Text("Find similar photos")
+            }
+            OutlinedTextField(search, { search = it }, singleLine = true,
+                label = { Text("Search photos or folders") },
+                modifier = Modifier.fillMaxWidth().testTag("galleryCompareSearch"),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                    focusedLabelColor = Color.White, unfocusedLabelColor = Color.White.copy(alpha = 0.78f),
+                    focusedBorderColor = Color.White, unfocusedBorderColor = Color.White.copy(alpha = 0.46f),
+                    cursorColor = Color.White))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("${validPicks.size}/2 selected · ${visible.size} photos",
+                    Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Color.White)
+                TextButton(onClick = { picks = emptyList() }, enabled = validPicks.isNotEmpty(),
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White,
+                        disabledContentColor = Color.White.copy(alpha = 0.4f))) { Text("Clear") }
+            }
+            if (!galleryReady) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (galleryFailed) TextButton(onClick = onRetry) { Text("Retry gallery", color = Color.White) }
+                    else CircularProgressIndicator(color = Color.White)
+                }
+            } else if (visible.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(if (photos.isEmpty()) "No accessible photos" else "No photos match your search",
+                        color = Color.White)
+                }
+            } else {
+                LazyVerticalGrid(columns = GridCells.Adaptive(104.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("galleryCompareGrid"),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(visible, key = { it.uri.toString() }) { photo ->
+                        val index = validPicks.indexOf(photo)
+                        val slot = if (index == 0) "A" else "B"
+                        val enabled = index >= 0 || validPicks.size < 2
+                        Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF27313D))
+                            .then(if (index >= 0) Modifier.border(2.dp, Color.White, RoundedCornerShape(8.dp))
+                                else Modifier)
+                            .semantics {
+                                contentDescription = photo.name + " · " + photo.path +
+                                    if (index >= 0) " · selected $slot" else ""
+                                selected = index >= 0
+                            }
+                            .testTag("galleryComparePhoto:${photo.uri}")
+                            .clickable(enabled = enabled) {
+                                if (isCurrent(photo)) picks = if (index >= 0) validPicks - photo
+                                    else (validPicks + photo).take(2)
+                            }) {
+                            GalleryImage(photo.uri, Modifier.fillMaxSize(), 256, ContentScale.Crop, photo)
+                            if (index >= 0) Surface(Modifier.align(Alignment.TopEnd).padding(5.dp),
+                                color = Color.White, shape = RoundedCornerShape(6.dp)) {
+                                Text(slot, color = Color(0xFF18232D), modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            if (validPicks.isNotEmpty()) {
+                validPicks.forEachIndexed { index, photo ->
+                    Text((if (index == 0) "A" else "B") + " · " + photo.name,
+                        color = Color.White, style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Button(onClick = {
+                if (galleryReady && validPicks.size == 2 && validPicks.all(isCurrent)) {
+                    closeKeyboard()
+                    comparing = true
+                }
+            }, enabled = galleryReady && validPicks.size == 2,
+                modifier = Modifier.fillMaxWidth().testTag("galleryCompareOpen"),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF18232D),
+                    disabledContainerColor = Color.White.copy(alpha = 0.15f),
+                    disabledContentColor = Color.White.copy(alpha = 0.48f))) {
+                Text(if (validPicks.size == 2) "Compare A/B" else "Select two photos")
+            }
+        }
+    }
+    if (scanning && galleryReady) SimilaritySheet(photos, onClose = { scanning = false },
+        isCurrent = isCurrent, wholeGallery = true)
+}

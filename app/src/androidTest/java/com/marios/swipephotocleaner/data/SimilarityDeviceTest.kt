@@ -131,14 +131,14 @@ class SimilarityDeviceTest {
                     }
                     node("Similarity validation")
                     val card = requireNotNull(device.wait(Until.findObject(By.res("pairCard:$pairId")), 15_000))
-                    val sort = card.findObject(By.text("Start / Continue sorting"))
+                    val sort = card.findObject(By.text("Start sorting"))
                     if (sort != null) sort.click() else {
-                        UiScrollable(UiSelector().scrollable(true)).scrollTextIntoView("Start / Continue sorting")
+                        UiScrollable(UiSelector().scrollable(true)).scrollTextIntoView("Start sorting")
                         requireNotNull(device.findObject(By.res("pairCard:$pairId"))
-                            ?.findObject(By.text("Start / Continue sorting"))).click()
+                            ?.findObject(By.text("Start sorting"))).click()
                     }
                     requireNotNull(device.wait(Until.findObject(By.text("Find similar").enabled(true)), 30_000)).click()
-                    node("Possible matches only. Inspect each photo before sorting.")
+                    node("Possible matches only. Compare before sorting.")
                     try { assertDarkPhotoSheetStatusBar(scenario, "Find similar photos") }
                     finally { capture("similarity-results") }
                     val normalMode = SortScope(setOf(SortScope.folderKey(
@@ -170,6 +170,18 @@ class SimilarityDeviceTest {
                         requireNotNull(device.wait(Until.findObject(By.res("compareToggle").enabled(true)), 10_000)).click()
                     }
 
+                    // Compare from the result before a sorting decision, then return
+                    // to the same retained scan result without starting a cursor.
+                    val exactGroup = result.groups.single { it.kind == SimilarityKind.EXACT }
+                    requireNotNull(device.wait(Until.findObject(By.res("similarityCompare:${exactGroup.id}")), 15_000)).click()
+                    node("A · first photo")
+                    val resultA = shownPhoto(listOf(a, b))
+                    toggle()
+                    assertNotEquals(resultA, shownPhoto(listOf(a, b)))
+                    capture("similarity-compare-from-results")
+                    node("Back").click()
+                    node("Possible matches only. Compare before sorting.")
+                    assertEquals(beforeExact, dao.progressFor(exactMode))
                     node("2 photos").click()
                     requireNotNull(device.wait(Until.findObject(By.textStartsWith("Exact files · 2 remaining")), 30_000))
                     enterCompare()
@@ -220,6 +232,39 @@ class SimilarityDeviceTest {
                     assertFalse("Compare is scoped to a selected group", device.hasObject(By.res("sortCompare")))
                     assertEquals(normalProgress, dao.progressFor(normalMode))
                     assertEquals(beforeKept, inputs.associate { it.uri to dao.keptFor(it.uri.toString()) })
+                    // Independent gallery A/B is reachable from Home and does
+                    // not inherit the current Sort scope, Keep or pending rules.
+                    requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 8_000)).click()
+                    node("SwipePhotoCleaner")
+                    if (!device.hasObject(By.res("homeCompare"))) {
+                        UiScrollable(UiSelector().scrollable(true)).scrollIntoView(UiSelector().resourceId("homeCompare"))
+                    }
+                    requireNotNull(device.wait(Until.findObject(By.res("homeCompare")), 15_000)).click()
+                    node("All accessible photos · read-only")
+                    val field = requireNotNull(device.wait(Until.findObject(By.res("galleryCompareSearch")), 15_000))
+                    field.click()
+                    field.text = directory.trimEnd('/').substringAfterLast('/')
+                    // Hide the keyboard before choosing thumbnails.
+                    device.pressBack()
+                    val aNode = requireNotNull(device.wait(Until.findObject(By.res("galleryComparePhoto:$a")), 15_000))
+                    aNode.click()
+                    assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(false)), 5_000) == true)
+                    requireNotNull(device.wait(Until.findObject(By.res("galleryComparePhoto:$b")), 15_000)).click()
+                    capture("gallery-compare-selection")
+                    requireNotNull(device.wait(Until.findObject(By.res("galleryCompareOpen").enabled(true)), 15_000)).click()
+                    node("A · first photo")
+                    assertEquals(a, shownPhoto(listOf(a, b)))
+                    toggle()
+                    assertEquals(b, shownPhoto(listOf(a, b)))
+                    capture("gallery-compare-b")
+                    device.pressBack()
+                    node("All accessible photos · read-only")
+                    assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(true)), 8_000) == true)
+                    assertEquals(normalProgress, dao.progressFor(normalMode))
+                    assertEquals(beforeExact, dao.progressFor(exactMode))
+                    assertEquals(beforeVisual, dao.progressFor(visualMode))
+                    assertEquals(beforeKept, inputs.associate { it.uri to dao.keptFor(it.uri.toString()) })
+                    assertEquals(beforeQueue, dao.allPending().toSet())
                 }
                 assertEquals(beforeQueue, dao.allPending().toSet())
             } finally {

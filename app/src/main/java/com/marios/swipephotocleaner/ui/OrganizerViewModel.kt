@@ -4,6 +4,9 @@ import android.app.Application
 import android.app.PendingIntent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
@@ -129,6 +132,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     val exclusions = observeSafely("exclusions", dao.observeExclusions())
     val kept = observeSafely("kept", dao.observeKept())
     val batchReceipts = observeSafely("batch receipt", dao.observeBatchReceipt())
+    val progressKeys = observeSafely("sort progress", dao.observeProgressKeys())
 
     // A retained ViewModel survives Activity recreation without stuffing a
     // potentially large Select all list into the Android saved-state Bundle.
@@ -165,13 +169,31 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
+    private val _successMessage = MutableStateFlow<String?>(null)
+    val successMessage = _successMessage.asStateFlow()
+    private var successTimeout: Job? = null
+
+    private fun reportSuccess(message: String) {
+        successTimeout?.cancel()
+        _successMessage.value = message
+        successTimeout = viewModelScope.launch {
+            delay(5_000)
+            _successMessage.value = null
+        }
+    }
+
+    fun clearSuccess() {
+        successTimeout?.cancel()
+        _successMessage.value = null
+    }
 
     init {
         val initialResultId = MediaBatchRuntime.result.value?.id
         viewModelScope.launch {
             MediaBatchRuntime.result.filterNotNull().collect { result ->
                 if (result.id == initialResultId) return@collect
-                report(result.message)
+                if (result.success) reportSuccess(result.message)
+                else { clearSuccess(); report(result.message) }
                 if (activePermissionRevision > 0) {
                     invalidatePhotos(activePermissionRevision)
                     refreshPhotos()
@@ -312,7 +334,17 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         name = name?.trim()?.takeIf { it.isNotEmpty() }
                     )
                 )
-                if (saved == null) report("This pair no longer exists.") else onSaved()
+                if (saved == null) report("This pair no longer exists.")
+                else {
+                    // Do not reveal a stale empty Home between the transaction and
+                    // the Room observer publication. Never retry an already saved insert.
+                    val expected = dao.pairFor(saved)
+                    val observed = if (expected == null) null else withTimeoutOrNull(5_000) {
+                        pairs.filterNotNull().first { expected in it }
+                    }
+                    if (observed == null) report("Pair saved. The list is still refreshing.")
+                    onSaved()
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {

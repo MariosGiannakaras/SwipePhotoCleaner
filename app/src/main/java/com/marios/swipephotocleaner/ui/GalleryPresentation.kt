@@ -37,3 +37,9 @@ internal fun destinationPreviews(
             ?: actualByDirectory[directory(path)]?.takeIf { FolderRules.sameDirectory(it.path, path) }
     }
 }
+
+/** Group-only cursors do not imply ordinary sorting has been started. */
+internal fun sortActionLabel(baseMode: String, progressKeys: Set<String>): String =
+    if (progressKeys.any { it == baseMode ||
+            (it.startsWith("$baseMode:scope:") && ":similar:" !in it) })
+        "Continue sorting" else "Start sorting"
