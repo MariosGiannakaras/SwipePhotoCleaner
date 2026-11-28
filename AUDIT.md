@@ -1,14 +1,38 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-OPEN_BLOCKING_FINDINGS: 0
+AUDIT_STATUS: PENDING
+OPEN_BLOCKING_FINDINGS: 3
 RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: fe82b421b1ff88f78cd49531ee399f82d7d933b4
-PREVIOUS_AUDITED_SOURCE_COMMIT: d759a6538e23f9b76ef499f54e4b5f5f93ad778e
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+PREVIOUS_AUDITED_SOURCE_COMMIT: fe82b421b1ff88f78cd49531ee399f82d7d933b4
 
-The previous release below is historical PASS evidence for v0.1.2. The approved follow-up completed Phase 1–3 on exact source fe82b421b1ff88f78cd49531ee399f82d7d933b4; the signed release/upgrade/delivery gate remains pending. The latest sign-off below supersedes historical pending entries.
+The exact-source Phase 1–3 engineering sign-off below is retained as verified historical evidence for `fe82b421b1ff88f78cd49531ee399f82d7d933b4`. Subsequent user-requested visual/usability design review identified three new actionable findings in that unchanged source. This section supersedes the earlier release-readiness verdict: M08/M10 and the release gate are reopened; existing runtime evidence remains VERIFIED for that exact revision, and M06/M07/M09 remain complete. The previous released APK v0.1.2 is intact. No new APK or production code change as part of this review.
+
+## Additional visual and usability design review — 2026-11-28
+
+Reviewed all six agreed routes, their permission/empty/populated/selection/confirmation/error/preview states and rotation/expanded-grid evidence using the 85 actual full-frame WebP proxies of [CI #129 attempt 3](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46128269060); their raw PNG identities and existing actual emulator checks are preserved below. Reviewed the corresponding `app/src/main/java/com/marios/swipephotocleaner/ui/Screens.kt` UI state conditions and labels. Bounded compressed proxies support layout/state assessment, not lossless color or tiny-text inspection. No physical Samsung, TalkBack session, or extreme font scale was tested. This is an additional product-level review, not a claim that earlier functional tests failed.
+
+**Actionable findings blocking renewed visual sign-off (3 medium; source confirmed):**
+
+| ID / evidence | Before (observed) | After (required) | Why / verification |
+| --- | --- | --- | --- |
+| UX-01 — Pair editor; M07_EDITOR_DUPLICATE_DISABLED; `PairEditorScreen` / `Screens.kt:332–336` | Save pair is disabled for unresolved/invalid or identical normalized directories; no specific duplicate-path explanation. | Give an inline, contextual explanation when both entered folders resolve to the same directory; when an entered path is invalid, state why it cannot be used. Keep disabled Save and all existing FolderRules/operation safeguards. | The user must know what to correct. Assert identical normalized directories still cannot be saved; assert explanation and enabled state update when fixed, including valid/invalid and narrow-screen states; recapture actual editor and ensure long inputs remain legible. |
+| UX-02 — Review; `ReviewScreen` / `Screens.kt:878,967–970` (including actual operation-state overlay in M07_REVIEW_DRAG_SELECTED) | Overflow is an IconButton containing text bullets without a descriptive accessibility label. Non-pending operation state is rendered verbatim (e.g. `in_flight`). | Use a familiar Material overflow icon/label, e.g. “More selection actions”; retain its menu, enabled rules and adequate touch target. Present clear human labels for actual queue states and do not rename persistent state literals. | Meets approved descriptive-action accessibility requirement and avoids implementation jargon. Verify Compose semantics and actual menu/selection/state snapshots; ensure the same action/cancel/selection behavior and no change in persisted queue or underlying safety state. Physical TalkBack remains a separate coverage limit. |
+| UX-03 — Sort; M07_SORT_PHOTO and M07_SORT_EMPTY; `SortDeckScreen` / `Screens.kt:668–672` | Find similar is correctly disabled when there are insufficient photos or condition prevents it, but its child Text always forces the same near-white color. | Use state-aware content colors so disabled vs enabled is unmistakable against dark chrome; preserve grouping eligibility, clear-group behavior and minimal photo-first deck. No permanent extra overlay. | Avoid an apparently actionable control that cannot respond. Assert disabled for insufficient eligible photos, enabled when eligible, and unchanged clear-group action; recapture actual disabled and enabled states with distinguishable readable treatment. |
+
+**Design direction (non-blocking recommendations, not implementation authorization or verified new behavior):** keep the existing product architecture, photo-first dark Sort/Preview, reliable gesture semantics, OS consent and precise storage/access labels. Favor a subtly more neutral background, disciplined spacing and type hierarchy, primary action emphasis and color reserved for status/meaning; avoid gratuitous animation, decoration, new routes, or feature additions.
+
+| Surface | Before | Proposed refinement | Why |
+| --- | --- | --- | --- |
+| Home | Nested/tinted cards with repeated leaf paths, large similar primary buttons and small secondary text. | Make each pair a compact distinct unit; give folder name and parent path intentional hierarchy; identify Left swipe / Right swipe on pair tiles, keep Start as clear primary. Simplify storage-summary layout without conflating accessible media with primary-volume capacity. | Faster orientation and selection; less visual repetition; no persistent destination label added to Sort. |
+| Pair editor | Two similar input sections and a form whose disabled Save may not explain the reason. | Distinguish left/right sections; align fields, helper/error labels and button spacing; retain current picker/exclusions and validation. | Lower configuration ambiguity; clearer corrective action. |
+| Sort | Minimal dark full-photo deck; existing gestures/Undo, source/time, progress, similar control and details. | Preserve all existing behavior/chrome hierarchy; improve disabled-control affordance only where needed (UX-03); wrap similarity options into adaptive rows if room permits. | Photos remain the focus; controls remain accessible without increasing chrome. |
+| Review | Photo grid and prominent actions; same accent for different operations; bullets and raw state badges. | Keep actual compact/expanded grid, high-contrast checkmark and exact scroll restoration; clarify overflow/state (UX-02); distinguish Move from Trash using text plus appropriate destructive color/treatment, preserve explicit confirmation and receipts. | Clearer decision risk; easier one-handed scanning without losing safety. |
+| Preview | Black full-image surface, index and return; actual fit/zoom/pan and scroll return correct. | Keep image dominant and header subdued; do not add decorative UI or modify navigation. | Already achieves its purpose. |
+| Settings | Functional nested exclusions and permission/usage summaries with repeated text. | Group related access, exclusion and status information; keep explicit inclusion state and labeled actions. | Easier scanning without changing access semantics. |
+
+Future verification: focused regression/semantics tests first; then mandatory integrated exact-source compile/lint, all planned JVM/Android/recovery tests and required actual frames in one CI run; inspect changed states at narrow and expanded widths, larger font settings where supported, touch targets (48dp), readable enabled/disabled/error/selected states and unchanged consent/cancel/queue behavior. Reclose M08/M10 only once the three findings are fixed and evidence reviewed, then proceed to signed upgrade/delivery. Separate optional visual choices from the required fixes; this review did not implement styling or source edits.
 
 ## Exact-source Phase 1–3 completion and independent audit sign-off — 2026-11-28
 

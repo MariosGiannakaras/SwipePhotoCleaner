@@ -2,8 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-- **Milestones completed: 10/12 (83%). Phase 4/4 — signed release/upgrade verification and delivery.** M01–M10 completed; [CI #129 attempt 3](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46128269060) exact source `fe82b421b1ff88f78cd49531ee399f82d7d933b4` completed SUCCESS: SDK37.2 compile/lint/signatures, 91/91 JVM, exact 30+30 Android tests, nine native recovery stages, all 85 actual full-frame proxies visually reviewed and previous findings reverified; audit PASS, zero open blocking findings. v0.1.3/code 4 signed build, actual previous v0.1.2 upgrade/install/launch and verified delivery pending (M11–M12). v0.1.2 previously distributed release still intact.
-- **User action: None required for intermediate QA.** Phase 4 Build APK must be deliberately dispatched on audited main; if connected tools cannot dispatch it, one manual workflow dispatch is required (no signing changes, device QA, or tokens).
+- **Milestones completed: 8/12 (66%). Phase 2/4 — targeted visual/usability refinement reopened.** M01–M07 and M09 remain complete. [CI #129 attempt 3](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46128269060) exact source `fe82b421b1ff88f78cd49531ee399f82d7d933b4` passed SDK37.2 compilation/lint/signatures, 91/91 JVM, 60/60 Android tests, nine recovery stages and all 85 actual full-frame proxies. A separate user-requested design audit subsequently identified three actionable usability/accessibility findings (UX-01–03); M08 and M10 reopened, audit PENDING. No production code changed; prior runtime results remain valid for the tested source. M11–M12 pending; no v0.1.3 APK; v0.1.2 intact.
+- **User action: None required.** Do not dispatch Build APK while the visual/regression gate is reopened; no intermediate manual QA, tokens or signing changes.
 - Branch: `main`; no open PR.
 
 ### Fixed milestones and evidence (12 total)
@@ -19,15 +19,17 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
 | M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
 | M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
 | M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
 | M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+- **2026-11-28 — Separate visual and usability design review completed; gates reopened.** Evaluated all six approved screens and their actual #129 state captures, using the full-frame proxies already individually inspected. Source corroborates three targeted medium findings: UX-01 duplicate/invalid folder inputs disable Save without field-specific explanation; UX-02 Review overflow lacks a descriptive action label and raw operation states leak into user-facing badges; UX-03 disabled Sort Find similar text is hard-coded to enabled-looking white. See [AUDIT.md](AUDIT.md#additional-visual-and-usability-design-review--2026-11-28) for before/after/rationale, concrete evidence, verification criteria and separate non-blocking visual recommendations. Preserve the photo-first Sort/Preview, six routes, existing safety/consent/backend logic, existing gestures and interaction contract. This was a review, not implementation: no production changes or redundant CI dispatch. M08/M10 reopened (8/12, 66%, Phase 2/4); M06/M07/M09 and the exact-source runtime evidence remain valid. Next checkpoint: resolve UX-01–03, review any explicitly approved polish, run focused tests plus the mandatory integrated exact-source CI and inspect actual affected frames; reclose M08/M10 only on verified evidence, then M11/M12. User action: None required for the review.
 
 - **2026-11-28 — CI #129 attempt 3 SUCCESS; Phases 1–3 signed off.** Exact source `fe82b421b1ff88f78cd49531ee399f82d7d933b4`, all three native job logs obtained. Android SDK37.2 compile/signatures/lint, 91/91 JVM, exact Android 30/30 + 30/30, all nine native recovery, A05/A09/A10/A11 PASS; 36+42+7=85/85 actual frame records decoded and individually visually reviewed. Expanded Review seven decoded/checkmarked cells incl second row, genuine 0/20 and 20/20 native notification, stable scroll raw SHA equality, prior modal/picker/selection/regression findings corrected. Independent full source/causal review and actual evidence reconciled in AUDIT.md (PASS / 0 blocking). No speculative additional feature or changed source; only audit/status commit. No actual Samsung One UI hardware, older Android, HEIC/HDR or extreme-gallery guarantee. Verified existing baseline v0.1.2 release pinned digest; v0.1.3 tag/release absent. Next M11 manual-only Build APK: gate, compile + release JVM/lint, pinned stable signing, test actual signed v0.1.2→v0.1.3 installation/upgrade preserving pair/queue/photo hash, public repository release only upon success; verify tag, APK size/digest and checksum for M12. 10/12 (83%), Phase 4/4. No new APK yet.
 
