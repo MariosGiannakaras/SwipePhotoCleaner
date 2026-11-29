@@ -14,7 +14,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
@@ -54,33 +53,18 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// Quiet neutral chrome; blue marks actions and red retains destructive/error meaning.
-private val OrganizerColorScheme = lightColorScheme(
-    primary = Color(0xFF244E78), onPrimary = Color.White,
-    primaryContainer = Color(0xFFD8E8FA), onPrimaryContainer = Color(0xFF183651),
-    secondary = Color(0xFF4B606F), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFDFE8EF), onSecondaryContainer = Color(0xFF273C49),
-    tertiary = Color(0xFF29645C), onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFD5ECE6), onTertiaryContainer = Color(0xFF184941),
-    background = Color(0xFFF4F6F8), onBackground = Color(0xFF18232D),
-    surface = Color.White, onSurface = Color(0xFF18232D),
-    surfaceVariant = Color(0xFFE6EBEF), onSurfaceVariant = Color(0xFF455461),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF4F6F8),
-    surfaceContainer = Color(0xFFEDF1F4), surfaceContainerHigh = Color(0xFFE6EBEF),
-    surfaceContainerHighest = Color(0xFFDFE5EA),
-    outline = Color(0xFF687985), outlineVariant = Color(0xFFD3DCE3),
-    error = Color(0xFFA62636), onError = Color.White,
-    errorContainer = Color(0xFFFCE4E7), onErrorContainer = Color(0xFF711625),
-    inverseSurface = Color(0xFF28333C), inverseOnSurface = Color(0xFFF4F6F8),
-    inversePrimary = Color(0xFFA9CFFF), surfaceTint = Color(0xFF244E78)
-)
-
 private enum class Access { FULL, LIMITED, DENIED }
 
 @Composable
 fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
+    var appearance by remember { mutableStateOf(AppearancePreferences.read(context)) }
+    val darkTheme = when (appearance) {
+        Appearance.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
+        Appearance.LIGHT -> false
+        Appearance.DARK -> true
+    }
     // This token belongs to the retained ViewModel, not an Activity-local
     // counter that can collide with an old full-access snapshot on recreation.
     var permissionRefresh by remember(vm) { mutableIntStateOf(vm.nextPermissionRevision()) }
@@ -220,15 +204,12 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val reviewEditing by vm.reviewEditing.collectAsState()
     val reviewBusy = working || reviewEditing
     var route by rememberSaveable { mutableStateOf("home") }
-    // Dark status/navigation icons on light content, light icons above dark
-    // full-bleed photo surfaces. Readjust when navigating between screen types.
-    val darkPhotoSurface = access != Access.DENIED &&
-        (route == "sort" || route == "preview" || route == "compare")
+    // Chrome follows the chosen theme; only the fitted image stage is neutral dark.
     SideEffect {
         (context as? Activity)?.window?.let { window ->
             val bars = WindowCompat.getInsetsController(window, window.decorView)
-            bars.isAppearanceLightStatusBars = !darkPhotoSurface
-            bars.isAppearanceLightNavigationBars = !darkPhotoSurface
+            bars.isAppearanceLightStatusBars = !darkTheme
+            bars.isAppearanceLightNavigationBars = !darkTheme
         }
     }
     var pairId by rememberSaveable { mutableLongStateOf(-1L) }
@@ -292,11 +273,11 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         }
     }
 
-    MaterialTheme(colorScheme = OrganizerColorScheme) {
+    OrganizerTheme(appearance) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = if (darkPhotoSurface) Color.Black else MaterialTheme.colorScheme.background,
-            contentColor = if (darkPhotoSurface) Color.White else MaterialTheme.colorScheme.onBackground
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground
         ) {
             // Preserve edge-to-edge photos in Sort. All text-heavy screens,
             // dialogs and touch controls remain clear of status/nav/cutouts.
@@ -394,6 +375,11 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 onManageAccess = ::openAppSettings,
                                 notificationEnabled = operationNotificationsEnabled,
                                 onManageNotifications = ::openNotificationSettings,
+                                appearance = appearance,
+                                onAppearanceChange = { choice ->
+                                    AppearancePreferences.write(context, choice)
+                                    appearance = choice
+                                },
                                 onBack = ::back
                             )
                             "sort" -> ResolvedPairRoute(pairId, pair, ::back) { resolved ->

@@ -1,9 +1,11 @@
 package com.marios.swipephotocleaner.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,9 +39,9 @@ fun AlbumPreviewScreen(
     }
     Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.testTag("albumPreview")) {
         if (uris.isEmpty()) {
-            Header(title, onBack, onDarkSurface = true, trailingText = "0/0")
+            Header(title, onBack, onDarkSurface = false, trailingText = "0/0")
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Text("No pending photos", color = Color.White)
+                Text("No pending photos", color = MaterialTheme.colorScheme.onSurface)
             }
         } else {
             // Re-anchor on queue membership/order changes; do not silently reuse
@@ -55,11 +57,11 @@ fun AlbumPreviewScreen(
                         uris.getOrNull(page)?.let(latestOnPageChanged)
                     }
                 }
-                Header(title, onBack, onDarkSurface = true,
+                Header(title, onBack, onDarkSurface = false,
                     trailingText = "${pager.currentPage + 1}/${uris.size}")
                 HorizontalPager(
                     state = pager,
-                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    modifier = Modifier.fillMaxWidth().weight(1f).background(PhotoStage),
                     key = { uris[it] },
                     beyondViewportPageCount = 1,
                     userScrollEnabled = zoomedUri == null || zoomedUri != currentUri

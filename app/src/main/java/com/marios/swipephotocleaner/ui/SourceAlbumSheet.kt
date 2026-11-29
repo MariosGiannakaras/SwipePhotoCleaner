@@ -120,7 +120,7 @@ internal fun SourceAlbumSheet(
         modifier = Modifier.statusBarsPadding(),
         properties = ModalBottomSheetProperties(
             isAppearanceLightStatusBars = false,
-            isAppearanceLightNavigationBars = true),
+            isAppearanceLightNavigationBars = !LocalOrganizerDark.current),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().imePadding().padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {

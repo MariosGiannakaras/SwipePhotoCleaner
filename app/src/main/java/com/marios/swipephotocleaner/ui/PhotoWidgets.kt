@@ -157,21 +157,21 @@ internal fun SimilarityComparison(
     val second = rememberGalleryBitmap(reference.uri, 2048, reference)
     val displayed = if (showingReference) reference else current
     val ready = !first.loading && !second.loading
-    Column(Modifier.fillMaxSize().background(Color(0xFF131820)).safeDrawingPadding()
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
         .semantics { testTagsAsResourceId = true }
         .testTag("similarityComparison")) {
-        Header("Compare photos", onBack = onClose, onDarkSurface = true)
+        Header("Compare photos", onBack = onClose, onDarkSurface = false)
         Text(if (showingReference) "B · reference ${referenceIndex + 1}/${references.size}"
             else currentLabel, Modifier.padding(horizontal = 16.dp),
-            color = Color.White, style = MaterialTheme.typography.titleMedium)
+            color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
         Text(displayed.name, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             maxLines = 1, overflow = TextOverflow.Ellipsis,
-            color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodySmall)
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         GalleryBitmap(if (showingReference) second else first,
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
                 .clipToBounds().testTag("comparisonPhoto:${displayed.uri}"), ContentScale.Fit)
         Text("Compare only · nothing is sorted", Modifier.fillMaxWidth().padding(top = 8.dp),
-            textAlign = TextAlign.Center, color = Color.White.copy(alpha = 0.78f),
+            textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -184,9 +184,9 @@ internal fun SimilarityComparison(
                 },
                 modifier = Modifier.weight(1f).testTag("compareToggle"),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.White, contentColor = Color(0xFF18232D),
-                    disabledContainerColor = Color.White.copy(alpha = 0.15f),
-                    disabledContentColor = Color.White.copy(alpha = 0.46f)
+                    containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                 )
             ) { Text(if (showingReference) "Show A" else "Show B") }
             if (references.size > 1) {
@@ -199,7 +199,7 @@ internal fun SimilarityComparison(
                         } else onClose()
                     },
                     modifier = Modifier.weight(1f).testTag("compareNextReference"),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
                 ) { Text("Next reference") }
             }
         }

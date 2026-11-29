@@ -2,8 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-- **Milestones completed: 10/12 (83%). Phase 4/4 — signed APK build, install and delivery pending.** M01–M10 complete for v0.1.4: exact [CI #137](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46188289332) all three lanes PASS, 93/93 JVM, lint, 60/60 native, 9/9 recovery stages, 91/91 unique decoded and visually inspected frames; independent causal whole-app audit PASS at `a15aea5bb92d924e72cd71ffc8a2a7788b370317`. No blocking/critical/high/actionable-medium findings. Physical Samsung v0.1.4 and large whole-gallery performance remain unmeasured.
-- **User action required: dispatch [Build APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/workflows/build-apk.yml) on `main` once.** Audit PASS permits manual Build APK on main, unchanged audited source. In GitHub choose Run workflow → main → Run workflow. Connector has no dispatch operation, CLI unauthenticated and browser workflow page is signed out; no new Build APK run yet (latest #7 is v0.1.3). M11 requires actual stable-signing release, real install/launch and upgrade from distributed v0.1.3; M12 requires verified release delivery. No manual device QA or run link required from the user. No v0.1.4 APK claimed. Existing [v0.1.3 APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.3/SwipePhotoCleaner-0.1.3.apk) remains valid.
+- **Milestones completed: 4/12 (33%). Phase 1/4 — concept redesign implementation and pre-CI validation.** New approved visual/theme scope supersedes old release dispatch. #137 audit PASS remains historical; M05–M12 reopened for changed source. M01–M04 source artifacts remain present.
+- **User action: None required.** Do NOT dispatch Build APK. First checkpoint: all nine concepts analyzed in docs/UI_CONCEPTS.md, shared dual Material 3 palettes and persistent System/Light/Dark Settings control, chrome and sheet system bars wired. Remaining layout and theme runtime tests, pre-CI cross-feature review, batched emulator evidence and audit before signed APK. No new APK delivered; prior v0.1.3 remains current.
 - Branch: `main`; no open PR.
 
 ### Fixed milestones and evidence (12 total)
@@ -16,18 +16,20 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M02 | 1/4 | Android/Compose module and entry point committed | [x] |
 | M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
-| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
-| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
+| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [ ] |
+| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
 | M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+- **2026-11-29 — Approved nine-concept redesign, theme foundation checkpoint.** User supplied the approved concept ZIP (9 images; 10 depicted states). Detailed per-reference analysis, design roles, adaptations and non-negotiable behavior in docs/UI_CONCEPTS.md and PLAN.md. Shared charcoal/lavender dark and warm-neutral light palette; persistent System/Light/Dark selection with theme-reactive chrome in Root, Sort, Compare, Preview and sheets. Room, mutations, gestures, existing release identity unchanged. M05–M12 reopened; audit gate PENDING. Layout work and actual compile/runtime/visual evidence outstanding. Do not trigger release. No user action required.
 
 - **2026-11-28 — Release dispatch is the only immediate blocker.** Audit gate passed locally at `fd9b41e0876fff0f3148101172166214b18f3c22`; only AUDIT.md and STATUS.md differ from CI #137 test candidate. Validated the live Build APK page: seven runs, latest #7 is the v0.1.3 build, signed-out page has no dispatch control. Connector lacks fresh workflow dispatch; CLI unauthenticated. User must manually initiate [Build APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/workflows/build-apk.yml) on `main` once. Do not rerun #7 or change workflow triggers. Resume by checking latest run outcome and exact audited source equivalence before claiming M11/M12. 10/12 (83%), Phase 4/4. No new APK delivered.
 

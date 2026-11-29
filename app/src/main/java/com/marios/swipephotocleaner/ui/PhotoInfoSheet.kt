@@ -68,7 +68,7 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, onClose: () -> Unit) {
         modifier = Modifier.statusBarsPadding(),
         properties = ModalBottomSheetProperties(
             isAppearanceLightStatusBars = false,
-            isAppearanceLightNavigationBars = true),
+            isAppearanceLightNavigationBars = !LocalOrganizerDark.current),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

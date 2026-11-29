@@ -87,7 +87,7 @@ internal fun SimilaritySheet(
         modifier = Modifier.statusBarsPadding(),
         properties = ModalBottomSheetProperties(
             isAppearanceLightStatusBars = false,
-            isAppearanceLightNavigationBars = true),
+            isAppearanceLightNavigationBars = !LocalOrganizerDark.current),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         // A modal owns a separate accessibility tree; expose the result
         // identifiers here as well as on the underlying sorting route.

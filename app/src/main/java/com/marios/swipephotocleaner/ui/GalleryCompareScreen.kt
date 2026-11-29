@@ -75,45 +75,45 @@ internal fun GalleryCompareScreen(
         return
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF131820)).safeDrawingPadding()
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
         .semantics { testTagsAsResourceId = true }.testTag("galleryCompare")) {
-        Header("Compare photos (A/B)", onBack = onClose, onDarkSurface = true)
+        Header("Compare photos (A/B)", onBack = onClose, onDarkSurface = false)
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("All accessible photos · read-only", color = Color.White,
+            Text("All accessible photos · read-only", color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.titleMedium)
             Text("Choose two photos, or find similar photos across the entire accessible gallery.",
-                color = Color.White.copy(alpha = 0.82f), style = MaterialTheme.typography.bodySmall)
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = { closeKeyboard(); scanning = true }, enabled = galleryReady && photos.size > 1,
                 modifier = Modifier.fillMaxWidth().testTag("galleryCompareSimilar"),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White,
-                    disabledContentColor = Color.White.copy(alpha = 0.46f))) {
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))) {
                 Text("Find similar photos")
             }
             OutlinedTextField(search, { search = it }, singleLine = true,
                 label = { Text("Search photos or folders") },
                 modifier = Modifier.fillMaxWidth().testTag("galleryCompareSearch"),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                    focusedLabelColor = Color.White, unfocusedLabelColor = Color.White.copy(alpha = 0.78f),
-                    focusedBorderColor = Color.White, unfocusedBorderColor = Color.White.copy(alpha = 0.46f),
-                    cursorColor = Color.White))
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    focusedLabelColor = MaterialTheme.colorScheme.onSurface, unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    focusedBorderColor = MaterialTheme.colorScheme.onSurface, unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                    cursorColor = MaterialTheme.colorScheme.onSurface))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("${validPicks.size}/2 selected · ${visible.size} photos",
-                    Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Color.White)
+                    Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                 TextButton(onClick = { picks = emptyList() }, enabled = validPicks.isNotEmpty(),
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White,
-                        disabledContentColor = Color.White.copy(alpha = 0.4f))) { Text("Clear") }
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))) { Text("Clear") }
             }
             if (!galleryReady) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    if (galleryFailed) TextButton(onClick = onRetry) { Text("Retry gallery", color = Color.White) }
-                    else CircularProgressIndicator(color = Color.White)
+                    if (galleryFailed) TextButton(onClick = onRetry) { Text("Retry gallery", color = MaterialTheme.colorScheme.onSurface) }
+                    else CircularProgressIndicator(color = MaterialTheme.colorScheme.onSurface)
                 }
             } else if (visible.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(if (photos.isEmpty()) "No accessible photos" else "No photos match your search",
-                        color = Color.White)
+                        color = MaterialTheme.colorScheme.onSurface)
                 }
             } else {
                 LazyVerticalGrid(columns = GridCells.Adaptive(104.dp), state = gridState,
@@ -125,8 +125,8 @@ internal fun GalleryCompareScreen(
                         val slot = if (index == 0) "A" else "B"
                         val enabled = index >= 0 || validPicks.size < 2
                         Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF27313D))
-                            .then(if (index >= 0) Modifier.border(2.dp, Color.White, RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .then(if (index >= 0) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
                                 else Modifier)
                             .semantics {
                                 contentDescription = photo.name + " · " + photo.path +
@@ -140,8 +140,8 @@ internal fun GalleryCompareScreen(
                             }) {
                             GalleryImage(photo.uri, Modifier.fillMaxSize(), 256, ContentScale.Crop, photo)
                             if (index >= 0) Surface(Modifier.align(Alignment.TopEnd).padding(5.dp),
-                                color = Color.White, shape = RoundedCornerShape(6.dp)) {
-                                Text(slot, color = Color(0xFF18232D), modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                                color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(6.dp)) {
+                                Text(slot, color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
                             }
                         }
                     }
@@ -150,7 +150,7 @@ internal fun GalleryCompareScreen(
             if (validPicks.isNotEmpty()) {
                 validPicks.forEachIndexed { index, photo ->
                     Text((if (index == 0) "A" else "B") + " · " + photo.name,
-                        color = Color.White, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -161,9 +161,9 @@ internal fun GalleryCompareScreen(
                 }
             }, enabled = galleryReady && validPicks.size == 2,
                 modifier = Modifier.fillMaxWidth().testTag("galleryCompareOpen"),
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF18232D),
-                    disabledContainerColor = Color.White.copy(alpha = 0.15f),
-                    disabledContentColor = Color.White.copy(alpha = 0.48f))) {
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))) {
                 Text(if (validPicks.size == 2) "Compare A/B" else "Select two photos")
             }
         }

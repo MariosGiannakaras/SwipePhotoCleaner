@@ -1,11 +1,15 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: a15aea5bb92d924e72cd71ffc8a2a7788b370317
+AUDIT_STATUS: PENDING
+OPEN_BLOCKING_FINDINGS: 1
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+AUDITED_SOURCE_COMMIT: PENDING
+
+## 2026-11-29 — concept redesign reopens gate
+
+New approved scope: nine visual references, explicit light/dark/system appearance. Prior #137 verified the old source; evidence stays historical. Blocking finding UI-NEW-01: exact new compile, native flow regression, theme persistence and actual dark/light visual inspection outstanding. No APK packaging permitted. Review specification in docs/UI_CONCEPTS.md; first checkpoint is theme-only and does not touch Room/MediaStore, permission, queue, or gesture callback logic. Full multi-step pre-CI matrix to follow after all layout implementation.
 
 ## v0.1.4 approved maintenance — audit reopened 2026-11-28
 

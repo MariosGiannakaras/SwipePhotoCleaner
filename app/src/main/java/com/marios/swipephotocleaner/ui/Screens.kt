@@ -20,6 +20,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -402,7 +405,9 @@ fun SettingsScreen(
     onManageAccess: () -> Unit,
     onBack: () -> Unit,
     notificationEnabled: Boolean = false,
-    onManageNotifications: () -> Unit = {}
+    onManageNotifications: () -> Unit = {},
+    appearance: Appearance = Appearance.SYSTEM,
+    onAppearanceChange: (Appearance) -> Unit = {}
 ) {
     var showPicker by rememberSaveable { mutableStateOf(false) }
     val rules = remember(exclusions) { exclusions.asFolderRules() }
@@ -421,6 +426,25 @@ fun SettingsScreen(
         Header("Settings", onBack)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            item {
+                Text("Appearance", style = MaterialTheme.typography.titleLarge)
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.selectableGroup().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        Appearance.entries.forEach { choice ->
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .selectable(selected = appearance == choice, role = Role.RadioButton,
+                                    onClick = { onAppearanceChange(choice) })
+                                .testTag("appearance:${choice.name}").padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = appearance == choice, onClick = null)
+                                Spacer(Modifier.width(12.dp))
+                                Text(choice.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 Text("Excluded folders", style = MaterialTheme.typography.titleLarge)
                 Text("Excluded folders hide their photos and subfolders. Use × to include a branch again. Destinations remain available.",
@@ -677,16 +701,16 @@ fun SortDeckScreen(
     val undoAvailable by viewModel.undoAvailable.collectAsState()
     val canUndo = undoAvailable && lastQueued != null && !isCommitting
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF131820)).safeDrawingPadding()
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
         .semantics { testTagsAsResourceId = true }) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) {
-                Icon(Icons.Default.Close, contentDescription = "Close sorting", tint = Color.White)
+                Icon(Icons.Default.Close, contentDescription = "Close sorting", tint = MaterialTheme.colorScheme.onSurface)
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (pair == null) "Keep / Trash" else pair.displayName(),
-                    color = Color.White, style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(when {
                     scopeSaving -> "Saving source filter…"
@@ -697,7 +721,7 @@ fun SortDeckScreen(
                         "${options.size} remaining · " + Formatter.formatShortFileSize(context, knownBytes) +
                         (if (unknownSizes) " + unknown sizes" else "")
                 },
-                    color = Color.White.copy(alpha = 0.72f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall)
             }
             Box {
@@ -709,7 +733,7 @@ fun SortDeckScreen(
                     }) {
                         Icon(if (pendingTrash) Icons.Default.Delete else Icons.Default.Folder,
                             contentDescription = if (pendingTrash) "Pending trash ($pendingCount)"
-                                else "Pending folders ($pendingCount)", tint = Color.White)
+                                else "Pending folders ($pendingCount)", tint = MaterialTheme.colorScheme.onSurface)
                     }
                 }
                 DropdownMenu(expanded = showQueues, onDismissRequest = { showQueues = false }) {
@@ -730,8 +754,8 @@ fun SortDeckScreen(
             Box {
                 OutlinedButton(enabled = !isCommitting && !scopeSaving && cursorLoaded,
                     onClick = { showDates = true },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White,
-                        disabledContentColor = Color.White.copy(alpha = 0.46f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)),
                     modifier = Modifier.testTag("sortTimeFilter")) {
                     Text(scope.range.label, maxLines = 1)
                 }
@@ -756,8 +780,8 @@ fun SortDeckScreen(
                             ?.let { comparison = it to options }
                     },
                     colors = ButtonDefaults.textButtonColors(
-                        contentColor = Color.White,
-                        disabledContentColor = Color.White.copy(alpha = 0.46f)
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                     ),
                     modifier = Modifier.testTag("sortCompare")
                 ) { Text(if (canCompare) "Compare" else "Compare (2+ needed)") }
@@ -767,8 +791,8 @@ fun SortDeckScreen(
                     (activeGroup != null || baseOptions.size > 1),
                 onClick = { if (activeGroup != null) activeGroup = null else showSimilarity = true },
                 colors = ButtonDefaults.textButtonColors(
-                    contentColor = Color.White.copy(alpha = 0.92f),
-                    disabledContentColor = Color.White.copy(alpha = 0.46f)
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                 ),
                 modifier = Modifier.testTag("sortSimilarPhotos")
             ) {
@@ -777,7 +801,7 @@ fun SortDeckScreen(
         }
         Spacer(Modifier.height(6.dp))
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
-            .clip(RoundedCornerShape(16.dp)).background(Color.Black)) {
+            .clip(RoundedCornerShape(16.dp)).background(PhotoStage)) {
             // A scope/permission switch cancels the old pointer and bitmap composition.
             key(modeKey, permissionRevision) {
                 SwipePhoto(
@@ -859,18 +883,18 @@ fun SortDeckScreen(
                     }
                 },
                 colors = IconButtonDefaults.iconButtonColors(
-                    containerColor = Color.White.copy(alpha = 0.09f),
-                    contentColor = Color.White,
-                    disabledContainerColor = Color.White.copy(alpha = 0.03f),
-                    disabledContentColor = Color.White.copy(alpha = 0.35f)
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                 ),
                 modifier = Modifier.size(48.dp)
             ) { Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo") }
             Spacer(Modifier.width(12.dp))
             OutlinedButton(onClick = { showAlbums = true },
                 enabled = !isCommitting && !scopeSaving && cursorLoaded && galleryReady,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White,
-                        disabledContentColor = Color.White.copy(alpha = 0.46f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)),
                 modifier = Modifier.weight(1f).testTag("sortSourceAlbums")) {
                 Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -881,7 +905,7 @@ fun SortDeckScreen(
             progress = { classifiedFraction },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
                 .height(3.dp).testTag("sortProgress"),
-            color = Color(0xFF8AC8A6), trackColor = Color.White.copy(alpha = 0.13f)
+            color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
         )
     }
     if (showSimilarity && galleryReady) SimilaritySheet(baseOptions, onGroup = { group ->
