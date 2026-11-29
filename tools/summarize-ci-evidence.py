@@ -86,11 +86,21 @@ def run(args):
     statuses = {key: [] for key in cases}
     failed = []
     observed_tests = Counter()
+    reports_consistent = True
     for report in reports:
         root = ET.parse(report).getroot()
+        declared = {key: int(root.get(key, "0")) for key in COUNTS}
+        children = list(root.iter("testcase"))
+        actual = {"tests": len(children), **{
+            key: sum(case.find(tag) is not None for case in children)
+            for key, tag in (("failures", "failure"), ("errors", "error"), ("skipped", "skipped"))
+        }}
+        if declared != actual:
+            reports_consistent = False
+            print("INCONSISTENT_JUNIT_TOTALS " + report.name)
         for key in COUNTS:
-            totals[key] += int(root.get(key, "0"))
-        for case in root.iter("testcase"):
+            totals[key] += declared[key]
+        for case in children:
             observed_tests[(case.get("classname", ""), case.get("name", ""))] += 1
             issues = list(case.findall("failure")) + list(case.findall("error"))
             if issues:
@@ -107,17 +117,18 @@ def run(args):
                     )
     counts = " ".join(f"{key}={totals[key]}" for key in COUNTS)
     emit(args.output, "counts", counts)
+    emit(args.output, "report_integrity", "MISSING" if not reports else "PASS" if reports_consistent else "MISMATCH")
     # Keep separate bounded metadata entries for the first two failed cases;
     # the counts still report every failure, including any not shown here.
     for index in range(2):
         emit(args.output, f"failure_{index + 1}", failed[index] if index < len(failed) else "NONE")
     emit(args.output, "additional_failures", str(max(0, len(failed) - 2)))
-    ok = bool(reports) and totals["tests"] > 0 and not any(totals[k] for k in COUNTS[1:])
+    ok = bool(reports) and reports_consistent and totals["tests"] > 0 and not any(totals[k] for k in COUNTS[1:])
     if args.expected_tests is not None:
         ok = ok and totals["tests"] == args.expected_tests
     if args.sources is not None:
         try:
-            expected = source_inventory(args.sources)
+            expected = source_inventory(args.sources, exclude_classes=()) if args.mode == "jvm" else source_inventory(args.sources)
             if args.shard:
                 expected = test_shard(expected, args.shard)
             missing = expected - observed_tests.keys()
@@ -169,7 +180,7 @@ if __name__ == "__main__":
     parser.add_argument("--lane", choices=("all", "connected"), default="all")
     parser.add_argument("--expected-tests", type=int)
     parser.add_argument("--shard", choices=LANES)
-    parser.add_argument("--sources", type=Path, help="Verify exact connected Android test inventory")
+    parser.add_argument("--sources", type=Path, help="Verify exact JVM or connected Android test inventory")
     parser.add_argument("--trace", type=Path)
     parser.add_argument("--stages", type=Path)
     parser.add_argument("--output", type=Path, default=os.environ.get("GITHUB_OUTPUT"))
@@ -178,8 +189,11 @@ if __name__ == "__main__":
             or (args.mode in ("android", "native") and args.stages is None)
             or (args.mode == "android" and args.trace is None)):
         parser.error("output, mode-specific reports, stages and trace are required")
-    if args.sources is not None and (args.mode != "android" or args.lane != "connected"):
-        parser.error("source inventory applies only to the connected Android lane")
+    if args.mode == "jvm" and (args.sources is None or args.expected_tests is None):
+        parser.error("JVM evidence requires exact source inventory and expected test count")
+    if args.sources is not None and not (args.mode == "jvm" or
+            (args.mode == "android" and args.lane == "connected")):
+        parser.error("source inventory applies only to JVM or the connected Android lane")
     if args.shard and (args.sources is None or args.lane != "connected" or args.mode != "android"):
         parser.error("shards require connected Android source inventory")
     raise SystemExit(run(args))

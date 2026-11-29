@@ -6,8 +6,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from xml.etree import ElementTree as ET
+from connected_test_plan import source_inventory
 
 SCRIPT = Path(__file__).with_name("summarize-ci-evidence.py")
+JVM_SOURCES = SCRIPT.resolve().parents[1] / "app/src/test/java"
 STAGES = ("boot", "connected", "force_stop", "three_photo", "pre_provider",
           "selected", "revoke", "live_revoke", "screenshots")
 ANDROID_CASES = (
@@ -42,7 +44,8 @@ class EvidenceTest(unittest.TestCase):
         root = ET.Element("testsuite", tests=str(len(cases) + failed),
                           failures=str(failed), errors="0", skipped="0")
         for cls, method in cases:
-            ET.SubElement(root, "testcase", classname=f"com.marios.swipephotocleaner.{cls}", name=method)
+            package = "com.marios.swipephotocleaner.data" if mode == "jvm" else "com.marios.swipephotocleaner"
+            ET.SubElement(root, "testcase", classname=f"{package}.{cls}", name=method)
         for index in range(failed):
             case = ET.SubElement(root, "testcase",
                                  classname="com.marios.swipephotocleaner.ExampleDeviceTest",
@@ -57,6 +60,8 @@ class EvidenceTest(unittest.TestCase):
         self.output.unlink(missing_ok=True)
         cmd = [sys.executable, str(SCRIPT), mode, "--reports", str(self.reports),
                "--output", str(self.output)]
+        if mode == "jvm" and "--sources" not in extra:
+            cmd += ["--sources", str(JVM_SOURCES), "--expected-tests", "103"]
         if mode == "android":
             cmd += ["--trace", str(self.trace), "--stages", str(self.ledger)]
         if mode == "native":
@@ -151,6 +156,84 @@ class EvidenceTest(unittest.TestCase):
         tree.getroot().findall("testcase")[1].set("name", "unapprovedReplacement")
         tree.write(path)
         self.assertIn("unexpected=1", self.run_summary("android", 1, flags)["inventory"])
+
+    def complete_jvm_report(self):
+        expected = sorted(source_inventory(JVM_SOURCES, exclude_classes=()))
+        self.assertEqual(len(expected), 103)
+        root = ET.Element("testsuite", tests=str(len(expected)),
+                          failures="0", errors="0", skipped="0")
+        for cls, method in expected:
+            ET.SubElement(root, "testcase", classname=cls, name=method)
+        path = self.reports / "TEST-full-jvm.xml"
+        ET.ElementTree(root).write(path)
+        return path
+
+    def test_jvm_gate_rejects_only_two_audit_tests(self):
+        self.report("jvm")
+        out = self.run_summary("jvm", 1)
+        self.assertIn("tests=2", out["counts"])
+        self.assertIn("missing=101", out["inventory"])
+        self.assertEqual(out["report_integrity"], "PASS")
+
+    def test_jvm_exact_inventory_accepts_complete_report_and_rejects_omissions_or_replacements(self):
+        path = self.complete_jvm_report()
+        out = self.run_summary("jvm", 0)
+        self.assertEqual(out["inventory"], "expected=103 actual=103 missing=0 unexpected=0 duplicates=0")
+        self.assertEqual(out["report_integrity"], "PASS")
+
+        for scenario in ("missing", "duplicate", "replacement"):
+            with self.subTest(scenario=scenario):
+                self.complete_jvm_report()
+                tree = ET.parse(path)
+                root = tree.getroot()
+                first, second = root.findall("testcase")[:2]
+                if scenario == "missing":
+                    root.remove(second)
+                    root.set("tests", "102")
+                elif scenario == "duplicate":
+                    second.attrib.update(first.attrib)
+                else:
+                    second.set("name", "unapprovedReplacement")
+                tree.write(path)
+                out = self.run_summary("jvm", 1)
+                self.assertIn("missing=1", out["inventory"])
+                if scenario == "duplicate":
+                    self.assertIn("duplicates=1", out["inventory"])
+                if scenario == "replacement":
+                    self.assertIn("unexpected=1", out["inventory"])
+
+    def test_jvm_gate_rejects_misleading_aggregate_and_child_failure_or_skip(self):
+        path = self.complete_jvm_report()
+        for tag in ("failure", "error", "skipped"):
+            with self.subTest(tag=tag):
+                self.complete_jvm_report()
+                tree = ET.parse(path)
+                ET.SubElement(tree.getroot().find("testcase"), tag)
+                tree.write(path)  # Aggregate false green: 103 tests, no issues.
+                result = self.run_summary("jvm", 1)
+                self.assertIn("failures=0 errors=0 skipped=0", result["counts"])
+                self.assertEqual(result["report_integrity"], "MISMATCH")
+                self.assertEqual(result["inventory"], "expected=103 actual=103 missing=0 unexpected=0 duplicates=0")
+        self.complete_jvm_report()
+        tree = ET.parse(path)
+        tree.getroot().remove(tree.getroot().find("testcase"))
+        tree.write(path)  # 103 declared, 102 actual.
+        self.assertIn("actual=102", self.run_summary("jvm", 1)["inventory"])
+
+    def test_jvm_workflows_require_exact_inventory(self):
+        for name in ("screenshots.yml", "build-apk.yml"):
+            source = (SCRIPT.resolve().parents[1] / ".github/workflows" / name).read_text()
+            self.assertIn("summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 103", source)
+            self.assertIn("python3 tools/test-summarize-ci-evidence.py", source)
+
+    def test_jvm_cannot_run_without_mandatory_source_and_count(self):
+        self.report("jvm")
+        args = [sys.executable, str(SCRIPT), "jvm", "--reports", str(self.reports),
+                "--output", str(self.output)]
+        for flags in ([], ["--sources", str(JVM_SOURCES)], ["--expected-tests", "103"]):
+            result = subprocess.run(args + flags, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("JVM evidence requires exact source inventory and expected test count", result.stderr)
 
     def test_more_failure_details_bounded_in_jvm(self):
         self.report("jvm", failed=3)

@@ -96,7 +96,7 @@ CONNECTED_EXCLUDED_CLASSES = {
     "com.marios.swipephotocleaner.data.ReleaseUpgradeLegacyStageTest",
 }
 
-def source_inventory(sources):
+def source_inventory(sources, exclude_classes=CONNECTED_EXCLUDED_CLASSES):
     expected = set()
     for path in sorted([*sources.rglob("*Test.kt"), *sources.rglob("*Test.java")]):
         text = path.read_text(encoding="utf-8")
@@ -112,10 +112,10 @@ def source_inventory(sources):
         if not package or len(methods) != len(annotations) or len(set(methods)) != len(methods):
             raise ValueError(f"Cannot enumerate all JUnit methods in {path.name}")
         cls = package.group(1) + "." + path.stem
-        if cls not in CONNECTED_EXCLUDED_CLASSES:
+        if cls not in exclude_classes:
             expected.update((cls, method) for method in methods)
     if not expected:
-        raise ValueError("Empty connected Android test inventory")
+        raise ValueError("Empty JUnit test inventory")
     return expected
 
 def test_shard(expected, lane):

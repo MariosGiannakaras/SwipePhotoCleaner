@@ -82,10 +82,13 @@ jobs:
         id: jvm_summary
         if: always() && matrix.lane == 'connected'
         shell: bash
-        run: python3 tools/summarize-ci-evidence.py jvm --reports app/build/test-results/testDebugUnitTest
+        run: python3 tools/summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 103 --reports app/build/test-results/testDebugUnitTest
       # Step outputs in the next step's name are readable via the Jobs API
       # even when the full (PNG-heavy) job logs cannot be retrieved.
       - name: 'JVM evidence ${{ steps.jvm_summary.outputs.counts }}'
+        if: always() && matrix.lane == 'connected'
+        run: 'true'
+      - name: 'JVM test inventory ${{ steps.jvm_summary.outputs.inventory }} integrity=${{ steps.jvm_summary.outputs.report_integrity }}'
         if: always() && matrix.lane == 'connected'
         run: 'true'
       - name: 'JVM audit regressions ${{ steps.jvm_summary.outputs.cases }}'
@@ -247,7 +250,7 @@ jobs:
       - name: 'Android evidence ${{ steps.android_summary.outputs.counts }}'
         if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery'
         run: 'true'
-      - name: 'Android test inventory ${{ steps.android_summary.outputs.inventory }}'
+      - name: 'Android test inventory ${{ steps.android_summary.outputs.inventory }} integrity=${{ steps.android_summary.outputs.report_integrity }}'
         if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery'
         run: 'true'
       - name: 'Android failure 1 ${{ steps.android_summary.outputs.failure_1 }}'
