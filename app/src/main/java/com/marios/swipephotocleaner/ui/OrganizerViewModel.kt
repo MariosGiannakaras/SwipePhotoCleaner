@@ -16,6 +16,8 @@ import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.SortKey
 import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.core.SortRange
+import com.marios.swipephotocleaner.core.MediaKind
+import com.marios.swipephotocleaner.core.MediaTypeFilter
 import com.marios.swipephotocleaner.core.ConsentBatch
 import com.marios.swipephotocleaner.core.ConsentRow
 import com.marios.swipephotocleaner.data.AppDatabase
@@ -25,6 +27,10 @@ import com.marios.swipephotocleaner.data.FolderPair
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.KeepReview
 import com.marios.swipephotocleaner.data.MediaCatalog
+import com.marios.swipephotocleaner.data.MediaAccess
+import com.marios.swipephotocleaner.data.mediaKindForUri
+import com.marios.swipephotocleaner.data.mediaReadAccess
+import com.marios.swipephotocleaner.data.sortGallery
 import com.marios.swipephotocleaner.data.PendingDecision
 import com.marios.swipephotocleaner.data.MediaOperations
 import com.marios.swipephotocleaner.data.SortProgress
@@ -49,7 +55,9 @@ data class GallerySnapshot(
     val permissionRevision: Int,
     val photos: List<GalleryPhoto>,
     val failed: Boolean = false,
-    val batchRevision: Long = 0L
+    val batchRevision: Long = 0L,
+    val photoFailed: Boolean = false,
+    val videoFailed: Boolean = false
 )
 
 class OrganizerViewModel(application: Application) : AndroidViewModel(application) {
@@ -64,9 +72,11 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun sortScope(mode: String): SortScope? = try {
         val savedRange = scopes.getString("$mode:range", null)
+        val savedType = scopes.getString("$mode:mediaType", null)
         SortScope(
             scopes.getStringSet("$mode:folders", emptySet()).orEmpty().toSet(),
-            if (savedRange == null) SortRange.ALL else SortRange.valueOf(savedRange)
+            if (savedRange == null) SortRange.ALL else SortRange.valueOf(savedRange),
+            if (savedType == null) MediaTypeFilter.PHOTOS else MediaTypeFilter.valueOf(savedType)
         )
     } catch (failure: Exception) {
         report("Could not read the saved source filter. Retry before sorting.")
@@ -85,7 +95,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 withContext(Dispatchers.IO) {
                     fun persist(value: SortScope) = scopes.edit()
                         .putStringSet("$mode:folders", value.folders.toSet())
-                        .putString("$mode:range", value.range.name).commit()
+                        .putString("$mode:range", value.range.name)
+                        .putString("$mode:mediaType", value.mediaType.name).commit()
                     if (persist(scope)) true else {
                         // SharedPreferences changes memory even on disk failure.
                         // Restore the old filter best-effort and keep the UI unchanged.
@@ -162,7 +173,9 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun isGalleryPhotoCurrent(photo: GalleryPhoto, permissionRevision: Int): Boolean {
         val snapshot = _gallerySnapshot.value
-        return permissionRevision > 0 && permissionRevision == permissionSequence.get() &&
+        return mediaKindForUri(photo.uri) == photo.kind &&
+            mediaReadAccess(getApplication<Application>(), photo.kind) != MediaAccess.DENIED &&
+            permissionRevision > 0 && permissionRevision == permissionSequence.get() &&
             permissionRevision == activePermissionRevision &&
             snapshot.permissionRevision == permissionRevision &&
             snapshot.batchRevision == MediaBatchRuntime.mediaRevision.value && photo in snapshot.photos
@@ -265,11 +278,32 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         galleryRefresh?.cancel()
         galleryRefresh = viewModelScope.launch {
             try {
-                val gallery = catalog.loadPhotos()
+                val app = getApplication<Application>()
+                val photoAccess = mediaReadAccess(app, MediaKind.PHOTO)
+                val videoAccess = mediaReadAccess(app, MediaKind.VIDEO)
+                // A query error in one authorized collection must not fabricate
+                // an empty catalog or invalidate a readable different kind.
+                suspend fun read(access: MediaAccess, loader: suspend () -> List<GalleryPhoto>): Pair<List<GalleryPhoto>, Boolean> {
+                    if (access == MediaAccess.DENIED) return emptyList<GalleryPhoto>() to false
+                    return try { loader() to false }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { emptyList<GalleryPhoto>() to true }
+                }
+                val (images, photoFailed) = read(photoAccess, catalog::loadPhotos)
+                val (videos, videoFailed) = read(videoAccess, catalog::loadVideos)
+                // MediaStore IDs are shared by collections in a volume. If an
+                // external type conversion races the separate queries, discard
+                // ambiguous rows rather than expose two decisions for one ID.
+                val ambiguous = (images + videos).groupingBy { it.volume to it.id }
+                    .eachCount().filterValues { it > 1 }.keys
+                val gallery = sortGallery((images + videos).filter { (it.volume to it.id) !in ambiguous })
                 if (generation != refreshGeneration.get() ||
                     permissionRevision != permissionSequence.get() ||
                     batchRevision != MediaBatchRuntime.mediaRevision.value) return@launch
-                _gallerySnapshot.value = GallerySnapshot(permissionRevision, gallery, batchRevision = batchRevision)
+                val allFailed = (photoAccess == MediaAccess.DENIED || photoFailed) &&
+                    (videoAccess == MediaAccess.DENIED || videoFailed) && (photoFailed || videoFailed)
+                _gallerySnapshot.value = GallerySnapshot(permissionRevision, gallery, failed = allFailed,
+                    batchRevision = batchRevision, photoFailed = photoFailed, videoFailed = videoFailed)
                 // Reconciliation must not turn a revoked provider into an empty gallery.
                 viewModelScope.launch {
                     try {
@@ -298,7 +332,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     // Failed provider reads must never leave old gallery content
                     // actionable. Room pending decisions remain durable.
                     _gallerySnapshot.value = GallerySnapshot(permissionRevision, emptyList(),
-                        failed = true, batchRevision = batchRevision)
+                        failed = true, batchRevision = batchRevision, photoFailed = true, videoFailed = true)
                     _message.value = "Unable to read gallery: " +
                         (failure.message ?: "access error")
                 }

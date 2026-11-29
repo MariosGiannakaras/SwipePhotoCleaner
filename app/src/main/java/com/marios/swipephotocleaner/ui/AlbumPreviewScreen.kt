@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.PendingDecision
 import kotlinx.coroutines.flow.collect
@@ -38,6 +39,7 @@ fun AlbumPreviewScreen(
     val uris = remember(queue) { queue.map { it.photoUri } }
     val photosByUri = remember(photos) { photos.associateBy { it.uri.toString() } }
     var infoPhoto by remember { mutableStateOf<GalleryPhoto?>(null) }
+    var playingVideo by remember { mutableStateOf<GalleryPhoto?>(null) }
     LaunchedEffect(photosByUri, uris) {
         val current = infoPhoto
         if (current != null &&
@@ -99,6 +101,12 @@ fun AlbumPreviewScreen(
                         }
                     }
                 }
+                val currentVideo = photosByUri[currentUri]?.takeIf { it.kind == MediaKind.VIDEO }
+                LaunchedEffect(currentVideo) { if (playingVideo != currentVideo) playingVideo = null }
+                if (currentVideo != null) TextButton(onClick = { playingVideo = currentVideo },
+                    modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text("Play video" + (currentVideo.durationMs?.let { " · " + durationLabel(it) } ?: ""))
+                }
                 Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Text("${pager.currentPage + 1}/${uris.size}",
@@ -108,6 +116,9 @@ fun AlbumPreviewScreen(
                 }
             }
         }
+    }
+    playingVideo?.takeIf { photosByUri[it.uri.toString()] == it && it.uri.toString() in uris }?.let { video ->
+        VideoPlaybackDialog(video) { playingVideo = null }
     }
     infoPhoto?.takeIf { photosByUri[it.uri.toString()] == it && it.uri.toString() in uris }?.let { photo ->
         PhotoInfoSheet(photo, onClose = { infoPhoto = null })

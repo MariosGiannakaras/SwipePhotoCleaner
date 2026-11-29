@@ -11,6 +11,7 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import com.marios.swipephotocleaner.core.MediaKind
 import androidx.core.content.ContextCompat
 import androidx.room.Room
 import kotlinx.coroutines.runBlocking
@@ -62,9 +63,10 @@ class MediaOperationsRobolectricTest {
         id: Long,
         initialPath: String = "DCIM/Camera/",
         name: String = "synthetic_$id.jpg",
-        modifiedSecs: Long = 1730000000L
+        modifiedSecs: Long = 1730000000L,
+        kind: MediaKind = MediaKind.PHOTO
     ): PendingDecision {
-        val uri = MediaStore.Images.Media.getContentUri("external_primary")
+        val uri = mediaCollection(kind, "external_primary")
             .buildUpon().appendPath(id.toString()).build()
         val file = File.createTempFile("swipe_test_", ".jpg", context.cacheDir)
         file.writeBytes("synthetic image content number $id".toByteArray(Charsets.UTF_8))
@@ -75,7 +77,8 @@ class MediaOperationsRobolectricTest {
             path = initialPath,
             name = name,
             modifiedSecs = modifiedSecs,
-            file = file
+            file = file,
+            kind = kind
         )
         return PendingDecision(
             photoUri = uri.toString(), destinationPath = "Pictures/Sorted/",
@@ -406,6 +409,35 @@ class MediaOperationsRobolectricTest {
         assertNull(database.dao().pendingFor(item.photoUri))
     }
 
+    @Test fun videoOnlyFullPermissionAllowsCollisionSafeMoveWithoutChangingBytes() = runBlocking {
+        shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.READ_MEDIA_IMAGES)
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.READ_MEDIA_VIDEO)
+        val item = photo(900, name = "clip.mp4", kind = MediaKind.VIDEO)
+        val occupant = photo(901, initialPath = item.destinationPath!!, name = "clip.mp4", kind = MediaKind.VIDEO)
+        val before = provider.items.getValue(900).file.readBytes()
+        val occupantBytes = provider.items.getValue(901).file.readBytes()
+        database.dao().savePending(item)
+        val moved = MediaOperations(context, database.dao()).executeAfterConsent(listOf(item), false)
+        assertEquals(moved.lastError, 1, moved.completed)
+        assertNull(database.dao().pendingFor(item.photoUri))
+        assertEquals(item.destinationPath, provider.items.getValue(900).path)
+        assertNotEquals(occupant.originalName, provider.items.getValue(900).name)
+        assertEquals(occupant.originalName, provider.items.getValue(901).name)
+        assertArrayEquals(before, provider.items.getValue(900).file.readBytes())
+        assertArrayEquals(occupantBytes, provider.items.getValue(901).file.readBytes())
+        assertEquals(1, provider.updateCount)
+    }
+
+    @Test fun fullPhotoAccessDoesNotAuthorizeVideoMove() = runBlocking {
+        val item = photo(902, name = "clip.mp4", kind = MediaKind.VIDEO)
+        database.dao().savePending(item)
+        val refused = MediaOperations(context, database.dao()).executeAfterConsent(listOf(item), false)
+        assertEquals(0, refused.completed)
+        assertTrue(refused.lastError.orEmpty().contains("Full video access is required"))
+        assertNotNull(database.dao().pendingFor(item.photoUri))
+        assertEquals(0, provider.updateCount)
+    }
+
     private data class FakePhoto(
         val id: Long,
         var volume: String,
@@ -413,7 +445,8 @@ class MediaOperationsRobolectricTest {
         var name: String,
         var modifiedSecs: Long,
         val file: File,
-        var trashed: Boolean = false
+        var trashed: Boolean = false,
+        val kind: MediaKind = MediaKind.PHOTO
     )
 
     private class SyntheticMediaProvider : ContentProvider() {
@@ -461,7 +494,8 @@ class MediaOperationsRobolectricTest {
             } else {
                 val path = if (selection?.contains(MediaStore.MediaColumns.RELATIVE_PATH) == true)
                     selectionArgs?.firstOrNull() else null
-                items.values.filter { path == null || it.path == path }
+                val kind = if ("video" in uri.pathSegments) MediaKind.VIDEO else MediaKind.PHOTO
+                items.values.filter { it.kind == kind && (path == null || it.path == path) }
             }
             return MatrixCursor(columns).apply {
                 for (photo in rows) {

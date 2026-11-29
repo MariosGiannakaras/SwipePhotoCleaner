@@ -1,18 +1,15 @@
 package com.marios.swipephotocleaner.data
 
-import android.Manifest
 import android.app.PendingIntent
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
-import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
 import com.marios.swipephotocleaner.core.CollisionNames
+import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.core.MediaSafety
 import com.marios.swipephotocleaner.core.QueuedMediaSource
 import com.marios.swipephotocleaner.core.ObservedMediaSource
@@ -99,15 +96,19 @@ class MediaOperations(
                         it.operationState != "in_flight"
                 }) { "Trash selection changed. Review it again." }
                 for (entry in queue) {
-                    val current = read(Uri.parse(entry.photoUri))
-                        ?: error("Photo unavailable: " + entry.originalName)
+                    val uri = Uri.parse(entry.photoUri)
+                    val kind = mediaKindForUri(uri) ?: error("Invalid MediaStore row.")
+                    check(mediaReadAccess(context, kind) != MediaAccess.DENIED) { "Media access has changed." }
+                    val current = read(uri)
+                        ?: error("Media unavailable: " + entry.originalName)
                     val reason = MediaSafety.rejectTrash(
                         QueuedMediaSource(entry.sourceVolume, entry.originalPath,
                             entry.originalName, entry.modifiedMs, entry.sourceSize),
                         ObservedMediaSource(current.volume, current.path, current.name,
                             current.modifiedMs, current.isTrashed, current.size, current.isPending)
                     )
-                    if (reason != null) error(entry.originalName + ": " + reason)
+                    if (reason != null) error(entry.originalName + ": " +
+                        (if (kind == MediaKind.VIDEO) reason.replaceFirst("Photo", "Video") else reason))
                 }
                 MediaStore.createTrashRequest(resolver, queue.map { Uri.parse(it.photoUri) }, true)
             }
@@ -140,31 +141,36 @@ class MediaOperations(
 
     // A URI-specific write grant is not full gallery read access. A limited
     // catalog could hide destination occupants, even when the source is readable.
-    private fun requireFullPhotoAccess() {
-        val permission = if (Build.VERSION.SDK_INT >= 33)
-            Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
-        check(ContextCompat.checkSelfPermission(context, permission) ==
-            PackageManager.PERMISSION_GRANTED) {
-            "Full photo access is required to check destination name collisions."
+    private fun requireFullAccess(kind: MediaKind) {
+        check(mediaReadAccess(context, kind) == MediaAccess.FULL) {
+            "Full ${if (kind == MediaKind.VIDEO) "video" else "photo"} access is required to check destination name collisions."
         }
     }
 
-    private fun destinationNames(volume: String, path: String): Set<String> {
-        requireFullPhotoAccess()
+    private fun destinationNames(volume: String, path: String, kind: MediaKind): Set<String> {
+        requireFullAccess(kind)
         val names = mutableSetOf<String>()
-        resolver.query(
-            MediaStore.Images.Media.getContentUri(volume),
-            arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
-            MediaStore.MediaColumns.RELATIVE_PATH + " = ?",
-            arrayOf(path),
-            null
-        )?.use { cursor ->
-            val col = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
-            while (cursor.moveToNext()) {
-                cursor.getString(col)?.let { names += it.lowercase(Locale.ROOT) }
-            }
-        } ?: error("Cannot verify destination contents.")
-        requireFullPhotoAccess()
+        // The selected collection must be fully visible. Also check the other
+        // collection if accessible, without requiring unrelated permissions.
+        val collections = listOf(kind) + MediaKind.entries.filter {
+            it != kind && mediaReadAccess(context, it) == MediaAccess.FULL
+        }
+        for (collectionKind in collections) {
+            resolver.query(
+                mediaCollection(collectionKind, volume),
+                arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                MediaStore.MediaColumns.RELATIVE_PATH + " = ?",
+                arrayOf(path),
+                null
+            )?.use { cursor ->
+                val col = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                while (cursor.moveToNext()) {
+                    cursor.getString(col)?.let { names += it.lowercase(Locale.ROOT) }
+                }
+            } ?: error("Cannot verify destination contents.")
+            requireFullAccess(collectionKind)
+        }
+        requireFullAccess(kind)
         return names
     }
 
@@ -238,6 +244,7 @@ class MediaOperations(
                 currentCoroutineContext().ensureActive()
                 try {
                     val uri = Uri.parse(entry.photoUri)
+                    check(mediaKindForUri(uri) != null) { "Invalid MediaStore row." }
                     if (trash) {
                         // The Android system performed the trash request before reporting success.
                         dao.savePending(entry.copy(operationState = "in_flight"))
@@ -274,6 +281,8 @@ class MediaOperations(
     }
 
     private suspend fun moveOne(entry: PendingDecision, uri: Uri) {
+        val kind = mediaKindForUri(uri) ?: error("Invalid MediaStore row.")
+        val label = if (kind == MediaKind.VIDEO) "Video" else "Photo"
         // Fail closed on uncertain interrupted changes: only reconciliation can clear in_flight.
         if (entry.operationState == "in_flight") {
             if (matchedMove(entry, read(uri))) {
@@ -282,9 +291,9 @@ class MediaOperations(
             }
             error("Previous move is unverified; do not modify this photo.")
         }
-        requireFullPhotoAccess()
+        requireFullAccess(kind)
         val destination = entry.destinationPath ?: error("Destination missing.")
-        val before = read(uri) ?: error("Photo is unavailable or access has changed.")
+        val before = read(uri) ?: error("$label is unavailable or access has changed.")
         if (matchedMove(entry, before)) {
             dao.removePending(listOf(entry.photoUri))
             return
@@ -300,17 +309,18 @@ class MediaOperations(
             ),
             destination = destination
         )
-        if (rejection != null) error(rejection)
+        if (rejection != null) error(if (kind == MediaKind.VIDEO) rejection.replaceFirst("Photo", "Video") else rejection)
         val hash = sha256(uri)
-        val occupied = destinationNames(entry.sourceVolume, destination)
-        val taken = originalCaptureStamp(uri)
+        val occupied = destinationNames(entry.sourceVolume, destination, kind)
+        val taken = if (kind == MediaKind.PHOTO) originalCaptureStamp(uri) else null
+        val videoCapture = entry.captureMs?.takeIf { kind == MediaKind.VIDEO && it > 0L }
         // MediaStore DATE_MODIFIED is the pre-move filesystem last-modified fallback.
         val modified = before.modifiedMs ?: entry.modifiedMs
         if (entry.originalName.lowercase(Locale.ROOT) in occupied &&
-            taken == null && modified?.takeIf { it > 0L } == null) {
+            taken == null && videoCapture == null && modified?.takeIf { it > 0L } == null) {
             error("Cannot resolve name collision without original capture or modification date.")
         }
-        val chosen = CollisionNames.pick(entry.originalName, null, modified, originalStamp = taken) {
+        val chosen = CollisionNames.pick(entry.originalName, videoCapture, modified, originalStamp = taken) {
             it.lowercase(Locale.ROOT) in occupied
         }
         dao.savePending(entry.copy(
@@ -331,14 +341,14 @@ class MediaOperations(
         // stale plan before submitting any provider update. These observations
         // cannot make a subsequent MediaStore update atomic with external apps.
         try {
-            if (read(uri) != before) error("Photo metadata changed before moving. Review the selection.")
-            if (sha256(uri) != hash) error("Photo content changed before moving. Review the selection.")
-            if (chosen.lowercase(Locale.ROOT) in destinationNames(entry.sourceVolume, destination)) {
+            if (read(uri) != before) error("$label metadata changed before moving. Review the selection.")
+            if (sha256(uri) != hash) error("$label content changed before moving. Review the selection.")
+            if (chosen.lowercase(Locale.ROOT) in destinationNames(entry.sourceVolume, destination, kind)) {
                 error("Destination filename became occupied. Reconfirm to retry.")
             }
-            if (read(uri) != before) error("Photo metadata changed before moving. Review the selection.")
+            if (read(uri) != before) error("$label metadata changed before moving. Review the selection.")
             // Recheck at the last reversible boundary, including after consent.
-            requireFullPhotoAccess()
+            requireFullAccess(kind)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -358,7 +368,7 @@ class MediaOperations(
         if (after == null || after.isTrashed || after.isPending || after.path != destination || after.name != chosen ||
             after.volume != entry.sourceVolume || after.size != before.size ||
             sha256(uri) != hash) {
-            error("Moved image could not be fully verified. Pending entry retained.")
+            error(if (kind == MediaKind.VIDEO) "Moved video could not be fully verified. Pending entry retained." else "Moved image could not be fully verified. Pending entry retained.")
         }
         dao.removePending(listOf(entry.photoUri))
     }

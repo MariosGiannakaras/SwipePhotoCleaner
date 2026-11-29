@@ -18,10 +18,24 @@ enum class SortRange(val label: String) {
     }
 }
 
+/** The media kind is independent of date and album filters. */
+enum class MediaKind { PHOTO, VIDEO }
+
+enum class MediaTypeFilter(val label: String, val allSourcesLabel: String) {
+    ALL("All", "All media"), PHOTOS("Photos", "All photos"), VIDEOS("Videos", "All videos");
+
+    fun includes(kind: MediaKind): Boolean = when (this) {
+        ALL -> true
+        PHOTOS -> kind == MediaKind.PHOTO
+        VIDEOS -> kind == MediaKind.VIDEO
+    }
+}
+
 /** An empty folder set means all eligible sources; a missing selected folder never widens it. */
 data class SortScope(
     val folders: Set<String> = emptySet(),
-    val range: SortRange = SortRange.ALL
+    val range: SortRange = SortRange.ALL,
+    val mediaType: MediaTypeFilter = MediaTypeFilter.PHOTOS
 ) {
     fun containsFolder(volume: String, path: String) =
         folders.isEmpty() || folderKey(volume, path) in folders
@@ -29,8 +43,11 @@ data class SortScope(
     // The default retains pre-upgrade cursors. Other scopes have independent
     // Room cursors, so switching albums does not overwrite earlier progress.
     fun cursorKey(mode: String): String {
-        if (folders.isEmpty() && range == SortRange.ALL) return mode
-        val input = range.name + folders.sorted().joinToString("") { "${it.length}:$it" }
+        if (folders.isEmpty() && range == SortRange.ALL && mediaType == MediaTypeFilter.PHOTOS) return mode
+        // Preserve every previous photo-only scope key, including date/album
+        // variants. Distinct prefixed keys isolate video and mixed cursors.
+        val prefix = if (mediaType == MediaTypeFilter.PHOTOS) "" else "media:${mediaType.name}:"
+        val input = prefix + range.name + folders.sorted().joinToString("") { "${it.length}:$it" }
         val hash = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
         return mode + ":scope:" + Base64.getUrlEncoder().withoutPadding().encodeToString(hash)
     }

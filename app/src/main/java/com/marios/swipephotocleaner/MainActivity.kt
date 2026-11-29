@@ -39,6 +39,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.marios.swipephotocleaner.ui.*
 import com.marios.swipephotocleaner.core.ConsentBatch
+import com.marios.swipephotocleaner.core.MediaKind
+import com.marios.swipephotocleaner.data.MediaAccess
+import com.marios.swipephotocleaner.data.mediaReadAccess
+import com.marios.swipephotocleaner.data.mediaKindForUri
 import com.marios.swipephotocleaner.data.FolderPair
 import com.marios.swipephotocleaner.data.asFolderRules
 import kotlinx.coroutines.launch
@@ -52,8 +56,6 @@ class MainActivity : ComponentActivity() {
         setContent { SwipePhotoCleanerRoot() }
     }
 }
-
-private enum class Access { FULL, LIMITED, DENIED }
 
 @Composable
 fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
@@ -85,15 +87,9 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     }
     fun granted(permission: String) =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-    val access = remember(permissionRefresh) {
-        when {
-            Build.VERSION.SDK_INT < 34 ->
-                if (granted(permissions.first())) Access.FULL else Access.DENIED
-            granted(Manifest.permission.READ_MEDIA_IMAGES) -> Access.FULL
-            granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) -> Access.LIMITED
-            else -> Access.DENIED
-        }
-    }
+    val access = remember(permissionRefresh) { mediaReadAccess(context, MediaKind.PHOTO) }
+    val videoAccess = remember(permissionRefresh) { mediaReadAccess(context, MediaKind.VIDEO) }
+    val anyMediaAccess = access != MediaAccess.DENIED || videoAccess != MediaAccess.DENIED
     var approvedUris by rememberSaveable { mutableStateOf(listOf<String>()) }
     var approvedTrash by rememberSaveable { mutableStateOf(false) }
     var approvedDestination by rememberSaveable { mutableStateOf<String?>(null) }
@@ -116,7 +112,9 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         if (response.resultCode == Activity.RESULT_OK) {
             vm.executeApproved(approvedUris.toSet(), approvedTrash, approvedDestination)
         } else {
-            vm.report("Android confirmation cancelled. Selected photos remain pending.")
+            vm.report(if (approvedUris.any { mediaKindForUri(Uri.parse(it)) == MediaKind.VIDEO })
+                "Android confirmation cancelled. Selected items remain pending."
+                else "Android confirmation cancelled. Selected photos remain pending.")
         }
         approvedUris = emptyList()
         approvedDestination = null
@@ -125,18 +123,24 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val requestAccess = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { renewPermissionRevision() }
-    // Video read access is optional and used only for aggregate storage metadata.
+    // Request video access explicitly from Home or a selected video scope.
     val requestVideoAccess = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { renewPermissionRevision() }
     fun allowVideoAccess() {
-        if (Build.VERSION.SDK_INT >= 34) requestVideoAccess.launch(arrayOf(
-            Manifest.permission.READ_MEDIA_IMAGES,
-            Manifest.permission.READ_MEDIA_VIDEO,
-            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
-        )) else if (Build.VERSION.SDK_INT >= 33) requestVideoAccess.launch(
+        if (Build.VERSION.SDK_INT >= 34) requestVideoAccess.launch(
+            // Preserve already authorized photo access during a mixed request,
+            // but don't request photo access from a video-only entry point.
+            if (access != MediaAccess.DENIED) arrayOf(
+                Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+            ) else arrayOf(Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        ) else if (Build.VERSION.SDK_INT >= 33) requestVideoAccess.launch(
             arrayOf(Manifest.permission.READ_MEDIA_VIDEO))
+        else requestVideoAccess.launch(permissions)
     }
+    fun allowPhotoAccess() { requestAccess.launch(permissions) }
     fun openAppSettings() {
         // RequestMultiplePermissions immediately succeeds for already-granted
         // access, so it cannot act as the Settings "Manage access" action.
@@ -163,8 +167,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         lifecycle.lifecycle.addObserver(observer)
         onDispose { lifecycle.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(access, permissionRefresh) {
-        if (access == Access.DENIED) {
+    LaunchedEffect(access, videoAccess, permissionRefresh) {
+        if (!anyMediaAccess) {
             vm.invalidatePhotos(permissionRefresh)
         } else {
             vm.refreshPhotos(permissionRefresh)
@@ -193,13 +197,13 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         snapshot.batchRevision == mediaRevision
     // A single state publication pairs the exact permission revision with its
     // photos, preventing independent collectors from mixing old/new values.
-    val photos = if (access != Access.DENIED &&
-        galleryCurrent) snapshot.photos else emptyList()
+    val photos = if (anyMediaAccess && galleryCurrent) snapshot.photos else emptyList()
+    val photoOnly = remember(photos) { photos.filter { it.kind == MediaKind.PHOTO } }
     val message by vm.message.collectAsState()
     val successMessage by vm.successMessage.collectAsState()
     // The read survives Home leaving/re-entering; a permission or batch
     // revision still discards the old metadata immediately.
-    val storageUsage = rememberStorageUsage(photos, galleryCurrent && !snapshot.failed && access != Access.DENIED,
+    val storageUsage = rememberStorageUsage(photos, galleryCurrent && !snapshot.failed && anyMediaAccess,
         permissionRefresh, mediaRevision)
     val working by vm.working.collectAsState()
     val pairSaving by vm.pairSaving.collectAsState()
@@ -285,17 +289,18 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
             // dialogs and touch controls remain clear of status/nav/cutouts.
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
               Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                if (access == Access.DENIED) {
+                if (!anyMediaAccess) {
                     Column(
                         Modifier.fillMaxSize().padding(24.dp),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("Photo access is required to browse your accessible gallery.")
+                        Text("Photo or video access is required to browse your accessible gallery.")
                         Spacer(Modifier.height(16.dp))
                         Button(onClick = { requestAccess.launch(permissions) }) {
                             Text("Grant photo access")
                         }
+                        OutlinedButton(onClick = ::allowVideoAccess) { Text("Grant video access") }
                         OutlinedButton(onClick = ::openAppSettings) {
                             Text("Open Android settings")
                         }
@@ -339,17 +344,18 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 aliases = aliases,
                                 storageHeader = {
                                     StorageUsageHeader(storageUsage, galleryCurrent && snapshot.failed,
-                                        access == Access.LIMITED, ::allowVideoAccess, ::renewPermissionRevision)
+                                        access == MediaAccess.LIMITED, ::allowVideoAccess, ::renewPermissionRevision,
+                                        photoAccess = access, photoFailed = snapshot.photoFailed, onGrantPhoto = ::allowPhotoAccess)
                                 }
                             )
                             "compare" -> key(permissionRefresh, mediaRevision) {
                                 GalleryCompareScreen(
                                     aliases = aliases,
-                                    photos = photos,
-                                    galleryReady = galleryCurrent && !snapshot.failed,
-                                    galleryFailed = galleryCurrent && snapshot.failed,
+                                    photos = photoOnly,
+                                    galleryReady = galleryCurrent && !snapshot.photoFailed && access != MediaAccess.DENIED,
+                                    galleryFailed = galleryCurrent && (snapshot.photoFailed || access == MediaAccess.DENIED),
                                     isCurrent = { vm.isGalleryPhotoCurrent(it, permissionRefresh) },
-                                    onRetry = ::renewPermissionRevision,
+                                    onRetry = if (access == MediaAccess.DENIED) ::allowPhotoAccess else ::renewPermissionRevision,
                                     onClose = ::back
                                 )
                             }
@@ -381,8 +387,15 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 exclusions = exclusions,
                                 knownPaths = knownPaths,
                                     photos = photos,
-                                accessDescription = if (access == Access.FULL)
-                                    "Full photo access" else "Limited photo access. Only selected photos are visible.",
+                                accessDescription = (when (access) {
+                                    MediaAccess.FULL -> "Full photo access"
+                                    MediaAccess.LIMITED -> "Limited photo access. Only selected photos are visible."
+                                    MediaAccess.DENIED -> "No photo access"
+                                }) + "\n" + when (videoAccess) {
+                                    MediaAccess.FULL -> "Full video access"
+                                    MediaAccess.LIMITED -> "Limited video access. Only selected videos are visible."
+                                    MediaAccess.DENIED -> "No video access"
+                                },
                                 onSetExcluded = vm::setFolderExcluded,
                                 onManageAccess = ::openAppSettings,
                                 notificationEnabled = operationNotificationsEnabled,
@@ -401,8 +414,12 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     kept = kept, exclusions = exclusions.asFolderRules(),
                                     viewModel = vm, onClose = ::back,
                                     permissionRevision = permissionRefresh,
-                                    galleryReady = galleryCurrent && !snapshot.failed,
+                                    galleryReady = galleryCurrent,
                                     galleryFailed = galleryCurrent && snapshot.failed,
+                                    photoAccess = access, videoAccess = videoAccess,
+                                    photoFailed = galleryCurrent && snapshot.photoFailed,
+                                    videoFailed = galleryCurrent && snapshot.videoFailed,
+                                    onGrantPhoto = ::allowPhotoAccess, onGrantVideo = ::allowVideoAccess,
                                     onRetryGallery = ::renewPermissionRevision,
                                     onReview = ::openReview,
                                     aliases = aliases
@@ -501,7 +518,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                 // Feedback participates in layout instead of overlaying the deck,
                 // Undo, source selector or review confirmation. Successful batch
                 // feedback expires, but the receipt remains in Home and Review.
-                val galleryFailed = access != Access.DENIED && galleryCurrent && snapshot.failed
+                val galleryFailed = anyMediaAccess && galleryCurrent && snapshot.failed
                 val feedback = message ?: if (galleryFailed) "Gallery unavailable." else successMessage
                 if (feedback != null) {
                     Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -525,12 +542,15 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         }
         if (confirmation != null) {
             val chosen = confirmation.orEmpty()
+            val includesVideo = chosen.any { mediaKindForUri(Uri.parse(it)) == MediaKind.VIDEO }
+            val singular = if (includesVideo) "item" else "photo"
+            val plural = if (includesVideo) "items" else "photos"
             AlertDialog(
                 onDismissRequest = { if (!working) confirmation = null },
-                title = { Text(if (reviewTrash) "Move to system trash?" else "Move photos?") },
+                title = { Text(if (reviewTrash) "Move to system trash?" else "Move $plural?") },
                 text = {
-                    Text((if (chosen.size == 1) "1 selected photo. "
-                        else "${chosen.size} selected photos. ") +
+                    Text((if (chosen.size == 1) "1 selected $singular. "
+                        else "${chosen.size} selected $plural. ") +
                         (if (reviewTrash) "Android will request permission to move them to system trash."
                         else "Move to: " + (reviewPath ?: "Unknown") +
                             ". Android will request write permission before any move."))
@@ -549,11 +569,16 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             } else if (entries.any { it.operationState == "in_flight" }) {
                                 confirmation = null
                                 vm.report("Unverified in-flight photos cannot be submitted again. Check Review details.")
-                            } else if (!reviewTrash && access != Access.FULL) {
-                                vm.report("Full photo access is required to check destination name collisions.")
+                            } else if (!reviewTrash && entries.any {
+                                val kind = mediaKindForUri(Uri.parse(it.photoUri))
+                                kind == null || mediaReadAccess(context, kind) != MediaAccess.FULL
+                            }) {
+                                vm.report(if (includesVideo)
+                                    "Full access for every selected media type is required to check destination name collisions."
+                                    else "Full photo access is required to check destination name collisions.")
                             } else if (!ConsentBatch.isWithinLimit(entries.size)) {
                                 confirmation = null
-                                vm.report("Android limits consent batches. Select up to 2000 photos.")
+                                vm.report("Android limits consent batches. Select up to 2000 $plural.")
                             } else if (reviewTrash) {
                                 preparingConsent = chosen
                                 vm.markConsentPending(chosen)
@@ -566,9 +591,12 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                         return@launch
                                     }
                                     confirmation = null
-                                    if (permissions.none { granted(it) }) {
+                                    if (entries.any {
+                                        val kind = mediaKindForUri(Uri.parse(it.photoUri))
+                                        kind == null || mediaReadAccess(context, kind) == MediaAccess.DENIED
+                                    }) {
                                         vm.clearConsentPending()
-                                        vm.report("Photo access changed. Selected photos remain pending.")
+                                        vm.report("Media access changed. Selected items remain pending.")
                                         return@launch
                                     }
                                     try {

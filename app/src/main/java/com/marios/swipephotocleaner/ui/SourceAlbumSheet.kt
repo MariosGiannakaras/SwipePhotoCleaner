@@ -83,7 +83,8 @@ internal fun SourceAlbumSheet(
     onDismiss: () -> Unit,
     galleryFailed: Boolean = false,
     onRetryGallery: () -> Unit = {},
-    aliases: Map<String, String> = emptyMap()
+    aliases: Map<String, String> = emptyMap(),
+    allLabel: String = "All photos"
 ) {
     var draftList by rememberSaveable { mutableStateOf(ArrayList(selected)) }
     val draft = draftList.toSet()
@@ -111,7 +112,7 @@ internal fun SourceAlbumSheet(
             choose(draft + album.key)
             error = null
         } else {
-            error = "This folder has no eligible accessible photos, or is not a local album."
+            error = if (allLabel == "All photos") "This folder has no eligible accessible photos, or is not a local album." else "This folder has no eligible accessible media, or is not a local album."
         }
         pendingTree = null
     }
@@ -153,7 +154,7 @@ internal fun SourceAlbumSheet(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 item(key = "all") {
-                    SourceAlbumRow("All photos", "$total remaining", null, draft.isEmpty(),
+                    SourceAlbumRow(allLabel, "$total remaining", null, draft.isEmpty(),
                         "sourceAlbumAll") { choose(emptySet()) }
                 }
                 items(displayed, key = { it.key }) { album ->
@@ -168,7 +169,7 @@ internal fun SourceAlbumSheet(
                 }
             }
             if (galleryReady && draft.any { key -> albums.none { it.key == key } }) {
-                Text("A selected album is currently unavailable. Choose All photos to clear the filter.",
+                Text("A selected album is currently unavailable. Choose $allLabel to clear the filter.",
                     Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall)
             }
             if (galleryFailed) TextButton(onClick = onRetryGallery,

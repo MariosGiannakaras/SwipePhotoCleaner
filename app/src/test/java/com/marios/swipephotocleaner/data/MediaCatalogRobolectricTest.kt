@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.MediaStore
+import com.marios.swipephotocleaner.core.MediaKind
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -107,6 +108,27 @@ class MediaCatalogRobolectricTest {
         }
     }
 
+    @Test fun photoAndVideoCatalogsKeepSeparateUrisAndStableMixedChronology() = runBlocking {
+        provider.photos = listOf(photo(11L, 1700000000000L, 1700000000L))
+        provider.videos = listOf(photo(12L, 1710000000000L, 1710000000L) + mapOf(
+            MediaStore.MediaColumns.DISPLAY_NAME to "synthetic.mp4",
+            MediaStore.Video.Media.DURATION to 2500L
+        ))
+        val catalog = MediaCatalog(RuntimeEnvironment.getApplication())
+        val video = catalog.loadVideos().single()
+        val image = catalog.loadPhotos().single()
+        assertEquals(MediaKind.VIDEO, video.kind)
+        assertEquals(2500L, video.durationMs)
+        assertEquals("content://media/external_primary/video/media/12", video.uri.toString())
+        assertEquals(MediaKind.PHOTO, image.kind)
+        assertNull(image.durationMs)
+        assertEquals(listOf(video, image), sortGallery(listOf(image, video)))
+        assertEquals(MediaKind.VIDEO, mediaKindForUri(video.uri))
+        assertEquals(MediaKind.PHOTO, mediaKindForUri(image.uri))
+        assertNull(mediaKindForUri(Uri.parse("content://media/external_primary/file/12")))
+        assertNull(mediaKindForUri(Uri.parse("content://other/external_primary/video/media/12")))
+    }
+
     private fun photo(id: Long, captured: Long?, modified: Long?, volume: String = "external_primary") =
         mapOf<String, Any?>(
             MediaStore.Images.Media._ID to id,
@@ -120,6 +142,7 @@ class MediaCatalogRobolectricTest {
 
     private class FakeGalleryProvider : ContentProvider() {
         var photos: List<Map<String, Any?>> = emptyList()
+        var videos: List<Map<String, Any?>> = emptyList()
         var returnNull = false
         var lastSelection: String? = null
         var cursorClosed = false
@@ -154,7 +177,7 @@ class MediaCatalogRobolectricTest {
                     super.close()
                 }
             }.apply {
-                photos.forEach { photo -> addRow(columns.map { photo[it] }.toTypedArray()) }
+                (if ("video" in uri.pathSegments) videos else photos).forEach { photo -> addRow(columns.map { photo[it] }.toTypedArray()) }
             }
         }
     }

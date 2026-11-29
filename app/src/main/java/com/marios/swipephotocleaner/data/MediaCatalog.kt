@@ -1,8 +1,13 @@
 package com.marios.swipephotocleaner.data
 
+import android.Manifest
 import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import com.marios.swipephotocleaner.core.MediaKind
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -18,13 +23,57 @@ data class GalleryPhoto(
     val captureMs: Long?,
     val modifiedMs: Long?,
     val size: Long,
-    val generation: Long? = null
+    val generation: Long? = null,
+    val kind: MediaKind = MediaKind.PHOTO,
+    val durationMs: Long? = null
 ) {
     val chronologicalMs: Long get() = captureMs ?: modifiedMs ?: 0L
 }
 
+enum class MediaAccess { FULL, LIMITED, DENIED }
+
+fun mediaReadAccess(context: Context, kind: MediaKind): MediaAccess {
+    fun granted(permission: String) =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+    val permission = when {
+        Build.VERSION.SDK_INT < 33 -> Manifest.permission.READ_EXTERNAL_STORAGE
+        kind == MediaKind.VIDEO -> Manifest.permission.READ_MEDIA_VIDEO
+        else -> Manifest.permission.READ_MEDIA_IMAGES
+    }
+    return when {
+        granted(permission) -> MediaAccess.FULL
+        Build.VERSION.SDK_INT >= 34 &&
+            granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) -> MediaAccess.LIMITED
+        else -> MediaAccess.DENIED
+    }
+}
+
+/** Only canonical per-volume MediaStore image/video row URIs are actionable. */
+fun mediaKindForUri(uri: Uri): MediaKind? {
+    val segments = uri.pathSegments
+    if (uri.scheme != "content" || uri.authority != "media" || segments.size != 4 ||
+        segments[0].isBlank() || segments[2] != "media" ||
+        segments[3].toLongOrNull()?.let { it >= 0L } != true) return null
+    return when (segments[1]) {
+        "images" -> MediaKind.PHOTO
+        "video" -> MediaKind.VIDEO
+        else -> null
+    }
+}
+
+internal fun mediaCollection(kind: MediaKind, volume: String): Uri =
+    if (kind == MediaKind.VIDEO) MediaStore.Video.Media.getContentUri(volume)
+    else MediaStore.Images.Media.getContentUri(volume)
+
+internal fun sortGallery(items: List<GalleryPhoto>): List<GalleryPhoto> =
+    items.sortedWith(compareByDescending<GalleryPhoto> { it.chronologicalMs }
+        .thenByDescending { it.id }.thenByDescending { it.volume })
+
 class MediaCatalog(private val context: Context) {
-    suspend fun loadPhotos(): List<GalleryPhoto> = withContext(Dispatchers.IO) {
+    suspend fun loadPhotos(): List<GalleryPhoto> = load(MediaKind.PHOTO)
+    suspend fun loadVideos(): List<GalleryPhoto> = load(MediaKind.VIDEO)
+
+    private suspend fun load(kind: MediaKind): List<GalleryPhoto> = withContext(Dispatchers.IO) {
         val scanContext = currentCoroutineContext()
         scanContext.ensureActive()
         val result = mutableListOf<GalleryPhoto>()
@@ -37,14 +86,14 @@ class MediaCatalog(private val context: Context) {
             MediaStore.MediaColumns.DATE_MODIFIED,
             MediaStore.MediaColumns.SIZE,
             MediaStore.MediaColumns.GENERATION_MODIFIED
-        )
+        ) + if (kind == MediaKind.VIDEO) arrayOf(MediaStore.Video.Media.DURATION) else emptyArray()
         val cursor = context.contentResolver.query(
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            mediaCollection(kind, MediaStore.VOLUME_EXTERNAL),
             projection,
             MediaStore.MediaColumns.IS_TRASHED + " = 0 AND " + MediaStore.MediaColumns.IS_PENDING + " = 0",
             null,
             MediaStore.Images.Media.DATE_TAKEN + " DESC, " + MediaStore.Images.Media._ID + " DESC"
-        ) ?: error("Gallery provider unavailable; photo access may have changed.")
+        ) ?: error("Gallery provider unavailable; ${if (kind == MediaKind.VIDEO) "video" else "photo"} access may have changed.")
         cursor.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
             val volumeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.VOLUME_NAME)
@@ -54,6 +103,7 @@ class MediaCatalog(private val context: Context) {
             val modifiedCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
             val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
             val generationCol = cursor.getColumnIndex(MediaStore.MediaColumns.GENERATION_MODIFIED)
+            val durationCol = cursor.getColumnIndex(MediaStore.Video.Media.DURATION)
             while (true) {
                 scanContext.ensureActive()
                 if (!cursor.moveToNext()) break
@@ -65,7 +115,7 @@ class MediaCatalog(private val context: Context) {
                 val modified = if (cursor.isNull(modifiedCol)) null else cursor.getLong(modifiedCol) * 1000L
                 result += GalleryPhoto(
                     id = id,
-                    uri = ContentUris.withAppendedId(MediaStore.Images.Media.getContentUri(volume), id),
+                    uri = ContentUris.withAppendedId(mediaCollection(kind, volume), id),
                     volume = volume,
                     path = path,
                     name = name,
@@ -73,11 +123,14 @@ class MediaCatalog(private val context: Context) {
                     modifiedMs = modified,
                     size = cursor.getLong(sizeCol),
                     generation = if (generationCol >= 0 && !cursor.isNull(generationCol))
-                        cursor.getLong(generationCol).takeIf { it > 0L } else null
+                        cursor.getLong(generationCol).takeIf { it > 0L } else null,
+                    kind = kind,
+                    durationMs = if (durationCol >= 0 && !cursor.isNull(durationCol))
+                        cursor.getLong(durationCol).takeIf { it > 0L } else null
                 )
             }
         }
         scanContext.ensureActive()
-        result.sortedWith(compareByDescending<GalleryPhoto> { it.chronologicalMs }.thenByDescending { it.id }.thenByDescending { it.volume })
+        sortGallery(result)
     }
 }

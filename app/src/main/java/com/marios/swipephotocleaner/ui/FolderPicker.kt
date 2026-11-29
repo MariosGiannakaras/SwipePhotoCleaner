@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.core.FolderRules
+import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.data.GalleryPhoto
 
 /** Destination/exclusion paths deliberately remain volume-relative, unlike
@@ -47,6 +48,7 @@ fun FolderPicker(
     var newFolder by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
+    val mediaLabel = if (photos.any { it.kind == MediaKind.VIDEO }) "items" else "photos"
     val grouped = remember(photos) { photos.groupBy { it.path } }
     val rows = remember(paths, exclusions) {
         if (exclusions) FolderRules.directoryTree(paths)
@@ -128,7 +130,7 @@ fun FolderPicker(
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                             if (!exclusions || FolderRules.directoryKey(path) in aliases) Text(path, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodySmall)
-                            Text("${if (exclusions) summary?.count ?: 0 else images.size} accessible photos" +
+                            Text("${if (exclusions) summary?.count ?: 0 else images.size} accessible $mediaLabel" +
                                 if (exclusions) " in branch" else "",
                                 style = MaterialTheme.typography.labelSmall)
                         }

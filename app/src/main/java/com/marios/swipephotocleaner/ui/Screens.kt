@@ -20,6 +20,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.ui.platform.LocalDensity
 import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.core.SortRange
+import com.marios.swipephotocleaner.core.MediaKind
+import com.marios.swipephotocleaner.core.MediaTypeFilter
 import com.marios.swipephotocleaner.core.matchesSortTime
 import java.time.Instant
 import java.time.ZoneId
@@ -90,6 +92,8 @@ import com.marios.swipephotocleaner.data.asFolderRules
 import androidx.compose.material.icons.filled.Add
 import com.marios.swipephotocleaner.data.FolderPair
 import com.marios.swipephotocleaner.data.GalleryPhoto
+import com.marios.swipephotocleaner.data.MediaAccess
+import com.marios.swipephotocleaner.data.mediaKindForUri
 import com.marios.swipephotocleaner.data.KeepReview
 import com.marios.swipephotocleaner.data.PendingDecision
 import com.marios.swipephotocleaner.data.SimilarityGroup
@@ -565,6 +569,7 @@ fun SettingsScreen(
             exclusions.filter { it.excluded }.map { it.path })
     }
     val summaries = remember(photos) { folderTreeSummaries(photos) }
+    val branchLabel = remember(photos) { if (photos.any { it.kind == MediaKind.VIDEO }) "items" else "photos" }
     val mixedBranches = remember(rules) {
         rules.keys.flatMap { path ->
             val state = FolderRules.isExcluded(path, rules)
@@ -602,7 +607,7 @@ fun SettingsScreen(
                         Text((if (FolderRules.directoryKey(row.path) in mixedBranches)
                             (if (hidden) "Excluded · exceptions" else "Included · exceptions")
                             else if (hidden) "Excluded" else "Included") + " · " +
-                            "${summary?.count ?: 0} photos in branch", style = MaterialTheme.typography.labelSmall,
+                            "${summary?.count ?: 0} $branchLabel in branch", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     val action = if (hidden) "Include" else "Exclude"
@@ -623,7 +628,9 @@ fun SettingsScreen(
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Photo access", style = MaterialTheme.typography.titleMedium)
-                        Text(accessDescription, style = MaterialTheme.typography.bodyMedium)
+                        accessDescription.lines().forEach { description ->
+                            Text(description, style = MaterialTheme.typography.bodyMedium)
+                        }
                         TextButton(onClick = onManageAccess) { Text("Manage access") }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text("Operation notifications", style = MaterialTheme.typography.titleMedium)
@@ -696,6 +703,12 @@ fun SortDeckScreen(
     permissionRevision: Int = 0,
     galleryReady: Boolean = true,
     galleryFailed: Boolean = false,
+    photoAccess: MediaAccess = MediaAccess.FULL,
+    videoAccess: MediaAccess = MediaAccess.DENIED,
+    photoFailed: Boolean = false,
+    videoFailed: Boolean = false,
+    onGrantPhoto: () -> Unit = {},
+    onGrantVideo: () -> Unit = {},
     onRetryGallery: () -> Unit = {},
     onReview: (String?, Boolean) -> Unit = { _, _ -> },
     aliases: Map<String, String> = emptyMap()
@@ -703,6 +716,17 @@ fun SortDeckScreen(
     val baseMode = if (pair == null) "keep-trash" else "pair:" + pair.id
     var storedScope by remember(baseMode) { mutableStateOf(viewModel.sortScope(baseMode)) }
     val scope = storedScope ?: SortScope()
+    val scopeAccessDenied = when (scope.mediaType) {
+        MediaTypeFilter.PHOTOS -> photoAccess == MediaAccess.DENIED
+        MediaTypeFilter.VIDEOS -> videoAccess == MediaAccess.DENIED
+        MediaTypeFilter.ALL -> photoAccess == MediaAccess.DENIED && videoAccess == MediaAccess.DENIED
+    }
+    val scopeGalleryFailed = galleryFailed || when (scope.mediaType) {
+        MediaTypeFilter.PHOTOS -> photoFailed
+        MediaTypeFilter.VIDEOS -> videoFailed
+        MediaTypeFilter.ALL -> photoFailed || videoFailed
+    }
+    val scopeGalleryReady = galleryReady && !scopeAccessDenied && !scopeGalleryFailed
     val scopeRevision by viewModel.scopeRevision.collectAsState()
     val savingModes by viewModel.scopeSavingModes.collectAsState()
     val scopeSaving = baseMode in savingModes
@@ -717,8 +741,10 @@ fun SortDeckScreen(
     }
     var showAlbums by rememberSaveable(baseMode) { mutableStateOf(false) }
     var showDates by remember { mutableStateOf(false) }
+    var showTypes by remember { mutableStateOf(false) }
     var showQueues by remember { mutableStateOf(false) }
     var infoPhoto by remember(modeKey, permissionRevision) { mutableStateOf<GalleryPhoto?>(null) }
+    var playingVideo by remember(modeKey, permissionRevision) { mutableStateOf<GalleryPhoto?>(null) }
     var now by remember(scope.range, permissionRevision) { mutableStateOf(Instant.now()) }
     LaunchedEffect(scope.range, permissionRevision) {
         while (scope.range != SortRange.ALL) {
@@ -746,13 +772,13 @@ fun SortDeckScreen(
     // Browsing changes only the anchor; do not rebuild the deck on every frame.
     val pendingUris = remember(pending, localQueued) { pending.map { it.photoUri }.toSet() + localQueued }
     val reviewedUris = remember(kept) { kept.map { it.photoUri }.toSet() }
-    val visibleSources = remember(photos, pair, exclusions) {
+    val visibleSources = remember(photos, pair, exclusions, scope.mediaType) {
         photos.filter {
-            if (pair == null) !FolderRules.isExcluded(it.path, exclusions)
+            scope.mediaType.includes(it.kind) && (if (pair == null) !FolderRules.isExcluded(it.path, exclusions)
             else FolderRules.isVisibleSource(
                 it.path, pair.leftPath, pair.rightPath,
                 pair.showLeftSource, pair.showRightSource, exclusions
-            )
+            ))
         }
     }
     val cutoff = remember(scope.range, now) { scope.range.cutoff(now, ZoneId.systemDefault()) }
@@ -772,6 +798,7 @@ fun SortDeckScreen(
     val baseOptions = remember(remaining, scope.folders) {
         remaining.filter { scope.containsFolder(it.volume, it.path) }
     }
+    val similarityOptions = remember(baseOptions) { baseOptions.filter { it.kind == MediaKind.PHOTO } }
     val options = remember(baseOptions, groupPhotos) {
         if (groupPhotos == null) baseOptions else baseOptions.filter { it in groupPhotos }
     }
@@ -782,7 +809,7 @@ fun SortDeckScreen(
     val unknownSizes = remember(options) { options.any { it.size <= 0L } }
     val context = LocalContext.current
     val sourceLabel = when (scope.folders.size) {
-        0 -> "All photos"
+        0 -> scope.mediaType.allSourcesLabel
         1 -> albums.firstOrNull { it.key in scope.folders }?.let { folderDisplayName(it.path, aliases) } ?: "Unavailable album"
         else -> "${scope.folders.size} albums"
     }
@@ -798,8 +825,8 @@ fun SortDeckScreen(
     val cursorKeys = remember(options) { options.map { SortKey(it.chronologicalMs, it.id, it.volume) } }
     val index = remember(cursorKeys, anchor) { SortCursor.nextIndex(cursorKeys, anchor) }
     // Never show the first image as an actionable swipe before saved progress loads.
-    val current = if (scopeReady && cursorLoaded && galleryReady && !scopeSaving) options.getOrNull(index) else null
-    val next = if (scopeReady && cursorLoaded && galleryReady && !scopeSaving) options.getOrNull(index + 1) else null
+    val current = if (scopeReady && cursorLoaded && scopeGalleryReady && !scopeSaving) options.getOrNull(index) else null
+    val next = if (scopeReady && cursorLoaded && scopeGalleryReady && !scopeSaving) options.getOrNull(index + 1) else null
     val previous = if (cursorLoaded && current != null && index > 0) options.getOrNull(index - 1) else null
 
     // A comparison is a transient, read-only view of the exact eligible group.
@@ -809,7 +836,7 @@ fun SortDeckScreen(
     }
     val requested = comparison
     val canCompare = activeGroup != null && current != null && options.size > 1 &&
-        !isCommitting && galleryReady
+        !isCommitting && scopeGalleryReady
     if (requested != null) {
         val valid = canCompare && current == requested.first && options == requested.second &&
             viewModel.isGalleryPhotoCurrent(requested.first, permissionRevision)
@@ -897,8 +924,9 @@ fun SortDeckScreen(
                 Text(when {
                     scopeSaving -> "Saving source filter…"
                     !scopeReady || cursorFailed -> "Saved progress unavailable"
-                    galleryFailed -> "Gallery unavailable"
-                    !galleryReady || !cursorLoaded -> "Loading photos…"
+                    scopeGalleryFailed -> "Gallery unavailable"
+                    scopeAccessDenied -> "Media access not granted"
+                    !scopeGalleryReady || !cursorLoaded -> "Loading media…"
                     else -> (activeGroup?.let { it.kind.label + " · " } ?: "") +
                         "${options.size} remaining · " + Formatter.formatShortFileSize(context, knownBytes) +
                         (if (unknownSizes) " + unknown sizes" else "")
@@ -954,6 +982,23 @@ fun SortDeckScreen(
                     }
                 }
             }
+            Box {
+                FilledTonalButton(enabled = !isCommitting && !scopeSaving && cursorLoaded,
+                    onClick = { showTypes = true },
+                    modifier = Modifier.testTag("sortMediaTypeFilter")) {
+                    Text(scope.mediaType.label, maxLines = 1)
+                    Spacer(Modifier.width(4.dp)); Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
+                }
+                DropdownMenu(expanded = showTypes, onDismissRequest = { showTypes = false }) {
+                    MediaTypeFilter.entries.forEach { type ->
+                        DropdownMenuItem(text = { Text(type.label) },
+                            leadingIcon = if (type == scope.mediaType) {
+                                { Icon(Icons.Default.Check, contentDescription = "Selected") }
+                            } else null,
+                            onClick = { showTypes = false; setScope(scope.copy(mediaType = type)) })
+                    }
+                }
+            }
             if (activeGroup != null) {
                 TextButton(
                     enabled = canCompare,
@@ -968,9 +1013,9 @@ fun SortDeckScreen(
                     modifier = Modifier.testTag("sortCompare")
                 ) { Text(if (canCompare) "Compare A/B" else "Compare (2+ needed)") }
             }
-            FilledTonalButton(
-                enabled = !isCommitting && !scopeSaving && cursorLoaded && galleryReady &&
-                    (activeGroup != null || baseOptions.size > 1),
+            if (scope.mediaType != MediaTypeFilter.VIDEOS) FilledTonalButton(
+                enabled = !isCommitting && !scopeSaving && cursorLoaded && scopeGalleryReady &&
+                    (activeGroup != null || similarityOptions.size > 1),
                 onClick = { if (activeGroup != null) activeGroup = null else showSimilarity = true },
                 modifier = Modifier.testTag("sortSimilarPhotos")
             ) {
@@ -981,6 +1026,23 @@ fun SortDeckScreen(
                 Text(if (activeGroup == null) "Find similar" else "Clear group")
             }
         }
+        if (scope.mediaType == MediaTypeFilter.ALL && !scopeAccessDenied) {
+            if (photoAccess != MediaAccess.FULL) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(if (photoAccess == MediaAccess.DENIED) "Photos not included — access required" else "Selected photos only",
+                    Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                TextButton(onClick = onGrantPhoto) { Text("Manage") }
+            }
+            if (videoAccess != MediaAccess.FULL) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(if (videoAccess == MediaAccess.DENIED) "Videos not included — access required" else "Selected videos only",
+                    Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                TextButton(onClick = onGrantVideo) { Text("Manage") }
+            }
+        }
+        if (scope.mediaType == MediaTypeFilter.VIDEOS && videoAccess == MediaAccess.LIMITED)
+            Text("Only selected videos are visible.", Modifier.padding(horizontal = 12.dp),
+                style = MaterialTheme.typography.labelSmall)
         Spacer(Modifier.height(6.dp))
         Box(Modifier.weight(1f).fillMaxWidth().background(PhotoStage)) {
             // A scope/permission switch cancels the old pointer and bitmap composition.
@@ -1006,9 +1068,12 @@ fun SortDeckScreen(
                             Text(when {
                                 scopeSaving -> "Saving source filter…"
                                 !scopeReady || cursorFailed -> "Unable to read saved sorting progress."
-                                galleryFailed -> "Unable to read gallery."
-                                cursorLoaded && galleryReady -> when {
+                                scopeGalleryFailed -> "Unable to read gallery."
+                                scopeAccessDenied -> "Allow access to this media type."
+                                cursorLoaded && scopeGalleryReady -> when {
                                     activeGroup != null -> "No photos left in this group"
+                                    scope.mediaType != MediaTypeFilter.PHOTOS ->
+                                        if (scope.range != SortRange.ALL || scope.folders.isNotEmpty()) "No media match these filters" else "No media to sort"
                                     scope.range != SortRange.ALL || scope.folders.isNotEmpty() -> "No photos match these filters"
                                     else -> "No photos to sort"
                                 }
@@ -1021,12 +1086,19 @@ fun SortDeckScreen(
                                     if (!scopeReady) storedScope = viewModel.sortScope(baseMode)
                                     else cursorAttempt++
                                 }) { Text("Retry progress", color = Color.White) }
-                            } else if (cursorLoaded && galleryReady && options.isEmpty() &&
+                            } else if (scopeAccessDenied) {
+                                if (scope.mediaType != MediaTypeFilter.VIDEOS && photoAccess == MediaAccess.DENIED)
+                                    TextButton(onClick = onGrantPhoto) { Text("Allow photo access", color = Color.White) }
+                                if (scope.mediaType != MediaTypeFilter.PHOTOS && videoAccess == MediaAccess.DENIED)
+                                    TextButton(onClick = onGrantVideo) { Text("Allow video access", color = Color.White) }
+                            } else if (scopeGalleryFailed) {
+                                TextButton(onClick = onRetryGallery) { Text("Retry gallery", color = Color.White) }
+                            } else if (cursorLoaded && scopeGalleryReady && options.isEmpty() &&
                                 activeGroup == null && scope.range != SortRange.ALL) {
                                 TextButton(enabled = !isCommitting, onClick = { setScope(scope.copy(range = SortRange.ALL)) }) {
                                     Text("Clear date filter", color = Color.White)
                                 }
-                            } else if (cursorLoaded && galleryReady && options.isNotEmpty()) {
+                            } else if (cursorLoaded && scopeGalleryReady && options.isNotEmpty()) {
                                 TextButton(enabled = !isCommitting, onClick = { rememberPhoto(options.first()) }) {
                                     Text("Start from newest", color = Color.White)
                                 }
@@ -1037,11 +1109,18 @@ fun SortDeckScreen(
             }
         }
         current?.let { photo ->
-            Surface(Modifier.padding(start = 16.dp, top = 6.dp), shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Text(if (photo.size > 0L) Formatter.formatShortFileSize(context, photo.size) else "Size unknown",
-                    Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(Modifier.padding(start = 16.dp, top = 6.dp), shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Text(if (photo.size > 0L) Formatter.formatShortFileSize(context, photo.size) else "Size unknown",
+                        Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                }
+                if (photo.kind == MediaKind.VIDEO) {
+                    TextButton(enabled = !isCommitting, onClick = {
+                        if (viewModel.isGalleryPhotoCurrent(photo, permissionRevision)) playingVideo = photo
+                    }) { Text("Play video" + (photo.durationMs?.let { " · " + durationLabel(it) } ?: "")) }
+                }
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -1073,7 +1152,7 @@ fun SortDeckScreen(
             ) { Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo") }
             Spacer(Modifier.width(12.dp))
             FilledTonalButton(onClick = { showAlbums = true },
-                enabled = !isCommitting && !scopeSaving && cursorLoaded && galleryReady,
+                enabled = !isCommitting && !scopeSaving && cursorLoaded && scopeGalleryReady,
                 modifier = Modifier.weight(1f).testTag("sortSourceAlbums")) {
                 Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -1088,21 +1167,28 @@ fun SortDeckScreen(
             color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
         )
     }
-    if (showSimilarity && galleryReady) SimilaritySheet(baseOptions, onGroup = { group ->
+    if (showSimilarity && scopeGalleryReady) SimilaritySheet(similarityOptions, onGroup = { group ->
         // The current filtered snapshot is authoritative. Never widen it with
         // expired results or change the ordinary chronological cursor.
-        val available = baseOptions.toHashSet()
+        val available = similarityOptions.toHashSet()
         if (group.photos.size > 1 && group.photos.all { it in available }) {
             activeGroup = group
             showSimilarity = false
         } else viewModel.report("Source photos changed. Scan again.")
     }, onClose = { showSimilarity = false },
         isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) })
-    if (showAlbums) SourceAlbumSheet(albums, scope.folders, remaining.size, galleryReady,
-        galleryFailed = galleryFailed, onRetryGallery = onRetryGallery, aliases = aliases,
+    if (showAlbums) SourceAlbumSheet(albums, scope.folders, remaining.size, scopeGalleryReady,
+        galleryFailed = scopeGalleryFailed, onRetryGallery = onRetryGallery, aliases = aliases,
+        allLabel = scope.mediaType.allSourcesLabel,
         onApply = { folders -> setScope(scope.copy(folders = folders)); showAlbums = false },
         onDismiss = { showAlbums = false })
-    infoPhoto?.takeIf { galleryReady && it == current }?.let { photo ->
+    LaunchedEffect(current, scopeGalleryReady) {
+        if (!scopeGalleryReady || playingVideo != current) playingVideo = null
+    }
+    playingVideo?.takeIf { scopeGalleryReady && it == current }?.let { video ->
+        VideoPlaybackDialog(video) { playingVideo = null }
+    }
+    infoPhoto?.takeIf { scopeGalleryReady && it == current }?.let { photo ->
         PhotoInfoSheet(photo, onClose = { infoPhoto = null })
     }
 }
@@ -1133,6 +1219,7 @@ fun ReviewScreen(
     aliases: Map<String, String> = emptyMap()
 ) {
     val queue = remember(pending, isTrash, path) { reviewQueue(pending, path, isTrash) }
+    val includesVideo = remember(queue) { queue.any { mediaKindForUri(Uri.parse(it.photoUri)) == MediaKind.VIDEO } }
     // Empty queues must render browse state immediately, even before the root's
     // asynchronous selection reconciliation effect has run.
     val showSelection = selectionMode && queue.isNotEmpty()
@@ -1166,7 +1253,9 @@ fun ReviewScreen(
                 Text(if (showSelection) "Done" else "Select")
             }
         }
-        Text(if (queue.size == 1) "1 pending photo" else "${queue.size} pending photos",
+        Text(if (includesVideo) {
+            if (queue.size == 1) "1 pending item" else "${queue.size} pending items"
+        } else if (queue.size == 1) "1 pending photo" else "${queue.size} pending photos",
             Modifier.padding(horizontal = 16.dp))
         BatchStatusStrip(batchReceipt, onDismissBatchReceipt)
         if (problemEntries.isNotEmpty()) {
@@ -1231,6 +1320,14 @@ fun ReviewScreen(
                     ) {
                         if (photo != null) {
                             GalleryImage(photo.uri, Modifier.fillMaxSize(), 260, ContentScale.Crop, photo)
+                            if (photo.kind == MediaKind.VIDEO) Surface(
+                                Modifier.align(Alignment.TopStart).padding(6.dp),
+                                shape = RoundedCornerShape(6.dp), color = Color.Black.copy(alpha = .72f)
+                            ) {
+                                Text(photo.durationMs?.let { "Video " + durationLabel(it) } ?: "Video",
+                                    Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelSmall, color = Color.White)
+                            }
                         } else {
                             Text("Unavailable", Modifier.align(Alignment.Center),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)

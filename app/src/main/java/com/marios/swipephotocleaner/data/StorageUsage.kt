@@ -1,6 +1,7 @@
 package com.marios.swipephotocleaner.data
 
 import android.Manifest
+import com.marios.swipephotocleaner.core.MediaKind
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -51,7 +52,7 @@ class StorageUsageReader(private val context: Context) {
                 else null
             }
         } catch (_: Exception) { null }
-        val images = photos.fold(MediaUsage()) { usage, photo ->
+        val images = photos.asSequence().filter { it.kind == MediaKind.PHOTO }.fold(MediaUsage()) { usage, photo ->
             job.ensureActive()
             // The catalog represents missing SIZE as zero; don't claim it is known.
             usage.add(photo.size.takeIf { it > 0 })

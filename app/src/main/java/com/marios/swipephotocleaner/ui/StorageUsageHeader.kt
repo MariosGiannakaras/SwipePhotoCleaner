@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.MediaUsage
+import com.marios.swipephotocleaner.data.MediaAccess
 import com.marios.swipephotocleaner.data.StorageUsage
 import com.marios.swipephotocleaner.data.StorageUsageReader
 
@@ -35,7 +36,10 @@ internal fun StorageUsageHeader(
     galleryFailed: Boolean,
     limitedImages: Boolean,
     onGrantVideo: () -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    photoAccess: MediaAccess = MediaAccess.FULL,
+    photoFailed: Boolean = false,
+    onGrantPhoto: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scanning = !galleryFailed && current == null
@@ -72,7 +76,17 @@ internal fun StorageUsageHeader(
                             "$label: ${media.count} · " + Formatter.formatShortFileSize(context, media.bytes) +
                                 (if (media.unknownSizes > 0) " + unknown sizes" else "") +
                                 (if (limited) " (selected only)" else "")
-                        Text(line("Photos", current.images, limitedImages), style = MaterialTheme.typography.bodySmall)
+                        when {
+                            photoAccess == MediaAccess.DENIED -> {
+                                Text("Photos: access not granted", style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = onGrantPhoto) { Text("Allow") }
+                            }
+                            photoFailed -> {
+                                Text("Photos: unavailable", style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = onRetry) { Text("Retry") }
+                            }
+                            else -> Text(line("Photos", current.images, limitedImages), style = MaterialTheme.typography.bodySmall)
+                        }
                         val videos = current.videos
                         if (videos != null) {
                             Text(line("Videos", videos, current.videoLimited), style = MaterialTheme.typography.bodySmall)

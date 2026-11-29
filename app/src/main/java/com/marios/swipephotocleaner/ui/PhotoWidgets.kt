@@ -62,6 +62,7 @@ import androidx.compose.animation.core.tween
 import com.marios.swipephotocleaner.core.SwipeAxis
 import com.marios.swipephotocleaner.core.SwipeGesturePolicy
 import com.marios.swipephotocleaner.core.SwipeRelease
+import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -82,7 +83,7 @@ fun GalleryImage(
     placeholder: (@Composable () -> Unit)? = null
 ) {
     val decoded = rememberGalleryBitmap(uri, thumbnailPx, photoRevision)
-    GalleryBitmap(decoded, modifier, scale, placeholder)
+    GalleryBitmap(decoded, modifier, scale, placeholder, photoRevision?.kind ?: MediaKind.PHOTO)
 }
 
 // Key the state object itself, not just the producer coroutine. A new URI must
@@ -127,14 +128,15 @@ private fun rememberGalleryBitmap(uri: Uri, thumbnailPx: Int, photoRevision: Gal
 @Composable
 private fun GalleryBitmap(
     decoded: GalleryBitmapState, modifier: Modifier, scale: ContentScale,
-    placeholder: (@Composable () -> Unit)? = null
+    placeholder: (@Composable () -> Unit)? = null,
+    kind: MediaKind = MediaKind.PHOTO
 ) {
     Box(modifier.background(Color(0xFF161616)), contentAlignment = Alignment.Center) {
         val bitmap = decoded.bitmap
         if (bitmap != null) {
             Image(
                 bitmap = bitmap.asImageBitmap(),
-                contentDescription = "Photo",
+                contentDescription = if (kind == MediaKind.VIDEO) "Video thumbnail" else "Photo",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = scale
             )
@@ -460,7 +462,7 @@ fun SwipePhoto(
                         else -> 0f
                     }
                 },
-                ContentScale.Fit
+                ContentScale.Fit, kind = neighbor.kind
             )
         }
         if (foreground != null) Box(
@@ -471,7 +473,7 @@ fun SwipePhoto(
                     pan = bound(pan, zoom)
                 }
                 .semantics {
-                    onLongClick(label = "Photo information") {
+                    onLongClick(label = if (foreground.kind == MediaKind.VIDEO) "Video information" else "Photo information") {
                         if (newestPhoto == foreground && !departing && !returning) { latestInfo(foreground); true }
                         else false
                     }
@@ -627,7 +629,7 @@ fun SwipePhoto(
                     scaleY = zoom
                     translationX = pan.x
                     translationY = pan.y
-                }, ContentScale.Fit)
+                }, ContentScale.Fit, kind = foreground.kind)
                 val effectiveX = (if (dragAxis == SwipeAxis.HORIZONTAL) dragX else 0f) + release.value
                 // Vertical browsing remains visually neutral and never selects a destination.
                 if (abs(effectiveX) > 12f && (departing || returning || dragAxis == SwipeAxis.HORIZONTAL)) {
@@ -730,7 +732,7 @@ fun ZoomablePreview(
         modifier.clipToBounds().background(Color.Black)
             .onSizeChanged { viewport = it; pan = bound(pan, zoom) }
             .semantics {
-                onLongClick(label = "Photo information") { latestInfo(); true }
+                onLongClick(label = if (photoRevision?.kind == MediaKind.VIDEO) "Video information" else "Photo information") { latestInfo(); true }
                 customActions = listOf(CustomAccessibilityAction(
                     if (zoom > 1f) "Reset zoom" else "Zoom in"
                 ) {
@@ -760,7 +762,7 @@ fun ZoomablePreview(
                 translationX = pan.x
                 translationY = pan.y
             },
-            ContentScale.Fit
+            ContentScale.Fit, kind = photoRevision?.kind ?: MediaKind.PHOTO
         )
     }
 }

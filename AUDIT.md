@@ -1,11 +1,24 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
 AUDIT_STATUS: PENDING
-OPEN_BLOCKING_FINDINGS: 1
+OPEN_BLOCKING_FINDINGS: 2
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## 2026-11-29 — approved media-type scope reopens source review
+
+**MEDIA-TYPE-01 (blocking verification):** the new source changes formerly photo-only catalog and mutation assumptions. UI-NEW-01 remains open. Do not treat previous #140 (completed failure: both emulator/summary lanes, recovery success) or #139 evidence as validating this delta. The following is source review only, not runtime sign-off:
+
+| Causal chain | Source implementation / safety boundary | Remaining evidence |
+| --- | --- | --- |
+| Switch Photos → Videos → All with time and album → restart/Undo | Persist type atomically with date/folders; old Photos keys unchanged, other kinds isolated; Room decisions remain globally URI-keyed. Permission/media revision invalidates deck and preview. Unavailable selected album never widens. | JVM cursor/kind test and extended existing device scope test; actual mixed queue, undo, group exclusion, re-entry and visual states. |
+| Full/selected/denied per kind → revocation during preview or consent | Query only authorized collections, explicit limited/missing type messages and separate collection failure state; no stale URI decisions. Video playback explicitly requested; disposed on close/snapshot/lifecycle. A/B/similarity remain photo-only. | Actual video-only and partial-access grant/revoke, permission changes while playing, background/rotation, thumbnail/decode failures. |
+| Queue video → Android consent → collision/source changes → interruption/retry | Same canonical row identity, original metadata and hash verification, same-volume update, relevant full-access collision scan including other fully visible type, no output stream or rewriting. Real system trash request validates entire chosen batch. Unsupported destination/provider failures retain pending rows. | Robolectric per-kind collision and denial tests; real owned MP4 move/hash extension; add separate-UID native video move/trash, cancel/revoke and interrupted verification before sign-off. |
+| All vs photo-only storage/album/Review | Photo totals exclude video; video total independently scans accessible rows. Mixed catalog uses chronology then ID/volume; drop ambiguous IDs observed in both collection queries. Review video duration/type marker and explicit preview. | Reconcile actual totals, selected-only receipts and mixed grid/album, small/large-font and theme visual evidence. |
+
+Host tool suites 71/71 PASS, syntax and fixture probe passed; four new JVM tests specified, not executed. Existing #140 job-log binding rejects the connector call and run artifact endpoint returned no entries; retrieve exact failure assertions before a replacement integrated run. Compilation/lint, Android tests, screenshots and independent evidence remain blocking. No APK packaging.
 
 ## 2026-11-29 — concept redesign reopens gate
 

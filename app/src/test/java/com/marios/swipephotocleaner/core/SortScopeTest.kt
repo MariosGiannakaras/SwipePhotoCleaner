@@ -32,6 +32,22 @@ class SortScopeTest {
         assertNotEquals(onlyScreenshots.cursorKey("keep-trash"), SortScope().cursorKey("keep-trash"))
     }
 
+    @Test fun mediaTypeIntersectsDateAndAlbumWithoutChangingExistingPhotoCursors() {
+        val baseline = SortScope(setOf(SortScope.folderKey(primary, "DCIM/Camera/")), SortRange.WEEK)
+        assertEquals("pair:5", SortScope(mediaType = MediaTypeFilter.PHOTOS).cursorKey("pair:5"))
+        assertEquals(baseline.cursorKey("pair:5"), baseline.copy(mediaType = MediaTypeFilter.PHOTOS).cursorKey("pair:5"))
+        val keys = MediaTypeFilter.entries.map { baseline.copy(mediaType = it).cursorKey("pair:5") }
+        assertEquals(3, keys.toSet().size)
+        assertTrue(MediaTypeFilter.ALL.includes(MediaKind.PHOTO))
+        assertTrue(MediaTypeFilter.ALL.includes(MediaKind.VIDEO))
+        assertTrue(MediaTypeFilter.PHOTOS.includes(MediaKind.PHOTO))
+        assertFalse(MediaTypeFilter.PHOTOS.includes(MediaKind.VIDEO))
+        assertTrue(MediaTypeFilter.VIDEOS.includes(MediaKind.VIDEO))
+        assertFalse(MediaTypeFilter.VIDEOS.includes(MediaKind.PHOTO))
+        assertTrue(baseline.copy(mediaType = MediaTypeFilter.VIDEOS).containsFolder(primary, "DCIM/Camera/"))
+        assertFalse(baseline.copy(mediaType = MediaTypeFilter.VIDEOS).containsFolder(primary, "Movies/"))
+    }
+
     @Test fun rollingDateBoundsPreferCaptureFallbackAndExcludeUnknownAndFuture() {
         val cutoff = SortRange.WEEK.cutoff(now, zone)!!
         assertEquals(now.toEpochMilli() - 7 * 86_400_000L, cutoff)

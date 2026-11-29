@@ -4341,12 +4341,30 @@ class MediaStoreDeviceTest {
     @Test fun sortingSourceAlbumAndTimeFilterPersistWithoutMediaMutations() = runBlocking {
         val token = System.nanoTime()
         val album = "000ScopeAlbum"
-        val path = "Pictures/$album/"
+        val path = "DCIM/$album/"
         val recent = create("scope_recent_$token.jpg", path, Color.BLUE)
         val old = createWithCaptureExif("scope_old_$token.jpg", path, Color.RED,
             "2001:01:01 12:00:00", offset = "+00:00")
         val other = create("scope_other_$token.jpg", "Pictures/ZZScopeOther/", Color.GREEN)
-        val images = listOf(recent, old, other)
+        InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
+            context.packageName, Manifest.permission.READ_MEDIA_VIDEO)
+        val video = requireNotNull(resolver.insert(
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+            ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "scope_video_$token.mp4")
+                put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, path)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+        ))
+        fixtures += video
+        InstrumentationRegistry.getInstrumentation().context.assets.open("synthetic_clip.mp4").use { input ->
+            requireNotNull(resolver.openOutputStream(video, "w")).use { output -> input.copyTo(output) }
+        }
+        assertEquals(1, resolver.update(video, ContentValues().apply {
+            put(MediaStore.MediaColumns.IS_PENDING, 0)
+        }, null, null))
+        val images = listOf(recent, old, other, video)
         val original = images.associateWith { hash(it) }
         val dao = AppDatabase.get(context).dao()
         val pair = FolderPair(leftPath = "Pictures/ScopeLeft$token/", rightPath = "Pictures/ScopeRight$token/")
@@ -4368,6 +4386,15 @@ class MediaStoreDeviceTest {
             }
             assertEquals("Old fixture must have its indexed EXIF capture time", expectedOldCapture,
                 indexed.firstOrNull { it.uri == old }?.captureMs ?: -1L)
+            var indexedVideo = catalog.loadVideos().firstOrNull { it.uri == video }
+            val videoDeadline = SystemClock.uptimeMillis() + 12_000
+            while (SystemClock.uptimeMillis() < videoDeadline &&
+                (indexedVideo == null || indexedVideo.durationMs == null)) {
+                SystemClock.sleep(120)
+                indexedVideo = catalog.loadVideos().firstOrNull { it.uri == video }
+            }
+            assertNotNull("Indexed MP4 fixture", indexedVideo)
+            assertTrue("Video duration must be indexed", (indexedVideo?.durationMs ?: 0) > 0)
             val now = System.currentTimeMillis()
             assertTrue("Recent fixture must be within the real last-seven-days interval",
                 (indexed.firstOrNull { it.uri == recent }?.chronologicalMs ?: -1L) in
@@ -4414,15 +4441,44 @@ class MediaStoreDeviceTest {
                 device.pressBack()
                 awaitText(album)
                 awaitText("Last 7 days")
+                fun selectMediaType(label: String) {
+                    requireNotNull(device.wait(Until.findObject(By.res("sortMediaTypeFilter").enabled(true)), 12_000)).click()
+                    awaitText(label).click()
+                }
+                selectMediaType("Videos")
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000))
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("Play video")), 20_000))
+                assertEquals("VIDEOS", context.getSharedPreferences("sort_scopes", Context.MODE_PRIVATE)
+                    .getString("$key:mediaType", null))
+                scenario.recreate()
+                awaitText(album)
+                awaitText("Last 7 days")
+                awaitText("Videos")
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("Play video")), 20_000))
+                selectMediaType("All")
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
+                selectMediaType("Photos")
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000))
+                awaitText(album)
+                awaitText("Last 7 days")
                 images.forEach {
                     assertNull(dao.pendingFor(it.toString()))
                     assertNull(dao.keptFor(it.toString()))
                     assertEquals(original[it], hash(it))
                 }
             }
+            // App-owned test row: native MediaStore metadata move, byte hash,
+            // and queue verification; no permission dialog is claimed here.
+            val queuedVideo = decision(video, "Movies/SPCScopeVideo_$token/")
+            db.dao().savePending(queuedVideo)
+            val outcome = MediaOperations(context, db.dao()).executeAfterConsent(listOf(queuedVideo), false)
+            assertEquals(outcome.lastError, 1, outcome.completed)
+            assertEquals(queuedVideo.destinationPath, metadata(video).path)
+            assertEquals(original[video], hash(video))
+            assertNull(db.dao().pendingFor(video.toString()))
         } finally {
             context.getSharedPreferences("sort_scopes", Context.MODE_PRIVATE).edit()
-                .remove("$key:folders").remove("$key:range").commit()
+                .remove("$key:folders").remove("$key:range").remove("$key:mediaType").commit()
             dao.deletePair(pair.copy(id = id))
         }
     }
