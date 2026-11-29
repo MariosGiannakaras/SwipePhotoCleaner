@@ -7,6 +7,12 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: dcfe5582247de90b7c31b7731c5a41e057deb58a
 
+## 2026-11-30 — corrected local gate verified; exact-source CI #152 running
+
+Final candidate source `40fc7530d58125b1b71de496c9f0c774887e23d7`, exact tree `0c035db8f1d40c7e9538945be799aeca863b0e08`. Full local `:app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:compileDebugAndroidTestJavaWithJavac :app:testDebugUnitTest :app:compileReleaseKotlin :app:lintRelease :app:processReleaseManifestForPackage` BUILD SUCCESSFUL (latest delta 1m52s), Gradle 9.6.0, stable SDK 37.2 and complete JDK. JVM strict report 129 expected/129 actual, no missing/unexpected/duplicates/failure/error/skip; A11 PASS, instrumented 66 signatures PASS, release lint 0 errors/33 warnings, merged v0.1.5/code 6 manifest PASS. 90/90 host suite and final changed evidence guards 15/15 plus syntax/preflight PASS. Local JDK/proxy issues resolved without tracked tooling changes, no lint suppression. Gate explicitly refused packaging while PENDING. Candidate N08-07–09 and new side-by-side evidence wait on actual device runs; 64 native and 121+7 mandatory real frames, diagnostic not counted.
+
+[CI #152](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46325535239) deliberately started once on same exact source after nonforce ref/tree/ancestry check; three lanes observed IN_PROGRESS (141543323484, 141543323562, 141543323186). New integrated outcomes incomplete; #151 62/64 and 120/124 actual required transports are historical failure evidence only, not a PASS. Do not package until all essential acceptance criteria, actual frames and independent audit satisfy gate. No user device QA or signing action required at this point.
+
 ## 2026-11-30 — pre-rerun real-frame reconciliation and evidence refinement
 
 Reviewed all 122 decoded full-frame #151 proxies (68 primary, 45 partial extra, 7 recovery, 2 diagnostic). Theme pairs, system bars, actual fitted photos and crops, movement/gesture transitions, navigation, provider consent, notification and batch receipt/error visuals, folder/album/source and access screens, comparison results/hold state, review scroll-return and selected badge geometry are as observed; not a complete pass because four required frames are missing and compact/player issues are open. No further confirmed actionable new visual issue. Bounded proxies do not replace raw-device pixel assertions, motion observation, large-text/localized or physical Samsung testing.
