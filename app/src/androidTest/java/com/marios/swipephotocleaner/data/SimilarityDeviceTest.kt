@@ -127,19 +127,7 @@ class SimilarityDeviceTest {
                     requireNotNull(device.wait(Until.findObject(By.textStartsWith("Photos:")), 30_000))
                     requireNotNull(device.wait(Until.findObject(By.textStartsWith("Videos:")), 30_000))
                     capture("home-storage")
-                    // The header is scrollable so existing pair actions remain
-                    // reachable under large device font settings.
-                    if (!device.hasObject(By.text("Similarity validation"))) {
-                        UiScrollable(UiSelector().scrollable(true)).scrollTextIntoView("Similarity validation")
-                    }
-                    node("Similarity validation")
-                    val card = requireNotNull(device.wait(Until.findObject(By.res("pairCard:$pairId")), 15_000))
-                    val sort = card.findObject(By.text("Start sorting"))
-                    if (sort != null) sort.click() else {
-                        UiScrollable(UiSelector().scrollable(true)).scrollTextIntoView("Start sorting")
-                        requireNotNull(device.findObject(By.res("pairCard:$pairId"))
-                            ?.findObject(By.text("Start sorting"))).click()
-                    }
+                    findVisibleListNode(device, "homeList", By.res("pairSort:$pairId"), "Similarity validation pair").click()
                     requireNotNull(device.wait(Until.findObject(By.text("Find similar").enabled(true)), 30_000)).click()
                     node("Possible matches only. Compare before sorting.")
                     try { assertDarkPhotoSheetStatusBar(scenario, "Find similar photos") }

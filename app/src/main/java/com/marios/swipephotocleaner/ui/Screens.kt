@@ -10,6 +10,12 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.DragIndicator
+import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.ui.platform.LocalDensity
 import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.core.SortRange
 import com.marios.swipephotocleaner.core.matchesSortTime
@@ -153,14 +159,35 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "storage-usage") { storageHeader() }
+            item(key = "whole-gallery-modes") {
+                val trashCount = pending.count { it.target == "trash" }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val compact = maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.25f
+                    if (compact) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            KeepTrashMode(Modifier.weight(1.25f), trashCount,
+                                sortActionLabel("keep-trash", progressKeys), { onSort(null) }, { onReview(null, true) })
+                            CompareMode(Modifier.weight(1f), onCompare)
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            KeepTrashMode(Modifier.fillMaxWidth(), trashCount,
+                                sortActionLabel("keep-trash", progressKeys), { onSort(null) }, { onReview(null, true) })
+                            CompareMode(Modifier.fillMaxWidth(), onCompare)
+                        }
+                    }
+                }
+            }
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Folder pairs", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = onCreate, modifier = Modifier.testTag("homeNewPair")) { Text("New pair") }
+                    FilledTonalIconButton(onClick = onCreate, modifier = Modifier.testTag("homeNewPair")) {
+                        Icon(Icons.Default.Add, contentDescription = "New pair")
+                    }
                 }
             }
             if (pairs.isEmpty()) item {
-                Text("Create a folder pair to start sorting. Keep / Trash is ready below.")
+                Text("Create a folder pair to sort photos into folders.", style = MaterialTheme.typography.bodyMedium)
             }
             items(reorder.visiblePairs, key = { it.id }) { pair ->
                 val dragged = reorder.dragId == pair.id
@@ -197,47 +224,34 @@ fun HomeScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Default.DragIndicator, contentDescription = "Hold to reorder",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                             Text(pairDisplayName(pair, aliases), Modifier.weight(1f),
                                 style = MaterialTheme.typography.titleMedium,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            TextButton(onClick = { onEdit(pair.id) }) { Text("Edit") }
+                                maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            IconButton(onClick = { onEdit(pair.id) }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Default.Edit, contentDescription = "Edit")
+                            }
+                            Button(onClick = { onSort(pair.id) }, modifier = Modifier.testTag("pairSort:${pair.id}"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                                Text(sortActionLabel("pair:${pair.id}", progressKeys),
+                                    style = MaterialTheme.typography.labelMedium)
+                            }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            DestinationCard(
-                                pair.leftPath, folderDisplayName(pair.leftPath, aliases), "Left swipe",
-                                pendingCounts[pair.leftPath] ?: 0,
-                                previews[pair.leftPath],
-                                Modifier.weight(1f)
-                            ) { onReview(pair.leftPath, false) }
-                            DestinationCard(
-                                pair.rightPath, folderDisplayName(pair.rightPath, aliases), "Right swipe",
-                                pendingCounts[pair.rightPath] ?: 0,
-                                previews[pair.rightPath],
-                                Modifier.weight(1f)
-                            ) { onReview(pair.rightPath, false) }
-                        }
-                        Button(onClick = { onSort(pair.id) }, modifier = Modifier.fillMaxWidth()) {
-                            Text(sortActionLabel("pair:${pair.id}", progressKeys))
-                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        DestinationCard(pair.leftPath, folderDisplayName(pair.leftPath, aliases), "Left swipe",
+                            pendingCounts[pair.leftPath] ?: 0, previews[pair.leftPath], Modifier.fillMaxWidth()
+                        ) { onReview(pair.leftPath, false) }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        DestinationCard(pair.rightPath, folderDisplayName(pair.rightPath, aliases), "Right swipe",
+                            pendingCounts[pair.rightPath] ?: 0, previews[pair.rightPath], Modifier.fillMaxWidth()
+                        ) { onReview(pair.rightPath, false) }
                     }
                 }
             }
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                        Text("Keep / Trash", style = MaterialTheme.typography.titleLarge)
-                        Text("Right to Keep, left to queue for system trash.")
-                        TextButton(onClick = { onReview(null, true) }) {
-                            Text("Pending trash (" + pending.count { it.target == "trash" } + ")")
-                        }
-                        Button(onClick = { onSort(null) }, Modifier.fillMaxWidth()) {
-                            Text(sortActionLabel("keep-trash", progressKeys))
-                        }
-                    }
-                }
-            }
-            // Preserve access to pending destinations before optional comparison.
+            // A removed or edited pair never makes its queued destinations inaccessible.
             val oldPaths = pending.filter { it.target == "folder" }
                 .mapNotNull { it.destinationPath }
                 .filter { it !in activePaths }.distinct()
@@ -245,27 +259,69 @@ fun HomeScreen(
                 item { Text("Pending folders", Modifier.testTag("pendingFoldersHeader"),
                     style = MaterialTheme.typography.titleLarge) }
                 items(oldPaths) { path ->
-                    TextButton(onClick = { onReview(path, false) },
-                        modifier = Modifier.testTag("pendingFolder:$path")) {
-                        Column {
-                            Text(folderDisplayName(path, aliases) + " (" + pending.count { it.destinationPath == path } + ")")
-                            Text(path, style = MaterialTheme.typography.bodySmall)
+                    Card(Modifier.fillMaxWidth().clickable(onClick = { onReview(path, false) })
+                        .testTag("pendingFolder:$path"),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Column(Modifier.weight(1f)) {
+                                Text(folderDisplayName(path, aliases), style = MaterialTheme.typography.titleSmall)
+                                Text(path, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            PendingBadge(pendingCounts[path] ?: 0)
                         }
                     }
                 }
             }
-            item(key = "compare-photos") {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Compare photos (A/B)", style = MaterialTheme.typography.titleLarge)
-                        Text("Choose any two accessible photos or find similar photos across your library.",
-                            style = MaterialTheme.typography.bodyMedium)
-                        OutlinedButton(onClick = onCompare, modifier = Modifier.fillMaxWidth()
-                            .testTag("homeCompare")) { Text("Compare photos") }
-                    }
+        }
+    }
+}
+
+@Composable
+private fun KeepTrashMode(modifier: Modifier, count: Int, sortLabel: String,
+    onSort: () -> Unit, onPending: () -> Unit) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = sortLabel, onClick = onSort)
+                .testTag("homeKeepTrash").padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                Text("Keep / Trash", style = MaterialTheme.typography.titleSmall)
+            }
+            Surface(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .clickable(onClickLabel = "Review pending trash", onClick = onPending)
+                .semantics { contentDescription = "Pending trash ($count)" }
+                .testTag("homePendingTrash"), shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer) {
+                Box(Modifier.padding(8.dp), contentAlignment = Alignment.Center) {
+                    Text("$count pending", style = MaterialTheme.typography.labelMedium)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CompareMode(modifier: Modifier, onCompare: () -> Unit) {
+    Card(modifier.heightIn(min = 108.dp).clickable(onClick = onCompare).testTag("homeCompare"),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 108.dp).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Default.Collections, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Text("Compare A/B", style = MaterialTheme.typography.titleSmall)
+        }
+    }
+}
+
+@Composable
+private fun PendingBadge(count: Int) {
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.padding(horizontal = 9.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(count.toString(), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+            Text("pending", style = MaterialTheme.typography.labelSmall)
         }
     }
 }
@@ -275,35 +331,23 @@ private fun DestinationCard(
     path: String, name: String, direction: String, count: Int, preview: GalleryPhoto?,
     modifier: Modifier, onClick: () -> Unit
 ) {
-    OutlinedCard(modifier.clickable(onClickLabel = "Review $direction destination", onClick = onClick)
-        .testTag("folderPreview:$path"),
-        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(modifier.heightIn(min = 58.dp).clickable(onClickLabel = "Review $direction destination", onClick = onClick)
+        .testTag("folderPreview:$path"), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(if (direction == "Left swipe") Icons.AutoMirrored.Filled.ArrowBack else Icons.AutoMirrored.Filled.ArrowForward,
+            contentDescription = direction, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+        val thumbnail = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).testTag("folderCover:$path")
+        if (preview != null) {
+            GalleryImage(preview.uri, thumbnail, 300, ContentScale.Crop, preview) {
+                FolderCoverPlaceholder(Modifier.fillMaxSize())
+            }
+        } else FolderCoverPlaceholder(thumbnail)
+        Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.titleSmall)
-            Text(direction, style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary)
-            val thumbnail = Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(8.dp))
-            if (preview != null) {
-                GalleryImage(preview.uri, thumbnail, 300, ContentScale.Crop, preview) {
-                    FolderCoverPlaceholder(Modifier.fillMaxSize())
-                }
-            } else {
-                FolderCoverPlaceholder(thumbnail)
-            }
-            // Display the real path once, emphasizing the leaf without repeating it.
-            // The full original path remains the text/accessible destination identity.
-            val leafStart = path.trimEnd('/').lastIndexOf('/') + 1
-            val styledPath = buildAnnotatedString {
-                append(path.substring(0, leafStart))
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
-                    append(path.substring(leafStart))
-                }
-            }
-            Text(styledPath, style = MaterialTheme.typography.bodySmall, maxLines = 3,
-                overflow = TextOverflow.Ellipsis)
-            Text("Pending: " + count, style = MaterialTheme.typography.labelMedium,
+            Text(path, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        PendingBadge(count)
     }
 }
 
@@ -519,29 +563,17 @@ fun SettingsScreen(
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
-                Text("Appearance", style = MaterialTheme.typography.titleLarge)
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.selectableGroup().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        Appearance.entries.forEach { choice ->
-                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .selectable(selected = appearance == choice, role = Role.RadioButton,
-                                    onClick = { onAppearanceChange(choice) })
-                                .testTag("appearance:${choice.name}").padding(horizontal = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected = appearance == choice, onClick = null)
-                                Spacer(Modifier.width(12.dp))
-                                Text(choice.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                            }
-                        }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Excluded folders", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    TextButton(onClick = { showPicker = true }) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp)); Text("Add folder")
                     }
                 }
-            }
-            item {
-                Text("Excluded folders", style = MaterialTheme.typography.titleLarge)
-                Text("Excluded folders hide their photos and subfolders. Use × to include a branch again. Destinations remain available.",
+                Text("+ Exclude · × Include", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Excluded folders hide their photos and subfolders. Destinations remain available.",
                     style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = { showPicker = true }) { Text("Add folder") }
             }
             items(rows, key = { FolderRules.directoryKey(it.path) }) { row ->
                 val hidden = FolderRules.isExcluded(row.path, rules)
@@ -572,18 +604,61 @@ fun SettingsScreen(
                 }
             }
             item {
-                HorizontalDivider()
                 Spacer(Modifier.height(12.dp))
+                Text("Access", style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(6.dp))
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Photo access", style = MaterialTheme.typography.titleMedium)
                         Text(accessDescription, style = MaterialTheme.typography.bodyMedium)
-                        OutlinedButton(onClick = onManageAccess) { Text("Manage access") }
+                        TextButton(onClick = onManageAccess) { Text("Manage access") }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text("Operation notifications", style = MaterialTheme.typography.titleMedium)
                         Text(if (notificationEnabled) "Enabled" else "Disabled — progress remains available inside the app.",
                             style = MaterialTheme.typography.bodySmall)
-                        OutlinedButton(onClick = onManageNotifications) { Text("Manage notifications") }
+                        TextButton(onClick = onManageNotifications) { Text("Manage notifications") }
+                    }
+                }
+            }
+            item {
+                Spacer(Modifier.height(12.dp))
+                Text("Appearance", style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(6.dp))
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface)) {
+                    BoxWithConstraints(Modifier.fillMaxWidth().padding(8.dp).selectableGroup()) {
+                        val compact = maxWidth >= 270.dp && LocalDensity.current.fontScale <= 1.3f
+                        val choiceContent: @Composable (Appearance, Modifier) -> Unit = { choice, modifier ->
+                            val selected = appearance == choice
+                            Surface(modifier.heightIn(min = 48.dp)
+                                .selectable(selected = selected, role = Role.RadioButton,
+                                    onClick = { onAppearanceChange(choice) })
+                                .testTag("appearance:${choice.name}"),
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surface,
+                                contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurface) {
+                                Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    if (selected) {
+                                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                    }
+                                    Text(choice.label, style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
+                        if (compact) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Appearance.entries.forEach { choiceContent(it, Modifier.weight(1f)) }
+                            }
+                        } else {
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Appearance.entries.forEach { choiceContent(it, Modifier.fillMaxWidth()) }
+                            }
+                        }
                     }
                 }
             }

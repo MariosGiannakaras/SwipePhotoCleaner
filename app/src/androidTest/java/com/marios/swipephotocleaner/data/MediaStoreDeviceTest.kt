@@ -906,6 +906,7 @@ class MediaStoreDeviceTest {
             assertNotNull("Home did not render",
                 device.wait(Until.findObject(By.text("SwipePhotoCleaner")), 15_000))
             val homeSelector = if (homeLabel.endsWith('/')) By.res("folderPreview:$homeLabel")
+                else if (homeLabel.startsWith("Pending trash (")) By.res("homePendingTrash")
                 else By.text(homeLabel)
             findHomeNode(device, homeSelector, homeLabel).click()
             assertNotNull("Wrong review title for " + homeLabel,
@@ -1850,7 +1851,7 @@ class MediaStoreDeviceTest {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 assertNotNull("Pair not visible before editor test",
                     device.wait(Until.findObject(By.text(oldRight)), 20_000))
-                val edit = device.wait(Until.findObject(By.text("Edit")), 12_000)
+                val edit = device.wait(Until.findObject(By.desc("Edit")), 12_000)
                 assertNotNull("Pair edit action missing", edit)
                 edit!!.click()
                 assertNotNull("Pair editor did not open",
@@ -2016,7 +2017,7 @@ class MediaStoreDeviceTest {
 
                 // The globally excluded ancestor must still be a legal target.
                 // Set it through the real pair editor, not directly in Room.
-                val edit = device.wait(Until.findObject(By.text("Edit")), 12_000)
+                val edit = device.wait(Until.findObject(By.desc("Edit")), 12_000)
                 assertNotNull("Pair Edit button missing", edit)
                 edit!!.click()
                 assertNotNull("Pair editor did not open",
@@ -2177,7 +2178,7 @@ class MediaStoreDeviceTest {
                     device.wait(Until.findObject(By.textStartsWith("${baseline.size + 2} remaining ·")), 20_000))
                 desc("Close sorting").click()
                 label("Keep / Trash")
-                device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$"))).last().click()
+                findHomeNode(device, By.res("homeKeepTrash"), "Keep / Trash").click()
                 assertNotNull("The same rule must apply to Keep / Trash",
                     device.wait(Until.findObject(By.textStartsWith(
                         "${baseline.count { it.uri.toString() !in keptUris } + 2} remaining ·")), 20_000))
@@ -4112,12 +4113,10 @@ class MediaStoreDeviceTest {
             .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                val pairTitle = device.wait(
-                    Until.findObject(By.text("SwipeM06Left / SwipeM06Right")), 20000
-                )
+                val pairTitle = findHomeNode(device, By.res("pairCard:$id"), "SwipeM06Left / SwipeM06Right")
                 assertNotNull("Folder pair did not render in the actual Activity; " + foregroundSnapshot(device), pairTitle)
-                assertNotNull(device.wait(Until.findObject(By.text("Left swipe")), 8_000))
-                assertNotNull(device.wait(Until.findObject(By.text("Right swipe")), 8_000))
+                assertNotNull(findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Left destination"))
+                assertNotNull(findHomeNode(device, By.res("folderPreview:${pair.rightPath}"), "Right destination"))
                 captureVisualEvidence("home-populated")
                 val buttons = device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$")))
                 assertTrue("Expected sorting entry for the pair", buttons.isNotEmpty())
@@ -4243,7 +4242,7 @@ class MediaStoreDeviceTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertNotNull(device.wait(Until.findObject(By.text(pair.leftPath)), 20_000))
                 val entries = device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$")))
-                assertEquals("Expected one folder pair and Keep / Trash", 2, entries.size)
+                assertEquals("Expected one folder pair sorting button", 1, entries.size)
                 stage("enter folder sort")
                 entries.first().click()
                 awaitShade(0, "pair start")
@@ -4267,10 +4266,8 @@ class MediaStoreDeviceTest {
                 assertTrue(device.wait(Until.gone(By.text("M07BrowseRight")), 8_000) == true)
                 requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 8_000)).click()
                 assertNotNull(device.wait(Until.findObject(By.text("Keep / Trash")), 12_000))
-                val keepEntries = device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$")))
-                assertEquals(2, keepEntries.size)
                 stage("enter Keep / Trash")
-                keepEntries.last().click()
+                findHomeNode(device, By.res("homeKeepTrash"), "Keep / Trash").click()
                 awaitShade(0, "keep/trash start")
                 swipe(.5f, .62f, .5f, .62f - compactTravel)
                 awaitShade(1, "keep/trash short up")
@@ -4486,10 +4483,11 @@ class MediaStoreDeviceTest {
                     fail("$label expected $expected, saw $actual")
                 }
                 fun coverPoint(path: String): Pair<Int, Int> {
-                    val card = requireNotNull(device.wait(
-                        Until.findObject(By.res("folderPreview:$path")), 12_000))
+                    val card = findHomeNode(device, By.res("folderPreview:$path"), path)
                     val rect = card.visibleBounds
-                    return rect.centerX() to (rect.top + rect.height() / 4)
+                    val thumb = device.findObject(By.res("folderCover:$path"))?.visibleBounds
+                    return if (thumb != null) thumb.centerX() to thumb.centerY()
+                    else (rect.left + (56 * context.resources.displayMetrics.density).toInt()) to rect.centerY()
                 }
                 fun pagePoint() = device.displayWidth / 2 to device.displayHeight / 2
                 fun pageSwipe(left: Boolean) {
