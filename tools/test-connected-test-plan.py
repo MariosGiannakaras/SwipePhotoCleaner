@@ -53,7 +53,7 @@ class ConnectedPlanTest(unittest.TestCase):
 
     def test_screen_partition(self):
         a, b = (set(screen_shard(self.screens, lane)) for lane in LANES)
-        self.assertEqual(len(a), 67)
+        self.assertEqual(len(a), 68)
         self.assertEqual(len(b), 49)
         self.assertFalse(a & b)
         self.assertEqual(a | b, set(self.screens))

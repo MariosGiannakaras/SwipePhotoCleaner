@@ -178,6 +178,13 @@ class SelectedPhotosDeviceTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             assertNotNull("App must show denied-access prompt and preserve durable queue: " +
                 foreground(), device.wait(Until.findObject(By.text("Grant photo access")), 20_000))
+            requireNotNull(device.wait(Until.findObject(By.text("Manage pending and settings")), 8_000)).click()
+            findVisibleListNode(device, "homeList", By.res("homeAllPending"), "Metadata-only pending").click()
+            assertNotNull(device.wait(Until.findObject(By.text("All pending")), 12_000))
+            requireNotNull(device.wait(Until.findObject(By.res("reviewSelectionToggle")), 8_000)).click()
+            requireNotNull(device.wait(Until.findObject(By.res("reviewSelectAll")), 8_000)).click()
+            assertTrue("Provider execution must remain disabled under actual revoked access",
+                device.wait(Until.hasObject(By.res("reviewExecute:move").enabled(false)), 8_000) == true)
         }
         assertEquals(pending, AppDatabase.get(context).dao().pendingFor(uri.toString()))
         println("M06_REAL_REVOKE_DENIED_PASS URI inaccessible, durable pending row intact")

@@ -7,6 +7,12 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: dcfe5582247de90b7c31b7731c5a41e057deb58a
 
+## 2026-11-30 — N08 local gates reconciled, native evidence pending
+
+The exact production checkpoint `90518a2a95f65d91f622ebc913a0f0c2a2677ee7` was reproduced on main. N08-06 stable rerun resolved the transient lint analyzer crash: release lint PASS, zero errors/32 warnings; no suppression or dependency change. Full JVM exact inventory 129 PASS, actual app and instrumentation Kotlin/Java compilation PASS, 66 Kotlin instrumented signatures and 40 legacy-stage ABI references PASS. Release merged manifest PASS v0.1.5/code 6. Audit gate explicitly blocked PENDING evidence as designed. N08-04 last-skip change compiled and exact JVM inventory passed. New native test coverage for comparison correction, metadata-only locked Review, video-ready controls, configuration/history dialog; screenshot inventory 117 connected (68+49), existing 7 recovery frames. Host guards 90/90; changed visual inventory guards reran 15/15. Native test compile passed at final test-only delta. No APK generated or distributed locally.
+
+Review warning classes: mutable ArrayList saveable state always replaces via new copy rather than in-place mutating existing value, frequent list-state reads limited to similarity sheet, no new sensitive permission or export path, compiler opt-in/deprecation warnings non-blocking. Other KTX, screen width advisory, theme/icon and optional package upgrade warnings deferred as unrelated or requiring native visual assessment. Original detail provider/OEM/HEIF, denied access, recovery and lifecycle, large galleries, actual model accuracy and screenshot checks remain evidence obligations. No real Samsung test or representative real private photo corpus is available. The consolidated CI is the next external evidence step, not a release authorization.
+
 ## 2026-11-30 — N08 integrated pre-CI review (in progress; not sign-off)
 
 | ID / severity | Adversarial sequence and finding | Correction / evidence | Remaining acceptance |

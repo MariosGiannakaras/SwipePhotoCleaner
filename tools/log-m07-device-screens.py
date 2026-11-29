@@ -62,6 +62,7 @@ SCREEN_IDS = (
     "gallery-compare-selection",
     "gallery-compare-b",
     "gallery-compare-correction",
+    "configuration-backup",
     "home-reordered-pairs",
     "sort-photo",
     "sort-undo",
