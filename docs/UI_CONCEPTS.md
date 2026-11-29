@@ -89,7 +89,8 @@ Implement agreed visual grouping/order and explicitly approved theme. Do not tre
 
 - **Home:** user approved the revised Home proposal: separate tappable pending-trash control, clearly identified pending counters in destination rows, and conditional Other pending folders section. The initial `Left / Right` sample title is rejected. The default display title must use the actual two folder names (e.g. `Test1 / Test2`), never generic Left/Right placeholders. Apply actual folder names wherever a destination or pair is identified throughout the app, including Sort, Review, Preview and editor. Direction arrows / descriptive gesture accessibility labels remain; Keep / Trash and Compare A/B denote fixed functions, not folder identities. Existing intentional custom names are not generic placeholders; preserve user-provided names and actual paths.
 - **Swipe/Sort:** user approved pair-mode adaptation: actual folder names as title, one compact queue control showing pending count and opening named destinations, large aspect-fit image without crop. Explicitly require mode-appropriate corner icon (trash for Keep/Trash, folder for destination pair; scoped similarity sorting inherits the underlying mode; independent read-only A/B has no mutation queue). Preserve existing controls, count and accessibility.
-- Review one concept at a time; proposals and images only. Next: Pending trash / shared move Review.
+- **Pending Trash:** approved shared selection grid and anchored bottom action bar; Select all shows none/partial/all distinctly; unavailable or in-flight photos show relevant conditional status, never a misleading ordinary actionable selection marker. Preserve safety/consent; no photos automatically mutated.
+- Review one concept at a time; proposals and images only. Next: Pending Move (same Review component).
 
 ## Acceptance / evidence required
 
