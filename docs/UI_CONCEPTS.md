@@ -85,6 +85,11 @@ The user's follow-up specifically requests analysis of elements, information gro
 
 Implement agreed visual grouping/order and explicitly approved theme. Do not treat example copy/counts, hardcoded images, mockup omissions, or the proposals above as authorization to alter media operation semantics or add a new data feature. A proposal affecting persisted data, folder identity, physical operation or independent comparison behavior must be explicitly distinguished from purely visual work. In particular, do not map inline name edits to a physical folder rename or silently change queued paths. Keep the already verified no-mutation consent/recovery behavior and original album selector.
 
+## User-approved concept review — 2026-11-29
+
+- **Home:** user approved the revised Home proposal: separate tappable pending-trash control, clearly identified pending counters in destination rows, and conditional Other pending folders section. The initial `Left / Right` sample title is rejected. The default display title must use the actual two folder names (e.g. `Test1 / Test2`), never generic Left/Right placeholders. Apply actual folder names wherever a destination or pair is identified throughout the app, including Sort, Review, Preview and editor. Direction arrows / descriptive gesture accessibility labels remain; Keep / Trash and Compare A/B denote fixed functions, not folder identities. Existing intentional custom names are not generic placeholders; preserve user-provided names and actual paths.
+- Review one concept at a time; proposals and images only. Next: Swipe/Sort.
+
 ## Acceptance / evidence required
 
 Compare *actual* Android frames in both themes, including all nine reference surfaces, A/B (not pictured), source album sheet (keep functionality), permission denials, empty/long labels, keyboard/full-screen picker, selection checks, destructive confirmation, partial/in-flight receipt, progress/retry and landscape/large font. Validate saved appearance across Activity recreation and process relaunch, System follows UI-mode changes, no changes to queues/pair/source/sort/media when switching. Run host and exact Android integration gates once all changes and pre-CI causal review complete; do not reuse prior audit PASS across changed source. Physical One UI and large-gallery performance evidence remains separate.
