@@ -29,6 +29,8 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
+- **2026-11-29 — Revised A/B concept approved; final coverage check.** Compared actual routes, modal states, Sort group, editor, DAO and PLAN. Existing active-group variant still warrants a visual example (Compare A/B / Clear group, next reference only when 3+ eligible). Found no user-facing Remove pair action despite DAO method; recorded as proposal only, with pending decisions/media/aliases preserved if approved. No source or CI changes; technical milestone status remains 4/12, phase 1/4.
+
 - **2026-11-29 — A/B interaction clarified.** User requires momentary Hold to view B (A at rest, immediate B on press, A on release/cancel) and a synchronized zoom/pan focal transform retained across A/B. Applies to manual and group comparison; update prior toggle tests and strengthen read-only/invalid-access regression evidence. Recorded approved behavior in PLAN.md and docs/UI_CONCEPTS.md. Revised mockup pending approval; no source/CI change.
 
 - **2026-11-29 — User clarified shared destination display names.** Same normalized real destination path must display the same custom name across all pairs and destination-facing views, independent of swipe direction. Alias defaults to folder leaf; editing alias never changes actual path or queued decisions. Separate paths with same leaf remain independent. Approved correction recorded in PLAN.md and docs/UI_CONCEPTS.md; next A/B visual review, then source implementation including persistent shared path aliases/migration. No source edit or CI dispatch.
