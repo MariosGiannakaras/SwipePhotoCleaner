@@ -2,7 +2,10 @@ package com.marios.swipephotocleaner.ui
 
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.lazy.LazyColumn
@@ -135,25 +138,37 @@ internal fun SimilaritySheet(
                     items(groups, key = { it.id }) { group ->
                         OutlinedCard(modifier = Modifier.fillMaxWidth()
                             .testTag("similarityGroup:${group.id}")) {
-                            Row(Modifier.fillMaxWidth()
-                                .then(if (onGroup != null) Modifier.clickable { onGroup(group) } else Modifier)
-                                .padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                group.photos.take(3).forEach { photo ->
-                                    GalleryImage(photo.uri, Modifier.size(48.dp), 128, ContentScale.Crop, photo)
+                            Column(Modifier.fillMaxWidth().padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("${group.photos.size} photos", style = MaterialTheme.typography.titleMedium)
+                                Text(Formatter.formatShortFileSize(context,
+                                    group.photos.sumOf { it.size.coerceAtLeast(0) }) +
+                                    if (group.photos.any { it.size <= 0 }) " + unknown sizes" else "",
+                                    style = MaterialTheme.typography.bodySmall)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    group.photos.take(3).forEachIndexed { index, photo ->
+                                        Box(Modifier.weight(1f).aspectRatio(.85f)
+                                            .clip(RoundedCornerShape(10.dp))) {
+                                            GalleryImage(photo.uri, Modifier.fillMaxSize(), 256, ContentScale.Crop, photo)
+                                            if (index == 2 && group.photos.size > 3) {
+                                                Text("+${group.photos.size - 3}",
+                                                    Modifier.align(Alignment.Center).clip(RoundedCornerShape(8.dp))
+                                                        .background(Color.Black.copy(alpha = .75f)).padding(8.dp),
+                                                    color = Color.White, style = MaterialTheme.typography.titleMedium)
+                                            }
+                                        }
+                                    }
                                 }
-                                Column(Modifier.weight(1f)) {
-                                    Text("${group.photos.size} photos", style = MaterialTheme.typography.titleSmall)
-                                    Text(Formatter.formatShortFileSize(context,
-                                        group.photos.sumOf { it.size.coerceAtLeast(0) }),
-                                        style = MaterialTheme.typography.bodySmall)
-                                    if (onGroup != null) Text("Sort group", style = MaterialTheme.typography.labelSmall)
+                                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = { if (group.photos.all { it in available }) comparing = group },
+                                        modifier = Modifier.weight(1f).testTag("similarityCompare:${group.id}")) {
+                                        Text("Compare A/B")
+                                    }
+                                    if (onGroup != null) FilledTonalButton(onClick = { onGroup(group) },
+                                        modifier = Modifier.weight(1f).testTag("similaritySort:${group.id}")) {
+                                        Text("Sort group")
+                                    }
                                 }
-                            }
-                            Button(onClick = { if (group.photos.all { it in available }) comparing = group },
-                                modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp)
-                                    .testTag("similarityCompare:${group.id}")) {
-                                Text("Compare A/B")
                             }
                         }
                     }

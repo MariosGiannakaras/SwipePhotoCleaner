@@ -4,6 +4,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.*
@@ -58,8 +63,16 @@ fun AlbumPreviewScreen(
                         uris.getOrNull(page)?.let(latestOnPageChanged)
                     }
                 }
-                Header(title, onBack, onDarkSurface = false,
-                    trailingText = "${pager.currentPage + 1}/${uris.size}", subtitle = path)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onBack, modifier = Modifier.width(64.dp)) { Text("Back") }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                        path?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
+                    }
+                    Spacer(Modifier.width(64.dp))
+                }
                 HorizontalPager(
                     state = pager,
                     modifier = Modifier.fillMaxWidth().weight(1f).background(PhotoStage),
@@ -84,6 +97,13 @@ fun AlbumPreviewScreen(
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text("Photo unavailable with current gallery access.", color = Color.White)
                         }
+                    }
+                }
+                Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Text("${pager.currentPage + 1}/${uris.size}",
+                            Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }

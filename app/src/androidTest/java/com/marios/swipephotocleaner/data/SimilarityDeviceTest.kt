@@ -191,7 +191,7 @@ class SimilarityDeviceTest {
                     node("Back").click()
                     node("Possible matches only. Compare before sorting.")
                     assertEquals(beforeExact, dao.progressFor(exactMode))
-                    node("2 photos").click()
+                    findVisibleListNode(device, "similarityResultsList", By.res("similaritySort:${exactGroup.id}"), "Sort exact group").click()
                     requireNotNull(device.wait(Until.findObject(By.textStartsWith("Exact files · 2 remaining")), 30_000))
                     enterCompare()
                     val first = shownPhoto(listOf(a, b))
@@ -218,7 +218,9 @@ class SimilarityDeviceTest {
                     requireNotNull(device.wait(Until.findObject(By.text("Find similar").enabled(true)), 30_000)).click()
                     val visualCount = result.groups.count { it.kind == SimilarityKind.VISUAL }
                     node("Visual duplicates ($visualCount)").click()
-                    node("3 photos").click()
+                    val visualGroup = result.groups.first { it.kind == SimilarityKind.VISUAL &&
+                        it.photos.map { p -> p.uri }.containsAll(listOf(a, b, c)) }
+                    findVisibleListNode(device, "similarityResultsList", By.res("similaritySort:${visualGroup.id}"), "Sort visual group").click()
                     requireNotNull(device.wait(Until.findObject(By.textStartsWith("Visual duplicates · 3 remaining")), 30_000))
                     enterCompare()
                     val visualA = shownPhoto(listOf(a, b, c))

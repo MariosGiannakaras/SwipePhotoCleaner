@@ -344,6 +344,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             )
                             "compare" -> key(permissionRefresh, mediaRevision) {
                                 GalleryCompareScreen(
+                                    aliases = aliases,
                                     photos = photos,
                                     galleryReady = galleryCurrent && !snapshot.failed,
                                     galleryFailed = galleryCurrent && snapshot.failed,

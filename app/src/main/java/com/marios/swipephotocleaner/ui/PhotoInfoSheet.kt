@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.data.GalleryPhoto
@@ -79,11 +80,29 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, onClose: () -> Unit) {
             Column(Modifier.weight(1f, fill = false).fillMaxWidth()
                 .verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                fields.forEach { (label, value) ->
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(label, style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(value, style = MaterialTheme.typography.bodyMedium)
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val compact = maxWidth >= 310.dp && LocalDensity.current.fontScale <= 1.25f
+                    @Composable fun Field(value: Pair<String, String>, modifier: Modifier = Modifier) {
+                        Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(value.first, style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(value.second, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        listOf(fields.take(1), fields.subList(1, 3), fields.subList(3, 6),
+                            fields.subList(6, 8)).forEachIndexed { index, group ->
+                            if (compact && group.size > 1) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    group.forEach { Field(it, Modifier.weight(1f)) }
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    group.forEach { Field(it, Modifier.fillMaxWidth()) }
+                                }
+                            }
+                            if (index < 3) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
                     }
                 }
             }

@@ -13,6 +13,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.ui.platform.LocalDensity
@@ -875,7 +877,7 @@ fun SortDeckScreen(
         .semantics { testTagsAsResourceId = true }) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) {
+            FilledTonalIconButton(onClick = onClose) {
                 Icon(Icons.Default.Close, contentDescription = "Close sorting", tint = MaterialTheme.colorScheme.onSurface)
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -895,7 +897,7 @@ fun SortDeckScreen(
                     style = MaterialTheme.typography.bodySmall)
             }
             Box {
-                IconButton(enabled = !isCommitting, onClick = {
+                FilledTonalIconButton(enabled = !isCommitting, onClick = {
                     if (pendingTrash) onReview(null, true) else showQueues = true
                 }) {
                     BadgedBox(badge = {
@@ -922,12 +924,12 @@ fun SortDeckScreen(
         FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween) {
             Box {
-                OutlinedButton(enabled = !isCommitting && !scopeSaving && cursorLoaded,
+                FilledTonalButton(enabled = !isCommitting && !scopeSaving && cursorLoaded,
                     onClick = { showDates = true },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface,
-                        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)),
                     modifier = Modifier.testTag("sortTimeFilter")) {
-                    Text(scope.range.label, maxLines = 1)
+                    Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp)); Text(scope.range.label, maxLines = 1)
+                    Spacer(Modifier.width(4.dp)); Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
                 }
                 DropdownMenu(expanded = showDates, onDismissRequest = { showDates = false }) {
                     SortRange.entries.forEach { range ->
@@ -954,24 +956,23 @@ fun SortDeckScreen(
                         disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                     ),
                     modifier = Modifier.testTag("sortCompare")
-                ) { Text(if (canCompare) "Compare" else "Compare (2+ needed)") }
+                ) { Text(if (canCompare) "Compare A/B" else "Compare (2+ needed)") }
             }
-            TextButton(
+            FilledTonalButton(
                 enabled = !isCommitting && !scopeSaving && cursorLoaded && galleryReady &&
                     (activeGroup != null || baseOptions.size > 1),
                 onClick = { if (activeGroup != null) activeGroup = null else showSimilarity = true },
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                ),
                 modifier = Modifier.testTag("sortSimilarPhotos")
             ) {
+                if (activeGroup == null) {
+                    Icon(Icons.Default.Collections, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                }
                 Text(if (activeGroup == null) "Find similar" else "Clear group")
             }
         }
         Spacer(Modifier.height(6.dp))
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
-            .clip(RoundedCornerShape(16.dp)).background(PhotoStage)) {
+        Box(Modifier.weight(1f).fillMaxWidth().background(PhotoStage)) {
             // A scope/permission switch cancels the old pointer and bitmap composition.
             key(modeKey, permissionRevision) {
                 SwipePhoto(
@@ -1024,13 +1025,13 @@ fun SortDeckScreen(
                     }
                 )
             }
-            current?.let { photo ->
-                Surface(Modifier.align(Alignment.BottomStart).padding(8.dp),
-                    shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.68f)) {
-                    Text(if (photo.size > 0L) Formatter.formatShortFileSize(context, photo.size) else "Size unknown",
-                        Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelSmall, color = Color.White)
-                }
+        }
+        current?.let { photo ->
+            Surface(Modifier.padding(start = 16.dp, top = 6.dp), shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Text(if (photo.size > 0L) Formatter.formatShortFileSize(context, photo.size) else "Size unknown",
+                    Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -1061,14 +1062,13 @@ fun SortDeckScreen(
                 modifier = Modifier.size(48.dp)
             ) { Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo") }
             Spacer(Modifier.width(12.dp))
-            OutlinedButton(onClick = { showAlbums = true },
+            FilledTonalButton(onClick = { showAlbums = true },
                 enabled = !isCommitting && !scopeSaving && cursorLoaded && galleryReady,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface,
-                        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)),
                 modifier = Modifier.weight(1f).testTag("sortSourceAlbums")) {
                 Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(sourceLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sourceLabel, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
             }
         }
         LinearProgressIndicator(

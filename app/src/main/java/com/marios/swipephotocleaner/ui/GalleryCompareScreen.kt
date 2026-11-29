@@ -10,6 +10,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -41,7 +44,8 @@ internal fun GalleryCompareScreen(
     galleryFailed: Boolean,
     isCurrent: (GalleryPhoto) -> Boolean,
     onRetry: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    aliases: Map<String, String> = emptyMap()
 ) {
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -56,10 +60,11 @@ internal fun GalleryCompareScreen(
     var scanning by remember { mutableStateOf(false) }
     val available = remember(photos) { photos.toHashSet() }
     val validPicks = remember(picks, available) { picks.filter { it in available } }
-    val visible = remember(photos, search) {
+    val visible = remember(photos, search, aliases) {
         val query = search.trim()
         if (query.isEmpty()) photos else photos.filter {
-            it.name.contains(query, ignoreCase = true) || it.path.contains(query, ignoreCase = true)
+            it.name.contains(query, ignoreCase = true) || it.path.contains(query, ignoreCase = true) ||
+                folderDisplayName(it.path, aliases).contains(query, ignoreCase = true)
         }
     }
 
@@ -77,27 +82,31 @@ internal fun GalleryCompareScreen(
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
         .semantics { testTagsAsResourceId = true }.testTag("galleryCompare")) {
-        Header("Compare photos (A/B)", onBack = onClose, onDarkSurface = false)
+        Header("Compare photos (A/B)", onBack = onClose, subtitle = "All accessible photos · read-only")
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("All accessible photos · read-only", color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.titleMedium)
-            Text("Choose two photos, or find similar photos across the entire accessible gallery.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = { closeKeyboard(); scanning = true }, enabled = galleryReady && photos.size > 1,
-                modifier = Modifier.fillMaxWidth().testTag("galleryCompareSimilar"),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))) {
-                Text("Find similar photos")
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val compact = maxWidth >= 330.dp && LocalDensity.current.fontScale <= 1.2f
+                val searchField: @Composable (Modifier) -> Unit = { modifier ->
+                    OutlinedTextField(search, { search = it }, singleLine = true,
+                        placeholder = { Text("Search photos or folders") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = modifier.testTag("galleryCompareSearch"),
+                        )
+                }
+                val findSimilar: @Composable (Modifier) -> Unit = { modifier ->
+                    FilledTonalButton(onClick = { closeKeyboard(); scanning = true },
+                        enabled = galleryReady && photos.size > 1,
+                        modifier = modifier.testTag("galleryCompareSimilar")) { Text("Find similar") }
+                }
+                if (compact) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    searchField(Modifier.weight(1f)); findSimilar(Modifier)
+                } else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    searchField(Modifier.fillMaxWidth()); findSimilar(Modifier.fillMaxWidth())
+                }
             }
-            OutlinedTextField(search, { search = it }, singleLine = true,
-                label = { Text("Search photos or folders") },
-                modifier = Modifier.fillMaxWidth().testTag("galleryCompareSearch"),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    focusedLabelColor = MaterialTheme.colorScheme.onSurface, unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    focusedBorderColor = MaterialTheme.colorScheme.onSurface, unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                    cursorColor = MaterialTheme.colorScheme.onSurface))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("${validPicks.size}/2 selected · ${visible.size} photos",
                     Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
@@ -140,7 +149,7 @@ internal fun GalleryCompareScreen(
                             }) {
                             GalleryImage(photo.uri, Modifier.fillMaxSize(), 256, ContentScale.Crop, photo)
                             if (index >= 0) Surface(Modifier.align(Alignment.TopEnd).padding(5.dp),
-                                color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(6.dp)) {
+                                color = MaterialTheme.colorScheme.primary, shape = androidx.compose.foundation.shape.CircleShape) {
                                 Text(slot, color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
                             }
                         }
