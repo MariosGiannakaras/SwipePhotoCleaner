@@ -7,6 +7,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-11-29 — exact evidence-guard integrated dispatch
+
+[CI #149](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46289096560) in progress at exact source `855cebcdc9a52de031f87e67d851896674deb8aa`: primary 141428353866, extra 141428353607, recovery 141428353820. Verified 90/90 host tests in fresh run, Python compilation and Bash syntax, source-matched 122 frame inventory, git diff --check, matched remote tree, previous #148 complete SUCCESS, no active/queued run or open PR and nonforce advance ahead 3/behind 0. Only CI evidence/tooling and documentation differ from #148 application/test inputs. CI-PREV-01 remains blocking until actual strict report validation and full runtime evidence; no sign-off/packaging ahead of evidence. Main successor docs-only.
+
 ## 2026-11-29 — #148 complete integrated PASS; exact frame reconciliation
 
 [CI #148](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46285628411), exact source `b9708052a25f3174b089505e721ac8b8b1fe48ea`, completed SUCCESS in all three jobs. Ten consecutive failures #138–147 ended. Actual logs and Jobs API establish:
