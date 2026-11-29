@@ -9,6 +9,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,6 +43,7 @@ fun FolderPicker(
     onClose: () -> Unit,
     aliases: Map<String, String> = emptyMap()
 ) {
+    var showNewFolder by rememberSaveable { mutableStateOf(false) }
     var newFolder by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -69,14 +74,15 @@ fun FolderPicker(
             else choose(path)
         }
     }
-    // An expanded sheet with a bounded list leaves the new-folder input and
-    // confirmation visible when Android's IME reduces the available height.
-    ModalBottomSheet(onDismissRequest = onClose,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }
-            .imePadding().padding(horizontal = 16.dp, vertical = 4.dp),
+    // A full-screen single-choice surface keeps the list searchable and
+    // leaves path creation in a separate, cancellable dialog.
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+      Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }
+            .imePadding().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onClose) { Text("Back") }
                 Text("Choose folder", style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f))
                 TextButton(onClick = {
@@ -96,9 +102,11 @@ fun FolderPicker(
                 style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(query, { query = it }, singleLine = true,
                 placeholder = { if (query.isEmpty()) Text("Search folders") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().testTag("folderPickerSearch")
                     .semantics { contentDescription = "Search folders" })
-            LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 440.dp),
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("folderPickerList"),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(visible, key = { it.path }) { row ->
                     val path = row.path
@@ -123,21 +131,43 @@ fun FolderPicker(
                                 style = MaterialTheme.typography.labelSmall)
                         }
                     }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
-                if (visible.isEmpty()) item { Text("No matching albums", style = MaterialTheme.typography.bodySmall) }
+                if (visible.isEmpty()) item { Text("No matching folders", style = MaterialTheme.typography.bodySmall) }
             }
             HorizontalDivider()
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            OutlinedTextField(
-                newFolder, { newFolder = it }, singleLine = true,
-                label = { Text("New folder (e.g. Pictures/Sorted)") },
-                modifier = Modifier.fillMaxWidth().testTag("folderPickerNew")
-            )
-            Button(
-                onClick = { FolderRules.normalize(newFolder)?.let { choose(it) } },
-                enabled = FolderRules.normalize(newFolder) != null,
-                modifier = Modifier.fillMaxWidth().testTag("folderPickerUseNew")
-            ) { Text("Use new folder") }
+            Button(onClick = {
+                focusManager.clearFocus(force = true)
+                keyboard?.hide()
+                newFolder = ""
+                showNewFolder = true
+            }, modifier = Modifier.fillMaxWidth().testTag("folderPickerOpenNew")) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Spacer(Modifier.width(8.dp)); Text("New folder")
+            }
         }
+        if (showNewFolder) AlertDialog(
+            onDismissRequest = { showNewFolder = false },
+            title = { Text("New folder") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(newFolder, { newFolder = it }, singleLine = true,
+                        label = { Text("Folder path") },
+                        placeholder = { Text("Pictures/Sorted") },
+                        modifier = Modifier.fillMaxWidth().testTag("folderPickerNew"))
+                    Text(if (exclusions) "Applies on all storage volumes." else "Same storage volume as the photo.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            dismissButton = { TextButton(onClick = { showNewFolder = false }) { Text("Cancel") } },
+            confirmButton = {
+                Button(onClick = { FolderRules.normalize(newFolder)?.let { choose(it) } },
+                    enabled = FolderRules.normalize(newFolder) != null,
+                    modifier = Modifier.testTag("folderPickerUseNew")) { Text("Use folder") }
+            },
+            modifier = Modifier.semantics { testTagsAsResourceId = true }
+        )
+      }
     }
 }

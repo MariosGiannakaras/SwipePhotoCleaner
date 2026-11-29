@@ -61,6 +61,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.IndeterminateCheckBox
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -1167,41 +1168,10 @@ fun ReviewScreen(
                 TextButton(onClick = { showingErrors = true }) { Text("Details") }
             }
         }
-        if (showSelection) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(selected.size.toString() + " selected", Modifier.weight(1f))
-                IconButton(
-                    onClick = onSelectAll,
-                    enabled = selectableUris.isNotEmpty()
-                ) {
-                    Icon(
-                        if (allSelected) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
-                        contentDescription = if (allSelected) "Deselect all" else "Select all"
-                    )
-                }
-                Box {
-                    IconButton(onClick = { overflow = true }, enabled = !busy,
-                        modifier = Modifier.testTag("reviewMoreActions")) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "More selection actions")
-                    }
-                    DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
-                        if (!isTrash) DropdownMenuItem(
-                            text = { Text("Change destination") },
-                            onClick = { overflow = false; changeDestination = true },
-                            enabled = !busy && selected.isNotEmpty()
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Remove from list") },
-                            onClick = { overflow = false; onRemove(selected) },
-                            enabled = !busy && selected.isNotEmpty()
-                        )
-                    }
-                }
-            }
-        }
+        if (showSelection) Text("${selected.size} selected",
+            Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium)
         if (queue.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("No pending photos")
@@ -1228,7 +1198,8 @@ fun ReviewScreen(
                     val photo = photosByUri[item.photoUri]
                     val isSelected = item.photoUri in selected
                     Box(
-                        Modifier.aspectRatio(1f).background(Color.DarkGray)
+                        Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .testTag("reviewTile:${item.photoUri}")
                             .semantics {
                                 // Expose selection on the actionable tile itself. The
@@ -1251,28 +1222,24 @@ fun ReviewScreen(
                         if (photo != null) {
                             GalleryImage(photo.uri, Modifier.fillMaxSize(), 260, ContentScale.Crop, photo)
                         } else {
-                            Text("Unavailable", Modifier.align(Alignment.Center), color = Color.White)
+                            Text("Unavailable", Modifier.align(Alignment.Center),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        if (isSelected) {
-                            // An opaque badge and white glyph keep the check visible
-                            // independently of the underlying thumbnail's color.
-                            Box(
-                                Modifier.align(Alignment.TopEnd).padding(6.dp)
-                                    .size(26.dp).background(Color.White, CircleShape),
-                                contentAlignment = Alignment.Center
+                        if (showSelection && item.photoUri in selectableUris) {
+                            if (isSelected) Box(Modifier.matchParentSize().border(
+                                2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp)))
+                            // An unavailable item may still be selected for safe queue
+                            // removal, but never shows an ordinary unselected marker.
+                            if (isSelected || photo != null) Box(
+                                Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp)
+                                    .background(if (isSelected) MaterialTheme.colorScheme.primary
+                                        else Color.Black.copy(alpha = .72f), CircleShape)
+                                    .border(2.dp, if (isSelected) MaterialTheme.colorScheme.onPrimary
+                                        else Color.White, CircleShape), contentAlignment = Alignment.Center
                             ) {
-                                Box(
-                                    Modifier.size(22.dp).background(Color(0xFF1D5BC7), CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Default.Check,
-                                        contentDescription = "Selected",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(16.dp)
-                                            .testTag("reviewSelectedBadge:${item.photoUri}")
-                                    )
-                                }
+                                if (isSelected) Icon(Icons.Default.Check,
+                                    contentDescription = "Selected", tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(16.dp).testTag("reviewSelectedBadge:${item.photoUri}"))
                             }
                         }
                         val stateLabel = when (item.operationState) {
@@ -1289,18 +1256,45 @@ fun ReviewScreen(
                     }
                 }
             }
-            if (showSelection) {
-                Button(
-                    enabled = !busy && selected.isNotEmpty(),
-                    onClick = { onExecute(selected) },
-                    colors = if (isTrash) ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    ) else ButtonDefaults.buttonColors(),
-                    modifier = Modifier.fillMaxWidth().padding(12.dp)
-                        .testTag("reviewExecute:${if (isTrash) "trash" else "move"}:${selected.size}")
-                ) {
-                    Text((if (isTrash) "Move to trash (" else "Move (") + selected.size + ")")
+            if (showSelection) Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalIconButton(onClick = onSelectAll, enabled = selectableUris.isNotEmpty()) {
+                        Icon(when {
+                            allSelected -> Icons.Default.CheckBox
+                            selected.any { it in selectableUris } -> Icons.Default.IndeterminateCheckBox
+                            else -> Icons.Default.CheckBoxOutlineBlank
+                        }, contentDescription = if (allSelected) "Deselect all" else "Select all")
+                    }
+                    Box {
+                        FilledTonalIconButton(onClick = { overflow = true }, enabled = !busy,
+                            modifier = Modifier.testTag("reviewMoreActions")) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More selection actions")
+                        }
+                        DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
+                            if (!isTrash) DropdownMenuItem(text = { Text("Change destination") },
+                                onClick = { overflow = false; changeDestination = true },
+                                enabled = !busy && selected.isNotEmpty())
+                            DropdownMenuItem(text = { Text("Remove from list") },
+                                onClick = { overflow = false; onRemove(selected) },
+                                enabled = !busy && selected.isNotEmpty())
+                        }
+                    }
+                    Button(enabled = !busy && selected.isNotEmpty(), onClick = { onExecute(selected) },
+                        colors = if (isTrash) ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
+                        ) else ButtonDefaults.buttonColors(),
+                        modifier = Modifier.weight(1f)
+                            .testTag("reviewExecute:${if (isTrash) "trash" else "move"}:${selected.size}"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Icon(if (isTrash) Icons.Default.Delete else Icons.Default.Folder,
+                            contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text((if (isTrash) "Move to trash (" else "Move (") + selected.size + ")")
+                    }
                 }
             }
         }

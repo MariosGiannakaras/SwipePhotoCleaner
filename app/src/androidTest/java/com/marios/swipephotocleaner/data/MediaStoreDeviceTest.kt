@@ -1033,30 +1033,36 @@ class MediaStoreDeviceTest {
                                     bounds.left >= tile.left && bounds.bottom <= tile.bottom &&
                                         bounds.left >= 0 && bounds.top >= 0 &&
                                         bounds.right <= bitmap.width && bounds.bottom <= bitmap.height)
-                                var white = 0
-                                var shortArmWhite = 0
-                                var longArmWhite = 0
-                                var blue = 0
-                                for (y in bounds.top until bounds.bottom) {
-                                    for (x in bounds.left until bounds.right) {
-                                        val color = bitmap.getPixel(x, y)
-                                        if (Color.red(color) >= 240 && Color.green(color) >= 240 &&
-                                            Color.blue(color) >= 240) {
-                                            white++
-                                            val u = (x - bounds.left + 0.5f) / bounds.width()
-                                            val v = (y - bounds.top + 0.5f) / bounds.height()
-                                            if (u in 0.18f..0.42f && v in 0.48f..0.78f) shortArmWhite++
-                                            if (u in 0.56f..0.85f && v in 0.24f..0.56f) longArmWhite++
-                                        }
-                                        if (Color.red(color) in 20..45 && Color.green(color) in 75..110 &&
-                                            Color.blue(color) in 180..220) blue++
-                                    }
-                                }
+                                fun closeColor(pixel: Int, expected: Int): Boolean =
+                                    kotlin.math.abs(Color.red(pixel) - Color.red(expected)) <= 12 &&
+                                        kotlin.math.abs(Color.green(pixel) - Color.green(expected)) <= 12 &&
+                                        kotlin.math.abs(Color.blue(pixel) - Color.blue(expected)) <= 12
+                                // The glyph uses onPrimary on primary in both approved themes.
+                                val palettes = listOf(0xFF5B4299.toInt() to Color.WHITE,
+                                    0xFFC7B6FF.toInt() to 0xFF25164B.toInt())
                                 val area = bounds.width() * bounds.height()
-                                val hasBadge = white > area / 30 && shortArmWhite > area / 100 &&
-                                    longArmWhite > area / 100 && blue > area / 2
-                                assertEquals("Actual selection badge at $bounds (white=$white, " +
-                                    "short=$shortArmWhite, long=$longArmWhite, blue=$blue, area=$area)",
+                                val hasBadge = palettes.any { (fill, glyph) ->
+                                    var ink = 0
+                                    var shortArm = 0
+                                    var longArm = 0
+                                    var background = 0
+                                    for (y in bounds.top until bounds.bottom) {
+                                        for (x in bounds.left until bounds.right) {
+                                            val pixel = bitmap.getPixel(x, y)
+                                            if (closeColor(pixel, glyph)) {
+                                                ink++
+                                                val u = (x - bounds.left + 0.5f) / bounds.width()
+                                                val v = (y - bounds.top + 0.5f) / bounds.height()
+                                                if (u in 0.18f..0.42f && v in 0.48f..0.78f) shortArm++
+                                                if (u in 0.56f..0.85f && v in 0.24f..0.56f) longArm++
+                                            }
+                                            if (closeColor(pixel, fill)) background++
+                                        }
+                                    }
+                                    ink > area / 30 && shortArm > area / 100 &&
+                                        longArm > area / 100 && background > area / 2
+                                }
+                                assertEquals("Actual theme-colored selection badge at $bounds",
                                     checked, hasBadge)
                             }
                             return
@@ -1978,6 +1984,7 @@ class MediaStoreDeviceTest {
                 add!!.click()
                 assertNotNull("Real folder picker was not displayed",
                     device.wait(Until.findObject(By.text("Choose folder")), 12_000))
+                requireNotNull(device.wait(Until.findObject(By.res("folderPickerOpenNew")), 12_000)).click()
                 val newPath = device.wait(Until.findObject(By.res("folderPickerNew")), 12_000)
                 assertNotNull("Folder picker new-path input missing", newPath)
                 newPath!!.setText(excludedRoot)
