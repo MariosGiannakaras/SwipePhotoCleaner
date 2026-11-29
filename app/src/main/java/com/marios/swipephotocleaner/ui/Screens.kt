@@ -63,9 +63,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.IndeterminateCheckBox
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -83,6 +80,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.state.ToggleableState
 import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.SortCursor
 import com.marios.swipephotocleaner.core.SortKey
@@ -471,11 +469,12 @@ fun PairEditorScreen(
     }, onClose = { pickerFor = null })
     confirmRemoval?.let { saved ->
         AlertDialog(
+            modifier = Modifier.semantics { testTagsAsResourceId = true },
             onDismissRequest = { if (!saving) confirmRemoval = null },
             icon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
             title = { Text("Remove pair?") },
             text = {
-                Column(Modifier.semantics { testTagsAsResourceId = true }.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Only the saved pair configuration will be removed. No files or folders will be deleted. Unsaved edits to this pair will be discarded.")
                     if (confirmedLeft + confirmedRight > 0) {
                         Text("Pending photos", style = MaterialTheme.typography.titleSmall)
@@ -491,7 +490,7 @@ fun PairEditorScreen(
                     onRemove(saved, confirmedLeft, confirmedRight)
                 }, enabled = !saving && !removalBlocked,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.testTag("confirmRemovePair")) { Text("Remove pair") }
+                    modifier = Modifier.testTag("confirmRemovePair").semantics { testTagsAsResourceId = true }) { Text("Remove pair") }
             },
             dismissButton = { TextButton(onClick = { confirmRemoval = null }) { Text("Cancel") } }
         )
@@ -1272,23 +1271,27 @@ fun ReviewScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     val anySelected = selected.any { it in selectableUris }
-                    FilledTonalIconButton(onClick = onSelectAll, enabled = selectableUris.isNotEmpty(),
+                    // A stable native tri-state checkbox reflects none, partial
+                    // and all without changing its accessibility identity or
+                    // relying on a dynamically replaced content description.
+                    TriStateCheckbox(
+                        state = when {
+                            allSelected -> ToggleableState.On
+                            anySelected -> ToggleableState.Indeterminate
+                            else -> ToggleableState.Off
+                        },
+                        onClick = onSelectAll,
+                        enabled = selectableUris.isNotEmpty(),
                         modifier = Modifier.testTag("reviewSelectAll").semantics {
-                            // Own the changing action label on the actionable node,
-                            // not a decorative child which Android may cache/prune.
-                            contentDescription = if (allSelected) "Deselect all" else "Select all"
+                            testTagsAsResourceId = true
+                            contentDescription = "Select all"
                             stateDescription = when {
                                 allSelected -> "All selected"
                                 anySelected -> "Partially selected"
                                 else -> "None selected"
                             }
-                        }) {
-                        Icon(when {
-                            allSelected -> Icons.Default.CheckBox
-                            anySelected -> Icons.Default.IndeterminateCheckBox
-                            else -> Icons.Default.CheckBoxOutlineBlank
-                        }, contentDescription = null)
-                    }
+                        }
+                    )
                     Box {
                         FilledTonalIconButton(onClick = { overflow = true }, enabled = !busy,
                             modifier = Modifier.testTag("reviewMoreActions")) {

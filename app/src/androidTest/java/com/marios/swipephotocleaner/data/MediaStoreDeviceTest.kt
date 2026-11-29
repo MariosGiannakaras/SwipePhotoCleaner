@@ -362,7 +362,7 @@ class MediaStoreDeviceTest {
                 assertEquals(firstProgress, dao.progressFor(firstProgress.modeKey))
                 unchangedMedia()
                 remove()
-                node(By.res("confirmRemovePair")).click()
+                node(By.res("confirmRemovePair").enabled(true)).click()
                 node(By.res("homeList"))
                 assertNull(dao.pairFor(firstId))
                 assertNull(dao.progressFor(firstProgress.modeKey))
@@ -1746,22 +1746,29 @@ class MediaStoreDeviceTest {
                 val select = device.wait(Until.findObject(By.text("Select")), 10_000)
                 assertNotNull("Review selection control missing", select)
                 select!!.click()
-                val all = device.wait(Until.findObject(By.desc("Select all")), 10_000)
-                assertNotNull("Review select-all missing", all)
-                all!!.click()
+                fun selectAllState(checked: Boolean) = requireNotNull(device.wait(
+                    Until.findObject(By.desc("Select all").checkable(true).checked(checked).enabled(true)),
+                    10_000)) {
+                    "Select-all checkbox did not expose checked=$checked: " + foregroundSnapshot(device)
+                }
+                selectAllState(false).click()
                 assertNotNull("Seven selected decisions not reflected by UI",
                     device.wait(Until.findObject(By.text("7 selected")), 10_000))
-                val deselect = requireNotNull(device.wait(
-                    Until.findObject(By.res("reviewSelectAll").desc("Deselect all")), 8_000)) {
-                    "Select-all action did not expose its selected state: " + foregroundSnapshot(device)
-                }
-                deselect.click()
+                // The actionable node must advertise the native checked state,
+                // not a stale dynamically replaced action description.
+                selectAllState(true).click()
                 assertNotNull("Deselect all must keep selection mode and clear the entire selection",
                     device.wait(Until.findObject(By.text("0 selected")), 8_000))
                 awaitReviewCheckedTiles(device, photos.associate { it.toString() to false },
                     verifyPixels = true)
-                requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
+                selectAllState(false)
+                requireNotNull(device.wait(
+                    Until.findObject(By.res("reviewTile:${photos.first()}")), 8_000)).click()
+                assertNotNull("Partial selection must stay actionable",
+                    device.wait(Until.findObject(By.text("1 selected")), 8_000))
+                selectAllState(false).click()
                 assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
+                selectAllState(true)
                 // Capture the actual frame even on failure. Verify every
                 // URI's actionable checked state and every rendered glyph.
                 captureVisualEvidence("review-multi-selected")
@@ -3902,7 +3909,7 @@ class MediaStoreDeviceTest {
      * the upper portion of the moving card (as in the swipe reference),
      * not clipped offscreen at either departing edge.
      */
-    private fun assertDraggedLabelIsVisiblyOnScreen(right: Boolean) {
+    private fun assertDraggedLabelIsVisiblyOnScreen(right: Boolean, stage: Rect) {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         val imageFile = File(context.cacheDir, "m07-drag-label-${if (right) "right" else "left"}.png")
         try {
@@ -3912,12 +3919,16 @@ class MediaStoreDeviceTest {
                 "Cannot decode active drag label screenshot"
             }
             try {
-                val x0 = (image.width * 0.22f).toInt()
-                val x1 = (image.width * 0.78f).toInt()
-                // The destination title is deliberately near the card's top,
-                // beneath the status area, rather than vertically centered.
-                val y0 = (image.height * 0.08f).toInt()
-                val y1 = (image.height * 0.28f).toInt()
+                assertTrue("Invalid stationary photo stage: $stage",
+                    stage.width() > 0 && stage.height() > 0 &&
+                        stage.left >= 0 && stage.top >= 0 &&
+                        stage.right <= image.width && stage.bottom <= image.height)
+                val x0 = stage.left + (stage.width() * 0.22f).toInt()
+                val x1 = stage.left + (stage.width() * 0.78f).toInt()
+                // Inspect the actual stationary photo stage, not the header or
+                // date/similarity controls (whose light surfaces are near-white).
+                val y0 = stage.top + (stage.height() * 0.02f).toInt()
+                val y1 = stage.top + (stage.height() * 0.28f).toInt()
                 var whiteSamples = 0
                 for (y in y0 until y1 step 3) {
                     for (x in x0 until x1 step 3) {
@@ -3934,12 +3945,11 @@ class MediaStoreDeviceTest {
                 )
                 // A center-band-only assertion passed even when long text or
                 // the arrow was visibly cut off at the left/right display edge.
-                val edgeWidth = (image.width * 0.025f).toInt().coerceAtLeast(1)
+                val edgeWidth = (stage.width() * 0.025f).toInt().coerceAtLeast(1)
                 var edgeWhiteSamples = 0
-                for (y in (image.height * 0.12f).toInt()
-                    until (image.height * 0.23f).toInt() step 3) {
+                for (y in y0 until y1 step 3) {
                     for (edge in 0 until edgeWidth step 2) {
-                        for (x in intArrayOf(edge, image.width - 1 - edge)) {
+                        for (x in intArrayOf(stage.left + edge, stage.right - 1 - edge)) {
                             val pixel = image.getPixel(x, y)
                             if (Color.red(pixel) >= 225 &&
                                 Color.green(pixel) >= 225 &&
@@ -3985,6 +3995,10 @@ class MediaStoreDeviceTest {
                 assertNotNull("Synthetic photo not rendered in Sort",
                     device.wait(Until.findObject(By.desc("Photo")), 16_000))
                 awaitBlueSyntheticPhotoVisible("drag-rest")
+                val photoStage = requireNotNull(device.wait(
+                    Until.findObject(By.desc("Photo")), 10_000)) {
+                    "Stationary Sort photo stage missing: " + foregroundSnapshot(device)
+                }.visibleBounds
 
                 val width = device.displayWidth.toFloat()
                 val x = width * 0.5f
@@ -4025,7 +4039,7 @@ class MediaStoreDeviceTest {
                         assertTrue("Destination overlay missing during $label drag",
                             device.wait(Until.hasObject(By.text(label)), 8000) == true)
                         captureVisualEvidence(capture)
-                        assertDraggedLabelIsVisiblyOnScreen(right)
+                        assertDraggedLabelIsVisiblyOnScreen(right, photoStage)
                         for (step in 4 downTo 0) {
                             SystemClock.sleep(65)
                             inject(MotionEvent.ACTION_MOVE, x + sign * width * step * 0.045f)
@@ -5240,7 +5254,13 @@ class MediaStoreDeviceTest {
         persistentDao.savePending(queued)
         val app = context.applicationContext as android.app.Application
         val vm = OrganizerViewModel(app)
-        val mode = "permission-revision-test:" + System.nanoTime()
+        val token = System.nanoTime()
+        val pairId = persistentDao.savePair(FolderPair(
+            leftPath = "Pictures/SPCPermissionLeft_$token/",
+            rightPath = "Pictures/SPCPermissionRight_$token/"
+        ))
+        val pair = requireNotNull(persistentDao.pairFor(pairId))
+        val mode = "pair:$pairId"
         try {
             InstrumentationRegistry.getInstrumentation().uiAutomation
                 .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
@@ -5262,7 +5282,7 @@ class MediaStoreDeviceTest {
             assertFalse("Reserved new revision must reject old gesture", vm.isGalleryPhotoCurrent(oldPhoto, firstRevision))
             assertEquals(firstRevision, vm.gallerySnapshot.value.permissionRevision)
             val rejected = kotlinx.coroutines.CompletableDeferred<Boolean>()
-            vm.decide(oldPhoto, null, true, true, mode,
+            vm.decide(oldPhoto, pair.rightPath, false, true, mode,
                 com.marios.swipephotocleaner.core.SortCursor.END, firstRevision) { rejected.complete(it) }
             assertFalse(kotlinx.coroutines.withTimeout(10_000) { rejected.await() })
             val rejectedBrowse = kotlinx.coroutines.CompletableDeferred<Boolean>()
@@ -5300,7 +5320,27 @@ class MediaStoreDeviceTest {
                 persistentDao.progressFor(mode))
             assertNull(persistentDao.pendingFor(unqueuedUri.toString()))
             assertNull(persistentDao.keptFor(unqueuedUri.toString()))
+
+            // Confirmed removal deletes only the saved pair and associated
+            // cursor: a still-current gallery photo must not revive that mode.
+            assertTrue(persistentDao.removePairIfUnchanged(pair, 0, 0))
+            assertNull(persistentDao.progressFor(mode))
+            val removedBrowse = kotlinx.coroutines.CompletableDeferred<Boolean>()
+            vm.saveProgress(mode, freshPhoto, newRevision) { removedBrowse.complete(it) }
+            assertFalse("Removed pair must reject even a fresh vertical gesture",
+                kotlinx.coroutines.withTimeout(10_000) { removedBrowse.await() })
+            val removedDecision = kotlinx.coroutines.CompletableDeferred<Boolean>()
+            vm.decide(freshPhoto, pair.rightPath, false, true, mode,
+                com.marios.swipephotocleaner.core.SortCursor.END, newRevision) { removedDecision.complete(it) }
+            assertFalse("Removed pair must reject even a fresh classification",
+                kotlinx.coroutines.withTimeout(10_000) { removedDecision.await() })
+            assertNull(persistentDao.progressFor(mode))
+            assertNull(persistentDao.pendingFor(unqueuedUri.toString()))
+            assertNull(persistentDao.keptFor(unqueuedUri.toString()))
+            assertEquals(queued, persistentDao.pendingFor(uri.toString()))
         } finally {
+            persistentDao.deletePair(pair)
+            persistentDao.clearPairProgress(mode)
             persistentDao.removePending(listOf(uri.toString(), unqueuedUri.toString()))
             persistentDao.removeKept(unqueuedUri.toString())
         }
