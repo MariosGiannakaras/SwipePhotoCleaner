@@ -139,6 +139,20 @@ class MediaStoreDeviceTest {
             device.pressBack()
             node(By.res("homeList"))
         }
+        fun awaitDismissed(sheet: BySelector, underlying: BySelector) {
+            try {
+                assertTrue("Theme overlay did not dismiss: $sheet",
+                    device.wait(Until.gone(sheet), 15_000) == true)
+                node(underlying)
+                device.waitForIdle()
+                assertTrue("Theme overlay remained after idle: $sheet",
+                    device.wait(Until.gone(sheet), 5_000) == true)
+                node(underlying)
+            } catch (failure: Throwable) {
+                runCatching { captureVisualEvidence("appearance-navigation-diagnostic", awaitIdle = false) }
+                throw failure
+            }
+        }
         fun select(choice: Appearance) {
             findVisibleListNode(device, "settingsList", By.res("appearance:${choice.name}"),
                 "Appearance ${choice.label}") { foregroundSnapshot(device) }.click()
@@ -180,7 +194,7 @@ class MediaStoreDeviceTest {
                     assertThemedPhotoStatusBar(scenario, "Full-screen folder picker $suffix")
                     captureVisualEvidence("appearance-folder-picker-$suffix")
                     device.pressBack()
-                    node(By.res("pairEditorSave"))
+                    awaitDismissed(By.res("folderPickerSearch"), By.res("pairEditorSave"))
                     backHome()
 
                     findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Move queue").click()
@@ -200,8 +214,11 @@ class MediaStoreDeviceTest {
                     assertThemedPhotoStatusBar(scenario, "Photo information $suffix")
                     captureVisualEvidence("appearance-info-$suffix")
                     node(By.text("Done")).click()
+                    awaitDismissed(By.text("Photo information"), By.res("albumPreview"))
+                    // Still exercise actual system Back, but only once the
+                    // bottom-sheet window has demonstrably dismissed.
                     device.pressBack()
-                    node(By.res("reviewGrid"))
+                    awaitDismissed(By.res("albumPreview"), By.res("reviewGrid"))
                     backHome()
 
                     findHomeNode(device, By.res("homePendingTrash"), "Pending trash").click()
@@ -221,12 +238,15 @@ class MediaStoreDeviceTest {
                     assertThemedPhotoStatusBar(scenario, "Source albums $suffix")
                     captureVisualEvidence("appearance-source-albums-$suffix")
                     device.pressBack()
+                    awaitDismissed(By.text("Source albums"), By.res("sortSourceAlbums"))
                     node(By.res("sortSimilarPhotos").enabled(true)).click()
                     node(By.text("Possible matches only. Compare before sorting."))
                     node(By.text("2 photos"))
                     assertThemedPhotoStatusBar(scenario, "Similarity results $suffix")
                     captureVisualEvidence("appearance-similarity-$suffix")
                     device.pressBack()
+                    awaitDismissed(By.text("Possible matches only. Compare before sorting."),
+                        By.desc("Close sorting"))
                     node(By.desc("Close sorting")).click()
                     node(By.res("homeList"))
 
@@ -243,7 +263,7 @@ class MediaStoreDeviceTest {
                     node(By.text("A · first photo"))
                     captureVisualEvidence("appearance-ab-comparison-$suffix")
                     device.pressBack()
-                    node(By.res("galleryCompareSearch"))
+                    awaitDismissed(By.res("similarityComparison"), By.res("galleryCompareSearch"))
                     backHome()
 
                     scenario.recreate()
@@ -1221,15 +1241,13 @@ class MediaStoreDeviceTest {
                 captureVisualEvidence("trash-review")
                 requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
                 requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
-                val trashAction = requireNotNull(device.wait(
-                    Until.findObject(By.text("Move to trash (1)")), 8_000))
+                awaitReviewExecute(device, isTrash = true, count = 1)
                 captureVisualEvidence("trash-selected")
-                trashAction.click()
+                clickReviewExecute(device, isTrash = true, count = 1)
                 assertNotNull(device.wait(Until.findObject(By.text("Move to system trash?")), 8_000))
                 captureVisualEvidence("trash-confirmation")
                 requireNotNull(device.wait(Until.findObject(By.text("Cancel")), 8_000)).click()
-                assertNotNull("Cancelled app confirmation must retain selection",
-                    device.wait(Until.findObject(By.text("Move to trash (1)")), 8_000))
+                awaitReviewExecute(device, isTrash = true, count = 1)
                 captureVisualEvidence("trash-return-selected")
             }
             device.pressBack()
@@ -1297,6 +1315,48 @@ class MediaStoreDeviceTest {
             it.resourceName.orEmpty().removePrefix("reviewTile:")
         }
 
+    /** Same real checkmark pixel oracle for phone and a clipped wide grid. */
+    private fun reviewSelectionGlyph(bitmap: Bitmap, tile: Rect): Boolean? {
+        val density = context.resources.displayMetrics.density
+        val inset = (6 * density).roundToInt() +
+            ((26 * density).roundToInt() - (16 * density).roundToInt()) / 2
+        val side = (16 * density).roundToInt()
+        val bounds = Rect(tile.right - inset - side, tile.top + inset,
+            tile.right - inset, tile.top + inset + side)
+        if (bounds.left < tile.left || bounds.bottom > tile.bottom ||
+            bounds.left < 0 || bounds.top < 0 ||
+            bounds.right > bitmap.width || bounds.bottom > bitmap.height || bounds.isEmpty) return null
+        fun closeColor(pixel: Int, expected: Int): Boolean =
+            kotlin.math.abs(Color.red(pixel) - Color.red(expected)) <= 12 &&
+                kotlin.math.abs(Color.green(pixel) - Color.green(expected)) <= 12 &&
+                kotlin.math.abs(Color.blue(pixel) - Color.blue(expected)) <= 12
+        // The glyph uses onPrimary on primary in both approved themes.
+        val palettes = listOf(0xFF5B4299.toInt() to Color.WHITE,
+            0xFFC7B6FF.toInt() to 0xFF25164B.toInt())
+        val area = bounds.width() * bounds.height()
+        return palettes.any { (fill, glyph) ->
+            var ink = 0
+            var shortArm = 0
+            var longArm = 0
+            var background = 0
+            for (y in bounds.top until bounds.bottom) {
+                for (x in bounds.left until bounds.right) {
+                    val pixel = bitmap.getPixel(x, y)
+                    if (closeColor(pixel, glyph)) {
+                        ink++
+                        val u = (x - bounds.left + 0.5f) / bounds.width()
+                        val v = (y - bounds.top + 0.5f) / bounds.height()
+                        if (u in 0.18f..0.42f && v in 0.48f..0.78f) shortArm++
+                        if (u in 0.56f..0.85f && v in 0.24f..0.56f) longArm++
+                    }
+                    if (closeColor(pixel, fill)) background++
+                }
+            }
+            ink > area / 30 && shortArm > area / 100 &&
+                longArm > area / 100 && background > area / 2
+        }
+    }
+
     private fun awaitReviewCheckedTiles(
         device: UiDevice, expected: Map<String, Boolean>,
         verifyPixels: Boolean = false
@@ -1319,51 +1379,14 @@ class MediaStoreDeviceTest {
                         val bitmap = if (raw.config == Bitmap.Config.HARDWARE)
                             requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
                         try {
-                            val density = context.resources.displayMetrics.density
-                            val inset = (6 * density).roundToInt() +
-                                ((26 * density).roundToInt() - (16 * density).roundToInt()) / 2
-                            val side = (16 * density).roundToInt()
                             for ((uri, checked) in expected) {
                                 val tile = requireNotNull(tiles[uri]).visibleBounds
                                 assertTrue("Expected fully visible square tile", tile.width() > 0 &&
                                     kotlin.math.abs(tile.width() - tile.height()) <= 3)
-                                val bounds = Rect(tile.right - inset - side, tile.top + inset,
-                                    tile.right - inset, tile.top + inset + side)
-                                assertTrue("Invalid selected glyph bounds: $bounds",
-                                    bounds.left >= tile.left && bounds.bottom <= tile.bottom &&
-                                        bounds.left >= 0 && bounds.top >= 0 &&
-                                        bounds.right <= bitmap.width && bounds.bottom <= bitmap.height)
-                                fun closeColor(pixel: Int, expected: Int): Boolean =
-                                    kotlin.math.abs(Color.red(pixel) - Color.red(expected)) <= 12 &&
-                                        kotlin.math.abs(Color.green(pixel) - Color.green(expected)) <= 12 &&
-                                        kotlin.math.abs(Color.blue(pixel) - Color.blue(expected)) <= 12
-                                // The glyph uses onPrimary on primary in both approved themes.
-                                val palettes = listOf(0xFF5B4299.toInt() to Color.WHITE,
-                                    0xFFC7B6FF.toInt() to 0xFF25164B.toInt())
-                                val area = bounds.width() * bounds.height()
-                                val hasBadge = palettes.any { (fill, glyph) ->
-                                    var ink = 0
-                                    var shortArm = 0
-                                    var longArm = 0
-                                    var background = 0
-                                    for (y in bounds.top until bounds.bottom) {
-                                        for (x in bounds.left until bounds.right) {
-                                            val pixel = bitmap.getPixel(x, y)
-                                            if (closeColor(pixel, glyph)) {
-                                                ink++
-                                                val u = (x - bounds.left + 0.5f) / bounds.width()
-                                                val v = (y - bounds.top + 0.5f) / bounds.height()
-                                                if (u in 0.18f..0.42f && v in 0.48f..0.78f) shortArm++
-                                                if (u in 0.56f..0.85f && v in 0.24f..0.56f) longArm++
-                                            }
-                                            if (closeColor(pixel, fill)) background++
-                                        }
-                                    }
-                                    ink > area / 30 && shortArm > area / 100 &&
-                                        longArm > area / 100 && background > area / 2
-                                }
-                                assertEquals("Actual theme-colored selection badge at $bounds",
-                                    checked, hasBadge)
+                                val hasBadge = reviewSelectionGlyph(bitmap, tile)
+                                assertNotNull("Selection glyph must be observable within $tile", hasBadge)
+                                assertEquals("Actual theme-colored selection badge at $tile",
+                                    checked, hasBadge == true)
                             }
                             return
                         } finally { if (bitmap !== raw) bitmap.recycle() }
@@ -1514,6 +1537,27 @@ class MediaStoreDeviceTest {
         fail("Expected all seven actual decoded contrast thumbnails: $diagnostic")
     }
 
+    private fun awaitExpandedSelectedUris(device: UiDevice, expected: Set<String>) {
+        var searched = false
+        for (uri in expected) {
+            if (uri !in reviewTiles(device)) {
+                searched = true
+                findVisibleListNode(device, "reviewGrid", By.res("reviewTile:$uri"),
+                    "Expanded selected tile") { foregroundSnapshot(device) }
+            }
+            // Never require an entirely visible square accessibility bound:
+            // check the real URI's native state before capturing the grid.
+            awaitReviewCheckedTiles(device, mapOf(uri to true))
+        }
+        if (searched) {
+            val bounds = requireNotNull(device.findObject(By.res("reviewGrid"))).visibleBounds
+            assertTrue("Return expanded grid to top", device.swipe(bounds.centerX(),
+                bounds.top + bounds.height() / 5, bounds.centerX(),
+                bounds.bottom - bounds.height() / 5, 16))
+            device.waitForIdle()
+        }
+    }
+
     /**
      * The wide viewport can omit or clip bottom-row accessibility child
      * bounds even when the thumbnails are drawn. Derive seven actual cell
@@ -1549,6 +1593,7 @@ class MediaStoreDeviceTest {
                         try {
                             val matched = mutableListOf<Int>()
                             var checker = 0
+                            var selectedGlyphs = 0
                             rects.forEach { rect ->
                                 // The wide grid is scrollable. Android can clip
                                 // a few pixels of the last row (CI #128), but
@@ -1568,6 +1613,8 @@ class MediaStoreDeviceTest {
                                     points.all { (x, y) -> visible.contains(x, y) }) {
                                     points.map { (x, y) -> bitmap.getPixel(x, y) }
                                 } else emptyList()
+                                if (samples.isNotEmpty() && reviewSelectionGlyph(bitmap, rect) == true)
+                                    selectedGlyphs++
                                 val color = shades.firstOrNull { expected ->
                                     samples.count { near(it, expected) } >= 14
                                 }
@@ -1576,8 +1623,9 @@ class MediaStoreDeviceTest {
                                     samples.count { near(it, Color.WHITE) } >= 6) checker++
                             }
                             diagnostic = "firstRow=${first.size}, gap=$gap, grid=$grid, " +
-                                "matched=${matched.size}, distinct=${matched.distinct().size}, checker=$checker"
-                            stable = if (matched.sorted() == shades.sorted() && checker == 1)
+                                "matched=${matched.size}, distinct=${matched.distinct().size}, checker=$checker, " +
+                                "selectedGlyphs=$selectedGlyphs"
+                            stable = if (matched.sorted() == shades.sorted() && checker == 1 && selectedGlyphs == 7)
                                 stable + 1 else 0
                             if (stable >= 2) return
                         } finally { if (bitmap !== raw) bitmap.recycle() }
@@ -1592,7 +1640,7 @@ class MediaStoreDeviceTest {
             }
             SystemClock.sleep(250)
         } while (SystemClock.uptimeMillis() < deadline)
-        fail("Expected seven decoded cells in actual four-column grid: $diagnostic")
+        fail("Expected seven decoded cells and seven selected glyphs in actual four-column grid: $diagnostic")
     }
 
     private fun awaitReviewSelectAllState(device: UiDevice, checked: Boolean, partial: Boolean = false): Pair<Int, Int> {
@@ -1672,18 +1720,6 @@ class MediaStoreDeviceTest {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         val deadline = SystemClock.uptimeMillis() + 15_000L
         var diagnostic = "node not found"
-        // Depending on Compose's accessibility merge, the actual button
-        // label may be on the action node itself or its own text child.
-        fun hasExactLabel(node: AccessibilityNodeInfo): Boolean {
-            if (node.text?.toString() == label || node.contentDescription?.toString() == label)
-                return true
-            for (i in 0 until node.childCount) {
-                val child = node.getChild(i) ?: continue
-                try { if (hasExactLabel(child)) return true }
-                finally { child.recycle() }
-            }
-            return false
-        }
         fun inspect(node: AccessibilityNodeInfo): Pair<Int, Int>? {
             if (node.viewIdResourceName == tag) {
                 if (!node.refresh() || node.viewIdResourceName != tag) {
@@ -1692,7 +1728,7 @@ class MediaStoreDeviceTest {
                 }
                 val bounds = Rect()
                 node.getBoundsInScreen(bounds)
-                val hasLabel = hasExactLabel(node)
+                val hasLabel = node.contentDescription?.toString() == label
                 diagnostic = "text=${node.text}, desc=${node.contentDescription}, " +
                     "enabled=${node.isEnabled}, clickable=${node.isClickable}, " +
                     "visible=${node.isVisibleToUser}, bounds=$bounds"
@@ -1719,6 +1755,11 @@ class MediaStoreDeviceTest {
         runCatching { captureVisualEvidence("review-execute-diagnostic", awaitIdle = false) }
         throw AssertionError("Expected actual $tag with label $label enabled=$enabled; " +
             "$diagnostic; " + foregroundSnapshot(device))
+    }
+
+    private fun clickReviewExecute(device: UiDevice, isTrash: Boolean, count: Int) {
+        val (x, y) = awaitReviewExecute(device, isTrash, count)
+        assertTrue("Actual Review execute action did not receive physical input", device.click(x, y))
     }
 
     @Test fun phaseTwoPickerExclusionsAndHighContrastMultiSelectScreens() = runBlocking {
@@ -1965,21 +2006,12 @@ class MediaStoreDeviceTest {
                     awaitReviewExecute(device, isTrash = false, count = 0)
                     clickReviewSelectAll(device, false)
                     assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
-                    awaitReviewCheckedTiles(device, photos.associate { it.toString() to true }, verifyPixels = true)
+                    awaitExpandedSelectedUris(device, photos.map { it.toString() }.toSet())
                     awaitReviewSelectAllState(device, true)
-                    val tilesDeadline = SystemClock.uptimeMillis() + 12_000
-                    var rowCount = 0
-                    while (SystemClock.uptimeMillis() < tilesDeadline) {
-                        val tiles = reviewTiles(device).values.map { it.visibleBounds }
-                            .filter { it.width() > 0 && it.height() > 0 }
-                        val top = tiles.minOfOrNull { it.top }
-                        rowCount = tiles.count { it.top == top }
-                        if (rowCount == 4) break
-                        SystemClock.sleep(200)
-                    }
-                    assertEquals("Expanded Review should contain four columns", 4, rowCount)
                     awaitReviewExecute(device, isTrash = false, count = 7)
                     try {
+                        // Also requires exactly four fully measured first-row
+                        // squares before validating all seven cells and badges.
                         awaitExpandedContrastGrid(device, shades)
                         captureVisualEvidence("review-expanded-selected")
                     } catch (failure: AssertionError) {
@@ -2170,7 +2202,7 @@ class MediaStoreDeviceTest {
                 assertNotNull(device.wait(Until.findObject(By.text("2 pending photos")), 12_000))
                 requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
                 requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
-                requireNotNull(device.wait(Until.findObject(By.text("Move (2)")), 8_000)).click()
+                clickReviewExecute(device, isTrash = false, count = 2)
                 requireNotNull(device.wait(Until.findObject(By.text("Continue")), 8_000)).click()
                 // The actual MainActivity issues the system request. Some
                 // owned-media requests may return without displaying a dialog.
@@ -2195,7 +2227,7 @@ class MediaStoreDeviceTest {
                 assertNotNull(device.wait(Until.findObject(By.text("1 needs attention")), 10_000))
                 captureVisualEvidence("review-partial-result")
                 requireNotNull(device.wait(Until.findObject(By.text("Dismiss")), 8_000)).click()
-                assertNotNull(device.wait(Until.findObject(By.text("Move (1)")), 8_000))
+                awaitReviewExecute(device, isTrash = false, count = 1)
                 captureVisualEvidence("review-partial-retry")
                 assertNull(dao.pendingFor(valid.toString()))
                 assertEquals("failed", dao.pendingFor(stale.toString())?.operationState)
@@ -3482,7 +3514,7 @@ class MediaStoreDeviceTest {
             awaitStableHomeControl(device, By.text(target), "Background batch destination").click()
             requireNotNull(device.wait(Until.findObject(By.text("Select")), 12_000)).click()
             requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 12_000)).click()
-            requireNotNull(device.wait(Until.findObject(By.text("Move (${photos.size})")), 12_000)).click()
+            clickReviewExecute(device, isTrash = false, count = photos.size)
             requireNotNull(device.wait(Until.findObject(By.text("Continue")), 12_000)).click()
             val approve = device.wait(Until.findObject(By.res("android", "button1")), 12_000)
                 ?: requireNotNull(device.wait(Until.findObject(By.text("Allow")), 8_000))
@@ -5248,26 +5280,23 @@ class MediaStoreDeviceTest {
                 val all = device.wait(Until.findObject(By.desc("Select all")), 8000)
                 assertNotNull("Select all action missing", all)
                 all!!.click()
-                val move = device.wait(Until.findObject(By.text("Move (1)")), 8000)
-                assertNotNull("Batch Move button missing", move)
+                awaitReviewExecute(device, isTrash = false, count = 1)
                 captureVisualEvidence("review-selected")
                 // A configuration change must retain the exact checked set,
                 // not just the selection-mode flag while the queue reloads.
                 scenario.recreate()
                 assertNotNull("Review selection must survive Activity recreation",
                     device.wait(Until.findObject(By.text("1 selected")), 20_000))
-                val restoredMove = device.wait(Until.findObject(By.text("Move (1)")), 8_000)
-                assertNotNull("Move action must retain its exact selected count after recreation", restoredMove)
+                awaitReviewExecute(device, isTrash = false, count = 1)
                 assertEquals(pendingEntry, dao.pendingFor(uri.toString()))
-                restoredMove!!.click()
+                clickReviewExecute(device, isTrash = false, count = 1)
                 assertNotNull("Batch confirmation did not appear",
                     device.wait(Until.findObject(By.text("Move photos?")), 8000))
                 captureVisualEvidence("move-confirmation")
                 val cancel = device.wait(Until.findObject(By.text("Cancel")), 8000)
                 assertNotNull("Batch confirmation cannot be cancelled", cancel)
                 cancel!!.click()
-                assertNotNull("Cancellation after recreation must preserve selection",
-                    device.wait(Until.findObject(By.text("Move (1)")), 8_000))
+                awaitReviewExecute(device, isTrash = false, count = 1)
                 assertEquals("Cancelled review confirmation must preserve pending row",
                     pendingEntry, dao.pendingFor(uri.toString()))
                 assertEquals(origin, metadata(uri).path)
@@ -5281,6 +5310,7 @@ class MediaStoreDeviceTest {
                 ))
                 assertNotNull("Unverified entry must leave the checked subset",
                     device.wait(Until.findObject(By.text("0 selected")), 12_000))
+                awaitReviewExecute(device, isTrash = false, count = 0)
                 assertEquals("in_flight", dao.pendingFor(uri.toString())?.operationState)
                 assertEquals(origin, metadata(uri).path)
                 assertArrayEquals(initialBytes, bytes(uri))

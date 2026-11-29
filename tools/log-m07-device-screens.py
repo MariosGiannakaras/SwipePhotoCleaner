@@ -206,7 +206,8 @@ if ALLOW_MISSING:
 # An assertion failure may preserve a separate native diagnostic screenshot.
 # These are never part of SCREEN_IDS, the captured count, or a passing gate.
 diagnostic_frames = {
-    "connected": ("background-operation-progress", "background-operation-result"),
+    "connected": ("background-operation-progress", "background-operation-result",
+                  "appearance-navigation", "review-execute"),
     "connected-extra": ("pair-editor-navigation", "review-expanded-selected", "review-select-all", "review-execute",
                         "similarity-zoom-a", "similarity-zoom-b"),
 }
