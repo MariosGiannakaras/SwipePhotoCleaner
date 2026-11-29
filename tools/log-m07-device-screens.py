@@ -209,7 +209,7 @@ diagnostic_frames = {
     "connected": ("background-operation-progress", "background-operation-result",
                   "appearance-navigation", "review-execute"),
     "connected-extra": ("pair-editor-navigation", "review-expanded-selected", "review-select-all", "review-execute",
-                        "similarity-zoom-a", "similarity-zoom-b"),
+                        "similarity-zoom-a", "similarity-zoom-b", "similarity-identity"),
 }
 if ALLOW_MISSING and args.shard in diagnostic_frames:
     for key in diagnostic_frames[args.shard]:

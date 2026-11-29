@@ -1,11 +1,23 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
 AUDIT_STATUS: PENDING
-OPEN_BLOCKING_FINDINGS: 3
+OPEN_BLOCKING_FINDINGS: 1
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## 2026-11-29 — #146 evidence reconciliation and focused A/B oracle correction
+
+[CI #146](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46281152661), exact `46a609df4c4fd82fcee946646296527875a51d28`. Full logs: connected 141403389795 SUCCESS (103 JVM, 34 Android, compile/Room/lint, A05/A09/A10/A11, 67/67 frames); recovery 141403389569 SUCCESS (all nine stages and seven frames; actual force-stop, three-photo restart, pre-provider kill, selected permission, revoke and live consent); extra 141403389747 FAILURE (29/30 Android, 46/48 frames). Exact inventory 63/64 regular, zero skips/errors; 120/122 mandatory captures. UI-144-01/02 verified resolved on this source including enabled and disabled Review action, actual confirmation, 20-photo background operation, theme dismissal/navigation and all three adaptive states. RCV-145-01 did not recur; 9/9 actual recovery establishes corrected execution, not historical crash stack.
+
+**UI-146-01 (blocking):** SimilarityDeviceTest.bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia original line 367, expected current A URI `content://media/external_primary/images/media/88`, found `.../86` after native ACTION_CANCEL on second reference of 3-photo group. All preceding two-photo synchronized fit/zoom/pan/release/cancel, exact group and reference identity tests reached; actual held 2/2 frame shows B and a.png. A title found immediately before URI mismatch. No proof whether persisted incorrect image or mixed native accessibility snapshot. Source analysis: frozen current/reference list in SortScreen; one showingReference state drives title, filename and visible URI/bitmap; gesture finally clears held on cancellation, Next clears all hold states, and invalidation closes stale session. No observed code path replaces A while retaining this view. Previous helper queried independent cached virtual IDs; mixed native transition is plausible, not proven. Correct **test-only**: observe actual tagged comparison subtree, refresh relevant nodes, require exactly one visible eligible URI-tagged viewport with matching exact visible filename, one exact side label and actual enabled toggle; require three consistent samples 150ms apart. Sample selection does not use expected side/URI; assert exact side after stability and keep all existing exact caller URI checks. Assert A after first release and actual restored viewport after second-reference cancel (same measured bounds, independent baseline pixels distance <=3). Bound sampling to 8s, export identity diagnostic on failure only; regression host test confirms it cannot substitute for required frame. No production logic or operations change. Two missing independent gallery required captures and all downstream read-only/bytes/permission assertions in this method still need successful execution.
+
+### Independent visual inspection, #146
+
+Reconstructed all 122 actual compact WebPs (120 mandatory, two diagnostics) from full run logs; every logged byte count and decoded dimension matched. Inspected all 11 labeled contact sheets. Both themes have consistent chrome/status bars, intended photo-fit/preview, exact labels, information, filtering and controls. Home folder aliases, long paths, pair removal with retained queued items; real Android write/trash consent and notification progress/result; selection/partial retry/in-flight and all seven glyphs/count in phone, compact and four-column expanded grids; compact confirmation shows exact seven and destination; All/Photos/Videos with period and album controls, MP4 preview and actual duration; actual gesture, recovery/permission/empty routes, independent picker theme states, group reference 2/2 and fitted/zoom A/B diagnostics. At compact resolution no new actionable issue visible; cannot substitute for complete candidate UI sign-off or measure every fine typography detail. Missing gallery-compare-selection and gallery-compare-b; no Phase 2 PASS yet. Existing #146 visual evidence remains historical if candidate test inputs change.
+
+**PRE_CI_SOURCE_REVIEW:** all ten host suites 77/77 PASS, Python compileall, Bash syntax, emulator-shell preflight and git diff --check PASS. No local Android SDK/Gradle. Focused test-only change reviewed against approved A/B behavior; no app, storage, media operation, Room, permissions, dependencies, signing or layout changes. Final release gate remains PENDING. One intentional integrated exact-source rerun permitted after #146 complete; require 103 JVM / 64 regular Android / 9 recovery / 122 mandatory frames and independent Phase 2/3 review before release.
 
 ## 2026-11-29 — #145 native reconciliation and narrow corrective batch
 

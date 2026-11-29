@@ -132,7 +132,7 @@ class CompactVisualTest(unittest.TestCase):
         script = Path(__file__).with_name("log-m07-device-screens.py")
         def response(command, **kwargs):
             if any(command[-1].endswith(f"/{name}-diagnostic.png") for name in
-                   ("pair-editor-navigation", "review-select-all", "review-execute", "similarity-zoom-a", "similarity-zoom-b")):
+                   ("pair-editor-navigation", "review-select-all", "review-execute", "similarity-zoom-a", "similarity-zoom-b", "similarity-identity")):
                 return SimpleNamespace(stdout=self.raw, stderr=b"", returncode=0)
             return SimpleNamespace(stdout=b"", stderr=b"missing", returncode=1)
 
@@ -143,7 +143,7 @@ class CompactVisualTest(unittest.TestCase):
                 evidence = output.getvalue()
             self.assertIn("M07_PARTIAL_CAPTURE_MISSING=folder-picker-editor", evidence)
             self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/48", evidence)
-            for name in ("PAIR_EDITOR_NAVIGATION", "REVIEW_SELECT_ALL", "REVIEW_EXECUTE", "SIMILARITY_ZOOM_A", "SIMILARITY_ZOOM_B"):
+            for name in ("PAIR_EDITOR_NAVIGATION", "REVIEW_SELECT_ALL", "REVIEW_EXECUTE", "SIMILARITY_ZOOM_A", "SIMILARITY_ZOOM_B", "SIMILARITY_IDENTITY"):
                 self.assertIn(f"M07_DIAGNOSTIC_{name}_WEBP_BASE64_END", evidence)
                 self.assertNotIn(f"M07_{name}_WEBP_BASE64_END", evidence)
             self.assertNotIn("M07_FOLDER_PICKER_EDITOR_WEBP_BASE64_END", evidence)
