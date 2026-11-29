@@ -29,6 +29,8 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
+- **2026-11-29 — Photo Preview / Photo information concept approved.** Actual leaf name plus path in header, metadata uses actual photo path and responsive groups; original preview and counter retained. Next Settings (final visual review). Design-only; implementation pending.
+
 - **2026-11-29 — Find similar photos concept approved.** Three thumbnails with +N for additional group members; explicit actions, no Sort group in independent A/B. Next Photo Preview / Photo information. Design-only; implementation pending.
 
 - **2026-11-29 — Choose folder concept approved.** Full-screen searchable destination picker, Browse, compact New folder path-entry dialog; original Choose album retained. Next Find similar photos. Design-only; implementation pending.
