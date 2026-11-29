@@ -43,6 +43,10 @@ All 70 host test methods passed (six SDK, three audit gate, nine compact visual,
 
 **PRE_CI_SOURCE_REVIEW: COMPLETE** for approved redesign scope; actionable source findings above corrected, no known remaining source-only release blocker. UI-NEW-01 remains a blocking verification finding. Authorize one exact committed-main integrated validation via nonforce ci-emulator advance per AGENTS.md; require every lane plus actual screenshot inspection and independent reconciliation before any signed APK. No sign-off of unknown OEM/very large gallery behavior. If any actual check fails, batch related corrections and preflight before rerun. No final APK allowed.
 
+### Integrated CI dispatch — 2026-11-29
+
+[CI #138](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46252999932), exact source `e3bd033c84bd9f83f32a289457d5e5f6b5cedddd` nonforce fast-forward from previous ci-emulator source `a15aea5bb92d924e72cd71ffc8a2a7788b370317` (ahead 28/behind 0). Verified both main and emulator refs; actual GitHub Actions page and connector jobs confirmed all three lanes in progress (141315250382 connected, 141315250524 connected-extra, 141315250572 recovery). Source-only review above is complete; UI-NEW-01 remains blocking until all actual compile/runtime/visual findings addressed and independent evidence reconciled. No APK build, no repeated dispatch. Main successor is documentation-only.
+
 ## v0.1.4 approved maintenance — audit reopened 2026-11-28
 
 Exact audited source `a15aea5bb92d924e72cd71ffc8a2a7788b370317`. Phases 1–3 PASS; only post-audit actual signed package, install and upgrade remain. Prior v0.1.3 stays historical, not evidence of a signed v0.1.4 upgrade. The approved FIELD-01–05 and independent A/B are verified on synthetic Android 17. Do not conflate the separate UI design discussion or a new physical Samsung check with this release.
