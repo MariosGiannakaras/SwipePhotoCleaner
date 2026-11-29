@@ -1,11 +1,38 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
 AUDIT_STATUS: PENDING
-OPEN_BLOCKING_FINDINGS: 1
+OPEN_BLOCKING_FINDINGS: 2
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## 2026-11-29 — ten consecutive integrated CI failures: consolidated causal audit
+
+Reviewed the actual failing job logs and individual Jobs API summaries for all ten consecutive failed/failing integrated runs after successful #137, not just the last assertion. Counts below are **passed / executed or required**, not source-equivalence claims. Run #147's primary job is already failed; its other jobs are still executing at the time of this checkpoint.
+
+| Run (exact CI link) | JVM | Primary / extra native | Recovery stages | Observed blocker(s) |
+|---|---:|---:|---:|---|
+| [#138](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46252999932) | 97/98 | not run; 28/30 | 8/9 | Float offset equality despite rounded-identical output; null Select all action; invalid destination Save explanation; screenshot capture. |
+| [#139](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46255253023) | 98/98 | 31/34; 29/30 | 9/9 | Permission revision/vertical swipe cursor, missing remove-pair native tag, held destination edge pixels; native Select all state missing despite visible 7 selected. |
+| [#140](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46258683171) | 98/98 | 33/34; 29/30 | 9/9 | Stale native home-cover node; Select all native checked state missing with seven selected. |
+| [#141](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46261833576) | 103/103 | 34/34; 29/30 | 8/9 | Partial checkbox legacy state disagreed with explicit partial label and count 1; permission screenshot text changed to photos/videos. |
+| [#142](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46264042811) | 103/103 | 34/34; 28/30 | 9/9 | Stale partial state after actual seven selections; shared zoom/pan A/B focal-pixel mismatch. |
+| [#143](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46265996680) | 103/103 | 34/34; 29/30 | 9/9 | Native changing-count action tag not found despite actual visible Move (7). |
+| [#144](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46268858788) | 103/103 | 33/34; 29/30 | 9/9 | Back after info dismissal still in Preview; correct disabled Move (0) tagged native node had null direct name, separate visible label. |
+| [#145](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46274241120) | 103/103 | 31/34; 27/30 | 2/9 | Six assertions on null direct native Review action name after explicit semantics change; force-stop instrumentation crash without stack (boot/prepare passed). |
+| [#146](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46281152661) | 103/103 | 34/34; 29/30 | 9/9 | Only failing assertion: actual A label after second-reference CANCEL, observed URI /86 vs original A /88. 120/122 required captures. |
+| [#147](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46283906342) | not run | not run; in progress | in progress | Primary job 141412042054 failed before JVM/native execution resolving exact pinned Robolectric SDK; HTTP 429 from Maven Central. Extra and recovery jobs built ephemeral debug inputs and entered real emulator execution; outcome pending. |
+
+### Root causes, convergence and limits
+
+- Native accessibility virtual nodes can be replaced, split into synthetic descendants, or refreshed asynchronously. The changing-count review tags, parent-only accessible labels and per-query cached node assertions generated a repeated failure pattern even where actual screenshots showed count and intended action. However, some earlier failures identified genuine source/gesture/semantic problems; screenshots alone neither prove accessible interaction nor establish a false positive. Compare the individual correction and independent actual evidence entries below. On #146 all 34 primary tests, six previously failed Review assertions, actual theme dismissal, phone/compact/expanded selection, seven-photo confirmation and nine recovery stages passed. No regression in those gates was observed on that revision. The one outstanding native identity mismatch is **UI-146-01**, not assumed to be a false positive; #147 is explicitly testing the corrected test observation and real pixel restoration.
+- Shared transform/gesture geometry and transient permission/recovery UI were separate failure classes. Exact historical assertions plus the #146 screenshot and runtime reconciliation support the improvements, but they do not establish final candidate PASS. The #145 process crash has no recoverable cause from its old logs; the bounded diagnostic change passed host tests and real nine-stage #146 recovery, not a fabricated diagnosis.
+- **CI-147-01 (blocking, new):** exact `:app:prepareRobolectricSdk` failure under configuration `:app:robolectricSdkArtifact`: GET https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/15-robolectric-14663667-2-i7/android-all-instrumented-15-robolectric-14663667-2-i7.jar returned HTTP 429 Too Many Requests. JVM count 0, Android count 0, boot/connected/screenshots NOT_RUN; zero reported assertion failures is not evidence of PASS. Existing pinned Gradle resolution and local Robolectric SDK directory remain unchanged. #147 setup-gradle logs show cache read-only on ci-emulator and restoration of an older cache. Repeated network downloads are avoidable; cache miss/eviction and upstream rate limit remain possible.
+- Correction: both validation and post-audit release workflows now run a dedicated pinned-SDK preparation step before their normal unmodified compile/test command. The helper permits at most three attempts, 30s/90s delays and six minutes per attempt (+ limited termination grace), solely for exact task/configuration/pinned Maven Central GET with HTTP 429/500/502/503/504. Other failures (including timeout, wrong task/URL, permanent HTTP, checksum, logging failure and missing/empty artifact after success) fail closed; no retry of builds/tests, no mirror, no dependency/version change, no extra APK. Only the primary validation lane may save the existing Gradle cache (other lanes remain read-only) using [setup-gradle cache configuration](https://github.com/gradle/actions/blob/main/docs/setup-gradle.md#using-the-cache-read-only). Cache save/restore and actual dependency availability need CI verification; cache is not an acceptance gate. Release audit gate remains first and unchanged.
+- Eight new host regression tests cover first-attempt success, exact transient HTTP recovery, three-attempt exhaustion, wrong task/artifact/exit, permanent status, checksum/mixed permanent error, missing artifact, and both workflow integrations including release gate ordering. All existing tests and screenshot inventories remain mandatory; no blanket rerun, grace for failed assertions, skipped tests, threshold reduction, or production media operation change.
+
+**PRE_CI_SOURCE_REVIEW:** Focused re-audit of the repeated failure families and changed CI inputs above. All eleven host suites **85/85 PASS**, Python compileall, all Bash syntax, emulator-shell preflight and git diff --check PASS. Android SDK/Gradle unavailable locally; actual dependency provisioning, compile and device execution remain CI gates. Await #147 extra/recovery outcomes before deciding any further native changes or advancing ci-emulator. Integrated exact-source confirmation remains 103 JVM, 64 regular Android, nine recovery stages, 122 mandatory actual frames; Phase 2/3 independent review required. No final APK, no audit PASS.
 
 ## 2026-11-29 — #146 evidence reconciliation and focused A/B oracle correction
 

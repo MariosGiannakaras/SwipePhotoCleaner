@@ -39,6 +39,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.0'
+          # Only the primary lane provisions the JVM SDK; retain its Gradle
+          # dependency cache on the deliberately advanced validation branch.
+          cache-read-only: ${{ matrix.lane != 'connected' }}
       - name: Validate Android SDK installer (host-only)
         run: python3 tools/test-android-sdk-install.py
       - name: Install Android SDK 37.2 with stable command-line tools
@@ -48,6 +51,7 @@ jobs:
       - name: Test compact CI evidence summaries (no APK)
         run: |
           python3 tools/test-summarize-ci-evidence.py
+          python3 tools/test-prepare-robolectric-sdk.py
           python3 tools/test-connected-test-plan.py
           python3 tools/test-audit-gate.py
           python3 tools/test-live-consent-harness.py
@@ -61,6 +65,9 @@ jobs:
           bash -n tools/run-m07-connected.sh
           bash -n tools/run-m07-emulator-lane.sh
           for script in tools/verify-m06-*.sh; do bash -n "$script" || exit; done
+      - name: Provision pinned Robolectric SDK (bounded transient download retry)
+        if: matrix.lane == 'connected'
+        run: bash tools/prepare-robolectric-sdk.sh
       - name: Compile app and instrumented Kotlin, run unit tests and lint (no APK)
         if: matrix.lane == 'connected'
         run: gradle :app:prepareDebugSimilarityModel :m06fixture:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest :app:lintDebug :app:processReleaseManifestForPackage --no-daemon --stacktrace
