@@ -2,11 +2,27 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-- **Milestones completed: 12/12 (100%). Phase 4/4 complete — verified signed APK delivered.** All four phase gates passed; audit PASS, zero open blocking findings. Exact audited source `dcfe5582247de90b7c31b7731c5a41e057deb58a`; release built and tagged at `3184ccbc9391acfd9ad4aa57e80648fd2e810fc4`.
+- **Released v0.1.4 milestones: 12/12 (100%). Phase 4/4 complete — verified signed APK delivered.** All four phase gates passed; audit PASS, zero open blocking findings. Exact audited source `dcfe5582247de90b7c31b7731c5a41e057deb58a`; release built and tagged at `3184ccbc9391acfd9ad4aa57e80648fd2e810fc4`.
 - **User action: None required for project delivery.** [Release v0.1.4](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.4) (versionCode 5) is published. [Download signed APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.4/SwipePhotoCleaner-0.1.4.apk) · [SHA-256 checksum](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.4/SHA256SUMS.txt). [CI #150](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46294317643) verified 90 host cases per lane, 103 JVM, 64 native, nine recovery stages, 122 individually reviewed frames. [Build APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46301381451) separately passed the actual audit gate, release compilation/lint/103 JVM, pinned signature, real Android 17 install/launch and in-place upgrade from distributed v0.1.3 with saved state and synthetic bytes unchanged. No intermediate user QA required. Physical Samsung/OEM, very large library and provider atomicity limitations remain as recorded.
+- Next iteration: planning documented below; roadmap packages 0/8, no implementation or CI started.
 - Branch: `main`; no open PR.
 
-### Latest checkpoint — 2026-11-29: signed v0.1.4 verified and delivered
+### New iteration planning handoff — 2026-11-29 (documentation only)
+
+The user requested analysis of all workflows and a durable next-iteration plan. Reviewed the current source and all 122 actual CI #150 emulator frames. User explicitly clarified: normal gallery-quality original photo viewing (not enlarged thumbnails), actions from/after comparison, recent folders retained but no favorites. The ordered, detailed roadmap and acceptance criteria are in [PLAN.md — Next iteration](PLAN.md#next-iteration--user-requested-follow-up-roadmap-2026-11-29). Existing 12/12 milestones and Phase 4/4 refer to the shipped v0.1.4 baseline, not to unimplemented new work. Planning is complete; no source, tests, dependencies, CI, audit gate or APK changed. No new milestone marked complete. New roadmap progress (separate work-package checklist): **0/8**; all items below are pending implementation/verification.
+
+- [ ] N01 Shared original-quality gallery viewer and comparison groundwork.
+- [ ] N02 Durable decision model, multi-Undo, Keep review and defer/revisit.
+- [ ] N03 Explicit safe comparison/group actions, result/return context.
+- [ ] N04 Unified pending review, filters, corrections, consent batches and targeted recovery.
+- [ ] N05 Sorting sessions/order/period, editor, recent folders (no favorites).
+- [ ] N06 Local similarity accuracy, grouping and large-gallery scale.
+- [ ] N07 Video playback, history, settings/export and UI refinements.
+- [ ] N08 Integrated audit, native/visual checks and verified signed release.
+
+**Resume:** on the user's next implementation/continue instruction, start N01 from the current main baseline; reopen affected phase gates, establish targeted tests and checkpoints according to AGENTS.md. Preserve all existing media safety, prior data, and approved designs; follow the new documented overrides for original-detail viewing and explicit comparison actions. Do not re-audit completed v0.1.4 without new evidence. Do not claim real-device Samsung or large-gallery performance has been verified. No user action needed for this documentation checkpoint.
+
+### Previous release checkpoint — 2026-11-29: signed v0.1.4 verified and delivered
 
 [Build APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46301381451), job `141466850614`, exact checkout/build/tag source `3184ccbc9391acfd9ad4aa57e80648fd2e810fc4`, completed SUCCESS on 2026-11-29 at 21:41 Athens time (19:41 UTC). Retrieved actual full job log and verified every job step completed successfully. The real audit gate passed for `dcfe5582247de90b7c31b7731c5a41e057deb58a`; source comparison from audit to build contains only AUDIT.md and STATUS.md. Signing prerequisites passed, actual previously distributed v0.1.3 APK SHA-256 pin checked twice, 61/61 release host regression tests (6+13+8+14+12+8), SDK provision, :app:assembleRelease, :app:assembleDebugAndroidTest, :app:testDebugUnitTest, :app:lintRelease, merged and unsigned/signed manifest validation PASS. Release JVM 103/103, exact inventory and report integrity PASS with zero failures/errors/skips/missing/unexpected/duplicates; 66 compiled AndroidJUnit methods and legacy upgrade ABI (40 references) PASS. Actual release application ID com.marios.swipephotocleaner, version 0.1.4/code 5, non-debuggable; manifest guard excludes Internet and broad all-files access. Actual APK v3 signature and one pinned signer passed for baseline, candidate and temporary instrumentation; no key rotation or credential exposure.
 
