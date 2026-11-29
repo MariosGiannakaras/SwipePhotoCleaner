@@ -476,8 +476,16 @@ class SimilarityDeviceTest {
                         field.text = directory.trimEnd('/').substringAfterLast('/')
                         val aNode = requireNotNull(device.wait(Until.findObject(By.res("galleryComparePhoto:$a")), 15_000))
                         aNode.click()
+                        node("1/2 selected · ${inputs.size} photos")
+                        node("A · ${aPhoto.name}")
                         assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(false)), 5_000) == true)
                         requireNotNull(device.wait(Until.findObject(By.res("galleryComparePhoto:$b")), 15_000)).click()
+                        // Observe the completed native selection before capturing
+                        // the evidence, not the earlier one-photo rendered frame.
+                        node("2/2 selected · ${inputs.size} photos")
+                        node("A · ${aPhoto.name}")
+                        node("B · ${inputs.single { it.uri == b }.name}")
+                        requireNotNull(device.wait(Until.findObject(By.res("galleryCompareOpen").enabled(true)), 15_000))
                         capture("gallery-compare-selection")
                         requireNotNull(device.wait(Until.findObject(By.res("galleryCompareOpen").enabled(true)), 15_000)).click()
                         node("A · first photo")
