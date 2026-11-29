@@ -12,10 +12,12 @@ import xml.etree.ElementTree as ET
 
 PACKAGE = "com.marios.swipephotocleaner"
 MARKERS = {
-    "DENIED": ("Photo access is required", "Grant photo access", "Open Android settings"),
+    "DENIED": ("Photo or video access is required to browse your accessible gallery.",
+               "Grant photo access", "Grant video access", "Open Android settings"),
     "LIMITED": ("Limited photo access — only selected photos are visible.",),
     "FULL": ("Folder pairs", "Keep / Trash"),
 }
+BLOCKING_DIALOGS = ("Move photos?", "Move items?", "Move to system trash?")
 PNG_SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 
 
@@ -43,6 +45,12 @@ def hierarchy() -> str:
     )
 
 
+def screen_visible(state: str, visible: str) -> bool:
+    return all(marker in visible for marker in MARKERS[state]) and not any(
+        dialog in visible for dialog in BLOCKING_DIALOGS
+    )
+
+
 def capture(state: str, target: Path) -> None:
     timeout = time.monotonic() + 65
     visible = ""
@@ -52,17 +60,12 @@ def capture(state: str, target: Path) -> None:
         visible = hierarchy()
         # Require the *entire* screen identity. A single control may still be
         # accessible behind a modal or during a transitional Compose frame.
-        visible_ok = all(marker in visible for marker in MARKERS[state])
-        blocked = any(dialog in visible for dialog in
-                      ("Move photos?", "Move to system trash?"))
-        if visible_ok and not blocked:
+        if screen_visible(state, visible):
             time.sleep(1.8)
             # UI hierarchy may update before the compositor has completed its
             # first full frame; require the identity to survive a second dump.
             stable = hierarchy()
-            if not all(marker in stable for marker in MARKERS[state]) or any(
-                dialog in stable for dialog in ("Move photos?", "Move to system trash?")
-            ):
+            if not screen_visible(state, stable):
                 time.sleep(1.0)
                 continue
             shot = adb("exec-out", "screencap", "-p", timeout=12)

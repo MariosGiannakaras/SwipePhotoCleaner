@@ -1773,8 +1773,14 @@ class MediaStoreDeviceTest {
                                 else AccessibilityNodeInfo.CHECKED_STATE_FALSE
                             diagnostic = "checked=$state, stateDescription=${node.stateDescription}, " +
                                 "checkable=${node.isCheckable}, enabled=${node.isEnabled}, clickable=${node.isClickable}"
+                            // Compose may expose Indeterminate through the legacy
+                            // unchecked value plus the explicit state description,
+                            // even on API 36+. None/all still require exact checked
+                            // values; partial also verifies each tile below.
+                            val checkedStateMatches = state == expected ||
+                                (partial && state == AccessibilityNodeInfo.CHECKED_STATE_FALSE)
                             if (node.isCheckable && node.isEnabled && node.isClickable &&
-                                state == expected && node.stateDescription?.toString() == description) {
+                                checkedStateMatches && node.stateDescription?.toString() == description) {
                                 val bounds = Rect()
                                 node.getBoundsInScreen(bounds)
                                 if (!bounds.isEmpty) return bounds.centerX() to bounds.centerY()
@@ -1815,6 +1821,8 @@ class MediaStoreDeviceTest {
                     Until.findObject(By.res("reviewTile:${photos.first()}")), 8_000)).click()
                 assertNotNull("Partial selection must stay actionable",
                     device.wait(Until.findObject(By.text("1 selected")), 8_000))
+                awaitReviewCheckedTiles(device,
+                    photos.associate { it.toString() to (it == photos.first()) }, verifyPixels = true)
                 clickSelectAll(false, partial = true)
                 assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
                 selectAllState(true)

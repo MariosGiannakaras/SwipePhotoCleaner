@@ -170,12 +170,29 @@ class CompactVisualTest(unittest.TestCase):
         globals_ = scope["main"].__globals__
         globals_.update(tap=tap, capture=capture,
             back_to_home=lambda: state.update(screen="home"),
-            common={"hierarchy": lambda: screens[state["screen"]]})
+            common={"hierarchy": lambda: screens[state["screen"]],
+                    "BLOCKING_DIALOGS": ("Move photos?", "Move items?", "Move to system trash?")})
         with contextlib.redirect_stdout(io.StringIO()):
             scope["main"]()
         self.assertEqual(taps, list(actions))
         self.assertEqual(captured[-1], ("sort", "SORT_EMPTY", "swipe-m07-sort-empty.png"))
         self.assertEqual(state["screen"], "home")
+
+    def test_recovery_permission_identity_requires_current_photo_and_video_controls(self):
+        common = runpy.run_path(str(Path(__file__).with_name("capture-m06-screen.py")))
+        markers = common["MARKERS"]
+        ready = common["screen_visible"]
+        source = (Path(__file__).resolve().parents[1] /
+                  "app/src/main/java/com/marios/swipephotocleaner/MainActivity.kt").read_text()
+        for marker in markers["DENIED"]:
+            self.assertIn(f'"{marker}"', source)
+        denied = " ".join(markers["DENIED"])
+        self.assertTrue(ready("DENIED", denied))
+        self.assertFalse(ready("DENIED", denied.replace("Grant video access", "")))
+        self.assertFalse(ready("DENIED", "Photo access is required Grant photo access Open Android settings"))
+        for state, required in markers.items():
+            for dialog in common["BLOCKING_DIALOGS"]:
+                self.assertFalse(ready(state, " ".join(required) + " " + dialog))
 
     def test_excessive_source_dimensions_rejected(self):
         with self.assertRaises(ValueError):

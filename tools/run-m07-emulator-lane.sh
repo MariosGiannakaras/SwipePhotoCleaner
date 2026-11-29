@@ -67,6 +67,7 @@ else
     printf '%s\n' 'screenshots:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
     adb install -r app/build/outputs/apk/debug/app-debug.apk
     adb shell pm revoke com.marios.swipephotocleaner android.permission.READ_MEDIA_IMAGES || true
+    adb shell pm revoke com.marios.swipephotocleaner android.permission.READ_MEDIA_VIDEO || true
     adb shell pm revoke com.marios.swipephotocleaner android.permission.READ_MEDIA_VISUAL_USER_SELECTED || true
     adb shell am force-stop com.marios.swipephotocleaner || true
     adb shell am start -n com.marios.swipephotocleaner/.MainActivity

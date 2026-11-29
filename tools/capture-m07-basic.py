@@ -106,8 +106,7 @@ def main() -> None:
     sort_state = None
     while time.monotonic() < end:
         visible = common["hierarchy"]()
-        blocked = any(dialog in visible for dialog in
-                      ("Move photos?", "Move to system trash?"))
+        blocked = any(dialog in visible for dialog in common["BLOCKING_DIALOGS"])
         if "Close sorting" in visible and not blocked:
             if "No photos to sort" in visible:
                 sort_state = "SORT_EMPTY"
