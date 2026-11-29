@@ -17,6 +17,10 @@ AUDITED_SOURCE_COMMIT: PENDING
 
 **PRE_CI_SOURCE_REVIEW:** focused source review complete. All ten host suites 77/77 PASS; Python compileall, Bash syntax, emulator-shell preflight and git diff --check PASS. No local Android SDK/Gradle, so Kotlin compilation/native runtime remain CI gates. Delta restricted to standard button semantics, its strict associated native label oracle and diagnostics harness/host regression, plus documentation. No production mutation, configuration of permissions, Room, release signing or model change. No APK. Repeat only one integrated candidate after #145 completion; require full 103 JVM, 64 connected, 9 native recovery and 122 mandatory captures and subsequent independent Phase 2/3 audit. Do not claim RCV-145-01 root cause resolved before real result.
 
+### Corrected integrated dispatch
+
+[CI #146](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46281152661) in progress at exact corrected source `46a609df4c4fd82fcee946646296527875a51d28`. All seven changed blob hashes and remote tree match tested local inputs. Main and ci-emulator verified, nonforce fast-forward ahead 2/behind 0 after #145 completed; subsequent main documentation only. All three lanes started; no corrected runtime evidence yet. UI-144-01/02 and RCV-145-01 remain open pending exact result; no audit PASS or APK.
+
 ## 2026-11-29 — #144 native reconciliation and coherent corrected source
 
 [CI #144](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46268858788), exact `a40861bf47a7f9095f0ba3968962222ed534b033`: primary 141364952714 103/103 JVM, compile/lint, A05/A09/A10/A11 PASS, 33/34 connected and 48/67 mandatory frames; extra 141364953059 29/30 connected, 44/48 frames, actual A/B PASS; recovery 141364953000 all nine stages/seven frames PASS. Combined 62/64 connected, 99/122 mandatory frames. Phase 1 not complete. Historical #143 visual review does not substitute for exact corrected-source evidence.
