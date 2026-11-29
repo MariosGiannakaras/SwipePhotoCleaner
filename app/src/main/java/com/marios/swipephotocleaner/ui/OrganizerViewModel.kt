@@ -25,7 +25,12 @@ import com.marios.swipephotocleaner.data.ExcludedFolder
 import com.marios.swipephotocleaner.data.asFolderRules
 import com.marios.swipephotocleaner.data.FolderPair
 import com.marios.swipephotocleaner.data.GalleryPhoto
-import com.marios.swipephotocleaner.data.KeepReview
+import com.marios.swipephotocleaner.data.DecisionEvent
+import com.marios.swipephotocleaner.data.LocalUndoResult
+import com.marios.swipephotocleaner.data.decisionIdentity
+import com.marios.swipephotocleaner.data.decisionFingerprint
+import com.marios.swipephotocleaner.data.hasDecisionIdentity
+import com.marios.swipephotocleaner.data.matches
 import com.marios.swipephotocleaner.data.MediaCatalog
 import com.marios.swipephotocleaner.data.MediaAccess
 import com.marios.swipephotocleaner.data.mediaKindForUri
@@ -109,8 +114,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             } catch (failure: Exception) {
                 false
             }
-            if (saved) invalidateUndoForOtherMode(scope.cursorKey(mode))
-            else report("Could not save the source filter. Try again.")
+            if (!saved) report("Could not save the source filter. Try again.")
             // A re-entered Sort must re-read the actual value even if saving failed.
             _scopeRevision.update { it + 1 }
             _scopeSavingModes.update { it - mode }
@@ -143,6 +147,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     val destinationAliases = observeSafely("destination aliases", dao.observeDestinationAliases())
     val exclusions = observeSafely("exclusions", dao.observeExclusions())
     val kept = observeSafely("kept", dao.observeKept())
+    val localReviews = observeSafely("local reviews", dao.observeLocalReviews())
+    val undoEvents = observeSafely("decision history", dao.observeUndoEvent())
     val batchReceipts = observeSafely("batch receipt", dao.observeBatchReceipt())
     val progressKeys = observeSafely("sort progress", dao.observeProgressKeys())
 
@@ -257,18 +263,6 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     } catch (_: Exception) {
         false // Notification preferences must not block media operations.
     }
-
-    private val _undoAvailable = MutableStateFlow(false)
-    val undoAvailable = _undoAvailable.asStateFlow()
-
-    private data class LastDecision(
-        val modeKey: String,
-        val uri: String,
-        val wasKeep: Boolean,
-        val previous: SortProgress,
-        val committed: SortProgress
-    )
-    private var undoState: LastDecision? = null
 
     fun refreshPhotos(permissionRevision: Int = activePermissionRevision) {
         if (permissionRevision <= 0 || permissionRevision != permissionSequence.get()) return
@@ -417,12 +411,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     progressLock.withLock {
                         if (_working.value || MediaBatchRuntime.awaitingConsent.value.isNotEmpty() ||
                             "pair:${pair.id}" in _scopeSavingModes.value) false
-                        else dao.removePairIfUnchanged(pair, leftCount, rightCount).also { success ->
-                            if (success) {
-                                val base = "pair:${pair.id}"
-                                if (undoState?.modeKey?.let { it == base || it.startsWith("$base:") } == true) clearUndo()
-                            }
-                        }
+                        else dao.removePairIfUnchanged(pair, leftCount, rightCount)
                     }
                 }
                 if (removed) {
@@ -506,8 +495,6 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     // belong to this exact permission and media revision.
                     if (!isGalleryPhotoCurrent(photo, permissionRevision) || !modeStillExists(modeKey)) return@withLock rejectStale()
                     dao.saveProgress(SortProgress(modeKey, photo.chronologicalMs, photo.id, photo.volume))
-                    // Browsing is not Undo-able; invalidate only after a durable save.
-                    if (undoState?.modeKey == modeKey) clearUndo()
                     true
                 }
             } catch (cancelled: CancellationException) {
@@ -517,18 +504,6 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 false
             }
             onResult(saved)
-        }
-    }
-
-    private fun clearUndo() {
-        undoState = null
-        _undoAvailable.value = false
-    }
-
-    fun invalidateUndoForOtherMode(modeKey: String) {
-        if (undoState != null && undoState?.modeKey != modeKey) {
-            undoState = null
-            _undoAvailable.value = false
         }
     }
 
@@ -571,27 +546,19 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         _message.value = "Gallery access or photo information changed. Review the photo again."
                         return@progress false
                     }
-                    val progress = SortProgress(modeKey, nextCursor.captureMs, nextCursor.id, nextCursor.volume)
-                    if (isKeepTrash && right) {
-                        dao.keepAndAdvance(KeepReview(photo.uri.toString()), progress)
-                    } else {
-                        dao.queueAndAdvance(
-                            PendingDecision(
-                                photoUri = photo.uri.toString(),
-                                destinationPath = if (isKeepTrash) null else destination,
-                                target = if (isKeepTrash) "trash" else "folder",
-                                originalPath = photo.path,
-                                sourceVolume = photo.volume,
-                                originalName = photo.name,
-                                captureMs = photo.captureMs,
-                                // The gallery uses zero for unknown size; never turn
-                                // an unknown snapshot into complete trash evidence.
-                                modifiedMs = photo.modifiedMs?.takeIf { it > 0L },
-                                sourceSize = photo.size.takeIf { it > 0L }
-                            ),
-                            progress
-                        )
+                    val rules = dao.allExclusions().asFolderRules()
+                    if (FolderRules.isExcluded(photo.path, rules)) return@progress false
+                    if (!isKeepTrash) {
+                        val pairId = modeKey.substringAfter("pair:", "").substringBefore(':').toLongOrNull()
+                            ?: return@progress false
+                        val pair = dao.pairFor(pairId) ?: return@progress false
+                        if ((if (right) pair.rightPath else pair.leftPath) != destination ||
+                            !FolderRules.isVisibleSource(photo.path, pair.leftPath, pair.rightPath,
+                                pair.showLeftSource, pair.showRightSource, rules)) return@progress false
                     }
+                    val progress = SortProgress(modeKey, nextCursor.captureMs, nextCursor.id, nextCursor.volume)
+                    val action = if (isKeepTrash && right) "keep" else if (isKeepTrash) "trash" else "folder"
+                    saveLocalDecision(photo, action, destination, modeKey, progress)
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -600,59 +567,147 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 _message.value = "Could not save decision: " + (failure.message ?: "unknown error")
                 false
             }
-            if (accepted) {
-                undoState = LastDecision(
-                    modeKey = modeKey,
-                    uri = photo.uri.toString(),
-                    wasKeep = isKeepTrash && right,
-                    previous = SortProgress(modeKey, photo.chronologicalMs, photo.id, photo.volume),
-                    committed = SortProgress(modeKey, nextCursor.captureMs, nextCursor.id, nextCursor.volume)
-                )
-                _undoAvailable.value = true
-            } else if (_message.value == null) {
-                _message.value = "This photo already has a pending decision."
+            if (!accepted && _message.value == null) {
+                _message.value = "This media already has a local decision or its identity is unavailable."
             }
             onResult(accepted)
         }
     }
 
-    fun undoLast(modeKey: String, photoUri: String, onResult: (Boolean) -> Unit) {
-        val action = undoState
-        if (action == null || action.modeKey != modeKey || action.uri != photoUri) {
-            _message.value = "Undo is no longer available for this photo."
-            onResult(false)
-            return
+    /** Called while holding queueLock and progressLock. Compare and Sort
+     * share the same transaction; comparison deliberately supplies no cursor. */
+    private suspend fun saveLocalDecision(photo: GalleryPhoto, action: String,
+        destination: String?, modeKey: String?, cursor: SortProgress?): Boolean {
+        if (!photo.hasDecisionIdentity()) {
+            report("Media identity is incomplete. Refresh the gallery and try again.")
+            return false
+        }
+        val (event, item) = buildLocalDecision(photo, action, destination, modeKey, cursor)
+        return dao.recordDecision(event, item)
+    }
+
+    private fun buildLocalDecision(photo: GalleryPhoto, action: String, destination: String?,
+        modeKey: String?, cursor: SortProgress?): Pair<DecisionEvent, PendingDecision?> {
+        val now = System.currentTimeMillis()
+        val item = if (action == "folder" || action == "trash") PendingDecision(
+            photoUri = photo.uri.toString(), destinationPath = if (action == "folder") destination else null,
+            target = action, originalPath = photo.path, sourceVolume = photo.volume,
+            originalName = photo.name, captureMs = photo.captureMs,
+            modifiedMs = photo.modifiedMs?.takeIf { it > 0L },
+            sourceSize = photo.size.takeIf { it > 0L }, queuedAt = now
+        ) else null
+        return DecisionEvent(
+            photoUri = photo.uri.toString(), identity = photo.decisionIdentity(), action = action,
+            expectedQueue = item?.decisionFingerprint(), modeKey = modeKey,
+            previousCaptureMs = if (modeKey == null) null else photo.chronologicalMs,
+            previousId = if (modeKey == null) null else photo.id,
+            previousVolume = if (modeKey == null) null else photo.volume,
+            expectedCaptureMs = cursor?.anchorCaptureMs, expectedId = cursor?.anchorId,
+            expectedVolume = cursor?.anchorVolume, createdAt = now
+        ) to item
+    }
+
+    fun defer(photo: GalleryPhoto, modeKey: String, next: SortKey, permissionRevision: Int,
+              onResult: (Boolean) -> Unit) = localAction(photo, "defer", null, permissionRevision,
+        modeKey, SortProgress(modeKey, next.captureMs, next.id, next.volume), onResult)
+
+    /** Explicit local action, no permission consent or file operation here. */
+    fun localAction(photo: GalleryPhoto, action: String, destination: String?, permissionRevision: Int,
+                    modeKey: String? = null, cursor: SortProgress? = null,
+                    onResult: (Boolean) -> Unit) {
+        val path = destination?.let(FolderRules::normalize)
+        if (action !in listOf("keep", "defer", "trash", "folder") ||
+            (action == "folder" && (path == null || FolderRules.sameDirectory(photo.path, path)))) {
+            report("Choose another valid destination.")
+            onResult(false); return
         }
         viewModelScope.launch {
-            val succeeded = try {
+            val saved = try {
                 queueLock.withLock {
-                    if (_working.value) {
-                        _message.value = "Wait for the current media operation to finish."
-                        false
-                    } else {
-                        progressLock.withLock {
-                            dao.undoAndRestore(
-                                action.uri,
-                                action.wasKeep,
-                                action.previous,
-                                action.committed
-                            )
+                    progressLock.withLock {
+                        if (_working.value || !isGalleryPhotoCurrent(photo, permissionRevision) ||
+                            (modeKey != null && !modeStillExists(modeKey)) ||
+                            FolderRules.isExcluded(photo.path, dao.allExclusions().asFolderRules())) false
+                        else saveLocalDecision(photo, action, path, modeKey, cursor)
+                    }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { false }
+            if (!saved) report("Decision not saved: media, exclusions, access or pending state changed.")
+            onResult(saved)
+        }
+    }
+
+    fun comparisonAction(photos: List<GalleryPhoto>, action: String, destination: String?,
+                         permissionRevision: Int, onResult: (Boolean) -> Unit) {
+        val path = destination?.let(FolderRules::normalize)
+        if (photos.isEmpty() || action !in listOf("keep", "defer", "trash", "folder") ||
+            photos.map { it.uri }.distinct().size != photos.size ||
+            (action == "folder" && (path == null || photos.any { FolderRules.sameDirectory(it.path, path) }))) {
+            report("Choose accessible media and a different valid destination.")
+            onResult(false); return
+        }
+        viewModelScope.launch {
+            val saved = try {
+                queueLock.withLock {
+                    progressLock.withLock {
+                        val rules = dao.allExclusions().asFolderRules()
+                        val snapshot = _gallerySnapshot.value
+                        val available = snapshot.photos.toHashSet()
+                        if (_working.value || photos.any {
+                            it.kind != MediaKind.PHOTO || it !in available || !it.hasDecisionIdentity() ||
+                                FolderRules.isExcluded(it.path, rules)
+                        } || !isGalleryPhotoCurrent(photos.first(), permissionRevision)) false
+                        else {
+                            val (events, items) = photos.map {
+                                buildLocalDecision(it, action, path, null, null)
+                            }.unzip()
+                            dao.recordDecisionSet(events, items.filterNotNull())
                         }
                     }
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                _message.value = "Undo failed: " + (failure.message ?: "unknown error")
-                false
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { false }
+            if (!saved) report("Selection changed or already has a decision. Nothing was queued; inspect the selected photos.")
+            onResult(saved)
+        }
+    }
+
+    fun revisit(photo: GalleryPhoto, permissionRevision: Int, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val success = try {
+                queueLock.withLock {
+                    if (_working.value || !isGalleryPhotoCurrent(photo, permissionRevision)) false
+                    else dao.revisitReview(photo.uri.toString(), photo.decisionIdentity())
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { false }
+            if (!success) report("Review state changed or media is unavailable.")
+            onResult(success)
+        }
+    }
+
+    fun undoLast(event: DecisionEvent, permissionRevision: Int, onResult: (LocalUndoResult) -> Unit) {
+        viewModelScope.launch {
+            val result = try {
+                queueLock.withLock {
+                    progressLock.withLock {
+                        if (_working.value) LocalUndoResult.UNAVAILABLE
+                        else {
+                            val photo = _gallerySnapshot.value.photos.firstOrNull { event.matches(it) &&
+                                isGalleryPhotoCurrent(it, permissionRevision) }
+                            dao.undoRecorded(event.id, photo?.decisionIdentity())
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { LocalUndoResult.UNAVAILABLE }
+            when (result) {
+                LocalUndoResult.STALE -> report("That local decision has changed; it cannot be undone.")
+                LocalUndoResult.UNAVAILABLE -> report("Undo unavailable: media access, identity or an active operation prevents reversal.")
+                else -> Unit
             }
-            if (succeeded) {
-                undoState = null
-                _undoAvailable.value = false
-            } else if (_message.value == null) {
-                _message.value = "Decision is no longer safely reversible. Inspect its pending state."
-            }
-            onResult(succeeded)
+            onResult(result)
         }
     }
 
@@ -672,10 +727,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         false
                     } else {
                         when (change()) {
-                            QueueEditResult.APPLIED -> {
-                                if (undoState?.uri in uris) clearUndo()
-                                true
-                            }
+                            QueueEditResult.APPLIED -> true
                             QueueEditResult.SELECTION_CHANGED -> {
                                 report("Selection changed or includes an unverified photo. Nothing changed; review the list.")
                                 false

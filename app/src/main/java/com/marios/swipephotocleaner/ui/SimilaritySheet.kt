@@ -32,6 +32,30 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** In-memory, exact-input scan result checkpoint. A narrower set can
+ * reuse verified members; any new/revised member needs a new scan. */
+internal class SimilaritySession {
+    private var input: Set<GalleryPhoto> = emptySet()
+    private var cached: SimilarityResult? = null
+    var category: SimilarityKind? = null
+    var index: Int = 0
+    var offset: Int = 0
+    fun resultFor(photos: List<GalleryPhoto>): SimilarityResult? {
+        val result = cached ?: return null
+        val current = photos.toHashSet()
+        if (!input.containsAll(current)) return null
+        if (current == input) return result
+        return result.copy(groups = result.groups.mapNotNull { group ->
+            val retained = group.photos.filter { it in current }
+            if (retained.size >= 2) group.copy(photos = retained) else null
+        }, skipped = result.skipped.coerceAtMost(current.size))
+    }
+    fun save(photos: List<GalleryPhoto>, result: SimilarityResult) {
+        input = photos.toHashSet(); cached = result
+    }
+    fun clear() { input = emptySet(); cached = null; category = null; index = 0; offset = 0 }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun SimilaritySheet(
@@ -39,19 +63,26 @@ internal fun SimilaritySheet(
     onGroup: ((SimilarityGroup) -> Unit)? = null,
     onClose: () -> Unit,
     isCurrent: (GalleryPhoto) -> Boolean,
-    wholeGallery: Boolean = false
+    wholeGallery: Boolean = false,
+    actions: ComparisonActions? = null,
+    session: SimilaritySession? = null
 ) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val close by rememberUpdatedState(onClose)
     var attempt by remember { mutableIntStateOf(0) }
     var progress by remember(photos, attempt) { mutableStateOf(SimilarityProgress("Checking photos", 0, photos.size)) }
-    var result by remember(photos, attempt) { mutableStateOf<SimilarityResult?>(null) }
+    var result by remember(photos, attempt) { mutableStateOf(session?.resultFor(photos)) }
     var failed by remember(photos, attempt) { mutableStateOf(false) }
-    var kind by remember { mutableStateOf(SimilarityKind.EXACT) }
-    val resultListState = rememberLazyListState()
+    var kind by remember { mutableStateOf(session?.category ?: result?.groups?.firstOrNull()?.kind ?: SimilarityKind.EXACT) }
+    val resultListState = rememberLazyListState(session?.index ?: 0, session?.offset ?: 0)
+    LaunchedEffect(kind, resultListState.firstVisibleItemIndex, resultListState.firstVisibleItemScrollOffset) {
+        session?.category = kind; session?.index = resultListState.firstVisibleItemIndex
+        session?.offset = resultListState.firstVisibleItemScrollOffset
+    }
     var comparing by remember(photos, attempt) { mutableStateOf<SimilarityGroup?>(null) }
     val available = remember(photos) { photos.toHashSet() }
+    var actionGroup by remember(photos, attempt) { mutableStateOf<SimilarityGroup?>(null) }
     var preview by remember(photos, attempt) { mutableStateOf<Pair<SimilarityGroup, GalleryPhoto>?>(null) }
     // Foreground-only analysis: closing or backgrounding cancels this scan.
     // Persisted fingerprints let a subsequent scan reuse verified work.
@@ -61,11 +92,13 @@ internal fun SimilaritySheet(
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(photos, attempt) {
+        if (result != null) return@LaunchedEffect
         try {
             val scanned = SimilarityScanner(context.applicationContext).scan(photos) {
                 withContext(Dispatchers.Main.immediate) { progress = it }
             }
             result = scanned
+            session?.save(photos, scanned)
             kind = SimilarityKind.entries.firstOrNull { k -> scanned.groups.any { it.kind == k } }
                 ?: SimilarityKind.EXACT
         } catch (cancelled: CancellationException) { throw cancelled }
@@ -81,7 +114,7 @@ internal fun SimilaritySheet(
                     decorFitsSystemWindows = false)) {
                 OrganizerFullscreenDialogBars()
                 SimilarityComparison(group.photos.first(), remember(group) { group.photos.drop(1) },
-                    isCurrent, onClose = { comparing = null }, currentLabel = "A · first photo")
+                    isCurrent, onClose = { comparing = null }, currentLabel = "A · first photo", actions = actions)
             }
             return
         }
@@ -89,6 +122,10 @@ internal fun SimilaritySheet(
     }
     preview?.let { (group, opened) ->
         GalleryPhotoPreview(group.photos, opened, isCurrent, onClose = { preview = null })
+        return
+    }
+    if (actions != null) actionGroup?.let { group ->
+        ComparisonActionDialog(group.photos, actions, emptySet(), onClose = { actionGroup = null })
         return
     }
     // Reserve the status-bar region above the sheet. Its own window uses
@@ -112,7 +149,7 @@ internal fun SimilaritySheet(
             val current = result
             if (failed) {
                 Text("Unable to complete scan. Your photos and decisions are unchanged.")
-                TextButton(onClick = { attempt++ }) { Text("Retry scan") }
+                TextButton(onClick = { session?.clear(); attempt++ }) { Text("Retry scan") }
             } else if (current == null) {
                 Text("${progress.stage} · ${progress.done} / ${progress.total}")
                 if (progress.total > 0) LinearProgressIndicator(
@@ -125,6 +162,7 @@ internal fun SimilaritySheet(
             } else {
                 Text(if (wholeGallery) "Possible matches only. Compare to inspect; nothing is sorted."
                     else "Possible matches only. Compare before sorting.", style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { session?.clear(); attempt++ }) { Text("Rescan") }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SimilarityKind.entries.forEach { category ->
                         val count = current.groups.count { it.kind == category }
@@ -174,6 +212,8 @@ internal fun SimilaritySheet(
                                         modifier = Modifier.weight(1f).testTag("similarityCompare:${group.id}")) {
                                         Text("Compare A/B")
                                     }
+                                    if (actions != null) FilledTonalButton(onClick = { actionGroup = group },
+                                        modifier = Modifier.weight(1f)) { Text("Actions") }
                                     if (onGroup != null) FilledTonalButton(onClick = { onGroup(group) },
                                         modifier = Modifier.weight(1f).testTag("similaritySort:${group.id}")) {
                                         Text("Sort group")

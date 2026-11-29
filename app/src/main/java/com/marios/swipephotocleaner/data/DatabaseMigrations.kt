@@ -44,4 +44,16 @@ object DatabaseMigrations {
             db.execSQL("CREATE TABLE IF NOT EXISTS destination_aliases (pathKey TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL)")
         }
     }
+    val MIGRATION_7_8 = object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("""CREATE TABLE IF NOT EXISTS decision_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                photoUri TEXT NOT NULL, identity TEXT NOT NULL, action TEXT NOT NULL,
+                expectedQueue TEXT, modeKey TEXT, previousCaptureMs INTEGER, previousId INTEGER,
+                previousVolume TEXT, expectedCaptureMs INTEGER, expectedId INTEGER, expectedVolume TEXT,
+                createdAt INTEGER NOT NULL, state TEXT NOT NULL)""".trimIndent())
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_decision_events_photoUri_state ON decision_events (photoUri, state)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_decision_events_state_id ON decision_events (state, id)")
+        }
+    }
 }

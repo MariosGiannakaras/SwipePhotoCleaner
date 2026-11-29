@@ -498,7 +498,7 @@ class SimilarityDeviceTest {
                     requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 8_000)).click()
                     node("SwipePhotoCleaner")
                     findVisibleListNode(device, "homeList", By.res("homeCompare"), "Home Compare photos").click()
-                    node("All accessible photos · read-only")
+                    node("Inspect and choose local decisions")
                     val aPhoto = inputs.single { it.uri == a }
                     val pendingA = PendingDecision(a.toString(), null, "trash", aPhoto.path,
                         aPhoto.volume, aPhoto.name, aPhoto.captureMs, aPhoto.modifiedMs, sourceSize = aPhoto.size)
@@ -541,8 +541,14 @@ class SimilarityDeviceTest {
                         }
                         node("A · first photo")
                         assertEquals(a, shownPhoto(listOf(a, b), "A · first photo"))
+                        node("A · Actions").click()
+                        node("Choose photo decisions")
+                        requireNotNull(device.wait(Until.findObject(By.text("Excluded source")), 8_000))
+                        assertTrue(device.wait(Until.hasObject(By.text("Confirm 1").enabled(false)), 5_000) == true)
+                        node("Cancel").click()
+                        assertEquals(pendingA, dao.pendingFor(a.toString()))
                         device.pressBack()
-                        node("All accessible photos · read-only")
+                        node("Inspect and choose local decisions")
                         assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(true)), 8_000) == true)
                         // The separate whole-gallery scan also includes those
                         // classified/excluded photos, but exposes no Sort group.
@@ -557,7 +563,7 @@ class SimilarityDeviceTest {
                         // A fresh permission revision on recreation drops the
                         // old selections rather than reusing decoded images.
                         scenario.recreate()
-                        node("All accessible photos · read-only")
+                        node("Inspect and choose local decisions")
                         assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(false)), 15_000) == true)
                         assertEquals(normalProgress, dao.progressFor(normalMode))
                         assertEquals(beforeExact, dao.progressFor(exactMode))

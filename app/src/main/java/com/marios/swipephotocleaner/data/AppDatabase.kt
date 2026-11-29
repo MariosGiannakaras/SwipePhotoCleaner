@@ -122,7 +122,10 @@ interface OrganizerDao {
      * and make a large list removal atomic; Room rolls back all chunks on failure. */
     @Transaction
     suspend fun removePending(uris: List<String>) {
-        uris.chunked(500).forEach { removePendingChunk(it) }
+        uris.chunked(500).forEach { chunk ->
+            removePendingChunk(chunk)
+            invalidateQueueEvents(chunk)
+        }
     }
 
     /** Review edits are all-or-nothing; stale/in-flight rows cannot be replaced or removed. */
@@ -142,6 +145,7 @@ interface OrganizerDao {
                 operationState = "pending", errorMessage = null
             ))
         }
+        uris.toList().chunked(500).forEach { invalidateQueueEvents(it) }
         return QueueEditResult.APPLIED
     }
 
@@ -192,7 +196,16 @@ interface OrganizerDao {
     suspend fun markKept(review: KeepReview)
 
     @Query("DELETE FROM keep_reviews WHERE photoUri = :uri")
-    suspend fun removeKept(uri: String)
+    suspend fun deleteKeptRow(uri: String)
+
+    @Query("UPDATE decision_events SET state = 'invalid' WHERE photoUri = :uri AND state = 'active' AND action = 'keep'")
+    suspend fun invalidateKeptEvent(uri: String)
+
+    @Transaction
+    suspend fun removeKept(uri: String) {
+        deleteKeptRow(uri)
+        invalidateKeptEvent(uri)
+    }
 
     /** A completed swipe must persist its decision and next cursor together. */
     @Transaction
@@ -232,6 +245,122 @@ interface OrganizerDao {
         return true
     }
 
+    @Query("SELECT * FROM decision_events WHERE state = 'active' ORDER BY id DESC LIMIT 1")
+    fun observeUndoEvent(): Flow<List<DecisionEvent>>
+
+    @Query("""SELECT * FROM decision_events WHERE state = 'active' AND
+        ((action = 'keep' AND EXISTS (SELECT 1 FROM keep_reviews WHERE photoUri = decision_events.photoUri
+        AND reviewedAt = decision_events.createdAt)) OR action = 'defer') AND
+        NOT EXISTS (SELECT 1 FROM pending_decisions WHERE photoUri = decision_events.photoUri)""")
+    fun observeLocalReviews(): Flow<List<DecisionEvent>>
+
+    @Query("SELECT * FROM decision_events WHERE state = 'active' ORDER BY id DESC LIMIT 1")
+    suspend fun latestUndoEvent(): DecisionEvent?
+
+    @Query("SELECT * FROM decision_events WHERE id = :id LIMIT 1")
+    suspend fun eventFor(id: Long): DecisionEvent?
+
+    @Query("SELECT * FROM decision_events WHERE photoUri = :uri AND state = 'active' LIMIT 1")
+    suspend fun activeEventFor(uri: String): DecisionEvent?
+
+    @Query("UPDATE decision_events SET state = :state WHERE id = :id AND state = 'active'")
+    suspend fun closeEvent(id: Long, state: String)
+
+    @Query("UPDATE decision_events SET state = 'invalid' WHERE photoUri IN (:uris) AND action IN ('folder', 'trash') AND state = 'active'")
+    suspend fun invalidateQueueEvents(uris: List<String>)
+
+    @Insert
+    suspend fun insertEvent(event: DecisionEvent): Long
+
+    /** The queue, classification, event and cursor are one atomic Room write.
+     * Legacy URI-only Keep rows are retained until an explicit new decision,
+     * but cannot prove which current file was kept. */
+    @Transaction
+    suspend fun recordDecision(event: DecisionEvent, item: PendingDecision?): Boolean {
+        val uri = event.photoUri
+        if (event.id != 0L || event.state != "active" || pendingFor(uri) != null) return false
+        val existing = activeEventFor(uri)
+        if (existing != null && existing.identity == event.identity &&
+            existing.action in listOf("keep", "defer")) return false
+        when (event.action) {
+            "keep", "defer" -> if (item != null || event.expectedQueue != null) return false
+            "folder", "trash" -> if (item == null || item.photoUri != uri ||
+                item.target != event.action || item.operationState != "pending" ||
+                item.decisionFingerprint() != event.expectedQueue) return false
+            else -> return false
+        }
+        if (existing != null) closeEvent(existing.id, "invalid")
+        removeKept(uri)
+        if (event.action == "keep") markKept(KeepReview(uri, event.createdAt))
+        if (item != null) savePending(item)
+        event.expectedCursor()?.let { saveProgress(it) }
+        insertEvent(event)
+        return true
+    }
+
+    @Transaction
+    suspend fun recordDecisionSet(events: List<DecisionEvent>, items: List<PendingDecision>): Boolean {
+        if (events.isEmpty() || events.map { it.photoUri }.distinct().size != events.size ||
+            items.map { it.photoUri }.distinct().size != items.size) return false
+        val byUri = items.associateBy { it.photoUri }
+        if (items.any { item -> events.none { it.photoUri == item.photoUri } }) return false
+        // Any failure rolls back this entire transaction, including previously
+        // recorded items. No partially accepted group can become actionable.
+        events.forEach { event ->
+            check(recordDecision(event, byUri[event.photoUri])) { "Local decision changed" }
+        }
+        return true
+    }
+
+    /** Re-review changes only local classification, never provider bytes. */
+    @Transaction
+    suspend fun revisitReview(uri: String, identity: String): Boolean {
+        if (pendingFor(uri) != null) return false
+        val event = activeEventFor(uri)
+        if (event == null) {
+            if (keptFor(uri) == null) return false
+        } else {
+            if (event.action !in listOf("keep", "defer") || event.identity != identity) return false
+            closeEvent(event.id, "revisited")
+        }
+        removeKept(uri)
+        return true
+    }
+
+    @Transaction
+    suspend fun undoRecorded(id: Long, verifiedIdentity: String?): LocalUndoResult {
+        val event = eventFor(id) ?: return LocalUndoResult.STALE
+        if (event.state != "active" || latestUndoEvent()?.id != event.id ||
+            activeEventFor(event.photoUri)?.id != event.id) return LocalUndoResult.STALE
+        val pending = pendingFor(event.photoUri)
+        val kept = keptFor(event.photoUri)
+        val valid = when (event.action) {
+            "folder", "trash" -> pending != null && pending.operationState == "pending" &&
+                pending.decisionFingerprint() == event.expectedQueue && kept == null
+            "keep" -> pending == null && kept?.reviewedAt == event.createdAt
+            "defer" -> pending == null && kept == null
+            else -> false
+        }
+        if (!valid) {
+            // In-flight work is not an Undo target; leave its record until
+            // consent/recovery resolves the outcome rather than consume it.
+            if (pending?.operationState == "in_flight") return LocalUndoResult.UNAVAILABLE
+            closeEvent(id, "invalid")
+            return LocalUndoResult.STALE
+        }
+        if (verifiedIdentity == null || verifiedIdentity != event.identity) return LocalUndoResult.UNAVAILABLE
+        closeEvent(id, "undone")
+        if (pending != null) removePending(listOf(event.photoUri))
+        if (event.action == "keep") removeKept(event.photoUri)
+        val expected = event.expectedCursor()
+        val previous = event.previousCursor()
+        if (expected != null && previous != null && progressFor(expected.modeKey) == expected) {
+            saveProgress(previous)
+            return LocalUndoResult.RESTORED
+        }
+        return LocalUndoResult.CURSOR_UNCHANGED
+    }
+
     @Query("SELECT * FROM batch_receipt WHERE id = 1")
     fun observeBatchReceipt(): Flow<List<BatchReceipt>>
 
@@ -262,9 +391,10 @@ interface OrganizerDao {
         KeepReview::class,
         SortProgress::class,
         BatchReceipt::class,
-        DestinationAlias::class
+        DestinationAlias::class,
+        DecisionEvent::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -279,7 +409,8 @@ abstract class AppDatabase : RoomDatabase() {
                 "swipe-photo-cleaner.db"
             ).addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
                 DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5,
-                DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7).build().also { INSTANCE = it }
+                DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7,
+                DatabaseMigrations.MIGRATION_7_8).build().also { INSTANCE = it }
         }
     }
 }

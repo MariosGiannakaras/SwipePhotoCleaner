@@ -317,4 +317,95 @@ class OrganizerDaoRobolectricTest {
         assertEquals(orphan, dao.pendingFor(orphan.photoUri))
         assertEquals(row, dao.pendingFor(row.photoUri))
     }
+    private fun event(uri: String, action: String, item: PendingDecision? = null,
+                      mode: String? = null, before: Long? = null, after: Long? = null,
+                      identity: String = "identity-$uri") = DecisionEvent(
+        photoUri = uri, identity = identity, action = action, expectedQueue = item?.decisionFingerprint(),
+        modeKey = mode, previousCaptureMs = before, previousId = before, previousVolume = "external_primary",
+        expectedCaptureMs = after, expectedId = after, expectedVolume = "external_primary", createdAt = 100
+    )
+
+    @Test fun durableUndoUnwindsMultipleDecisionsAcrossModesWithoutOverwritingNewCursors() = runBlocking {
+        val a = pending("photo-a")
+        val b = pending("photo-b").copy(target = "trash", destinationPath = null)
+        assertTrue(dao.recordDecision(event(a.photoUri, "folder", a, "pair:1", 5, 4), a))
+        assertTrue(dao.recordDecision(event("photo-keep", "keep", mode = "keep-trash", before = 3, after = 2), null))
+        assertTrue(dao.recordDecision(event(b.photoUri, "trash", b, "pair:1", 4, 3), b))
+        val newer = SortProgress("pair:1", 8, 8)
+        dao.saveProgress(newer)
+        val last = requireNotNull(dao.latestUndoEvent())
+        assertEquals(b.photoUri, last.photoUri)
+        assertEquals(LocalUndoResult.UNAVAILABLE, dao.undoRecorded(last.id, "reused-uri"))
+        assertEquals(b, dao.pendingFor(b.photoUri))
+        assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoRecorded(last.id, last.identity))
+        assertEquals(newer, dao.progressFor("pair:1"))
+        val keep = requireNotNull(dao.latestUndoEvent())
+        assertEquals("photo-keep", keep.photoUri)
+        assertEquals(LocalUndoResult.RESTORED, dao.undoRecorded(keep.id, keep.identity))
+        assertNull(dao.keptFor("photo-keep"))
+        val first = requireNotNull(dao.latestUndoEvent())
+        assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoRecorded(first.id, first.identity))
+        assertTrue(dao.allPending().isEmpty())
+        assertNull(dao.latestUndoEvent())
+    }
+
+    @Test fun decisionJournalNeverUndoesProviderOrRetargetedRows() = runBlocking {
+        val item = pending("photo")
+        assertTrue(dao.recordDecision(event(item.photoUri, "folder", item), item))
+        val original = requireNotNull(dao.latestUndoEvent())
+        dao.savePending(item.copy(operationState = "in_flight"))
+        assertEquals(LocalUndoResult.UNAVAILABLE, dao.undoRecorded(original.id, original.identity))
+        assertNotNull(dao.pendingFor(item.photoUri))
+        dao.savePending(item)
+        assertEquals(QueueEditResult.APPLIED, dao.retargetSelected(setOf(item.photoUri), "Pictures/New/"))
+        assertNull(dao.latestUndoEvent())
+        assertEquals(LocalUndoResult.STALE, dao.undoRecorded(original.id, original.identity))
+        assertEquals("Pictures/New/", dao.pendingFor(item.photoUri)?.destinationPath)
+        dao.removePending(listOf(item.photoUri))
+        assertTrue(dao.recordDecision(event(item.photoUri, "folder", item, identity = "new-file"), item))
+        val newer = requireNotNull(dao.latestUndoEvent())
+        assertNotEquals(original.id, newer.id)
+        dao.removePending(listOf(item.photoUri)) // verified physical completion
+        assertEquals(LocalUndoResult.STALE, dao.undoRecorded(newer.id, newer.identity))
+        assertNull(dao.pendingFor(item.photoUri))
+    }
+
+    @Test fun keepAndDeferAreExclusiveAndRequireIntentionalRevisit() = runBlocking {
+        val uri = "photo"
+        assertTrue(dao.recordDecision(event(uri, "keep"), null))
+        assertFalse(dao.recordDecision(event(uri, "defer"), null))
+        assertFalse(dao.recordDecision(event(uri, "folder", pending(uri)), pending(uri)))
+        assertFalse(dao.revisitReview(uri, "different-identity"))
+        assertTrue(dao.revisitReview(uri, "identity-$uri"))
+        assertNull(dao.keptFor(uri))
+        assertTrue(dao.recordDecision(event(uri, "defer"), null))
+        assertEquals("defer", dao.observeLocalReviews().first().single().action)
+        val deferred = requireNotNull(dao.latestUndoEvent())
+        assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoRecorded(deferred.id, deferred.identity))
+        assertTrue(dao.observeLocalReviews().first().isEmpty())
+    }
+
+    @Test fun exactIdentityIncludesGenerationAndOtherMediaMetadata() {
+        val photo = GalleryPhoto(9, android.net.Uri.parse("content://media/external_primary/images/media/9"),
+            "external_primary", "DCIM/Camera/", "a.jpg", 10, 20, 30, 40)
+        val event = event(photo.uri.toString(), "keep", identity = photo.decisionIdentity())
+        assertTrue(event.matches(photo))
+        assertFalse(event.matches(photo.copy(generation = 41)))
+        assertFalse(event.matches(photo.copy(name = "b.jpg")))
+        assertFalse(event.matches(photo.copy(size = 31)))
+        assertFalse(photo.copy(generation = null, size = 0, modifiedMs = null).hasDecisionIdentity())
+    }
+    @Test fun groupDecisionConflictRollsBackEveryEarlierMember() = runBlocking {
+        val old = pending("existing")
+        dao.savePending(old)
+        val fresh = pending("fresh")
+        try {
+            dao.recordDecisionSet(listOf(event(fresh.photoUri, "folder", fresh),
+                event(old.photoUri, "folder", old)), listOf(fresh, old))
+            fail("Expected transaction conflict")
+        } catch (_: IllegalStateException) { }
+        assertNull(dao.pendingFor(fresh.photoUri))
+        assertEquals(old, dao.pendingFor(old.photoUri))
+        assertTrue(dao.observeUndoEvent().first().isEmpty())
+    }
 }

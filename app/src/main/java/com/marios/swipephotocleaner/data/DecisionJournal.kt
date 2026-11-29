@@ -1,0 +1,64 @@
+package com.marios.swipephotocleaner.data
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import java.security.MessageDigest
+
+/** A local classification event is never a receipt for a provider mutation.
+ * The snapshot hash is length-framed so unusual file names cannot alias fields.
+ */
+@Entity(tableName = "decision_events", indices = [Index(value = ["photoUri", "state"]), Index(value = ["state", "id"])])
+data class DecisionEvent(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val photoUri: String,
+    val identity: String,
+    val action: String, // keep, defer, folder, trash
+    val expectedQueue: String?,
+    val modeKey: String?,
+    val previousCaptureMs: Long?,
+    val previousId: Long?,
+    val previousVolume: String?,
+    val expectedCaptureMs: Long?,
+    val expectedId: Long?,
+    val expectedVolume: String?,
+    val createdAt: Long,
+    val state: String = "active" // active, undone, invalid, revisited
+) {
+    fun expectedCursor(): SortProgress? = if (modeKey != null && expectedCaptureMs != null && expectedId != null)
+        SortProgress(modeKey, expectedCaptureMs, expectedId, expectedVolume) else null
+    fun previousCursor(): SortProgress? = if (modeKey != null && previousCaptureMs != null && previousId != null)
+        SortProgress(modeKey, previousCaptureMs, previousId, previousVolume) else null
+}
+
+enum class LocalUndoResult { RESTORED, CURSOR_UNCHANGED, STALE, UNAVAILABLE }
+
+private fun fingerprint(vararg fields: Any?): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    fields.forEach { field ->
+        val bytes = field?.toString()?.toByteArray(Charsets.UTF_8)
+        if (bytes == null) digest.update("-1:".toByteArray(Charsets.UTF_8))
+        else {
+            digest.update("${bytes.size}:".toByteArray(Charsets.UTF_8))
+            digest.update(bytes)
+        }
+    }
+    val chars = "0123456789abcdef"
+    return buildString(64) { digest.digest().forEach { byte ->
+        val value = byte.toInt() and 0xff
+        append(chars[value ushr 4]); append(chars[value and 15])
+    } }
+}
+
+fun GalleryPhoto.decisionIdentity(): String = fingerprint(uri, id, volume, path, name, captureMs,
+    modifiedMs, size, generation, kind.name, durationMs)
+
+fun GalleryPhoto.hasDecisionIdentity(): Boolean = generation?.let { it > 0 } == true ||
+    (size > 0 && modifiedMs?.let { it > 0 } == true)
+
+fun PendingDecision.decisionFingerprint(): String = fingerprint(photoUri, destinationPath, target,
+    originalPath, sourceVolume, originalName, captureMs, modifiedMs, sourceSize, expectedName,
+    expectedSha256, operationState, errorMessage, queuedAt)
+
+fun DecisionEvent.matches(photo: GalleryPhoto): Boolean =
+    photoUri == photo.uri.toString() && photo.hasDecisionIdentity() && identity == photo.decisionIdentity()

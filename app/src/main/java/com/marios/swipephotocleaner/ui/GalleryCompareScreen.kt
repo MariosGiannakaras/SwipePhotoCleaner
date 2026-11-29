@@ -14,6 +14,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.marios.swipephotocleaner.data.decisionIdentity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -37,9 +39,8 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * Independent, read-only comparison. The caller keys this session by current
- * permission and media revision. There is deliberately no Room, sorting
- * cursor or media operation callback in this screen.
+ * Independent comparison of exact current photo identities. Local actions
+ * use the shared decision journal without touching any normal sort cursor.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -50,7 +51,9 @@ internal fun GalleryCompareScreen(
     isCurrent: (GalleryPhoto) -> Boolean,
     onRetry: () -> Unit,
     onClose: () -> Unit,
-    aliases: Map<String, String> = emptyMap()
+    aliases: Map<String, String> = emptyMap(),
+    actions: ComparisonActions? = null,
+    session: SimilaritySession? = null
 ) {
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -59,18 +62,23 @@ internal fun GalleryCompareScreen(
         keyboard?.hide()
     }
     val gridState = rememberLazyGridState()
-    var search by remember { mutableStateOf("") }
-    var picks by remember { mutableStateOf(listOf<GalleryPhoto?>(null, null)) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var pickKeys by rememberSaveable { mutableStateOf(arrayListOf<String?>(null, null)) }
+    fun keyFor(photo: GalleryPhoto) = photo.uri.toString() + ":" + photo.decisionIdentity()
     var preview by remember { mutableStateOf<GalleryPhoto?>(null) }
     var previewItems by remember { mutableStateOf(emptyList<GalleryPhoto>()) }
-    var range by remember { mutableStateOf(SortRange.ALL) }
-    var folders by remember { mutableStateOf(emptySet<String>()) }
+    var range by rememberSaveable { mutableStateOf(SortRange.ALL) }
+    var savedFolders by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    val folders = remember(savedFolders) { savedFolders.toSet() }
     var showDates by remember { mutableStateOf(false) }
     var showAlbums by remember { mutableStateOf(false) }
-    var comparing by remember { mutableStateOf(false) }
-    var scanning by remember { mutableStateOf(false) }
-    val available = remember(photos) { photos.toHashSet() }
-    val slots = remember(picks, available) { picks.map { it?.takeIf { photo -> photo in available } } }
+    var comparing by rememberSaveable { mutableStateOf(false) }
+    var scanning by rememberSaveable { mutableStateOf(false) }
+    val slots = remember(pickKeys, photos) { pickKeys.map { expected ->
+        expected?.let { token -> photos.firstOrNull { photo ->
+            token.startsWith(photo.uri.toString() + ":") && token == keyFor(photo)
+        } }
+    } }
     val validPicks = slots.filterNotNull()
     val albums = remember(photos) { sourceAlbums(photos, photos) }
     val scopedPhotos = remember(photos, range, folders) {
@@ -93,24 +101,26 @@ internal fun GalleryCompareScreen(
         if (!isCurrent(photo)) return
         val index = slots.indexOf(photo)
         val next = if (index >= 0) index else slots.indexOf(null)
-        if (next >= 0) picks = slots.toMutableList().also { it[next] = if (index >= 0) null else photo }
+        if (next >= 0) pickKeys = ArrayList(pickKeys).also { it[next] = if (index >= 0) null else keyFor(photo) }
     }
 
     LaunchedEffect(slots, galleryReady) {
-        if (slots != picks) picks = slots
-        if (!galleryReady || validPicks.size != 2) comparing = false
-        if (!galleryReady) scanning = false
+        if (galleryReady) {
+            val validKeys = slots.map { it?.let(::keyFor) }
+            if (validKeys != pickKeys) pickKeys = ArrayList(validKeys)
+            if (validPicks.size != 2) comparing = false
+        }
     }
 
     if (galleryReady && comparing && validPicks.size == 2 && validPicks.all(isCurrent)) {
         SimilarityComparison(validPicks[0], listOf(validPicks[1]), isCurrent,
-            onClose = { comparing = false }, currentLabel = "A · first photo")
+            onClose = { comparing = false }, currentLabel = "A · first photo", actions = actions)
         return
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
         .semantics { testTagsAsResourceId = true }.testTag("galleryCompare")) {
-        Header("Compare photos (A/B)", onBack = onClose, subtitle = "All accessible photos · read-only")
+        Header("Compare photos (A/B)", onBack = onClose, subtitle = "Inspect and choose local decisions")
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -151,7 +161,7 @@ internal fun GalleryCompareScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("${validPicks.size}/2 selected · ${visible.size} photos",
                     Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
-                TextButton(onClick = { picks = listOf(null, null) }, enabled = validPicks.isNotEmpty(),
+                TextButton(onClick = { pickKeys = arrayListOf(null, null) }, enabled = validPicks.isNotEmpty(),
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface,
                         disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))) { Text("Clear") }
             }
@@ -217,7 +227,7 @@ internal fun GalleryCompareScreen(
                         Text("$label · ${photo.name}", Modifier.weight(1f),
                             color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        TextButton(onClick = { picks = slots.toMutableList().also { it[index] = null } }) {
+                        TextButton(onClick = { pickKeys = ArrayList(pickKeys).also { it[index] = null } }) {
                             Text("Replace $label")
                         }
                     }
@@ -243,8 +253,8 @@ internal fun GalleryCompareScreen(
             canSelect = { photo -> photo in validPicks || validPicks.size < 2 })
     }
     if (showAlbums) SourceAlbumSheet(albums, folders, photos.size, galleryReady,
-        onApply = { folders = it; showAlbums = false }, onDismiss = { showAlbums = false },
+        onApply = { savedFolders = ArrayList(it); showAlbums = false }, onDismiss = { showAlbums = false },
         aliases = aliases)
     if (scanning && galleryReady) SimilaritySheet(scopedPhotos, onClose = { scanning = false },
-        isCurrent = isCurrent, wholeGallery = range == SortRange.ALL && folders.isEmpty())
+        isCurrent = isCurrent, wholeGallery = range == SortRange.ALL && folders.isEmpty(), actions = actions, session = session)
 }

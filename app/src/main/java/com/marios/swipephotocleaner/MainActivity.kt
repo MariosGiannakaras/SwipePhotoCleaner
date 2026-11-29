@@ -34,6 +34,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -182,11 +183,13 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val aliases = remember(aliasState) { aliasState.orEmpty().associate { it.pathKey to it.name } }
     val exclusionsState by vm.exclusions.collectAsState()
     val keptState by vm.kept.collectAsState()
+    val localReviewState by vm.localReviews.collectAsState()
+    val undoEventState by vm.undoEvents.collectAsState()
     val storageFaults by vm.storageFaults.collectAsState()
     val batchReceipts by vm.batchReceipts.collectAsState()
     val batchReceipt = batchReceipts?.firstOrNull()
     val roomReady = storageFaults.isEmpty() && pairsState != null && pendingState != null &&
-        exclusionsState != null && keptState != null && batchReceipts != null && progressKeys != null && aliasState != null
+        exclusionsState != null && keptState != null && localReviewState != null && undoEventState != null && batchReceipts != null && progressKeys != null && aliasState != null
     val pairs = pairsState.orEmpty()
     val pending = pendingState.orEmpty()
     val exclusions = exclusionsState.orEmpty()
@@ -210,6 +213,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val reviewEditing by vm.reviewEditing.collectAsState()
     val reviewBusy = working || reviewEditing
     var route by rememberSaveable { mutableStateOf("home") }
+    val compareStateHolder = rememberSaveableStateHolder()
+    val compareSession = remember(permissionRefresh, mediaRevision) { SimilaritySession() }
     // Chrome follows the chosen theme; only the fitted image stage is neutral dark.
     SideEffect {
         (context as? Activity)?.window?.let { window ->
@@ -249,7 +254,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val pair = pairs.firstOrNull { it.id == pairId }
     val knownPaths = photos.map { it.path }.distinct()
     fun openReview(path: String?, isTrash: Boolean) {
-        reviewReturnRoute = if (route == "sort") "sort" else "home"
+        reviewReturnRoute = if (route == "sort" || route == "compare") route else "home"
         reviewPath = path
         reviewTrash = isTrash
         selected = emptySet()
@@ -259,6 +264,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         route = "review"
     }
     fun back() {
+        if (route == "compare") { compareStateHolder.removeState("compare"); compareSession.clear() }
         route = when (route) {
             "preview" -> "review"
             "review" -> reviewReturnRoute
@@ -348,7 +354,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                         photoAccess = access, photoFailed = snapshot.photoFailed, onGrantPhoto = ::allowPhotoAccess)
                                 }
                             )
-                            "compare" -> key(permissionRefresh, mediaRevision) {
+                            "compare" -> compareStateHolder.SaveableStateProvider("compare") {
+                              key(permissionRefresh, mediaRevision) {
                                 GalleryCompareScreen(
                                     aliases = aliases,
                                     photos = photoOnly,
@@ -356,8 +363,18 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     galleryFailed = galleryCurrent && (snapshot.photoFailed || access == MediaAccess.DENIED),
                                     isCurrent = { vm.isGalleryPhotoCurrent(it, permissionRefresh) },
                                     onRetry = if (access == MediaAccess.DENIED) ::allowPhotoAccess else ::renewPermissionRevision,
-                                    onClose = ::back
+                                    onClose = ::back,
+                                    session = compareSession,
+                                    actions = ComparisonActions(
+                                        pending.associateBy { it.photoUri },
+                                        localReviewState.orEmpty().associateBy { it.photoUri },
+                                        exclusions.asFolderRules(), knownPaths, photos, aliases,
+                                        { vm.isGalleryPhotoCurrent(it, permissionRefresh) },
+                                        { items, action, path, done -> vm.comparisonAction(items, action, path, permissionRefresh, done) },
+                                        ::openReview
+                                    )
                                 )
+                              }
                             }
                             "editor" -> ResolvedPairRoute(pairId, pair, ::back, authoritative = true) { resolved ->
                                 PairEditorScreen(

@@ -87,13 +87,15 @@ class DatabaseMigrationsTest {
             }
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
                 .addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
-                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5, DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7)
+                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5, DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7, DatabaseMigrations.MIGRATION_7_8)
                 .allowMainThreadQueries()
                 .build()
             try {
                 val uri = "content://media/external_primary/images/media/9"
                 val original = requireNotNull(migrated.dao().pendingFor(uri))
                 assertNull(migrated.dao().lastBatchReceipt())
+                assertTrue(migrated.dao().observeLocalReviews().first().isEmpty())
+                assertTrue(migrated.dao().observeUndoEvent().first().isEmpty())
                 assertTrue(migrated.dao().observeDestinationAliases().first().isEmpty())
                 migrated.dao().putDestinationAlias(DestinationAlias("pictures/left/", "Left custom"))
                 assertEquals("Left custom", migrated.dao().observeDestinationAliases().first().single().name)

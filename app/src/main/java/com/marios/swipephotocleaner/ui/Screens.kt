@@ -95,6 +95,9 @@ import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.MediaAccess
 import com.marios.swipephotocleaner.data.mediaKindForUri
 import com.marios.swipephotocleaner.data.KeepReview
+import com.marios.swipephotocleaner.data.LocalUndoResult
+import com.marios.swipephotocleaner.data.DecisionEvent
+import com.marios.swipephotocleaner.data.matches
 import com.marios.swipephotocleaner.data.PendingDecision
 import com.marios.swipephotocleaner.data.SimilarityGroup
 
@@ -736,6 +739,8 @@ fun SortDeckScreen(
     val scopeReady = storedScope != null
     var activeGroup by remember(baseMode, scope, permissionRevision) { mutableStateOf<SimilarityGroup?>(null) }
     var showSimilarity by remember(baseMode, scope, permissionRevision) { mutableStateOf(false) }
+    val similaritySession = remember(baseMode, scope, permissionRevision) { SimilaritySession() }
+    var scanPhotos by remember(baseMode, scope, permissionRevision) { mutableStateOf(emptyList<GalleryPhoto>()) }
     val modeKey = remember(baseMode, scope, activeGroup?.id) {
         scope.cursorKey(baseMode) + (activeGroup?.let { ":similar:" + it.id } ?: "")
     }
@@ -743,6 +748,9 @@ fun SortDeckScreen(
     var showDates by remember { mutableStateOf(false) }
     var showTypes by remember { mutableStateOf(false) }
     var showQueues by remember { mutableStateOf(false) }
+    var showDecisionMenu by remember { mutableStateOf(false) }
+    var showReviewed by remember { mutableStateOf(false) }
+    var confirmUndo by remember { mutableStateOf<DecisionEvent?>(null) }
     var infoPhoto by remember(modeKey, permissionRevision) { mutableStateOf<GalleryPhoto?>(null) }
     var playingVideo by remember(modeKey, permissionRevision) { mutableStateOf<GalleryPhoto?>(null) }
     var now by remember(scope.range, permissionRevision) { mutableStateOf(Instant.now()) }
@@ -758,20 +766,35 @@ fun SortDeckScreen(
     var cursorAttempt by remember(modeKey) { mutableIntStateOf(0) }
     var localQueued by remember(modeKey) { mutableStateOf(setOf<String>()) }
     var isCommitting by remember(modeKey) { mutableStateOf(false) }
-    var lastQueued by remember(modeKey) { mutableStateOf<GalleryPhoto?>(null) }
     LaunchedEffect(modeKey, scopeReady, cursorAttempt) {
         cursorLoaded = false
         cursorFailed = false
         if (!scopeReady) return@LaunchedEffect
-        viewModel.invalidateUndoForOtherMode(modeKey)
         viewModel.progress(modeKey).fold(
             onSuccess = { anchor = it; cursorLoaded = true },
             onFailure = { cursorFailed = true }
         )
     }
     // Browsing changes only the anchor; do not rebuild the deck on every frame.
-    val pendingUris = remember(pending, localQueued) { pending.map { it.photoUri }.toSet() + localQueued }
-    val reviewedUris = remember(kept) { kept.map { it.photoUri }.toSet() }
+    val localReviews by viewModel.localReviews.collectAsState()
+    val undoEvents by viewModel.undoEvents.collectAsState()
+    val undoEvent = undoEvents?.firstOrNull()
+    val reviewByUri = remember(localReviews) { localReviews.orEmpty().associateBy { it.photoUri } }
+    val comparisonActions = ComparisonActions(
+        remember(pending) { pending.associateBy { it.photoUri } }, reviewByUri,
+        exclusions, remember(photos) { photos.map { it.path }.distinct() }, photos, aliases,
+        { viewModel.isGalleryPhotoCurrent(it, permissionRevision) },
+        { items, action, path, done -> viewModel.comparisonAction(items, action, path, permissionRevision, done) }, onReview
+    )
+    val reviewedUris = remember(photos, reviewByUri) { photos.mapNotNull { photo ->
+        val uri = photo.uri.toString()
+        uri.takeIf { reviewByUri[uri]?.matches(photo) == true }
+    }.toSet() }
+    val savedPendingUris = remember(pending) { pending.map { it.photoUri }.toSet() }
+    LaunchedEffect(savedPendingUris, reviewedUris) {
+        localQueued = localQueued - (savedPendingUris + reviewedUris)
+    }
+    val pendingUris = remember(savedPendingUris, localQueued) { savedPendingUris + localQueued }
     val visibleSources = remember(photos, pair, exclusions, scope.mediaType) {
         photos.filter {
             scope.mediaType.includes(it.kind) && (if (pair == null) !FolderRules.isExcluded(it.path, exclusions)
@@ -785,10 +808,10 @@ fun SortDeckScreen(
     val datedSources = remember(visibleSources, cutoff, now) {
         visibleSources.filter { matchesSortTime(it.captureMs, it.modifiedMs, cutoff, now.toEpochMilli()) }
     }
-    val remaining = remember(datedSources, pendingUris, reviewedUris, pair) {
+    val remaining = remember(datedSources, pendingUris, reviewedUris) {
         datedSources.filter {
             val uri = it.uri.toString()
-            uri !in pendingUris && (pair != null || uri !in reviewedUris)
+            uri !in pendingUris && uri !in reviewedUris
         }
     }
     val groupPhotos = remember(activeGroup) { activeGroup?.photos?.toHashSet() }
@@ -838,14 +861,16 @@ fun SortDeckScreen(
     val canCompare = activeGroup != null && current != null && options.size > 1 &&
         !isCommitting && scopeGalleryReady
     if (requested != null) {
-        val valid = canCompare && current == requested.first && options == requested.second &&
-            viewModel.isGalleryPhotoCurrent(requested.first, permissionRevision)
+        val valid = scopeGalleryReady && requested.second.all { photo ->
+            photo in datedSources && scope.containsFolder(photo.volume, photo.path) &&
+                viewModel.isGalleryPhotoCurrent(photo, permissionRevision)
+        }
         if (valid) {
             SimilarityComparison(
                 current = requested.first,
                 references = remember(requested) { requested.second.filter { it != requested.first } },
                 isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) },
-                onClose = { comparison = null }
+                onClose = { comparison = null }, actions = comparisonActions
             )
             return
         }
@@ -864,7 +889,6 @@ fun SortDeckScreen(
         anchor = nextCursor
         viewModel.saveProgress(modeKey, item, permissionRevision) { saved ->
             if (!saved) anchor = previousAnchor
-            else lastQueued = null
             isCommitting = false
         }
         return true
@@ -884,7 +908,6 @@ fun SortDeckScreen(
         }
         val nextCursor = next?.let { SortKey(it.chronologicalMs, it.id, it.volume) } ?: SortCursor.END
         isCommitting = true
-        lastQueued = photo
         localQueued = localQueued + photo.uri.toString()
         anchor = nextCursor
         // Room commits the decision and cursor atomically. Roll back optimistic UI on failure.
@@ -892,7 +915,6 @@ fun SortDeckScreen(
             if (!saved) {
                 localQueued = localQueued - photo.uri.toString()
                 anchor = SortKey(photo.chronologicalMs, photo.id, photo.volume)
-                lastQueued = null
             }
             isCommitting = false
         }
@@ -907,8 +929,35 @@ fun SortDeckScreen(
         }
     }
     val pendingCount = queues.sumOf { it.second }
-    val undoAvailable by viewModel.undoAvailable.collectAsState()
-    val canUndo = undoAvailable && lastQueued != null && !isCommitting
+    val canUndo = undoEvent != null && !isCommitting
+    fun undo(event: DecisionEvent) {
+        isCommitting = true
+        viewModel.undoLast(event, permissionRevision) { result ->
+            if (result == LocalUndoResult.RESTORED || result == LocalUndoResult.CURSOR_UNCHANGED) {
+                localQueued = localQueued - event.photoUri
+                if (result == LocalUndoResult.RESTORED && event.modeKey == modeKey) {
+                    event.previousCursor()?.let { anchor = SortKey(it.anchorCaptureMs, it.anchorId, it.anchorVolume) }
+                }
+            }
+            isCommitting = false
+        }
+    }
+    fun deferCurrent() {
+        val photo = current ?: return
+        if (isCommitting) return
+        val previous = anchor
+        val nextCursor = next?.let { SortKey(it.chronologicalMs, it.id, it.volume) } ?: SortCursor.END
+        isCommitting = true
+        localQueued = localQueued + photo.uri.toString()
+        anchor = nextCursor
+        viewModel.defer(photo, modeKey, nextCursor, permissionRevision) { saved ->
+            if (!saved) {
+                localQueued = localQueued - photo.uri.toString()
+                anchor = previous
+            }
+            isCommitting = false
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
         .semantics { testTagsAsResourceId = true }) {
@@ -1016,7 +1065,7 @@ fun SortDeckScreen(
             if (scope.mediaType != MediaTypeFilter.VIDEOS) FilledTonalButton(
                 enabled = !isCommitting && !scopeSaving && cursorLoaded && scopeGalleryReady &&
                     (activeGroup != null || similarityOptions.size > 1),
-                onClick = { if (activeGroup != null) activeGroup = null else showSimilarity = true },
+                onClick = { if (activeGroup != null) activeGroup = null else { scanPhotos = similarityOptions; showSimilarity = true } },
                 modifier = Modifier.testTag("sortSimilarPhotos")
             ) {
                 if (activeGroup == null) {
@@ -1128,18 +1177,8 @@ fun SortDeckScreen(
             IconButton(
                 enabled = canUndo,
                 onClick = {
-                    val last = lastQueued
-                    if (last != null) {
-                        isCommitting = true
-                        val previousCursor = SortKey(last.chronologicalMs, last.id, last.volume)
-                        viewModel.undoLast(modeKey, last.uri.toString()) { restored ->
-                            if (restored) {
-                                localQueued = localQueued - last.uri.toString()
-                                anchor = previousCursor
-                                lastQueued = null
-                            }
-                            isCommitting = false
-                        }
+                    undoEvent?.let { event ->
+                        if (event.modeKey == modeKey) undo(event) else confirmUndo = event
                     }
                 },
                 colors = IconButtonDefaults.iconButtonColors(
@@ -1159,6 +1198,18 @@ fun SortDeckScreen(
                 Text(sourceLabel, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
             }
+            Box {
+                IconButton(onClick = { showDecisionMenu = true }, enabled = !isCommitting) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "Local decisions")
+                }
+                DropdownMenu(showDecisionMenu, onDismissRequest = { showDecisionMenu = false }) {
+                    DropdownMenuItem(text = { Text("Defer current media") },
+                        enabled = current != null && scopeGalleryReady,
+                        onClick = { showDecisionMenu = false; deferCurrent() })
+                    DropdownMenuItem(text = { Text("Revisit kept or deferred media") },
+                        onClick = { showDecisionMenu = false; showReviewed = true })
+                }
+            }
         }
         LinearProgressIndicator(
             progress = { classifiedFraction },
@@ -1167,16 +1218,67 @@ fun SortDeckScreen(
             color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
         )
     }
-    if (showSimilarity && scopeGalleryReady) SimilaritySheet(similarityOptions, onGroup = { group ->
+    confirmUndo?.let { event ->
+        val photo = photos.firstOrNull { event.matches(it) }
+        AlertDialog(onDismissRequest = { confirmUndo = null },
+            title = { Text("Undo last local decision?") },
+            text = { Text("${photo?.name ?: "Media unavailable"} · ${event.action}. This does not reverse any completed file operation.") },
+            confirmButton = { TextButton(onClick = { confirmUndo = null; undo(event) }) { Text("Undo") } },
+            dismissButton = { TextButton(onClick = { confirmUndo = null }) { Text("Cancel") } })
+    }
+    if (showReviewed) {
+        val legacy = remember(kept, reviewByUri) { kept.map { it.photoUri }.toSet() - reviewByUri.keys }
+        val entries = remember(photos, reviewedUris, legacy, savedPendingUris) {
+            photos.filter { it.uri.toString() !in savedPendingUris &&
+                (it.uri.toString() in reviewedUris || it.uri.toString() in legacy) }
+        }
+        AlertDialog(onDismissRequest = { if (!isCommitting) showReviewed = false },
+            title = { Text("Revisit local decisions") },
+            text = {
+                if (entries.isEmpty()) Text("No accessible kept or deferred media.")
+                else androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                    items(entries.size, key = { entries[it].uri.toString() }) { index ->
+                        val photo = entries[index]
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            GalleryImage(photo.uri, Modifier.size(54.dp), 128, ContentScale.Crop, photo)
+                            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                                Text(photo.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(reviewByUri[photo.uri.toString()]?.action ?: "Legacy Keep · identity unverified",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                            TextButton(enabled = !isCommitting, onClick = {
+                                isCommitting = true
+                                viewModel.revisit(photo, permissionRevision) { saved ->
+                                    if (saved) {
+                                        localQueued = localQueued - photo.uri.toString()
+                                        showReviewed = false
+                                        if (photo in datedSources && scope.containsFolder(photo.volume, photo.path) &&
+                                            (groupPhotos == null || photo in groupPhotos)) {
+                                            viewModel.saveProgress(modeKey, photo, permissionRevision) { positioned ->
+                                                if (positioned) anchor = SortKey(photo.chronologicalMs, photo.id, photo.volume)
+                                                isCommitting = false
+                                            }
+                                        } else isCommitting = false
+                                    } else isCommitting = false
+                                }
+                            }) { Text("Revisit") }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showReviewed = false }, enabled = !isCommitting) { Text("Done") } })
+    }
+    if (showSimilarity && scopeGalleryReady) SimilaritySheet(scanPhotos, onGroup = { group ->
         // The current filtered snapshot is authoritative. Never widen it with
         // expired results or change the ordinary chronological cursor.
         val available = similarityOptions.toHashSet()
-        if (group.photos.size > 1 && group.photos.all { it in available }) {
-            activeGroup = group
+        val eligibleGroup = group.photos.filter { it in available }
+        if (eligibleGroup.size > 1) {
+            activeGroup = if (eligibleGroup == group.photos) group else group.copy(photos = eligibleGroup)
             showSimilarity = false
         } else viewModel.report("Source photos changed. Scan again.")
     }, onClose = { showSimilarity = false },
-        isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) })
+        isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }, actions = comparisonActions, session = similaritySession)
     if (showAlbums) SourceAlbumSheet(albums, scope.folders, remaining.size, scopeGalleryReady,
         galleryFailed = scopeGalleryFailed, onRetryGallery = onRetryGallery, aliases = aliases,
         allLabel = scope.mediaType.allSourcesLabel,

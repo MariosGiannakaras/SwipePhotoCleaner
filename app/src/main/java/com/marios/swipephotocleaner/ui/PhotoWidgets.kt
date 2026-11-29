@@ -164,7 +164,8 @@ internal fun SimilarityComparison(
     references: List<GalleryPhoto>,
     isCurrent: (GalleryPhoto) -> Boolean,
     onClose: () -> Unit,
-    currentLabel: String = "A · current"
+    currentLabel: String = "A · current",
+    actions: ComparisonActions? = null
 ) {
     BackHandler(onBack = onClose)
     var referenceIndex by remember(current, references) { mutableIntStateOf(0) }
@@ -185,6 +186,7 @@ internal fun SimilarityComparison(
         LaunchedEffect(current, reference) { onClose() }
         return
     }
+    var actionSelection by remember(current, reference) { mutableStateOf<Set<String>?>(null) }
     var retry by remember(current, reference) { mutableIntStateOf(0) }
     var infoPhoto by remember(current, reference) { mutableStateOf<GalleryPhoto?>(null) }
     val firstThumb = rememberGalleryBitmap(current.uri, 1024, current)
@@ -285,9 +287,18 @@ internal fun SimilarityComparison(
             }) { Text(if (sideBySide) "Hold view" else "Side by side") }
             TextButton(onClick = { infoPhoto = reference }) { Text("B info") }
         }
+        if (actions != null) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = { actionSelection = setOf(current.uri.toString()) }) {
+                Text("A · Actions")
+            }
+            TextButton(onClick = { actionSelection = setOf(reference.uri.toString()) }) {
+                Text("B · Actions")
+            }
+        }
         val failedDecode = !first.loading && first.bitmap == null || !second.loading && second.bitmap == null
         Text(if (failedDecode) "One photo is unavailable. Choose another reference or go back."
-            else "Compare only · nothing is sorted", Modifier.fillMaxWidth().padding(top = 8.dp),
+            else if (actions == null) "Compare only · nothing is sorted" else "Local decisions only · no files changed", Modifier.fillMaxWidth().padding(top = 8.dp),
             textAlign = TextAlign.Center,
             color = if (failedDecode) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall)
@@ -360,6 +371,10 @@ internal fun SimilarityComparison(
                 ) { Text("Next reference · ${referenceIndex + 1}/${references.size}") }
             }
         }
+    }
+    if (actions != null) actionSelection?.let { selection ->
+        ComparisonActionDialog(listOf(current, reference), actions, selection,
+            onClose = { actionSelection = null })
     }
     infoPhoto?.takeIf(isCurrent)?.let { item -> PhotoInfoSheet(item) { infoPhoto = null } }
 }
