@@ -61,6 +61,7 @@ SCREEN_IDS = (
     "similarity-compare-from-results",
     "gallery-compare-selection",
     "gallery-compare-b",
+    "gallery-compare-correction",
     "home-reordered-pairs",
     "sort-photo",
     "sort-undo",
@@ -145,7 +146,7 @@ SCREEN_IDS = (
 FOCUSED = {
     "background-operation-progress", "background-operation-result", "home-storage", "similarity-results",
     "similarity-compare-a", "similarity-compare-b", "similarity-compare-multiple",
-    "similarity-compare-from-results", "gallery-compare-selection", "gallery-compare-b",
+    "similarity-compare-from-results", "gallery-compare-selection", "gallery-compare-b", "gallery-compare-correction",
     "home-populated", "home-reordered-pairs", "home-long-name", "home-live-covers", "home-cover-cleared",
     "sort-photo", "sort-undo", "sort-source-albums", "sort-time-filter", "sort-video-filter", "sort-video-preview", "sort-all-media-filter", "sort-info", "sort-drag-right", "sort-drag-left",
     "sort-return-right", "sort-return-left", "sort-vertical-next",

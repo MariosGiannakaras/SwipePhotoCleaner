@@ -17,6 +17,7 @@ import com.marios.swipephotocleaner.data.DecisionEvent
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.PendingDecision
 import com.marios.swipephotocleaner.data.matches
+import com.marios.swipephotocleaner.data.matchesSource
 
 /** Shared read/confirm/queue bridge for A/B and similarity groups.
  * No provider operation or consent is requested by this UI. */
@@ -28,7 +29,7 @@ internal data class ComparisonActions(
     val allPhotos: List<GalleryPhoto>,
     val aliases: Map<String, String>,
     val isCurrent: (GalleryPhoto) -> Boolean,
-    val apply: (List<GalleryPhoto>, String, String?, (Boolean) -> Unit) -> Unit,
+    val apply: (List<GalleryPhoto>, String, String?, Map<String, PendingDecision>, Map<String, DecisionEvent>, (Boolean) -> Unit) -> Unit,
     val openReview: (String?, Boolean) -> Unit
 ) {
     fun status(photo: GalleryPhoto): String {
@@ -36,15 +37,18 @@ internal data class ComparisonActions(
         if (FolderRules.isExcluded(photo.path, exclusions)) return "Excluded source"
         val uri = photo.uri.toString()
         pending[uri]?.let {
-            return if (it.target == "trash") "Pending trash · ${it.operationState}"
-            else "Pending folder · ${it.operationState}"
+            return if (it.operationState == "in_flight" || !it.matchesSource(photo)) "Unavailable pending · ${it.operationState}"
+            else if (it.target == "trash") "Pending trash · ${it.operationState}"
+            else "Pending ${it.destinationPath} · ${it.operationState}"
         }
         reviews[uri]?.takeIf { it.matches(photo) }?.let {
             return if (it.action == "keep") "Kept" else "Deferred"
         }
         return "Not classified"
     }
-    fun eligible(photo: GalleryPhoto) = status(photo) == "Not classified"
+    fun eligible(photo: GalleryPhoto) = status(photo).let {
+        !it.startsWith("Unavailable") && it != "Excluded source"
+    }
 }
 
 @Composable
@@ -59,9 +63,16 @@ internal fun ComparisonActionDialog(
     var busy by remember { mutableStateOf(false) }
     var success by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    val eligible = photos.filter(actions::eligible)
+    val originalPending = remember(photos) { actions.pending }
+    val originalReviews = remember(photos) { actions.reviews }
+    fun unchanged(photo: GalleryPhoto): Boolean {
+        val uri = photo.uri.toString()
+        return actions.eligible(photo) && actions.pending[uri] == originalPending[uri] &&
+            actions.reviews[uri] == originalReviews[uri]
+    }
+    val eligible = photos.filter(::unchanged)
     val chosen = photos.filter { it.uri.toString() in selected }
-    val valid = chosen.isNotEmpty() && chosen.all(actions::eligible) &&
+    val valid = chosen.isNotEmpty() && chosen.all(::unchanged) &&
         (action != "folder" || folder != null && chosen.none { FolderRules.sameDirectory(it.path, folder!!) })
     if (pickingFolder) {
         FolderPicker(actions.paths, actions.allPhotos,
@@ -86,7 +97,7 @@ internal fun ComparisonActionDialog(
                         val photo = photos[index]
                         val uri = photo.uri.toString()
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = uri in selected, enabled = !busy && actions.eligible(photo),
+                            Checkbox(checked = uri in selected, enabled = !busy && unchanged(photo),
                                 onCheckedChange = { value -> selected = if (value) selected + uri else selected - uri })
                             GalleryImage(photo.uri, Modifier.size(44.dp), 128, ContentScale.Crop, photo)
                             Column(Modifier.weight(1f).padding(start = 8.dp)) {
@@ -110,9 +121,11 @@ internal fun ComparisonActionDialog(
                 if (action == "folder") TextButton(enabled = !busy, onClick = { pickingFolder = true }) {
                     Text(folder?.let { folderDisplayName(it, actions.aliases) } ?: "Choose destination")
                 }
-                if (failed || chosen.any { !actions.eligible(it) }) Text(
+                if (failed || chosen.any { !unchanged(it) }) Text(
                     "Selection or access changed. No decision was saved; refresh your selection.",
                     color = MaterialTheme.colorScheme.error)
+                if (chosen.any { originalPending.containsKey(it.uri.toString()) || originalReviews[it.uri.toString()]?.matches(it) == true })
+                    Text("Confirming replaces the selected existing local decisions. It does not change files.")
                 Text("No media changes until you review a queue and approve the system operation.",
                     style = MaterialTheme.typography.bodySmall)
             }
@@ -122,7 +135,10 @@ internal fun ComparisonActionDialog(
             else TextButton(enabled = valid && !busy, modifier = Modifier.testTag("confirmComparisonDecision"),
                 onClick = {
                     busy = true; failed = false
-                    actions.apply(chosen, action, folder) { saved ->
+                    val uris = chosen.map { it.uri.toString() }.toSet()
+                    actions.apply(chosen, action, folder,
+                        originalPending.filterKeys { it in uris },
+                        originalReviews.filter { (uri, event) -> chosen.any { it.uri.toString() == uri && event.matches(it) } }) { saved ->
                         busy = false; success = saved; failed = !saved
                     }
                 }) { Text(if (busy) "Saving…" else "Confirm ${chosen.size}") }

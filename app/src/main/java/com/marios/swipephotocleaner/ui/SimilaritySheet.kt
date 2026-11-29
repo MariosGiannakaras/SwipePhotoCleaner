@@ -56,6 +56,23 @@ internal class SimilaritySession {
     fun clear() { input = emptySet(); cached = null; category = null; index = 0; offset = 0 }
 }
 
+/** Lives with the root sorting route while Review temporarily replaces the deck. */
+internal class SortSimilarityState {
+    var activeGroup by mutableStateOf<SimilarityGroup?>(null)
+    var showSimilarity by mutableStateOf(false)
+    var scanPhotos by mutableStateOf(emptyList<GalleryPhoto>())
+    val session = SimilaritySession()
+}
+internal class SortSimilarityRoute {
+    private var key: String? = null
+    private var state = SortSimilarityState()
+    fun stateFor(scopeKey: String): SortSimilarityState {
+        if (key != scopeKey) { key = scopeKey; state = SortSimilarityState() }
+        return state
+    }
+    fun clear() { key = null; state = SortSimilarityState() }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun SimilaritySheet(

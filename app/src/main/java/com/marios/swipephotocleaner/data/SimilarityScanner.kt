@@ -101,10 +101,10 @@ class SimilarityScanner(private val context: Context) {
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { skipped += uri }
                 }
-                if (item.cached.hash == null || item.cached.sourcePixels <= 0L) {
+                if (item.cached.hash == null || item.cached.sourcePixels <= 0L || !item.cached.centerChecked) {
                     try {
                         var sourcePixels = 0L
-                        val (fingerprint, quality) = decode(photo) { w, h -> sourcePixels = w.toLong() * h }.let { bitmap ->
+                        val (fingerprint, quality, centerHash) = decode(photo) { w, h -> sourcePixels = w.toLong() * h }.let { bitmap ->
                             try {
                                 val actual = IntArray(bitmap.width * bitmap.height)
                                 bitmap.getPixels(actual, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
@@ -113,14 +113,28 @@ class SimilarityScanner(private val context: Context) {
                                 try {
                                     val pixels = IntArray(1024)
                                     scaled.getPixels(pixels, 0, 32, 0, 0, 32, 32)
-                                    PhotoSimilarity.fingerprint(pixels, bitmap.width, bitmap.height) to measured
+                                    val full = PhotoSimilarity.fingerprint(pixels, bitmap.width, bitmap.height)
+                                    val x = bitmap.width * 9 / 100; val y = bitmap.height * 9 / 100
+                                    val centerHash = if (full.textured && !item.screenshot && x > 0 && y > 0) {
+                                        val center = Bitmap.createBitmap(bitmap, x, y, bitmap.width - 2*x, bitmap.height - 2*y)
+                                        val crop = Bitmap.createScaledBitmap(center, 32, 32, true)
+                                        try {
+                                            crop.getPixels(pixels, 0, 32, 0, 0, 32, 32)
+                                            PhotoSimilarity.fingerprint(pixels, bitmap.width, bitmap.height)
+                                                .takeIf { it.textured }?.hash
+                                        } finally {
+                                            if (crop !== center) crop.recycle()
+                                            if (center !== bitmap) center.recycle()
+                                        }
+                                    } else null
+                                    Triple(full, measured, centerHash)
                                 } finally { if (scaled !== bitmap) scaled.recycle() }
                             } finally { bitmap.recycle() }
                         }
                         item.cached = item.cached.copy(hash = fingerprint.hash, red = fingerprint.red,
                             green = fingerprint.green, blue = fingerprint.blue, aspect = fingerprint.aspect,
                             textured = fingerprint.textured, sourcePixels = quality.sourcePixels,
-                            sharpness = quality.sharpness, exposure = quality.exposure)
+                            sharpness = quality.sharpness, exposure = quality.exposure, centerHash = centerHash, centerChecked = true)
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { skipped += uri }
                 }
@@ -212,13 +226,15 @@ class SimilarityScanner(private val context: Context) {
                 hash = { it.representative.visual!!.hash }, matches = { first, second ->
                     val a = first.representative; val b = second.representative
                     if (!PhotoSimilarity.similarCandidate(a.visual!!, b.visual!!,
-                            a.photo.captureMs, b.photo.captureMs)) false
+                            a.photo.captureMs, b.photo.captureMs) &&
+                        !PhotoSimilarity.centerCropCandidate(a.visual!!, b.visual!!, a.cached.centerHash, b.cached.centerHash)) false
                     else {
                         val av = vector(a); val bv = vector(b)
                         av != null && bv != null && PhotoSimilarity.cosine(av, bv) >= 0.93
                     }
                 }, check = { job.ensureActive() },
-                progress = { done, total -> progress(SimilarityProgress(SimilarityKind.SIMILAR.label, done, total)) })
+                progress = { done, total -> progress(SimilarityProgress(SimilarityKind.SIMILAR.label, done, total)) },
+                alternateHash = { it.representative.cached.centerHash })
             val used = mutableSetOf<Atom>()
             clusters.filter { it.size > 1 }.forEach { append(SimilarityKind.SIMILAR, it); used += it }
             remaining = remaining.filterNot { it in used }

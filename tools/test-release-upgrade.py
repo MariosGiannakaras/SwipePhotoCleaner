@@ -12,8 +12,8 @@ TOOLS = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("abi", TOOLS / "check-release-upgrade-abi.py")
 abi = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(abi)
-STAGE = "RELEASE_UPGRADE_STAGE_PASS version=4 schema=6 fixture=committed"
-VERIFY = "RELEASE_UPGRADE_VERIFY_PASS version=5 fixture=preserved"
+STAGE = "RELEASE_UPGRADE_STAGE_PASS version=5 schema=7 fixture=committed"
+VERIFY = "RELEASE_UPGRADE_VERIFY_PASS version=6 fixture=preserved"
 FINAL = "RELEASE_INSTALL_UPGRADE_PASS"
 PACKAGE = "com.marios.swipephotocleaner"
 LISTING = f"""Classfile test
@@ -86,30 +86,30 @@ events, state = Path(os.environ["EVENTS"]), Path(os.environ["STATE"])
 with events.open("a") as f:
     f.write(json.dumps(args) + "\n")
 s = json.loads(state.read_text()) if state.exists() else {"version": 0, "phase": "", "launches": 0, "stopped": False}
-stage = "RELEASE_UPGRADE_STAGE_PASS version=4 schema=6 fixture=committed"
-verify = "RELEASE_UPGRADE_VERIFY_PASS version=5 fixture=preserved"
+stage = "RELEASE_UPGRADE_STAGE_PASS version=5 schema=7 fixture=committed"
+verify = "RELEASE_UPGRADE_VERIFY_PASS version=6 fixture=preserved"
 def save():
     state.write_text(json.dumps(s))
 if args == ["shell", "getprop", "ro.build.version.sdk"]:
     print("35" if mode == "sdk" else "37")
 elif args[0] == "install":
     name = Path(args[-1]).name
-    if name == "SwipePhotoCleaner-0.1.3.apk" and len(args) == 2:
-        s["version"] = 4 if mode != "wrong-baseline" else 3
+    if name == "SwipePhotoCleaner-0.1.4.apk" and len(args) == 2:
+        s["version"] = 5 if mode != "wrong-baseline" else 4
     elif name == "instrumentation.apk" and len(args) == 2:
         pass
-    elif name == "SwipePhotoCleaner-0.1.4.apk" and args[1] == "-r":
+    elif name == "SwipePhotoCleaner-0.1.5.apk" and args[1] == "-r":
         assert s["phase"] == "stage" and s["stopped"]
         if mode == "install":
             sys.exit(1)
-        s["version"] = 5 if mode != "wrong-candidate" else 4
+        s["version"] = 6 if mode != "wrong-candidate" else 5
         s["stopped"] = False
     else:
         sys.exit(92)
     save()
     print("Success")
 elif args[:3] == ["shell", "pm", "grant"]:
-    assert s["version"] == 4
+    assert s["version"] == 5
 elif args[:3] == ["shell", "dumpsys", "package"]:
     print(f"versionCode={s['version']} minSdk=30")
 elif args[:4] == ["shell", "am", "start", "-W"]:
@@ -132,7 +132,7 @@ elif args[:4] == ["shell", "am", "instrument", "-w"]:
     expected = ("ReleaseUpgradeLegacyStageTest#stageLegacyPairAndPendingPhoto"
                 if phase == "stage" else "ReleaseUpgradeDeviceTest#signedUpgradePreservesPairAndPendingPhoto")
     assert args[args.index("class") + 1].endswith(expected)
-    assert s["version"] == (4 if phase == "stage" else 5)
+    assert s["version"] == (5 if phase == "stage" else 6)
     s["phase"] = phase
     save()
     if mode == phase + "-transport":

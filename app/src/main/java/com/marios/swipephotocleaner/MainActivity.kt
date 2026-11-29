@@ -219,6 +219,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     var metadataMode by rememberSaveable { mutableStateOf(false) }
     val compareStateHolder = rememberSaveableStateHolder()
     val compareSession = remember(permissionRefresh, mediaRevision) { SimilaritySession() }
+    val sortSimilarityRoute = remember(permissionRefresh) { SortSimilarityRoute() }
     // Chrome follows the chosen theme; only the fitted image stage is neutral dark.
     SideEffect {
         (context as? Activity)?.window?.let { window ->
@@ -273,6 +274,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         route = "review"
     }
     fun back() {
+        if (route == "sort") sortSimilarityRoute.clear()
         if (route == "compare") { compareStateHolder.removeState("compare"); compareSession.clear() }
         route = when (route) {
             "preview" -> "review"
@@ -380,7 +382,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                         localReviewState.orEmpty().associateBy { it.photoUri },
                                         exclusions.asFolderRules(), knownPaths, photos, aliases,
                                         { vm.isGalleryPhotoCurrent(it, permissionRefresh) },
-                                        { items, action, path, done -> vm.comparisonAction(items, action, path, permissionRefresh, done) },
+                                        { items, action, path, rows, reviews, done -> vm.comparisonAction(items, action, path, permissionRefresh, rows, reviews, done) },
                                         ::openReview
                                     )
                                 )
@@ -461,7 +463,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     onGrantPhoto = ::allowPhotoAccess, onGrantVideo = ::allowVideoAccess,
                                     onRetryGallery = ::renewPermissionRevision,
                                     onReview = ::openReview,
-                                    aliases = aliases
+                                    aliases = aliases,
+                                    similarityRoute = sortSimilarityRoute
                                 )
                             }
                             "review" -> ReviewScreen(

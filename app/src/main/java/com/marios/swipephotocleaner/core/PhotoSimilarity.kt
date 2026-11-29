@@ -69,6 +69,13 @@ object PhotoSimilarity {
         return distance(a.hash, b.hash) <= if (closeInTime) 18 else 10
     }
 
+    /** Independently retrieved central-crop candidates still require the
+     * existing MobileNet similarity confirmation; never visual duplicates. */
+    fun centerCropCandidate(a: VisualFingerprint, b: VisualFingerprint, aCenter: Long?, bCenter: Long?): Boolean =
+        a.textured && b.textured && compatible(a, b, 42) &&
+            ((aCenter != null && distance(aCenter, b.hash) <= 6) ||
+                (bCenter != null && distance(a.hash, bCenter) <= 6))
+
     fun quantize(vector: FloatArray): ByteArray? {
         if (vector.isEmpty() || vector.any { !it.isFinite() }) return null
         val norm = sqrt(vector.sumOf { it.toDouble() * it })

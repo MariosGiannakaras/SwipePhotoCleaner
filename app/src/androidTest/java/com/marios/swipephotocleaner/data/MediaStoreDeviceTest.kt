@@ -4645,7 +4645,7 @@ class MediaStoreDeviceTest {
                 play.click()
                 awaitText("Video preview")
                 captureVisualEvidence("sort-video-preview")
-                awaitText("Done").click()
+                awaitText("Back").click()
                 assertNotNull(device.wait(Until.findObject(By.desc("Video thumbnail")), 12_000))
                 // Real horizontal swipe queues the exact video, then Undo
                 // restores it without changing any provider metadata or bytes.

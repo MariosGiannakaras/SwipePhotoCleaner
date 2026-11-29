@@ -1,6 +1,7 @@
 package com.marios.swipephotocleaner.data
 
 import androidx.room.Entity
+import androidx.room.Embedded
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.security.MessageDigest
@@ -30,6 +31,21 @@ data class DecisionEvent(
     fun previousCursor(): SortProgress? = if (modeKey != null && previousCaptureMs != null && previousId != null)
         SortProgress(modeKey, previousCaptureMs, previousId, previousVolume) else null
 }
+
+/** A confirmed local correction may restore the previous local state only.
+ * A completed provider operation invalidates its active event, not a physical undo. */
+@Entity(tableName = "decision_predecessors")
+data class DecisionPredecessor(
+    @PrimaryKey val eventId: Long,
+    val priorEventId: Long?,
+    val priorReviewedAt: Long?,
+    @Embedded(prefix = "prior_") val priorQueue: PendingDecision?
+)
+
+fun PendingDecision.matchesSource(photo: GalleryPhoto): Boolean =
+    photoUri == photo.uri.toString() && sourceSize != null && sourceSize == photo.size &&
+        modifiedMs != null && modifiedMs == photo.modifiedMs && originalPath == photo.path &&
+        originalName == photo.name && captureMs == photo.captureMs && sourceVolume == photo.volume
 
 enum class LocalUndoResult { RESTORED, CURSOR_UNCHANGED, STALE, UNAVAILABLE }
 

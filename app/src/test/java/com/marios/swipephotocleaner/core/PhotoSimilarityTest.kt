@@ -131,4 +131,18 @@ class PhotoSimilarityTest {
         assertTrue(high.score > low.score)
         assertTrue(high.exposure in 100.0..150.0)
     }
+    @Test fun alternateCenterHashRetrievesFullCropWithoutRelaxingOtherVisualMatches() = kotlinx.coroutines.runBlocking {
+        val full = VisualFingerprint(0, 80, 90, 100, 1.0, true)
+        val cropped = full.copy(hash = 0xFFFFFF)
+        assertFalse(PhotoSimilarity.similarCandidate(full, cropped, 1000L, 2000L))
+        assertTrue(PhotoSimilarity.centerCropCandidate(full, cropped, cropped.hash, null))
+        assertFalse(PhotoSimilarity.centerCropCandidate(full, cropped.copy(textured = false), cropped.hash, null))
+        assertFalse(PhotoSimilarity.centerCropCandidate(full, cropped.copy(red = 255, green = 255, blue = 255), cropped.hash, null))
+        val groups = SimilarityGrouping.cluster(listOf(full, cropped), 18, hash = { it.hash },
+            matches = { a,b -> PhotoSimilarity.centerCropCandidate(a,b,
+                if (a == full) cropped.hash else null, if (b == full) cropped.hash else null) },
+            alternateHash = { if (it == full) cropped.hash else null })
+        assertEquals(listOf(listOf(full, cropped)), groups)
+    }
+
 }

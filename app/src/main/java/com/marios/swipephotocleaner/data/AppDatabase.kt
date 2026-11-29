@@ -179,8 +179,7 @@ interface OrganizerDao {
         if (rows.isEmpty() || uris.size != rows.size || events.map { it.photoUri }.toSet() != uris ||
             events.any { it.action != "keep" } || rows.any { it.operationState == "in_flight" } ||
             allPending().filter { it.photoUri in uris }.toSet() != rows.toSet()) return QueueEditResult.SELECTION_CHANGED
-        removePending(uris.toList())
-        check(recordDecisionSet(events, emptyList())) { "Keep state changed" }
+        check(correctDecisionSet(events, emptyList(), rows.associateBy { it.photoUri }, emptyMap())) { "Keep state changed" }
         return QueueEditResult.APPLIED
     }
 
@@ -351,6 +350,48 @@ interface OrganizerDao {
         return true
     }
 
+    @Insert
+    suspend fun savePredecessor(value: DecisionPredecessor)
+
+    @Query("SELECT * FROM decision_predecessors WHERE eventId = :id")
+    suspend fun predecessorFor(id: Long): DecisionPredecessor?
+
+    @Query("UPDATE decision_events SET state = 'active' WHERE id = :id AND state = 'superseded'")
+    suspend fun restoreSuperseded(id: Long)
+
+    /** Replace only the exact states the user inspected; all group members
+     * succeed or the transaction rolls back. No provider mutation/cursor write. */
+    @Transaction
+    suspend fun correctDecisionSet(events: List<DecisionEvent>, items: List<PendingDecision>,
+        expectedPending: Map<String, PendingDecision>, expectedReviews: Map<String, DecisionEvent>): Boolean {
+        if (events.isEmpty() || events.map { it.photoUri }.distinct().size != events.size ||
+            events.any { it.modeKey != null }) return false
+        val byUri = items.associateBy { it.photoUri }
+        if (byUri.size != items.size || items.any { row -> events.none { it.photoUri == row.photoUri } }) return false
+        events.forEach { event ->
+            val uri = event.photoUri
+            val pending = pendingFor(uri)
+            val old = activeEventFor(uri)
+            val kept = keptFor(uri)
+            val review = old?.takeIf { it.identity == event.identity && it.action in listOf("keep", "defer") &&
+                (it.action == "defer" || kept?.reviewedAt == it.createdAt) && pending == null }
+            check(pending == expectedPending[uri] && pending?.operationState != "in_flight" &&
+                review == expectedReviews[uri]) { "Local decision changed" }
+            // Restore old active event on Undo only if it represented the current exact local state.
+            val validOld = old?.takeIf { it.identity == event.identity &&
+                (review == it || pending?.let { row -> row.decisionFingerprint() == it.expectedQueue } == true) }
+            if (old != null) closeEvent(old.id, if (validOld != null) "superseded" else "invalid")
+            if (pending != null) removePendingChunk(listOf(uri))
+            removeKept(uri)
+            check(recordDecision(event, byUri[uri])) { "Local decision changed" }
+            val new = requireNotNull(activeEventFor(uri))
+            if (pending != null || review != null)
+                savePredecessor(DecisionPredecessor(new.id, validOld?.id,
+                    kept?.reviewedAt?.takeIf { review?.action == "keep" }, pending))
+        }
+        return true
+    }
+
     /** Re-review changes only local classification, never provider bytes. */
     @Transaction
     suspend fun revisitReview(uri: String, identity: String): Boolean {
@@ -391,6 +432,11 @@ interface OrganizerDao {
         closeEvent(id, "undone")
         if (pending != null) removePending(listOf(event.photoUri))
         if (event.action == "keep") removeKept(event.photoUri)
+        predecessorFor(id)?.let { prior ->
+            prior.priorQueue?.let { savePending(it) }
+            prior.priorReviewedAt?.let { markKept(KeepReview(event.photoUri, it)) }
+            prior.priorEventId?.let { restoreSuperseded(it) }
+        }
         val expected = event.expectedCursor()
         val previous = event.previousCursor()
         if (expected != null && previous != null && progressFor(expected.modeKey) == expected) {
@@ -482,9 +528,10 @@ interface OrganizerDao {
         BatchReceipt::class,
         DestinationAlias::class,
         DecisionEvent::class,
-        OperationReceipt::class
+        OperationReceipt::class,
+        DecisionPredecessor::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -500,7 +547,7 @@ abstract class AppDatabase : RoomDatabase() {
             ).addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
                 DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5,
                 DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7,
-                DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9).build().also { INSTANCE = it }
+                DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10).build().also { INSTANCE = it }
         }
     }
 }

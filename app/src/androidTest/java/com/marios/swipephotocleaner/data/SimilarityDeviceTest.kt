@@ -559,6 +559,28 @@ class SimilarityDeviceTest {
                         assertTrue(device.wait(Until.hasObject(By.text("Confirm 1").enabled(false)), 5_000) == true)
                         node("Cancel").click()
                         assertEquals(pendingA, dao.pendingFor(a.toString()))
+                        // Remove the test exclusion and explicitly correct A's
+                        // existing local queue decision from the comparison.
+                        dao.removeExclusion(excluded)
+                        node("A · Actions").click()
+                        node("Pending trash · pending")
+                        requireNotNull(device.wait(Until.findObject(By.text("Confirm 1").enabled(true)), 15_000))
+                        capture("gallery-compare-correction")
+                        node("Confirm 1").click()
+                        node("Local decision saved")
+                        assertNull(dao.pendingFor(a.toString()))
+                        assertNotNull(dao.keptFor(a.toString()))
+                        val correction = requireNotNull(dao.latestUndoEvent())
+                        assertEquals(a.toString(), correction.photoUri)
+                        assertEquals("keep", correction.action)
+                        node("Done").click()
+                        // Undo of the local correction must restore the exact
+                        // pending row, without modifying any provider bytes.
+                        assertEquals(LocalUndoResult.CURSOR_UNCHANGED,
+                            dao.undoRecorded(correction.id, aPhoto.decisionIdentity()))
+                        assertEquals(pendingA, dao.pendingFor(a.toString()))
+                        assertNull(dao.keptFor(a.toString()))
+                        dao.addExclusion(excluded)
                         device.pressBack()
                         node("Inspect and choose local decisions")
                         assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(true)), 8_000) == true)

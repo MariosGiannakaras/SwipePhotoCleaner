@@ -66,4 +66,15 @@ object DatabaseMigrations {
                 batchId,isTrash,NULL,total,processed,verified,status,updatedAt FROM batch_receipt""".trimIndent())
         }
     }
+    val MIGRATION_9_10 = object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("""CREATE TABLE IF NOT EXISTS decision_predecessors (
+                eventId INTEGER NOT NULL PRIMARY KEY, priorEventId INTEGER, priorReviewedAt INTEGER,
+                prior_photoUri TEXT, prior_destinationPath TEXT, prior_target TEXT, prior_originalPath TEXT,
+                prior_sourceVolume TEXT, prior_originalName TEXT, prior_captureMs INTEGER, prior_modifiedMs INTEGER,
+                prior_sourceSize INTEGER, prior_expectedName TEXT, prior_expectedSha256 TEXT,
+                prior_operationState TEXT, prior_errorMessage TEXT, prior_queuedAt INTEGER)""".trimIndent())
+        }
+    }
+
 }

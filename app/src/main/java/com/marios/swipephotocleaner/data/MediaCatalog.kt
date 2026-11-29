@@ -76,6 +76,31 @@ class MediaCatalog(private val context: Context) {
     suspend fun loadPhotos(): List<GalleryPhoto> = load(MediaKind.PHOTO)
     suspend fun loadVideos(): List<GalleryPhoto> = load(MediaKind.VIDEO)
 
+    /** Fresh provider metadata for the exact selected URI, not merely a cached catalog row. */
+    suspend fun matchesCurrent(photo: GalleryPhoto): Boolean = withContext(Dispatchers.IO) {
+        currentCoroutineContext().ensureActive()
+        if (!photo.hasDecisionIdentity() || mediaReadAccess(context, photo.kind) == MediaAccess.DENIED ||
+            mediaKindForUri(photo.uri) != photo.kind) return@withContext false
+        val fields = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.VOLUME_NAME,
+            MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.DATE_TAKEN, MediaStore.MediaColumns.DATE_MODIFIED,
+            MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.GENERATION_MODIFIED,
+            MediaStore.MediaColumns.IS_TRASHED, MediaStore.MediaColumns.IS_PENDING) +
+            if (photo.kind == MediaKind.VIDEO) arrayOf(MediaStore.Video.Media.DURATION) else emptyArray()
+        context.contentResolver.query(photo.uri, fields, null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use false
+            fun value(column: Int) = if (cursor.isNull(column)) null else cursor.getLong(column)
+            cursor.getLong(0) == photo.id && cursor.getString(1) == photo.volume &&
+                cursor.getString(2) == photo.path && cursor.getString(3) == photo.name &&
+                value(4)?.takeIf { it > 0L } == photo.captureMs &&
+                value(5)?.times(1000L) == photo.modifiedMs &&
+                cursor.getLong(6) == photo.size && value(7)?.takeIf { it > 0L } == photo.generation &&
+                value(8) == 0L && value(9) == 0L &&
+                (photo.kind != MediaKind.VIDEO || value(10)?.takeIf { it > 0L } == photo.durationMs) &&
+                !cursor.moveToNext()
+        } ?: false
+    }
+
     private suspend fun load(kind: MediaKind): List<GalleryPhoto> = withContext(Dispatchers.IO) {
         val scanContext = currentCoroutineContext()
         scanContext.ensureActive()

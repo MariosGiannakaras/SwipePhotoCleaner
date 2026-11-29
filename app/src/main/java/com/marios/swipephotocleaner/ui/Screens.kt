@@ -762,7 +762,7 @@ fun SettingsScreen(
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
-fun SortDeckScreen(
+internal fun SortDeckScreen(
     pair: FolderPair?,
     photos: List<GalleryPhoto>,
     pending: List<PendingDecision>,
@@ -781,7 +781,8 @@ fun SortDeckScreen(
     onGrantVideo: () -> Unit = {},
     onRetryGallery: () -> Unit = {},
     onReview: (String?, Boolean) -> Unit = { _, _ -> },
-    aliases: Map<String, String> = emptyMap()
+    aliases: Map<String, String> = emptyMap(),
+    similarityRoute: SortSimilarityRoute = SortSimilarityRoute()
 ) {
     val baseMode = if (pair == null) "keep-trash" else "pair:" + pair.id
     var storedScope by remember(baseMode) { mutableStateOf(viewModel.sortScope(baseMode)) }
@@ -804,10 +805,13 @@ fun SortDeckScreen(
         storedScope = viewModel.sortScope(baseMode)
     }
     val scopeReady = storedScope != null
-    var activeGroup by remember(baseMode, scope, permissionRevision) { mutableStateOf<SimilarityGroup?>(null) }
-    var showSimilarity by remember(baseMode, scope, permissionRevision) { mutableStateOf(false) }
-    val similaritySession = remember(baseMode, scope, permissionRevision) { SimilaritySession() }
-    var scanPhotos by remember(baseMode, scope, permissionRevision) { mutableStateOf(emptyList<GalleryPhoto>()) }
+    val groupState = remember(baseMode, scope, permissionRevision, similarityRoute) {
+        similarityRoute.stateFor(scope.cursorKey(baseMode))
+    }
+    var activeGroup by groupState::activeGroup
+    var showSimilarity by groupState::showSimilarity
+    val similaritySession = groupState.session
+    var scanPhotos by groupState::scanPhotos
     val modeKey = remember(baseMode, scope, activeGroup?.id) {
         scope.cursorKey(baseMode) + (activeGroup?.let { ":similar:" + it.id } ?: "")
     }
@@ -856,7 +860,7 @@ fun SortDeckScreen(
         remember(pending) { pending.associateBy { it.photoUri } }, reviewByUri,
         exclusions, remember(photos) { photos.map { it.path }.distinct() }, photos, aliases,
         { viewModel.isGalleryPhotoCurrent(it, permissionRevision) },
-        { items, action, path, done -> viewModel.comparisonAction(items, action, path, permissionRevision, done) }, onReview
+        { items, action, path, rows, reviews, done -> viewModel.comparisonAction(items, action, path, permissionRevision, rows, reviews, done) }, onReview
     )
     val reviewedUris = remember(photos, reviewByUri) { photos.mapNotNull { photo ->
         val uri = photo.uri.toString()
@@ -951,17 +955,17 @@ fun SortDeckScreen(
         LaunchedEffect(requested) { comparison = null }
     }
 
-    fun rememberPhoto(item: GalleryPhoto): Boolean {
+    fun rememberPhoto(item: GalleryPhoto, atEnd: Boolean = false): Boolean {
         if (isCommitting) return false
         if (!viewModel.isGalleryPhotoCurrent(item, permissionRevision)) {
             viewModel.report("Gallery access or photo information changed. Review the photo again.")
             return false
         }
         val previousAnchor = anchor
-        val nextCursor = item.sortKey(scope.order)
+        val nextCursor = if (atEnd) SortCursor.END else item.sortKey(scope.order)
         isCommitting = true
         anchor = nextCursor
-        viewModel.saveProgress(modeKey, item, permissionRevision, scope.order) { saved ->
+        viewModel.saveProgress(modeKey, item, permissionRevision, scope.order, atEnd) { saved ->
             if (!saved) anchor = previousAnchor
             isCommitting = false
         }
@@ -1201,6 +1205,7 @@ fun SortDeckScreen(
                                 scopeGalleryFailed -> "Unable to read gallery."
                                 scopeAccessDenied -> "Allow access to this media type."
                                 cursorLoaded && scopeGalleryReady -> when {
+                                    options.isNotEmpty() -> "End of session · ${options.size} unclassified"
                                     activeGroup != null -> "No photos left in this group"
                                     scope.mediaType != MediaTypeFilter.PHOTOS ->
                                         if (scope.range != SortRange.ALL || scope.folders.isNotEmpty()) "No media match these filters" else "No media to sort"
@@ -1230,7 +1235,7 @@ fun SortDeckScreen(
                                 }
                             } else if (cursorLoaded && scopeGalleryReady && options.isNotEmpty()) {
                                 TextButton(enabled = !isCommitting, onClick = { rememberPhoto(options.first()) }) {
-                                    Text("Start from newest", color = Color.White)
+                                    Text(if (scope.order == SortOrder.NEWEST) "Start from newest" else "Start from beginning", color = Color.White)
                                 }
                             }
                         }
@@ -1288,8 +1293,11 @@ fun SortDeckScreen(
                         onClick = { showDecisionMenu = false; showOrder = true })
                     DropdownMenuItem(text = { Text(if (scope.includeSubfolders) "Use exact albums" else "Include selected albums’ subfolders") },
                         onClick = { showDecisionMenu = false; setScope(scope.copy(includeSubfolders = !scope.includeSubfolders)) })
-                    DropdownMenuItem(text = { Text("Skip current (no decision)") }, enabled = next != null,
-                        onClick = { showDecisionMenu = false; next?.let(::rememberPhoto) })
+                    DropdownMenuItem(text = { Text("Skip current (no decision)") }, enabled = current != null,
+                        onClick = {
+                            showDecisionMenu = false
+                            if (next != null) rememberPhoto(next) else current?.let { rememberPhoto(it, atEnd = true) }
+                        })
                     DropdownMenuItem(text = { Text("Session summary") },
                         onClick = { showDecisionMenu = false; showSummary = true })
                     DropdownMenuItem(text = { Text("Defer current media") },
@@ -1386,7 +1394,11 @@ fun SortDeckScreen(
             },
             confirmButton = { TextButton(onClick = { showReviewed = false }, enabled = !isCommitting) { Text("Done") } })
     }
-    if (showSimilarity && scopeGalleryReady) SimilaritySheet(scanPhotos, onGroup = { group ->
+    val currentScanPhotos = remember(scanPhotos, similarityOptions) {
+        val current = similarityOptions.toHashSet()
+        scanPhotos.filter { it in current }
+    }
+    if (showSimilarity && scopeGalleryReady) SimilaritySheet(currentScanPhotos, onGroup = { group ->
         // The current filtered snapshot is authoritative. Never widen it with
         // expired results or change the ordinary chronological cursor.
         val available = similarityOptions.toHashSet()

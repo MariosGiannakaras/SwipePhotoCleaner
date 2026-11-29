@@ -14,8 +14,8 @@ import org.junit.runner.RunWith
 import java.security.MessageDigest
 
 /**
- * Only runs on the signed v0.1.4 candidate after in-place upgrade.
- * The legacy Java test stages v0.1.3 without candidate dependencies.
+ * Only runs on the signed v0.1.5 candidate after in-place upgrade.
+ * The legacy Java test stages v0.1.4 without candidate dependencies.
  * No release APK includes instrumentation code or synthetic fixture images.
  */
 @RunWith(AndroidJUnit4::class)
@@ -28,7 +28,7 @@ class ReleaseUpgradeDeviceTest {
 
     @Test fun signedUpgradePreservesPairAndPendingPhoto() {
         assertEquals("verify", InstrumentationRegistry.getArguments().getString("spc_release_upgrade"))
-        assertEquals(5L, context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode)
+        assertEquals(6L, context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode)
         assertTrue(pref.contains("uri"))
         runBlocking {
             val dao = AppDatabase.get(context).dao()
@@ -50,6 +50,12 @@ class ReleaseUpgradeDeviceTest {
             assertEquals(BatchReceipt(batchId = "upgrade-fixture-receipt", isTrash = false, total = 2,
                 processed = 2, verified = 1, status = "completed", updatedAt = pref.getLong("createdAt", -1)),
                 dao.lastBatchReceipt())
+            val receipt = dao.observeOperationHistory().first().single()
+            assertEquals("upgrade-fixture-receipt", receipt.batchId)
+            assertEquals("completed", receipt.status)
+            assertEquals(1, receipt.verified)
+            assertNull(receipt.destinationPath)
+            assertTrue(dao.observeUndoEvent().first().isEmpty())
             val pending = dao.allPending().single()
             assertEquals(uri.toString(), pending.photoUri)
             assertEquals(destination, pending.destinationPath)
@@ -70,7 +76,7 @@ class ReleaseUpgradeDeviceTest {
             // Only this fixture exists in the disposable emulator; leave
             // its unchanged state for final release launch evidence.
         }
-        Log.i("SPC_RELEASE_UPGRADE", "RELEASE_UPGRADE_VERIFY_PASS version=5 fixture=preserved")
+        Log.i("SPC_RELEASE_UPGRADE", "RELEASE_UPGRADE_VERIFY_PASS version=6 fixture=preserved")
     }
 
     private data class Metadata(val path: String, val name: String, val size: Long, val modifiedMs: Long)

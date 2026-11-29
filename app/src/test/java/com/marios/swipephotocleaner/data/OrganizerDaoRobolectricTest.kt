@@ -485,4 +485,46 @@ class OrganizerDaoRobolectricTest {
         assertTrue(runCatching { OrganizerConfig.decode(valid.replace("SwipePhotoCleaner-config", "unknown")) }.isFailure)
         assertTrue(runCatching { OrganizerConfig.decode("x".repeat(OrganizerConfig.MAX_BYTES + 1)) }.isFailure)
     }
+    @Test fun comparisonCorrectionRestoresPriorQueueAndEarlierUndo() = runBlocking {
+        val row = pending("correction")
+        assertTrue(dao.recordDecision(event(row.photoUri, "folder", row), row))
+        val original = requireNotNull(dao.latestUndoEvent())
+        assertTrue(dao.correctDecisionSet(listOf(event(row.photoUri, "keep").copy(createdAt = 200)),
+            emptyList(), mapOf(row.photoUri to row), emptyMap()))
+        val correction = requireNotNull(dao.latestUndoEvent())
+        assertNull(dao.pendingFor(row.photoUri))
+        assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoRecorded(correction.id, correction.identity))
+        assertEquals(row, dao.pendingFor(row.photoUri))
+        assertEquals(original, dao.latestUndoEvent())
+        assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoRecorded(original.id, original.identity))
+        assertNull(dao.pendingFor(row.photoUri))
+    }
+
+    @Test fun comparisonCorrectionRejectsStaleAndRollsBackEntireGroup() = runBlocking {
+        val row = pending("conflict")
+        dao.savePending(row.copy(operationState = "in_flight"))
+        val other = event("new-item", "keep")
+        assertTrue(runCatching { dao.correctDecisionSet(listOf(other, event(row.photoUri, "keep")),
+            emptyList(), mapOf(row.photoUri to row), emptyMap()) }.isFailure)
+        assertNull(dao.keptFor(other.photoUri))
+        assertNull(dao.activeEventFor(other.photoUri))
+        assertEquals("in_flight", dao.pendingFor(row.photoUri)?.operationState)
+    }
+
+    @Test fun comparisonCorrectionUndoRestoresExactKeptReviewWithoutCursorChange() = runBlocking {
+        val keep = event("kept", "keep", mode = "pair:1", before = 5, after = 4)
+        assertTrue(dao.recordDecision(keep, null))
+        val prior = requireNotNull(dao.latestUndoEvent())
+        val cursor = dao.progressFor("pair:1")
+        val trash = pending("kept").copy(destinationPath = null, target = "trash")
+        assertTrue(dao.correctDecisionSet(listOf(event("kept", "trash", trash)), listOf(trash),
+            emptyMap(), mapOf("kept" to prior)))
+        val next = requireNotNull(dao.latestUndoEvent())
+        assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoRecorded(next.id, next.identity))
+        assertEquals(prior, dao.latestUndoEvent())
+        assertEquals(keep.createdAt, dao.keptFor("kept")?.reviewedAt)
+        assertEquals(cursor, dao.progressFor("pair:1"))
+        assertNull(dao.pendingFor("kept"))
+    }
+
 }

@@ -14,6 +14,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.SortKey
+import com.marios.swipephotocleaner.core.SortCursor
 import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.core.SortRange
 import com.marios.swipephotocleaner.core.SortOrder
@@ -35,6 +36,7 @@ import com.marios.swipephotocleaner.data.decisionIdentity
 import com.marios.swipephotocleaner.data.decisionFingerprint
 import com.marios.swipephotocleaner.data.hasDecisionIdentity
 import com.marios.swipephotocleaner.data.matches
+import com.marios.swipephotocleaner.data.matchesSource
 import com.marios.swipephotocleaner.data.MediaCatalog
 import com.marios.swipephotocleaner.data.MediaAccess
 import com.marios.swipephotocleaner.data.mediaKindForUri
@@ -491,7 +493,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun saveProgress(modeKey: String, photo: GalleryPhoto, permissionRevision: Int,
-                     order: SortOrder = SortOrder.NEWEST, onResult: (Boolean) -> Unit) {
+                     order: SortOrder = SortOrder.NEWEST, atEnd: Boolean = false, onResult: (Boolean) -> Unit) {
         fun rejectStale(): Boolean {
             report("Gallery access or photo information changed. Review the photo again.")
             return false
@@ -507,7 +509,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     // The target itself, not merely its old cursor, must still
                     // belong to this exact permission and media revision.
                     if (!isGalleryPhotoCurrent(photo, permissionRevision) || !modeStillExists(modeKey)) return@withLock rejectStale()
-                    dao.saveProgress(SortProgress(modeKey, photo.sortKey(order).captureMs, photo.id, photo.volume))
+                    val cursor = if (atEnd) SortCursor.END else photo.sortKey(order)
+                    dao.saveProgress(SortProgress(modeKey, cursor.captureMs, cursor.id, cursor.volume))
                     true
                 }
             } catch (cancelled: CancellationException) {
@@ -662,7 +665,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun comparisonAction(photos: List<GalleryPhoto>, action: String, destination: String?,
-                         permissionRevision: Int, onResult: (Boolean) -> Unit) {
+                         permissionRevision: Int, expectedPending: Map<String, PendingDecision>,
+                         expectedReviews: Map<String, DecisionEvent>, onResult: (Boolean) -> Unit) {
         val path = destination?.let(FolderRules::normalize)
         if (photos.isEmpty() || action !in listOf("keep", "defer", "trash", "folder") ||
             photos.map { it.uri }.distinct().size != photos.size ||
@@ -679,19 +683,22 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         val available = snapshot.photos.toHashSet()
                         if (_working.value || photos.any {
                             it.kind != MediaKind.PHOTO || it !in available || !it.hasDecisionIdentity() ||
-                                FolderRules.isExcluded(it.path, rules)
-                        } || !isGalleryPhotoCurrent(photos.first(), permissionRevision)) false
+                                FolderRules.isExcluded(it.path, rules) ||
+                                expectedPending[it.uri.toString()]?.matchesSource(it) == false
+                        } || !isGalleryPhotoCurrent(photos.first(), permissionRevision) ||
+                            photos.any { !catalog.matchesCurrent(it) } ||
+                            !isGalleryPhotoCurrent(photos.first(), permissionRevision)) false
                         else {
                             val (events, items) = photos.map {
                                 buildLocalDecision(it, action, path, null, null)
                             }.unzip()
-                            dao.recordDecisionSet(events, items.filterNotNull())
+                            dao.correctDecisionSet(events, items.filterNotNull(), expectedPending, expectedReviews)
                         }
                     }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { false }
-            if (!saved) report("Selection changed or already has a decision. Nothing was queued; inspect the selected photos.")
+            if (!saved) report("Selection, access or decision changed. Nothing was queued; inspect the selected photos.")
             onResult(saved)
         }
     }
@@ -719,7 +726,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         else {
                             val photo = _gallerySnapshot.value.photos.firstOrNull { event.matches(it) &&
                                 isGalleryPhotoCurrent(it, permissionRevision) }
-                            dao.undoRecorded(event.id, photo?.decisionIdentity())
+                            dao.undoRecorded(event.id, photo?.takeIf { catalog.matchesCurrent(it) && isGalleryPhotoCurrent(it, permissionRevision) }?.decisionIdentity())
                         }
                     }
                 }

@@ -123,20 +123,20 @@ elif tool == "apksigner":
     if args[0] == "sign":
         shutil.copyfile(args[-1], args[args.index("--out") + 1])
     elif args[0] == "verify":
-        if mode == "verify-exit" and name == "SwipePhotoCleaner-0.1.3.apk":
+        if mode == "verify-exit" and name == "SwipePhotoCleaner-0.1.4.apk":
             sys.exit(1)
         prefix = "Signer #1" if mode == "legacy" else "V3.0 Signer:"
-        wrong = ((mode == "bad-baseline" and name == "SwipePhotoCleaner-0.1.3.apk")
-                 or (mode == "bad-candidate" and name == "SwipePhotoCleaner-0.1.4.apk")
+        wrong = ((mode == "bad-baseline" and name == "SwipePhotoCleaner-0.1.4.apk")
+                 or (mode == "bad-candidate" and name == "SwipePhotoCleaner-0.1.5.apk")
                  or (mode == "bad-instrumentation" and name == "instrumentation.apk"))
         print("Verifies\nNumber of signers: 1")
         print(prefix + " certificate SHA-256 digest: " + ("b" if wrong else "a") * 64)
     else:
         sys.exit(2)
 elif tool == "apkanalyzer":
-    base = name == "SwipePhotoCleaner-0.1.3.apk"
-    code = "4" if base else ("99" if mode == "bad-version" else "5")
-    version = "0.1.3" if base else "0.1.4"
+    base = name == "SwipePhotoCleaner-0.1.4.apk"
+    code = "5" if base else ("99" if mode == "bad-version" else "6")
+    version = "0.1.4" if base else "0.1.5"
     debug = ' android:debuggable="true"' if mode == "bad-manifest" and not base else ""
     print('<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
           'package="com.marios.swipephotocleaner" android:versionCode="' + code
@@ -149,7 +149,7 @@ else:
     sys.exit(2)
 '''
 MOCK_SHA = r'''#!/bin/sh
-# The actual v0.1.3 hash is pinned in production; only the mock baseline check
+# The actual v0.1.4 hash is pinned in production; only the mock baseline check
 # is substituted because this fixture is not an APK. Candidate hash is real.
 if [ "$1" = "-c" ]; then
     cat >/dev/null
@@ -184,7 +184,7 @@ class SigningChainTest(unittest.TestCase):
                 shutil.copyfile(ROOT / "tools" / name, root / "tools" / name)
             for name in ("app/build/outputs/apk/release/app-release-unsigned.apk",
                          "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
-                         "runner/spc-release/SwipePhotoCleaner-0.1.3.apk"):
+                         "runner/spc-release/SwipePhotoCleaner-0.1.4.apk"):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("synthetic mock fixture: " + name)
@@ -207,12 +207,12 @@ class SigningChainTest(unittest.TestCase):
                 self.assertEqual(code, 0, output)
                 self.assertEqual(output.count("RELEASE_SIGNER_PIN_PASS"), 3)
                 self.assertEqual(output.count("RELEASE_MANIFEST_PASS"), 2)
-                self.assertIn("RELEASE_SIGNATURE_AND_MANIFEST_PASS version=0.1.4 code=5", output)
+                self.assertIn("RELEASE_SIGNATURE_AND_MANIFEST_PASS version=0.1.5 code=6", output)
                 self.assertTrue(sums)
                 verifies = [x for x in events if x.startswith("apksigner verify")]
                 self.assertEqual(verifies, [
-                    "apksigner verify SwipePhotoCleaner-0.1.3.apk",
                     "apksigner verify SwipePhotoCleaner-0.1.4.apk",
+                    "apksigner verify SwipePhotoCleaner-0.1.5.apk",
                     "apksigner verify instrumentation.apk",
                 ])
 

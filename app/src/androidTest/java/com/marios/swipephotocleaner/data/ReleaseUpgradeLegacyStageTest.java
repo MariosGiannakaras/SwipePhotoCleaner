@@ -22,7 +22,7 @@ import java.security.MessageDigest;
 import static org.junit.Assert.*;
 
 /**
- * Runs against the actual distributed v0.1.3 APK, not the candidate.
+ * Runs against the actual distributed v0.1.4 APK, not the candidate.
  * Deliberately Java + platform APIs only: no candidate Kotlin, coroutines,
  * Room, entities, generated ABI, or application classes may be loaded here.
  * The host verifies the compiled class dependencies before release signing.
@@ -39,7 +39,7 @@ public final class ReleaseUpgradeLegacyStageTest {
         assertEquals("stage", InstrumentationRegistry.getArguments().getString("spc_release_upgrade"));
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         assertEquals("com.marios.swipephotocleaner", context.getPackageName());
-        assertEquals(4L, context.getPackageManager().getPackageInfo(context.getPackageName(), 0).getLongVersionCode());
+        assertEquals(5L, context.getPackageManager().getPackageInfo(context.getPackageName(), 0).getLongVersionCode());
         SharedPreferences pref = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         assertFalse("Stage must run on a fresh disposable test install", pref.contains("uri"));
         File dbPath = context.getDatabasePath("swipe-photo-cleaner.db");
@@ -55,7 +55,7 @@ public final class ReleaseUpgradeLegacyStageTest {
         // Open without CREATE_IF_NECESSARY: a missing or wrong schema cannot
         // silently create a substitute database. Refuse nonempty user data.
         try (SQLiteDatabase legacy = SQLiteDatabase.openDatabase(dbPath.getAbsolutePath(), null, SQLiteDatabase.OPEN_READWRITE)) {
-            assertEquals(6, legacy.getVersion());
+            assertEquals(7, legacy.getVersion());
             legacy.beginTransaction();
             try {
                 for (String table : new String[]{"folder_pairs", "pending_decisions",
@@ -153,7 +153,7 @@ public final class ReleaseUpgradeLegacyStageTest {
         assertTrue(pref.edit().putString("uri", uri.toString()).putString("hash", hash(resolver, uri))
                 .putLong("pairId", pairId).putString("name", name)
                 .putLong("size", size).putLong("modified", modified).putLong("createdAt", createdAt).commit());
-        Log.i(TAG, "RELEASE_UPGRADE_STAGE_PASS version=4 schema=6 fixture=committed");
+        Log.i(TAG, "RELEASE_UPGRADE_STAGE_PASS version=5 schema=7 fixture=committed");
     }
 
     private static String hash(ContentResolver resolver, Uri uri) throws Exception {
