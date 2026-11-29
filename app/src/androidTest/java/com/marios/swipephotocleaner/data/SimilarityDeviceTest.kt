@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect
 import android.net.Uri
 import android.provider.MediaStore
 import android.os.SystemClock
@@ -12,6 +13,7 @@ import android.view.InputDevice
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.core.app.ActivityScenario
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiScrollable
 import androidx.test.uiautomator.UiSelector
@@ -176,28 +178,73 @@ class SimilarityDeviceTest {
 
                     fun photoBounds(uri: Uri) = requireNotNull(device.wait(
                         Until.findObject(By.res("comparisonPhoto:$uri")), 8_000)).visibleBounds
-                    fun imageSamples(uri: Uri): List<Int> {
-                        device.waitForIdle()
-                        val bounds = photoBounds(uri)
-                        val raw = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
-                        try {
-                            val image = if (raw.config == Bitmap.Config.HARDWARE)
-                                requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
-                            try {
-                                return (2..6).flatMap { row ->
-                                    (2..6).map { col -> image.getPixel(
-                                        bounds.left + bounds.width() * col / 8,
-                                        bounds.top + bounds.height() * row / 8) }
-                                }
-                            } finally { if (image !== raw) image.recycle() }
-                        } finally { raw.recycle() }
-                    }
+                    data class ViewportSample(val bounds: Rect, val pixels: List<Int>)
                     fun pixelDistance(a: List<Int>, b: List<Int>): Double =
                         a.zip(b).map { (left, right) ->
                             (kotlin.math.abs(Color.red(left) - Color.red(right)) +
                                 kotlin.math.abs(Color.green(left) - Color.green(right)) +
                                 kotlin.math.abs(Color.blue(left) - Color.blue(right))) / 3.0
                         }.average()
+                    fun imageSamples(uri: Uri): ViewportSample {
+                        device.waitForIdle(1_500)
+                        val deadline = SystemClock.uptimeMillis() + 8_000
+                        var previous: ViewportSample? = null
+                        var stable = 0
+                        var diagnostic = "viewport not found"
+                        do {
+                            try {
+                                val node = device.findObject(By.res("comparisonPhoto:$uri"))
+                                if (node != null) {
+                                    val bounds = Rect(node.visibleBounds)
+                                    val raw = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                                    val sample = try {
+                                        val image = if (raw.config == Bitmap.Config.HARDWARE)
+                                            requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
+                                        try {
+                                            check(bounds.width() > 0 && bounds.height() > 0 &&
+                                                bounds.left >= 0 && bounds.top >= 0 &&
+                                                bounds.right <= image.width && bounds.bottom <= image.height)
+                                            ViewportSample(bounds, (2..6).flatMap { row ->
+                                                (2..6).map { col -> image.getPixel(
+                                                    bounds.left + bounds.width() * col / 8,
+                                                    bounds.top + bounds.height() * row / 8) }
+                                            })
+                                        } finally { if (image !== raw) image.recycle() }
+                                    } finally { raw.recycle() }
+                                    // The accessibility tree may lead the
+                                    // compositor. Require three independently
+                                    // sampled stable frames of this exact URI,
+                                    // without using the expected A/B pixels as
+                                    // the condition that ends the wait.
+                                    val stillVisible = device.findObject(By.res("comparisonPhoto:$uri"))
+                                    if (stillVisible?.visibleBounds == bounds) {
+                                        val last = previous
+                                        stable = if (last != null && last.bounds == bounds &&
+                                            pixelDistance(last.pixels, sample.pixels) <= 0.5) stable + 1 else 1
+                                        diagnostic = "bounds=$bounds stableFrames=$stable"
+                                        previous = sample
+                                        if (stable >= 3) return sample
+                                    } else {
+                                        stable = 0
+                                        previous = null
+                                    }
+                                } else {
+                                    stable = 0
+                                    previous = null
+                                }
+                            } catch (_: StaleObjectException) {
+                                stable = 0
+                                previous = null
+                                diagnostic = "viewport replaced"
+                            }
+                            SystemClock.sleep(150)
+                        } while (SystemClock.uptimeMillis() < deadline)
+                        throw AssertionError("No stable rendered viewport for $uri: $diagnostic")
+                    }
+                    fun viewportDistance(a: ViewportSample, b: ViewportSample): Double {
+                        assertEquals("A/B must use the same actual screen viewport", a.bounds, b.bounds)
+                        return pixelDistance(a.pixels, b.pixels)
+                    }
                     fun doubleTapPhoto(uri: Uri) {
                         val bounds = photoBounds(uri)
                         val x = bounds.left + bounds.width() * .63f
@@ -252,29 +299,36 @@ class SimilarityDeviceTest {
                     doubleTapPhoto(first)
                     val zoomPixels = imageSamples(first)
                     assertTrue("Double tap must change the actual fitted pixels",
-                        pixelDistance(fitPixels, zoomPixels) > 8.0)
+                        viewportDistance(fitPixels, zoomPixels) > 8.0)
                     val viewport = photoBounds(first)
                     assertTrue(device.swipe(viewport.centerX(), viewport.centerY(),
                         viewport.centerX() - viewport.width() / 7, viewport.centerY(), 18))
                     val panPixels = imageSamples(first)
                     assertTrue("Enlarged photo must actually pan",
-                        pixelDistance(zoomPixels, panPixels) > 5.0)
+                        viewportDistance(zoomPixels, panPixels) > 5.0)
+                    // Keep a distinct diagnostic frame of each side; they
+                    // are never counted as passing mandatory screenshot evidence.
+                    runCatching { capture("similarity-zoom-a-diagnostic") }
                     repeat(2) { index ->
                         holdReference(cancel = index == 1) {
                             node("B · reference 1/1")
                             val reference = shownPhoto(listOf(a, b))
                             assertNotEquals(first, reference)
-                            assertTrue("B must preserve A's actual magnification and focal point",
-                                pixelDistance(panPixels, imageSamples(reference)) <= 3.0)
+                            val referenceSample = try { imageSamples(reference) }
+                            finally { runCatching { capture("similarity-zoom-b-diagnostic") } }
+                            val distance = viewportDistance(panPixels, referenceSample)
+                            assertTrue("B must preserve A's actual magnification and focal point (distance=$distance)",
+                                distance <= 3.0)
                         }
                         node("A · current")
                         assertEquals(first, shownPhoto(listOf(a, b)))
-                        assertTrue("Release/cancel must restore A without resetting the transform",
-                            pixelDistance(panPixels, imageSamples(first)) <= 3.0)
+                        val restored = viewportDistance(panPixels, imageSamples(first))
+                        assertTrue("Release/cancel must restore A without resetting the transform (distance=$restored)",
+                            restored <= 3.0)
                     }
                     doubleTapPhoto(first)
-                    assertTrue("Reset zoom must restore the fitted viewport",
-                        pixelDistance(fitPixels, imageSamples(first)) <= 3.0)
+                    val reset = viewportDistance(fitPixels, imageSamples(first))
+                    assertTrue("Reset zoom must restore the fitted viewport (distance=$reset)", reset <= 3.0)
                     // Swipes in comparison cannot classify or advance.
                     assertTrue(device.swipe(device.displayWidth / 5, device.displayHeight / 2,
                         device.displayWidth * 4 / 5, device.displayHeight / 2, 20))

@@ -235,9 +235,13 @@ internal fun SimilarityComparison(
                     onDoubleTap = ::toggleZoom, onHold = {}
                 )
             }) {
-            val pan = bitmap?.let { transform.pan(it.width, it.height, viewport) } ?: Offset.Zero
             GalleryBitmap(decoded, Modifier.fillMaxSize().graphicsLayer {
-                scaleX = transform.zoom; scaleY = transform.zoom
+                // Read the shared transform once during the layer update. Pan
+                // must not be a composition-time value paired with a newer
+                // draw-time zoom while a gesture or A/B switch is in flight.
+                val applied = transform
+                val pan = bitmap?.let { applied.pan(it.width, it.height, viewport) } ?: Offset.Zero
+                scaleX = applied.zoom; scaleY = applied.zoom
                 translationX = pan.x; translationY = pan.y
             }, ContentScale.Fit)
         }

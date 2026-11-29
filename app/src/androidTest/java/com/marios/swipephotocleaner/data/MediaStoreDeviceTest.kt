@@ -1766,6 +1766,14 @@ class MediaStoreDeviceTest {
                     // by stable resource name, not a possibly merged description.
                     fun inspect(node: AccessibilityNodeInfo): Pair<Int, Int>? {
                         if (node.viewIdResourceName == "reviewSelectAll") {
+                            // A traversal may return a cached virtual node even
+                            // after the text/count has recomposed. Refresh from
+                            // the provider before evaluating its native state.
+                            // A removed/replaced node is not a valid oracle.
+                            if (!node.refresh() || node.viewIdResourceName != "reviewSelectAll") {
+                                diagnostic = "Select-all virtual node replaced during refresh"
+                                return null
+                            }
                             val state = if (android.os.Build.VERSION.SDK_INT >= 36) node.checked
                                 else if (node.isChecked) AccessibilityNodeInfo.CHECKED_STATE_TRUE
                                 else if (node.stateDescription?.toString() == "Partially selected")
@@ -1799,6 +1807,7 @@ class MediaStoreDeviceTest {
                         finally { root.recycle() }
                         SystemClock.sleep(150)
                     } while (SystemClock.uptimeMillis() < deadline)
+                    runCatching { captureVisualEvidence("review-select-all-diagnostic", awaitIdle = false) }
                     throw AssertionError("Select-all accessibility expected $description ($expected), " +
                         "$diagnostic; " + foregroundSnapshot(device))
                 }
@@ -1809,8 +1818,10 @@ class MediaStoreDeviceTest {
                 clickSelectAll(false)
                 assertNotNull("Seven selected decisions not reflected by UI",
                     device.wait(Until.findObject(By.text("7 selected")), 10_000))
-                // The actionable node must advertise the native checked state,
-                // not a stale dynamically replaced action description.
+                // Independently verify all seven actual tiles before requiring
+                // the native aggregate checked state and clicking deselect.
+                awaitReviewCheckedTiles(device, photos.associate { it.toString() to true },
+                    verifyPixels = true)
                 clickSelectAll(true)
                 assertNotNull("Deselect all must keep selection mode and clear the entire selection",
                     device.wait(Until.findObject(By.text("0 selected")), 8_000))
@@ -1825,12 +1836,12 @@ class MediaStoreDeviceTest {
                     photos.associate { it.toString() to (it == photos.first()) }, verifyPixels = true)
                 clickSelectAll(false, partial = true)
                 assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
-                selectAllState(true)
-                // Capture the actual frame even on failure. Verify every
-                // URI's actionable checked state and every rendered glyph.
-                captureVisualEvidence("review-multi-selected")
+                // Verify the actual selected tiles first, then the freshly
+                // queried aggregate accessibility node. Do not pass or publish
+                // the required frame if either oracle disagrees.
                 awaitReviewCheckedTiles(device, photos.associate { it.toString() to true },
                     verifyPixels = true)
+                selectAllState(true)
                 awaitDecodedContrastTiles(device, expectedSolidTiles, patterned.toString())
                 captureVisualEvidence("review-multi-selected")
                 assertNotNull("Seven-photo batch button missing",
