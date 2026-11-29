@@ -2,11 +2,17 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-- **Milestones completed: 4/12 (33%). Phase 1/4 — exact corrective validation.** M01–M04 source criteria satisfied. M05/M06 passed on exact #149; temporarily reopened for the narrowly changed Android screenshot test. Phase 2/3 and release gates remain open.
-- **User action: None required.** [CI #149](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46289096560) completed SUCCESS in all three jobs: 90/90 host, 103/103 JVM and 64/64 connected tests with exact method inventories/report integrity PASS and zero failures/errors/skips; nine recovery stages PASS. Reviewed all 122 actual compact frames. CI-PREV-01 resolved; one visual evidence sequencing issue VIS-149-01: independent gallery A/B selection frame was captured at 1/2 before the test waited for enabled Compare; actual later A/B identity/read-only assertions passed. Both themed A/B pickers do show 2/2. Fix only the instrumented capture ordering and assert real count/names before capture; no app/build/dependency changes. New test not compiled/executed locally (execution environment unavailable); [CI #150](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46294317643) is in progress on exact corrected source. No final APK; published v0.1.3 unchanged (candidate 0.1.4 code 5).
+- **Milestones completed: 10/12 (83%). Phase 4/4 — final signed APK build and delivery.** Phases 1–3 complete; audit PASS, zero blocking findings. M11/M12 pending. Exact audited source `dcfe5582247de90b7c31b7731c5a41e057deb58a`.
+- **User action: None required yet.** [CI #150](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46294317643) SUCCESS all three lanes; 90/90 host per lane, 103/103 JVM, 64/64 native tests with strict report integrity PASS and zero failures/errors/skips/missing/unexpected/duplicates; 9/9 recovery stages; all 122 real compact frames individually verified. VIS-149-01 resolved (2/2 with both names and enabled Compare). Signed APK not yet built; published v0.1.3 unchanged. Post-audit manual Build APK is next; do not bypass gate or publish unverified release.
 - Branch: `main`; no open PR.
 
-### Latest checkpoint — 2026-11-29: targeted visual evidence correction dispatched for integrated validation
+### Latest checkpoint — 2026-11-29: Phase 1–3 complete, audit PASS on #150
+
+[CI #150](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46294317643) all three jobs SUCCESS; primary 141444720544 (Kotlin/app/instrumentation/Room/lint/manifest/ABI, host 90/90, JVM 103/103, native 34/34, A11/A05/A09/A10 PASS, 67/67 visuals); extra 141444720822 (30/30 native, 48/48 visuals); recovery 141444720818 (9/9 independent stages, 7/7 visuals). Strict JVM/native expected=actual identities; zero failures/errors/skips/missing/unexpected/duplicates. Actual A05 49 fixtures/rows, scans 44/21/57 ms, 12 thumbs 1345/128 ms, preview 588 ms, PSS 100119→99773 KiB, hash 38 ms and verified move 864 ms. Retrieved actual logs and recovered all 122 compact WebPs, verified declared lengths/RIFF dimensions and exact inventory, individually visually inspected every frame. Independent A/B shows complete 2/2, both exact names and enabled action; VIS-149-01 verified resolved. Earlier source and chained audit matrices, #138–149 failure corrections and current full regression reconciled in AUDIT.md; UI-NEW-01, MEDIA-TYPE-01 and all current blocking findings closed. No new production change, no physical Samsung/OEM/large-gallery or atomic provider claim.
+
+Remote compare #150→main is documentation-only. Gate directives unique and exact; release input review confirms v0.1.3 published asset digest matches pinned prior APK, candidate 0.1.4 code 5; no open PR. Real gate, build, signing, fresh install/launch and actual 4→5 upgrade still mandatory. Local executor unavailable; no local shell gate or APK execution claimed. Proceed to existing manual Build APK workflow on audited main. M05–M10 completed, 10/12; M11/M12 not yet done.
+
+### Previous checkpoint — 2026-11-29: targeted visual evidence correction dispatched for integrated validation
 
 [CI #150](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46294317643) observed in progress at exact `dcfe5582247de90b7c31b7731c5a41e057deb58a`: connected 141444720544, extra 141444720822, recovery 141444720818. Verified remote full contents of all three changed blobs against prepared text, compare base→candidate exactly three modified paths; main fast-forward confirmed, #149 complete SUCCESS, zero active/queued runs and open PRs before dispatch, ci-emulator nonforce fast-forward from `855cebcdc9a52de031f87e67d851896674deb8aa` (ahead 2, behind 0). No production changes, no local executor; only added assertions and reordered observation before independent gallery screenshot. Await actual compilation/host/JVM/connected/recovery, exact 122-frame inventory and full visual reconciliation, especially intended 2/2 picker. Then close Phase 1–3 before invoking the signed-release workflow. No release or user action.
 
@@ -116,18 +122,20 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M02 | 1/4 | Android/Compose module and entry point committed | [x] |
 | M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
-| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [ ] |
-| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
+| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
 | M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+- **2026-11-29 — #150 complete, Phases 1–3 PASS.** Exact audited source `dcfe5582247de90b7c31b7731c5a41e057deb58a`; all actual compile/host/JVM/native/recovery/visual evidence verified, no open blocker. First unfinished M11: manually dispatch existing Build APK on main, verify actual audit gate/signature/manifest/installation and upgrade from pinned prior distributed v0.1.3. M12 only after validated release asset, version/source/digest and evidence. Do not dispatch integrated CI again without a new finding or code/config change.
 
 - **2026-11-29 — #149 all three jobs PASS; VIS-149-01 capture ordering corrected, exact test confirmation next.** Current candidate changes only instrumented selection evidence timing and docs. Verify the next deliberate integrated run's 90 host/103 JVM/64 native/nine recovery stages, all 122 mandatory captures, especially the complete two-item independent A/B picker. No test retries or release before audit PASS. User action none.
 
