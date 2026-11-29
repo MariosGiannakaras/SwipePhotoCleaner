@@ -29,6 +29,8 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
+- **2026-11-29 — Swipe concept approved.** Actual folder names for paired sorting; compact named-destination queue chooser; proper corner icon per mode (trash versus folder), image fit. Recorded in docs/UI_CONCEPTS.md. Design-only, next visual review: shared Pending Trash / Move. No source edit or CI dispatch.
+
 - **2026-11-29 — Home concept refinement approved.** Separate pending-trash action, explicit pending counts, conditional old destinations. User rejected generic Left/Right name across all pages; derive visible pair/destination identity from actual folder names (retain intentionally set custom names, real paths and directional semantics). Captured in docs/UI_CONCEPTS.md; design-only, source layout still pending, no CI dispatch. Next visual review: Swipe.
 
 - **2026-11-29 — Structural design analysis follow-up (design-only).** User explicitly requested focus on elements, grouping, ordering, appearance and why choices differ, not colors, with concrete proposals. Added actual pre-redesign source-to-concept structural comparison and proposals to docs/UI_CONCEPTS.md, including ambiguity around separate inline side names vs real folder paths (never physically rename/retarget from display-name edit). No further source edit or feature/CI dispatch in this follow-up. Theme foundation already pushed at f0fa283; 4/12 Phase 1/4, no user action required for existing approved work. Next: implement the agreed layout, preserving actual functionality; validate exact source before release.
