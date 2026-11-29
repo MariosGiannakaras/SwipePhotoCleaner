@@ -3,7 +3,7 @@
 ## Progress snapshot — mandatory report for every repository chat
 
 - **Milestones completed: 4/12 (33%). Phase 1/4 — concept redesign implementation and pre-CI validation.** New approved visual/theme scope supersedes old release dispatch. #137 audit PASS remains historical; M05–M12 reopened for changed source. M01–M04 source artifacts remain present.
-- **User action: None required.** Do NOT dispatch Build APK. First checkpoint: all nine concepts analyzed in docs/UI_CONCEPTS.md, shared dual Material 3 palettes and persistent System/Light/Dark Settings control, chrome and sheet system bars wired. Remaining layout and theme runtime tests, pre-CI cross-feature review, batched emulator evidence and audit before signed APK. No new APK delivered; prior v0.1.3 remains current.
+- **User action: None required.** Do NOT dispatch Build APK. First checkpoint: all nine concepts analyzed in docs/UI_CONCEPTS.md, shared dual Material 3 palettes and persistent System/Light/Dark Settings control, chrome and sheet system bars wired. Detailed structural comparison and proposals recorded; remaining layout and theme runtime tests, pre-CI cross-feature review, batched emulator evidence and audit before signed APK. No new APK delivered; prior v0.1.3 remains current.
 - Branch: `main`; no open PR.
 
 ### Fixed milestones and evidence (12 total)
@@ -28,6 +28,8 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+- **2026-11-29 — Structural design analysis follow-up (design-only).** User explicitly requested focus on elements, grouping, ordering, appearance and why choices differ, not colors, with concrete proposals. Added actual pre-redesign source-to-concept structural comparison and proposals to docs/UI_CONCEPTS.md, including ambiguity around separate inline side names vs real folder paths (never physically rename/retarget from display-name edit). No further source edit or feature/CI dispatch in this follow-up. Theme foundation already pushed at f0fa283; 4/12 Phase 1/4, no user action required for existing approved work. Next: implement the agreed layout, preserving actual functionality; validate exact source before release.
 
 - **2026-11-29 — Approved nine-concept redesign, theme foundation checkpoint.** User supplied the approved concept ZIP (9 images; 10 depicted states). Detailed per-reference analysis, design roles, adaptations and non-negotiable behavior in docs/UI_CONCEPTS.md and PLAN.md. Shared charcoal/lavender dark and warm-neutral light palette; persistent System/Light/Dark selection with theme-reactive chrome in Root, Sort, Compare, Preview and sheets. Room, mutations, gestures, existing release identity unchanged. M05–M12 reopened; audit gate PENDING. Layout work and actual compile/runtime/visual evidence outstanding. Do not trigger release. No user action required.
 
