@@ -91,7 +91,8 @@ fun Header(
     onBack: (() -> Unit)? = null,
     onSettings: (() -> Unit)? = null,
     onDarkSurface: Boolean = false,
-    trailingText: String? = null
+    trailingText: String? = null,
+    subtitle: String? = null
 ) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 16.dp),
@@ -101,9 +102,12 @@ fun Header(
             // Material3 primary purple has insufficient contrast on black Preview.
             Text("Back", color = if (onDarkSurface) Color.White else Color.Unspecified)
         }
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
         if (trailingText != null) Text(trailingText, Modifier.padding(start = 8.dp),
             style = MaterialTheme.typography.bodyMedium)
         if (onSettings != null) IconButton(onClick = onSettings) {
@@ -128,6 +132,7 @@ fun HomeScreen(
     onDismissBatchReceipt: (String) -> Unit = {},
     onCompare: () -> Unit = {},
     progressKeys: Set<String> = emptySet(),
+    aliases: Map<String, String> = emptyMap(),
     storageHeader: @Composable () -> Unit = {}
 ) {
     val activePaths = remember(pairs) { pairs.flatMap { listOf(it.leftPath, it.rightPath) }.toSet() }
@@ -193,20 +198,20 @@ fun HomeScreen(
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(pair.displayName(), Modifier.weight(1f),
+                            Text(pairDisplayName(pair, aliases), Modifier.weight(1f),
                                 style = MaterialTheme.typography.titleMedium,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                             TextButton(onClick = { onEdit(pair.id) }) { Text("Edit") }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             DestinationCard(
-                                pair.leftPath, "Left swipe",
+                                pair.leftPath, folderDisplayName(pair.leftPath, aliases), "Left swipe",
                                 pendingCounts[pair.leftPath] ?: 0,
                                 previews[pair.leftPath],
                                 Modifier.weight(1f)
                             ) { onReview(pair.leftPath, false) }
                             DestinationCard(
-                                pair.rightPath, "Right swipe",
+                                pair.rightPath, folderDisplayName(pair.rightPath, aliases), "Right swipe",
                                 pendingCounts[pair.rightPath] ?: 0,
                                 previews[pair.rightPath],
                                 Modifier.weight(1f)
@@ -242,7 +247,10 @@ fun HomeScreen(
                 items(oldPaths) { path ->
                     TextButton(onClick = { onReview(path, false) },
                         modifier = Modifier.testTag("pendingFolder:$path")) {
-                        Text(path + " (" + pending.count { it.destinationPath == path } + ")")
+                        Column {
+                            Text(folderDisplayName(path, aliases) + " (" + pending.count { it.destinationPath == path } + ")")
+                            Text(path, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }
@@ -264,13 +272,14 @@ fun HomeScreen(
 
 @Composable
 private fun DestinationCard(
-    path: String, direction: String, count: Int, preview: GalleryPhoto?,
+    path: String, name: String, direction: String, count: Int, preview: GalleryPhoto?,
     modifier: Modifier, onClick: () -> Unit
 ) {
     OutlinedCard(modifier.clickable(onClickLabel = "Review $direction destination", onClick = onClick)
         .testTag("folderPreview:$path"),
         colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(name, style = MaterialTheme.typography.titleSmall)
             Text(direction, style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary)
             val thumbnail = Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(8.dp))
@@ -313,22 +322,39 @@ fun PairEditorScreen(
     knownPaths: List<String>,
     photos: List<GalleryPhoto>,
     exclusions: Map<String, Boolean>,
-    onSave: (String, String, Boolean, Boolean, String?) -> Unit,
+    onSave: (String, String, Boolean, Boolean, String?, String?) -> Unit,
     onBack: () -> Unit,
-    saving: Boolean = false
+    saving: Boolean = false,
+    aliases: Map<String, String> = emptyMap(),
+    pending: List<PendingDecision> = emptyList(),
+    removalBlocked: Boolean = false,
+    onRemove: (FolderPair, Int, Int) -> Unit = { _, _, _ -> }
 ) {
-    var name by rememberSaveable(pair?.id) { mutableStateOf(pair?.name.orEmpty()) }
     var left by rememberSaveable(pair?.id) { mutableStateOf(pair?.leftPath ?: "") }
     var right by rememberSaveable(pair?.id) { mutableStateOf(pair?.rightPath ?: "") }
+    var leftDraft by rememberSaveable(pair?.id) { mutableStateOf<String?>(null) }
+    var rightDraft by rememberSaveable(pair?.id) { mutableStateOf<String?>(null) }
     var showLeft by rememberSaveable(pair?.id) { mutableStateOf(pair?.showLeftSource ?: false) }
     var showRight by rememberSaveable(pair?.id) { mutableStateOf(pair?.showRightSource ?: false) }
     var pickerFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmRemoval by remember { mutableStateOf<FolderPair?>(null) }
+    var confirmedLeft by remember { mutableIntStateOf(0) }
+    var confirmedRight by remember { mutableIntStateOf(0) }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     fun openPicker(side: String) {
         focusManager.clearFocus(force = true)
         keyboard?.hide()
         pickerFor = side
+    }
+    fun updatePath(side: String, path: String) {
+        if (side == "left") {
+            if (FolderRules.normalize(left)?.let(FolderRules::directoryKey) != FolderRules.normalize(path)?.let(FolderRules::directoryKey)) leftDraft = null
+            left = path
+        } else {
+            if (FolderRules.normalize(right)?.let(FolderRules::directoryKey) != FolderRules.normalize(path)?.let(FolderRules::directoryKey)) rightDraft = null
+            right = path
+        }
     }
     val l = FolderRules.normalize(left)
     val r = FolderRules.normalize(right)
@@ -339,59 +365,124 @@ fun PairEditorScreen(
         sameDestination -> "Choose a different folder for the right swipe."
         else -> null
     }
-    Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+    val covers = remember(l, r, pending, photos) {
+        destinationPreviews(listOfNotNull(l, r).toSet(), pending, photos)
+    }
+    Column(Modifier.fillMaxSize().imePadding().semantics { testTagsAsResourceId = true }) {
         Header(if (pair == null) "New pair" else "Edit pair", onBack)
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            OutlinedTextField(name, { name = it }, singleLine = true, enabled = !saving,
-                label = { Text("Pair name (optional)") },
-                modifier = Modifier.fillMaxWidth().testTag("pairEditorName"))
-            Text("Left swipe", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(left, { left = it }, enabled = !saving, modifier = Modifier.fillMaxWidth().testTag("pairEditorLeftPath"),
-                label = { Text("Destination path") }, isError = leftError != null,
-                supportingText = if (leftError != null) ({ Text(leftError) }) else null)
-            OutlinedButton(onClick = { openPicker("left") }, enabled = !saving,
-                modifier = Modifier.testTag("pairEditorLeftPicker")) { Text("Choose existing or new folder") }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Include this folder in sorting sources", Modifier.weight(1f))
-                Switch(
-                    modifier = Modifier.testTag("pairEditorLeftSource"),
-                    checked = showLeft && l != null && !FolderRules.isExcluded(l, exclusions),
-                    enabled = !saving && l != null && !FolderRules.isExcluded(l, exclusions),
-                    onCheckedChange = { showLeft = it }
-                )
-            }
-            HorizontalDivider()
-            Text("Right swipe", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(right, { right = it }, enabled = !saving, modifier = Modifier.fillMaxWidth().testTag("pairEditorRightPath"),
-                label = { Text("Destination path") }, isError = rightError != null,
-                supportingText = if (rightError != null) ({ Text(rightError) }) else null)
-            OutlinedButton(onClick = { openPicker("right") }, enabled = !saving,
-                modifier = Modifier.testTag("pairEditorRightPicker")) { Text("Choose existing or new folder") }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Include this folder in sorting sources", Modifier.weight(1f))
-                Switch(
-                    modifier = Modifier.testTag("pairEditorRightSource"),
-                    checked = showRight && r != null && !FolderRules.isExcluded(r, exclusions),
-                    enabled = !saving && r != null && !FolderRules.isExcluded(r, exclusions),
-                    onCheckedChange = { showRight = it }
-                )
-            }
-            Text("Excluded folders cannot be enabled as sources. Existing pending decisions remain attached to their original destinations.",
+            PairDestinationEditor("Left", left, l, leftDraft, { leftDraft = it },
+                { updatePath("left", it) }, { openPicker("left") },
+                aliases, l?.let { covers[it] }, leftError, showLeft,
+                { showLeft = it }, exclusions, saving)
+            PairDestinationEditor("Right", right, r, rightDraft, { rightDraft = it },
+                { updatePath("right", it) }, { openPicker("right") },
+                aliases, r?.let { covers[it] }, rightError, showRight,
+                { showRight = it }, exclusions, saving)
+            Text("Excluded folders cannot be enabled as sources. Pending photos keep their original destinations.",
                 style = MaterialTheme.typography.bodySmall)
-            Button(
-                onClick = { onSave(left, right, showLeft, showRight, name) },
-                enabled = !saving && l != null && r != null && !sameDestination,
-                modifier = Modifier.fillMaxWidth().testTag("pairEditorSave")
-            ) { Text(if (saving) "Saving…" else "Save pair") }
+            if (pair != null) TextButton(
+                onClick = {
+                    focusManager.clearFocus(force = true)
+                    keyboard?.hide()
+                    confirmedLeft = pending.count { it.target == "folder" && it.destinationPath == pair.leftPath }
+                    confirmedRight = pending.count { it.target == "folder" && it.destinationPath == pair.rightPath }
+                    confirmRemoval = pair
+                },
+                enabled = !saving && !removalBlocked,
+                modifier = Modifier.align(Alignment.CenterHorizontally).testTag("pairEditorRemove"),
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+            ) { Icon(Icons.Default.Delete, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Remove pair") }
         }
+        Button(
+            onClick = {
+                focusManager.clearFocus(force = true)
+                keyboard?.hide()
+                onSave(left, right, showLeft, showRight, leftDraft, rightDraft)
+            },
+            enabled = !saving && l != null && r != null && !sameDestination,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("pairEditorSave")
+        ) { Text(if (saving) "Saving…" else "Save pair") }
     }
-    if (pickerFor != null) FolderPicker(knownPaths, photos, onChoose = { path ->
-        if (pickerFor == "left") left = path else right = path
+    if (pickerFor != null) FolderPicker(knownPaths, photos, aliases = aliases, onChoose = { path ->
+        updatePath(pickerFor.orEmpty(), path)
         pickerFor = null
     }, onClose = { pickerFor = null })
+    confirmRemoval?.let { saved ->
+        AlertDialog(
+            onDismissRequest = { if (!saving) confirmRemoval = null },
+            icon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Remove pair?") },
+            text = {
+                Column(Modifier.semantics { testTagsAsResourceId = true }.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Only the saved pair configuration will be removed. No files or folders will be deleted. Unsaved edits to this pair will be discarded.")
+                    if (confirmedLeft + confirmedRight > 0) {
+                        Text("Pending photos", style = MaterialTheme.typography.titleSmall)
+                        Text("${folderDisplayName(saved.leftPath, aliases)} · $confirmedLeft pending\n${saved.leftPath}")
+                        Text("${folderDisplayName(saved.rightPath, aliases)} · $confirmedRight pending\n${saved.rightPath}")
+                        Text("All pending photos stay queued. Review them through another pair or Pending folders on Home.")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRemoval = null
+                    onRemove(saved, confirmedLeft, confirmedRight)
+                }, enabled = !saving && !removalBlocked,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.testTag("confirmRemovePair")) { Text("Remove pair") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRemoval = null }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun PairDestinationEditor(
+    side: String, path: String, normalized: String?, aliasDraft: String?, onAlias: (String) -> Unit,
+    onPath: (String) -> Unit, onPicker: () -> Unit, aliases: Map<String, String>, cover: GalleryPhoto?,
+    pathError: String?, showSource: Boolean, onSource: (Boolean) -> Unit,
+    exclusions: Map<String, Boolean>, saving: Boolean
+) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Text(if (side == "Left") "←" else "→", Modifier.padding(12.dp),
+                        style = MaterialTheme.typography.titleLarge)
+                }
+                Column(Modifier.weight(1f)) {
+                    OutlinedTextField(aliasDraft ?: normalized?.let { folderDisplayName(it, aliases) }.orEmpty(),
+                        onAlias, enabled = !saving && normalized != null, singleLine = true,
+                        label = { Text("Folder name") },
+                        modifier = Modifier.fillMaxWidth().testTag("pairEditor${side}Name"))
+                    Text("$side swipe", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FolderTreeThumbnail(cover, 44.dp)
+                OutlinedTextField(path, onPath, enabled = !saving, modifier = Modifier.weight(1f)
+                    .testTag("pairEditor${side}Path"),
+                    label = { Text("Destination path") }, isError = pathError != null,
+                    supportingText = if (pathError != null) ({ Text(pathError) }) else null)
+                IconButton(onClick = onPicker, enabled = !saving,
+                    modifier = Modifier.testTag("pairEditor${side}Picker")) {
+                    Icon(Icons.Default.Folder, contentDescription = "Choose ${side.lowercase()} folder")
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            val allowed = normalized != null && !FolderRules.isExcluded(normalized, exclusions)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Include as source", Modifier.weight(1f))
+                Switch(checked = showSource && allowed, enabled = !saving && allowed,
+                    onCheckedChange = onSource, modifier = Modifier.testTag("pairEditor${side}Source"))
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -407,7 +498,8 @@ fun SettingsScreen(
     notificationEnabled: Boolean = false,
     onManageNotifications: () -> Unit = {},
     appearance: Appearance = Appearance.SYSTEM,
-    onAppearanceChange: (Appearance) -> Unit = {}
+    onAppearanceChange: (Appearance) -> Unit = {},
+    aliases: Map<String, String> = emptyMap()
 ) {
     var showPicker by rememberSaveable { mutableStateOf(false) }
     val rules = remember(exclusions) { exclusions.asFolderRules() }
@@ -459,8 +551,9 @@ fun SettingsScreen(
                     FolderTreeThumbnail(summary?.cover, 36.dp)
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(if (row.depth == 0) row.path else row.path.trimEnd('/').substringAfterLast('/'),
+                        Text(if (row.depth == 0 && folderDisplayName(row.path, aliases) == row.path.trimEnd('/').substringAfterLast('/')) row.path else folderDisplayName(row.path, aliases),
                             style = MaterialTheme.typography.bodyMedium)
+                        if (FolderRules.directoryKey(row.path) in aliases) Text(row.path, style = MaterialTheme.typography.bodySmall)
                         Text((if (FolderRules.directoryKey(row.path) in mixedBranches)
                             (if (hidden) "Excluded · exceptions" else "Included · exceptions")
                             else if (hidden) "Excluded" else "Included") + " · " +
@@ -496,7 +589,7 @@ fun SettingsScreen(
             }
         }
     }
-    if (showPicker) FolderPicker(knownPaths, photos, exclusions = true, onChoose = {
+    if (showPicker) FolderPicker(knownPaths, photos, exclusions = true, aliases = aliases, onChoose = {
         onSetExcluded(it, true)
         showPicker = false
     }, onClose = { showPicker = false })
@@ -516,7 +609,8 @@ fun SortDeckScreen(
     galleryReady: Boolean = true,
     galleryFailed: Boolean = false,
     onRetryGallery: () -> Unit = {},
-    onReview: (String?, Boolean) -> Unit = { _, _ -> }
+    onReview: (String?, Boolean) -> Unit = { _, _ -> },
+    aliases: Map<String, String> = emptyMap()
 ) {
     val baseMode = if (pair == null) "keep-trash" else "pair:" + pair.id
     var storedScope by remember(baseMode) { mutableStateOf(viewModel.sortScope(baseMode)) }
@@ -601,7 +695,7 @@ fun SortDeckScreen(
     val context = LocalContext.current
     val sourceLabel = when (scope.folders.size) {
         0 -> "All photos"
-        1 -> albums.firstOrNull { it.key in scope.folders }?.title ?: "Unavailable album"
+        1 -> albums.firstOrNull { it.key in scope.folders }?.let { folderDisplayName(it.path, aliases) } ?: "Unavailable album"
         else -> "${scope.folders.size} albums"
     }
     fun setScope(updated: SortScope) {
@@ -709,7 +803,7 @@ fun SortDeckScreen(
                 Icon(Icons.Default.Close, contentDescription = "Close sorting", tint = MaterialTheme.colorScheme.onSurface)
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (pair == null) "Keep / Trash" else pair.displayName(),
+                Text(if (pair == null) "Keep / Trash" else pairDisplayName(pair, aliases),
                     color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(when {
@@ -740,7 +834,7 @@ fun SortDeckScreen(
                     queues.forEach { (path, count) ->
                         DropdownMenuItem(text = {
                             Column {
-                                Text("${path?.trimEnd('/')?.substringAfterLast('/') ?: "Pending trash"} ($count)")
+                                Text("${path?.let { folderDisplayName(it, aliases) } ?: "Pending trash"} ($count)")
                                 if (path != null) Text(path, style = MaterialTheme.typography.bodySmall,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
@@ -807,8 +901,8 @@ fun SortDeckScreen(
                 SwipePhoto(
                     photo = current,
                     nextPhoto = next,
-                    leftName = pair?.leftPath?.trimEnd('/')?.substringAfterLast('/') ?: "Trash",
-                    rightName = pair?.rightPath?.trimEnd('/')?.substringAfterLast('/') ?: "Keep",
+                    leftName = pair?.leftPath?.let { folderDisplayName(it, aliases) } ?: "Trash",
+                    rightName = pair?.rightPath?.let { folderDisplayName(it, aliases) } ?: "Keep",
                     onLeft = { choose(false) },
                     onRight = { choose(true) },
                     onNext = { next?.let { rememberPhoto(it) } == true },
@@ -919,7 +1013,7 @@ fun SortDeckScreen(
     }, onClose = { showSimilarity = false },
         isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) })
     if (showAlbums) SourceAlbumSheet(albums, scope.folders, remaining.size, galleryReady,
-        galleryFailed = galleryFailed, onRetryGallery = onRetryGallery,
+        galleryFailed = galleryFailed, onRetryGallery = onRetryGallery, aliases = aliases,
         onApply = { folders -> setScope(scope.copy(folders = folders)); showAlbums = false },
         onDismiss = { showAlbums = false })
     infoPhoto?.takeIf { galleryReady && it == current }?.let { photo ->
@@ -949,7 +1043,8 @@ fun ReviewScreen(
     onBack: () -> Unit,
     busy: Boolean = false,
     batchReceipt: BatchReceipt? = null,
-    onDismissBatchReceipt: (String) -> Unit = {}
+    onDismissBatchReceipt: (String) -> Unit = {},
+    aliases: Map<String, String> = emptyMap()
 ) {
     val queue = remember(pending, isTrash, path) { reviewQueue(pending, path, isTrash) }
     // Empty queues must render browse state immediately, even before the root's
@@ -975,7 +1070,7 @@ fun ReviewScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 Header(if (isTrash) "Pending trash" else
-                    (path?.trimEnd('/')?.substringAfterLast('/') ?: "Pending"), onBack)
+                    (path?.let { folderDisplayName(it, aliases) } ?: "Pending"), onBack, subtitle = path)
             }
             TextButton(
                 onClick = onToggleMode,
@@ -1180,7 +1275,7 @@ fun ReviewScreen(
             dismissButton = { TextButton(onClick = { changeDestination = false }) { Text("Cancel") } }
         )
     }
-    if (changeFolderPicker) FolderPicker(photos.map { it.path }.distinct(), photos,
+    if (changeFolderPicker) FolderPicker(photos.map { it.path }.distinct(), photos, aliases = aliases,
         onChoose = { destinationText = it; changeFolderPicker = false; changeDestination = true },
         onClose = { changeFolderPicker = false; changeDestination = true })
 

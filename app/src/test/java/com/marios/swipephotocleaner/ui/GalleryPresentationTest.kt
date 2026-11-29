@@ -35,6 +35,15 @@ class GalleryPresentationTest {
         assertEquals("Continue sorting", sortActionLabel("keep-trash", setOf("keep-trash")))
     }
 
+    @Test fun sharedAliasUsesWholeDirectoryAndNotPairOrLeafIdentity() {
+        val pair = com.marios.swipephotocleaner.data.FolderPair(leftPath = left, rightPath = right, name = "Legacy")
+        val aliases = mapOf("pictures/left/" to "Shared")
+        assertEquals("Shared / Right", pairDisplayName(pair, aliases))
+        assertEquals("Right / Shared", pairDisplayName(pair.copy(leftPath = right, rightPath = "pictures/LEFT/"), aliases))
+        assertEquals("Left", folderDisplayName("DCIM/Left/", aliases))
+        assertEquals("Legacy", pair.name)
+    }
+
     @Test fun coversFollowPendingMembershipGalleryRefreshAndActualExactFolder() {
         val actual = photo(10, left)
         val nested = photo(11, left + "Nested/")

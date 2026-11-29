@@ -5,6 +5,13 @@ import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.PendingDecision
 import java.util.Locale
 
+internal fun folderDisplayName(path: String, aliases: Map<String, String>): String =
+    aliases[FolderRules.directoryKey(path)]?.takeIf { it.isNotBlank() }
+        ?: path.trimEnd('/').substringAfterLast('/')
+
+internal fun pairDisplayName(pair: com.marios.swipephotocleaner.data.FolderPair, aliases: Map<String, String>) =
+    folderDisplayName(pair.leftPath, aliases) + " / " + folderDisplayName(pair.rightPath, aliases)
+
 /** Keep Review and its album in the exact same authoritative Room order. */
 internal fun reviewQueue(pending: List<PendingDecision>, path: String?, isTrash: Boolean) =
     pending.filter {

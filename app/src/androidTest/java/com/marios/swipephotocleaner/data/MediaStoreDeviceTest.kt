@@ -1384,7 +1384,7 @@ class MediaStoreDeviceTest {
                     awaitStableHomeControl(device, By.res("homeNewPair").enabled(true), "New pair").click()
                     if (device.wait(Until.gone(By.res("homeList")), 15_000) != true)
                         fail("New pair tap did not leave Home: " + foregroundSnapshot(device))
-                    requireNotNull(device.wait(Until.findObject(By.res("pairEditorName")), 15_000)) {
+                    requireNotNull(device.wait(Until.findObject(By.res("pairEditorLeftName")), 15_000)) {
                         "Pair editor form did not open: " + foregroundSnapshot(device)
                     }
                     // Both distinct actionable buttons must exist. Exercise
@@ -1420,13 +1420,13 @@ class MediaStoreDeviceTest {
                     assertTrue("Right folder sheet title did not disappear",
                         device.wait(Until.gone(By.text("Choose folder")), 12_000) == true)
                     device.waitForIdle()
-                    requireNotNull(device.wait(Until.findObject(By.res("pairEditorName")), 12_000))
+                    requireNotNull(device.wait(Until.findObject(By.res("pairEditorLeftName")), 12_000))
                     device.pressBack()
                     requireNotNull(device.wait(Until.findObject(By.res("homeList")), 15_000)) {
                         "Editor Back did not return to actual Home: " + foregroundSnapshot(device)
                     }
                     assertTrue("Editor form remained visible",
-                        device.wait(Until.gone(By.res("pairEditorName")), 10_000) == true)
+                        device.wait(Until.gone(By.res("pairEditorLeftName")), 10_000) == true)
                 } catch (failure: Throwable) {
                     runCatching { captureVisualEvidence("pair-editor-navigation-diagnostic", awaitIdle = false) }
                     throw failure
@@ -3852,15 +3852,20 @@ class MediaStoreDeviceTest {
         val second = FolderPair(leftPath = "Pictures/DragOther$token/", rightPath = "Pictures/DragAgain$token/",
             name = "Second pair")
         val dao = AppDatabase.get(context).dao()
-        val firstId = dao.savePair(first)
-        val secondId = dao.savePair(second)
+        val firstId = requireNotNull(dao.savePairAndAliases(first, "First", "pair"))
+        val secondId = requireNotNull(dao.savePairAndAliases(second, "Second", "pair"))
+        // Legacy pair title remains stored independently of aliases.
+        dao.savePair(requireNotNull(dao.pairFor(firstId)).copy(name = "First pair"))
+        dao.savePair(requireNotNull(dao.pairFor(secondId)).copy(name = "Second pair"))
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 fun title(label: String) = requireNotNull(device.wait(Until.findObject(By.text(label)), 20_000))
-                val from = title("First pair").visibleBounds
-                val to = title("Second pair").visibleBounds
+                val firstTitle = "First / pair"
+                val secondTitle = "Second / pair"
+                val from = title(firstTitle).visibleBounds
+                val to = title(secondTitle).visibleBounds
                 assertTrue("Both fixture pairs should be visible before dragging", to.centerY() > from.centerY())
                 val x = from.centerX().toFloat()
                 val y = from.centerY().toFloat()
@@ -3887,7 +3892,7 @@ class MediaStoreDeviceTest {
                     SystemClock.uptimeMillis() < deadline) SystemClock.sleep(150)
                 assertEquals(listOf(secondId, firstId), dao.orderedPairIds().filter { it == firstId || it == secondId })
                 scenario.recreate()
-                assertTrue(title("Second pair").visibleBounds.centerY() < title("First pair").visibleBounds.centerY())
+                assertTrue(title(secondTitle).visibleBounds.centerY() < title(firstTitle).visibleBounds.centerY())
                 assertEquals(first.leftPath, dao.pairFor(firstId)?.leftPath)
                 assertEquals(second.rightPath, dao.pairFor(secondId)?.rightPath)
                 assertEquals("First pair", dao.pairFor(firstId)?.name)
@@ -3895,6 +3900,7 @@ class MediaStoreDeviceTest {
             }
         } finally {
             dao.deletePair(first.copy(id = firstId))
+            listOf(first.leftPath, first.rightPath, second.leftPath, second.rightPath).forEach { dao.clearDestinationAlias(com.marios.swipephotocleaner.core.FolderRules.directoryKey(it)) }
             dao.deletePair(second.copy(id = secondId))
         }
     }

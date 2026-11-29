@@ -3,6 +3,7 @@ package com.marios.swipephotocleaner.data
 import android.content.Context
 import androidx.room.Room
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
@@ -86,13 +87,16 @@ class DatabaseMigrationsTest {
             }
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
                 .addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
-                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5, DatabaseMigrations.MIGRATION_5_6)
+                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5, DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7)
                 .allowMainThreadQueries()
                 .build()
             try {
                 val uri = "content://media/external_primary/images/media/9"
                 val original = requireNotNull(migrated.dao().pendingFor(uri))
                 assertNull(migrated.dao().lastBatchReceipt())
+                assertTrue(migrated.dao().observeDestinationAliases().first().isEmpty())
+                migrated.dao().putDestinationAlias(DestinationAlias("pictures/left/", "Left custom"))
+                assertEquals("Left custom", migrated.dao().observeDestinationAliases().first().single().name)
                 val receipt = BatchReceipt(batchId = "migration-probe", isTrash = false,
                     total = 3, processed = 1, verified = 1, status = "interrupted")
                 migrated.dao().saveBatchReceipt(receipt)

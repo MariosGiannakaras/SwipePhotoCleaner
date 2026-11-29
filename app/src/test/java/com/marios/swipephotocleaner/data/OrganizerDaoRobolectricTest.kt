@@ -3,6 +3,7 @@ package com.marios.swipephotocleaner.data
 import androidx.room.Room
 import androidx.room.withTransaction
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -274,5 +275,42 @@ class OrganizerDaoRobolectricTest {
         assertEquals(queued, dao.pendingFor(queued.photoUri))
         val c = requireNotNull(dao.savePairWithOrder(FolderPair(leftPath = "Pictures/E/", rightPath = "Pictures/F/")))
         assertEquals(listOf(b, a, c), dao.orderedPairIds())
+    }
+    @Test fun sharedAliasesFollowWholePathAndSurvivePairRemoval() = runBlocking {
+        val shared = "Pictures/Shared/"
+        val different = "DCIM/Shared/"
+        val firstId = requireNotNull(dao.savePairAndAliases(
+            FolderPair(leftPath = shared, rightPath = different), "Common", "Different"))
+        val secondId = requireNotNull(dao.savePairAndAliases(
+            FolderPair(leftPath = "Pictures/Other/", rightPath = "pictures/shared/"), null, null))
+        val first = requireNotNull(dao.pairFor(firstId))
+        val second = requireNotNull(dao.pairFor(secondId))
+        assertEquals(mapOf("pictures/shared/" to "Common", "dcim/shared/" to "Different"),
+            dao.observeDestinationAliases().first().associate { it.pathKey to it.name })
+        assertEquals(secondId, dao.savePairAndAliases(second, null, "Renamed"))
+        assertEquals("Renamed", dao.observeDestinationAliases().first().single { it.pathKey == "pictures/shared/" }.name)
+        val row = pending("synthetic:shared").copy(destinationPath = shared)
+        val orphan = pending("synthetic:other").copy(destinationPath = different, operationState = "in_flight")
+        dao.savePending(row)
+        dao.savePending(orphan)
+        dao.saveProgress(SortProgress("pair:$firstId", 5, 1))
+        dao.saveProgress(SortProgress("pair:$firstId:scope:abc", 6, 2))
+        val secondProgress = SortProgress("pair:$secondId", 3, 3)
+        dao.saveProgress(secondProgress)
+        assertFalse(dao.removePairIfUnchanged(first, 0, 1))
+        assertNotNull(dao.pairFor(firstId))
+        assertFalse(dao.removePairIfUnchanged(first.copy(rightPath = "Pictures/Stale/"), 1, 1))
+        assertTrue(dao.removePairIfUnchanged(first, 1, 1))
+        assertNull(dao.pairFor(firstId))
+        assertEquals(row, dao.pendingFor(row.photoUri))
+        assertEquals(orphan, dao.pendingFor(orphan.photoUri))
+        assertNull(dao.progressFor("pair:$firstId"))
+        assertNull(dao.progressFor("pair:$firstId:scope:abc"))
+        assertEquals(secondProgress, dao.progressFor("pair:$secondId"))
+        assertEquals(secondId, dao.savePairAndAliases(second, null, ""))
+        assertEquals(listOf(DestinationAlias("dcim/shared/", "Different")), dao.observeDestinationAliases().first())
+        assertTrue(dao.removePairIfUnchanged(second, 0, 0))
+        assertEquals(orphan, dao.pendingFor(orphan.photoUri))
+        assertEquals(row, dao.pendingFor(row.photoUri))
     }
 }

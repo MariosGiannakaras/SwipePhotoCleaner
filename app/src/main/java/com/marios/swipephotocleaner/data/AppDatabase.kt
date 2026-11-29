@@ -58,6 +58,51 @@ interface OrganizerDao {
     @Delete
     suspend fun deletePair(pair: FolderPair)
 
+    @Query("SELECT * FROM destination_aliases")
+    fun observeDestinationAliases(): Flow<List<DestinationAlias>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putDestinationAlias(alias: DestinationAlias)
+
+    @Query("DELETE FROM destination_aliases WHERE pathKey = :pathKey")
+    suspend fun clearDestinationAlias(pathKey: String)
+
+    /** Null means unchanged; blank explicitly restores the derived leaf. */
+    @Transaction
+    suspend fun savePairAndAliases(pair: FolderPair, leftAlias: String?, rightAlias: String?): Long? {
+        val previous = if (pair.id != 0L) pairFor(pair.id) ?: return null else null
+        val saved = savePairWithOrder(pair.copy(name = previous?.name)) ?: return null
+        suspend fun update(path: String, draft: String?) {
+            if (draft == null) return
+            val key = FolderRules.directoryKey(path)
+            val name = draft.trim()
+            if (name.isBlank() || name == path.trimEnd('/').substringAfterLast('/'))
+                clearDestinationAlias(key)
+            else putDestinationAlias(DestinationAlias(key, name))
+        }
+        update(pair.leftPath, leftAlias)
+        update(pair.rightPath, rightAlias)
+        return saved
+    }
+
+    @Query("SELECT COUNT(*) FROM pending_decisions WHERE target = 'folder' AND destinationPath = :path")
+    suspend fun pendingDestinationCount(path: String): Int
+
+    @Query("DELETE FROM sort_progress WHERE modeKey = :base OR substr(modeKey, 1, length(:base) + 1) = :base || ':'")
+    suspend fun clearPairProgress(base: String)
+
+    /** Remove configuration only. The confirmation names/counts come from the
+     * saved pair, never unsaved editor drafts; guard changes before deleting. */
+    @Transaction
+    suspend fun removePairIfUnchanged(pair: FolderPair, leftCount: Int, rightCount: Int): Boolean {
+        if (pair.id <= 0 || pairFor(pair.id) != pair ||
+            pendingDestinationCount(pair.leftPath) != leftCount ||
+            pendingDestinationCount(pair.rightPath) != rightCount) return false
+        deletePair(pair)
+        clearPairProgress("pair:${pair.id}")
+        return true
+    }
+
     @Query("SELECT * FROM pending_decisions ORDER BY queuedAt ASC, photoUri ASC")
     fun observePending(): Flow<List<PendingDecision>>
 
@@ -216,9 +261,10 @@ interface OrganizerDao {
         ExcludedFolder::class,
         KeepReview::class,
         SortProgress::class,
-        BatchReceipt::class
+        BatchReceipt::class,
+        DestinationAlias::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -233,7 +279,7 @@ abstract class AppDatabase : RoomDatabase() {
                 "swipe-photo-cleaner.db"
             ).addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
                 DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5,
-                DatabaseMigrations.MIGRATION_5_6).build().also { INSTANCE = it }
+                DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7).build().also { INSTANCE = it }
         }
     }
 }

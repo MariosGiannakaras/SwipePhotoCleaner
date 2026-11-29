@@ -25,7 +25,7 @@ class ConnectedPlanTest(unittest.TestCase):
 
     def test_partition_and_cli(self):
         a, b = (test_shard(self.expected, lane) for lane in LANES)
-        self.assertEqual(len(a), 30)
+        self.assertEqual(len(a), 32)
         self.assertEqual(len(b), 30)
         self.assertFalse(a & b)
         self.assertEqual(a | b, self.expected)
@@ -33,7 +33,7 @@ class ConnectedPlanTest(unittest.TestCase):
             runner_filter = subprocess.check_output(
                 [sys.executable, str(TOOLS / "connected_test_plan.py"), lane, "--sources", str(SOURCES)],
                 text=True).strip().split(",")
-            self.assertEqual(len(runner_filter), 30)
+            self.assertEqual(len(runner_filter), len(shard))
             self.assertEqual(set(runner_filter), {f"{cls}#{method}" for cls, method in shard})
         with self.assertRaises(ValueError):
             test_shard(self.expected - {next(iter(a))}, LANES[0])
@@ -82,7 +82,7 @@ class ConnectedPlanTest(unittest.TestCase):
                 output.unlink(missing_ok=True)
                 result = subprocess.run([
                     sys.executable, str(TOOLS / "summarize-ci-evidence.py"), "android",
-                    "--lane", "connected", "--shard", lane, "--expected-tests", "30",
+                    "--lane", "connected", "--shard", lane, "--expected-tests", str(len(test_shard(self.expected, lane))),
                     "--sources", str(SOURCES), "--reports", directory, "--trace", str(trace),
                     "--stages", str(ledger), "--output", str(output)], text=True, capture_output=True)
                 self.assertEqual(result.returncode, expected_code, result.stdout + result.stderr)
@@ -91,7 +91,7 @@ class ConnectedPlanTest(unittest.TestCase):
             self.assertIn("A05=PASS A09=PASS A10=PASS", summary(LANES[0], a, METRIC, 0))
             self.assertIn("expected=30 actual=30 missing=0 unexpected=0 duplicates=0",
                           summary(LANES[1], b, "", 0))
-            self.assertIn("missing=30 unexpected=30", summary(LANES[0], b, METRIC, 1))
+            self.assertIn("missing=32 unexpected=30", summary(LANES[0], b, METRIC, 1))
             self.assertIn("duplicates=1", summary(LANES[1], b[1:] + [b[1]], "", 1))
             self.assertIn("MISSING_OR_AMBIGUOUS", summary(LANES[0], a, "", 1))
 

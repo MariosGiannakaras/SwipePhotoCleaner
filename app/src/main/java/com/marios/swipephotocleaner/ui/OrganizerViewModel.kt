@@ -129,6 +129,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
 
     val pairs = observeSafely("pairs", dao.observePairs())
     val pending = observeSafely("pending", dao.observePending())
+    val destinationAliases = observeSafely("destination aliases", dao.observeDestinationAliases())
     val exclusions = observeSafely("exclusions", dao.observeExclusions())
     val kept = observeSafely("kept", dao.observeKept())
     val batchReceipts = observeSafely("batch receipt", dao.observeBatchReceipt())
@@ -311,7 +312,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         rightRaw: String,
         showLeft: Boolean,
         showRight: Boolean,
-        name: String?,
+        leftAlias: String?,
+        rightAlias: String?,
         onSaved: () -> Unit
     ) {
         val left = FolderRules.normalize(leftRaw)
@@ -324,15 +326,14 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             try {
                 val excluded = dao.allExclusions().asFolderRules()
-                val saved = dao.savePairWithOrder(
+                val saved = dao.savePairAndAliases(
                     FolderPair(
                         id = id,
                         leftPath = left,
                         rightPath = right,
                         showLeftSource = showLeft && !FolderRules.isExcluded(left, excluded),
-                        showRightSource = showRight && !FolderRules.isExcluded(right, excluded),
-                        name = name?.trim()?.takeIf { it.isNotEmpty() }
-                    )
+                        showRightSource = showRight && !FolderRules.isExcluded(right, excluded)
+                    ), leftAlias, rightAlias
                 )
                 if (saved == null) report("This pair no longer exists.")
                 else {
@@ -340,15 +341,24 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     // the Room observer publication. Never retry an already saved insert.
                     val effectiveLeft = showLeft && !FolderRules.isExcluded(left, excluded)
                     val effectiveRight = showRight && !FolderRules.isExcluded(right, excluded)
-                    val effectiveName = name?.trim()?.takeIf { it.isNotEmpty() }
                     val observed = withTimeoutOrNull(5_000) {
                         pairs.filterNotNull().first { rows -> rows.any {
                             it.id == saved && it.leftPath == left && it.rightPath == right &&
-                                it.showLeftSource == effectiveLeft && it.showRightSource == effectiveRight &&
-                                it.name == effectiveName
+                                it.showLeftSource == effectiveLeft && it.showRightSource == effectiveRight
                         } }
                     }
-                    if (observed == null) report("Pair saved. The list is still refreshing.")
+                    val aliasesObserved = withTimeoutOrNull(5_000) {
+                        destinationAliases.filterNotNull().first { rows ->
+                            val names = rows.associate { it.pathKey to it.name }
+                            fun matches(path: String, draft: String?): Boolean {
+                                if (draft == null) return true
+                                val value = draft.trim().takeIf { it.isNotBlank() && it != path.trimEnd('/').substringAfterLast('/') }
+                                return names[FolderRules.directoryKey(path)] == value
+                            }
+                            matches(left, leftAlias) && matches(right, rightAlias)
+                        }
+                    }
+                    if (observed == null || aliasesObserved == null) report("Pair saved. The list is still refreshing.")
                     onSaved()
                 }
             } catch (cancelled: CancellationException) {
@@ -361,7 +371,43 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun removePair(pair: FolderPair, leftCount: Int, rightCount: Int, onRemoved: () -> Unit) {
+        if (_working.value || MediaBatchRuntime.awaitingConsent.value.isNotEmpty() ||
+            "pair:${pair.id}" in _scopeSavingModes.value || !_pairSaving.compareAndSet(false, true)) {
+            report("Wait for the current operation to finish.")
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val removed = queueLock.withLock {
+                    progressLock.withLock {
+                        if (_working.value || MediaBatchRuntime.awaitingConsent.value.isNotEmpty() ||
+                            "pair:${pair.id}" in _scopeSavingModes.value) false
+                        else dao.removePairIfUnchanged(pair, leftCount, rightCount).also { success ->
+                            if (success) {
+                                val base = "pair:${pair.id}"
+                                if (undoState?.modeKey?.let { it == base || it.startsWith("$base:") } == true) clearUndo()
+                            }
+                        }
+                    }
+                }
+                if (removed) {
+                    withTimeoutOrNull(5_000) { pairs.filterNotNull().first { rows -> rows.none { it.id == pair.id } } }
+                    onRemoved()
+                } else report("Pair or pending photos changed. Review the current details and try again.")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                report("Could not remove pair. No media operation was requested.")
+            } finally { _pairSaving.value = false }
+        }
+    }
+
     fun reorderPairs(ids: List<Long>, onResult: (Boolean) -> Unit) {
+        if (!_pairSaving.compareAndSet(false, true)) {
+            onResult(false)
+            return
+        }
         viewModelScope.launch {
             val saved = try {
                 dao.reorderPairs(ids)
@@ -369,7 +415,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 throw cancelled
             } catch (failure: Exception) {
                 false
-            }
+            } finally { _pairSaving.value = false }
             if (!saved) report("Pair ordering changed. Try again.")
             onResult(saved)
         }
@@ -402,6 +448,12 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         Result.failure(failure)
     }
 
+    private suspend fun modeStillExists(modeKey: String): Boolean {
+        if (modeKey == "keep-trash" || modeKey.startsWith("keep-trash:")) return true
+        val id = modeKey.takeIf { it.startsWith("pair:") }?.substringAfter("pair:")?.substringBefore(':')?.toLongOrNull()
+        return id != null && dao.pairFor(id) != null
+    }
+
     fun saveProgress(modeKey: String, photo: GalleryPhoto, permissionRevision: Int,
                      onResult: (Boolean) -> Unit) {
         fun rejectStale(): Boolean {
@@ -418,7 +470,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     // Waiting for another swipe/Undo can suspend this action.
                     // The target itself, not merely its old cursor, must still
                     // belong to this exact permission and media revision.
-                    if (!isGalleryPhotoCurrent(photo, permissionRevision)) return@withLock rejectStale()
+                    if (!isGalleryPhotoCurrent(photo, permissionRevision) || !modeStillExists(modeKey)) return@withLock rejectStale()
                     dao.saveProgress(SortProgress(modeKey, photo.chronologicalMs, photo.id, photo.volume))
                     // Browsing is not Undo-able; invalidate only after a durable save.
                     if (undoState?.modeKey == modeKey) clearUndo()
@@ -481,7 +533,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     progressLock.withLock progress@{
                     // The queue/progress mutexes may have suspended this action.
                     // Recheck the exact snapshot immediately before the transaction.
-                    if (_working.value || !isGalleryPhotoCurrent(photo, permissionRevision)) {
+                    if (_working.value || !isGalleryPhotoCurrent(photo, permissionRevision) || !modeStillExists(modeKey)) {
                         _message.value = "Gallery access or photo information changed. Review the photo again."
                         return@progress false
                     }

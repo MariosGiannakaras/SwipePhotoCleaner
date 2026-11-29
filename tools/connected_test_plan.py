@@ -123,7 +123,7 @@ def test_shard(expected, lane):
         raise ValueError(f"Unknown connected lane: {lane}")
     extra = {(cls, method) for cls, method in expected
              if cls in EXTRA_CLASSES or (cls == MEDIA_STORE and method in EXTRA_MEDIA_METHODS)}
-    if len(expected) != 60 or len(extra) != 30 or len(expected - extra) != 30:
+    if len(expected) != 62 or len(extra) != 30 or len(expected - extra) != 32:
         raise ValueError(f"Unexpected connected test inventory: total={len(expected)} extra={len(extra)}")
     if {method for cls, method in extra if cls == MEDIA_STORE} != EXTRA_MEDIA_METHODS:
         raise ValueError("Second lane MediaStore methods changed")

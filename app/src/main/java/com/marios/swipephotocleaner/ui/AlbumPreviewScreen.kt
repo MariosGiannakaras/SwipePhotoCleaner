@@ -27,7 +27,8 @@ fun AlbumPreviewScreen(
     photos: List<GalleryPhoto>,
     openedUri: String?,
     onPageChanged: (String) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    path: String? = null
 ) {
     val uris = remember(queue) { queue.map { it.photoUri } }
     val photosByUri = remember(photos) { photos.associateBy { it.uri.toString() } }
@@ -39,7 +40,7 @@ fun AlbumPreviewScreen(
     }
     Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.testTag("albumPreview")) {
         if (uris.isEmpty()) {
-            Header(title, onBack, onDarkSurface = false, trailingText = "0/0")
+            Header(title, onBack, onDarkSurface = false, trailingText = "0/0", subtitle = path)
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Text("No pending photos", color = MaterialTheme.colorScheme.onSurface)
             }
@@ -58,7 +59,7 @@ fun AlbumPreviewScreen(
                     }
                 }
                 Header(title, onBack, onDarkSurface = false,
-                    trailingText = "${pager.currentPage + 1}/${uris.size}")
+                    trailingText = "${pager.currentPage + 1}/${uris.size}", subtitle = path)
                 HorizontalPager(
                     state = pager,
                     modifier = Modifier.fillMaxWidth().weight(1f).background(PhotoStage),

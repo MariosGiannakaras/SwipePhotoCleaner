@@ -39,4 +39,9 @@ object DatabaseMigrations {
                 status TEXT NOT NULL, updatedAt INTEGER NOT NULL)""".trimIndent())
         }
     }
+    val MIGRATION_6_7 = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS destination_aliases (pathKey TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL)")
+        }
+    }
 }

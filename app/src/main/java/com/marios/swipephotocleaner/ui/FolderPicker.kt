@@ -36,7 +36,8 @@ fun FolderPicker(
     photos: List<GalleryPhoto>,
     exclusions: Boolean = false,
     onChoose: (String) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    aliases: Map<String, String> = emptyMap()
 ) {
     var newFolder by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
@@ -46,8 +47,8 @@ fun FolderPicker(
         if (exclusions) FolderRules.directoryTree(paths)
         else paths.distinct().sorted().map { FolderRules.DirectoryRow(it, 0) }
     }
-    val visible = remember(rows, query) {
-        rows.filter { it.path.contains(query.trim(), ignoreCase = true) }
+    val visible = remember(rows, query, aliases) {
+        rows.filter { it.path.contains(query.trim(), ignoreCase = true) || folderDisplayName(it.path, aliases).contains(query.trim(), ignoreCase = true) }
     }
     val summaries = remember(photos, exclusions) {
         if (exclusions) folderTreeSummaries(photos) else emptyMap()
@@ -113,9 +114,9 @@ fun FolderPicker(
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(if (!exclusions || row.depth > 0 && query.isBlank())
-                                path.trimEnd('/').substringAfterLast('/') else path,
+                                folderDisplayName(path, aliases) else if (FolderRules.directoryKey(path) in aliases) folderDisplayName(path, aliases) else path,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (!exclusions) Text(path, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            if (!exclusions || FolderRules.directoryKey(path) in aliases) Text(path, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodySmall)
                             Text("${if (exclusions) summary?.count ?: 0 else images.size} accessible photos" +
                                 if (exclusions) " in branch" else "",

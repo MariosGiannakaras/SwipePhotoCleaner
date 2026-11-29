@@ -82,16 +82,17 @@ internal fun SourceAlbumSheet(
     onApply: (Set<String>) -> Unit,
     onDismiss: () -> Unit,
     galleryFailed: Boolean = false,
-    onRetryGallery: () -> Unit = {}
+    onRetryGallery: () -> Unit = {},
+    aliases: Map<String, String> = emptyMap()
 ) {
     var draftList by rememberSaveable { mutableStateOf(ArrayList(selected)) }
     val draft = draftList.toSet()
     fun choose(keys: Set<String>) { draftList = ArrayList(keys) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
-    val displayed = remember(albums, search) {
+    val displayed = remember(albums, search, aliases) {
         albums.filter { it.path.contains(search.trim(), ignoreCase = true) ||
-            it.volume.contains(search.trim(), ignoreCase = true) }
+            it.volume.contains(search.trim(), ignoreCase = true) || folderDisplayName(it.path, aliases).contains(search.trim(), ignoreCase = true) }
     }
     var pendingTree by rememberSaveable { mutableStateOf<String?>(null) }
     val browser = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -155,7 +156,7 @@ internal fun SourceAlbumSheet(
                         "sourceAlbumAll") { choose(emptySet()) }
                 }
                 items(displayed, key = { it.key }) { album ->
-                    SourceAlbumRow(album.title, "${album.remaining} remaining", album.cover,
+                    SourceAlbumRow(folderDisplayName(album.path, aliases), "${album.remaining} remaining", album.cover,
                         album.key in draft, "sourceAlbum:${album.key}", album.path +
                         (if (album.volume.equals("external_primary", true)) "" else " · ${album.volume}")) {
                         choose(if (album.key in draft) draft - album.key else draft + album.key)

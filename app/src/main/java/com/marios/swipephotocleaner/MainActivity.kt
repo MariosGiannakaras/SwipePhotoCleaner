@@ -174,13 +174,15 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val pairsState by vm.pairs.collectAsState()
     val progressKeys by vm.progressKeys.collectAsState()
     val pendingState by vm.pending.collectAsState()
+    val aliasState by vm.destinationAliases.collectAsState()
+    val aliases = remember(aliasState) { aliasState.orEmpty().associate { it.pathKey to it.name } }
     val exclusionsState by vm.exclusions.collectAsState()
     val keptState by vm.kept.collectAsState()
     val storageFaults by vm.storageFaults.collectAsState()
     val batchReceipts by vm.batchReceipts.collectAsState()
     val batchReceipt = batchReceipts?.firstOrNull()
     val roomReady = storageFaults.isEmpty() && pairsState != null && pendingState != null &&
-        exclusionsState != null && keptState != null && batchReceipts != null && progressKeys != null
+        exclusionsState != null && keptState != null && batchReceipts != null && progressKeys != null && aliasState != null
     val pairs = pairsState.orEmpty()
     val pending = pendingState.orEmpty()
     val exclusions = exclusionsState.orEmpty()
@@ -334,6 +336,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 progressKeys = progressKeys.orEmpty().toSet(),
                                 batchReceipt = batchReceipt,
                                 onDismissBatchReceipt = vm::dismissBatchReceipt,
+                                aliases = aliases,
                                 storageHeader = {
                                     StorageUsageHeader(storageUsage, galleryCurrent && snapshot.failed,
                                         access == Access.LIMITED, ::allowVideoAccess, ::renewPermissionRevision)
@@ -355,13 +358,21 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     knownPaths = knownPaths,
                                     photos = photos,
                                     exclusions = exclusions.asFolderRules(),
-                                    onSave = { l, r, sl, sr, name ->
+                                    onSave = { l, r, sl, sr, leftName, rightName ->
                                         val editingId = pairId
-                                        vm.savePair(resolved?.id ?: 0, l, r, sl, sr, name) {
+                                        vm.savePair(resolved?.id ?: 0, l, r, sl, sr, leftName, rightName) {
                                             if (route == "editor" && pairId == editingId) route = "home"
                                         }
                                     },
                                     saving = pairSaving,
+                                    aliases = aliases,
+                                    pending = pending,
+                                    removalBlocked = reviewBusy,
+                                    onRemove = { saved, leftCount, rightCount ->
+                                        vm.removePair(saved, leftCount, rightCount) {
+                                            if (route == "editor" && pairId == saved.id) route = "home"
+                                        }
+                                    },
                                     onBack = { if (!pairSaving) back() }
                                 )
                             }
@@ -391,11 +402,13 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     galleryReady = galleryCurrent && !snapshot.failed,
                                     galleryFailed = galleryCurrent && snapshot.failed,
                                     onRetryGallery = ::renewPermissionRevision,
-                                    onReview = ::openReview
+                                    onReview = ::openReview,
+                                    aliases = aliases
                                 )
                             }
                             "review" -> ReviewScreen(
                                 path = reviewPath,
+                                aliases = aliases,
                                 isTrash = reviewTrash,
                                 pending = pending, photos = photos,
                                 selectionMode = selectionMode, selected = selected,
@@ -470,7 +483,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 }
                                 AlbumPreviewScreen(
                                     title = if (reviewTrash) "Pending trash"
-                                        else reviewPath?.trimEnd('/')?.substringAfterLast('/') ?: "Pending",
+                                        else reviewPath?.let { folderDisplayName(it, aliases) } ?: "Pending",
+                                    path = reviewPath,
                                     queue = queue,
                                     photos = photos,
                                     openedUri = previewUri,

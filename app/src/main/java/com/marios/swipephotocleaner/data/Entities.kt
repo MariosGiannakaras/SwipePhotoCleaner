@@ -18,6 +18,10 @@ data class FolderPair(
     fun displayName(): String = name?.takeIf { it.isNotBlank() } ?: (leftPath.trimEnd('/').substringAfterLast('/') + " / " + rightPath.trimEnd('/').substringAfterLast('/'))
 }
 
+/** Shared by whole volume-relative directory identity, independently of pair lifetime. */
+@Entity(tableName = "destination_aliases")
+data class DestinationAlias(@PrimaryKey val pathKey: String, val name: String)
+
 @Entity(tableName = "pending_decisions")
 data class PendingDecision(
     @PrimaryKey val photoUri: String,
