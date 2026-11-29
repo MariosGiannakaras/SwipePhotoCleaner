@@ -1409,7 +1409,10 @@ fun ReviewScreen(
                             contentColor = MaterialTheme.colorScheme.onError
                         ) else ButtonDefaults.buttonColors(),
                         modifier = Modifier.weight(1f)
-                            .testTag("reviewExecute:${if (isTrash) "trash" else "move"}:${selected.size}"),
+                            // The accessible action identity is independent of
+                            // the selection count. Its text still announces
+                            // the exact number of selected items.
+                            .testTag("reviewExecute:${if (isTrash) "trash" else "move"}"),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Icon(if (isTrash) Icons.Default.Delete else Icons.Default.Folder,

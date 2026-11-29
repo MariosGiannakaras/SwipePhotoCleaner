@@ -187,7 +187,7 @@ class MediaStoreDeviceTest {
                     node(By.text("1 pending photo"))
                     node(By.res("reviewSelectionToggle")).click()
                     node(By.desc("Select all")).click()
-                    node(By.res("reviewExecute:move:1"))
+                    awaitReviewExecute(device, isTrash = false, count = 1)
                     captureVisualEvidence("appearance-move-review-$suffix")
                     node(By.res("reviewSelectionToggle")).click()
                     node(By.res("reviewTile:$photo")).click()
@@ -208,7 +208,7 @@ class MediaStoreDeviceTest {
                     node(By.text("1 pending photo"))
                     node(By.res("reviewSelectionToggle")).click()
                     node(By.desc("Select all")).click()
-                    node(By.res("reviewExecute:trash:1"))
+                    awaitReviewExecute(device, isTrash = true, count = 1)
                     captureVisualEvidence("appearance-trash-review-$suffix")
                     backHome()
 
@@ -1595,6 +1595,132 @@ class MediaStoreDeviceTest {
         fail("Expected seven decoded cells in actual four-column grid: $diagnostic")
     }
 
+    private fun awaitReviewSelectAllState(device: UiDevice, checked: Boolean, partial: Boolean = false): Pair<Int, Int> {
+        val expected = when {
+            checked -> AccessibilityNodeInfo.CHECKED_STATE_TRUE
+            partial -> AccessibilityNodeInfo.CHECKED_STATE_PARTIAL
+            else -> AccessibilityNodeInfo.CHECKED_STATE_FALSE
+        }
+        val description = when {
+            checked -> "All selected"
+            partial -> "Partially selected"
+            else -> "None selected"
+        }
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val deadline = SystemClock.uptimeMillis() + 15_000L
+        var diagnostic = "node not found"
+        // UIAutomator 2.3's By.checked uses the deprecated boolean
+        // API. Query the actual API-36+ tri-state accessibility node
+        // by stable resource name, not a possibly merged description.
+        fun inspect(node: AccessibilityNodeInfo): Pair<Int, Int>? {
+            if (node.viewIdResourceName == "reviewSelectAll") {
+                // A traversal may return a cached virtual node even
+                // after the text/count has recomposed. Refresh from
+                // the provider before evaluating its native state.
+                // A removed/replaced node is not a valid oracle.
+                if (!node.refresh() || node.viewIdResourceName != "reviewSelectAll") {
+                    diagnostic = "Select-all virtual node replaced during refresh"
+                    return null
+                }
+                val state = if (android.os.Build.VERSION.SDK_INT >= 36) node.checked
+                    else if (node.isChecked) AccessibilityNodeInfo.CHECKED_STATE_TRUE
+                    else if (node.stateDescription?.toString() == "Partially selected")
+                        AccessibilityNodeInfo.CHECKED_STATE_PARTIAL
+                    else AccessibilityNodeInfo.CHECKED_STATE_FALSE
+                diagnostic = "checked=$state, stateDescription=${node.stateDescription}, " +
+                    "checkable=${node.isCheckable}, enabled=${node.isEnabled}, clickable=${node.isClickable}"
+                // Compose may expose Indeterminate through the legacy
+                // unchecked value plus the explicit state description,
+                // even on API 36+. None/all still require exact checked
+                // values; partial also verifies each tile below.
+                val checkedStateMatches = state == expected ||
+                    (partial && state == AccessibilityNodeInfo.CHECKED_STATE_FALSE)
+                if (node.isCheckable && node.isEnabled && node.isClickable &&
+                    checkedStateMatches && node.stateDescription?.toString() == description) {
+                    val bounds = Rect()
+                    node.getBoundsInScreen(bounds)
+                    if (!bounds.isEmpty) return bounds.centerX() to bounds.centerY()
+                }
+            }
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                try { inspect(child)?.let { return it } }
+                finally { child.recycle() }
+            }
+            return null
+        }
+        do {
+            val root = automation.rootInActiveWindow
+            if (root != null) try { inspect(root)?.let { return it } }
+            finally { root.recycle() }
+            SystemClock.sleep(150)
+        } while (SystemClock.uptimeMillis() < deadline)
+        runCatching { captureVisualEvidence("review-select-all-diagnostic", awaitIdle = false) }
+        throw AssertionError("Select-all accessibility expected $description ($expected), " +
+            "$diagnostic; " + foregroundSnapshot(device))
+    }
+    private fun clickReviewSelectAll(device: UiDevice, checked: Boolean, partial: Boolean = false) {
+        val (x, y) = awaitReviewSelectAllState(device, checked, partial)
+        assertTrue("Select-all input did not reach accessible control", device.click(x, y))
+    }
+
+    private fun awaitReviewExecute(
+        device: UiDevice, isTrash: Boolean, count: Int, enabled: Boolean = count > 0
+    ): Pair<Int, Int> {
+        val tag = if (isTrash) "reviewExecute:trash" else "reviewExecute:move"
+        val label = if (isTrash) "Move to trash ($count)" else "Move ($count)"
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val deadline = SystemClock.uptimeMillis() + 15_000L
+        var diagnostic = "node not found"
+        // Depending on Compose's accessibility merge, the actual button
+        // label may be on the action node itself or its own text child.
+        fun hasExactLabel(node: AccessibilityNodeInfo): Boolean {
+            if (node.text?.toString() == label || node.contentDescription?.toString() == label)
+                return true
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                try { if (hasExactLabel(child)) return true }
+                finally { child.recycle() }
+            }
+            return false
+        }
+        fun inspect(node: AccessibilityNodeInfo): Pair<Int, Int>? {
+            if (node.viewIdResourceName == tag) {
+                if (!node.refresh() || node.viewIdResourceName != tag) {
+                    diagnostic = "Execute virtual node replaced during refresh"
+                    return null
+                }
+                val bounds = Rect()
+                node.getBoundsInScreen(bounds)
+                val hasLabel = hasExactLabel(node)
+                diagnostic = "text=${node.text}, desc=${node.contentDescription}, " +
+                    "enabled=${node.isEnabled}, clickable=${node.isClickable}, " +
+                    "visible=${node.isVisibleToUser}, bounds=$bounds"
+                if (hasLabel && node.isEnabled == enabled &&
+                    (!enabled || node.isClickable) && node.isVisibleToUser &&
+                    !bounds.isEmpty && bounds.left >= 0 && bounds.top >= 0 &&
+                    bounds.right <= device.displayWidth && bounds.bottom <= device.displayHeight) {
+                    return bounds.centerX() to bounds.centerY()
+                }
+            }
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                try { inspect(child)?.let { return it } }
+                finally { child.recycle() }
+            }
+            return null
+        }
+        do {
+            val root = automation.rootInActiveWindow
+            if (root != null) try { inspect(root)?.let { return it } }
+            finally { root.recycle() }
+            SystemClock.sleep(150)
+        } while (SystemClock.uptimeMillis() < deadline)
+        runCatching { captureVisualEvidence("review-execute-diagnostic", awaitIdle = false) }
+        throw AssertionError("Expected actual $tag with label $label enabled=$enabled; " +
+            "$diagnostic; " + foregroundSnapshot(device))
+    }
+
     @Test fun phaseTwoPickerExclusionsAndHighContrastMultiSelectScreens() = runBlocking {
         // Capture the Phase 2 gaps on genuine Compose screens using only
         // disposable, app-owned synthetic JPEGs. Real photographs are never read.
@@ -1747,105 +1873,40 @@ class MediaStoreDeviceTest {
                 val select = device.wait(Until.findObject(By.text("Select")), 10_000)
                 assertNotNull("Review selection control missing", select)
                 select!!.click()
-                fun selectAllState(checked: Boolean, partial: Boolean = false): Pair<Int, Int> {
-                    val expected = when {
-                        checked -> AccessibilityNodeInfo.CHECKED_STATE_TRUE
-                        partial -> AccessibilityNodeInfo.CHECKED_STATE_PARTIAL
-                        else -> AccessibilityNodeInfo.CHECKED_STATE_FALSE
-                    }
-                    val description = when {
-                        checked -> "All selected"
-                        partial -> "Partially selected"
-                        else -> "None selected"
-                    }
-                    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-                    val deadline = SystemClock.uptimeMillis() + 15_000L
-                    var diagnostic = "node not found"
-                    // UIAutomator 2.3's By.checked uses the deprecated boolean
-                    // API. Query the actual API-36+ tri-state accessibility node
-                    // by stable resource name, not a possibly merged description.
-                    fun inspect(node: AccessibilityNodeInfo): Pair<Int, Int>? {
-                        if (node.viewIdResourceName == "reviewSelectAll") {
-                            // A traversal may return a cached virtual node even
-                            // after the text/count has recomposed. Refresh from
-                            // the provider before evaluating its native state.
-                            // A removed/replaced node is not a valid oracle.
-                            if (!node.refresh() || node.viewIdResourceName != "reviewSelectAll") {
-                                diagnostic = "Select-all virtual node replaced during refresh"
-                                return null
-                            }
-                            val state = if (android.os.Build.VERSION.SDK_INT >= 36) node.checked
-                                else if (node.isChecked) AccessibilityNodeInfo.CHECKED_STATE_TRUE
-                                else if (node.stateDescription?.toString() == "Partially selected")
-                                    AccessibilityNodeInfo.CHECKED_STATE_PARTIAL
-                                else AccessibilityNodeInfo.CHECKED_STATE_FALSE
-                            diagnostic = "checked=$state, stateDescription=${node.stateDescription}, " +
-                                "checkable=${node.isCheckable}, enabled=${node.isEnabled}, clickable=${node.isClickable}"
-                            // Compose may expose Indeterminate through the legacy
-                            // unchecked value plus the explicit state description,
-                            // even on API 36+. None/all still require exact checked
-                            // values; partial also verifies each tile below.
-                            val checkedStateMatches = state == expected ||
-                                (partial && state == AccessibilityNodeInfo.CHECKED_STATE_FALSE)
-                            if (node.isCheckable && node.isEnabled && node.isClickable &&
-                                checkedStateMatches && node.stateDescription?.toString() == description) {
-                                val bounds = Rect()
-                                node.getBoundsInScreen(bounds)
-                                if (!bounds.isEmpty) return bounds.centerX() to bounds.centerY()
-                            }
-                        }
-                        for (i in 0 until node.childCount) {
-                            val child = node.getChild(i) ?: continue
-                            try { inspect(child)?.let { return it } }
-                            finally { child.recycle() }
-                        }
-                        return null
-                    }
-                    do {
-                        val root = automation.rootInActiveWindow
-                        if (root != null) try { inspect(root)?.let { return it } }
-                        finally { root.recycle() }
-                        SystemClock.sleep(150)
-                    } while (SystemClock.uptimeMillis() < deadline)
-                    runCatching { captureVisualEvidence("review-select-all-diagnostic", awaitIdle = false) }
-                    throw AssertionError("Select-all accessibility expected $description ($expected), " +
-                        "$diagnostic; " + foregroundSnapshot(device))
-                }
-                fun clickSelectAll(checked: Boolean, partial: Boolean = false) {
-                    val (x, y) = selectAllState(checked, partial)
-                    assertTrue("Select-all input did not reach accessible control", device.click(x, y))
-                }
-                clickSelectAll(false)
+                awaitReviewExecute(device, isTrash = false, count = 0)
+                clickReviewSelectAll(device, false)
                 assertNotNull("Seven selected decisions not reflected by UI",
                     device.wait(Until.findObject(By.text("7 selected")), 10_000))
                 // Independently verify all seven actual tiles before requiring
                 // the native aggregate checked state and clicking deselect.
                 awaitReviewCheckedTiles(device, photos.associate { it.toString() to true },
                     verifyPixels = true)
-                clickSelectAll(true)
+                awaitReviewExecute(device, isTrash = false, count = 7)
+                clickReviewSelectAll(device, true)
                 assertNotNull("Deselect all must keep selection mode and clear the entire selection",
                     device.wait(Until.findObject(By.text("0 selected")), 8_000))
                 awaitReviewCheckedTiles(device, photos.associate { it.toString() to false },
                     verifyPixels = true)
-                selectAllState(false)
+                awaitReviewSelectAllState(device, false)
+                awaitReviewExecute(device, isTrash = false, count = 0)
                 requireNotNull(device.wait(
                     Until.findObject(By.res("reviewTile:${photos.first()}")), 8_000)).click()
                 assertNotNull("Partial selection must stay actionable",
                     device.wait(Until.findObject(By.text("1 selected")), 8_000))
                 awaitReviewCheckedTiles(device,
                     photos.associate { it.toString() to (it == photos.first()) }, verifyPixels = true)
-                clickSelectAll(false, partial = true)
+                awaitReviewExecute(device, isTrash = false, count = 1)
+                clickReviewSelectAll(device, false, partial = true)
                 assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
                 // Verify the actual selected tiles first, then the freshly
                 // queried aggregate accessibility node. Do not pass or publish
                 // the required frame if either oracle disagrees.
                 awaitReviewCheckedTiles(device, photos.associate { it.toString() to true },
                     verifyPixels = true)
-                selectAllState(true)
+                awaitReviewSelectAllState(device, true)
                 awaitDecodedContrastTiles(device, expectedSolidTiles, patterned.toString())
+                awaitReviewExecute(device, isTrash = false, count = 7)
                 captureVisualEvidence("review-multi-selected")
-                assertNotNull("Seven-photo batch button missing",
-                    device.wait(Until.findObject(By.res("reviewExecute:move:7").enabled(true)), 10_000))
             }
             // Use the same disposable photos at a genuinely narrower logical
             // viewport. Restore the emulator's previous override even if a
@@ -1868,19 +1929,23 @@ class MediaStoreDeviceTest {
                     awaitStableHomeControl(device, By.text(rightPath), "Synthetic destination").click()
                     assertNotNull(device.wait(Until.findObject(By.text("7 pending photos")), 12_000))
                     requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
-                    requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
+                    awaitReviewExecute(device, isTrash = false, count = 0)
+                    clickReviewSelectAll(device, false)
                     assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
-                    val move = requireNotNull(device.wait(Until.findObject(By.res("reviewExecute:move:7").enabled(true)), 8_000))
-                    assertTrue("Compact move action is outside viewport",
-                        move.visibleBounds.bottom <= device.displayHeight)
+                    awaitReviewCheckedTiles(device, photos.associate { it.toString() to true }, verifyPixels = true)
+                    awaitReviewSelectAllState(device, true)
                     awaitDecodedContrastTiles(device, expectedSolidTiles, patterned.toString())
+                    val (moveX, moveY) = awaitReviewExecute(device, isTrash = false, count = 7)
                     captureVisualEvidence("review-compact-selected")
-                    move.click()
+                    assertTrue("Compact Move button did not receive physical input", device.click(moveX, moveY))
                     assertNotNull(device.wait(Until.findObject(By.text("Move photos?")), 8_000))
-                    assertNotNull(device.wait(Until.findObject(By.text("Continue")), 8_000))
+                    assertNotNull(device.wait(Until.findObject(By.text("Continue").enabled(true)), 8_000))
+                    assertNotNull("Compact confirmation did not name the seven photos and actual destination",
+                        device.wait(Until.findObject(By.textContains("7 selected photos. Move to: $rightPath.")), 8_000))
                     captureVisualEvidence("review-compact-confirmation")
                     requireNotNull(device.wait(Until.findObject(By.text("Cancel")), 8_000)).click()
                     assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
+                    awaitReviewExecute(device, isTrash = false, count = 7)
                 }
 
                 // Expanded window: retain selection affordances and use four
@@ -1897,8 +1962,11 @@ class MediaStoreDeviceTest {
                     awaitStableHomeControl(device, By.text(rightPath), "Synthetic destination").click()
                     assertNotNull(device.wait(Until.findObject(By.text("7 pending photos")), 12_000))
                     requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
-                    requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
+                    awaitReviewExecute(device, isTrash = false, count = 0)
+                    clickReviewSelectAll(device, false)
                     assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
+                    awaitReviewCheckedTiles(device, photos.associate { it.toString() to true }, verifyPixels = true)
+                    awaitReviewSelectAllState(device, true)
                     val tilesDeadline = SystemClock.uptimeMillis() + 12_000
                     var rowCount = 0
                     while (SystemClock.uptimeMillis() < tilesDeadline) {
@@ -1910,7 +1978,7 @@ class MediaStoreDeviceTest {
                         SystemClock.sleep(200)
                     }
                     assertEquals("Expanded Review should contain four columns", 4, rowCount)
-                    assertNotNull(device.wait(Until.findObject(By.res("reviewExecute:move:7").enabled(true)), 8_000))
+                    awaitReviewExecute(device, isTrash = false, count = 7)
                     try {
                         awaitExpandedContrastGrid(device, shades)
                         captureVisualEvidence("review-expanded-selected")

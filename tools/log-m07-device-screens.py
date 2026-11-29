@@ -207,7 +207,7 @@ if ALLOW_MISSING:
 # These are never part of SCREEN_IDS, the captured count, or a passing gate.
 diagnostic_frames = {
     "connected": ("background-operation-progress", "background-operation-result"),
-    "connected-extra": ("pair-editor-navigation", "review-expanded-selected", "review-select-all",
+    "connected-extra": ("pair-editor-navigation", "review-expanded-selected", "review-select-all", "review-execute",
                         "similarity-zoom-a", "similarity-zoom-b"),
 }
 if ALLOW_MISSING and args.shard in diagnostic_frames:
