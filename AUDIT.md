@@ -19,6 +19,10 @@ Reconstructed all 122 actual compact WebPs (120 mandatory, two diagnostics) from
 
 **PRE_CI_SOURCE_REVIEW:** all ten host suites 77/77 PASS, Python compileall, Bash syntax, emulator-shell preflight and git diff --check PASS. No local Android SDK/Gradle. Focused test-only change reviewed against approved A/B behavior; no app, storage, media operation, Room, permissions, dependencies, signing or layout changes. Final release gate remains PENDING. One intentional integrated exact-source rerun permitted after #146 complete; require 103 JVM / 64 regular Android / 9 recovery / 122 mandatory frames and independent Phase 2/3 review before release.
 
+### Corrected integrated dispatch
+
+[CI #147](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46283906342) queued on exact corrective source `d14954121b9e89589e1738ad085f2f76c3271624`. Verified five changed blob hashes and entire tree against local candidate, main push, previous #146 complete and nonforce ci-emulator advance (ahead 2/behind 0). Main successor documentation-only. UI-146-01 and complete exact-source evidence pending; no new runtime result, audit PASS or APK.
+
 ## 2026-11-29 — #145 native reconciliation and narrow corrective batch
 
 [CI #145](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46274241120) exact source `ed39a3663f8b571d08e5fa504330c82c2eeb406f`. Full logs: connected 141381775879 103/103 JVM, compile/Room/lint, A05/A09/A10/A11 PASS; 31/34 native, 41/67 frames. Extra 141381775628 27/30 native, 39/48 frames; actual comparison test passed. Combined 58/64, zero errors/skips, 80/122 required frames including zero recovery. Two actual diagnostic WebPs decoded and visually inspected: selected Move (1) / Move (2) readable, no visual obstruction. Historical and partial evidence cannot close final-source gates.
