@@ -6,6 +6,26 @@ import android.os.CancellationSignal
 import android.util.Size
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.stateDescription
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -146,7 +166,16 @@ internal fun SimilarityComparison(
 ) {
     BackHandler(onBack = onClose)
     var referenceIndex by remember(current, references) { mutableIntStateOf(0) }
-    var showingReference by remember(current, references) { mutableStateOf(false) }
+    var held by remember(current, references, referenceIndex) { mutableStateOf(false) }
+    var keyboardHeld by remember(current, references, referenceIndex) { mutableStateOf(false) }
+    var accessiblePreview by remember(current, references, referenceIndex) { mutableIntStateOf(0) }
+    var transform by remember(current, references) { mutableStateOf(ComparisonTransform()) }
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val active = windowFocused && lifecycleState == Lifecycle.State.RESUMED
+    val latestIsCurrent by rememberUpdatedState(isCurrent)
+    val latestClose by rememberUpdatedState(onClose)
     val reference = references.getOrNull(referenceIndex)
     if (reference == null || !isCurrent(current) || !isCurrent(reference)) {
         // Avoid retaining either decoded image across an invalidated snapshot.
@@ -155,8 +184,24 @@ internal fun SimilarityComparison(
     }
     val first = rememberGalleryBitmap(current.uri, 2048, current)
     val second = rememberGalleryBitmap(reference.uri, 2048, reference)
+    val ready = first.bitmap != null && second.bitmap != null && active
+    val showingReference = ready && (held || keyboardHeld || accessiblePreview != 0)
+    LaunchedEffect(ready) {
+        if (!ready) { held = false; keyboardHeld = false; accessiblePreview = 0 }
+    }
+    LaunchedEffect(accessiblePreview) {
+        if (accessiblePreview != 0) { delay(1200); accessiblePreview = 0 }
+    }
     val displayed = if (showingReference) reference else current
-    val ready = !first.loading && !second.loading
+    val decoded = if (showingReference) second else first
+    val bitmap = decoded.bitmap
+
+    fun applyTransform(centroid: Offset, ratio: Float, movement: Offset) {
+        val image = bitmap ?: return
+        transform = transform.apply(image.width, image.height, viewport, centroid, ratio, movement)
+    }
+    fun toggleZoom(point: Offset) =
+        applyTransform(point, (if (transform.zoom > 1f) 1f else 2.5f) / transform.zoom, Offset.Zero)
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
         .semantics { testTagsAsResourceId = true }
         .testTag("similarityComparison")) {
@@ -167,40 +212,103 @@ internal fun SimilarityComparison(
         Text(displayed.name, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        GalleryBitmap(if (showingReference) second else first,
-            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
-                .clipToBounds().testTag("comparisonPhoto:${displayed.uri}"), ContentScale.Fit)
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
+            .clipToBounds().background(Color(0xFF161616))
+            .onSizeChanged { viewport = it }
+            .testTag("comparisonPhoto:${displayed.uri}")
+            .semantics {
+                customActions = listOf(CustomAccessibilityAction(
+                    if (transform.zoom > 1f) "Reset zoom" else "Zoom in"
+                ) {
+                    if (bitmap == null) false else {
+                        toggleZoom(Offset(viewport.width / 2f, viewport.height / 2f)); true
+                    }
+                })
+            }
+            .pointerInput(current, reference, bitmap, viewport, active) {
+                detectPhotoGestures(
+                    canStart = { active && bitmap != null },
+                    isZoomed = { transform.zoom > 1f },
+                    delegateFitDrag = true, onTransform = ::applyTransform,
+                    onDoubleTap = ::toggleZoom, onHold = {}
+                )
+            }) {
+            val pan = bitmap?.let { transform.pan(it.width, it.height, viewport) } ?: Offset.Zero
+            GalleryBitmap(decoded, Modifier.fillMaxSize().graphicsLayer {
+                scaleX = transform.zoom; scaleY = transform.zoom
+                translationX = pan.x; translationY = pan.y
+            }, ContentScale.Fit)
+        }
         Text("Compare only · nothing is sorted", Modifier.fillMaxWidth().padding(top = 8.dp),
             textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Button(
-                enabled = ready,
-                onClick = {
-                    if (isCurrent(current) && isCurrent(reference)) showingReference = !showingReference
-                    else onClose()
-                },
-                modifier = Modifier.weight(1f).testTag("compareToggle"),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                )
-            ) { Text(if (showingReference) "Show A" else "Show B") }
+            // Direct pointer-down/up, not a click or long-press timeout.
+            // Keyboard holds mirror touch; a screen reader's click is a short
+            // timed preview because its activation has no down/up pair.
+            Surface(
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    .testTag("compareToggle")
+                    .semantics {
+                        role = Role.Button
+                        stateDescription = if (showingReference) "Showing B" else "Showing A"
+                        if (!ready) disabled()
+                        else onClick(label = "Preview B briefly") {
+                            if (isCurrent(current) && isCurrent(reference)) {
+                                accessiblePreview++; true
+                            } else { onClose(); false }
+                        }
+                    }
+                    .onFocusChanged { if (!it.isFocused) keyboardHeld = false }
+                    .onKeyEvent { event ->
+                        if (!ready || event.key !in listOf(Key.Spacebar, Key.Enter, Key.DirectionCenter)) false
+                        else {
+                            keyboardHeld = event.type == KeyEventType.KeyDown
+                            true
+                        }
+                    }
+                    .focusable(enabled = ready)
+                    .pointerInput(current, reference, ready) {
+                        if (ready) awaitEachGesture {
+                            val down = awaitFirstDown()
+                            if (!latestIsCurrent(current) || !latestIsCurrent(reference)) {
+                                latestClose(); return@awaitEachGesture
+                            }
+                            down.consume()
+                            accessiblePreview = 0
+                            held = true
+                            try { waitForUpOrCancellation()?.consume() }
+                            finally { held = false }
+                        }
+                    },
+                shape = RoundedCornerShape(24.dp),
+                color = if (ready) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = if (ready) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
+            ) {
+                Box(Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text("Hold to view B", textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelLarge)
+                }
+            }
             if (references.size > 1) {
                 OutlinedButton(
                     onClick = {
                         val next = (referenceIndex + 1) % references.size
                         if (isCurrent(current) && isCurrent(references[next])) {
                             referenceIndex = next
-                            showingReference = true
+                            held = false
+                            keyboardHeld = false
+                            accessiblePreview = 0
                         } else onClose()
                     },
                     modifier = Modifier.weight(1f).testTag("compareNextReference"),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
-                ) { Text("Next reference") }
+                ) { Text("Next reference · ${referenceIndex + 1}/${references.size}") }
             }
         }
     }

@@ -6,6 +6,9 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.InputDevice
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.core.app.ActivityScenario
 import androidx.test.uiautomator.By
@@ -166,8 +169,21 @@ class SimilarityDeviceTest {
                         assertEquals("Exactly one eligible photo in the read-only viewport", 1, visible.size)
                         return visible.single()
                     }
-                    fun toggle() {
-                        requireNotNull(device.wait(Until.findObject(By.res("compareToggle").enabled(true)), 10_000)).click()
+                    fun holdReference(cancel: Boolean = false, block: () -> Unit) {
+                        val button = requireNotNull(device.wait(
+                            Until.findObject(By.res("compareToggle").enabled(true)), 10_000))
+                        val bounds = button.visibleBounds
+                        val downTime = SystemClock.uptimeMillis()
+                        fun event(action: Int) {
+                            val motion = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action,
+                                bounds.exactCenterX(), bounds.exactCenterY(), 0)
+                            motion.source = InputDevice.SOURCE_TOUCHSCREEN
+                            try { assertTrue(instrumentation.uiAutomation.injectInputEvent(motion, true)) }
+                            finally { motion.recycle() }
+                        }
+                        event(MotionEvent.ACTION_DOWN)
+                        try { block() }
+                        finally { event(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP) }
                     }
 
                     // Compare from the result before a sorting decision, then return
@@ -177,9 +193,13 @@ class SimilarityDeviceTest {
                         By.res("similarityCompare:${exactGroup.id}"), "Exact result Compare A/B").click()
                     node("A · first photo")
                     val resultA = shownPhoto(listOf(a, b))
-                    toggle()
-                    assertNotEquals(resultA, shownPhoto(listOf(a, b)))
-                    capture("similarity-compare-from-results")
+                    holdReference {
+                        node("B · reference 1/1")
+                        assertNotEquals(resultA, shownPhoto(listOf(a, b)))
+                        capture("similarity-compare-from-results")
+                    }
+                    node("A · first photo")
+                    assertEquals(resultA, shownPhoto(listOf(a, b)))
                     node("Back").click()
                     node("Possible matches only. Compare before sorting.")
                     assertEquals(beforeExact, dao.progressFor(exactMode))
@@ -190,12 +210,12 @@ class SimilarityDeviceTest {
                     assertFalse("No extra reference selector for two photos",
                         device.hasObject(By.res("compareNextReference")))
                     capture("similarity-compare-a")
-                    toggle()
-                    node("B · reference 1/1")
-                    val second = shownPhoto(listOf(a, b))
-                    assertNotEquals(first, second)
-                    capture("similarity-compare-b")
-                    toggle()
+                    holdReference {
+                        node("B · reference 1/1")
+                        val second = shownPhoto(listOf(a, b))
+                        assertNotEquals(first, second)
+                        capture("similarity-compare-b")
+                    }
                     node("A · current")
                     assertEquals(first, shownPhoto(listOf(a, b)))
                     // Swipes in comparison cannot classify or advance.
@@ -214,16 +234,23 @@ class SimilarityDeviceTest {
                     requireNotNull(device.wait(Until.findObject(By.textStartsWith("Visual duplicates · 3 remaining")), 30_000))
                     enterCompare()
                     val visualA = shownPhoto(listOf(a, b, c))
-                    toggle()
-                    node("B · reference 1/2")
-                    val visualB = shownPhoto(listOf(a, b, c))
-                    assertNotEquals(visualA, visualB)
+                    var visualB: Uri? = null
+                    holdReference {
+                        node("B · reference 1/2")
+                        visualB = shownPhoto(listOf(a, b, c))
+                        assertNotEquals(visualA, visualB)
+                    }
+                    node("A · current")
                     requireNotNull(device.wait(Until.findObject(By.res("compareNextReference")), 8_000)).click()
-                    node("B · reference 2/2")
-                    val visualC = shownPhoto(listOf(a, b, c))
+                    node("A · current")
+                    var visualC: Uri? = null
+                    holdReference(cancel = true) {
+                        node("B · reference 2/2")
+                        visualC = shownPhoto(listOf(a, b, c))
+                        capture("similarity-compare-multiple")
+                    }
+                    node("A · current")
                     assertEquals(setOf(a, b, c), setOf(visualA, visualB, visualC))
-                    capture("similarity-compare-multiple")
-                    toggle()
                     assertEquals(visualA, shownPhoto(listOf(a, b, c)))
                     node("Back").click()
                     requireNotNull(device.wait(Until.findObject(By.textStartsWith("Visual duplicates · 3 remaining")), 15_000))
@@ -260,9 +287,13 @@ class SimilarityDeviceTest {
                         requireNotNull(device.wait(Until.findObject(By.res("galleryCompareOpen").enabled(true)), 15_000)).click()
                         node("A · first photo")
                         assertEquals(a, shownPhoto(listOf(a, b)))
-                        toggle()
-                        assertEquals(b, shownPhoto(listOf(a, b)))
-                        capture("gallery-compare-b")
+                        holdReference {
+                            node("B · reference 1/1")
+                            assertEquals(b, shownPhoto(listOf(a, b)))
+                            capture("gallery-compare-b")
+                        }
+                        node("A · first photo")
+                        assertEquals(a, shownPhoto(listOf(a, b)))
                         device.pressBack()
                         node("All accessible photos · read-only")
                         assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(true)), 8_000) == true)

@@ -161,3 +161,33 @@ internal fun boundedPhotoPan(
 internal fun focalPan(previous: Offset, centroid: Offset, viewportCenter: Offset,
     ratio: Float, movement: Offset): Offset =
     previous * ratio + (centroid - viewportCenter) * (1f - ratio) + movement
+
+/** One normalized image-space focal offset shared by all comparison photos.
+ * Each fitted bitmap projects it into its own bounds without mutating the shared
+ * offset on A/B switches (including portrait/landscape references). */
+internal data class ComparisonTransform(val zoom: Float = 1f, val focalOffset: Offset = Offset.Zero) {
+    private fun fitted(width: Int, height: Int, viewport: androidx.compose.ui.unit.IntSize): Offset {
+        if (width <= 0 || height <= 0 || viewport.width <= 0 || viewport.height <= 0) return Offset.Zero
+        val fit = minOf(viewport.width.toFloat() / width, viewport.height.toFloat() / height)
+        return Offset(width * fit, height * fit)
+    }
+
+    fun pan(width: Int, height: Int, viewport: androidx.compose.ui.unit.IntSize): Offset {
+        val fit = fitted(width, height, viewport)
+        return boundedPhotoPan(Offset(focalOffset.x * fit.x * zoom, focalOffset.y * fit.y * zoom),
+            zoom, width, height, viewport.width.toFloat(), viewport.height.toFloat())
+    }
+
+    fun apply(width: Int, height: Int, viewport: androidx.compose.ui.unit.IntSize,
+        centroid: Offset, ratio: Float, movement: Offset): ComparisonTransform {
+        val fit = fitted(width, height, viewport)
+        if (fit.x <= 0f || fit.y <= 0f) return this
+        val next = (zoom * ratio).coerceIn(1f, 5f)
+        if (next == 1f) return ComparisonTransform()
+        val translated = focalPan(pan(width, height, viewport), centroid,
+            Offset(viewport.width / 2f, viewport.height / 2f), next / zoom, movement)
+        val bounded = boundedPhotoPan(translated, next, width, height,
+            viewport.width.toFloat(), viewport.height.toFloat())
+        return ComparisonTransform(next, Offset(bounded.x / (fit.x * next), bounded.y / (fit.y * next)))
+    }
+}
