@@ -553,6 +553,51 @@ class SimilarityDeviceTest {
                         }
                         node("A · first photo")
                         assertEquals(a, shownPhoto(listOf(a, b), "A · first photo"))
+                        // Both exact original URIs must have separate side-by-side
+                        // viewports with actual decoded pixels, not just labels.
+                        node("Side by side").click()
+                        node("Hold view")
+                        val splitDeadline = SystemClock.uptimeMillis() + 12_000
+                        var splitRendered = false
+                        do {
+                            try {
+                                val left = device.findObject(By.res("comparisonSplit:A:$a"))?.visibleBounds
+                                val right = device.findObject(By.res("comparisonSplit:B:$b"))?.visibleBounds
+                                if (left != null && right != null && left.width() > 0 &&
+                                    kotlin.math.abs(left.width() - right.width()) <= 2 &&
+                                    left.right < right.left && left.top == right.top && left.bottom == right.bottom) {
+                                    val raw = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                                    try {
+                                        val image = if (raw.config == Bitmap.Config.HARDWARE)
+                                            requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
+                                        try {
+                                            fun panePixels(bounds: Rect): List<Int> {
+                                                val fitted = minOf(bounds.width(), bounds.height())
+                                                return (-2..2).flatMap { row -> (-2..2).map { col ->
+                                                    image.getPixel(bounds.centerX() + fitted * col / 7,
+                                                        bounds.centerY() + fitted * row / 7)
+                                                } }
+                                            }
+                                            val leftPixels = panePixels(left)
+                                            val rightPixels = panePixels(right)
+                                            // Exact-copy fixture: many distinct
+                                            // scene colors and matching normalized
+                                            // fit samples in both actual panes.
+                                            splitRendered = leftPixels.distinct().size >= 8 &&
+                                                rightPixels.distinct().size >= 8 &&
+                                                pixelDistance(leftPixels, rightPixels) <= 12.0
+                                        } finally { if (image !== raw) image.recycle() }
+                                    } finally { raw.recycle() }
+                                }
+                            } catch (_: StaleObjectException) { splitRendered = false }
+                            if (!splitRendered) SystemClock.sleep(200)
+                        } while (!splitRendered && SystemClock.uptimeMillis() < splitDeadline)
+                        if (!splitRendered) runCatching { capture("gallery-compare-split-diagnostic") }
+                        assertTrue("Both distinct side-by-side viewports must contain the decoded exact scene", splitRendered)
+                        capture("gallery-compare-split")
+                        node("Hold view").click()
+                        node("A · first photo")
+                        assertEquals(a, shownPhoto(listOf(a, b), "A · first photo"))
                         node("A · Actions").click()
                         node("Choose photo decisions")
                         requireNotNull(device.wait(Until.findObject(By.text("Excluded source")), 8_000))

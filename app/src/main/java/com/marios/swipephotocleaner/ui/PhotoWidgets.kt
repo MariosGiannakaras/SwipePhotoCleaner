@@ -400,6 +400,7 @@ private fun ComparisonSidePane(photo: GalleryPhoto, label: String, transform: Co
         Text("$label · ${photo.name}", modifier = Modifier.padding(4.dp), maxLines = 1,
             overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(PhotoStage)
+            .testTag("comparisonSplit:$label:${photo.uri}")
             .onSizeChanged { viewport = it }
             .pointerInput(photo, viewport) {
                 fun change(centroid: Offset, ratio: Float, movement: Offset) {
