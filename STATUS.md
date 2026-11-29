@@ -3,7 +3,7 @@
 ## Progress snapshot — mandatory report for every repository chat
 
 - **Milestones completed: 4/12 (33%). Phase 1/4 — concept redesign implementation and pre-CI validation.** New approved visual/theme scope supersedes old release dispatch. #137 audit PASS remains historical; M05–M12 reopened for changed source. M01–M04 source artifacts remain present.
-- **User action: None required.** Do NOT dispatch Build APK. All nine revised concepts approved; coverage gaps in unpictured A/B and transient/system states recorded in docs/UI_CONCEPTS.md. Theme foundation is source-only; layout implementation and per-destination name persistence are still pending. Next: approved source implementation in coherent checkpoints, then pre-CI cross-feature audit and one batched runtime/visual validation. No new APK delivered; prior v0.1.3 remains current.
+- **User action: None required.** Do NOT dispatch Build APK. All nine revised concepts plus additional A/B and group variants approved; safe Remove pair scope approved. Visual references indexed in docs/design-references/README.md. Theme foundation is source-only; layout implementation and per-destination name persistence are still pending. Next: approved source implementation in coherent checkpoints, then pre-CI cross-feature audit and one batched runtime/visual validation. No new APK delivered; prior v0.1.3 remains current.
 - Branch: `main`; no open PR.
 
 ### Fixed milestones and evidence (12 total)
@@ -28,6 +28,8 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+- **2026-11-29 — All visual approvals finalized; Remove pair approved only in Edit pair.** Pending images stay queued, reachable through shared destinations or Home Pending folders; show true counts in confirm and never mutate media. 22 original/revised/superseded design-reference images committed under docs/design-references, indexed with source hashes and latest decisions; AGENTS.md links the durable source of truth. Next: implement shared aliases and safe removal, then approved layout/hold comparison/theme, targeted checks and pre-CI audit. No application source changes in this documentation checkpoint.
 
 - **2026-11-29 — Revised A/B concept approved; final coverage check.** Compared actual routes, modal states, Sort group, editor, DAO and PLAN. Existing active-group variant still warrants a visual example (Compare A/B / Clear group, next reference only when 3+ eligible). Found no user-facing Remove pair action despite DAO method; recorded as proposal only, with pending decisions/media/aliases preserved if approved. No source or CI changes; technical milestone status remains 4/12, phase 1/4.
 

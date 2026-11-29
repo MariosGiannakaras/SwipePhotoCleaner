@@ -1,6 +1,6 @@
 # Working in SwipePhotoCleaner
 
-Read PLAN.md for product decisions and acceptance criteria and STATUS.md for the current phase. Inspect relevant repository instructions, changes and active branches or PRs before editing. Keep approved decisions distinct from proposals. Reuse the same documents and preserve other contributors' changes.
+Read PLAN.md for product decisions and acceptance criteria and STATUS.md for the current phase. For UI work read docs/UI_CONCEPTS.md and the versioned visual reference index docs/design-references/README.md; use its approved WebP images directly, and follow the newest written decisions over superseded mockups. Inspect relevant repository instructions, changes and active branches or PRs before editing. Keep approved decisions distinct from proposals. Reuse the same documents and preserve other contributors' changes.
 
 - Keep app-authored UI, messages and mockup copy in English. Preserve real folder names verbatim.
 - A swipe can record a local decision. Physical moves and trash operations require explicit review and confirmation. Never substitute copy-and-delete for a move or permanent deletion for trash.
