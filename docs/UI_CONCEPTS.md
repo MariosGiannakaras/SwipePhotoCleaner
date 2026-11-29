@@ -94,7 +94,8 @@ Implement agreed visual grouping/order and explicitly approved theme. Do not tre
 - **Edit pair:** user approved the two independent destination cards, actual folder-derived names and separate actual path, but explicitly rejected pencil/edit buttons and the redundant pair-name subtitle under Edit pair. The two displayed destination names themselves must be inline textboxes, editable directly in their existing position, without extra controls or a third title field. Header is simply `Edit pair` (or `New pair` when creating). Changing the display name never renames the physical directory or retargets earlier pending decisions. This supersedes the earlier optional subtitle/pencil suggestions; preserve legacy stored data without silently destroying it.
 - **Edit pair revised visual:** approved directly editable textboxes in place of pencils, plain header, two cards, independent actual paths, source toggles and fixed Save.
 - **Choose folder:** approved the full-screen single destination picker as shown, with the New folder action opening a compact path-entry dialog (Cancel / Use folder), preserving existing local-directory/volume validation. No permanent path-entry field in the list, and keep Choose album as its existing independent multi-select sheet. For exclusion context, adjust wording to the actual all-volume policy.
-- Review one concept at a time; proposals and images only. Next: Find similar photos.
+- **Find similar photos:** approved group counts and three representative thumbnails, with `+N` overlay on third when additional photos exist; explicit Compare A/B and Sort group actions in sort scope, no Sort group action in independent whole-gallery read-only comparison. Keep original categories, accurate scope and existing scan/cancel/error handling.
+- Review one concept at a time; proposals and images only. Next: Photo Preview / Photo information.
 
 ## Acceptance / evidence required
 
