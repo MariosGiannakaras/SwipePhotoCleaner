@@ -51,6 +51,7 @@ jobs:
           python3 tools/test-connected-test-plan.py
           python3 tools/test-audit-gate.py
           python3 tools/test-live-consent-harness.py
+          python3 tools/test-force-stop-harness.py
           python3 tools/test-release-manifest.py
           python3 tools/test-release-signer.py
           python3 tools/test-release-upgrade.py

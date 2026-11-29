@@ -45,7 +45,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
@@ -1411,19 +1410,15 @@ fun ReviewScreen(
                             contentColor = MaterialTheme.colorScheme.onError
                         ) else ButtonDefaults.buttonColors(),
                         modifier = Modifier.weight(1f)
-                            // Give the actual actionable node its name, including
-                            // while disabled. Compose can expose the visible
-                            // text separately rather than on the Button node.
-                            .testTag("reviewExecute:${if (isTrash) "trash" else "move"}")
-                            .semantics { contentDescription = executeLabel },
+                            // Keep the Material Button's normal merged semantics.
+                            // Native accessibility may expose its Text as a child.
+                            .testTag("reviewExecute:${if (isTrash) "trash" else "move"}"),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Icon(if (isTrash) Icons.Default.Delete else Icons.Default.Folder,
                             contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        // The parent already announces this exact visible
-                        // label; don't add a second spoken text node.
-                        Text(executeLabel, Modifier.clearAndSetSemantics { })
+                        Text(executeLabel)
                     }
                 }
             }

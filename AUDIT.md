@@ -1,11 +1,21 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
 AUDIT_STATUS: PENDING
-OPEN_BLOCKING_FINDINGS: 2
+OPEN_BLOCKING_FINDINGS: 3
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## 2026-11-29 — #145 native reconciliation and narrow corrective batch
+
+[CI #145](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46274241120) exact source `ed39a3663f8b571d08e5fa504330c82c2eeb406f`. Full logs: connected 141381775879 103/103 JVM, compile/Room/lint, A05/A09/A10/A11 PASS; 31/34 native, 41/67 frames. Extra 141381775628 27/30 native, 39/48 frames; actual comparison test passed. Combined 58/64, zero errors/skips, 80/122 required frames including zero recovery. Two actual diagnostic WebPs decoded and visually inspected: selected Move (1) / Move (2) readable, no visual obstruction. Historical and partial evidence cannot close final-source gates.
+
+- **UI-144-01 still blocking:** All six native failures at original line 1756 (three primary, three extra) share valid refreshed `reviewExecute:move` / `reviewExecute:trash` nodes, correct enabled/disabled state and visible bounds, but text and description null after explicit parent contentDescription/cleared child. [Official AndroidX implementation notes](https://android.googlesource.com/platform/frameworks/support/+/androidx-main/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/accessibility/android_a11y_implementation_notes.md) document that a non-leaf node's contentDescription/role can move to native synthetic descendants. Thus raw native parent text/description is not the entire accessible semantic subtree. #144 observed separate visible label; #145's suppression did not solve it. Restore ordinary Material3 Button with visible Text (standard merge behavior), stable tag and unchanged enabled/action/layout. Native assertion requires the exact refreshed tagged action and exact associated accessible text/description on itself or an actual refreshed, visible non-action descendant inside its bounds. Does not accept window-wide match. Preserve disabled/selected states, physical taps, confirmation, consent, cancellation, pixel and exact URI checks; bound subtree diagnostics if still missing.
+- **UI-144-02 still blocking:** Theme test stopped earlier at Move (1), so real dismissal and subsequent navigation not yet verified on corrected logic; retain UI-144-02 checks unchanged.
+- **RCV-145-01 blocking:** recovery job 141381775827 boot/prepare PASS; initial force-stop instrumentation after fresh ephemeral installs yielded `INSTRUMENTATION_RESULT: shortMsg=Process crashed.`, `INSTRUMENTATION_CODE: 0` and shell exit 1; no Runtime stack before emulator termination. Unknown exact cause, no evidence linking it to Review or production recovery. Add failure-only EXIT trap to force-stop script to dump bounded crash and filtered runtime logcat while device exists; preserve original status and do not retry potentially staged operations. Five host mock scenarios verify fail-closed behavior even with zero shell status and missing JUnit OK, nonzero status, diagnostics unavailable and failed verify, plus successful PID transition. All other native stage/permission/media invariants are unchanged; actual 9-stage runtime remains mandatory.
+
+**PRE_CI_SOURCE_REVIEW:** focused source review complete. All ten host suites 77/77 PASS; Python compileall, Bash syntax, emulator-shell preflight and git diff --check PASS. No local Android SDK/Gradle, so Kotlin compilation/native runtime remain CI gates. Delta restricted to standard button semantics, its strict associated native label oracle and diagnostics harness/host regression, plus documentation. No production mutation, configuration of permissions, Room, release signing or model change. No APK. Repeat only one integrated candidate after #145 completion; require full 103 JVM, 64 connected, 9 native recovery and 122 mandatory captures and subsequent independent Phase 2/3 audit. Do not claim RCV-145-01 root cause resolved before real result.
 
 ## 2026-11-29 — #144 native reconciliation and coherent corrected source
 

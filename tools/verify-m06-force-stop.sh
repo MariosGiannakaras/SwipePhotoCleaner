@@ -4,6 +4,20 @@ set -euo pipefail
 app="com.marios.swipephotocleaner"
 runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
 case_name="$app.data.MediaStoreDeviceTest#interruptedMoveIsReconciledUsingActualProviderAndSha256"
+# Instrumentation can report "Process crashed" without a Java stack in stdout.
+# Capture bounded synthetic-emulator diagnostics before the runner kills it,
+# preserving the original failed status; never retry a partially staged journal.
+report_failure() {
+  local result=$?
+  if (( result != 0 )); then
+    echo "::group::M06 force-stop failure diagnostics (exit=$result)"
+    timeout 15s adb logcat -d -b crash -t 120 || true
+    timeout 15s adb logcat -d -t 200 -s AndroidRuntime:E ActivityManager:W TestRunner:I '*:S' || true
+    echo "::endgroup::"
+  fi
+  return "$result"
+}
+trap report_failure EXIT
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell pm grant "$app" android.permission.READ_MEDIA_IMAGES

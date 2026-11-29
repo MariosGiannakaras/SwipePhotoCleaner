@@ -1728,10 +1728,41 @@ class MediaStoreDeviceTest {
                 }
                 val bounds = Rect()
                 node.getBoundsInScreen(bounds)
-                val hasLabel = node.contentDescription?.toString() == label
+                val children = mutableListOf<String>()
+                // Compose exports the unmerged native tree for accessibility:
+                // an action's visible Text (or a synthetic description node) can
+                // be a child, rather than a property of its tagged parent.
+                // Never search the window for an unrelated matching label.
+                fun containsAssociatedLabel(current: AccessibilityNodeInfo): Boolean {
+                    for (i in 0 until current.childCount) {
+                        val child = current.getChild(i) ?: continue
+                        try {
+                            if (!child.refresh()) continue
+                            val childBounds = Rect()
+                            child.getBoundsInScreen(childBounds)
+                            if (children.size < 12) children.add(
+                                "id=${child.viewIdResourceName}, text=${child.text}, " +
+                                    "desc=${child.contentDescription}, bounds=$childBounds, " +
+                                    "clickable=${child.isClickable}, visible=${child.isVisibleToUser}"
+                            )
+                            // A separate actionable control cannot supply this
+                            // button's name. Require actual visible descendant
+                            // geometry inside the exact tagged button's bounds.
+                            if (!child.isClickable && child.isVisibleToUser &&
+                                !childBounds.isEmpty && bounds.contains(childBounds)) {
+                                if (child.text?.toString() == label ||
+                                    child.contentDescription?.toString() == label ||
+                                    containsAssociatedLabel(child)) return true
+                            }
+                        } finally { child.recycle() }
+                    }
+                    return false
+                }
+                val hasLabel = node.text?.toString() == label ||
+                    node.contentDescription?.toString() == label || containsAssociatedLabel(node)
                 diagnostic = "text=${node.text}, desc=${node.contentDescription}, " +
                     "enabled=${node.isEnabled}, clickable=${node.isClickable}, " +
-                    "visible=${node.isVisibleToUser}, bounds=$bounds"
+                    "visible=${node.isVisibleToUser}, bounds=$bounds; children=$children"
                 if (hasLabel && node.isEnabled == enabled &&
                     (!enabled || node.isClickable) && node.isVisibleToUser &&
                     !bounds.isEmpty && bounds.left >= 0 && bounds.top >= 0 &&
