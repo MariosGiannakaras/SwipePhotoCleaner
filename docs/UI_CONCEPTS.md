@@ -92,7 +92,8 @@ Implement agreed visual grouping/order and explicitly approved theme. Do not tre
 - **Pending Trash:** approved shared selection grid and anchored bottom action bar; Select all shows none/partial/all distinctly; unavailable or in-flight photos show relevant conditional status, never a misleading ordinary actionable selection marker. Preserve safety/consent; no photos automatically mutated.
 - **Pending Move:** approved the shared Review layout, identical controls and selection states, actual leaf folder name + total pending in header with complete path below, operation-appropriate folder icon and Move label. Keep existing error/consent behavior.
 - **Edit pair:** user approved the two independent destination cards, actual folder-derived names and separate actual path, but explicitly rejected pencil/edit buttons and the redundant pair-name subtitle under Edit pair. The two displayed destination names themselves must be inline textboxes, editable directly in their existing position, without extra controls or a third title field. Header is simply `Edit pair` (or `New pair` when creating). Changing the display name never renames the physical directory or retargets earlier pending decisions. This supersedes the earlier optional subtitle/pencil suggestions; preserve legacy stored data without silently destroying it.
-- Review one concept at a time; proposals and images only. Next: revised Edit pair, then Choose folder.
+- **Edit pair revised visual:** approved directly editable textboxes in place of pencils, plain header, two cards, independent actual paths, source toggles and fixed Save.
+- Review one concept at a time; proposals and images only. Next: Choose folder.
 
 ## Acceptance / evidence required
 
