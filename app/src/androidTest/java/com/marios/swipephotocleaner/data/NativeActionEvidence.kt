@@ -1,0 +1,81 @@
+package com.marios.swipephotocleaner.data
+
+import android.graphics.Rect
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
+
+/** Read the freshly exported action itself and its associated visible label,
+ * not an unrelated or separately enabled text node from the active window. */
+internal fun awaitNativeAction(
+    device: UiDevice, tag: String, label: String, enabled: Boolean
+): Pair<Int, Int> {
+    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+    val deadline = SystemClock.uptimeMillis() + 15_000L
+    var diagnostic = "node not found"
+    fun inspect(node: AccessibilityNodeInfo): Pair<Int, Int>? {
+        if (node.viewIdResourceName == tag) {
+            if (!node.refresh() || node.viewIdResourceName != tag) {
+                diagnostic = "Action virtual node replaced during refresh"
+                return null
+            }
+            val bounds = Rect()
+            node.getBoundsInScreen(bounds)
+            val children = mutableListOf<String>()
+            // Compose exports the unmerged native tree for accessibility:
+            // an action's visible Text (or a synthetic description node) can
+            // be a child, rather than a property of its tagged parent.
+            // Never search the window for an unrelated matching label.
+            fun containsAssociatedLabel(current: AccessibilityNodeInfo): Boolean {
+                for (i in 0 until current.childCount) {
+                    val child = current.getChild(i) ?: continue
+                    try {
+                        if (!child.refresh()) continue
+                        val childBounds = Rect()
+                        child.getBoundsInScreen(childBounds)
+                        if (children.size < 12) children.add(
+                            "id=${child.viewIdResourceName}, text=${child.text}, " +
+                                "desc=${child.contentDescription}, bounds=$childBounds, " +
+                                "clickable=${child.isClickable}, visible=${child.isVisibleToUser}"
+                        )
+                        // A separate actionable control cannot supply this
+                        // button's name. Require actual visible descendant
+                        // geometry inside the exact tagged button's bounds.
+                        if (!child.isClickable && child.isVisibleToUser &&
+                            !childBounds.isEmpty && bounds.contains(childBounds)) {
+                            if (child.text?.toString() == label ||
+                                child.contentDescription?.toString() == label ||
+                                containsAssociatedLabel(child)) return true
+                        }
+                    } finally { child.recycle() }
+                }
+                return false
+            }
+            val hasLabel = node.text?.toString() == label ||
+                node.contentDescription?.toString() == label || containsAssociatedLabel(node)
+            diagnostic = "text=${node.text}, desc=${node.contentDescription}, " +
+                "enabled=${node.isEnabled}, clickable=${node.isClickable}, " +
+                "visible=${node.isVisibleToUser}, bounds=$bounds; children=$children"
+            if (hasLabel && node.isEnabled == enabled &&
+                (!enabled || node.isClickable) && node.isVisibleToUser &&
+                !bounds.isEmpty && bounds.left >= 0 && bounds.top >= 0 &&
+                bounds.right <= device.displayWidth && bounds.bottom <= device.displayHeight) {
+                return bounds.centerX() to bounds.centerY()
+            }
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            try { inspect(child)?.let { return it } }
+            finally { child.recycle() }
+        }
+        return null
+    }
+    do {
+        val root = automation.rootInActiveWindow
+        if (root != null) try { inspect(root)?.let { return it } }
+        finally { root.recycle() }
+        SystemClock.sleep(150)
+    } while (SystemClock.uptimeMillis() < deadline)
+    throw AssertionError("Expected actual $tag with label $label enabled=$enabled; $diagnostic")
+}

@@ -1486,6 +1486,14 @@ fun ReviewScreen(
         initialFirstVisibleItemScrollOffset = initialScrollOffset
     )
 
+    var previousFilter by remember { mutableStateOf(filter) }
+    LaunchedEffect(filter) {
+        if (previousFilter != filter) {
+            previousFilter = filter
+            if (queue.isNotEmpty()) gridState.scrollToItem(0)
+        }
+    }
+
     Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
@@ -1500,19 +1508,29 @@ fun ReviewScreen(
                 Text(if (showSelection) "Done" else "Select")
             }
         }
-        Text(if (includesVideo) {
-            if (queue.size == 1) "1 pending item" else "${queue.size} pending items"
-        } else if (queue.size == 1) "1 pending photo" else "${queue.size} pending photos",
-            Modifier.padding(horizontal = 16.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(filter.query, { onFilter(filter.copy(query = it)) },
-                singleLine = true, label = { Text("Search pending") }, modifier = Modifier.weight(1f).testTag("reviewSearch"))
-            TextButton(onClick = { showFilters = true }) { Text("Filters") }
-        }
-        if (filter != ReviewFilter()) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        // Keep the review grid dominant at compact heights. Search and all
+        // filters share one explicit editor; editing never clears a live
+        // selection until the user applies a changed filter.
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text("${queue.size} of ${wholeQueue.size}", Modifier.weight(1f))
-            TextButton(onClick = { onFilter(ReviewFilter()) }) { Text("Clear filters") }
+            Column(Modifier.weight(1f)) {
+                Text(if (includesVideo) {
+                    if (queue.size == 1) "1 pending item" else "${queue.size} pending items"
+                } else if (queue.size == 1) "1 pending photo" else "${queue.size} pending photos")
+                if (filter != ReviewFilter()) Text("${queue.size} of ${wholeQueue.size}",
+                    style = MaterialTheme.typography.labelMedium)
+                if (showSelection) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("${selectedRows.size} selected", style = MaterialTheme.typography.labelMedium)
+                        Text(Formatter.formatShortFileSize(context, selectedBytes) +
+                            if (selectedUnknown) " + unknown size" else "",
+                            modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+            TextButton(onClick = { showFilters = true }, modifier = Modifier.testTag("reviewFilters")) {
+                Text(if (filter == ReviewFilter()) "Filters" else "Filters on")
+            }
         }
         BatchStatusStrip(batchReceipt, onDismissBatchReceipt)
         if (problemEntries.isNotEmpty()) {
@@ -1523,12 +1541,6 @@ fun ReviewScreen(
                     color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { showingErrors = true }) { Text("Details") }
             }
-        }
-        if (showSelection) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${selectedRows.size} selected", style = MaterialTheme.typography.labelMedium)
-            Text(Formatter.formatShortFileSize(context, selectedBytes) + if (selectedUnknown) " + unknown size" else "",
-                style = MaterialTheme.typography.labelMedium)
         }
         if (queue.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1705,22 +1717,38 @@ fun ReviewScreen(
         text = { Text("This changes local decisions only. Android consent is still required before any file is moved.") },
         confirmButton = { TextButton(onClick = { confirmTrashQueue = false; onQueueTrash(selectedRows.map { it.photoUri }.toSet()) }) { Text("Queue trash") } },
         dismissButton = { TextButton(onClick = { confirmTrashQueue = false }) { Text("Cancel") } })
-    if (showFilters) AlertDialog(onDismissRequest = { showFilters = false }, title = { Text("Pending filters") },
-        text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                @Composable fun options(title: String, values: List<Pair<String, String>>, current: String, choose: (String) -> Unit) {
-                    Text(title, style = MaterialTheme.typography.titleSmall)
-                    values.forEach { (key, label) -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(current == key, onClick = { choose(key) }); Text(label)
-                    } }
+    if (showFilters) {
+        var draft by remember(filter) { mutableStateOf(filter) }
+        AlertDialog(onDismissRequest = { showFilters = false }, title = { Text("Pending filters") },
+            modifier = Modifier.semantics { testTagsAsResourceId = true },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(draft.query, { draft = draft.copy(query = it) },
+                        singleLine = true, label = { Text("Search pending") },
+                        modifier = Modifier.fillMaxWidth().testTag("reviewSearch"))
+                    TextButton(onClick = { draft = ReviewFilter() }) { Text("Reset filters") }
+                    @Composable fun options(title: String, values: List<Pair<String, String>>, current: String, choose: (String) -> Unit) {
+                        Text(title, style = MaterialTheme.typography.titleSmall)
+                        values.forEach { (key, label) -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(current == key, onClick = { choose(key) }); Text(label)
+                        } }
+                    }
+                    if (allQueues) options("Queue", listOf("all" to "All", "folder" to "Folders", "trash" to "Trash"), draft.target) { draft = draft.copy(target = it) }
+                    options("Media", listOf("all" to "All media", "photo" to "Photos", "video" to "Videos"), draft.media) { draft = draft.copy(media = it) }
+                    options("Status", listOf("all" to "All states", "pending" to "Pending", "failed" to "Needs attention", "in_flight" to "Awaiting verification"), draft.state) { draft = draft.copy(state = it) }
+                    options("Size", listOf("all" to "Any size", "small" to "Under 1 MB", "medium" to "1–10 MB", "large" to "10 MB or more", "unknown" to "Unknown"), draft.size) { draft = draft.copy(size = it) }
+                    options("Capture date", listOf("0" to "Any time", "7" to "Last 7 days", "30" to "Last 30 days", "365" to "Last year"), draft.days.toString()) { draft = draft.copy(days = it.toInt()) }
                 }
-                if (allQueues) options("Queue", listOf("all" to "All", "folder" to "Folders", "trash" to "Trash"), filter.target) { onFilter(filter.copy(target = it)) }
-                options("Media", listOf("all" to "All media", "photo" to "Photos", "video" to "Videos"), filter.media) { onFilter(filter.copy(media = it)) }
-                options("Status", listOf("all" to "All states", "pending" to "Pending", "failed" to "Needs attention", "in_flight" to "Awaiting verification"), filter.state) { onFilter(filter.copy(state = it)) }
-                options("Size", listOf("all" to "Any size", "small" to "Under 1 MB", "medium" to "1–10 MB", "large" to "10 MB or more", "unknown" to "Unknown"), filter.size) { onFilter(filter.copy(size = it)) }
-                options("Capture date", listOf("0" to "Any time", "7" to "Last 7 days", "30" to "Last 30 days", "365" to "Last year"), filter.days.toString()) { onFilter(filter.copy(days = it.toInt())) }
-            }
-        }, confirmButton = { TextButton(onClick = { showFilters = false }) { Text("Done") } })
+            }, confirmButton = {
+                TextButton(modifier = Modifier.testTag("reviewApplyFilters"), onClick = {
+                    if (draft != filter) onFilter(draft)
+                    showFilters = false
+                }) { Text("Apply") }
+            }, dismissButton = {
+                TextButton(onClick = { showFilters = false }) { Text("Cancel") }
+            })
+    }
+
     if (showingErrors) {
         AlertDialog(
             onDismissRequest = { showingErrors = false },

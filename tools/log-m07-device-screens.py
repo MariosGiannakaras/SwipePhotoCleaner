@@ -62,6 +62,7 @@ SCREEN_IDS = (
     "gallery-compare-selection",
     "gallery-compare-b",
     "gallery-compare-correction",
+    "gallery-compare-excluded",
     "configuration-backup",
     "home-reordered-pairs",
     "sort-photo",
@@ -70,6 +71,7 @@ SCREEN_IDS = (
     "sort-time-filter",
     "sort-video-filter",
     "sort-video-preview",
+    "sort-video-completed",
     "sort-all-media-filter",
     "sort-info",
     "sort-drag-right",
@@ -90,6 +92,7 @@ SCREEN_IDS = (
     "folder-picker-editor",
     "review-multi",
     "review-multi-selected",
+    "review-filter-editor",
     "review-drag-selected",
     "review-partial-result",
     "review-partial-retry",
@@ -147,9 +150,9 @@ SCREEN_IDS = (
 FOCUSED = {
     "background-operation-progress", "background-operation-result", "home-storage", "similarity-results",
     "similarity-compare-a", "similarity-compare-b", "similarity-compare-multiple",
-    "similarity-compare-from-results", "gallery-compare-selection", "gallery-compare-b", "gallery-compare-correction",
+    "similarity-compare-from-results", "gallery-compare-selection", "gallery-compare-b", "gallery-compare-correction", "gallery-compare-excluded", "review-filter-editor",
     "home-populated", "home-reordered-pairs", "home-long-name", "home-live-covers", "home-cover-cleared",
-    "sort-photo", "sort-undo", "sort-source-albums", "sort-time-filter", "sort-video-filter", "sort-video-preview", "sort-all-media-filter", "sort-info", "sort-drag-right", "sort-drag-left",
+    "sort-photo", "sort-undo", "sort-source-albums", "sort-time-filter", "sort-video-filter", "sort-video-preview", "sort-video-completed", "sort-all-media-filter", "sort-info", "sort-drag-right", "sort-drag-left",
     "sort-return-right", "sort-return-left", "sort-vertical-next",
     "sort-vertical-previous", "sort-diagonal-next",
     "sort-vertical-held-up", "sort-vertical-held-down",
@@ -209,9 +212,9 @@ if ALLOW_MISSING:
 # These are never part of SCREEN_IDS, the captured count, or a passing gate.
 diagnostic_frames = {
     "connected": ("background-operation-progress", "background-operation-result",
-                  "appearance-navigation", "review-execute"),
+                  "appearance-navigation", "review-execute", "video-frame"),
     "connected-extra": ("pair-editor-navigation", "review-expanded-selected", "review-select-all", "review-execute",
-                        "similarity-zoom-a", "similarity-zoom-b", "similarity-identity"),
+                        "similarity-zoom-a", "similarity-zoom-b", "similarity-identity", "comparison-confirm", "review-checked-tiles"),
 }
 if ALLOW_MISSING and args.shard in diagnostic_frames:
     for key in diagnostic_frames[args.shard]:

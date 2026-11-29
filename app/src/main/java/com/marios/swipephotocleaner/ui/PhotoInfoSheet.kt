@@ -25,8 +25,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -177,6 +181,7 @@ private fun openExternalViewer(context: android.content.Context, photo: GalleryP
 }
 
 /** Full-size, read-only video playback with explicit playback and seeking. */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun VideoPlaybackDialog(photo: GalleryPhoto, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -185,7 +190,9 @@ internal fun VideoPlaybackDialog(photo: GalleryPhoto, onClose: () -> Unit) {
     var engine by remember(photo) { mutableStateOf<MediaPlayer?>(null) }
     var ready by remember(photo) { mutableStateOf(false) }
     var playing by remember(photo) { mutableStateOf(false) }
+    var completed by remember(photo) { mutableStateOf(false) }
     var failed by remember(photo) { mutableStateOf(false) }
+    var externalFailed by remember(photo) { mutableStateOf(false) }
     var muted by remember(photo) { mutableStateOf(false) }
     var duration by remember(photo) { mutableIntStateOf(0) }
     var position by remember(photo) { mutableFloatStateOf(0f) }
@@ -198,8 +205,9 @@ internal fun VideoPlaybackDialog(photo: GalleryPhoto, onClose: () -> Unit) {
         if (ready && active && !seeking) while (true) {
             val view = player ?: break
             try {
-                position = view.currentPosition.toFloat().coerceIn(0f, duration.toFloat().coerceAtLeast(0f))
-                playing = view.isPlaying
+                position = if (completed) duration.toFloat()
+                    else view.currentPosition.toFloat().coerceIn(0f, duration.toFloat().coerceAtLeast(0f))
+                playing = !completed && view.isPlaying
             } catch (_: Exception) { failed = true; ready = false; break }
             delay(250)
         }
@@ -208,25 +216,44 @@ internal fun VideoPlaybackDialog(photo: GalleryPhoto, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false,
         decorFitsSystemWindows = false)) {
         OrganizerFullscreenDialogBars()
-        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
+            .semantics { testTagsAsResourceId = true }) {
             Header("Video preview", onClose, subtitle = photo.name)
-            Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black).testTag("videoStage"),
+                contentAlignment = Alignment.Center) {
                 key(photo, retry) {
                     AndroidView(factory = { ctx ->
                         VideoView(ctx).apply {
                             player = this
                             setOnPreparedListener { media ->
-                                engine = media
-                                duration = media.duration.coerceAtLeast(0)
-                                ready = true
-                                media.setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f)
+                                if (player === this) {
+                                    engine = media
+                                    runCatching {
+                                        duration = media.duration.coerceAtLeast(0)
+                                        media.setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f)
+                                        // Request the first frame while paused rather than
+                                        // leaving a black SurfaceView until Play is tapped.
+                                        if (duration > 0) seekTo(1)
+                                        ready = true
+                                    }.onFailure { failed = true; ready = false; playing = false }
+                                }
                             }
-                            setOnCompletionListener { playing = false; position = duration.toFloat() }
-                            setOnErrorListener { _, _, _ -> failed = true; ready = false; playing = false; true }
+                            setOnCompletionListener {
+                                if (player === this) {
+                                    completed = true; playing = false; position = duration.toFloat()
+                                }
+                            }
+                            setOnErrorListener { _, _, _ ->
+                                if (player === this) { failed = true; ready = false; playing = false }
+                                true
+                            }
                             runCatching { setVideoURI(photo.uri) }.onFailure { failed = true }
                         }
                     }, modifier = Modifier.fillMaxSize(), onReset = null,
-                        onRelease = { view -> runCatching { view.stopPlayback() }; if (player === view) { engine = null; player = null } },
+                        onRelease = { view ->
+                            if (player === view) { engine = null; player = null }
+                            runCatching { view.stopPlayback() }
+                        },
                         update = {})
                 }
                 if (failed) Text("Video unavailable with current access.", color = Color.White)
@@ -237,25 +264,40 @@ internal fun VideoPlaybackDialog(photo: GalleryPhoto, onClose: () -> Unit) {
                     enabled = ready && duration > 0, valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
                     onValueChange = { seeking = true; position = it },
                     onValueChangeFinished = {
-                        runCatching { player?.seekTo(position.toInt()) }.onFailure { failed = true }
+                        completed = false
+                        runCatching { player?.seekTo(position.toInt()) }
+                            .onFailure { failed = true; ready = false; playing = false }
                         seeking = false
                     })
                 Text("${durationLabel(position.toLong())} / ${durationLabel(duration.toLong())}")
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(enabled = ready, onClick = {
-                        runCatching { player?.let { if (it.isPlaying) it.pause() else it.start(); playing = it.isPlaying } }
-                            .onFailure { failed = true; ready = false }
+                    TextButton(enabled = ready, modifier = Modifier.testTag("videoPlayPause"), onClick = {
+                        runCatching {
+                            player?.let {
+                                if (it.isPlaying) it.pause()
+                                else {
+                                    if (completed) it.seekTo(0)
+                                    completed = false
+                                    it.start()
+                                }
+                                playing = it.isPlaying
+                            }
+                        }.onFailure { failed = true; ready = false; playing = false }
                     }) { Text(if (playing) "Pause" else "Play") }
                     TextButton(enabled = ready, onClick = {
                         muted = !muted
                         val volume = if (muted) 0f else 1f
-                        runCatching { engine?.setVolume(volume, volume) }.onFailure { failed = true }
+                        runCatching { engine?.setVolume(volume, volume) }
+                            .onFailure { failed = true; ready = false; playing = false }
                     }) { Text(if (muted) "Unmute" else "Mute") }
                     if (failed) TextButton(onClick = {
-                        ready = false; failed = false; position = 0f; duration = 0; retry++
+                        ready = false; failed = false; completed = false; playing = false
+                        position = 0f; duration = 0; retry++
                     }) { Text("Retry") }
-                    TextButton(onClick = { if (!openExternalViewer(context, photo)) failed = true }) { Text("External viewer") }
+                    TextButton(onClick = { externalFailed = !openExternalViewer(context, photo) }) { Text("External viewer") }
                 }
+                if (externalFailed) Text("No external viewer could open this video.",
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         }
     }

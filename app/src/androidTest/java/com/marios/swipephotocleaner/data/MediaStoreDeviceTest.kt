@@ -1399,6 +1399,7 @@ class MediaStoreDeviceTest {
             }
             SystemClock.sleep(200)
         } while (SystemClock.uptimeMillis() < deadline)
+        runCatching { captureVisualEvidence("review-checked-tiles-diagnostic", awaitIdle = false) }
         fail("Expected exact checked tile identities and rendered glyphs: $diagnostic")
     }
 
@@ -1717,75 +1718,12 @@ class MediaStoreDeviceTest {
     ): Pair<Int, Int> {
         val tag = if (isTrash) "reviewExecute:trash" else "reviewExecute:move"
         val label = if (isTrash) "Move to trash ($count)" else "Move ($count)"
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        val deadline = SystemClock.uptimeMillis() + 15_000L
-        var diagnostic = "node not found"
-        fun inspect(node: AccessibilityNodeInfo): Pair<Int, Int>? {
-            if (node.viewIdResourceName == tag) {
-                if (!node.refresh() || node.viewIdResourceName != tag) {
-                    diagnostic = "Execute virtual node replaced during refresh"
-                    return null
-                }
-                val bounds = Rect()
-                node.getBoundsInScreen(bounds)
-                val children = mutableListOf<String>()
-                // Compose exports the unmerged native tree for accessibility:
-                // an action's visible Text (or a synthetic description node) can
-                // be a child, rather than a property of its tagged parent.
-                // Never search the window for an unrelated matching label.
-                fun containsAssociatedLabel(current: AccessibilityNodeInfo): Boolean {
-                    for (i in 0 until current.childCount) {
-                        val child = current.getChild(i) ?: continue
-                        try {
-                            if (!child.refresh()) continue
-                            val childBounds = Rect()
-                            child.getBoundsInScreen(childBounds)
-                            if (children.size < 12) children.add(
-                                "id=${child.viewIdResourceName}, text=${child.text}, " +
-                                    "desc=${child.contentDescription}, bounds=$childBounds, " +
-                                    "clickable=${child.isClickable}, visible=${child.isVisibleToUser}"
-                            )
-                            // A separate actionable control cannot supply this
-                            // button's name. Require actual visible descendant
-                            // geometry inside the exact tagged button's bounds.
-                            if (!child.isClickable && child.isVisibleToUser &&
-                                !childBounds.isEmpty && bounds.contains(childBounds)) {
-                                if (child.text?.toString() == label ||
-                                    child.contentDescription?.toString() == label ||
-                                    containsAssociatedLabel(child)) return true
-                            }
-                        } finally { child.recycle() }
-                    }
-                    return false
-                }
-                val hasLabel = node.text?.toString() == label ||
-                    node.contentDescription?.toString() == label || containsAssociatedLabel(node)
-                diagnostic = "text=${node.text}, desc=${node.contentDescription}, " +
-                    "enabled=${node.isEnabled}, clickable=${node.isClickable}, " +
-                    "visible=${node.isVisibleToUser}, bounds=$bounds; children=$children"
-                if (hasLabel && node.isEnabled == enabled &&
-                    (!enabled || node.isClickable) && node.isVisibleToUser &&
-                    !bounds.isEmpty && bounds.left >= 0 && bounds.top >= 0 &&
-                    bounds.right <= device.displayWidth && bounds.bottom <= device.displayHeight) {
-                    return bounds.centerX() to bounds.centerY()
-                }
-            }
-            for (i in 0 until node.childCount) {
-                val child = node.getChild(i) ?: continue
-                try { inspect(child)?.let { return it } }
-                finally { child.recycle() }
-            }
-            return null
+        return try {
+            awaitNativeAction(device, tag, label, enabled)
+        } catch (failure: AssertionError) {
+            runCatching { captureVisualEvidence("review-execute-diagnostic", awaitIdle = false) }
+            throw AssertionError(failure.message + "; " + foregroundSnapshot(device), failure)
         }
-        do {
-            val root = automation.rootInActiveWindow
-            if (root != null) try { inspect(root)?.let { return it } }
-            finally { root.recycle() }
-            SystemClock.sleep(150)
-        } while (SystemClock.uptimeMillis() < deadline)
-        runCatching { captureVisualEvidence("review-execute-diagnostic", awaitIdle = false) }
-        throw AssertionError("Expected actual $tag with label $label enabled=$enabled; " +
-            "$diagnostic; " + foregroundSnapshot(device))
     }
 
     private fun clickReviewExecute(device: UiDevice, isTrash: Boolean, count: Int) {
@@ -1979,6 +1917,40 @@ class MediaStoreDeviceTest {
                 awaitDecodedContrastTiles(device, expectedSolidTiles, patterned.toString())
                 awaitReviewExecute(device, isTrash = false, count = 7)
                 captureVisualEvidence("review-multi-selected")
+                // A canceled search must retain the original seven selections.
+                // Applying a changed filter clears selection and restricts Select
+                // all and Execute to its exact visible URI set.
+                fun editFilters() {
+                    requireNotNull(device.wait(Until.findObject(By.res("reviewFilters").enabled(true)), 8_000)).click()
+                    requireNotNull(device.wait(Until.findObject(By.res("reviewSearch")), 8_000)).text = "m07_checker_"
+                }
+                editFilters()
+                requireNotNull(device.wait(Until.findObject(By.text("Cancel")), 8_000)).click()
+                requireNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
+                awaitReviewCheckedTiles(device, photos.associate { it.toString() to true }, verifyPixels = true)
+                editFilters()
+                captureVisualEvidence("review-filter-editor")
+                val apply = awaitNativeAction(device, "reviewApplyFilters", "Apply", enabled = true)
+                assertTrue(device.click(apply.first, apply.second))
+                requireNotNull(device.wait(Until.findObject(By.text("1 pending photo")), 8_000))
+                requireNotNull(device.wait(Until.findObject(By.text("1 of 7")), 8_000))
+                requireNotNull(device.wait(Until.findObject(By.text("0 selected")), 8_000))
+                awaitReviewExecute(device, isTrash = false, count = 0)
+                clickReviewSelectAll(device, false)
+                requireNotNull(device.wait(Until.findObject(By.text("1 selected")), 8_000))
+                awaitReviewCheckedTiles(device, mapOf(patterned.toString() to true), verifyPixels = true)
+                assertEquals("Filtered grid must expose only the matching photo",
+                    setOf(patterned.toString()), reviewTiles(device).keys)
+                awaitReviewExecute(device, isTrash = false, count = 1)
+                requireNotNull(device.wait(Until.findObject(By.res("reviewFilters").enabled(true)), 8_000)).click()
+                requireNotNull(device.wait(Until.findObject(By.text("Reset filters")), 8_000)).click()
+                val reset = awaitNativeAction(device, "reviewApplyFilters", "Apply", enabled = true)
+                assertTrue(device.click(reset.first, reset.second))
+                requireNotNull(device.wait(Until.findObject(By.text("7 pending photos")), 8_000))
+                requireNotNull(device.wait(Until.findObject(By.text("0 selected")), 8_000))
+                awaitReviewCheckedTiles(device, photos.associate { it.toString() to false }, verifyPixels = true)
+                awaitReviewExecute(device, isTrash = false, count = 0)
+
             }
             // Use the same disposable photos at a genuinely narrower logical
             // viewport. Restore the emulator's previous override even if a
@@ -4646,8 +4618,33 @@ class MediaStoreDeviceTest {
                 awaitText("Video preview")
                 requireNotNull(device.wait(Until.findObject(By.text("Mute").enabled(true)), 20_000)).click()
                 awaitText("Unmute").click()
-                requireNotNull(device.wait(Until.findObject(By.text("Play").enabled(true)), 8_000))
+                awaitNativeAction(device, "videoPlayPause", "Play", enabled = true)
+                // The pinned synthetic MP4 is one second of blue H.264. A
+                // prepared decoder/control is not evidence of a visible frame.
+                val frameDeadline = SystemClock.uptimeMillis() + 8_000
+                var visibleBlue = false
+                val stageBounds = requireNotNull(device.wait(Until.findObject(By.res("videoStage")), 8_000)).visibleBounds
+                assertTrue("Video stage must have a visible viewport", stageBounds.width() > 0 && stageBounds.height() > 0)
+                do {
+                    val raw = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+                    try {
+                        val bitmap = if (raw.config == Bitmap.Config.HARDWARE)
+                            requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
+                        try {
+                            val pixel = bitmap.getPixel(stageBounds.centerX(), stageBounds.centerY())
+                            visibleBlue = Color.blue(pixel) > 200 && Color.red(pixel) < 45 && Color.green(pixel) < 45
+                        } finally { if (bitmap !== raw) bitmap.recycle() }
+                    } finally { raw.recycle() }
+                    if (!visibleBlue) SystemClock.sleep(200)
+                } while (!visibleBlue && SystemClock.uptimeMillis() < frameDeadline)
+                if (!visibleBlue) runCatching { captureVisualEvidence("video-frame-diagnostic", awaitIdle = false) }
+                assertTrue("Prepared video must show its actual blue first frame", visibleBlue)
                 captureVisualEvidence("sort-video-preview")
+                val playback = awaitNativeAction(device, "videoPlayPause", "Play", enabled = true)
+                assertTrue("Play must receive real touch", device.click(playback.first, playback.second))
+                awaitText("0:01 / 0:01")
+                awaitNativeAction(device, "videoPlayPause", "Play", enabled = true)
+                captureVisualEvidence("sort-video-completed")
                 awaitText("Back").click()
                 assertNotNull(device.wait(Until.findObject(By.desc("Video thumbnail")), 12_000))
                 // Real horizontal swipe queues the exact video, then Undo

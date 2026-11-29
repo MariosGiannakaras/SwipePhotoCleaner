@@ -7,9 +7,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.core.FolderRules
@@ -51,6 +54,7 @@ internal data class ComparisonActions(
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun ComparisonActionDialog(
     photos: List<GalleryPhoto>, actions: ComparisonActions,
@@ -81,6 +85,7 @@ internal fun ComparisonActionDialog(
         return
     }
     AlertDialog(onDismissRequest = { if (!busy) onClose() },
+        modifier = Modifier.semantics { testTagsAsResourceId = true },
         title = { Text(if (success) "Local decision saved" else "Choose photo decisions") },
         text = {
             if (success) Text("${chosen.size} photos updated locally. No files have been changed.")

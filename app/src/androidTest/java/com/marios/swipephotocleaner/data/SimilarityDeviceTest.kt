@@ -556,7 +556,17 @@ class SimilarityDeviceTest {
                         node("A · Actions").click()
                         node("Choose photo decisions")
                         requireNotNull(device.wait(Until.findObject(By.text("Excluded source")), 8_000))
-                        assertTrue(device.wait(Until.hasObject(By.text("Confirm 1").enabled(false)), 5_000) == true)
+                        try {
+                            val disabled = awaitNativeAction(device, "confirmComparisonDecision", "Confirm 1", enabled = false)
+                            capture("gallery-compare-excluded")
+                            assertTrue(device.click(disabled.first, disabled.second))
+                            awaitNativeAction(device, "confirmComparisonDecision", "Confirm 1", enabled = false)
+                            assertEquals(pendingA, dao.pendingFor(a.toString()))
+                            assertNull(dao.keptFor(a.toString()))
+                        } catch (failure: AssertionError) {
+                            runCatching { capture("comparison-confirm-diagnostic") }
+                            throw failure
+                        }
                         node("Cancel").click()
                         assertEquals(pendingA, dao.pendingFor(a.toString()))
                         // Remove the test exclusion and explicitly correct A's
@@ -564,9 +574,14 @@ class SimilarityDeviceTest {
                         dao.removeExclusion(excluded)
                         node("A · Actions").click()
                         node("Pending trash · pending")
-                        requireNotNull(device.wait(Until.findObject(By.text("Confirm 1").enabled(true)), 15_000))
+                        val confirm = try {
+                            awaitNativeAction(device, "confirmComparisonDecision", "Confirm 1", enabled = true)
+                        } catch (failure: AssertionError) {
+                            runCatching { capture("comparison-confirm-diagnostic") }
+                            throw failure
+                        }
                         capture("gallery-compare-correction")
-                        node("Confirm 1").click()
+                        assertTrue("Comparison confirm did not receive physical input", device.click(confirm.first, confirm.second))
                         node("Local decision saved")
                         assertNull(dao.pendingFor(a.toString()))
                         assertNotNull(dao.keptFor(a.toString()))

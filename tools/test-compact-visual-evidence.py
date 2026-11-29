@@ -110,7 +110,7 @@ class CompactVisualTest(unittest.TestCase):
         script = Path(__file__).with_name("log-m07-device-screens.py")
         def response(command, **kwargs):
             if any(command[-1].endswith(f"/{name}-diagnostic.png") for name in
-                   ("background-operation-result", "appearance-navigation", "review-execute")):
+                   ("background-operation-result", "appearance-navigation", "review-execute", "video-frame")):
                 return SimpleNamespace(stdout=self.raw, stderr=b"", returncode=0)
             return SimpleNamespace(stdout=b"", stderr=b"missing", returncode=1)
 
@@ -120,8 +120,8 @@ class CompactVisualTest(unittest.TestCase):
                 runpy.run_path(str(script), run_name="__main__")
                 evidence = output.getvalue()
             self.assertIn("M07_PARTIAL_CAPTURE_MISSING=background-operation-result", evidence)
-            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/68", evidence)
-            for name in ("BACKGROUND_OPERATION_RESULT", "APPEARANCE_NAVIGATION", "REVIEW_EXECUTE"):
+            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/69", evidence)
+            for name in ("BACKGROUND_OPERATION_RESULT", "APPEARANCE_NAVIGATION", "REVIEW_EXECUTE", "VIDEO_FRAME"):
                 self.assertIn(f"M07_DIAGNOSTIC_{name}_WEBP_BASE64_END", evidence)
                 self.assertNotIn(f"M07_{name}_WEBP_BASE64_END", evidence)
             with patch.object(sys, "argv", [str(script), "--shard", "connected"]):
@@ -132,7 +132,7 @@ class CompactVisualTest(unittest.TestCase):
         script = Path(__file__).with_name("log-m07-device-screens.py")
         def response(command, **kwargs):
             if any(command[-1].endswith(f"/{name}-diagnostic.png") for name in
-                   ("pair-editor-navigation", "review-select-all", "review-execute", "similarity-zoom-a", "similarity-zoom-b", "similarity-identity")):
+                   ("pair-editor-navigation", "review-select-all", "review-execute", "similarity-zoom-a", "similarity-zoom-b", "similarity-identity", "comparison-confirm", "review-checked-tiles")):
                 return SimpleNamespace(stdout=self.raw, stderr=b"", returncode=0)
             return SimpleNamespace(stdout=b"", stderr=b"missing", returncode=1)
 
@@ -142,8 +142,8 @@ class CompactVisualTest(unittest.TestCase):
                 runpy.run_path(str(script), run_name="__main__")
                 evidence = output.getvalue()
             self.assertIn("M07_PARTIAL_CAPTURE_MISSING=folder-picker-editor", evidence)
-            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/49", evidence)
-            for name in ("PAIR_EDITOR_NAVIGATION", "REVIEW_SELECT_ALL", "REVIEW_EXECUTE", "SIMILARITY_ZOOM_A", "SIMILARITY_ZOOM_B", "SIMILARITY_IDENTITY"):
+            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/51", evidence)
+            for name in ("PAIR_EDITOR_NAVIGATION", "REVIEW_SELECT_ALL", "REVIEW_EXECUTE", "SIMILARITY_ZOOM_A", "SIMILARITY_ZOOM_B", "SIMILARITY_IDENTITY", "COMPARISON_CONFIRM", "REVIEW_CHECKED_TILES"):
                 self.assertIn(f"M07_DIAGNOSTIC_{name}_WEBP_BASE64_END", evidence)
                 self.assertNotIn(f"M07_{name}_WEBP_BASE64_END", evidence)
             self.assertNotIn("M07_FOLDER_PICKER_EDITOR_WEBP_BASE64_END", evidence)
