@@ -95,7 +95,8 @@ Implement agreed visual grouping/order and explicitly approved theme. Do not tre
 - **Edit pair revised visual:** approved directly editable textboxes in place of pencils, plain header, two cards, independent actual paths, source toggles and fixed Save.
 - **Choose folder:** approved the full-screen single destination picker as shown, with the New folder action opening a compact path-entry dialog (Cancel / Use folder), preserving existing local-directory/volume validation. No permanent path-entry field in the list, and keep Choose album as its existing independent multi-select sheet. For exclusion context, adjust wording to the actual all-volume policy.
 - **Find similar photos:** approved group counts and three representative thumbnails, with `+N` overlay on third when additional photos exist; explicit Compare A/B and Sort group actions in sort scope, no Sort group action in independent whole-gallery read-only comparison. Keep original categories, accurate scope and existing scan/cancel/error handling.
-- Review one concept at a time; proposals and images only. Next: Photo Preview / Photo information.
+- **Photo Preview / Photo information:** approved actual leaf folder name as centered title and full path below, aspect-fit photograph and position counter outside the image; compact metadata sheet with existing full-width filename and logically grouped rows, responsive wrapping without truncation. The Folder metadata must reflect the actual photo path, not a conflicting sample value. Preserve original image, existing preview gestures and information access.
+- Review one concept at a time; proposals and images only. Next: Settings (last concept).
 
 ## Acceptance / evidence required
 
