@@ -29,6 +29,8 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
+- **2026-11-29 — User clarified shared destination display names.** Same normalized real destination path must display the same custom name across all pairs and destination-facing views, independent of swipe direction. Alias defaults to folder leaf; editing alias never changes actual path or queued decisions. Separate paths with same leaf remain independent. Approved correction recorded in PLAN.md and docs/UI_CONCEPTS.md; next A/B visual review, then source implementation including persistent shared path aliases/migration. No source edit or CI dispatch.
+
 - **2026-11-29 — Settings concept approved; all nine visual concepts approved.** Exclusions/access/Appearance order, compact System–Light–Dark and exclusion action legend. User then requested gap review: existing independent A/B photo selector/comparison have no concept boards; transient and adaptive state coverage and destination-label persistence/identity rules documented as proposals in docs/UI_CONCEPTS.md. Inspected current main and relevant source; design-only checkpoint, no implementation/CI dispatch, no milestone change.
 
 - **2026-11-29 — Photo Preview / Photo information concept approved.** Actual leaf name plus path in header, metadata uses actual photo path and responsive groups; original preview and counter retained. Next Settings (final visual review). Design-only; implementation pending.
