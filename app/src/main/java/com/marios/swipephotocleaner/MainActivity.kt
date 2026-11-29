@@ -353,7 +353,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     onClose = ::back
                                 )
                             }
-                            "editor" -> ResolvedPairRoute(pairId, pair, ::back) { resolved ->
+                            "editor" -> ResolvedPairRoute(pairId, pair, ::back, authoritative = true) { resolved ->
                                 PairEditorScreen(
                                     pair = resolved,
                                     knownPaths = knownPaths,
@@ -388,13 +388,14 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 notificationEnabled = operationNotificationsEnabled,
                                 onManageNotifications = ::openNotificationSettings,
                                 appearance = appearance,
+                                aliases = aliases,
                                 onAppearanceChange = { choice ->
                                     AppearancePreferences.write(context, choice)
                                     appearance = choice
                                 },
                                 onBack = ::back
                             )
-                            "sort" -> ResolvedPairRoute(pairId, pair, ::back) { resolved ->
+                            "sort" -> ResolvedPairRoute(pairId, pair, ::back, authoritative = true) { resolved ->
                                 SortDeckScreen(
                                     pair = resolved, photos = photos, pending = pending,
                                     kept = kept, exclusions = exclusions.asFolderRules(),
@@ -621,6 +622,7 @@ internal fun ResolvedPairRoute(
     pairId: Long,
     pair: FolderPair?,
     onBack: () -> Unit,
+    authoritative: Boolean = false,
     content: @Composable (FolderPair?) -> Unit
 ) {
     if (pairId == -1L) {
@@ -633,7 +635,7 @@ internal fun ResolvedPairRoute(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("Loading folder pair…")
+            Text(if (authoritative) "This folder pair no longer exists." else "Loading folder pair…")
             TextButton(onClick = onBack) { Text("Back") }
         }
     }

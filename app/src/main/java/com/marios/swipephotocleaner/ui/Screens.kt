@@ -234,7 +234,8 @@ fun HomeScreen(
                             Text(pairDisplayName(pair, aliases), Modifier.weight(1f),
                                 style = MaterialTheme.typography.titleMedium,
                                 maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            IconButton(onClick = { onEdit(pair.id) }, modifier = Modifier.size(48.dp)) {
+                            IconButton(onClick = { onEdit(pair.id) },
+                                modifier = Modifier.size(48.dp).testTag("pairEdit:${pair.id}")) {
                                 Icon(Icons.Default.Edit, contentDescription = "Edit")
                             }
                             Button(onClick = { onSort(pair.id) }, modifier = Modifier.testTag("pairSort:${pair.id}"),
@@ -418,7 +419,8 @@ fun PairEditorScreen(
     Column(Modifier.fillMaxSize().imePadding().semantics { testTagsAsResourceId = true }) {
         Header(if (pair == null) "New pair" else "Edit pair", onBack)
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.weight(1f).fillMaxWidth().testTag("pairEditorForm")
+                .verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             PairDestinationEditor("Left", left, l, leftDraft, { leftDraft = it },

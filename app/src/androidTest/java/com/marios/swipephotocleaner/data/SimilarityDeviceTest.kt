@@ -130,7 +130,7 @@ class SimilarityDeviceTest {
                     findVisibleListNode(device, "homeList", By.res("pairSort:$pairId"), "Similarity validation pair").click()
                     requireNotNull(device.wait(Until.findObject(By.text("Find similar").enabled(true)), 30_000)).click()
                     node("Possible matches only. Compare before sorting.")
-                    try { assertDarkPhotoSheetStatusBar(scenario, "Find similar photos") }
+                    try { assertThemedPhotoStatusBar(scenario, "Find similar photos") }
                     finally { capture("similarity-results") }
                     val normalMode = SortScope(setOf(SortScope.folderKey(
                         MediaStore.VOLUME_EXTERNAL_PRIMARY, directory))).cursorKey("pair:$pairId")
@@ -174,6 +174,46 @@ class SimilarityDeviceTest {
                         finally { event(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP) }
                     }
 
+                    fun photoBounds(uri: Uri) = requireNotNull(device.wait(
+                        Until.findObject(By.res("comparisonPhoto:$uri")), 8_000)).visibleBounds
+                    fun imageSamples(uri: Uri): List<Int> {
+                        device.waitForIdle()
+                        val bounds = photoBounds(uri)
+                        val raw = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                        try {
+                            val image = if (raw.config == Bitmap.Config.HARDWARE)
+                                requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
+                            try {
+                                return (2..6).flatMap { row ->
+                                    (2..6).map { col -> image.getPixel(
+                                        bounds.left + bounds.width() * col / 8,
+                                        bounds.top + bounds.height() * row / 8) }
+                                }
+                            } finally { if (image !== raw) image.recycle() }
+                        } finally { raw.recycle() }
+                    }
+                    fun pixelDistance(a: List<Int>, b: List<Int>): Double =
+                        a.zip(b).map { (left, right) ->
+                            (kotlin.math.abs(Color.red(left) - Color.red(right)) +
+                                kotlin.math.abs(Color.green(left) - Color.green(right)) +
+                                kotlin.math.abs(Color.blue(left) - Color.blue(right))) / 3.0
+                        }.average()
+                    fun doubleTapPhoto(uri: Uri) {
+                        val bounds = photoBounds(uri)
+                        val x = bounds.left + bounds.width() * .63f
+                        val y = bounds.top + bounds.height() * .53f
+                        repeat(2) {
+                            val start = SystemClock.uptimeMillis()
+                            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                                val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, x, y, 0)
+                                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                                try { assertTrue(instrumentation.uiAutomation.injectInputEvent(event, true)) }
+                                finally { event.recycle() }
+                            }
+                            SystemClock.sleep(80)
+                        }
+                    }
+
                     // Compare from the result before a sorting decision, then return
                     // to the same retained scan result without starting a cursor.
                     val exactGroup = result.groups.single { it.kind == SimilarityKind.EXACT }
@@ -206,6 +246,35 @@ class SimilarityDeviceTest {
                     }
                     node("A · current")
                     assertEquals(first, shownPhoto(listOf(a, b)))
+                    // The identical-byte fixtures make the *rendered pixels* an
+                    // independent oracle for shared zoom/pan, not only state.
+                    val fitPixels = imageSamples(first)
+                    doubleTapPhoto(first)
+                    val zoomPixels = imageSamples(first)
+                    assertTrue("Double tap must change the actual fitted pixels",
+                        pixelDistance(fitPixels, zoomPixels) > 8.0)
+                    val viewport = photoBounds(first)
+                    assertTrue(device.swipe(viewport.centerX(), viewport.centerY(),
+                        viewport.centerX() - viewport.width() / 7, viewport.centerY(), 18))
+                    val panPixels = imageSamples(first)
+                    assertTrue("Enlarged photo must actually pan",
+                        pixelDistance(zoomPixels, panPixels) > 5.0)
+                    repeat(2) { index ->
+                        holdReference(cancel = index == 1) {
+                            node("B · reference 1/1")
+                            val reference = shownPhoto(listOf(a, b))
+                            assertNotEquals(first, reference)
+                            assertTrue("B must preserve A's actual magnification and focal point",
+                                pixelDistance(panPixels, imageSamples(reference)) <= 3.0)
+                        }
+                        node("A · current")
+                        assertEquals(first, shownPhoto(listOf(a, b)))
+                        assertTrue("Release/cancel must restore A without resetting the transform",
+                            pixelDistance(panPixels, imageSamples(first)) <= 3.0)
+                    }
+                    doubleTapPhoto(first)
+                    assertTrue("Reset zoom must restore the fitted viewport",
+                        pixelDistance(fitPixels, imageSamples(first)) <= 3.0)
                     // Swipes in comparison cannot classify or advance.
                     assertTrue(device.swipe(device.displayWidth / 5, device.displayHeight / 2,
                         device.displayWidth * 4 / 5, device.displayHeight / 2, 20))

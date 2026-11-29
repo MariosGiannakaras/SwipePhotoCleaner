@@ -115,12 +115,13 @@ internal fun SourceAlbumSheet(
         }
         pendingTree = null
     }
-    // The modal has its own window. Keep light clock/icons over the dark
-    // photo/scrim, and dark navigation icons over the light sheet surface.
+    // The modal has its own window. Theme-aware bars keep clock and
+    // navigation glyphs legible over the scrim and sheet surface.
     ModalBottomSheet(onDismissRequest = onDismiss,
         modifier = Modifier.statusBarsPadding(),
+        scrimColor = OrganizerPhotoSheetScrim,
         properties = ModalBottomSheetProperties(
-            isAppearanceLightStatusBars = false,
+            isAppearanceLightStatusBars = !LocalOrganizerDark.current,
             isAppearanceLightNavigationBars = !LocalOrganizerDark.current),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().imePadding().padding(bottom = 12.dp),

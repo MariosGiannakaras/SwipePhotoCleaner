@@ -77,6 +77,7 @@ internal fun SimilaritySheet(
             Dialog(onDismissRequest = { comparing = null },
                 properties = DialogProperties(usePlatformDefaultWidth = false,
                     decorFitsSystemWindows = false)) {
+                OrganizerFullscreenDialogBars()
                 SimilarityComparison(group.photos.first(), remember(group) { group.photos.drop(1) },
                     isCurrent, onClose = { comparing = null }, currentLabel = "A · first photo")
             }
@@ -84,12 +85,13 @@ internal fun SimilaritySheet(
         }
         LaunchedEffect(group) { comparing = null }
     }
-    // Reserve the status-bar region above the light sheet, even when
-    // expanded; the modal's independent system bars cover a dark photo.
+    // Reserve the status-bar region above the sheet. Its own window uses
+    // contrast appropriate to the dimmed theme chrome behind it.
     ModalBottomSheet(onDismissRequest = onClose,
         modifier = Modifier.statusBarsPadding(),
+        scrimColor = OrganizerPhotoSheetScrim,
         properties = ModalBottomSheetProperties(
-            isAppearanceLightStatusBars = false,
+            isAppearanceLightStatusBars = !LocalOrganizerDark.current,
             isAppearanceLightNavigationBars = !LocalOrganizerDark.current),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         // A modal owns a separate accessibility tree; expose the result

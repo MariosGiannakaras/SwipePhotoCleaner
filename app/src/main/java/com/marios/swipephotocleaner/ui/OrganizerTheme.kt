@@ -6,6 +6,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.unit.dp
 
 /** Appearance is independent of all media, Room decisions and sorting scopes. */
@@ -95,3 +98,27 @@ internal fun OrganizerTheme(appearance: Appearance, content: @Composable () -> U
         )
     }
 }
+
+/** A Compose Dialog owns its own Window; the Activity's appearance does not
+ * propagate reliably to edge-to-edge dialog bars (notably explicit Light/Dark
+ * when the Android system uses the opposite appearance). */
+@Composable
+internal fun OrganizerFullscreenDialogBars() {
+    val view = LocalView.current
+    val dark = LocalOrganizerDark.current
+    val window = (view.parent as? DialogWindowProvider)?.window
+    SideEffect {
+        window?.let {
+            val bars = WindowCompat.getInsetsController(it, it.decorView)
+            bars.isAppearanceLightStatusBars = !dark
+            bars.isAppearanceLightNavigationBars = !dark
+            it.isStatusBarContrastEnforced = false
+            it.isNavigationBarContrastEnforced = false
+        }
+    }
+}
+
+/** The covered status strip sits above theme chrome, not above the photo.
+ * At this scrim opacity dark glyphs remain legible on the light backdrop;
+ * dark mode uses light glyphs. Native Android consent windows are untouched. */
+internal val OrganizerPhotoSheetScrim = Color.Black.copy(alpha = .32f)

@@ -76,10 +76,12 @@ fun FolderPicker(
     }
     // A full-screen single-choice surface keeps the list searchable and
     // leaves path creation in a separate, cancellable dialog.
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(
+        usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+      OrganizerFullscreenDialogBars()
       Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }
-            .imePadding().padding(horizontal = 16.dp, vertical = 8.dp),
+            .safeDrawingPadding().imePadding().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onClose) { Text("Back") }

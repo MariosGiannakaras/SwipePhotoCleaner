@@ -23,10 +23,11 @@ class RestoredPairRouteDeviceTest {
     @Test fun restoredPairRouteWaitsForMatchingRoomRowRatherThanMountingNullMode() {
         val requested = mutableStateOf(42L)
         val loaded = mutableStateOf<FolderPair?>(null)
+        val authoritative = mutableStateOf(false)
         var backCount = 0
         compose.setContent {
             MaterialTheme {
-                ResolvedPairRoute(requested.value, loaded.value, { backCount++ }) { pair ->
+                ResolvedPairRoute(requested.value, loaded.value, { backCount++ }, authoritative.value) { pair ->
                     Text(if (pair == null) "Null mode" else "Pair " + pair.id)
                 }
             }
@@ -49,6 +50,17 @@ class RestoredPairRouteDeviceTest {
         compose.onNodeWithText("Pair 42").assertExists()
         compose.onAllNodesWithText("Loading folder pair…").assertCountEquals(0)
         compose.onAllNodesWithText("Null mode").assertCountEquals(0)
+
+        // A deleted configuration in an already loaded Room snapshot is
+        // not an indefinite loading state and must not mount a null Sort mode.
+        compose.runOnIdle {
+            loaded.value = null
+            authoritative.value = true
+        }
+        compose.onNodeWithText("This folder pair no longer exists.").assertExists()
+        compose.onAllNodesWithText("Null mode").assertCountEquals(0)
+        compose.onNodeWithText("Back").performClick()
+        compose.runOnIdle { assertEquals(2, backCount) }
 
         compose.runOnIdle {
             requested.value = -1L

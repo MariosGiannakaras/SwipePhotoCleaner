@@ -239,8 +239,11 @@ internal fun SimilarityComparison(
                 translationX = pan.x; translationY = pan.y
             }, ContentScale.Fit)
         }
-        Text("Compare only · nothing is sorted", Modifier.fillMaxWidth().padding(top = 8.dp),
-            textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        val failedDecode = !first.loading && first.bitmap == null || !second.loading && second.bitmap == null
+        Text(if (failedDecode) "One photo is unavailable. Choose another reference or go back."
+            else "Compare only · nothing is sorted", Modifier.fillMaxWidth().padding(top = 8.dp),
+            textAlign = TextAlign.Center,
+            color = if (failedDecode) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

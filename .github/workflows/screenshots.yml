@@ -235,7 +235,7 @@ jobs:
         id: android_summary
         if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery'
         shell: bash
-        run: python3 tools/summarize-ci-evidence.py android --lane connected --expected-tests ${{ matrix.lane == 'connected' && 33 || 30 }} --shard '${{ matrix.lane }}' --sources app/src/androidTest/java --reports app/build/outputs/androidTest-results/connected --trace "$RUNNER_TEMP/spc-a05-performance.txt" --stages "$RUNNER_TEMP/spc-emulator-stages.txt"
+        run: python3 tools/summarize-ci-evidence.py android --lane connected --expected-tests ${{ matrix.lane == 'connected' && 34 || 30 }} --shard '${{ matrix.lane }}' --sources app/src/androidTest/java --reports app/build/outputs/androidTest-results/connected --trace "$RUNNER_TEMP/spc-a05-performance.txt" --stages "$RUNNER_TEMP/spc-emulator-stages.txt"
       - name: 'Android evidence ${{ steps.android_summary.outputs.counts }}'
         if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery'
         run: 'true'

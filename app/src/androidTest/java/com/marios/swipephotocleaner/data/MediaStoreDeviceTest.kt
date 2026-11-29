@@ -28,6 +28,7 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.marios.swipephotocleaner.MainActivity
 import com.marios.swipephotocleaner.core.FolderRules
+import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.ui.OrganizerViewModel
 import com.marios.swipephotocleaner.ui.Appearance
 import com.marios.swipephotocleaner.ui.AppearancePreferences
@@ -99,18 +100,44 @@ class MediaStoreDeviceTest {
     @Test fun appearancePersistsAcrossRecreationWithoutChangingOrganizerState() = runBlocking<Unit> {
         val dao = AppDatabase.get(context).dao()
         val previous = AppearancePreferences.read(context)
-        val photo = create("theme_${System.nanoTime()}.jpg")
-        val pair = FolderPair(leftPath = "Pictures/ThemeA_${System.nanoTime()}/",
-            rightPath = "Pictures/ThemeB_${System.nanoTime()}/")
+        val token = System.nanoTime()
+        val source = "Pictures/SPCTheme_$token/"
+        val photo = create("theme_move_$token.jpg", source)
+        val trashPhoto = create("theme_trash_$token.jpg", source, Color.GREEN)
+        val a = create("theme_a_$token.jpg", source, Color.RED, 64, 64)
+        val b = create("theme_b_$token.jpg", source, Color.RED, 64, 64)
+        val pair = FolderPair(leftPath = "Pictures/ThemeA_$token/",
+            rightPath = "Pictures/ThemeB_$token/")
         val pairId = dao.savePair(pair)
         val savedPair = requireNotNull(dao.pairFor(pairId))
-        val item = MediaCatalog(context).loadPhotos().single { it.uri == photo }
-        val pending = PendingDecision(photo.toString(), pair.leftPath, "folder", item.path,
-            item.volume, item.name, item.captureMs, item.modifiedMs, sourceSize = item.size)
+        val catalog = MediaCatalog(context).loadPhotos().filter { it.uri in listOf(photo, trashPhoto, a, b) }
+        assertEquals(4, catalog.size)
+        fun decision(uri: Uri, path: String?, target: String): PendingDecision {
+            val item = catalog.single { it.uri == uri }
+            return PendingDecision(uri.toString(), path, target, item.path, item.volume, item.name,
+                item.captureMs, item.modifiedMs, sourceSize = item.size)
+        }
+        val pending = decision(photo, pair.leftPath, "folder")
+        val trash = decision(trashPhoto, null, "trash")
         dao.savePending(pending)
-        val originalHash = hash(photo)
-        val originalPath = metadata(photo).path
+        dao.savePending(trash)
+        val allPhotos = listOf(photo, trashPhoto, a, b)
+        val originalHashes = allPhotos.associateWith { hash(it) }
+        val originalPaths = allPhotos.associateWith { metadata(it).path }
+        val scopePrefs = context.getSharedPreferences("sort_scopes", Context.MODE_PRIVATE)
+        val scopeKey = "pair:$pairId:folders"
+        val folder = SortScope.folderKey(MediaStore.VOLUME_EXTERNAL_PRIMARY, source)
+        assertTrue(scopePrefs.edit().putStringSet(scopeKey, setOf(folder)).commit())
+        val cursorKey = SortScope(setOf(folder)).cursorKey("pair:$pairId")
+        val originalCursor = dao.progressFor(cursorKey)
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        fun node(selector: BySelector) = requireNotNull(device.wait(Until.findObject(selector), 20_000)) {
+            "Missing theme UI $selector: ${foregroundSnapshot(device)}"
+        }
+        fun backHome() {
+            device.pressBack()
+            node(By.res("homeList"))
+        }
         fun select(choice: Appearance) {
             findVisibleListNode(device, "settingsList", By.res("appearance:${choice.name}"),
                 "Appearance ${choice.label}") { foregroundSnapshot(device) }.click()
@@ -118,8 +145,21 @@ class MediaStoreDeviceTest {
             assertEquals(choice, AppearancePreferences.read(context))
         }
         fun openSettings() {
-            requireNotNull(device.wait(Until.findObject(By.desc("Settings")), 15_000)).click()
-            assertNotNull(device.wait(Until.findObject(By.res("settingsList")), 12_000))
+            node(By.desc("Settings")).click()
+            node(By.res("settingsList"))
+        }
+        suspend fun assertOrganizerUnchanged(choice: Appearance) {
+            assertEquals(choice, AppearancePreferences.read(context))
+            assertEquals(savedPair, dao.pairFor(pairId))
+            assertEquals(pending, dao.pendingFor(photo.toString()))
+            assertEquals(trash, dao.pendingFor(trashPhoto.toString()))
+            assertEquals(originalCursor, dao.progressFor(cursorKey))
+            for (uri in allPhotos) {
+                assertEquals(originalPaths[uri], metadata(uri).path)
+                assertEquals(originalHashes[uri], hash(uri))
+            }
+            assertNull(dao.pendingFor(a.toString()))
+            assertNull(dao.pendingFor(b.toString()))
         }
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -127,29 +167,229 @@ class MediaStoreDeviceTest {
                 for ((choice, suffix) in listOf(Appearance.LIGHT to "light", Appearance.DARK to "dark")) {
                     select(choice)
                     captureVisualEvidence("appearance-settings-$suffix")
-                    requireNotNull(device.wait(Until.findObject(By.text("Back")), 8_000)).click()
-                    assertNotNull(device.wait(Until.findObject(By.res("homeList")), 12_000))
+                    backHome()
                     findHomeNode(device, By.res("pairCard:$pairId"), "Theme fixture pair")
                     captureVisualEvidence("appearance-home-$suffix")
+
+                    findHomeNode(device, By.res("pairEdit:$pairId"), "Edit theme pair").click()
+                    node(By.text("Edit pair"))
+                    captureVisualEvidence("appearance-editor-$suffix")
+                    node(By.res("pairEditorLeftPicker")).click()
+                    node(By.res("folderPickerSearch"))
+                    assertThemedPhotoStatusBar(scenario, "Full-screen folder picker $suffix")
+                    captureVisualEvidence("appearance-folder-picker-$suffix")
+                    device.pressBack()
+                    node(By.res("pairEditorSave"))
+                    backHome()
+
+                    findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Move queue").click()
+                    node(By.text("1 pending photo"))
+                    node(By.res("reviewSelectionToggle")).click()
+                    node(By.desc("Select all")).click()
+                    node(By.res("reviewExecute:move:1"))
+                    captureVisualEvidence("appearance-move-review-$suffix")
+                    node(By.res("reviewSelectionToggle")).click()
+                    node(By.res("reviewTile:$photo")).click()
+                    node(By.res("albumPreview"))
+                    node(By.desc("Photo"))
+                    captureVisualEvidence("appearance-preview-$suffix")
+                    assertTrue(device.swipe(device.displayWidth / 2, device.displayHeight / 2,
+                        device.displayWidth / 2, device.displayHeight / 2, 160))
+                    node(By.text("Photo information"))
+                    assertThemedPhotoStatusBar(scenario, "Photo information $suffix")
+                    captureVisualEvidence("appearance-info-$suffix")
+                    node(By.text("Done")).click()
+                    device.pressBack()
+                    node(By.res("reviewGrid"))
+                    backHome()
+
+                    findHomeNode(device, By.res("homePendingTrash"), "Pending trash").click()
+                    node(By.text("1 pending photo"))
+                    node(By.res("reviewSelectionToggle")).click()
+                    node(By.desc("Select all")).click()
+                    node(By.res("reviewExecute:trash:1"))
+                    captureVisualEvidence("appearance-trash-review-$suffix")
+                    backHome()
+
+                    findHomeNode(device, By.res("pairSort:$pairId"), "Sort theme pair").click()
+                    node(By.textStartsWith("2 remaining ·"))
+                    node(By.desc("Photo"))
+                    captureVisualEvidence("appearance-sort-$suffix")
+                    node(By.res("sortSourceAlbums")).click()
+                    node(By.text("Source albums"))
+                    assertThemedPhotoStatusBar(scenario, "Source albums $suffix")
+                    captureVisualEvidence("appearance-source-albums-$suffix")
+                    device.pressBack()
+                    node(By.res("sortSimilarPhotos").enabled(true)).click()
+                    node(By.text("Possible matches only. Compare before sorting."))
+                    node(By.text("2 photos"))
+                    assertThemedPhotoStatusBar(scenario, "Similarity results $suffix")
+                    captureVisualEvidence("appearance-similarity-$suffix")
+                    device.pressBack()
+                    node(By.desc("Close sorting")).click()
+                    node(By.res("homeList"))
+
+                    findHomeNode(device, By.res("homeCompare"), "Compare A/B").click()
+                    node(By.res("galleryCompareSearch")).text = "SPCTheme_$token"
+                    settleEditorInput(scenario, device)
+                    node(By.res("galleryComparePhoto:$a")).click()
+                    node(By.res("galleryComparePhoto:$b")).click()
+                    settleEditorInput(scenario, device)
+                    node(By.res("galleryCompareOpen").enabled(true))
+                    captureVisualEvidence("appearance-ab-picker-$suffix")
+                    node(By.res("galleryCompareOpen").enabled(true)).click()
+                    node(By.res("compareToggle").enabled(true))
+                    node(By.text("A · first photo"))
+                    captureVisualEvidence("appearance-ab-comparison-$suffix")
+                    device.pressBack()
+                    node(By.res("galleryCompareSearch"))
+                    backHome()
+
                     scenario.recreate()
-                    assertNotNull(device.wait(Until.findObject(By.res("homeList")), 15_000))
-                    assertEquals(choice, AppearancePreferences.read(context))
-                    assertEquals(savedPair, dao.pairFor(pairId))
-                    assertEquals(pending, dao.pendingFor(photo.toString()))
-                    assertEquals(originalPath, metadata(photo).path)
-                    assertEquals(originalHash, hash(photo))
+                    node(By.res("homeList"))
+                    assertOrganizerUnchanged(choice)
                     openSettings()
                 }
                 select(Appearance.SYSTEM)
                 scenario.recreate()
-                assertEquals(Appearance.SYSTEM, AppearancePreferences.read(context))
-                assertEquals(savedPair, dao.pairFor(pairId))
-                assertEquals(pending, dao.pendingFor(photo.toString()))
+                node(By.res("settingsList"))
+                assertOrganizerUnchanged(Appearance.SYSTEM)
+                // The test owns a disposable emulator. Change the real OS
+                // UI mode, observe the Activity configuration and actual bars,
+                // then restore the original global setting even on failure.
+                val previousMode = device.executeShellCommand("cmd uimode night").trim()
+                    .substringAfter("Night mode: ").trim()
+                assertTrue("Unexpected emulator night mode: $previousMode",
+                    previousMode in setOf("yes", "no", "auto"))
+                try {
+                    for ((mode, dark) in listOf("yes" to true, "no" to false)) {
+                        device.executeShellCommand("cmd uimode night $mode")
+                        val deadline = SystemClock.uptimeMillis() + 15_000
+                        var matched = false
+                        do {
+                            node(By.res("settingsList"))
+                            scenario.onActivity { activity ->
+                                val night = activity.resources.configuration.uiMode and
+                                    android.content.res.Configuration.UI_MODE_NIGHT_MASK
+                                matched = (night == android.content.res.Configuration.UI_MODE_NIGHT_YES) == dark
+                            }
+                            if (!matched) SystemClock.sleep(200)
+                        } while (!matched && SystemClock.uptimeMillis() < deadline)
+                        assertTrue("System appearance did not follow OS night mode $mode", matched)
+                        assertThemedPhotoStatusBar(scenario, "System appearance $mode")
+                        assertOrganizerUnchanged(Appearance.SYSTEM)
+                    }
+                } finally {
+                    device.executeShellCommand("cmd uimode night $previousMode")
+                }
             }
         } finally {
             AppearancePreferences.write(context, previous)
-            dao.removePending(listOf(photo.toString()))
+            scopePrefs.edit().remove(scopeKey).remove("pair:$pairId:range").commit()
+            dao.removePending(listOf(photo.toString(), trashPhoto.toString()))
             dao.deletePair(savedPair)
+        }
+    }
+
+    @Test fun sharedAliasAndRemovePairPreservePendingMediaAcrossRelaunch() = runBlocking<Unit> {
+        val token = System.nanoTime()
+        val shared = "Pictures/SPCShared_$token/"
+        val orphan = "Pictures/SPCOrphan_$token/"
+        val other = "Pictures/SPCOther_$token/"
+        val a = create("shared_$token.jpg")
+        val b = create("orphan_$token.jpg")
+        val sharedEntry = decision(a, shared)
+        val orphanEntry = decision(b, orphan)
+        val dao = AppDatabase.get(context).dao()
+        val firstId = dao.savePair(FolderPair(leftPath = shared, rightPath = orphan))
+        val secondId = dao.savePair(FolderPair(leftPath = shared, rightPath = other))
+        val first = requireNotNull(dao.pairFor(firstId))
+        val second = requireNotNull(dao.pairFor(secondId))
+        val firstProgress = SortProgress("pair:$firstId", 123L, 1L)
+        val secondProgress = SortProgress("pair:$secondId", 456L, 2L)
+        dao.saveProgress(firstProgress)
+        dao.saveProgress(secondProgress)
+        dao.savePending(sharedEntry)
+        dao.savePending(orphanEntry)
+        val hashes = listOf(a, b).associateWith { hash(it) }
+        val providerRows = listOf(a, b).associateWith { metadata(it) }
+        val alias = "Shared renamed"
+        val key = FolderRules.directoryKey(shared)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        fun node(selector: BySelector) = requireNotNull(device.wait(Until.findObject(selector), 20_000)) {
+            "Missing pair removal UI $selector: ${foregroundSnapshot(device)}"
+        }
+        fun edit(id: Long) {
+            findHomeNode(device, By.res("pairEdit:$id"), "Edit pair $id").click()
+            node(By.text("Edit pair"))
+        }
+        fun remove() {
+            findVisibleListNode(device, "pairEditorForm", By.res("pairEditorRemove"), "Remove pair") {
+                foregroundSnapshot(device)
+            }.click()
+            node(By.text("Remove pair?"))
+            node(By.textStartsWith("$alias · 1 pending"))
+            node(By.textStartsWith("SPCOrphan_$token · 1 pending"))
+        }
+        suspend fun unchangedMedia() {
+            assertEquals(sharedEntry, dao.pendingFor(a.toString()))
+            assertEquals(orphanEntry, dao.pendingFor(b.toString()))
+            assertEquals(second, dao.pairFor(secondId))
+            assertEquals(secondProgress, dao.progressFor(secondProgress.modeKey))
+            assertEquals(alias, dao.observeDestinationAliases().first().single { it.pathKey == key }.name)
+            for (uri in listOf(a, b)) {
+                assertEquals(hashes[uri], hash(uri))
+                assertEquals(providerRows[uri], metadata(uri))
+            }
+        }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                edit(firstId)
+                node(By.res("pairEditorLeftName")).text = alias
+                settleEditorInput(scenario, device)
+                node(By.res("pairEditorSave").enabled(true)).click()
+                node(By.res("homeList"))
+                unchangedMedia()
+                edit(secondId)
+                assertEquals(alias, node(By.res("pairEditorLeftName")).text)
+                device.pressBack()
+                node(By.res("homeList"))
+                edit(firstId)
+                remove()
+                captureVisualEvidence("pair-remove-confirmation")
+                node(By.text("Cancel")).click()
+                assertEquals(first, dao.pairFor(firstId))
+                assertEquals(firstProgress, dao.progressFor(firstProgress.modeKey))
+                unchangedMedia()
+                remove()
+                node(By.res("confirmRemovePair")).click()
+                node(By.res("homeList"))
+                assertNull(dao.pairFor(firstId))
+                assertNull(dao.progressFor(firstProgress.modeKey))
+                unchangedMedia()
+                scenario.recreate()
+                node(By.res("homeList"))
+                findHomeNode(device, By.res("pendingFolder:$orphan"), "Orphaned pending destination")
+                captureVisualEvidence("pair-remove-orphan-home")
+                findHomeNode(device, By.res("pendingFolder:$orphan"), "Orphaned pending destination").click()
+                node(By.text("1 pending photo"))
+                node(By.res("reviewTile:$b"))
+                device.pressBack()
+                node(By.res("homeList"))
+                findHomeNode(device, By.res("folderPreview:$shared"), "Shared pending destination").click()
+                node(By.text(alias))
+                node(By.text("1 pending photo"))
+                node(By.res("reviewTile:$a"))
+                unchangedMedia()
+                assertNull(dao.pairFor(firstId))
+            }
+        } finally {
+            dao.removePending(listOf(a.toString(), b.toString()))
+            dao.deletePair(first)
+            dao.deletePair(second)
+            dao.clearPairProgress("pair:$firstId")
+            dao.clearPairProgress("pair:$secondId")
+            dao.clearDestinationAlias(key)
         }
     }
 
@@ -4118,7 +4358,7 @@ class MediaStoreDeviceTest {
                 awaitText("All photos").click()
                 awaitText("Source albums")
                 awaitText(album).click()
-                try { assertDarkPhotoSheetStatusBar(scenario, "Source albums") }
+                try { assertThemedPhotoStatusBar(scenario, "Source albums") }
                 finally { captureVisualEvidence("sort-source-albums") }
                 awaitText("Apply").click()
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
@@ -4134,7 +4374,7 @@ class MediaStoreDeviceTest {
                 awaitText("scope_recent_$token.jpg")
                 // Done remains visible without scrolling the metadata.
                 assertNotNull(device.wait(Until.findObject(By.text("Format")), 12_000))
-                try { assertDarkPhotoSheetStatusBar(scenario, "Photo information") }
+                try { assertThemedPhotoStatusBar(scenario, "Photo information") }
                 finally { captureVisualEvidence("sort-info") }
                 awaitText("Done").click()
                 awaitText("Last 7 days")
