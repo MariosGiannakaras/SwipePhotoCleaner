@@ -86,6 +86,9 @@ import androidx.compose.ui.state.ToggleableState
 import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.SortCursor
 import com.marios.swipephotocleaner.core.SortKey
+import com.marios.swipephotocleaner.core.SortOrder
+import com.marios.swipephotocleaner.data.sortKey
+import androidx.activity.compose.BackHandler
 import com.marios.swipephotocleaner.data.BatchReceipt
 import com.marios.swipephotocleaner.data.ExcludedFolder
 import com.marios.swipephotocleaner.data.asFolderRules
@@ -416,6 +419,14 @@ fun PairEditorScreen(
             right = path
         }
     }
+    var discardDraft by rememberSaveable { mutableStateOf(false) }
+    val dirty = left != pair?.leftPath.orEmpty() || right != pair?.rightPath.orEmpty() ||
+        showLeft != (pair?.showLeftSource ?: false) || showRight != (pair?.showRightSource ?: false) ||
+        leftDraft != null || rightDraft != null
+    fun closeEditor() {
+        if (!saving) { if (dirty) discardDraft = true else onBack() }
+    }
+    BackHandler(enabled = dirty || saving) { closeEditor() }
     val l = FolderRules.normalize(left)
     val r = FolderRules.normalize(right)
     val sameDestination = l != null && r != null && FolderRules.sameDirectory(l, r)
@@ -429,12 +440,21 @@ fun PairEditorScreen(
         destinationPreviews(listOfNotNull(l, r).toSet(), pending, photos)
     }
     Column(Modifier.fillMaxSize().imePadding().semantics { testTagsAsResourceId = true }) {
-        Header(if (pair == null) "New pair" else "Edit pair", onBack)
+        Header(if (pair == null) "New pair" else "Edit pair", ::closeEditor)
         Column(
             Modifier.weight(1f).fillMaxWidth().testTag("pairEditorForm")
                 .verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            TextButton(enabled = !saving, onClick = {
+                val oldLeft = left; left = right; right = oldLeft
+                val oldDraft = leftDraft; leftDraft = rightDraft; rightDraft = oldDraft
+                val oldFlag = showLeft; showLeft = showRight; showRight = oldFlag
+            }) { Text("Swap left and right") }
+            if (l != null && r != null && !sameDestination &&
+                (FolderRules.isWithin(l, r) || FolderRules.isWithin(r, l))) Text(
+                "Destinations overlap as parent and child. Check which source folders are visible.",
+                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             PairDestinationEditor("Left", left, l, leftDraft, { leftDraft = it },
                 { updatePath("left", it) }, { openPicker("left") },
                 aliases, l?.let { covers[it] }, leftError, showLeft,
@@ -475,6 +495,11 @@ fun PairEditorScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("pairEditorSave")
         ) { Text(if (saving) "Saving…" else "Save pair") }
     }
+    if (discardDraft) AlertDialog(onDismissRequest = { discardDraft = false },
+        title = { Text("Discard unsaved changes?") },
+        text = { Text("Your saved pair and pending decisions will not change.") },
+        confirmButton = { TextButton(onClick = { discardDraft = false; onBack() }) { Text("Discard") } },
+        dismissButton = { TextButton(onClick = { discardDraft = false }) { Text("Continue editing") } })
     if (pickerFor != null) FolderPicker(knownPaths, photos, aliases = aliases, onChoose = { path ->
         updatePath(pickerFor.orEmpty(), path)
         pickerFor = null
@@ -751,6 +776,11 @@ fun SortDeckScreen(
     }
     var showAlbums by rememberSaveable(baseMode) { mutableStateOf(false) }
     var showDates by remember { mutableStateOf(false) }
+    var showOrder by remember { mutableStateOf(false) }
+    var showCustomPeriod by remember { mutableStateOf(false) }
+    var customStart by rememberSaveable { mutableStateOf("") }
+    var customEnd by rememberSaveable { mutableStateOf("") }
+    var showSummary by remember { mutableStateOf(false) }
     var showTypes by remember { mutableStateOf(false) }
     var showQueues by remember { mutableStateOf(false) }
     var showDecisionMenu by remember { mutableStateOf(false) }
@@ -809,9 +839,8 @@ fun SortDeckScreen(
             ))
         }
     }
-    val cutoff = remember(scope.range, now) { scope.range.cutoff(now, ZoneId.systemDefault()) }
-    val datedSources = remember(visibleSources, cutoff, now) {
-        visibleSources.filter { matchesSortTime(it.captureMs, it.modifiedMs, cutoff, now.toEpochMilli()) }
+    val datedSources = remember(visibleSources, scope, now) {
+        visibleSources.filter { scope.matchesTime(it.captureMs, it.modifiedMs, now, ZoneId.systemDefault()) }
     }
     val remaining = remember(datedSources, pendingUris, reviewedUris) {
         datedSources.filter {
@@ -827,8 +856,11 @@ fun SortDeckScreen(
         remaining.filter { scope.containsFolder(it.volume, it.path) }
     }
     val similarityOptions = remember(baseOptions) { baseOptions.filter { it.kind == MediaKind.PHOTO } }
-    val options = remember(baseOptions, groupPhotos) {
-        if (groupPhotos == null) baseOptions else baseOptions.filter { it in groupPhotos }
+    val options = remember(baseOptions, groupPhotos, scope.order) {
+        val items = if (groupPhotos == null) baseOptions else baseOptions.filter { it in groupPhotos }
+        if (scope.order == SortOrder.NEWEST) items else items.sortedWith(
+            compareByDescending<GalleryPhoto> { it.sortKey(scope.order).captureMs }
+                .thenByDescending { it.id }.thenByDescending { it.volume })
     }
     val albums = remember(visibleSources, remaining) { sourceAlbums(visibleSources, remaining) }
     val classifiedFraction = if (scoped.isEmpty()) 0f else
@@ -850,7 +882,7 @@ fun SortDeckScreen(
             }
         }
     }
-    val cursorKeys = remember(options) { options.map { SortKey(it.chronologicalMs, it.id, it.volume) } }
+    val cursorKeys = remember(options, scope.order) { options.map { it.sortKey(scope.order) } }
     val index = remember(cursorKeys, anchor) { SortCursor.nextIndex(cursorKeys, anchor) }
     // Never show the first image as an actionable swipe before saved progress loads.
     val current = if (scopeReady && cursorLoaded && scopeGalleryReady && !scopeSaving) options.getOrNull(index) else null
@@ -889,10 +921,10 @@ fun SortDeckScreen(
             return false
         }
         val previousAnchor = anchor
-        val nextCursor = SortKey(item.chronologicalMs, item.id, item.volume)
+        val nextCursor = item.sortKey(scope.order)
         isCommitting = true
         anchor = nextCursor
-        viewModel.saveProgress(modeKey, item, permissionRevision) { saved ->
+        viewModel.saveProgress(modeKey, item, permissionRevision, scope.order) { saved ->
             if (!saved) anchor = previousAnchor
             isCommitting = false
         }
@@ -911,15 +943,15 @@ fun SortDeckScreen(
             viewModel.report("Photo already belongs to that folder. Choose the other side.")
             return false
         }
-        val nextCursor = next?.let { SortKey(it.chronologicalMs, it.id, it.volume) } ?: SortCursor.END
+        val nextCursor = next?.let { it.sortKey(scope.order) } ?: SortCursor.END
         isCommitting = true
         localQueued = localQueued + photo.uri.toString()
         anchor = nextCursor
         // Room commits the decision and cursor atomically. Roll back optimistic UI on failure.
-        viewModel.decide(photo, destination, pair == null, right, modeKey, nextCursor, permissionRevision) { saved ->
+        viewModel.decide(photo, destination, pair == null, right, modeKey, nextCursor, permissionRevision, scope.order) { saved ->
             if (!saved) {
                 localQueued = localQueued - photo.uri.toString()
-                anchor = SortKey(photo.chronologicalMs, photo.id, photo.volume)
+                anchor = photo.sortKey(scope.order)
             }
             isCommitting = false
         }
@@ -951,11 +983,11 @@ fun SortDeckScreen(
         val photo = current ?: return
         if (isCommitting) return
         val previous = anchor
-        val nextCursor = next?.let { SortKey(it.chronologicalMs, it.id, it.volume) } ?: SortCursor.END
+        val nextCursor = next?.let { it.sortKey(scope.order) } ?: SortCursor.END
         isCommitting = true
         localQueued = localQueued + photo.uri.toString()
         anchor = nextCursor
-        viewModel.defer(photo, modeKey, nextCursor, permissionRevision) { saved ->
+        viewModel.defer(photo, modeKey, nextCursor, permissionRevision, scope.order) { saved ->
             if (!saved) {
                 localQueued = localQueued - photo.uri.toString()
                 anchor = previous
@@ -1031,7 +1063,14 @@ fun SortDeckScreen(
                             } else null,
                             onClick = {
                                 showDates = false
-                                setScope(scope.copy(range = range))
+                                when (range) {
+                                    SortRange.CUSTOM -> showCustomPeriod = true
+                                    SortRange.SINCE_LAST -> viewModel.readLastReview(baseMode) { last ->
+                                        if (last == null) viewModel.report("No previous review is recorded for this mode.")
+                                        else setScope(scope.copy(range = range, periodStart = last, periodEnd = null))
+                                    }
+                                    else -> setScope(scope.copy(range = range, periodStart = null, periodEnd = null))
+                                }
                             })
                     }
                 }
@@ -1208,6 +1247,14 @@ fun SortDeckScreen(
                     Icon(Icons.Default.MoreVert, contentDescription = "Local decisions")
                 }
                 DropdownMenu(showDecisionMenu, onDismissRequest = { showDecisionMenu = false }) {
+                    DropdownMenuItem(text = { Text("Order · ${scope.order.label}") },
+                        onClick = { showDecisionMenu = false; showOrder = true })
+                    DropdownMenuItem(text = { Text(if (scope.includeSubfolders) "Use exact albums" else "Include selected albums’ subfolders") },
+                        onClick = { showDecisionMenu = false; setScope(scope.copy(includeSubfolders = !scope.includeSubfolders)) })
+                    DropdownMenuItem(text = { Text("Skip current (no decision)") }, enabled = next != null,
+                        onClick = { showDecisionMenu = false; next?.let(::rememberPhoto) })
+                    DropdownMenuItem(text = { Text("Session summary") },
+                        onClick = { showDecisionMenu = false; showSummary = true })
                     DropdownMenuItem(text = { Text("Defer current media") },
                         enabled = current != null && scopeGalleryReady,
                         onClick = { showDecisionMenu = false; deferCurrent() })
@@ -1223,6 +1270,35 @@ fun SortDeckScreen(
             color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
         )
     }
+    if (showOrder) AlertDialog(onDismissRequest = { showOrder = false }, title = { Text("Sort order") },
+        text = { Column { SortOrder.entries.forEach { order ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(scope.order == order, onClick = { showOrder = false; setScope(scope.copy(order = order)) })
+                Text(order.label)
+            }
+        } } }, confirmButton = { TextButton(onClick = { showOrder = false }) { Text("Cancel") } })
+    if (showCustomPeriod) {
+        val zone = ZoneId.systemDefault()
+        val start = runCatching { java.time.LocalDate.parse(customStart).atStartOfDay(zone).toInstant().toEpochMilli() }.getOrNull()
+        val end = runCatching { java.time.LocalDate.parse(customEnd).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1 }.getOrNull()
+        AlertDialog(onDismissRequest = { showCustomPeriod = false }, title = { Text("Custom capture period") },
+            text = { Column {
+                OutlinedTextField(customStart, { customStart = it }, label = { Text("From (YYYY-MM-DD)") }, singleLine = true)
+                OutlinedTextField(customEnd, { customEnd = it }, label = { Text("To (YYYY-MM-DD)") }, singleLine = true)
+            } },
+            confirmButton = { TextButton(enabled = start != null && end != null && start <= end, onClick = {
+                showCustomPeriod = false; setScope(scope.copy(range = SortRange.CUSTOM, periodStart = start, periodEnd = end))
+            }) { Text("Apply") } },
+            dismissButton = { TextButton(onClick = { showCustomPeriod = false }) { Text("Cancel") } })
+    }
+    if (showSummary) AlertDialog(onDismissRequest = { showSummary = false }, title = { Text("Sort session summary") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("${scoped.size} in current scope")
+            Text("${options.size} unclassified · ${scoped.count { it.uri.toString() in savedPendingUris }} pending")
+            Text("${scoped.count { reviewByUri[it.uri.toString()]?.action == "keep" && it.uri.toString() in reviewedUris }} kept · ${scoped.count { reviewByUri[it.uri.toString()]?.action == "defer" && it.uri.toString() in reviewedUris }} deferred")
+            Text("Skipped media are still unclassified.")
+        } }, confirmButton = { TextButton(onClick = { showSummary = false; onReview(null, false) }) { Text("Review pending") } },
+        dismissButton = { TextButton(onClick = { showSummary = false }) { Text("Done") } })
     confirmUndo?.let { event ->
         val photo = photos.firstOrNull { event.matches(it) }
         AlertDialog(onDismissRequest = { confirmUndo = null },
@@ -1259,8 +1335,8 @@ fun SortDeckScreen(
                                         showReviewed = false
                                         if (photo in datedSources && scope.containsFolder(photo.volume, photo.path) &&
                                             (groupPhotos == null || photo in groupPhotos)) {
-                                            viewModel.saveProgress(modeKey, photo, permissionRevision) { positioned ->
-                                                if (positioned) anchor = SortKey(photo.chronologicalMs, photo.id, photo.volume)
+                                            viewModel.saveProgress(modeKey, photo, permissionRevision, scope.order) { positioned ->
+                                                if (positioned) anchor = photo.sortKey(scope.order)
                                                 isCommitting = false
                                             }
                                         } else isCommitting = false

@@ -280,6 +280,10 @@ interface OrganizerDao {
         return true
     }
 
+    @Query("""SELECT MAX(createdAt) FROM decision_events WHERE state != 'undone' AND
+        (modeKey = :base OR substr(modeKey,1,length(:base)+1) = :base || ':')""")
+    suspend fun lastReviewedAt(base: String): Long?
+
     @Query("SELECT * FROM decision_events WHERE state = 'active' ORDER BY id DESC LIMIT 1")
     fun observeUndoEvent(): Flow<List<DecisionEvent>>
 

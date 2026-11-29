@@ -8,13 +8,16 @@ import java.util.Base64
 
 /** Positive source filters can only narrow the already eligible MediaStore catalog. */
 enum class SortRange(val label: String) {
-    ALL("All time"), WEEK("Last 7 days"), MONTH("Last 30 days"), YEAR("Last 12 months");
+    ALL("All time"), WEEK("Last 7 days"), MONTH("Last 30 days"), YEAR("Last 12 months"),
+    THIS_MONTH("This calendar month"), THIS_YEAR("This calendar year"), CUSTOM("Custom period"), SINCE_LAST("Since last review");
 
     fun cutoff(now: Instant, zone: ZoneId): Long? = when (this) {
-        ALL -> null
+        ALL, CUSTOM, SINCE_LAST -> null
         WEEK -> now.minus(7, ChronoUnit.DAYS).toEpochMilli()
         MONTH -> now.minus(30, ChronoUnit.DAYS).toEpochMilli()
         YEAR -> now.atZone(zone).minusMonths(12).toInstant().toEpochMilli()
+        THIS_MONTH -> now.atZone(zone).toLocalDate().withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        THIS_YEAR -> now.atZone(zone).toLocalDate().withDayOfYear(1).atStartOfDay(zone).toInstant().toEpochMilli()
     }
 }
 
@@ -31,28 +34,65 @@ enum class MediaTypeFilter(val label: String, val allSourcesLabel: String) {
     }
 }
 
+/** All cursors remain descending SortKeys; negate ascending priorities,
+ * with unknown sizes/dates always last and END reserved. */
+enum class SortOrder(val label: String) {
+    NEWEST("Newest first"), OLDEST("Oldest first"), LARGEST("Largest first"), SMALLEST("Smallest first");
+    fun value(date: Long, bytes: Long): Long = when (this) {
+        NEWEST -> date.coerceAtLeast(0)
+        OLDEST -> if (date > 0) -date else Long.MIN_VALUE + 1
+        LARGEST -> bytes.coerceAtLeast(0)
+        SMALLEST -> if (bytes > 0) -bytes else Long.MIN_VALUE + 1
+    }
+}
+
 /** An empty folder set means all eligible sources; a missing selected folder never widens it. */
 data class SortScope(
     val folders: Set<String> = emptySet(),
     val range: SortRange = SortRange.ALL,
-    val mediaType: MediaTypeFilter = MediaTypeFilter.PHOTOS
+    val mediaType: MediaTypeFilter = MediaTypeFilter.PHOTOS,
+    val order: SortOrder = SortOrder.NEWEST,
+    val periodStart: Long? = null,
+    val periodEnd: Long? = null,
+    val includeSubfolders: Boolean = false
 ) {
+    private val decodedFolders by lazy { folders.mapNotNull(::decodeFolderKey) }
     fun containsFolder(volume: String, path: String) =
-        folders.isEmpty() || folderKey(volume, path) in folders
+        folders.isEmpty() || folderKey(volume, path) in folders ||
+            (includeSubfolders && decodedFolders.any { it.first == volume && FolderRules.isWithin(path, it.second) })
+
+    fun matchesTime(capture: Long?, modified: Long?, now: Instant, zone: ZoneId): Boolean {
+        val cutoff = if (range == SortRange.CUSTOM || range == SortRange.SINCE_LAST) periodStart
+            else range.cutoff(now, zone)
+        val end = if (range == SortRange.CUSTOM) minOf(periodEnd ?: now.toEpochMilli(), now.toEpochMilli())
+            else now.toEpochMilli()
+        return matchesSortTime(capture, modified, cutoff, end)
+    }
 
     // The default retains pre-upgrade cursors. Other scopes have independent
     // Room cursors, so switching albums does not overwrite earlier progress.
     fun cursorKey(mode: String): String {
-        if (folders.isEmpty() && range == SortRange.ALL && mediaType == MediaTypeFilter.PHOTOS) return mode
+        val legacy = order == SortOrder.NEWEST && periodStart == null && periodEnd == null && !includeSubfolders
+        if (legacy && folders.isEmpty() && range == SortRange.ALL && mediaType == MediaTypeFilter.PHOTOS) return mode
         // Preserve every previous photo-only scope key, including date/album
         // variants. Distinct prefixed keys isolate video and mixed cursors.
         val prefix = if (mediaType == MediaTypeFilter.PHOTOS) "" else "media:${mediaType.name}:"
-        val input = prefix + range.name + folders.sorted().joinToString("") { "${it.length}:$it" }
+        val extra = if (legacy) "" else "order:${order.name}:start:$periodStart:end:$periodEnd:tree:$includeSubfolders:"
+        val input = extra + prefix + range.name + folders.sorted().joinToString("") { "${it.length}:$it" }
         val hash = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
         return mode + ":scope:" + Base64.getUrlEncoder().withoutPadding().encodeToString(hash)
     }
 
     companion object {
+        private fun decodeFolderKey(key: String): Pair<String, String>? = runCatching {
+            val raw = String(Base64.getUrlDecoder().decode(key), Charsets.UTF_8)
+            val split = raw.indexOf(':')
+            val length = raw.substring(0, split).toInt()
+            val start = split + 1
+            require(length > 0 && start + length < raw.length)
+            raw.substring(start, start + length) to raw.substring(start + length)
+        }.getOrNull()
+
         // Length prefix preserves identity across storage volumes and exact paths.
         // Base64 is safe for persisted preference strings, even for unusual names.
         fun folderKey(volume: String, path: String): String =

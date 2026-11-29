@@ -65,6 +65,9 @@ internal fun mediaCollection(kind: MediaKind, volume: String): Uri =
     if (kind == MediaKind.VIDEO) MediaStore.Video.Media.getContentUri(volume)
     else MediaStore.Images.Media.getContentUri(volume)
 
+fun GalleryPhoto.sortKey(order: com.marios.swipephotocleaner.core.SortOrder) =
+    com.marios.swipephotocleaner.core.SortKey(order.value(chronologicalMs, size), id, volume)
+
 internal fun sortGallery(items: List<GalleryPhoto>): List<GalleryPhoto> =
     items.sortedWith(compareByDescending<GalleryPhoto> { it.chronologicalMs }
         .thenByDescending { it.id }.thenByDescending { it.volume })

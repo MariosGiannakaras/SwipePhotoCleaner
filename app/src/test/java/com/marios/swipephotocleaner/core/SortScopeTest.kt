@@ -65,4 +65,33 @@ class SortScopeTest {
             SortRange.YEAR.cutoff(now, zone))
         assertNull(SortRange.ALL.cutoff(now, zone))
     }
+    @Test fun alternateOrdersIsolateLegacyCursorAndUnknownSizeSortsLast() {
+        val base = SortScope()
+        assertNotEquals(base.cursorKey("keep-trash"), base.copy(order = SortOrder.SMALLEST).cursorKey("keep-trash"))
+        assertTrue(SortOrder.SMALLEST.value(0, 10) > SortOrder.SMALLEST.value(0, 100))
+        assertTrue(SortOrder.SMALLEST.value(0, 100) > SortOrder.SMALLEST.value(0, 0))
+        assertTrue(SortOrder.OLDEST.value(10, 0) > SortOrder.OLDEST.value(20, 0))
+        assertTrue(SortOrder.LARGEST.value(0, 100) > SortOrder.LARGEST.value(0, 10))
+    }
+
+    @Test fun subtreeIsExplicitAndNeverCrossesVolume() {
+        val scope = SortScope(setOf(SortScope.folderKey("external_primary", "Pictures/Parent/")))
+        assertFalse(scope.containsFolder("external_primary", "Pictures/Parent/Child/"))
+        assertTrue(scope.copy(includeSubfolders = true).containsFolder("external_primary", "Pictures/Parent/Child/"))
+        assertFalse(scope.copy(includeSubfolders = true).containsFolder("secondary", "Pictures/Parent/Child/"))
+        assertFalse(scope.copy(includeSubfolders = true).containsFolder("external_primary", "Pictures/ParentOther/"))
+    }
+
+    @Test fun customAndCalendarPeriodKeepExactTimeBounds() {
+        val now = java.time.Instant.parse("2026-02-18T12:00:00Z")
+        val zone = java.time.ZoneId.of("UTC")
+        val calendar = SortScope(range = SortRange.THIS_MONTH)
+        assertTrue(calendar.matchesTime(java.time.Instant.parse("2026-02-01T00:00:00Z").toEpochMilli(), null, now, zone))
+        assertFalse(calendar.matchesTime(java.time.Instant.parse("2026-01-31T23:59:59Z").toEpochMilli(), null, now, zone))
+        val custom = SortScope(range = SortRange.CUSTOM, periodStart = 1000, periodEnd = 2000)
+        assertTrue(custom.matchesTime(1000, null, now, zone))
+        assertTrue(custom.matchesTime(2000, null, now, zone))
+        assertFalse(custom.matchesTime(2001, null, now, zone))
+        assertNotEquals(custom.cursorKey("keep-trash"), custom.copy(periodEnd = 3000).cursorKey("keep-trash"))
+    }
 }

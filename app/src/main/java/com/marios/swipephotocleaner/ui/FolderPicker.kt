@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,15 +45,23 @@ fun FolderPicker(
     onClose: () -> Unit,
     aliases: Map<String, String> = emptyMap()
 ) {
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("recent_folders", android.content.Context.MODE_PRIVATE) }
+    val recent = remember(preferences, exclusions) {
+        if (exclusions) emptyList() else runCatching {
+            val array = org.json.JSONArray(preferences.getString("paths", "[]"))
+            (0 until array.length()).mapNotNull { FolderRules.normalize(array.getString(it)) }.distinct().take(12)
+        }.getOrDefault(emptyList())
+    }
     var showNewFolder by rememberSaveable { mutableStateOf(false) }
     var newFolder by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val mediaLabel = if (photos.any { it.kind == MediaKind.VIDEO }) "items" else "photos"
     val grouped = remember(photos) { photos.groupBy { it.path } }
-    val rows = remember(paths, exclusions) {
+    val rows = remember(paths, exclusions, recent) {
         if (exclusions) FolderRules.directoryTree(paths)
-        else paths.distinct().sorted().map { FolderRules.DirectoryRow(it, 0) }
+        else (recent + paths.sorted()).distinct().map { FolderRules.DirectoryRow(it, 0) }
     }
     val visible = remember(rows, query, aliases) {
         rows.filter { it.path.contains(query.trim(), ignoreCase = true) || folderDisplayName(it.path, aliases).contains(query.trim(), ignoreCase = true) }
@@ -66,6 +75,13 @@ fun FolderPicker(
     fun choose(path: String) {
         focusManager.clearFocus(force = true)
         keyboard?.hide()
+        if (!exclusions) FolderRules.normalize(path)?.let { safe ->
+            runCatching {
+                preferences.edit().putString("paths", org.json.JSONArray(
+                    (listOf(safe) + recent.filterNot { FolderRules.sameDirectory(it, safe) }).take(12)
+                ).toString()).apply()
+            }
+        }
         latestChoose(path)
     }
     val browser = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -130,6 +146,8 @@ fun FolderPicker(
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                             if (!exclusions || FolderRules.directoryKey(path) in aliases) Text(path, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodySmall)
+                            if (!exclusions && path in recent) Text("Recent", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary)
                             Text("${if (exclusions) summary?.count ?: 0 else images.size} accessible $mediaLabel" +
                                 if (exclusions) " in branch" else "",
                                 style = MaterialTheme.typography.labelSmall)

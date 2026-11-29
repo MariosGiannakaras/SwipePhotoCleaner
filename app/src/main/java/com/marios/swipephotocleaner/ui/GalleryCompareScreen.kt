@@ -149,7 +149,7 @@ internal fun GalleryCompareScreen(
                 Box {
                     TextButton(onClick = { showDates = true }) { Text(range.label) }
                     DropdownMenu(showDates, onDismissRequest = { showDates = false }) {
-                        SortRange.entries.forEach { item ->
+                        SortRange.entries.filter { it != SortRange.CUSTOM && it != SortRange.SINCE_LAST }.forEach { item ->
                             DropdownMenuItem(text = { Text(item.label) }, onClick = { range = item; showDates = false })
                         }
                     }

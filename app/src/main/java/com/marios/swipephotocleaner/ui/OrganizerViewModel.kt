@@ -16,6 +16,8 @@ import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.SortKey
 import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.core.SortRange
+import com.marios.swipephotocleaner.core.SortOrder
+import com.marios.swipephotocleaner.data.sortKey
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.core.MediaTypeFilter
 import com.marios.swipephotocleaner.core.ConsentBatch
@@ -81,7 +83,11 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         SortScope(
             scopes.getStringSet("$mode:folders", emptySet()).orEmpty().toSet(),
             if (savedRange == null) SortRange.ALL else SortRange.valueOf(savedRange),
-            if (savedType == null) MediaTypeFilter.PHOTOS else MediaTypeFilter.valueOf(savedType)
+            if (savedType == null) MediaTypeFilter.PHOTOS else MediaTypeFilter.valueOf(savedType),
+            SortOrder.valueOf(scopes.getString("$mode:order", "NEWEST") ?: "NEWEST"),
+            scopes.getLong("$mode:periodStart", Long.MIN_VALUE).takeUnless { it == Long.MIN_VALUE },
+            scopes.getLong("$mode:periodEnd", Long.MIN_VALUE).takeUnless { it == Long.MIN_VALUE },
+            scopes.getBoolean("$mode:includeSubfolders", false)
         )
     } catch (failure: Exception) {
         report("Could not read the saved source filter. Retry before sorting.")
@@ -101,7 +107,11 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     fun persist(value: SortScope) = scopes.edit()
                         .putStringSet("$mode:folders", value.folders.toSet())
                         .putString("$mode:range", value.range.name)
-                        .putString("$mode:mediaType", value.mediaType.name).commit()
+                        .putString("$mode:mediaType", value.mediaType.name)
+                        .putString("$mode:order", value.order.name)
+                        .putLong("$mode:periodStart", value.periodStart ?: Long.MIN_VALUE)
+                        .putLong("$mode:periodEnd", value.periodEnd ?: Long.MIN_VALUE)
+                        .putBoolean("$mode:includeSubfolders", value.includeSubfolders).commit()
                     if (persist(scope)) true else {
                         // SharedPreferences changes memory even on disk failure.
                         // Restore the old filter best-effort and keep the UI unchanged.
@@ -478,7 +488,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun saveProgress(modeKey: String, photo: GalleryPhoto, permissionRevision: Int,
-                     onResult: (Boolean) -> Unit) {
+                     order: SortOrder = SortOrder.NEWEST, onResult: (Boolean) -> Unit) {
         fun rejectStale(): Boolean {
             report("Gallery access or photo information changed. Review the photo again.")
             return false
@@ -494,7 +504,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     // The target itself, not merely its old cursor, must still
                     // belong to this exact permission and media revision.
                     if (!isGalleryPhotoCurrent(photo, permissionRevision) || !modeStillExists(modeKey)) return@withLock rejectStale()
-                    dao.saveProgress(SortProgress(modeKey, photo.chronologicalMs, photo.id, photo.volume))
+                    dao.saveProgress(SortProgress(modeKey, photo.sortKey(order).captureMs, photo.id, photo.volume))
                     true
                 }
             } catch (cancelled: CancellationException) {
@@ -519,6 +529,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         modeKey: String,
         nextCursor: SortKey,
         permissionRevision: Int,
+        order: SortOrder = SortOrder.NEWEST,
         onResult: (Boolean) -> Unit
     ) {
         if (_working.value) {
@@ -558,7 +569,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                     val progress = SortProgress(modeKey, nextCursor.captureMs, nextCursor.id, nextCursor.volume)
                     val action = if (isKeepTrash && right) "keep" else if (isKeepTrash) "trash" else "folder"
-                    saveLocalDecision(photo, action, destination, modeKey, progress)
+                    saveLocalDecision(photo, action, destination, modeKey, progress, order)
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -577,17 +588,17 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     /** Called while holding queueLock and progressLock. Compare and Sort
      * share the same transaction; comparison deliberately supplies no cursor. */
     private suspend fun saveLocalDecision(photo: GalleryPhoto, action: String,
-        destination: String?, modeKey: String?, cursor: SortProgress?): Boolean {
+        destination: String?, modeKey: String?, cursor: SortProgress?, order: SortOrder = SortOrder.NEWEST): Boolean {
         if (!photo.hasDecisionIdentity()) {
             report("Media identity is incomplete. Refresh the gallery and try again.")
             return false
         }
-        val (event, item) = buildLocalDecision(photo, action, destination, modeKey, cursor)
+        val (event, item) = buildLocalDecision(photo, action, destination, modeKey, cursor, order)
         return dao.recordDecision(event, item)
     }
 
     private fun buildLocalDecision(photo: GalleryPhoto, action: String, destination: String?,
-        modeKey: String?, cursor: SortProgress?): Pair<DecisionEvent, PendingDecision?> {
+        modeKey: String?, cursor: SortProgress?, order: SortOrder = SortOrder.NEWEST): Pair<DecisionEvent, PendingDecision?> {
         val now = System.currentTimeMillis()
         val item = if (action == "folder" || action == "trash") PendingDecision(
             photoUri = photo.uri.toString(), destinationPath = if (action == "folder") destination else null,
@@ -599,7 +610,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         return DecisionEvent(
             photoUri = photo.uri.toString(), identity = photo.decisionIdentity(), action = action,
             expectedQueue = item?.decisionFingerprint(), modeKey = modeKey,
-            previousCaptureMs = if (modeKey == null) null else photo.chronologicalMs,
+            previousCaptureMs = if (modeKey == null) null else photo.sortKey(order).captureMs,
             previousId = if (modeKey == null) null else photo.id,
             previousVolume = if (modeKey == null) null else photo.volume,
             expectedCaptureMs = cursor?.anchorCaptureMs, expectedId = cursor?.anchorId,
@@ -608,13 +619,22 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun defer(photo: GalleryPhoto, modeKey: String, next: SortKey, permissionRevision: Int,
-              onResult: (Boolean) -> Unit) = localAction(photo, "defer", null, permissionRevision,
-        modeKey, SortProgress(modeKey, next.captureMs, next.id, next.volume), onResult)
+              order: SortOrder = SortOrder.NEWEST, onResult: (Boolean) -> Unit) = localAction(photo, "defer", null, permissionRevision,
+        modeKey, SortProgress(modeKey, next.captureMs, next.id, next.volume), order, onResult)
+
+    fun readLastReview(base: String, onResult: (Long?) -> Unit) {
+        viewModelScope.launch {
+            val value = try { dao.lastReviewedAt(base) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { report("Could not read review history."); null }
+            onResult(value)
+        }
+    }
 
     /** Explicit local action, no permission consent or file operation here. */
     fun localAction(photo: GalleryPhoto, action: String, destination: String?, permissionRevision: Int,
                     modeKey: String? = null, cursor: SortProgress? = null,
-                    onResult: (Boolean) -> Unit) {
+                    order: SortOrder = SortOrder.NEWEST, onResult: (Boolean) -> Unit) {
         val path = destination?.let(FolderRules::normalize)
         if (action !in listOf("keep", "defer", "trash", "folder") ||
             (action == "folder" && (path == null || FolderRules.sameDirectory(photo.path, path)))) {
@@ -628,7 +648,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         if (_working.value || !isGalleryPhotoCurrent(photo, permissionRevision) ||
                             (modeKey != null && !modeStillExists(modeKey)) ||
                             FolderRules.isExcluded(photo.path, dao.allExclusions().asFolderRules())) false
-                        else saveLocalDecision(photo, action, path, modeKey, cursor)
+                        else saveLocalDecision(photo, action, path, modeKey, cursor, order)
                     }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
