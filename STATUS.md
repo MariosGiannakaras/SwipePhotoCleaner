@@ -3,7 +3,7 @@
 ## Progress snapshot — mandatory report for every repository chat
 
 - **Milestones completed: 4/12 (33%). Phase 1/4 — concept redesign implementation and pre-CI validation.** New approved visual/theme scope supersedes old release dispatch. #137 audit PASS remains historical; M05–M12 reopened for changed source. M01–M04 source artifacts remain present.
-- **User action: None required.** Do NOT dispatch Build APK. First checkpoint: all nine concepts analyzed in docs/UI_CONCEPTS.md, shared dual Material 3 palettes and persistent System/Light/Dark Settings control, chrome and sheet system bars wired. Detailed structural comparison and proposals recorded; remaining layout and theme runtime tests, pre-CI cross-feature review, batched emulator evidence and audit before signed APK. No new APK delivered; prior v0.1.3 remains current.
+- **User action: None required.** Do NOT dispatch Build APK. All nine revised concepts approved; coverage gaps in unpictured A/B and transient/system states recorded in docs/UI_CONCEPTS.md. Theme foundation is source-only; layout implementation and per-destination name persistence are still pending. Next: approved source implementation in coherent checkpoints, then pre-CI cross-feature audit and one batched runtime/visual validation. No new APK delivered; prior v0.1.3 remains current.
 - Branch: `main`; no open PR.
 
 ### Fixed milestones and evidence (12 total)
@@ -28,6 +28,8 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+- **2026-11-29 — Settings concept approved; all nine visual concepts approved.** Exclusions/access/Appearance order, compact System–Light–Dark and exclusion action legend. User then requested gap review: existing independent A/B photo selector/comparison have no concept boards; transient and adaptive state coverage and destination-label persistence/identity rules documented as proposals in docs/UI_CONCEPTS.md. Inspected current main and relevant source; design-only checkpoint, no implementation/CI dispatch, no milestone change.
 
 - **2026-11-29 — Photo Preview / Photo information concept approved.** Actual leaf name plus path in header, metadata uses actual photo path and responsive groups; original preview and counter retained. Next Settings (final visual review). Design-only; implementation pending.
 
