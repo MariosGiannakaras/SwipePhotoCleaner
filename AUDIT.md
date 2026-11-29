@@ -25,6 +25,10 @@ No additional actionable visual finding in these compact frames; limited resolut
 
 Validation: 72/72 host suites (nine commands), Python compileall/all shell syntax/targeted diff check PASS; exact source hash correspondence verified. No local Android build/runtime. **PRE_CI_SOURCE_REVIEW: COMPLETE for this precise correction.** Scope excludes unrelated redesign, media mutation, queue, Room, permission, dependency, signing. One integrated rerun only after #143 completed; expected same 103 JVM/64 Android/9 stages/122 frames. UI-NEW-01, MEDIA-TYPE-01 and UI-143-01 remain pending final evidence. Audit gate PENDING; no signed build.
 
+### Corrected integrated dispatch
+
+[CI #144](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46268858788) in progress at exact corrected source `a40861bf47a7f9095f0ba3968962222ed534b033`; verified main push, #143 complete and nonforce ci-emulator fast-forward (ahead 2 / behind 0). Main successor documentation-only. UI-143-01 awaiting actual runtime; all 122 mandatory frames and whole-app audit still required. No new CI while active; no APK or PASS.
+
 ## 2026-11-29 — #142 exact-source failures and focused corrected candidate
 
 [CI #142](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46264042811) exact source `bb8d763088629e47a6cbb4b435db41455a36c596`: primary 141349885973 **103/103 JVM, 34/34 Android**, all expected cases/67 frames; recovery 141349885982 **9/9** stages, 7/7 frames (denied, limited, full, editor, settings, empty Review, empty Sort all ready on first attempt); extra 141349885784 **28/30** with 41/48 captures. The previous recovery issue is verified resolved and original partial-selection assertion traversed successfully. 115/122 frames available; seven missing as documented in STATUS. No skips or errors. Actual fit A/B and contrast Review frames visually inspected; no post-pan or all-selected frame exists for this failure, so no claim of visual resolution.
