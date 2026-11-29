@@ -282,12 +282,15 @@ class OrganizerDaoRobolectricTest {
         val firstId = requireNotNull(dao.savePairAndAliases(
             FolderPair(leftPath = shared, rightPath = different), "Common", "Different"))
         val secondId = requireNotNull(dao.savePairAndAliases(
-            FolderPair(leftPath = "Pictures/Other/", rightPath = "pictures/shared/"), null, null))
+            FolderPair(leftPath = "Pictures/Other/", rightPath = shared), null, null))
+        val variantId = requireNotNull(dao.savePairAndAliases(
+            FolderPair(leftPath = "Pictures/Variant/", rightPath = "pictures/shared/"), null, null))
+        val variant = requireNotNull(dao.pairFor(variantId))
         val first = requireNotNull(dao.pairFor(firstId))
         val second = requireNotNull(dao.pairFor(secondId))
         assertEquals(mapOf("pictures/shared/" to "Common", "dcim/shared/" to "Different"),
             dao.observeDestinationAliases().first().associate { it.pathKey to it.name })
-        assertEquals(secondId, dao.savePairAndAliases(second, null, "Renamed"))
+        assertEquals(variantId, dao.savePairAndAliases(variant, null, "Renamed"))
         assertEquals("Renamed", dao.observeDestinationAliases().first().single { it.pathKey == "pictures/shared/" }.name)
         val row = pending("synthetic:shared").copy(destinationPath = shared)
         val orphan = pending("synthetic:other").copy(destinationPath = different, operationState = "in_flight")
@@ -309,7 +312,8 @@ class OrganizerDaoRobolectricTest {
         assertEquals(secondProgress, dao.progressFor("pair:$secondId"))
         assertEquals(secondId, dao.savePairAndAliases(second, null, ""))
         assertEquals(listOf(DestinationAlias("dcim/shared/", "Different")), dao.observeDestinationAliases().first())
-        assertTrue(dao.removePairIfUnchanged(second, 0, 0))
+        assertTrue(dao.removePairIfUnchanged(second, 0, 1))
+        assertTrue(dao.removePairIfUnchanged(variant, 0, 0))
         assertEquals(orphan, dao.pendingFor(orphan.photoUri))
         assertEquals(row, dao.pendingFor(row.photoUri))
     }

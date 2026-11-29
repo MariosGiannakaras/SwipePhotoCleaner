@@ -119,7 +119,7 @@ class CompactVisualTest(unittest.TestCase):
                 runpy.run_path(str(script), run_name="__main__")
                 evidence = output.getvalue()
             self.assertIn("M07_PARTIAL_CAPTURE_MISSING=background-operation-result", evidence)
-            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/36", evidence)
+            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/40", evidence)
             self.assertIn("M07_DIAGNOSTIC_BACKGROUND_OPERATION_RESULT_WEBP_BASE64_END", evidence)
             self.assertNotIn("M07_BACKGROUND_OPERATION_RESULT_WEBP_BASE64_END", evidence)
             with patch.object(sys, "argv", [str(script), "--shard", "connected"]):

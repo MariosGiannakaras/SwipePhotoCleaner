@@ -563,7 +563,7 @@ fun SettingsScreen(
     }
     Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         Header("Settings", onBack)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+        LazyColumn(Modifier.fillMaxSize().testTag("settingsList"), contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

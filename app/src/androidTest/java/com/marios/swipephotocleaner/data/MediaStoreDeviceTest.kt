@@ -29,6 +29,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.marios.swipephotocleaner.MainActivity
 import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.ui.OrganizerViewModel
+import com.marios.swipephotocleaner.ui.Appearance
+import com.marios.swipephotocleaner.ui.AppearancePreferences
 import androidx.test.core.app.ActivityScenario
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
@@ -92,6 +94,63 @@ class MediaStoreDeviceTest {
         // Test runner does not promise to retain the target app process.
         // External CI explicitly starts a permission-denied Activity for PID testing.
         UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome()
+    }
+
+    @Test fun appearancePersistsAcrossRecreationWithoutChangingOrganizerState() = runBlocking<Unit> {
+        val dao = AppDatabase.get(context).dao()
+        val previous = AppearancePreferences.read(context)
+        val photo = create("theme_${System.nanoTime()}.jpg")
+        val pair = FolderPair(leftPath = "Pictures/ThemeA_${System.nanoTime()}/",
+            rightPath = "Pictures/ThemeB_${System.nanoTime()}/")
+        val pairId = dao.savePair(pair)
+        val savedPair = requireNotNull(dao.pairFor(pairId))
+        val item = MediaCatalog(context).loadPhotos().single { it.uri == photo }
+        val pending = PendingDecision(photo.toString(), pair.leftPath, "folder", item.path,
+            item.volume, item.name, item.captureMs, item.modifiedMs, sourceSize = item.size)
+        dao.savePending(pending)
+        val originalHash = hash(photo)
+        val originalPath = metadata(photo).path
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        fun select(choice: Appearance) {
+            findVisibleListNode(device, "settingsList", By.res("appearance:${choice.name}"),
+                "Appearance ${choice.label}") { foregroundSnapshot(device) }.click()
+            device.waitForIdle()
+            assertEquals(choice, AppearancePreferences.read(context))
+        }
+        fun openSettings() {
+            requireNotNull(device.wait(Until.findObject(By.desc("Settings")), 15_000)).click()
+            assertNotNull(device.wait(Until.findObject(By.res("settingsList")), 12_000))
+        }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                openSettings()
+                for ((choice, suffix) in listOf(Appearance.LIGHT to "light", Appearance.DARK to "dark")) {
+                    select(choice)
+                    captureVisualEvidence("appearance-settings-$suffix")
+                    requireNotNull(device.wait(Until.findObject(By.text("Back")), 8_000)).click()
+                    assertNotNull(device.wait(Until.findObject(By.res("homeList")), 12_000))
+                    findHomeNode(device, By.res("pairCard:$pairId"), "Theme fixture pair")
+                    captureVisualEvidence("appearance-home-$suffix")
+                    scenario.recreate()
+                    assertNotNull(device.wait(Until.findObject(By.res("homeList")), 15_000))
+                    assertEquals(choice, AppearancePreferences.read(context))
+                    assertEquals(savedPair, dao.pairFor(pairId))
+                    assertEquals(pending, dao.pendingFor(photo.toString()))
+                    assertEquals(originalPath, metadata(photo).path)
+                    assertEquals(originalHash, hash(photo))
+                    openSettings()
+                }
+                select(Appearance.SYSTEM)
+                scenario.recreate()
+                assertEquals(Appearance.SYSTEM, AppearancePreferences.read(context))
+                assertEquals(savedPair, dao.pairFor(pairId))
+                assertEquals(pending, dao.pendingFor(photo.toString()))
+            }
+        } finally {
+            AppearancePreferences.write(context, previous)
+            dao.removePending(listOf(photo.toString()))
+            dao.deletePair(savedPair)
+        }
     }
 
     // Setting text may show the IME and clip the editor's lower controls.

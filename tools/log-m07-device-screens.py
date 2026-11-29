@@ -24,6 +24,10 @@ if COMPACT:
 
 DIRECTORY = "/data/local/tmp/SwipePhotoCleanerM07"
 SCREEN_IDS = (
+    "appearance-settings-light",
+    "appearance-home-light",
+    "appearance-settings-dark",
+    "appearance-home-dark",
     "home-populated",
     "home-storage",
     "similarity-results",
