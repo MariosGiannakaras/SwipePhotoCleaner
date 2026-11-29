@@ -27,6 +27,10 @@ AUDITED_SOURCE_COMMIT: PENDING
 
 Host 71/71 PASS; affected shard and compact evidence tests rerun. One-second fixture independently probed, no user media. Expected **103 JVM, 64 connected/115 connected frames (67+48), nine recovery stages/seven frames**. Review changed direct callers, per-kind consent/revocation/queue/reconciliation and photo-only A/B; no schema, signing or dependency change; old Photos cursors retained. **PRE_CI_SOURCE_REVIEW: COMPLETE for this implementation checkpoint**; no known source-only release blocker, but runtime/visual verification and any resulting actionable fixes remain mandatory. Allow one intentional integrated exact-main ci-emulator advance. Phase 3 remains PENDING; do not build or distribute APK.
 
+### Integrated dispatch — media-type source (2026-11-29)
+
+[CI #141](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46261833576) is in progress at exact source `286764cc183152d2e9382990a4292e2ca702e813`. Both main source commit and nonforce ci-emulator fast-forward verified (prior head `d1adf420eb183f48cee4bfb76f633a25ab8f18b2`, ahead 3/behind 0). No new runtime evidence assumed. Reconcile 103 JVM, 64 exact connected methods, nine recovery stages and 122 mandatory captures; resolve findings and independently inspect the actual new-source screenshots before Phase 3 sign-off. UI-NEW-01 and MEDIA-TYPE-01 remain open. Main successor documentation-only; do not dispatch APK or another CI run until required evidence and corrections are complete.
+
 ## 2026-11-29 — concept redesign reopens gate
 
 New approved scope: nine visual references, explicit light/dark/system appearance. Prior #137 verified the old source; evidence stays historical. Blocking finding UI-NEW-01: exact new compile, native flow regression, theme persistence and actual dark/light visual inspection outstanding. No APK packaging permitted. Review specification in docs/UI_CONCEPTS.md; first checkpoint is theme-only and does not touch Room/MediaStore, permission, queue, or gesture callback logic. Full multi-step pre-CI matrix to follow after all layout implementation.
