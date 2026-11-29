@@ -7,6 +7,22 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-11-29 — #148 complete integrated PASS; exact frame reconciliation
+
+[CI #148](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46285628411), exact source `b9708052a25f3174b089505e721ac8b8b1fe48ea`, completed SUCCESS in all three jobs. Ten consecutive failures #138–147 ended. Actual logs and Jobs API establish:
+
+| Lane | Actual verified result |
+| --- | --- |
+| Primary 141417485455 | Pinned Robolectric SDK provisioning, app/instrumented compilation, Room, lint, merged release manifest, AndroidJUnit4 ABI PASS; 103/103 JVM; A11 limited and boundary PASS; 34/34 exact connected tests; A05/A09/A10 PASS; 67/67 required captures. |
+| Extra 141417485679 | 30/30 exact connected tests; 48/48 required captures including independent gallery A/B. |
+| Recovery 141417485775 | boot, prepare, force_stop, three_photo, pre_provider, selected, revoke, live_revoke and screenshots all PASS; 7/7 required captures. |
+
+All reported JVM and connected tests had zero failures, errors and skips. A05 actually logged 49 fixtures/49 catalog rows, scan 123/105/68 ms, first/warm 12 thumbnails 1682/272 ms, max thumbnail 1,228,800 bytes, preview 268 ms/1,396,736 bytes, PSS 99,998→98,661 KiB, 2,592,798-byte JPEG, hash 68 ms and verified move 1509 ms. These are bounded synthetic-emulator measurements, not physical-device or large-library benchmarks.
+
+All raw logs retrieved, 122 distinct required compact WebPs reconstructed, each logged compressed byte count and dimensions matched actual decoded file; exact 67+48+7 lane inventory checked independently against repository source. Independently visually inspected all eleven labeled contact sheets. Light/dark Home/Settings/editor/picker/Sort/Review/preview/info/similarity/A/B, actual MP4 preview and mixed date/album filters, release and return states, pending/orphan queues, high-contrast seven-item selected grid at phone/compact/four-column expanded sizes, compact seven-item confirmation, partial result and retry, actual Android write/trash consent/cancel, background 20/20 verified result, aspect-fit portrait/panorama, reference 2/2 and independent gallery A/B, denied/selected/full and empty recovery routes all present. No new actionable visual finding in compact evidence; cannot infer detailed typography or physical OEM appearance beyond actual evidence and instrumented pixel assertions.
+
+**CI-147-01 verified resolved** by successful real SDK provision plus complete primary runtime; historical #138–147 corrective findings passed the relevant scenarios on #148; exact underlying intermittent runner crash cause remains unknown. CI-PREV-01 is a separate confirmed false-PASS hazard, not a failure in #148. The newer strict evidence gate must execute successfully on real XML from exact corrected source. Main differs from tested source solely in docs and CI tooling/workflow guard; no app/test method change. No speculative changes justified. Leave AUDIT_STATUS and final runtime/visual/regression fields PENDING until exact corrected candidate and independent sign-off; next single intentional integrated dispatch after preflight. No final APK or user action.
+
 ## 2026-11-29 — preventive chained risk review and exact JVM evidence guard
 
 Inspected the latest source/call-site chains in MainActivity, OrganizerViewModel, MediaCatalog, SortScope, Screens, ConsentBatch, MediaBatchRuntime, MediaBatchService, MediaOperations and the CI evidence/provisioning tools while #148 was running. These are engineering predictions or verified mechanisms, not claims that every future device/runner condition is tested.
