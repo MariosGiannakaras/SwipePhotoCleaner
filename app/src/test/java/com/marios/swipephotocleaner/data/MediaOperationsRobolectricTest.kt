@@ -438,6 +438,34 @@ class MediaOperationsRobolectricTest {
         assertEquals(0, provider.updateCount)
     }
 
+    @Test fun videoPermissionRevokedAtDurableBoundaryRetainsQueueWithoutWrite() = runBlocking {
+        val app = shadowOf(RuntimeEnvironment.getApplication())
+        app.grantPermissions(Manifest.permission.READ_MEDIA_VIDEO)
+        val item = photo(903, name = "clip.mp4", kind = MediaKind.VIDEO)
+        val source = provider.items.getValue(903)
+        val before = source.file.readBytes()
+        database.dao().savePending(item)
+        val interrupted = MediaOperations(context, database.dao()) {
+            app.grantPermissions(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+            app.denyPermissions(Manifest.permission.READ_MEDIA_VIDEO)
+        }.executeAfterConsent(listOf(item), false)
+        assertEquals(0, interrupted.completed)
+        assertTrue(interrupted.lastError.orEmpty().contains("Full video access is required"))
+        val retained = requireNotNull(database.dao().pendingFor(item.photoUri))
+        assertEquals("failed", retained.operationState)
+        assertNull(retained.expectedSha256)
+        assertEquals(item.originalPath, source.path)
+        assertArrayEquals(before, source.file.readBytes())
+        assertEquals(0, provider.updateCount)
+        // Restoring full access and an explicit retry are required.
+        app.grantPermissions(Manifest.permission.READ_MEDIA_VIDEO)
+        val retry = MediaOperations(context, database.dao()).executeAfterConsent(listOf(retained), false)
+        assertEquals(retry.lastError, 1, retry.completed)
+        assertEquals(item.destinationPath, source.path)
+        assertArrayEquals(before, source.file.readBytes())
+        assertNull(database.dao().pendingFor(item.photoUri))
+    }
+
     private data class FakePhoto(
         val id: Long,
         var volume: String,

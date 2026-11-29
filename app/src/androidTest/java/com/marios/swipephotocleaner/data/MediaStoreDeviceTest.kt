@@ -11,6 +11,7 @@ import android.util.Log
 import android.view.WindowInsets
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import java.util.concurrent.atomic.AtomicInteger
 import android.os.Bundle
 import android.content.IntentSender
@@ -1746,17 +1747,65 @@ class MediaStoreDeviceTest {
                 val select = device.wait(Until.findObject(By.text("Select")), 10_000)
                 assertNotNull("Review selection control missing", select)
                 select!!.click()
-                fun selectAllState(checked: Boolean) = requireNotNull(device.wait(
-                    Until.findObject(By.desc("Select all").checkable(true).checked(checked).enabled(true)),
-                    10_000)) {
-                    "Select-all checkbox did not expose checked=$checked: " + foregroundSnapshot(device)
+                fun selectAllState(checked: Boolean, partial: Boolean = false): Pair<Int, Int> {
+                    val expected = when {
+                        checked -> AccessibilityNodeInfo.CHECKED_STATE_TRUE
+                        partial -> AccessibilityNodeInfo.CHECKED_STATE_PARTIAL
+                        else -> AccessibilityNodeInfo.CHECKED_STATE_FALSE
+                    }
+                    val description = when {
+                        checked -> "All selected"
+                        partial -> "Partially selected"
+                        else -> "None selected"
+                    }
+                    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+                    val deadline = SystemClock.uptimeMillis() + 15_000L
+                    var diagnostic = "node not found"
+                    // UIAutomator 2.3's By.checked uses the deprecated boolean
+                    // API. Query the actual API-36+ tri-state accessibility node
+                    // by stable resource name, not a possibly merged description.
+                    fun inspect(node: AccessibilityNodeInfo): Pair<Int, Int>? {
+                        if (node.viewIdResourceName == "reviewSelectAll") {
+                            val state = if (android.os.Build.VERSION.SDK_INT >= 36) node.checked
+                                else if (node.isChecked) AccessibilityNodeInfo.CHECKED_STATE_TRUE
+                                else if (node.stateDescription?.toString() == "Partially selected")
+                                    AccessibilityNodeInfo.CHECKED_STATE_PARTIAL
+                                else AccessibilityNodeInfo.CHECKED_STATE_FALSE
+                            diagnostic = "checked=$state, stateDescription=${node.stateDescription}, " +
+                                "checkable=${node.isCheckable}, enabled=${node.isEnabled}, clickable=${node.isClickable}"
+                            if (node.isCheckable && node.isEnabled && node.isClickable &&
+                                state == expected && node.stateDescription?.toString() == description) {
+                                val bounds = Rect()
+                                node.getBoundsInScreen(bounds)
+                                if (!bounds.isEmpty) return bounds.centerX() to bounds.centerY()
+                            }
+                        }
+                        for (i in 0 until node.childCount) {
+                            val child = node.getChild(i) ?: continue
+                            try { inspect(child)?.let { return it } }
+                            finally { child.recycle() }
+                        }
+                        return null
+                    }
+                    do {
+                        val root = automation.rootInActiveWindow
+                        if (root != null) try { inspect(root)?.let { return it } }
+                        finally { root.recycle() }
+                        SystemClock.sleep(150)
+                    } while (SystemClock.uptimeMillis() < deadline)
+                    throw AssertionError("Select-all accessibility expected $description ($expected), " +
+                        "$diagnostic; " + foregroundSnapshot(device))
                 }
-                selectAllState(false).click()
+                fun clickSelectAll(checked: Boolean, partial: Boolean = false) {
+                    val (x, y) = selectAllState(checked, partial)
+                    assertTrue("Select-all input did not reach accessible control", device.click(x, y))
+                }
+                clickSelectAll(false)
                 assertNotNull("Seven selected decisions not reflected by UI",
                     device.wait(Until.findObject(By.text("7 selected")), 10_000))
                 // The actionable node must advertise the native checked state,
                 // not a stale dynamically replaced action description.
-                selectAllState(true).click()
+                clickSelectAll(true)
                 assertNotNull("Deselect all must keep selection mode and clear the entire selection",
                     device.wait(Until.findObject(By.text("0 selected")), 8_000))
                 awaitReviewCheckedTiles(device, photos.associate { it.toString() to false },
@@ -1766,7 +1815,7 @@ class MediaStoreDeviceTest {
                     Until.findObject(By.res("reviewTile:${photos.first()}")), 8_000)).click()
                 assertNotNull("Partial selection must stay actionable",
                     device.wait(Until.findObject(By.text("1 selected")), 8_000))
-                selectAllState(false).click()
+                clickSelectAll(false, partial = true)
                 assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
                 selectAllState(true)
                 // Capture the actual frame even on failure. Verify every
@@ -4348,22 +4397,10 @@ class MediaStoreDeviceTest {
         val other = create("scope_other_$token.jpg", "Pictures/ZZScopeOther/", Color.GREEN)
         InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
             context.packageName, Manifest.permission.READ_MEDIA_VIDEO)
-        val video = requireNotNull(resolver.insert(
-            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-            ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, "scope_video_$token.mp4")
-                put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, path)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-        ))
-        fixtures += video
-        InstrumentationRegistry.getInstrumentation().context.assets.open("synthetic_clip.mp4").use { input ->
-            requireNotNull(resolver.openOutputStream(video, "w")).use { output -> input.copyTo(output) }
-        }
-        assertEquals(1, resolver.update(video, ContentValues().apply {
-            put(MediaStore.MediaColumns.IS_PENDING, 0)
-        }, null, null))
+        val fixtureAuthority = "com.marios.swipephotocleaner.m06fixture"
+        val fixtureProvider = Uri.parse("content://$fixtureAuthority")
+        val createdVideo = requireNotNull(resolver.call(fixtureProvider, "createVideo", null, null))
+        val video = Uri.parse(requireNotNull(createdVideo.getString("uri")))
         val images = listOf(recent, old, other, video)
         val original = images.associateWith { hash(it) }
         val dao = AppDatabase.get(context).dao()
@@ -4393,6 +4430,12 @@ class MediaStoreDeviceTest {
                 SystemClock.sleep(120)
                 indexedVideo = catalog.loadVideos().firstOrNull { it.uri == video }
             }
+            val owner = requireNotNull(resolver.query(video,
+                arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME), null, null, null)).use { cursor ->
+                check(cursor.moveToFirst())
+                cursor.getString(0)
+            }
+            assertEquals("Video must be owned by the other installed fixture app", fixtureAuthority, owner)
             assertNotNull("Indexed MP4 fixture", indexedVideo)
             assertTrue("Video duration must be indexed", (indexedVideo?.durationMs ?: 0) > 0)
             val now = System.currentTimeMillis()
@@ -4447,7 +4490,29 @@ class MediaStoreDeviceTest {
                 }
                 selectMediaType("Videos")
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000))
-                assertNotNull(device.wait(Until.findObject(By.textStartsWith("Play video")), 20_000))
+                val play = requireNotNull(device.wait(Until.findObject(By.textStartsWith("Play video")), 20_000))
+                captureVisualEvidence("sort-video-filter")
+                play.click()
+                awaitText("Video preview")
+                captureVisualEvidence("sort-video-preview")
+                awaitText("Done").click()
+                assertNotNull(device.wait(Until.findObject(By.desc("Video thumbnail")), 12_000))
+                // Real horizontal swipe queues the exact video, then Undo
+                // restores it without changing any provider metadata or bytes.
+                val x1 = (device.displayWidth * .2f).toInt()
+                val x2 = (device.displayWidth * .84f).toInt()
+                val y = device.displayHeight / 2
+                assertTrue(device.swipe(x1, y, x2, y, 24))
+                val queueDeadline = SystemClock.uptimeMillis() + 12_000L
+                while (dao.pendingFor(video.toString()) == null && SystemClock.uptimeMillis() < queueDeadline)
+                    SystemClock.sleep(150)
+                assertEquals(pair.rightPath, dao.pendingFor(video.toString())?.destinationPath)
+                requireNotNull(device.wait(Until.findObject(By.desc("Undo").enabled(true)), 12_000)).click()
+                val undoDeadline = SystemClock.uptimeMillis() + 12_000L
+                while (dao.pendingFor(video.toString()) != null && SystemClock.uptimeMillis() < undoDeadline)
+                    SystemClock.sleep(150)
+                assertNull("Undo must remove the video decision", dao.pendingFor(video.toString()))
+                assertEquals(original[video], hash(video))
                 assertEquals("VIDEOS", context.getSharedPreferences("sort_scopes", Context.MODE_PRIVATE)
                     .getString("$key:mediaType", null))
                 scenario.recreate()
@@ -4457,6 +4522,9 @@ class MediaStoreDeviceTest {
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("Play video")), 20_000))
                 selectMediaType("All")
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
+                captureVisualEvidence("sort-all-media-filter")
+                assertTrue("The mixed scope still has only one photo eligible for similarity",
+                    device.wait(Until.hasObject(By.res("sortSimilarPhotos").enabled(false)), 8_000) == true)
                 selectMediaType("Photos")
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000))
                 awaitText(album)
@@ -4467,19 +4535,48 @@ class MediaStoreDeviceTest {
                     assertEquals(original[it], hash(it))
                 }
             }
-            // App-owned test row: native MediaStore metadata move, byte hash,
-            // and queue verification; no permission dialog is claimed here.
+            // The MP4 is separately owned: require genuine native write and
+            // trash consent, cancellation, exact byte verification and restore.
+            val before = metadata(video)
             val queuedVideo = decision(video, "Movies/SPCScopeVideo_$token/")
             db.dao().savePending(queuedVideo)
-            val outcome = MediaOperations(context, db.dao()).executeAfterConsent(listOf(queuedVideo), false)
+            val operations = MediaOperations(context, db.dao())
+            fun writeRequest() = MediaStore.createWriteRequest(resolver, listOf(video)).intentSender
+            assertEquals(Activity.RESULT_CANCELED, confirmSystemDialog(writeRequest(), approve = false))
+            assertEquals(before, metadata(video))
+            assertEquals(original[video], hash(video))
+            assertEquals(queuedVideo, db.dao().pendingFor(video.toString()))
+            assertEquals(Activity.RESULT_OK, confirmSystemDialog(writeRequest(), approve = true))
+            val outcome = operations.executeAfterConsent(listOf(queuedVideo), false)
             assertEquals(outcome.lastError, 1, outcome.completed)
             assertEquals(queuedVideo.destinationPath, metadata(video).path)
             assertEquals(original[video], hash(video))
             assertNull(db.dao().pendingFor(video.toString()))
+            val moved = metadata(video)
+            val trash = decision(video).copy(target = "trash", destinationPath = null)
+            db.dao().savePending(trash)
+            assertEquals(Activity.RESULT_CANCELED, confirmSystemDialog(
+                operations.prepareTrashRequest(listOf(trash)).intentSender, approve = false))
+            assertFalse(isTrashed(video))
+            assertEquals(trash, db.dao().pendingFor(video.toString()))
+            assertEquals(Activity.RESULT_OK, confirmSystemDialog(
+                operations.prepareTrashRequest(listOf(trash)).intentSender, approve = true))
+            assertTrue(isTrashed(video))
+            assertEquals(1, operations.executeAfterConsent(listOf(trash), true).completed)
+            assertNull(db.dao().pendingFor(video.toString()))
+            assertEquals(Activity.RESULT_OK, confirmSystemDialog(
+                MediaStore.createTrashRequest(resolver, listOf(video), false).intentSender, approve = true))
+            assertFalse(isTrashed(video))
+            assertEquals(moved, metadata(video))
+            assertEquals(original[video], hash(video))
         } finally {
             context.getSharedPreferences("sort_scopes", Context.MODE_PRIVATE).edit()
                 .remove("$key:folders").remove("$key:range").remove("$key:mediaType").commit()
+            dao.removePending(listOf(video.toString()))
             dao.deletePair(pair.copy(id = id))
+            db.dao().removePending(listOf(video.toString()))
+            val cleaned = requireNotNull(resolver.call(fixtureProvider, "cleanup", video.toString(), null))
+            assertEquals("Only the separate UID may clean its synthetic MP4", 1, cleaned.getInt("deleted"))
         }
     }
 
@@ -4868,11 +4965,27 @@ class MediaStoreDeviceTest {
                     fail("$label expected $expected, saw $actual")
                 }
                 fun coverPoint(path: String): Pair<Int, Int> {
-                    val card = findHomeNode(device, By.res("folderPreview:$path"), path)
-                    val rect = card.visibleBounds
-                    val thumb = device.findObject(By.res("folderCover:$path"))?.visibleBounds
-                    return if (thumb != null) thumb.centerX() to thumb.centerY()
-                    else (rect.left + (56 * context.resources.displayMetrics.density).toInt()) to rect.centerY()
+                    // Room-driven cover replacement invalidates UiObject2 even
+                    // between findHomeNode() and visibleBounds. Reacquire the
+                    // same exact path within a bounded interval, then preserve
+                    // all original pixel and empty-cover assertions.
+                    val deadline = SystemClock.uptimeMillis() + 8_000L
+                    findHomeNode(device, By.res("folderPreview:$path"), path)
+                    do {
+                        try {
+                            val card = device.findObject(By.res("folderPreview:$path"))
+                            val rect = card?.visibleBounds
+                            val thumb = device.findObject(By.res("folderCover:$path"))?.visibleBounds
+                            if (rect != null && !rect.isEmpty) {
+                                return if (thumb != null && !thumb.isEmpty) thumb.centerX() to thumb.centerY()
+                                else (rect.left + (56 * context.resources.displayMetrics.density).toInt()) to rect.centerY()
+                            }
+                        } catch (_: StaleObjectException) {
+                            // Retry the same URI/path; never substitute another cover.
+                        }
+                        SystemClock.sleep(100)
+                    } while (SystemClock.uptimeMillis() < deadline)
+                    throw AssertionError("Could not obtain fresh cover bounds for $path")
                 }
                 fun pagePoint() = device.displayWidth / 2 to device.displayHeight / 2
                 fun pageSwipe(left: Boolean) {

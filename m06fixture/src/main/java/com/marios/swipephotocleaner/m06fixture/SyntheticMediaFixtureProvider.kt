@@ -10,7 +10,7 @@ import android.os.Bundle
 import android.provider.MediaStore
 
 /**
- * Separate-UID disposable CI-only package. Creates ONLY a tiny synthetic JPEG,
+ * Separate-UID disposable CI-only package. Creates ONLY synthetic JPEG/MP4 fixtures,
  * so the real app must obtain Android consent for third-party-owned media.
  * This provider is NOT included in the SwipePhotoCleaner release application.
  */
@@ -51,6 +51,34 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
                     throw failure
                 }
             }
+            "createVideo" -> {
+                val uri = requireNotNull(resolver.insert(
+                    MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                    ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME,
+                            "m06_foreign_video_${System.nanoTime()}.mp4")
+                        put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+                        // Shared with the existing positive-scope test, never
+                        // supplied by an untrusted caller.
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, "DCIM/000ScopeAlbum/")
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                )) { "Fixture app cannot create synthetic MP4" }
+                try {
+                    requireNotNull(context).assets.open("synthetic_clip.mp4").use { input ->
+                        requireNotNull(resolver.openOutputStream(uri, "w")).use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                    check(resolver.update(uri, ContentValues().apply {
+                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    }, null, null) == 1)
+                    Bundle().apply { putString("uri", uri.toString()) }
+                } catch (failure: Exception) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    throw failure
+                }
+            }
             "cleanup" -> {
                 // Delete only fixture-owned synthetic items, using this separate
                 // package's UID; the app under test does not permanently delete.
@@ -58,7 +86,10 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
                 require(uri.authority == "media") { "Not a MediaStore URI" }
                 val owner = resolver.query(uri,
                     arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME),
-                    null, null, null
+                    Bundle().apply {
+                        putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+                        putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
+                    }, null
                 )?.use { if (it.moveToFirst()) it.getString(0) else null }
                 require(owner == requireNotNull(context).packageName) {
                     "Refusing to delete media not owned by the test fixture"
