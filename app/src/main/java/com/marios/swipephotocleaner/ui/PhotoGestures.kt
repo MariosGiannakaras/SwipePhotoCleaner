@@ -154,7 +154,10 @@ internal fun boundedPhotoPan(
     val fit = minOf(viewportWidth / imageWidth, viewportHeight / imageHeight)
     val x = ((imageWidth * fit * scale - viewportWidth) / 2f).coerceAtLeast(0f)
     val y = ((imageHeight * fit * scale - viewportHeight) / 2f).coerceAtLeast(0f)
-    return Offset(candidate.x.coerceIn(-x, x), candidate.y.coerceIn(-y, y))
+    // A zero-width pan interval must return canonical +0.0; coerceIn(-0f, 0f)
+    // can otherwise produce a signed negative zero in Compose's packed Offset.
+    return Offset(if (x == 0f) 0f else candidate.x.coerceIn(-x, x),
+        if (y == 0f) 0f else candidate.y.coerceIn(-y, y))
 }
 
 /** Scale around the gesture's focal point instead of jumping to image center. */

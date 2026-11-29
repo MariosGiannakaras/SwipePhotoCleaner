@@ -1751,7 +1751,11 @@ class MediaStoreDeviceTest {
                 all!!.click()
                 assertNotNull("Seven selected decisions not reflected by UI",
                     device.wait(Until.findObject(By.text("7 selected")), 10_000))
-                requireNotNull(device.wait(Until.findObject(By.desc("Deselect all")), 8_000)).click()
+                val deselect = requireNotNull(device.wait(
+                    Until.findObject(By.res("reviewSelectAll").desc("Deselect all")), 8_000)) {
+                    "Select-all action did not expose its selected state: " + foregroundSnapshot(device)
+                }
+                deselect.click()
                 assertNotNull("Deselect all must keep selection mode and clear the entire selection",
                     device.wait(Until.findObject(By.text("0 selected")), 8_000))
                 awaitReviewCheckedTiles(device, photos.associate { it.toString() to false },
@@ -2187,15 +2191,20 @@ class MediaStoreDeviceTest {
                 assertNotNull("Duplicate destination must explain the disabled Save",
                     device.wait(Until.findObject(By.text("Choose a different folder for the right swipe.")), 8_000))
                 captureVisualEvidence("editor-duplicate-disabled")
-                requireNotNull(device.wait(Until.findObject(By.res("pairEditorRightPath")), 8_000))
-                    .setText("/Pictures/NotRelative/")
+                findVisibleListNode(device, "pairEditorForm", By.res("pairEditorRightPath"), "Right destination field") {
+                    foregroundSnapshot(device)
+                }.setText("/Pictures/NotRelative/")
                 settleEditorInput(scenario, device)
+                assertTrue("The invalid absolute path must actually reach the editor", device.wait(
+                    Until.hasObject(By.res("pairEditorRightPath").text("/Pictures/NotRelative/")), 8_000) == true)
                 assertNotNull("Invalid destination must explain the disabled Save",
-                    device.wait(Until.findObject(By.text("Use a valid relative folder path.")), 8_000))
+                    device.wait(Until.findObject(By.res("pairEditorValidation")
+                        .text("Use a valid relative folder path.")), 8_000))
                 assertTrue("Invalid path must disable Save", device.wait(
                     Until.hasObject(By.res("pairEditorSave").enabled(false)), 8_000) == true)
-                requireNotNull(device.wait(Until.findObject(By.res("pairEditorRightPath")), 8_000))
-                    .setText(newRight)
+                findVisibleListNode(device, "pairEditorForm", By.res("pairEditorRightPath"), "Right destination field") {
+                    foregroundSnapshot(device)
+                }.setText(newRight)
                 settleEditorInput(scenario, device)
                 val save = device.wait(Until.findObject(By.res("pairEditorSave").enabled(true)), 12_000)
                 assertNotNull("Save pair action missing", save)

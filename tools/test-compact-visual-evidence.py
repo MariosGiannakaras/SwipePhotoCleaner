@@ -146,6 +146,37 @@ class CompactVisualTest(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     runpy.run_path(str(script), run_name="__main__")
 
+    def test_recovery_navigation_uses_independent_keep_trash_on_pairless_home(self):
+        # Regression for #138: pairless Home has no Start/Continue sorting
+        # text. Use the actual independent action and require Sort identity.
+        script = Path(__file__).with_name("capture-m07-basic.py")
+        scope = runpy.run_path(str(script))
+        state = {"screen": "home"}
+        screens = {
+            "home": "SwipePhotoCleaner Folder pairs Keep / Trash",
+            "editor": "Left swipe Right swipe Save pair",
+            "settings": "Excluded folders Manage access",
+            "review": "No pending photos",
+            "sort": "No photos to sort Close sorting",
+        }
+        actions = {"New pair": "editor", "Settings": "settings",
+                   "Pending trash (0)": "review", "Keep / Trash": "sort"}
+        taps, captured = [], []
+        def tap(label):
+            taps.append(label)
+            state["screen"] = actions[label]
+        def capture(identity, target):
+            captured.append((state["screen"], identity, target.name))
+        globals_ = scope["main"].__globals__
+        globals_.update(tap=tap, capture=capture,
+            back_to_home=lambda: state.update(screen="home"),
+            common={"hierarchy": lambda: screens[state["screen"]]})
+        with contextlib.redirect_stdout(io.StringIO()):
+            scope["main"]()
+        self.assertEqual(taps, list(actions))
+        self.assertEqual(captured[-1], ("sort", "SORT_EMPTY", "swipe-m07-sort-empty.png"))
+        self.assertEqual(state["screen"], "home")
+
     def test_excessive_source_dimensions_rejected(self):
         with self.assertRaises(ValueError):
             encode_frame(png(Image.new("RGB", (3000, 3000))), focused=True)

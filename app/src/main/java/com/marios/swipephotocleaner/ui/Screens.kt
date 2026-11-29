@@ -46,6 +46,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -446,6 +448,13 @@ fun PairEditorScreen(
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
             ) { Icon(Icons.Default.Delete, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Remove pair") }
         }
+        // Keep validation visible beside the disabled Save action even when
+        // the corresponding field is below the fold or has a long path.
+        (leftError ?: rightError)?.let { message ->
+            Text(message, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                .testTag("pairEditorValidation"),
+                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
         Button(
             onClick = {
                 focusManager.clearFocus(force = true)
@@ -515,9 +524,9 @@ private fun PairDestinationEditor(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FolderTreeThumbnail(cover, 44.dp)
                 OutlinedTextField(path, onPath, enabled = !saving, modifier = Modifier.weight(1f)
-                    .testTag("pairEditor${side}Path"),
-                    label = { Text("Destination path") }, isError = pathError != null,
-                    supportingText = if (pathError != null) ({ Text(pathError) }) else null)
+                    .testTag("pairEditor${side}Path")
+                    .semantics { if (pathError != null) error(pathError) },
+                    label = { Text("Destination path") }, isError = pathError != null)
                 IconButton(onClick = onPicker, enabled = !saving,
                     modifier = Modifier.testTag("pairEditor${side}Picker")) {
                     Icon(Icons.Default.Folder, contentDescription = "Choose ${side.lowercase()} folder")
@@ -1262,12 +1271,23 @@ fun ReviewScreen(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalIconButton(onClick = onSelectAll, enabled = selectableUris.isNotEmpty()) {
+                    val anySelected = selected.any { it in selectableUris }
+                    FilledTonalIconButton(onClick = onSelectAll, enabled = selectableUris.isNotEmpty(),
+                        modifier = Modifier.testTag("reviewSelectAll").semantics {
+                            // Own the changing action label on the actionable node,
+                            // not a decorative child which Android may cache/prune.
+                            contentDescription = if (allSelected) "Deselect all" else "Select all"
+                            stateDescription = when {
+                                allSelected -> "All selected"
+                                anySelected -> "Partially selected"
+                                else -> "None selected"
+                            }
+                        }) {
                         Icon(when {
                             allSelected -> Icons.Default.CheckBox
-                            selected.any { it in selectableUris } -> Icons.Default.IndeterminateCheckBox
+                            anySelected -> Icons.Default.IndeterminateCheckBox
                             else -> Icons.Default.CheckBoxOutlineBlank
-                        }, contentDescription = if (allSelected) "Deselect all" else "Select all")
+                        }, contentDescription = null)
                     }
                     Box {
                         FilledTonalIconButton(onClick = { overflow = true }, enabled = !busy,

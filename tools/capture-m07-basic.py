@@ -96,7 +96,9 @@ def main() -> None:
     tap("Pending trash (0)")
     capture("REVIEW_EMPTY", Path("/tmp/swipe-m07-review-empty.png"))
     back_to_home()
-    tap("Continue sorting" if "Continue sorting" in common["hierarchy"]() else "Start sorting")
+    # Home now has a dedicated Keep / Trash action independent of saved pairs.
+    # The label used for pair start/resume is not visible on this empty Home.
+    tap("Keep / Trash")
     # The MediaStore collection may legitimately contain a photo even when
     # the app's own synthetic fixtures were cleaned up. Never assert that
     # the Sort screen is empty or mislabel a populated screen as empty.

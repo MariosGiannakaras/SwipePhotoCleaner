@@ -27,7 +27,9 @@ class PhotoGestureGeometryTest {
         assertEquals(Offset(-100f, -40f), zoomed.pan(200, 200, viewport))
         assertEquals(Offset(-100f, -40f), zoomed.pan(1000, 1000, viewport))
         // Landscape can clamp its letterboxed axis; switching back retains A's position.
-        assertEquals(Offset(-100f, 0f), zoomed.pan(400, 200, viewport))
+        val landscapePan = zoomed.pan(400, 200, viewport)
+        assertEquals(-100f, landscapePan.x, .001f)
+        assertEquals(0f.toBits(), landscapePan.y.toBits()) // immovable axis is canonical zero
         assertEquals(Offset(-100f, -40f), zoomed.pan(200, 200, viewport))
         val moved = zoomed.apply(200, 200, viewport, Offset(200f, 200f), 1f, Offset(20f, 30f))
         val movedPan = moved.pan(1000, 1000, viewport)
