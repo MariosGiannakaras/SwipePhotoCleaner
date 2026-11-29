@@ -407,10 +407,60 @@ interface OrganizerDao {
     suspend fun lastBatchReceipt(): BatchReceipt?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun saveBatchReceipt(receipt: BatchReceipt)
+    suspend fun saveCurrentBatchReceipt(receipt: BatchReceipt)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveOperationHistory(receipt: OperationReceipt)
+
+    @Query("SELECT * FROM operation_history WHERE batchId = :id LIMIT 1")
+    suspend fun operationFor(id: String): OperationReceipt?
+
+    @Query("SELECT * FROM operation_history ORDER BY updatedAt DESC, batchId DESC")
+    fun observeOperationHistory(): Flow<List<OperationReceipt>>
+
+    @Transaction
+    suspend fun saveBatchReceipt(receipt: BatchReceipt) = saveBatchReceiptWithDestination(receipt, null)
+
+    @Transaction
+    suspend fun saveBatchReceiptWithDestination(receipt: BatchReceipt, destination: String?) {
+        val previous = operationFor(receipt.batchId)
+        saveCurrentBatchReceipt(receipt)
+        saveOperationHistory(OperationReceipt(receipt.batchId, receipt.isTrash,
+            destination ?: previous?.destinationPath, receipt.total, receipt.processed,
+            receipt.verified, receipt.status, receipt.updatedAt))
+    }
 
     @Query("DELETE FROM batch_receipt WHERE batchId = :batchId")
     suspend fun clearBatchReceipt(batchId: String)
+
+    @Query("SELECT * FROM folder_pairs")
+    suspend fun allPairs(): List<FolderPair>
+
+    @Query("SELECT * FROM destination_aliases")
+    suspend fun allAliases(): List<DestinationAlias>
+
+    /** Additive configuration merge; no queue, review or cursor writes. */
+    @Transaction
+    suspend fun importConfiguration(config: OrganizerConfig): ConfigImportResult {
+        fun pairKey(pair: FolderPair) = FolderRules.directoryKey(pair.leftPath) to FolderRules.directoryKey(pair.rightPath)
+        val existing = allPairs().map(::pairKey).toMutableSet()
+        val rules = allExclusions().map { FolderRules.directoryKey(it.path) }.toMutableSet()
+        val aliases = allAliases().map { it.pathKey }.toMutableSet()
+        var pairCount = 0; var ruleCount = 0; var aliasCount = 0
+        config.pairs.forEach { pair ->
+            if (existing.add(pairKey(pair))) {
+                checkNotNull(savePairWithOrder(pair.copy(id = 0, createdAt = System.currentTimeMillis())))
+                pairCount++
+            }
+        }
+        config.exclusions.forEach { rule ->
+            if (rules.add(FolderRules.directoryKey(rule.path))) { addExclusion(rule); ruleCount++ }
+        }
+        config.aliases.forEach { alias ->
+            if (aliases.add(alias.pathKey)) { putDestinationAlias(alias); aliasCount++ }
+        }
+        return ConfigImportResult(pairCount, ruleCount, aliasCount)
+    }
 
     @Query("SELECT modeKey FROM sort_progress")
     fun observeProgressKeys(): Flow<List<String>>
@@ -431,9 +481,10 @@ interface OrganizerDao {
         SortProgress::class,
         BatchReceipt::class,
         DestinationAlias::class,
-        DecisionEvent::class
+        DecisionEvent::class,
+        OperationReceipt::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -449,7 +500,7 @@ abstract class AppDatabase : RoomDatabase() {
             ).addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
                 DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5,
                 DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7,
-                DatabaseMigrations.MIGRATION_7_8).build().also { INSTANCE = it }
+                DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9).build().also { INSTANCE = it }
         }
     }
 }

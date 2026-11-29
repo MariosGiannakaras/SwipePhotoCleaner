@@ -445,4 +445,44 @@ class OrganizerDaoRobolectricTest {
         assertNull(dao.pendingFor(row.photoUri))
         assertNotNull(dao.keptFor(row.photoUri))
     }
+    @Test fun operationHistorySurvivesReceiptDismissalAndRetainsDestination() = runBlocking {
+        val receipt = BatchReceipt(batchId = "op1", isTrash = false, total = 2, processed = 1, verified = 1)
+        dao.saveBatchReceiptWithDestination(receipt, "Pictures/Sorted/")
+        dao.saveBatchReceipt(receipt.copy(processed = 2, verified = 2, status = "completed"))
+        dao.clearBatchReceipt(receipt.batchId)
+        assertNull(dao.lastBatchReceipt())
+        val history = dao.observeOperationHistory().first().single()
+        assertEquals("Pictures/Sorted/", history.destinationPath)
+        assertEquals(2, history.verified)
+        assertEquals("completed", history.status)
+    }
+
+    @Test fun configurationRoundTripAndAdditiveImportNeverReplacesQueuesOrIds() = runBlocking {
+        val saved = FolderPair(leftPath = "Pictures/Existing/", rightPath = "Pictures/Other/", name = "original")
+        val id = requireNotNull(dao.savePairWithOrder(saved))
+        val item = pending("queue-item")
+        dao.savePending(item)
+        val config = OrganizerConfig(listOf(saved.copy(id = id, name = "replacement"),
+            FolderPair(id = id, leftPath = "Pictures/New/", rightPath = "Pictures/Else/")),
+            listOf(ExcludedFolder("Pictures/Private/")), listOf(DestinationAlias("pictures/new/", "New")), "DARK")
+        val decoded = OrganizerConfig.decode(config.encode())
+        assertTrue(decoded.pairs.all { it.id == 0L })
+        assertFalse(config.encode().contains("queue-item"))
+        val result = dao.importConfiguration(decoded)
+        assertEquals(ConfigImportResult(1, 1, 1), result)
+        assertEquals("original", dao.pairFor(id)?.name)
+        assertEquals(item, dao.pendingFor(item.photoUri))
+        assertEquals(ConfigImportResult(0, 0, 0), dao.importConfiguration(decoded))
+    }
+
+    @Test fun invalidConfigurationNeverDecodesUnsafePathsOrMalformedVersions() {
+        val valid = OrganizerConfig(listOf(FolderPair(leftPath = "Pictures/Left/", rightPath = "Pictures/Right/")),
+            emptyList(), emptyList(), "SYSTEM").encode()
+        val unsafe = org.json.JSONObject(valid).apply {
+            getJSONArray("pairs").getJSONObject(0).put("left", "../outside/")
+        }.toString()
+        assertTrue(runCatching { OrganizerConfig.decode(unsafe) }.isFailure)
+        assertTrue(runCatching { OrganizerConfig.decode(valid.replace("SwipePhotoCleaner-config", "unknown")) }.isFailure)
+        assertTrue(runCatching { OrganizerConfig.decode("x".repeat(OrganizerConfig.MAX_BYTES + 1)) }.isFailure)
+    }
 }

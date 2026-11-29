@@ -90,6 +90,9 @@ import com.marios.swipephotocleaner.core.SortOrder
 import com.marios.swipephotocleaner.data.sortKey
 import androidx.activity.compose.BackHandler
 import com.marios.swipephotocleaner.data.BatchReceipt
+import com.marios.swipephotocleaner.data.OperationReceipt
+import com.marios.swipephotocleaner.data.OrganizerConfig
+import com.marios.swipephotocleaner.data.ConfigImportResult
 import com.marios.swipephotocleaner.data.ExcludedFolder
 import com.marios.swipephotocleaner.data.asFolderRules
 import androidx.compose.material.icons.filled.Add
@@ -593,9 +596,14 @@ fun SettingsScreen(
     onManageNotifications: () -> Unit = {},
     appearance: Appearance = Appearance.SYSTEM,
     onAppearanceChange: (Appearance) -> Unit = {},
-    aliases: Map<String, String> = emptyMap()
+    aliases: Map<String, String> = emptyMap(),
+    configuration: OrganizerConfig? = null,
+    history: List<OperationReceipt> = emptyList(),
+    onImportConfiguration: (OrganizerConfig, (ConfigImportResult?) -> Unit) -> Unit = { _, done -> done(null) }
 ) {
     var showPicker by rememberSaveable { mutableStateOf(false) }
+    var showConfig by rememberSaveable { mutableStateOf(false) }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
     val rules = remember(exclusions) { exclusions.asFolderRules() }
     val rows = remember(knownPaths, exclusions) {
         FolderRules.directoryTree(knownPaths + exclusions.map { it.path },
@@ -613,6 +621,16 @@ fun SettingsScreen(
         Header("Settings", onBack)
         LazyColumn(Modifier.fillMaxSize().testTag("settingsList"), contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(enabled = configuration != null, onClick = { showConfig = true }, modifier = Modifier.weight(1f)) {
+                        Text("Export / import")
+                    }
+                    FilledTonalButton(onClick = { showHistory = true }, modifier = Modifier.weight(1f)) {
+                        Text("Operation history")
+                    }
+                }
+            }
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Excluded folders", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -717,6 +735,25 @@ fun SettingsScreen(
             }
         }
     }
+    if (showConfig && configuration != null) ConfigTransferDialog(configuration,
+        onClose = { showConfig = false }, onImport = onImportConfiguration)
+    if (showHistory) AlertDialog(onDismissRequest = { showHistory = false }, title = { Text("Operation history") },
+        text = {
+            if (history.isEmpty()) Text("No recorded operations.")
+            else androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 440.dp)) {
+                items(history.size, key = { history[it].batchId }) { index ->
+                    val receipt = history[index]
+                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        Text(if (receipt.isTrash) "Trash" else receipt.destinationPath ?: "Folder move · destination unknown",
+                            style = MaterialTheme.typography.titleSmall)
+                        Text("${receipt.verified}/${receipt.total} verified · ${receipt.status}")
+                        Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(receipt.updatedAt)),
+                            style = MaterialTheme.typography.labelSmall)
+                    }
+                    HorizontalDivider()
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { showHistory = false }) { Text("Done") } })
     if (showPicker) FolderPicker(knownPaths, photos, exclusions = true, aliases = aliases, onChoose = {
         onSetExcluded(it, true)
         showPicker = false
@@ -1404,7 +1441,8 @@ fun ReviewScreen(
     visibleQueue: List<PendingDecision>? = null,
     onFilter: (ReviewFilter) -> Unit = {},
     onQueueTrash: (Set<String>) -> Unit = {},
-    onKeep: (Set<String>) -> Unit = {}
+    onKeep: (Set<String>) -> Unit = {},
+    canExecute: (PendingDecision) -> Boolean = { true }
 ) {
     val wholeQueue = remember(pending, isTrash, path) { reviewQueue(pending, path, isTrash) }
     val queue = visibleQueue ?: remember(wholeQueue, filter) { filter.apply(wholeQueue) }
@@ -1538,8 +1576,12 @@ fun ReviewScreen(
                                     style = MaterialTheme.typography.labelSmall, color = Color.White)
                             }
                         } else {
-                            Text("Unavailable", Modifier.align(Alignment.Center),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(Modifier.align(Alignment.Center).padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(item.originalName, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Unavailable", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
                         }
                         if (showSelection && item.photoUri in selectableUris) {
                             if (isSelected) Box(Modifier.matchParentSize().border(
@@ -1621,7 +1663,7 @@ fun ReviewScreen(
                     val oneQueue = selectedRows.map { it.target to it.destinationPath }.distinct().size == 1
                     val executeLabel = (if (isTrash || allQueues && selectedRows.all { it.target == "trash" })
                         "Move to trash (" else "Move (") + selectedRows.size + ")"
-                    Button(enabled = !busy && selectedRows.isNotEmpty() && oneQueue, onClick = { onExecute(selectedRows.map { it.photoUri }.toSet()) },
+                    Button(enabled = !busy && selectedRows.isNotEmpty() && oneQueue && selectedRows.all(canExecute), onClick = { onExecute(selectedRows.map { it.photoUri }.toSet()) },
                         colors = if (isTrash) ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError

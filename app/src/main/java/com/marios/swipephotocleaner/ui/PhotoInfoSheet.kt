@@ -13,6 +13,12 @@ import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.data.MediaAccess
 import com.marios.swipephotocleaner.data.mediaReadAccess
 import android.text.format.Formatter
+import android.content.Intent
+import android.content.ClipData
+import android.media.MediaPlayer
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -43,6 +49,7 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, onClose: () -> Unit) {
     val context = LocalContext.current
     val isVideo = photo.kind == MediaKind.VIDEO
     var playVideo by remember(photo) { mutableStateOf(false) }
+    var viewerError by remember(photo) { mutableStateOf(false) }
     val probe by key(photo) {
         produceState(initialValue = PhotoProbe()) {
             value = withContext(Dispatchers.IO) {
@@ -108,6 +115,10 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, onClose: () -> Unit) {
                     TextButton(onClick = { playVideo = true }) { Text("Play video") }
                 }
             }
+            TextButton(onClick = {
+                viewerError = !openExternalViewer(context, photo)
+            }) { Text("Open in external viewer") }
+            if (viewerError) Text("No viewer is available for this media.", color = MaterialTheme.colorScheme.error)
             Column(Modifier.weight(1f, fill = false).fillMaxWidth()
                 .verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -149,47 +160,103 @@ internal fun durationLabel(ms: Long): String {
         else "%d:%02d".format(minutes, seconds % 60)
 }
 
-/** Playback is read-only and scoped to the exact visible video record. */
+/** Open only the explicitly selected URI with a read grant. */
+private fun openExternalViewer(context: android.content.Context, photo: GalleryPhoto): Boolean {
+    if (mediaReadAccess(context, photo.kind) == MediaAccess.DENIED) return false
+    return runCatching {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(photo.uri, if (photo.kind == MediaKind.VIDEO) "video/*" else "image/*")
+            clipData = ClipData.newRawUri("Selected media", photo.uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "Open media").apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        })
+        true
+    }.getOrDefault(false)
+}
+
+/** Full-size, read-only video playback with explicit playback and seeking. */
 @Composable
 internal fun VideoPlaybackDialog(photo: GalleryPhoto, onClose: () -> Unit) {
     val context = LocalContext.current
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     var player by remember(photo) { mutableStateOf<VideoView?>(null) }
+    var engine by remember(photo) { mutableStateOf<MediaPlayer?>(null) }
     var ready by remember(photo) { mutableStateOf(false) }
     var playing by remember(photo) { mutableStateOf(false) }
     var failed by remember(photo) { mutableStateOf(false) }
-    // Do not keep decoding audio/video in the background, or after access loss.
+    var muted by remember(photo) { mutableStateOf(false) }
+    var duration by remember(photo) { mutableIntStateOf(0) }
+    var position by remember(photo) { mutableFloatStateOf(0f) }
+    var seeking by remember(photo) { mutableStateOf(false) }
+    var retry by remember(photo) { mutableIntStateOf(0) }
     val active = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) &&
         mediaReadAccess(context, MediaKind.VIDEO) != MediaAccess.DENIED
     LaunchedEffect(active) { if (!active) onClose() }
+    LaunchedEffect(ready, active, player, seeking) {
+        if (ready && active && !seeking) while (true) {
+            val view = player ?: break
+            try {
+                position = view.currentPosition.toFloat().coerceIn(0f, duration.toFloat().coerceAtLeast(0f))
+                playing = view.isPlaying
+            } catch (_: Exception) { failed = true; ready = false; break }
+            delay(250)
+        }
+    }
     if (!active) return
-    AlertDialog(onDismissRequest = onClose, title = { Text("Video preview") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AndroidView(
-                    factory = { ctx ->
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false,
+        decorFitsSystemWindows = false)) {
+        OrganizerFullscreenDialogBars()
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
+            Header("Video preview", onClose, subtitle = photo.name)
+            Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
+                key(photo, retry) {
+                    AndroidView(factory = { ctx ->
                         VideoView(ctx).apply {
                             player = this
-                            setOnPreparedListener { ready = true; start(); playing = true }
-                            setOnCompletionListener { playing = false }
-                            setOnErrorListener { _, _, _ ->
-                                failed = true; ready = false; playing = false; true
+                            setOnPreparedListener { media ->
+                                engine = media
+                                duration = media.duration.coerceAtLeast(0)
+                                ready = true
+                                media.setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f)
                             }
+                            setOnCompletionListener { playing = false; position = duration.toFloat() }
+                            setOnErrorListener { _, _, _ -> failed = true; ready = false; playing = false; true }
                             runCatching { setVideoURI(photo.uri) }.onFailure { failed = true }
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(220.dp).background(Color.Black),
-                    onReset = null,
-                    onRelease = { it.stopPlayback() },
-                    update = {}
-                )
-                if (failed) Text("Video unavailable with current gallery access.")
-                else TextButton(enabled = ready, onClick = {
-                    player?.let {
-                        if (it.isPlaying) { it.pause(); playing = false }
-                        else { it.start(); playing = true }
-                    }
-                }) { Text(if (playing) "Pause" else "Play") }
+                    }, modifier = Modifier.fillMaxSize(), onReset = null,
+                        onRelease = { view -> runCatching { view.stopPlayback() }; if (player === view) { engine = null; player = null } },
+                        update = {})
+                }
+                if (failed) Text("Video unavailable with current access.", color = Color.White)
+                else if (!ready) CircularProgressIndicator(color = Color.White)
             }
-        }, confirmButton = { TextButton(onClick = onClose) { Text("Done") } })
+            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                Slider(value = position.coerceIn(0f, duration.coerceAtLeast(1).toFloat()),
+                    enabled = ready && duration > 0, valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
+                    onValueChange = { seeking = true; position = it },
+                    onValueChangeFinished = {
+                        runCatching { player?.seekTo(position.toInt()) }.onFailure { failed = true }
+                        seeking = false
+                    })
+                Text("${durationLabel(position.toLong())} / ${durationLabel(duration.toLong())}")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(enabled = ready, onClick = {
+                        runCatching { player?.let { if (it.isPlaying) it.pause() else it.start(); playing = it.isPlaying } }
+                            .onFailure { failed = true; ready = false }
+                    }) { Text(if (playing) "Pause" else "Play") }
+                    TextButton(enabled = ready, onClick = {
+                        muted = !muted
+                        val volume = if (muted) 0f else 1f
+                        runCatching { engine?.setVolume(volume, volume) }.onFailure { failed = true }
+                    }) { Text(if (muted) "Unmute" else "Mute") }
+                    if (failed) TextButton(onClick = {
+                        ready = false; failed = false; position = 0f; duration = 0; retry++
+                    }) { Text("Retry") }
+                    TextButton(onClick = { if (!openExternalViewer(context, photo)) failed = true }) { Text("External viewer") }
+                }
+            }
+        }
+    }
 }

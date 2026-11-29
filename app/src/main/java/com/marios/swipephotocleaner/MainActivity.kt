@@ -45,6 +45,7 @@ import com.marios.swipephotocleaner.data.MediaAccess
 import com.marios.swipephotocleaner.data.mediaReadAccess
 import com.marios.swipephotocleaner.data.mediaKindForUri
 import com.marios.swipephotocleaner.data.FolderPair
+import com.marios.swipephotocleaner.data.OrganizerConfig
 import com.marios.swipephotocleaner.data.asFolderRules
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
@@ -188,8 +189,10 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val storageFaults by vm.storageFaults.collectAsState()
     val batchReceipts by vm.batchReceipts.collectAsState()
     val batchReceipt = batchReceipts?.firstOrNull()
+    val operationHistory by vm.operationHistory.collectAsState()
+    val currentOperation = batchReceipt?.let { receipt -> operationHistory.orEmpty().firstOrNull { it.batchId == receipt.batchId } }
     val roomReady = storageFaults.isEmpty() && pairsState != null && pendingState != null &&
-        exclusionsState != null && keptState != null && localReviewState != null && undoEventState != null && batchReceipts != null && progressKeys != null && aliasState != null
+        exclusionsState != null && keptState != null && localReviewState != null && undoEventState != null && operationHistory != null && batchReceipts != null && progressKeys != null && aliasState != null
     val pairs = pairsState.orEmpty()
     val pending = pendingState.orEmpty()
     val exclusions = exclusionsState.orEmpty()
@@ -213,6 +216,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val reviewEditing by vm.reviewEditing.collectAsState()
     val reviewBusy = working || reviewEditing
     var route by rememberSaveable { mutableStateOf("home") }
+    var metadataMode by rememberSaveable { mutableStateOf(false) }
     val compareStateHolder = rememberSaveableStateHolder()
     val compareSession = remember(permissionRefresh, mediaRevision) { SimilaritySession() }
     // Chrome follows the chosen theme; only the fitted image stage is neutral dark.
@@ -300,7 +304,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
             // dialogs and touch controls remain clear of status/nav/cutouts.
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
               Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                if (!anyMediaAccess) {
+                if (!anyMediaAccess && (!metadataMode || route in setOf("sort", "compare", "preview"))) {
                     Column(
                         Modifier.fillMaxSize().padding(24.dp),
                         verticalArrangement = Arrangement.Center,
@@ -315,6 +319,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                         OutlinedButton(onClick = ::openAppSettings) {
                             Text("Open Android settings")
                         }
+                        TextButton(onClick = { metadataMode = true; route = "home" }) { Text("Manage pending and settings") }
                     }
                 } else if (!roomReady) {
                     // Do not mount an actionable deck, editor or empty Review
@@ -424,6 +429,18 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 onManageNotifications = ::openNotificationSettings,
                                 appearance = appearance,
                                 aliases = aliases,
+                                configuration = OrganizerConfig(pairs, exclusions, aliasState.orEmpty(), appearance.name),
+                                history = operationHistory.orEmpty(),
+                                onImportConfiguration = { incoming, done ->
+                                    vm.importConfiguration(incoming) { result ->
+                                        if (result != null) {
+                                            val nextAppearance = Appearance.valueOf(incoming.appearance)
+                                            AppearancePreferences.write(context, nextAppearance)
+                                            appearance = nextAppearance
+                                        }
+                                        done(result)
+                                    }
+                                },
                                 onAppearanceChange = { choice ->
                                     AppearancePreferences.write(context, choice)
                                     appearance = choice
@@ -457,7 +474,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 onFilter = { reviewFilter = it; selected = emptySet(); reviewScroll = 0; reviewScrollOffset = 0 },
                                 selectionMode = selectionMode, selected = selected,
                                 busy = reviewBusy,
-                                batchReceipt = batchReceipt?.takeIf { reviewPath == null && !reviewTrash || reviewTrash && it.isTrash },
+                                batchReceipt = batchReceipt?.takeIf { reviewPath == null && !reviewTrash || reviewTrash && it.isTrash ||
+                                    !reviewTrash && !it.isTrash && currentOperation?.destinationPath == reviewPath },
                                 onDismissBatchReceipt = vm::dismissBatchReceipt,
                                 initialScroll = reviewScroll,
                                 initialScrollOffset = reviewScrollOffset,
@@ -510,6 +528,11 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 onKeep = { uris -> vm.keepPending(uris, permissionRefresh) { saved ->
                                     if (saved) { selected = selected - uris; if (selected.isEmpty()) selectionMode = false }
                                 } },
+                                canExecute = { item ->
+                                    val kind = mediaKindForUri(Uri.parse(item.photoUri))
+                                    val permission = kind?.let { mediaReadAccess(context, it) } ?: MediaAccess.DENIED
+                                    if (item.target == "trash") permission != MediaAccess.DENIED else permission == MediaAccess.FULL
+                                },
                                 onExecute = { uris ->
                                     val rows = filteredReview.filter { it.photoUri in uris && it.operationState != "in_flight" }
                                     val groups = rows.groupBy { it.target to it.destinationPath }

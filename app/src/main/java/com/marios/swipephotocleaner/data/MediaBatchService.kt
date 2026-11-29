@@ -141,7 +141,7 @@ class MediaBatchService : Service() {
                 val database = AppDatabase.get(applicationContext).dao()
                 dao = database
                 MediaBatchRuntime.queueLock.withLock {
-                    database.saveBatchReceipt(receipt)
+                    database.saveBatchReceiptWithDestination(receipt, ticket.destination)
                     persisted = true
                     val queue = database.allPending().filter { it.photoUri in ticket.uris }
                     val unchanged = ConsentBatch.isUnchanged(ticket.uris, ticket.trash, ticket.destination,

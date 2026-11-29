@@ -7,6 +7,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: dcfe5582247de90b7c31b7731c5a41e057deb58a
 
+## 2026-11-30 — N07 checkpoint: video, history and configuration
+
+Source changes and targeted unit verification: app/Android-test Kotlin compile passed; DAO/migration 28/28, evidence guard 14/14. Corrected malformed-JSON fixture construction after one initial test failure. Configuration import does not replace existing IDs, aliases or same-key folder rules, and does not write queues or cursor state. Provider operation receipts remain separate from local decision events; history is retained upon dismissing current receipt. No-access metadata route grants no additional storage capability. Video playback/seek/lifecycle, scoped external viewer, SAF system interactions, metadata-only operations and display at all dimensions require native acceptance. No sign-off, no CI, no packaging.
+
 ## 2026-11-29 — N01–N08 new iteration: audit reopened
 
 The audited SHA above is historical v0.1.4 evidence only. Current release-blocking finding N-RELEASE-01: approved new implementation, integrated regression/native/visual audit and signed upgrade validation are incomplete. No current-source release is authorized. N01 pre-CI review: MediaStore reads are read-only; requests keyed by full gallery record, current viewport and retry; concurrent native decodes limited, canceled work must not publish stale frames; overlay aligns bounded original crop with the fit transform; selection is separate from viewing; permission revision still invalidates scope. Output crop bounded at 4,194,304 pixels, target geometry bounded at 64M pixels and 16,384 per side. Native decoder internal peak allocation and oriented crop accuracy remain unmeasured; synthetic detail, gesture, permission-revocation and landscape/device evidence must be reviewed before sign-off. See STATUS.md for exact local results. No release build or CI dispatched.

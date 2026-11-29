@@ -73,3 +73,16 @@ data class BatchReceipt(
     val status: String = "running", // running, completed, interrupted
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+/** Persistent, non-authorizing operation history with destination attribution. */
+@Entity(tableName = "operation_history")
+data class OperationReceipt(
+    @PrimaryKey val batchId: String,
+    val isTrash: Boolean,
+    val destinationPath: String?,
+    val total: Int,
+    val processed: Int,
+    val verified: Int,
+    val status: String,
+    val updatedAt: Long
+)

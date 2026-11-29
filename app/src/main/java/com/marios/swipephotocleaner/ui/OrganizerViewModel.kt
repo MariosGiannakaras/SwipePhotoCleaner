@@ -23,6 +23,8 @@ import com.marios.swipephotocleaner.core.MediaTypeFilter
 import com.marios.swipephotocleaner.core.ConsentBatch
 import com.marios.swipephotocleaner.core.ConsentRow
 import com.marios.swipephotocleaner.data.AppDatabase
+import com.marios.swipephotocleaner.data.OrganizerConfig
+import com.marios.swipephotocleaner.data.ConfigImportResult
 import com.marios.swipephotocleaner.data.ExcludedFolder
 import com.marios.swipephotocleaner.data.asFolderRules
 import com.marios.swipephotocleaner.data.FolderPair
@@ -160,6 +162,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     val localReviews = observeSafely("local reviews", dao.observeLocalReviews())
     val undoEvents = observeSafely("decision history", dao.observeUndoEvent())
     val batchReceipts = observeSafely("batch receipt", dao.observeBatchReceipt())
+    val operationHistory = observeSafely("operation history", dao.observeOperationHistory())
     val progressKeys = observeSafely("sort progress", dao.observeProgressKeys())
 
     // A retained ViewModel survives Activity recreation without stuffing a
@@ -772,6 +775,20 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 _reviewEditing.value = false
             }
             onResult(success)
+        }
+    }
+
+    fun importConfiguration(config: OrganizerConfig, onResult: (ConfigImportResult?) -> Unit) {
+        viewModelScope.launch {
+            val result = try {
+                queueLock.withLock {
+                    if (_working.value || _pairSaving.value || _reviewEditing.value) null
+                    else dao.importConfiguration(config)
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { null }
+            if (result == null) report("Configuration could not be imported. Existing data remains.")
+            onResult(result)
         }
     }
 

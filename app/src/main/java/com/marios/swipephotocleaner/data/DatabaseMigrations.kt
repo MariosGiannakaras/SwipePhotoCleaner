@@ -56,4 +56,14 @@ object DatabaseMigrations {
             db.execSQL("CREATE INDEX IF NOT EXISTS index_decision_events_state_id ON decision_events (state, id)")
         }
     }
+    val MIGRATION_8_9 = object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("""CREATE TABLE IF NOT EXISTS operation_history (
+                batchId TEXT NOT NULL PRIMARY KEY, isTrash INTEGER NOT NULL, destinationPath TEXT,
+                total INTEGER NOT NULL, processed INTEGER NOT NULL, verified INTEGER NOT NULL,
+                status TEXT NOT NULL, updatedAt INTEGER NOT NULL)""".trimIndent())
+            db.execSQL("""INSERT OR IGNORE INTO operation_history SELECT
+                batchId,isTrash,NULL,total,processed,verified,status,updatedAt FROM batch_receipt""".trimIndent())
+        }
+    }
 }
