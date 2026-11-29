@@ -29,6 +29,8 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
+- **2026-11-29 — Pending Move concept approved.** Same Review component as Trash, actual leaf name with pending count and full path as secondary header line; operation-specific icon and action, identical selection states. Design-only; next Edit pair.
+
 - **2026-11-29 — Pending Trash concept approved.** Same shared selection grid and lower action controls as Move; aggregate select-all none/partial/all indicator, conditional verification/unavailable tile state. Design-only; next Pending Move.
 
 - **2026-11-29 — Swipe concept approved.** Actual folder names for paired sorting; compact named-destination queue chooser; proper corner icon per mode (trash versus folder), image fit. Recorded in docs/UI_CONCEPTS.md. Design-only, next visual review: shared Pending Trash / Move. No source edit or CI dispatch.
