@@ -30,6 +30,11 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.data.GalleryPhoto
+import com.marios.swipephotocleaner.core.SortRange
+import com.marios.swipephotocleaner.core.SortScope
+import com.marios.swipephotocleaner.core.matchesSortTime
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * Independent, read-only comparison. The caller keys this session by current
@@ -55,21 +60,44 @@ internal fun GalleryCompareScreen(
     }
     val gridState = rememberLazyGridState()
     var search by remember { mutableStateOf("") }
-    var picks by remember { mutableStateOf(emptyList<GalleryPhoto>()) }
+    var picks by remember { mutableStateOf(listOf<GalleryPhoto?>(null, null)) }
+    var preview by remember { mutableStateOf<GalleryPhoto?>(null) }
+    var previewItems by remember { mutableStateOf(emptyList<GalleryPhoto>()) }
+    var range by remember { mutableStateOf(SortRange.ALL) }
+    var folders by remember { mutableStateOf(emptySet<String>()) }
+    var showDates by remember { mutableStateOf(false) }
+    var showAlbums by remember { mutableStateOf(false) }
     var comparing by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     val available = remember(photos) { photos.toHashSet() }
-    val validPicks = remember(picks, available) { picks.filter { it in available } }
-    val visible = remember(photos, search, aliases) {
-        val query = search.trim()
-        if (query.isEmpty()) photos else photos.filter {
-            it.name.contains(query, ignoreCase = true) || it.path.contains(query, ignoreCase = true) ||
-                folderDisplayName(it.path, aliases).contains(query, ignoreCase = true)
+    val slots = remember(picks, available) { picks.map { it?.takeIf { photo -> photo in available } } }
+    val validPicks = slots.filterNotNull()
+    val albums = remember(photos) { sourceAlbums(photos, photos) }
+    val scopedPhotos = remember(photos, range, folders) {
+        val now = Instant.now()
+        val cutoff = range.cutoff(now, ZoneId.systemDefault())
+        photos.filter {
+            (folders.isEmpty() || SortScope.folderKey(it.volume, it.path) in folders) &&
+                matchesSortTime(it.captureMs, it.modifiedMs, cutoff, now.toEpochMilli())
         }
     }
+    val visible = remember(scopedPhotos, search, aliases) {
+        val query = search.trim()
+        scopedPhotos.filter {
+            (query.isEmpty() || it.name.contains(query, ignoreCase = true) ||
+                    it.path.contains(query, ignoreCase = true) ||
+                    folderDisplayName(it.path, aliases).contains(query, ignoreCase = true))
+        }
+    }
+    fun togglePick(photo: GalleryPhoto) {
+        if (!isCurrent(photo)) return
+        val index = slots.indexOf(photo)
+        val next = if (index >= 0) index else slots.indexOf(null)
+        if (next >= 0) picks = slots.toMutableList().also { it[next] = if (index >= 0) null else photo }
+    }
 
-    LaunchedEffect(validPicks, galleryReady) {
-        if (validPicks != picks) picks = validPicks
+    LaunchedEffect(slots, galleryReady) {
+        if (slots != picks) picks = slots
         if (!galleryReady || validPicks.size != 2) comparing = false
         if (!galleryReady) scanning = false
     }
@@ -97,7 +125,7 @@ internal fun GalleryCompareScreen(
                 }
                 val findSimilar: @Composable (Modifier) -> Unit = { modifier ->
                     FilledTonalButton(onClick = { closeKeyboard(); scanning = true },
-                        enabled = galleryReady && photos.size > 1,
+                        enabled = galleryReady && scopedPhotos.size > 1,
                         modifier = modifier.testTag("galleryCompareSimilar")) { Text("Find similar") }
                 }
                 if (compact) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -108,9 +136,22 @@ internal fun GalleryCompareScreen(
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box {
+                    TextButton(onClick = { showDates = true }) { Text(range.label) }
+                    DropdownMenu(showDates, onDismissRequest = { showDates = false }) {
+                        SortRange.entries.forEach { item ->
+                            DropdownMenuItem(text = { Text(item.label) }, onClick = { range = item; showDates = false })
+                        }
+                    }
+                }
+                TextButton(onClick = { showAlbums = true }) {
+                    Text(if (folders.isEmpty()) "All albums" else "${folders.size} albums")
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("${validPicks.size}/2 selected · ${visible.size} photos",
                     Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
-                TextButton(onClick = { picks = emptyList() }, enabled = validPicks.isNotEmpty(),
+                TextButton(onClick = { picks = listOf(null, null) }, enabled = validPicks.isNotEmpty(),
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface,
                         disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))) { Text("Clear") }
             }
@@ -130,7 +171,7 @@ internal fun GalleryCompareScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(visible, key = { it.uri.toString() }) { photo ->
-                        val index = validPicks.indexOf(photo)
+                        val index = slots.indexOf(photo)
                         val slot = if (index == 0) "A" else "B"
                         val enabled = index >= 0 || validPicks.size < 2
                         Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(8.dp))
@@ -142,25 +183,44 @@ internal fun GalleryCompareScreen(
                                     if (index >= 0) " · selected $slot" else ""
                                 selected = index >= 0
                             }
-                            .testTag("galleryComparePhoto:${photo.uri}")
-                            .clickable(enabled = enabled) {
-                                if (isCurrent(photo)) picks = if (index >= 0) validPicks - photo
-                                    else (validPicks + photo).take(2)
+                            .testTag("galleryComparePreview:${photo.uri}")
+                            .clickable {
+                                if (isCurrent(photo)) {
+                                    closeKeyboard()
+                                    previewItems = visible
+                                    preview = photo
+                                }
                             }) {
                             GalleryImage(photo.uri, Modifier.fillMaxSize(), 256, ContentScale.Crop, photo)
-                            if (index >= 0) Surface(Modifier.align(Alignment.TopEnd).padding(5.dp),
-                                color = MaterialTheme.colorScheme.primary, shape = androidx.compose.foundation.shape.CircleShape) {
-                                Text(slot, color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                            Surface(Modifier.align(Alignment.TopEnd).padding(3.dp),
+                                color = if (index >= 0) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = androidx.compose.foundation.shape.CircleShape) {
+                                TextButton(onClick = { togglePick(photo) }, enabled = enabled,
+                                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("galleryComparePhoto:${photo.uri}"),
+                                    contentPadding = PaddingValues(4.dp),
+                                    colors = ButtonDefaults.textButtonColors(
+                                        contentColor = if (index >= 0) MaterialTheme.colorScheme.onPrimary
+                                            else MaterialTheme.colorScheme.onSurface)) {
+                                    Text(if (index >= 0) slot else "+")
+                                }
                             }
                         }
                     }
                 }
             }
             if (validPicks.isNotEmpty()) {
-                validPicks.forEachIndexed { index, photo ->
-                    Text((if (index == 0) "A" else "B") + " · " + photo.name,
-                        color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                slots.forEachIndexed { index, photo ->
+                    if (photo != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        val label = if (index == 0) "A" else "B"
+                        Text("$label · ${photo.name}", Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TextButton(onClick = { picks = slots.toMutableList().also { it[index] = null } }) {
+                            Text("Replace $label")
+                        }
+                    }
                 }
             }
             Button(onClick = {
@@ -177,6 +237,14 @@ internal fun GalleryCompareScreen(
             }
         }
     }
-    if (scanning && galleryReady) SimilaritySheet(photos, onClose = { scanning = false },
-        isCurrent = isCurrent, wholeGallery = true)
+    preview?.let { opened ->
+        GalleryPhotoPreview(previewItems, opened, isCurrent, onClose = { preview = null },
+            onSelect = { photo -> togglePick(photo); preview = null },
+            canSelect = { photo -> photo in validPicks || validPicks.size < 2 })
+    }
+    if (showAlbums) SourceAlbumSheet(albums, folders, photos.size, galleryReady,
+        onApply = { folders = it; showAlbums = false }, onDismiss = { showAlbums = false },
+        aliases = aliases)
+    if (scanning && galleryReady) SimilaritySheet(scopedPhotos, onClose = { scanning = false },
+        isCurrent = isCurrent, wholeGallery = range == SortRange.ALL && folders.isEmpty())
 }

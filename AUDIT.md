@@ -1,11 +1,15 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
+AUDIT_STATUS: PENDING
+OPEN_BLOCKING_FINDINGS: 1
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: dcfe5582247de90b7c31b7731c5a41e057deb58a
+
+## 2026-11-29 — N01–N08 new iteration: audit reopened
+
+The audited SHA above is historical v0.1.4 evidence only. Current release-blocking finding N-RELEASE-01: approved new implementation, integrated regression/native/visual audit and signed upgrade validation are incomplete. No current-source release is authorized. N01 pre-CI review: MediaStore reads are read-only; requests keyed by full gallery record, current viewport and retry; concurrent native decodes limited, canceled work must not publish stale frames; overlay aligns bounded original crop with the fit transform; selection is separate from viewing; permission revision still invalidates scope. Output crop bounded at 4,194,304 pixels, target geometry bounded at 64M pixels and 16,384 per side. Native decoder internal peak allocation and oriented crop accuracy remain unmeasured; synthetic detail, gesture, permission-revocation and landscape/device evidence must be reviewed before sign-off. See STATUS.md for exact local results. No release build or CI dispatched.
 
 ## 2026-11-29 — Phase 4 signed release verified and delivered
 

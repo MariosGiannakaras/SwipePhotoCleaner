@@ -82,6 +82,44 @@ class SimilarityDeviceTest {
             }
             fun encoded(format: Bitmap.CompressFormat, quality: Int) =
                 ByteArrayOutputStream().also { assertTrue(bitmap.compress(format, quality, it)) }.toByteArray()
+            // Real original bytes (not ContentResolver.loadThumbnail): the
+            // center crop must contain more source detail than fit resolution.
+            val rich = Bitmap.createBitmap(3072, 2048, Bitmap.Config.ARGB_8888)
+            val richUri = try {
+                val stripe = IntArray(rich.width) { x -> if (x % 8 < 4) Color.BLACK else Color.WHITE }
+                for (y in 0 until rich.height) rich.setPixels(stripe, 0, rich.width, 0, y, rich.width, 1)
+                val bytes = ByteArrayOutputStream().also {
+                    assertTrue(rich.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }.toByteArray()
+                create("detail.png", bytes, "image/png")
+            } finally { rich.recycle() }
+            try {
+                val photo = MediaCatalog(context).loadPhotos().single { it.uri == richUri }
+                val viewport = androidx.compose.ui.unit.IntSize(720, 1280)
+                val zero = androidx.compose.ui.geometry.Offset.Zero
+                val fit = requireNotNull(com.marios.swipephotocleaner.ui.decodeOriginal(
+                    resolver, photo, viewport, 1f, zero, false))
+                val detail = requireNotNull(com.marios.swipephotocleaner.ui.decodeOriginal(
+                    resolver, photo, viewport, 5f, zero, true))
+                try {
+                    assertEquals(3072, fit.sourceWidth)
+                    assertEquals(2048, fit.sourceHeight)
+                    assertEquals(720, fit.bitmap.width)
+                    assertTrue(detail.region.targetWidth > fit.region.targetWidth)
+                    assertTrue(detail.region.width < detail.region.targetWidth)
+                    val samples = (0 until detail.bitmap.width).map { x ->
+                        Color.red(detail.bitmap.getPixel(x, detail.bitmap.height / 2))
+                    }
+                    assertTrue("Original detail must retain the encoded stripe pattern",
+                        samples.any { it <= 10 } && samples.any { it >= 245 })
+                } finally {
+                    fit.bitmap.recycle()
+                    detail.bitmap.recycle()
+                }
+            } finally {
+                assertEquals(1, resolver.delete(richUri, null, null))
+                owned.remove(richUri)
+            }
             val png = encoded(Bitmap.CompressFormat.PNG, 100)
             val jpeg = encoded(Bitmap.CompressFormat.JPEG, 92)
             val a = create("a.png", png, "image/png")
@@ -474,6 +512,12 @@ class SimilarityDeviceTest {
                         dao.addExclusion(excluded)
                         val field = requireNotNull(device.wait(Until.findObject(By.res("galleryCompareSearch")), 15_000))
                         field.text = directory.trimEnd('/').substringAfterLast('/')
+                        // Opening the actual photo viewer must not classify or select it.
+                        requireNotNull(device.wait(Until.findObject(By.res("galleryComparePreview:$a")), 15_000)).click()
+                        requireNotNull(device.wait(Until.findObject(By.res("galleryPhotoPreview")), 15_000))
+                        node("Photo information")
+                        device.pressBack()
+                        node("0/2 selected · ${inputs.size} photos")
                         val aNode = requireNotNull(device.wait(Until.findObject(By.res("galleryComparePhoto:$a")), 15_000))
                         aNode.click()
                         node("1/2 selected · ${inputs.size} photos")

@@ -3,6 +3,7 @@ package com.marios.swipephotocleaner.ui
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -51,6 +52,7 @@ internal fun SimilaritySheet(
     val resultListState = rememberLazyListState()
     var comparing by remember(photos, attempt) { mutableStateOf<SimilarityGroup?>(null) }
     val available = remember(photos) { photos.toHashSet() }
+    var preview by remember(photos, attempt) { mutableStateOf<Pair<SimilarityGroup, GalleryPhoto>?>(null) }
     // Foreground-only analysis: closing or backgrounding cancels this scan.
     // Persisted fingerprints let a subsequent scan reuse verified work.
     DisposableEffect(owner) {
@@ -84,6 +86,10 @@ internal fun SimilaritySheet(
             return
         }
         LaunchedEffect(group) { comparing = null }
+    }
+    preview?.let { (group, opened) ->
+        GalleryPhotoPreview(group.photos, opened, isCurrent, onClose = { preview = null })
+        return
     }
     // Reserve the status-bar region above the sheet. Its own window uses
     // contrast appropriate to the dimmed theme chrome behind it.
@@ -150,7 +156,9 @@ internal fun SimilaritySheet(
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     group.photos.take(3).forEachIndexed { index, photo ->
                                         Box(Modifier.weight(1f).aspectRatio(.85f)
-                                            .clip(RoundedCornerShape(10.dp))) {
+                                            .clip(RoundedCornerShape(10.dp)).clickable {
+                                                if (isCurrent(photo)) preview = group to photo
+                                            }) {
                                             GalleryImage(photo.uri, Modifier.fillMaxSize(), 256, ContentScale.Crop, photo)
                                             if (index == 2 && group.photos.size > 3) {
                                                 Text("+${group.photos.size - 3}",

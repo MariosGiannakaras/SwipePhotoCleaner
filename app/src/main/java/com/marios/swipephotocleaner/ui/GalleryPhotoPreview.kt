@@ -1,0 +1,78 @@
+package com.marios.swipephotocleaner.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.marios.swipephotocleaner.data.GalleryPhoto
+
+/** Transient gallery-style viewer; a tap opens an image without a decision.
+ * The exact filtered context is captured by the caller, never silently widened. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun GalleryPhotoPreview(
+    photos: List<GalleryPhoto>, opened: GalleryPhoto,
+    isCurrent: (GalleryPhoto) -> Boolean,
+    onClose: () -> Unit,
+    onSelect: ((GalleryPhoto) -> Unit)? = null,
+    canSelect: (GalleryPhoto) -> Boolean = { true }
+) {
+    val available = remember(photos, opened) { photos.toList() }
+    val initial = available.indexOf(opened)
+    if (initial < 0 || !isCurrent(opened)) {
+        LaunchedEffect(opened) { onClose() }
+        return
+    }
+    Dialog(onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        OrganizerFullscreenDialogBars()
+        val pager = rememberPagerState(initialPage = initial) { available.size }
+        var zoomed by remember { mutableStateOf<GalleryPhoto?>(null) }
+        var info by remember { mutableStateOf<GalleryPhoto?>(null) }
+        val current = available.getOrNull(pager.currentPage)
+        if (current == null || !isCurrent(current)) {
+            LaunchedEffect(current) { onClose() }
+        } else {
+            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                .safeDrawingPadding().semantics { testTagsAsResourceId = true }.testTag("galleryPhotoPreview")) {
+                Header(current.name, onBack = onClose, subtitle = "${pager.currentPage + 1}/${available.size}")
+                HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f).background(PhotoStage),
+                    key = { available[it].uri.toString() },
+                    userScrollEnabled = zoomed != current, beyondViewportPageCount = 1) { index ->
+                    val photo = available[index]
+                    if (isCurrent(photo)) {
+                        DisposableEffect(photo) { onDispose { if (zoomed == photo) zoomed = null } }
+                        ZoomablePreview(photo.uri, Modifier.fillMaxSize(), photo,
+                            onInfo = { if (photo == current) info = photo },
+                            onZoomChanged = { value ->
+                                if (value) zoomed = photo else if (zoomed == photo) zoomed = null
+                            })
+                    } else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("Photo unavailable", color = androidx.compose.ui.graphics.Color.White)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { info = current }) { Text("Photo information") }
+                    if (onSelect != null) TextButton(enabled = canSelect(current), onClick = {
+                        if (isCurrent(current) && canSelect(current)) onSelect(current)
+                    }) { Text("Select for A/B") }
+                }
+            }
+            info?.takeIf(isCurrent)?.let { PhotoInfoSheet(it) { info = null } }
+        }
+    }
+}

@@ -4,8 +4,16 @@
 
 - **Released v0.1.4 milestones: 12/12 (100%). Phase 4/4 complete — verified signed APK delivered.** All four phase gates passed; audit PASS, zero open blocking findings. Exact audited source `dcfe5582247de90b7c31b7731c5a41e057deb58a`; release built and tagged at `3184ccbc9391acfd9ad4aa57e80648fd2e810fc4`.
 - **User action: None required for project delivery.** [Release v0.1.4](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.4) (versionCode 5) is published. [Download signed APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.4/SwipePhotoCleaner-0.1.4.apk) · [SHA-256 checksum](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.4/SHA256SUMS.txt). [CI #150](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46294317643) verified 90 host cases per lane, 103 JVM, 64 native, nine recovery stages, 122 individually reviewed frames. [Build APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46301381451) separately passed the actual audit gate, release compilation/lint/103 JVM, pinned signature, real Android 17 install/launch and in-place upgrade from distributed v0.1.3 with saved state and synthetic bytes unchanged. No intermediate user QA required. Physical Samsung/OEM, very large library and provider atomicity limitations remain as recorded.
-- Next iteration: planning documented below; roadmap packages 0/8, no implementation or CI started.
+- **Next iteration: Phase 1/4 reopened, 0/8 fully verified.** N01 shared viewer source checkpoint in progress; no new CI or APK. v0.1.4 remains the last verified release.
 - Branch: `main`; no open PR.
+
+### N01 source checkpoint — 2026-11-29
+
+Implemented shared original-source fit/zoom decode geometry and bounded crop requests, cancellation-aware read-only decoding, placeholder/retry UI, full-screen picker/group photo previews, independent A/B selection slots, date/album scope, A/B metadata and optional synchronized side-by-side mode. Existing hold-to-view-B, no-classification viewing and Sort/album preview routes remain. No physical file mutations added.
+
+Local checks: `git diff --check` PASS; standalone Kotlin/JUnit 4.13.2 `PhotoDecodeGeometryTest` 4/4 PASS (including extreme inputs); `python3 tools/test-summarize-ci-evidence.py` 14/14 PASS with updated exact 107-test inventory; initial `:app:compileDebugKotlin` PASS on pinned SDK 37.2/Gradle 9.6.0 after resolving local proxy and SDK metadata. Final incremental compilation and Android test compilation still need reconciliation. Added native detail-rich stripe fixture and opening a preview without selection to existing native tests; they are not yet executed. Audit gate reopened. No CI dispatch.
+
+**First unfinished:** finish N01 latest compile/native test readiness and preserve verification limits; proceed to N02 durable decision/undo model. All new roadmap packages remain pending verified acceptance, no signed candidate. Original image decoder behavior on real orientation/provider variants, gesture transitions and screenshot inspection require the consolidated emulator run; memory bounds describe output/crop requests, not a measured device peak.
 
 ### New iteration planning handoff — 2026-11-29 (documentation only)
 

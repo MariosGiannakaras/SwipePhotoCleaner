@@ -172,6 +172,7 @@ internal fun SimilarityComparison(
     var keyboardHeld by remember(current, references, referenceIndex) { mutableStateOf(false) }
     var accessiblePreview by remember(current, references, referenceIndex) { mutableIntStateOf(0) }
     var transform by remember(current, references) { mutableStateOf(ComparisonTransform()) }
+    var sideBySide by remember(current, references) { mutableStateOf(false) }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val windowFocused = LocalWindowInfo.current.isWindowFocused
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -184,8 +185,15 @@ internal fun SimilarityComparison(
         LaunchedEffect(current, reference) { onClose() }
         return
     }
-    val first = rememberGalleryBitmap(current.uri, 2048, current)
-    val second = rememberGalleryBitmap(reference.uri, 2048, reference)
+    var retry by remember(current, reference) { mutableIntStateOf(0) }
+    var infoPhoto by remember(current, reference) { mutableStateOf<GalleryPhoto?>(null) }
+    val firstThumb = rememberGalleryBitmap(current.uri, 1024, current)
+    val secondThumb = rememberGalleryBitmap(reference.uri, 1024, reference)
+    val singleViewport = if (sideBySide) IntSize.Zero else viewport
+    val firstOriginal = rememberOriginalFrame(current, singleViewport, retry = retry)
+    val secondOriginal = rememberOriginalFrame(reference, singleViewport, retry = retry)
+    val first = firstOriginal.frame?.let { GalleryBitmapState(it.bitmap, false) } ?: firstThumb
+    val second = secondOriginal.frame?.let { GalleryBitmapState(it.bitmap, false) } ?: secondThumb
     val ready = first.bitmap != null && second.bitmap != null && active
     val showingReference = ready && (held || keyboardHeld || accessiblePreview != 0)
     LaunchedEffect(ready) {
@@ -197,9 +205,14 @@ internal fun SimilarityComparison(
     val displayed = if (showingReference) reference else current
     val decoded = if (showingReference) second else first
     val bitmap = decoded.bitmap
+    val latestBitmap by rememberUpdatedState(bitmap)
+    val firstPan = first.bitmap?.let { transform.pan(it.width, it.height, viewport) } ?: Offset.Zero
+    val secondPan = second.bitmap?.let { transform.pan(it.width, it.height, viewport) } ?: Offset.Zero
+    val firstDetail = rememberOriginalFrame(current, singleViewport, transform.zoom, firstPan, detail = true, retry = retry)
+    val secondDetail = rememberOriginalFrame(reference, singleViewport, transform.zoom, secondPan, detail = true, retry = retry)
 
     fun applyTransform(centroid: Offset, ratio: Float, movement: Offset) {
-        val image = bitmap ?: return
+        val image = latestBitmap ?: return
         transform = transform.apply(image.width, image.height, viewport, centroid, ratio, movement)
     }
     fun toggleZoom(point: Offset) =
@@ -214,7 +227,15 @@ internal fun SimilarityComparison(
         Text(displayed.name, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
+        if (sideBySide) {
+            Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ComparisonSidePane(current, "A", transform, { transform = it },
+                    { infoPhoto = current }, Modifier.weight(1f).fillMaxHeight())
+                ComparisonSidePane(reference, "B", transform, { transform = it },
+                    { infoPhoto = reference }, Modifier.weight(1f).fillMaxHeight())
+            }
+        } else Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
             .clipToBounds().background(Color(0xFF161616))
             .onSizeChanged { viewport = it }
             .testTag("comparisonPhoto:${displayed.uri}")
@@ -227,12 +248,12 @@ internal fun SimilarityComparison(
                     }
                 })
             }
-            .pointerInput(current, reference, bitmap, viewport, active) {
+            .pointerInput(current, reference, displayed, viewport, active) {
                 detectPhotoGestures(
-                    canStart = { active && bitmap != null },
+                    canStart = { active && latestBitmap != null },
                     isZoomed = { transform.zoom > 1f },
                     delegateFitDrag = true, onTransform = ::applyTransform,
-                    onDoubleTap = ::toggleZoom, onHold = {}
+                    onDoubleTap = ::toggleZoom, onHold = { infoPhoto = displayed }
                 )
             }) {
             GalleryBitmap(decoded, Modifier.fillMaxSize().graphicsLayer {
@@ -244,6 +265,25 @@ internal fun SimilarityComparison(
                 scaleX = applied.zoom; scaleY = applied.zoom
                 translationX = pan.x; translationY = pan.y
             }, ContentScale.Fit)
+            OriginalDetailOverlay(
+                (if (showingReference) secondDetail else firstDetail).frame, transform.zoom,
+                if (showingReference) secondPan else firstPan, Modifier.fillMaxSize()
+            )
+            OriginalDecodeRetry(
+                (if (showingReference) secondOriginal else firstOriginal).failed ||
+                    (if (showingReference) secondDetail else firstDetail).failed,
+                { retry++ }, Modifier.align(Alignment.BottomCenter)
+            )
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = { infoPhoto = current }) { Text("A info") }
+            TextButton(onClick = {
+                sideBySide = !sideBySide
+                held = false
+                keyboardHeld = false
+                accessiblePreview = 0
+            }) { Text(if (sideBySide) "Hold view" else "Side by side") }
+            TextButton(onClick = { infoPhoto = reference }) { Text("B info") }
         }
         val failedDecode = !first.loading && first.bitmap == null || !second.loading && second.bitmap == null
         Text(if (failedDecode) "One photo is unavailable. Choose another reference or go back."
@@ -257,7 +297,7 @@ internal fun SimilarityComparison(
             // Direct pointer-down/up, not a click or long-press timeout.
             // Keyboard holds mirror touch; a screen reader's click is a short
             // timed preview because its activation has no down/up pair.
-            Surface(
+            if (!sideBySide) Surface(
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     .testTag("compareToggle")
                     .semantics {
@@ -319,6 +359,52 @@ internal fun SimilarityComparison(
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
                 ) { Text("Next reference · ${referenceIndex + 1}/${references.size}") }
             }
+        }
+    }
+    infoPhoto?.takeIf(isCurrent)?.let { item -> PhotoInfoSheet(item) { infoPhoto = null } }
+}
+
+/** Both split panes share the same normalized focal transform. Each pane
+ * maps that transform to its actual measured size, including mixed aspects. */
+@Composable
+private fun ComparisonSidePane(photo: GalleryPhoto, label: String, transform: ComparisonTransform,
+    onTransform: (ComparisonTransform) -> Unit, onInfo: () -> Unit, modifier: Modifier) {
+    val latestTransform by rememberUpdatedState(transform)
+    val latestUpdate by rememberUpdatedState(onTransform)
+    val latestInfo by rememberUpdatedState(onInfo)
+    var viewport by remember(photo) { mutableStateOf(IntSize.Zero) }
+    var retry by remember(photo) { mutableIntStateOf(0) }
+    val thumbnail = rememberGalleryBitmap(photo.uri, 1024, photo)
+    val base = rememberOriginalFrame(photo, viewport, retry = retry)
+    val decoded = base.frame?.let { GalleryBitmapState(it.bitmap, false) } ?: thumbnail
+    val bitmap = decoded.bitmap
+    val latestBitmap by rememberUpdatedState(bitmap)
+    val pan = bitmap?.let { transform.pan(it.width, it.height, viewport) } ?: Offset.Zero
+    val detail = rememberOriginalFrame(photo, viewport, transform.zoom, pan, true, retry)
+    Column(modifier) {
+        Text("$label · ${photo.name}", modifier = Modifier.padding(4.dp), maxLines = 1,
+            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(PhotoStage)
+            .onSizeChanged { viewport = it }
+            .pointerInput(photo, viewport) {
+                fun change(centroid: Offset, ratio: Float, movement: Offset) {
+                    val image = latestBitmap ?: return
+                    latestUpdate(latestTransform.apply(image.width, image.height, viewport,
+                        centroid, ratio, movement))
+                }
+                detectPhotoGestures(canStart = { latestBitmap != null }, isZoomed = { latestTransform.zoom > 1f },
+                    delegateFitDrag = true, onTransform = ::change,
+                    onDoubleTap = { p -> change(p, (if (latestTransform.zoom > 1f) 1f else 2.5f) /
+                        latestTransform.zoom, Offset.Zero) }, onHold = { latestInfo() })
+            }) {
+            GalleryBitmap(decoded, Modifier.fillMaxSize().graphicsLayer {
+                val applied = latestTransform
+                val offset = bitmap?.let { applied.pan(it.width, it.height, viewport) } ?: Offset.Zero
+                scaleX = applied.zoom; scaleY = applied.zoom
+                translationX = offset.x; translationY = offset.y
+            }, ContentScale.Fit)
+            OriginalDetailOverlay(detail.frame, transform.zoom, pan, Modifier.fillMaxSize())
+            OriginalDecodeRetry(base.failed || detail.failed, { retry++ }, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
@@ -425,12 +511,14 @@ fun SwipePhoto(
         }
     }
     val foregroundDecoded = foreground?.let { decodedDeck[it] } ?: GalleryBitmapState()
-    val latestBitmap by rememberUpdatedState(foregroundDecoded.bitmap)
     var zoom by remember(foreground) { mutableFloatStateOf(1f) }
     var pan by remember(foreground) { mutableStateOf(Offset.Zero) }
-    val detailed = if (zoom > 1f && foreground != null)
-        rememberGalleryBitmap(foreground.uri, 2048, foreground) else null
-    val displayDecoded = detailed?.takeIf { it.bitmap != null } ?: foregroundDecoded
+    var retry by remember(foreground) { mutableIntStateOf(0) }
+    val viewport = IntSize(cardWidthPx.toInt(), cardHeightPx.toInt())
+    val original = rememberOriginalFrame(foreground, viewport, retry = retry)
+    val detailed = rememberOriginalFrame(foreground, viewport, zoom, pan, detail = true, retry = retry)
+    val displayDecoded = original.frame?.let { GalleryBitmapState(it.bitmap, false) } ?: foregroundDecoded
+    val latestBitmap by rememberUpdatedState(displayDecoded.bitmap)
 
     fun bound(candidate: Offset, scale: Float): Offset {
         val bitmap = latestBitmap ?: return Offset.Zero
@@ -634,6 +722,11 @@ fun SwipePhoto(
                     translationX = pan.x
                     translationY = pan.y
                 }, ContentScale.Fit, kind = foreground.kind)
+                OriginalDetailOverlay(detailed.frame, zoom, pan, Modifier.fillMaxSize())
+                if (!departing && !returning && dragAxis == null) {
+                    OriginalDecodeRetry(original.failed || detailed.failed, { retry++ },
+                        Modifier.align(Alignment.BottomCenter))
+                }
                 val effectiveX = (if (dragAxis == SwipeAxis.HORIZONTAL) dragX else 0f) + release.value
                 // Vertical browsing remains visually neutral and never selects a destination.
                 if (abs(effectiveX) > 12f && (departing || returning || dragAxis == SwipeAxis.HORIZONTAL)) {
@@ -702,21 +795,26 @@ fun ZoomablePreview(
     onInfo: () -> Unit = {},
     onZoomChanged: (Boolean) -> Unit = {}
 ) {
-    val decoded = rememberGalleryBitmap(uri, 2048, photoRevision)
-    val bitmap = decoded.bitmap
+    val thumbnail = rememberGalleryBitmap(uri, 1024, photoRevision)
     var zoom by remember(uri, photoRevision) { mutableFloatStateOf(1f) }
     var pan by remember(uri, photoRevision) { mutableStateOf(Offset.Zero) }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
+    var retry by remember(uri, photoRevision) { mutableIntStateOf(0) }
+    val original = rememberOriginalFrame(photoRevision, viewport, retry = retry)
+    val detail = rememberOriginalFrame(photoRevision, viewport, zoom, pan, detail = true, retry = retry)
+    val decoded = original.frame?.let { GalleryBitmapState(it.bitmap, false) } ?: thumbnail
+    val bitmap = decoded.bitmap
+    val latestBitmap by rememberUpdatedState(bitmap)
     val latestOnZoomChanged by rememberUpdatedState(onZoomChanged)
     val latestInfo by rememberUpdatedState(onInfo)
 
     fun bound(candidate: Offset, scale: Float): Offset {
-        val image = bitmap ?: return Offset.Zero
+        val image = latestBitmap ?: return Offset.Zero
         return boundedPhotoPan(candidate, scale, image.width, image.height,
             viewport.width.toFloat(), viewport.height.toFloat())
     }
     fun transform(centroid: Offset, ratio: Float, movement: Offset) {
-        if (bitmap == null) return
+        if (latestBitmap == null) return
         val previous = zoom
         val nextZoom = (previous * ratio).coerceIn(1f, 5f)
         pan = bound(focalPan(pan, centroid, Offset(viewport.width / 2f, viewport.height / 2f),
@@ -725,7 +823,7 @@ fun ZoomablePreview(
         latestOnZoomChanged(zoom > 1f)
     }
     fun doubleTap(point: Offset) {
-        if (bitmap == null) return
+        if (latestBitmap == null) return
         val target = if (zoom > 1f) 1f else 2.5f
         transform(point, target / zoom, Offset.Zero)
     }
@@ -746,7 +844,7 @@ fun ZoomablePreview(
                     }
                 })
             }
-            .pointerInput(uri, photoRevision, bitmap, viewport) {
+            .pointerInput(uri, photoRevision, viewport) {
                 detectPhotoGestures(
                     canStart = { true },
                     isZoomed = { zoom > 1f },
@@ -768,5 +866,8 @@ fun ZoomablePreview(
             },
             ContentScale.Fit, kind = photoRevision?.kind ?: MediaKind.PHOTO
         )
+        OriginalDetailOverlay(detail.frame, zoom, pan, Modifier.fillMaxSize())
+        OriginalDecodeRetry(original.failed || detail.failed, { retry++ },
+            Modifier.align(Alignment.BottomCenter))
     }
 }
