@@ -18,6 +18,10 @@ AUDITED_SOURCE_COMMIT: PENDING
 
 Independently visually inspected the three native compact MP4/type frames (480×1067 originals): Sort All and Videos are next to period control, album selection present, video playback affordance/duration readable, read-only preview visible; no actionable finding in these three samples. Other available frames and all missing frames must be reviewed in final corrected-source Phase 2 gate. No physical-device/video-interruption/large-file claims. Host validation: all nine `tools/test-*.py` suites 72/72, `python3 -m compileall -q tools` and all `tools/*.sh` Bash syntax PASS, changed harness/source delta against exact prior main verified. Exact test/visual inventories unchanged (103 JVM, 34+30 Android, 67+48 connected +7 recovery captures). **PRE_CI_SOURCE_REVIEW: COMPLETE for this corrective batch**; no production, permission logic, MediaStore, Room, signing or dependency edits. One intentional integrated exact-main rerun permitted; UI-NEW-01 and MEDIA-TYPE-01 remain open pending corrected Android and visual/cross-feature evidence. AUDIT_STATUS remains PENDING; no Build APK.
 
+### Corrected integrated dispatch
+
+[CI #142](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46264042811) queued on exact corrected candidate `bb8d763088629e47a6cbb4b435db41455a36c596`. Main push verified, #141 complete, ci-emulator nonforce fast-forward confirmed (ahead 2, behind 0); only handoff documentation follows on main. UI-141-01/02 corrections await emulator verification. Reconcile all exact inventories, actual final-source images, multi-step audit, and any remaining findings. No runtime claim about #142, no APK dispatch and no additional CI while active.
+
 ## 2026-11-29 — approved media-type scope and #140 failure reconciliation
 
 **MEDIA-TYPE-01 (blocking verification):** changed formerly photo-only catalog and mutation assumptions. UI-NEW-01 remains open. Initial implementation `8dfe117b6f25c6a3f366153de110e22d701c8d59`. Source review below is not Android runtime sign-off.
