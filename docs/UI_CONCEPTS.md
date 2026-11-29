@@ -93,7 +93,8 @@ Implement agreed visual grouping/order and explicitly approved theme. Do not tre
 - **Pending Move:** approved the shared Review layout, identical controls and selection states, actual leaf folder name + total pending in header with complete path below, operation-appropriate folder icon and Move label. Keep existing error/consent behavior.
 - **Edit pair:** user approved the two independent destination cards, actual folder-derived names and separate actual path, but explicitly rejected pencil/edit buttons and the redundant pair-name subtitle under Edit pair. The two displayed destination names themselves must be inline textboxes, editable directly in their existing position, without extra controls or a third title field. Header is simply `Edit pair` (or `New pair` when creating). Changing the display name never renames the physical directory or retargets earlier pending decisions. This supersedes the earlier optional subtitle/pencil suggestions; preserve legacy stored data without silently destroying it.
 - **Edit pair revised visual:** approved directly editable textboxes in place of pencils, plain header, two cards, independent actual paths, source toggles and fixed Save.
-- Review one concept at a time; proposals and images only. Next: Choose folder.
+- **Choose folder:** approved the full-screen single destination picker as shown, with the New folder action opening a compact path-entry dialog (Cancel / Use folder), preserving existing local-directory/volume validation. No permanent path-entry field in the list, and keep Choose album as its existing independent multi-select sheet. For exclusion context, adjust wording to the actual all-volume policy.
+- Review one concept at a time; proposals and images only. Next: Find similar photos.
 
 ## Acceptance / evidence required
 

@@ -29,6 +29,8 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
+- **2026-11-29 — Choose folder concept approved.** Full-screen searchable destination picker, Browse, compact New folder path-entry dialog; original Choose album retained. Next Find similar photos. Design-only; implementation pending.
+
 - **2026-11-29 — Revised Edit pair visual approved.** Two direct editable textboxes, no pencil or third/redundant pair name in editor, separate paths and toggles. Next Choose folder. Design-only; implementation still pending.
 
 - **2026-11-29 — Edit pair concept refinement:** user requested direct editable destination-name textboxes rather than pencil buttons; no redundant pair-name subtitle/third field under Edit pair. Keep two separate actual paths and source toggles, no physical rename/queue retarget from name edits. Recorded as latest approved design constraint; revised visual concept pending.
