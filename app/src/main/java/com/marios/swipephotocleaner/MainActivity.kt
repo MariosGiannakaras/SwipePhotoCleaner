@@ -109,7 +109,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         // In a recreated process the ViewModel's selection is initially empty.
         // Restore just the explicitly submitted batch from saved consent state,
         // including on cancellation; the authoritative Review later prunes it.
-        if (approvedUris.isNotEmpty()) selected = approvedUris.toSet()
+        if (approvedUris.isNotEmpty()) selected = selected + approvedUris.toSet()
         if (response.resultCode == Activity.RESULT_OK) {
             vm.executeApproved(approvedUris.toSet(), approvedTrash, approvedDestination)
         } else {
@@ -232,16 +232,20 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     var reviewScroll by rememberSaveable { mutableIntStateOf(0) }
     var reviewScrollOffset by rememberSaveable { mutableIntStateOf(0) }
     var confirmation by remember { mutableStateOf<Set<String>?>(null) }
+    var confirmationTrash by remember { mutableStateOf(false) }
+    var confirmationPath by remember { mutableStateOf<String?>(null) }
+    var confirmationRemaining by remember { mutableIntStateOf(0) }
+    var reviewFilter by remember { mutableStateOf(ReviewFilter()) }
+    val filteredReview = remember(pending, reviewPath, reviewTrash, reviewFilter) {
+        reviewFilter.apply(reviewQueue(pending, reviewPath, reviewTrash))
+    }
     val consentScope = rememberCoroutineScope()
 
     // Retain failed selections in this Review, but drop decisions that have left
     // its queue. Cancellation leaves the queue and selection unchanged.
-    LaunchedEffect(pendingState, route, reviewPath, reviewTrash, approvedUris.isEmpty()) {
+    LaunchedEffect(pendingState, route, reviewPath, reviewTrash, reviewFilter, approvedUris.isEmpty()) {
         if (route == "review" && pendingState != null) {
-            val queue = pending.filter {
-                if (reviewTrash) it.target == "trash"
-                else it.target == "folder" && it.destinationPath == reviewPath
-            }
+            val queue = filteredReview
             // Failed but retryable entries stay selected. An unverified journal
             // must never remain checked or block the retry of a safe subset.
             val selectable = queue.filter { it.operationState != "in_flight" }
@@ -257,6 +261,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         reviewReturnRoute = if (route == "sort" || route == "compare") route else "home"
         reviewPath = path
         reviewTrash = isTrash
+        reviewFilter = ReviewFilter()
         selected = emptySet()
         selectionMode = false
         reviewScroll = 0
@@ -447,9 +452,12 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 aliases = aliases,
                                 isTrash = reviewTrash,
                                 pending = pending, photos = photos,
+                                filter = reviewFilter,
+                                visibleQueue = filteredReview,
+                                onFilter = { reviewFilter = it; selected = emptySet(); reviewScroll = 0; reviewScrollOffset = 0 },
                                 selectionMode = selectionMode, selected = selected,
                                 busy = reviewBusy,
-                                batchReceipt = batchReceipt,
+                                batchReceipt = batchReceipt?.takeIf { reviewPath == null && !reviewTrash || reviewTrash && it.isTrash },
                                 onDismissBatchReceipt = vm::dismissBatchReceipt,
                                 initialScroll = reviewScroll,
                                 initialScrollOffset = reviewScrollOffset,
@@ -458,7 +466,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     if (!selectionMode) selected = emptySet()
                                 },
                                 onToggle = { uri ->
-                                    if (pending.any { it.photoUri == uri && it.operationState == "in_flight" }) {
+                                    if (filteredReview.none { it.photoUri == uri && it.operationState != "in_flight" }) {
                                         vm.report("This photo has an unverified operation. Inspect its details first.")
                                     } else {
                                         selectionMode = true
@@ -466,10 +474,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     }
                                 },
                                 onSelectAll = {
-                                    val queue = pending.filter {
-                                        if (reviewTrash) it.target == "trash"
-                                        else it.target == "folder" && it.destinationPath == reviewPath
-                                    }
+                                    val queue = filteredReview
                                     val selectable = queue.filter { it.operationState != "in_flight" }
                                         .map { it.photoUri }.toSet()
                                     selected = if (selectable.isNotEmpty() && selected.containsAll(selectable))
@@ -477,11 +482,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 },
                                 onSetSelection = { requested ->
                                     // Revalidate against the current authoritative Review queue.
-                                    val eligible = pending.filter {
-                                        it.operationState != "in_flight" &&
-                                            (if (reviewTrash) it.target == "trash"
-                                            else it.target == "folder" && it.destinationPath == reviewPath)
-                                    }.map { it.photoUri }.toSet()
+                                    val eligible = filteredReview.filter { it.operationState != "in_flight" }
+                                        .map { it.photoUri }.toSet()
                                     selectionMode = true
                                     selected = requested.intersect(eligible)
                                 },
@@ -502,21 +504,35 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     }
                                 },
                                 onRemove = vm::removeDecisions,
+                                onQueueTrash = { uris -> vm.changeToTrash(uris) { saved ->
+                                    if (saved) { selected = selected - uris; if (selected.isEmpty()) selectionMode = false }
+                                } },
+                                onKeep = { uris -> vm.keepPending(uris, permissionRefresh) { saved ->
+                                    if (saved) { selected = selected - uris; if (selected.isEmpty()) selectionMode = false }
+                                } },
                                 onExecute = { uris ->
-                                    confirmation = uris
+                                    val rows = filteredReview.filter { it.photoUri in uris && it.operationState != "in_flight" }
+                                    val groups = rows.groupBy { it.target to it.destinationPath }
+                                    if (rows.size != uris.size || groups.size != 1) {
+                                        vm.report("Select one destination or the trash queue at a time for system consent.")
+                                    } else {
+                                    val (target, destination) = groups.keys.single()
+                                    confirmationTrash = target == "trash"
+                                    confirmationPath = destination
+                                    confirmationRemaining = (rows.size - ConsentBatch.MAX_CONSENT_ITEMS).coerceAtLeast(0)
+                                    confirmation = rows.take(ConsentBatch.MAX_CONSENT_ITEMS).map { it.photoUri }.toSet()
                                     if (Build.VERSION.SDK_INT >= 33 &&
                                         !granted(Manifest.permission.POST_NOTIFICATIONS) &&
                                         vm.shouldPromptForOperationNotifications()) {
                                         runCatching { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
                                             .onFailure { vm.report("Notification permission unavailable; you can still continue.") }
                                     }
+                                    }
                                 },
                                 onBack = ::back
                             )
                             "preview" -> {
-                                val queue = remember(pending, reviewPath, reviewTrash) {
-                                    reviewQueue(pending, reviewPath, reviewTrash)
-                                }
+                                val queue = filteredReview
                                 AlbumPreviewScreen(
                                     title = if (reviewTrash) "Pending trash"
                                         else reviewPath?.let { folderDisplayName(it, aliases) } ?: "Pending",
@@ -525,7 +541,15 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     photos = photos,
                                     openedUri = previewUri,
                                     onPageChanged = { previewUri = it },
-                                    onBack = ::back
+                                    onBack = ::back,
+                                    onCorrection = { uri, action, path ->
+                                        when (action) {
+                                            "keep" -> vm.keepPending(setOf(uri), permissionRefresh)
+                                            "trash" -> vm.changeToTrash(setOf(uri))
+                                            "folder" -> path?.let { vm.changeDestinations(setOf(uri), it) }
+                                            "remove" -> vm.removeDecisions(setOf(uri))
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -564,29 +588,30 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
             val plural = if (includesVideo) "items" else "photos"
             AlertDialog(
                 onDismissRequest = { if (!working) confirmation = null },
-                title = { Text(if (reviewTrash) "Move to system trash?" else "Move $plural?") },
+                title = { Text(if (confirmationTrash) "Move to system trash?" else "Move $plural?") },
                 text = {
                     Text((if (chosen.size == 1) "1 selected $singular. "
                         else "${chosen.size} selected $plural. ") +
-                        (if (reviewTrash) "Android will request permission to move them to system trash."
-                        else "Move to: " + (reviewPath ?: "Unknown") +
-                            ". Android will request write permission before any move."))
+                        (if (confirmationTrash) "Android will request permission to move them to system trash."
+                        else "Move to: " + (confirmationPath ?: "Unknown") +
+                            ". Android will request write permission before any move.") +
+                        (if (confirmationRemaining > 0) " The remaining $confirmationRemaining items stay pending for a separate explicit consent." else ""))
                 },
                 confirmButton = {
                     TextButton(
                         enabled = roomReady && !reviewBusy && approvedUris.isEmpty(),
                         onClick = {
                             val entries = pending.filter { it.photoUri in chosen &&
-                                (if (reviewTrash) it.target == "trash"
-                                    else it.target == "folder" && it.destinationPath == reviewPath) }
-                            if (!reviewTrash) confirmation = null
+                                (if (confirmationTrash) it.target == "trash"
+                                    else it.target == "folder" && it.destinationPath == confirmationPath) }
+                            if (!confirmationTrash) confirmation = null
                             if (entries.size != chosen.size || entries.isEmpty()) {
                                 confirmation = null
                                 vm.report("Selection changed. Review the pending list before retrying.")
                             } else if (entries.any { it.operationState == "in_flight" }) {
                                 confirmation = null
                                 vm.report("Unverified in-flight photos cannot be submitted again. Check Review details.")
-                            } else if (!reviewTrash && entries.any {
+                            } else if (!confirmationTrash && entries.any {
                                 val kind = mediaKindForUri(Uri.parse(it.photoUri))
                                 kind == null || mediaReadAccess(context, kind) != MediaAccess.FULL
                             }) {
@@ -596,7 +621,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             } else if (!ConsentBatch.isWithinLimit(entries.size)) {
                                 confirmation = null
                                 vm.report("Android limits consent batches. Select up to 2000 $plural.")
-                            } else if (reviewTrash) {
+                            } else if (confirmationTrash) {
                                 preparingConsent = chosen
                                 vm.markConsentPending(chosen)
                                 consentScope.launch {
@@ -637,7 +662,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     approvedUris = entries.map { it.photoUri }
                                     vm.markConsentPending(approvedUris.toSet())
                                     approvedTrash = false
-                                    approvedDestination = reviewPath
+                                    approvedDestination = confirmationPath
                                     systemConsent.launch(IntentSenderRequest.Builder(request.intentSender).build())
                                 } catch (error: Exception) {
                                     approvedUris = emptyList()

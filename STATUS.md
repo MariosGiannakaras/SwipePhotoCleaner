@@ -4,8 +4,16 @@
 
 - **Released v0.1.4 milestones: 12/12 (100%). Phase 4/4 complete — verified signed APK delivered.** All four phase gates passed; audit PASS, zero open blocking findings. Exact audited source `dcfe5582247de90b7c31b7731c5a41e057deb58a`; release built and tagged at `3184ccbc9391acfd9ad4aa57e80648fd2e810fc4`.
 - **User action: None required for project delivery.** [Release v0.1.4](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.4) (versionCode 5) is published. [Download signed APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.4/SwipePhotoCleaner-0.1.4.apk) · [SHA-256 checksum](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.4/SHA256SUMS.txt). [CI #150](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46294317643) verified 90 host cases per lane, 103 JVM, 64 native, nine recovery stages, 122 individually reviewed frames. [Build APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46301381451) separately passed the actual audit gate, release compilation/lint/103 JVM, pinned signature, real Android 17 install/launch and in-place upgrade from distributed v0.1.3 with saved state and synthetic bytes unchanged. No intermediate user QA required. Physical Samsung/OEM, very large library and provider atomicity limitations remain as recorded.
-- **Next iteration: Phase 1/4 reopened, 0/8 fully verified.** N01–N03 source checkpoints locally compiled/tested; native/visual acceptance pending. N04 is next. No new CI or APK. v0.1.4 remains the last verified release.
+- **Next iteration: Phase 1/4 reopened, 0/8 fully verified.** N01–N04 source checkpoints locally compiled/tested; native/visual acceptance pending. N05 is next. No new CI or APK. v0.1.4 remains the last verified release.
 - Branch: `main`; no open PR.
+
+### N04 checkpoint — 2026-11-29
+
+Unified Home pending entry (one count per Room row); authoritative filtered review and album context; metadata search and period/type/size/target/state filters; filtered selection, known selected bytes and unknown-size indicator; local cross-queue retarget, Keep/unqueue and preview correction. Homogeneous destination/operation only for provider consent, maximum platform cap per explicitly confirmed batch, remainder stays pending and is retained in selection when the process survives; no consent chaining. Mixed selections cannot execute provider operations. Receipts for unknown folder destination are withheld from destination-specific Review (still visible on Home/unified Review). No media mutation added outside existing consent path.
+
+Remote N02/N03 tree verified at [4004d91](https://github.com/MariosGiannakaras/SwipePhotoCleaner/commit/4004d9187c46ee93a71003d12cc094780dfe4922). Local N04 targeted Gradle app/Android-test compile and JVM `GalleryPresentationTest` + `OrganizerDaoRobolectricTest` **28/28 PASS**, zero failures/errors/skips; exact JVM inventory 115 expected, full-suite rerun pending final checkpoint. No CI or APK. Added mixed retarget/in-flight, filtered selection and atomic Keep correction tests. N04 still requires emulator/visual acceptance, destination-scoped history and targeted error/receipt linkage beyond current aggregate receipt.
+
+**First unfinished:** N05 sorting order/time/session/editor, then N06 similarity, N07 playback/history/settings, N08 integrated audit/runtime/visual/signing. Audit remains pending; source progress is not verified milestone completion.
 
 ### N02/N03 checkpoint — 2026-11-29
 

@@ -76,6 +76,7 @@ class GalleryPresentationTest {
         assertEquals(listOf(first, third), reviewQueue(entries, left, false))
         assertEquals(listOf(second), reviewQueue(entries, right, false))
         assertEquals(listOf(trash), reviewQueue(entries, null, true))
+        assertEquals(entries, reviewQueue(entries, null, false))
         assertTrue(reviewQueue(entries, other, false).isEmpty())
     }
 

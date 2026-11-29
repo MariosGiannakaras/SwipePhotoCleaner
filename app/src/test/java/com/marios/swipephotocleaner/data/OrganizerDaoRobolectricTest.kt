@@ -408,4 +408,41 @@ class OrganizerDaoRobolectricTest {
         assertEquals(old, dao.pendingFor(old.photoUri))
         assertTrue(dao.observeUndoEvent().first().isEmpty())
     }
+    @Test fun unifiedRetargetAllowsMixedQueuesAndRejectsInflightAtomically() = runBlocking {
+        val folder = pending("folder")
+        val trash = pending("trash").copy(target = "trash", destinationPath = null)
+        val flight = pending("flight").copy(operationState = "in_flight")
+        listOf(folder, trash, flight).forEach { dao.savePending(it) }
+        assertEquals(QueueEditResult.SELECTION_CHANGED, dao.retargetUnified(setOf(folder.photoUri, flight.photoUri), "trash", null))
+        assertEquals(folder, dao.pendingFor(folder.photoUri))
+        assertEquals(QueueEditResult.APPLIED, dao.retargetUnified(setOf(folder.photoUri, trash.photoUri), "folder", "Pictures/Else/"))
+        assertTrue(listOf(folder, trash).all { dao.pendingFor(it.photoUri)?.destinationPath == "Pictures/Else/" })
+        assertEquals(QueueEditResult.APPLIED, dao.retargetUnified(setOf(folder.photoUri, trash.photoUri), "trash", null))
+        assertTrue(listOf(folder, trash).all { dao.pendingFor(it.photoUri)?.target == "trash" })
+        assertEquals(flight, dao.pendingFor(flight.photoUri))
+    }
+
+    @Test fun filteredReviewNeverSelectsHiddenRows() {
+        val a = pending("content://media/external_primary/images/media/1").copy(
+            originalName = "target.jpg", sourceSize = 2_000_000, captureMs = 1_000)
+        val b = pending("content://media/external_primary/video/media/2").copy(
+            originalName = "target.mp4", sourceSize = 2_000_000, captureMs = 1_000)
+        val c = a.copy(photoUri = "content://media/external_primary/images/media/3", operationState = "failed")
+        val filter = com.marios.swipephotocleaner.ui.ReviewFilter(query = "target", media = "photo",
+            state = "pending", size = "medium", days = 7)
+        assertEquals(listOf(a), filter.apply(listOf(a, b, c), 2_000))
+        assertTrue(filter.copy(size = "unknown").apply(listOf(a, b, c), 2_000).isEmpty())
+        assertTrue(filter.copy(query = "hidden").apply(listOf(a, b, c), 2_000).isEmpty())
+    }
+
+    @Test fun keepCorrectionRequiresUnchangedPendingAndRecordsNewLocalDecision() = runBlocking {
+        val row = pending("photo")
+        dao.savePending(row)
+        assertEquals(QueueEditResult.SELECTION_CHANGED, dao.keepSelected(listOf(row.copy(sourceSize = 5)),
+            listOf(event(row.photoUri, "keep"))))
+        assertEquals(row, dao.pendingFor(row.photoUri))
+        assertEquals(QueueEditResult.APPLIED, dao.keepSelected(listOf(row), listOf(event(row.photoUri, "keep"))))
+        assertNull(dao.pendingFor(row.photoUri))
+        assertNotNull(dao.keptFor(row.photoUri))
+    }
 }

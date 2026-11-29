@@ -2,6 +2,9 @@ package com.marios.swipephotocleaner.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,10 +37,14 @@ fun AlbumPreviewScreen(
     openedUri: String?,
     onPageChanged: (String) -> Unit,
     onBack: () -> Unit,
-    path: String? = null
+    path: String? = null,
+    onCorrection: ((String, String, String?) -> Unit)? = null
 ) {
     val uris = remember(queue) { queue.map { it.photoUri } }
     val photosByUri = remember(photos) { photos.associateBy { it.uri.toString() } }
+    var correction by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var folderUri by remember { mutableStateOf<String?>(null) }
+    var folderChoice by remember { mutableStateOf<String?>(null) }
     var infoPhoto by remember { mutableStateOf<GalleryPhoto?>(null) }
     var playingVideo by remember { mutableStateOf<GalleryPhoto?>(null) }
     LaunchedEffect(photosByUri, uris) {
@@ -73,7 +80,24 @@ fun AlbumPreviewScreen(
                         path?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
                     }
-                    Spacer(Modifier.width(64.dp))
+                    if (onCorrection != null && currentUri != null &&
+                        queue.any { it.photoUri == currentUri && it.operationState != "in_flight" }) {
+                        var menu by remember(currentUri) { mutableStateOf(false) }
+                        Box {
+                            TextButton(onClick = { menu = true }) { Text("Edit") }
+                            DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                                listOf("keep" to "Keep", "trash" to "Queue trash", "folder" to "Change folder",
+                                    "remove" to "Remove from list").forEach { (key, label) ->
+                                    DropdownMenuItem(text = { Text(label) }, enabled = key != "keep" || photosByUri[currentUri] != null,
+                                        onClick = {
+                                            menu = false
+                                            if (key == "folder") folderUri = currentUri
+                                            else correction = currentUri to key
+                                        })
+                                }
+                            }
+                        }
+                    } else Spacer(Modifier.width(64.dp))
                 }
                 HorizontalPager(
                     state = pager,
@@ -116,6 +140,20 @@ fun AlbumPreviewScreen(
                 }
             }
         }
+    }
+    folderUri?.let { uri ->
+        FolderPicker(photos.map { it.path }.distinct(), photos, onChoose = {
+            folderChoice = it; correction = uri to "folder"; folderUri = null
+        }, onClose = { folderUri = null })
+    }
+    correction?.let { (uri, action) ->
+        AlertDialog(onDismissRequest = { correction = null }, title = { Text("Change local decision?") },
+            text = { Text("This only updates the pending list. No files are changed.") },
+            confirmButton = { TextButton(onClick = {
+                if (queue.any { it.photoUri == uri && it.operationState != "in_flight" }) onCorrection?.invoke(uri, action, folderChoice)
+                correction = null; folderChoice = null
+            }) { Text("Confirm") } },
+            dismissButton = { TextButton(onClick = { correction = null; folderChoice = null }) { Text("Cancel") } })
     }
     playingVideo?.takeIf { photosByUri[it.uri.toString()] == it && it.uri.toString() in uris }?.let { video ->
         VideoPlaybackDialog(video) { playingVideo = null }

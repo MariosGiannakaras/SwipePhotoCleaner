@@ -188,6 +188,11 @@ fun HomeScreen(
                     }
                 }
             }
+            item(key = "all-pending") {
+                FilledTonalButton(onClick = { onReview(null, false) }, modifier = Modifier.fillMaxWidth().testTag("homeAllPending")) {
+                    Text("All pending (${pending.size})")
+                }
+            }
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Folder pairs", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -1318,9 +1323,23 @@ fun ReviewScreen(
     busy: Boolean = false,
     batchReceipt: BatchReceipt? = null,
     onDismissBatchReceipt: (String) -> Unit = {},
-    aliases: Map<String, String> = emptyMap()
+    aliases: Map<String, String> = emptyMap(),
+    filter: ReviewFilter = ReviewFilter(),
+    visibleQueue: List<PendingDecision>? = null,
+    onFilter: (ReviewFilter) -> Unit = {},
+    onQueueTrash: (Set<String>) -> Unit = {},
+    onKeep: (Set<String>) -> Unit = {}
 ) {
-    val queue = remember(pending, isTrash, path) { reviewQueue(pending, path, isTrash) }
+    val wholeQueue = remember(pending, isTrash, path) { reviewQueue(pending, path, isTrash) }
+    val queue = visibleQueue ?: remember(wholeQueue, filter) { filter.apply(wholeQueue) }
+    val allQueues = path == null && !isTrash
+    val context = LocalContext.current
+    val selectedRows = remember(queue, selected) { queue.filter { it.photoUri in selected } }
+    val selectedBytes = selectedRows.sumOf { (it.sourceSize ?: 0L).coerceAtLeast(0L) }
+    val selectedUnknown = selectedRows.any { it.sourceSize == null || it.sourceSize <= 0L }
+    var showFilters by remember { mutableStateOf(false) }
+    var confirmTrashQueue by remember { mutableStateOf(false) }
+    var confirmKeep by remember { mutableStateOf(false) }
     val includesVideo = remember(queue) { queue.any { mediaKindForUri(Uri.parse(it.photoUri)) == MediaKind.VIDEO } }
     // Empty queues must render browse state immediately, even before the root's
     // asynchronous selection reconciliation effect has run.
@@ -1345,7 +1364,7 @@ fun ReviewScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 Header(if (isTrash) "Pending trash" else
-                    (path?.let { folderDisplayName(it, aliases) } ?: "Pending"), onBack, subtitle = path)
+                    (path?.let { folderDisplayName(it, aliases) } ?: "All pending"), onBack, subtitle = path)
             }
             TextButton(
                 onClick = onToggleMode,
@@ -1359,6 +1378,16 @@ fun ReviewScreen(
             if (queue.size == 1) "1 pending item" else "${queue.size} pending items"
         } else if (queue.size == 1) "1 pending photo" else "${queue.size} pending photos",
             Modifier.padding(horizontal = 16.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(filter.query, { onFilter(filter.copy(query = it)) },
+                singleLine = true, label = { Text("Search pending") }, modifier = Modifier.weight(1f).testTag("reviewSearch"))
+            TextButton(onClick = { showFilters = true }) { Text("Filters") }
+        }
+        if (filter != ReviewFilter()) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("${queue.size} of ${wholeQueue.size}", Modifier.weight(1f))
+            TextButton(onClick = { onFilter(ReviewFilter()) }) { Text("Clear filters") }
+        }
         BatchStatusStrip(batchReceipt, onDismissBatchReceipt)
         if (problemEntries.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
@@ -1369,13 +1398,15 @@ fun ReviewScreen(
                 TextButton(onClick = { showingErrors = true }) { Text("Details") }
             }
         }
-        if (showSelection) Text("${selected.size} selected",
-            Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelMedium)
+        if (showSelection) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("${selectedRows.size} selected", style = MaterialTheme.typography.labelMedium)
+            Text(Formatter.formatShortFileSize(context, selectedBytes) + if (selectedUnknown) " + unknown size" else "",
+                style = MaterialTheme.typography.labelMedium)
+        }
         if (queue.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No pending photos")
+                Text(if (wholeQueue.isNotEmpty()) "No pending media match these filters" else "No pending photos")
             }
         } else {
             LazyVerticalGrid(
@@ -1497,16 +1528,24 @@ fun ReviewScreen(
                             Icon(Icons.Default.MoreVert, contentDescription = "More selection actions")
                         }
                         DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
-                            if (!isTrash) DropdownMenuItem(text = { Text("Change destination") },
+                            DropdownMenuItem(text = { Text("Change destination") },
                                 onClick = { overflow = false; changeDestination = true },
                                 enabled = !busy && selected.isNotEmpty())
+                            if (!isTrash) DropdownMenuItem(text = { Text("Queue for trash") },
+                                onClick = { overflow = false; confirmTrashQueue = true },
+                                enabled = !busy && selected.isNotEmpty())
+                            DropdownMenuItem(text = { Text("Keep selected") },
+                                onClick = { overflow = false; confirmKeep = true },
+                                enabled = !busy && selectedRows.isNotEmpty() && selectedRows.all { photosByUri[it.photoUri] != null })
                             DropdownMenuItem(text = { Text("Remove from list") },
                                 onClick = { overflow = false; onRemove(selected) },
                                 enabled = !busy && selected.isNotEmpty())
                         }
                     }
-                    val executeLabel = (if (isTrash) "Move to trash (" else "Move (") + selected.size + ")"
-                    Button(enabled = !busy && selected.isNotEmpty(), onClick = { onExecute(selected) },
+                    val oneQueue = selectedRows.map { it.target to it.destinationPath }.distinct().size == 1
+                    val executeLabel = (if (isTrash || allQueues && selectedRows.all { it.target == "trash" })
+                        "Move to trash (" else "Move (") + selectedRows.size + ")"
+                    Button(enabled = !busy && selectedRows.isNotEmpty() && oneQueue, onClick = { onExecute(selectedRows.map { it.photoUri }.toSet()) },
                         colors = if (isTrash) ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError
@@ -1526,6 +1565,32 @@ fun ReviewScreen(
             }
         }
     }
+    if (confirmKeep) AlertDialog(onDismissRequest = { confirmKeep = false },
+        title = { Text("Keep selected media?") },
+        text = { Text("Remove these items from pending and mark them kept. No files change.") },
+        confirmButton = { TextButton(onClick = { confirmKeep = false; onKeep(selectedRows.map { it.photoUri }.toSet()) }) { Text("Keep") } },
+        dismissButton = { TextButton(onClick = { confirmKeep = false }) { Text("Cancel") } })
+    if (confirmTrashQueue) AlertDialog(onDismissRequest = { confirmTrashQueue = false },
+        title = { Text("Queue selected media for trash?") },
+        text = { Text("This changes local decisions only. Android consent is still required before any file is moved.") },
+        confirmButton = { TextButton(onClick = { confirmTrashQueue = false; onQueueTrash(selectedRows.map { it.photoUri }.toSet()) }) { Text("Queue trash") } },
+        dismissButton = { TextButton(onClick = { confirmTrashQueue = false }) { Text("Cancel") } })
+    if (showFilters) AlertDialog(onDismissRequest = { showFilters = false }, title = { Text("Pending filters") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                @Composable fun options(title: String, values: List<Pair<String, String>>, current: String, choose: (String) -> Unit) {
+                    Text(title, style = MaterialTheme.typography.titleSmall)
+                    values.forEach { (key, label) -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(current == key, onClick = { choose(key) }); Text(label)
+                    } }
+                }
+                if (allQueues) options("Queue", listOf("all" to "All", "folder" to "Folders", "trash" to "Trash"), filter.target) { onFilter(filter.copy(target = it)) }
+                options("Media", listOf("all" to "All media", "photo" to "Photos", "video" to "Videos"), filter.media) { onFilter(filter.copy(media = it)) }
+                options("Status", listOf("all" to "All states", "pending" to "Pending", "failed" to "Needs attention", "in_flight" to "Awaiting verification"), filter.state) { onFilter(filter.copy(state = it)) }
+                options("Size", listOf("all" to "Any size", "small" to "Under 1 MB", "medium" to "1–10 MB", "large" to "10 MB or more", "unknown" to "Unknown"), filter.size) { onFilter(filter.copy(size = it)) }
+                options("Capture date", listOf("0" to "Any time", "7" to "Last 7 days", "30" to "Last 30 days", "365" to "Last year"), filter.days.toString()) { onFilter(filter.copy(days = it.toInt())) }
+            }
+        }, confirmButton = { TextButton(onClick = { showFilters = false }) { Text("Done") } })
     if (showingErrors) {
         AlertDialog(
             onDismissRequest = { showingErrors = false },

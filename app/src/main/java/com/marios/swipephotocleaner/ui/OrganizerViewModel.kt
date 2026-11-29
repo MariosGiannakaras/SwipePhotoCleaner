@@ -756,7 +756,27 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun changeDestinations(uris: Set<String>, pathRaw: String, onResult: (Boolean) -> Unit = {}) =
-        editReview(uris, { dao.retargetSelected(uris, pathRaw) }, onResult)
+        editReview(uris, { dao.retargetUnified(uris, "folder", pathRaw) }, onResult)
+
+    fun changeToTrash(uris: Set<String>, onResult: (Boolean) -> Unit = {}) =
+        editReview(uris, { dao.retargetUnified(uris, "trash", null) }, onResult)
+
+    fun keepPending(uris: Set<String>, revision: Int, onResult: (Boolean) -> Unit = {}) =
+        editReview(uris, {
+            val rows = dao.allPending().filter { it.photoUri in uris }
+            val current = _gallerySnapshot.value.photos.associateBy { it.uri.toString() }
+            val photos = rows.mapNotNull { row ->
+                current[row.photoUri]?.takeIf { photo ->
+                    isGalleryPhotoCurrent(photo, revision) && photo.hasDecisionIdentity() &&
+                        row.sourceSize != null && row.sourceSize == photo.size &&
+                        row.modifiedMs != null && row.modifiedMs == photo.modifiedMs &&
+                        row.originalName == photo.name && row.originalPath == photo.path &&
+                        row.sourceVolume == photo.volume && row.captureMs == photo.captureMs
+                }
+            }
+            if (rows.size != uris.size || photos.size != rows.size) QueueEditResult.SELECTION_CHANGED
+            else dao.keepSelected(rows, photos.map { buildLocalDecision(it, "keep", null, null, null).first })
+        }, onResult)
 
     fun removeDecisions(uris: Set<String>) =
         editReview(uris, { dao.removeSelected(uris) }, {})

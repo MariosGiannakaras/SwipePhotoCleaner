@@ -149,6 +149,41 @@ interface OrganizerDao {
         return QueueEditResult.APPLIED
     }
 
+    /** Explicit local correction across trash and folder queues, not a
+     * provider operation. Existing verified-operation evidence is cleared. */
+    @Transaction
+    suspend fun retargetUnified(uris: Set<String>, target: String, rawPath: String?): QueueEditResult {
+        val path = if (target == "folder") rawPath?.let(FolderRules::normalize)
+            ?: return QueueEditResult.INVALID_DESTINATION else null
+        if (target !in listOf("folder", "trash")) return QueueEditResult.INVALID_DESTINATION
+        val rows = allPending().filter { it.photoUri in uris }
+        if (uris.isEmpty() || rows.size != uris.size ||
+            rows.any { it.operationState == "in_flight" || it.target !in listOf("folder", "trash") })
+            return QueueEditResult.SELECTION_CHANGED
+        if (path != null && rows.any { FolderRules.sameDirectory(it.originalPath, path) })
+            return QueueEditResult.SAME_DESTINATION
+        val changed = rows.filter { it.target != target || it.destinationPath != path }
+        changed.forEach { row ->
+            savePending(row.copy(
+                target = target, destinationPath = path, expectedName = null, expectedSha256 = null,
+                operationState = "pending", errorMessage = null
+            ))
+        }
+        changed.map { it.photoUri }.chunked(500).forEach { invalidateQueueEvents(it) }
+        return QueueEditResult.APPLIED
+    }
+
+    @Transaction
+    suspend fun keepSelected(rows: List<PendingDecision>, events: List<DecisionEvent>): QueueEditResult {
+        val uris = rows.map { it.photoUri }.toSet()
+        if (rows.isEmpty() || uris.size != rows.size || events.map { it.photoUri }.toSet() != uris ||
+            events.any { it.action != "keep" } || rows.any { it.operationState == "in_flight" } ||
+            allPending().filter { it.photoUri in uris }.toSet() != rows.toSet()) return QueueEditResult.SELECTION_CHANGED
+        removePending(uris.toList())
+        check(recordDecisionSet(events, emptyList())) { "Keep state changed" }
+        return QueueEditResult.APPLIED
+    }
+
     @Transaction
     suspend fun removeSelected(uris: Set<String>): QueueEditResult {
         val rows = allPending().filter { it.photoUri in uris }

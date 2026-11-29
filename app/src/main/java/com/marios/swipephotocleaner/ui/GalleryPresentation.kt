@@ -16,6 +16,7 @@ internal fun pairDisplayName(pair: com.marios.swipephotocleaner.data.FolderPair,
 internal fun reviewQueue(pending: List<PendingDecision>, path: String?, isTrash: Boolean) =
     pending.filter {
         if (isTrash) it.target == "trash"
+        else if (path == null) true
         else it.target == "folder" && it.destinationPath == path
     }
 
