@@ -29,6 +29,8 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
+- **2026-11-29 — Find similar photos concept approved.** Three thumbnails with +N for additional group members; explicit actions, no Sort group in independent A/B. Next Photo Preview / Photo information. Design-only; implementation pending.
+
 - **2026-11-29 — Choose folder concept approved.** Full-screen searchable destination picker, Browse, compact New folder path-entry dialog; original Choose album retained. Next Find similar photos. Design-only; implementation pending.
 
 - **2026-11-29 — Revised Edit pair visual approved.** Two direct editable textboxes, no pencil or third/redundant pair name in editor, separate paths and toggles. Next Choose folder. Design-only; implementation still pending.
