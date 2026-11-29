@@ -6,7 +6,7 @@
 
 **Sort your photos with a swipe. Review before you move.**
 
-A local Android photo organizer for decluttering your gallery and sorting images into your own folders.
+A local Android photo and video organizer for decluttering your gallery and sorting media into your own folders.
 
 **Android 11+** · **Kotlin** · **Jetpack Compose** · **Room** · **MediaStore**
 
@@ -16,20 +16,21 @@ A local Android photo organizer for decluttering your gallery and sorting images
 
 ## Overview
 
-SwipePhotoCleaner separates deciding what to do with a photo from actually changing the file. Choose two destination folders or use Keep / Trash, swipe through your accessible gallery, and review the pending decisions before applying them. Decisions persist across sessions so you can continue later.
+SwipePhotoCleaner separates deciding what to do with media from actually changing the file. Choose two destination folders or use Keep / Trash, swipe through your accessible gallery, and review the pending decisions before applying them. Decisions persist across sessions so you can continue later.
 
 ## Features in the released app
 
-- **Folder sorting** — choose two destinations and assign images by swiping left or right.
-- **Keep / Trash** — swipe right to keep a photo or left to queue it for Android's system trash.
-- **Browse without sorting** — swipe up or down to view adjacent photos without making a decision.
+- **Folder sorting** — choose two destinations and assign photos and videos by swiping left or right.
+- **Keep / Trash** — swipe right to keep media or left to queue it for Android's system trash.
+- **Browse without sorting** — swipe up or down to view adjacent media without making a decision.
 - **Undo and resume** — reverse the last eligible decision and resume your saved sorting position.
-- **Review and batch actions** — preview queued images, select items, change their destination or remove them from the queue.
-- **Photo preview** — browse pending images as an album, with pinch and double-tap zoom.
+- **Review and batch actions** — preview queued media, select items, change their destination or remove them from the queue.
+- **Media preview** — browse pending items as an album; pinch or double-tap to zoom photos, and play videos on demand.
 - **Folder exclusions** — exclude folders and their descendants from the sorting gallery while keeping them selectable as destinations.
-- **Similarity search and comparison** — find exact files, visual duplicates and similar shots in the current eligible gallery, locally; compare the current photo with another using A/B and cycle references in larger groups. No automatic deletion.
-- **Storage overview** — primary device capacity and accessible photo/video counts and sizes, including limited-access indications. Video sorting is not supported.
-- **Refined sorting and recovery** — persistent source/time filters, photo information, zoom, group review, range selection, batch progress/results and conservative interruption recovery.
+- **Similarity search and comparison** — find exact files, visual duplicates and similar shots locally; compare photos with synchronized zoom and hold-to-view B, cycle references in larger groups, or open the independent read-only Compare A/B from Home. No automatic deletion; comparison and similarity are photo-only.
+- **Storage overview** — primary device capacity and accessible photo/video counts and sizes, including limited-access indications.
+- **Refined sorting and recovery** — persistent source/time/media-type (Photos, Videos, All) filters, photo information, zoom, group review, range selection, batch progress/results and conservative interruption recovery.
+- **Appearance and folder pairs** — System, Light or Dark theme; folder aliases and pair removal without discarding already queued destinations.
 
 ### How to use
 
@@ -37,23 +38,23 @@ SwipePhotoCleaner separates deciding what to do with a photo from actually chang
 | --- | --- |
 | Swipe left | Queue for the left destination (Trash in Keep / Trash). |
 | Swipe right | Queue for the right destination (Keep in Keep / Trash). |
-| Swipe up / down | Browse next / previous photo; no classification. |
+| Swipe up / down | Browse next / previous media; no classification. |
 | Undo | Reverse an eligible local sorting decision. |
 | Review → Move / Move to trash | Apply selected decisions after confirmation and any required Android consent. |
 
 ## Download and install
 
-The latest published signed release is available in [GitHub Releases](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/latest). Download the release APK and, if desired, verify it against the accompanying `SHA256SUMS.txt`. Open the APK on an Android 11 or newer device and allow installation from that source if Android prompts. Grant photo access to the app; limited access means only accessible images can be sorted.
+The latest published signed release is available in [GitHub Releases](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/latest). Download the release APK and, if desired, verify it against the accompanying `SHA256SUMS.txt`. Open the APK on an Android 11 or newer device and allow installation from that source if Android prompts. Grant relevant photo or video access to the app; limited access means only accessible media can be sorted.
 
 For updates, install the newer signed APK over the existing app. Do not uninstall first if you want to preserve the app's local state. The repository and its published release assets are public.
 
-## Photo safety and privacy
+## Media safety and privacy
 
-- Photo decisions are stored locally using Room. A swipe does not physically move or trash a file.
-- Selected images are moved through Android MediaStore, with user/system confirmation as required; no copy-and-delete fallback is used.
+- Media decisions are stored locally using Room. A swipe does not physically move or trash a file.
+- Selected media are moved through Android MediaStore, with user/system confirmation as required; no copy-and-delete fallback is used.
 - Trash uses Android's system-managed trash and retention, not permanent deletion.
 - Name collisions preserve existing files; interrupted or failed operations remain subject to reconciliation.
-- The app works with locally indexed, accessible images. It does not request Internet permission or broad all-files access. Video sorting is not part of the released scope.
+- The app works with locally indexed, accessible photos and videos. It does not request Internet permission or broad all-files access.
 
 ## Development
 
@@ -85,7 +86,7 @@ Use only synthetic disposable media for tests. Follow [AGENTS.md](AGENTS.md) for
 | [AUDIT.md](AUDIT.md) | Audit evidence and release gate |
 | [AGENTS.md](AGENTS.md) | Engineering, validation and delivery instructions |
 
-The current verified signed release is [v0.1.3](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.3) (versionCode 4). It passed the integrated Android 17 emulator tests, visual review, independent audit and actual in-place signed v0.1.2 upgrade. See STATUS.md for evidence and remaining device-specific limitations.
+The current verified signed release is [v0.1.4](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.4) (versionCode 5). It passed the integrated Android 17 emulator tests, visual review, independent audit and actual in-place signed v0.1.3 upgrade. See STATUS.md for evidence and remaining device-specific limitations.
 
 ## Signed releases (maintainer)
 
