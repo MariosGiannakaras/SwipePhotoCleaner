@@ -74,6 +74,7 @@ internal fun SimilaritySheet(
     var progress by remember(photos, attempt) { mutableStateOf(SimilarityProgress("Checking photos", 0, photos.size)) }
     var result by remember(photos, attempt) { mutableStateOf(session?.resultFor(photos)) }
     var failed by remember(photos, attempt) { mutableStateOf(false) }
+    var showQuality by remember { mutableStateOf(true) }
     var kind by remember { mutableStateOf(session?.category ?: result?.groups?.firstOrNull()?.kind ?: SimilarityKind.EXACT) }
     val resultListState = rememberLazyListState(session?.index ?: 0, session?.offset ?: 0)
     LaunchedEffect(kind, resultListState.firstVisibleItemIndex, resultListState.firstVisibleItemScrollOffset) {
@@ -162,7 +163,12 @@ internal fun SimilaritySheet(
             } else {
                 Text(if (wholeGallery) "Possible matches only. Compare to inspect; nothing is sorted."
                     else "Possible matches only. Compare before sorting.", style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { session?.clear(); attempt++ }) { Text("Rescan") }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { session?.clear(); attempt++ }) { Text("Rescan") }
+                    FilterChip(selected = showQuality, onClick = { showQuality = !showQuality },
+                        label = { Text("Quality hints") })
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SimilarityKind.entries.forEach { category ->
                         val count = current.groups.count { it.kind == category }
@@ -191,6 +197,15 @@ internal fun SimilaritySheet(
                                     group.photos.sumOf { it.size.coerceAtLeast(0) }) +
                                     if (group.photos.any { it.size <= 0 }) " + unknown sizes" else "",
                                     style = MaterialTheme.typography.bodySmall)
+                                Text("Possible savings: " + Formatter.formatShortFileSize(context, group.potentialBytes) +
+                                    if (group.unknownSizes) " + unknown sizes" else "",
+                                    style = MaterialTheme.typography.bodySmall)
+                                if (group.kind != SimilarityKind.EXACT && group.exactCopies > 0)
+                                    Text("${group.exactCopies} exact copies included", style = MaterialTheme.typography.labelSmall)
+                                if (showQuality) group.suggested?.let { photo ->
+                                    Text("Quality candidate: ${photo.name} · resolution, edge detail, exposure",
+                                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     group.photos.take(3).forEachIndexed { index, photo ->
                                         Box(Modifier.weight(1f).aspectRatio(.85f)

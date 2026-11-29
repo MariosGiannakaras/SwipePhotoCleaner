@@ -90,4 +90,45 @@ class PhotoSimilarityTest {
         assertEquals(0, PhotoSimilarity.distance(a.hash, b.hash))
         assertTrue(PhotoSimilarity.visualMatch(a, b, false))
     }
+    @Test fun groupingDoesNotTruncateLargeExactSignatureSets() = kotlinx.coroutines.runBlocking {
+        val items = (0 until 150).toList()
+        val groups = SimilarityGrouping.cluster(items, 6, hash = { 0L }, matches = { _, _ -> true })
+        assertEquals(listOf(items), groups)
+    }
+
+    @Test fun completeLinkAvoidsTransitiveFalsePositiveAndChoosesClosestCluster() = kotlinx.coroutines.runBlocking {
+        // 0 and 3 are close; 15 is close to 3 but not 0. No chain merge.
+        val values = listOf(0L, 3L, 15L)
+        val groups = SimilarityGrouping.cluster(values, 2, hash = { it },
+            matches = { a, b -> PhotoSimilarity.distance(a, b) <= 2 })
+        assertEquals(listOf(listOf(0L, 3L), listOf(15L)), groups)
+        val all = groups.flatten()
+        assertEquals(values.toSet(), all.toSet())
+        assertEquals(values.size, all.size)
+    }
+
+    @Test fun hammingIndexedCandidateRetrievalMatchesIndependentBruteForceOnLabeledCorpus() {
+        val random = java.util.Random(82)
+        val corpus = (0 until 500).map { random.nextLong() and Long.MAX_VALUE }
+        val labeled = corpus.take(25).flatMap { h -> listOf(h, h xor 3L, h xor 0x3F, h xor 0xFFFF, h.inv()) }
+        val all = corpus + labeled
+        val index = HammingIndex<Int>()
+        all.forEachIndexed { i, h -> index.add(h, i) }
+        for (query in labeled) {
+            for (radius in listOf(2, 6, 18)) {
+                val brute = all.indices.filter { PhotoSimilarity.distance(query, all[it]) <= radius }.toSet()
+                assertEquals(brute, index.within(query, radius).toSet())
+            }
+        }
+    }
+
+    @Test fun qualityHintUsesResolutionEdgeDetailAndExposureWithoutClassification() {
+        val plain = IntArray(1024) { 0xff808080.toInt() }
+        val detailed = IntArray(1024) { if (it % 4 < 2) 0xff202020.toInt() else 0xffe0e0e0.toInt() }
+        val low = PhotoQuality.measure(plain, 32, 32, 10_000)
+        val high = PhotoQuality.measure(detailed, 32, 32, 4_000_000)
+        assertTrue(high.sharpness > low.sharpness)
+        assertTrue(high.score > low.score)
+        assertTrue(high.exposure in 100.0..150.0)
+    }
 }

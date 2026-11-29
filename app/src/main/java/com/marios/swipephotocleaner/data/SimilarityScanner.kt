@@ -8,7 +8,8 @@ import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.imageembedder.ImageEmbedder
-import com.marios.swipephotocleaner.core.HammingIndex
+import com.marios.swipephotocleaner.core.SimilarityGrouping
+import com.marios.swipephotocleaner.core.PhotoQuality
 import com.marios.swipephotocleaner.core.PhotoSimilarity
 import com.marios.swipephotocleaner.core.SimilarityKind
 import com.marios.swipephotocleaner.core.VisualFingerprint
@@ -16,7 +17,19 @@ import kotlinx.coroutines.*
 import java.security.MessageDigest
 import kotlin.math.roundToInt
 
-data class SimilarityGroup(val kind: SimilarityKind, val photos: List<GalleryPhoto>) {
+data class SimilarityGroup(val kind: SimilarityKind, val photos: List<GalleryPhoto>,
+    val quality: Map<String, PhotoQuality> = emptyMap(), val exactSets: List<Set<String>> = emptyList()) {
+    val exactCopies: Int get() {
+        val uris = photos.map { it.uri.toString() }.toSet()
+        return exactSets.sumOf { (it.count { uri -> uri in uris } - 1).coerceAtLeast(0) }
+    }
+    val potentialBytes: Long get() {
+        val sizes = photos.map { it.size.coerceAtLeast(0L) }
+        return (sizes.sum() - (sizes.maxOrNull() ?: 0L)).coerceAtLeast(0L)
+    }
+    val unknownSizes: Boolean get() = photos.any { it.size <= 0 }
+    val suggested: GalleryPhoto? get() = photos.filter { it.uri.toString() in quality }
+        .maxWithOrNull(compareBy<GalleryPhoto> { quality.getValue(it.uri.toString()).score }.thenBy { it.uri.toString() })
     val id: String = digestKey(kind.name + photos.map { it.uri.toString() }.sorted()
         .joinToString("") { "${it.length}:$it" })
 }
@@ -88,21 +101,26 @@ class SimilarityScanner(private val context: Context) {
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { skipped += uri }
                 }
-                if (item.cached.hash == null) {
+                if (item.cached.hash == null || item.cached.sourcePixels <= 0L) {
                     try {
-                        val fingerprint = decode(photo).let { bitmap ->
+                        var sourcePixels = 0L
+                        val (fingerprint, quality) = decode(photo) { w, h -> sourcePixels = w.toLong() * h }.let { bitmap ->
                             try {
+                                val actual = IntArray(bitmap.width * bitmap.height)
+                                bitmap.getPixels(actual, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                                val measured = PhotoQuality.measure(actual, bitmap.width, bitmap.height, sourcePixels)
                                 val scaled = Bitmap.createScaledBitmap(bitmap, 32, 32, true)
                                 try {
                                     val pixels = IntArray(1024)
                                     scaled.getPixels(pixels, 0, 32, 0, 0, 32, 32)
-                                    PhotoSimilarity.fingerprint(pixels, bitmap.width, bitmap.height)
+                                    PhotoSimilarity.fingerprint(pixels, bitmap.width, bitmap.height) to measured
                                 } finally { if (scaled !== bitmap) scaled.recycle() }
                             } finally { bitmap.recycle() }
                         }
                         item.cached = item.cached.copy(hash = fingerprint.hash, red = fingerprint.red,
                             green = fingerprint.green, blue = fingerprint.blue, aspect = fingerprint.aspect,
-                            textured = fingerprint.textured)
+                            textured = fingerprint.textured, sourcePixels = quality.sourcePixels,
+                            sharpness = quality.sharpness, exposure = quality.exposure)
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { skipped += uri }
                 }
@@ -116,55 +134,42 @@ class SimilarityScanner(private val context: Context) {
         }
 
         val groups = mutableListOf<SimilarityGroup>()
-        items.filter { it.cached.sha256 != null }.groupBy { it.photo.size to it.cached.sha256 }
-            .values.filter { it.size > 1 }.forEach {
-                groups += SimilarityGroup(SimilarityKind.EXACT, it.map(Item::photo))
-            }
-        // Each member must match every existing member; avoid transitive chains.
-        // Group size is bounded for manageable visual comparison, exact byte
-        // groups are not split. The index holds only group anchors.
-        suspend fun grouped(
-            kind: SimilarityKind, radius: Int, match: suspend (Item, Item) -> Boolean
-        ) {
-            val index = HammingIndex<Int>()
-            val clusters = mutableListOf<MutableList<Item>>()
-            val textured = items.filter { it.visual?.textured == true }
-            // Repeated copies with the same visual signature are handled by the
-            // exact/visual categories; don't run quadratic AI comparisons of
-            // tens of thousands of copies of the same representation.
-            val eligible = if (kind == SimilarityKind.SIMILAR)
-                textured.filterNot { it.screenshot }.distinctBy { it.visual }
-            else textured
-            for ((position, item) in eligible.withIndex()) {
-                job.ensureActive()
-                val hash = item.visual!!.hash
-                val candidates = index.within(hash, radius) { job.ensureActive() }
-                var chosen: MutableList<Item>? = null
-                for (candidate in candidates) {
-                    job.ensureActive()
-                    val cluster = clusters[candidate]
-                    if (cluster.size >= 64) continue
-                    var matches = true
-                    for (other in cluster) {
-                        job.ensureActive()
-                        if (!match(item, other)) { matches = false; break }
-                    }
-                    if (matches) { chosen = cluster; break }
-                }
-                if (chosen == null) {
-                    index.add(hash, clusters.size)
-                    clusters.add(mutableListOf(item))
-                } else chosen.add(item)
-                if (position % 16 == 15 || position == eligible.lastIndex)
-                    progress(SimilarityProgress(kind.label, position + 1, eligible.size))
-            }
-            clusters.filter { it.size > 1 }.forEach {
-                groups += SimilarityGroup(kind, it.map(Item::photo))
-            }
+        class Atom(val members: List<Item>) {
+            val representative = members.firstOrNull { it.visual != null } ?: members.first()
+            val screenshot = members.any { it.screenshot }
         }
-        grouped(SimilarityKind.VISUAL, 6) { a, b ->
-            PhotoSimilarity.visualMatch(a.visual!!, b.visual!!, a.screenshot || b.screenshot)
+        val byExact = items.filter { it.cached.sha256 != null }.groupBy { it.photo.size to it.cached.sha256 }
+        val exactAtoms = byExact.values.filter { it.size > 1 }.map { Atom(it.sortedBy { member -> member.photo.uri.toString() }) }
+        val exactUris = exactAtoms.flatMap { it.members }.map { it.photo.uri }.toHashSet()
+        var remaining = (exactAtoms + items.filter { it.photo.uri !in exactUris }.map { Atom(listOf(it)) })
+            .sortedBy { it.representative.photo.uri.toString() }
+
+        fun append(kind: SimilarityKind, atoms: List<Atom>) {
+            val members = atoms.flatMap { it.members }
+            val quality = members.filter { it.cached.sourcePixels > 0 }.associate { item ->
+                item.photo.uri.toString() to PhotoQuality(item.cached.sourcePixels, item.cached.sharpness, item.cached.exposure)
+            }
+            groups += SimilarityGroup(kind, members.map(Item::photo), quality,
+                atoms.filter { it.members.size > 1 }.map { atom -> atom.members.map { it.photo.uri.toString() }.toSet() })
         }
+        // Exact byte groups are indivisible atoms. If their representative is
+        // a visual or semantic match, retain every exact copy in the ONE group.
+        // Identical visual signatures can be compared as a single bucket.
+        val visualBuckets = remaining.filter { it.representative.visual?.textured == true }
+            .groupBy { it.representative.visual to it.screenshot }.values.toList()
+        val visualClusters = SimilarityGrouping.cluster(visualBuckets, 6,
+            hash = { it.first().representative.visual!!.hash },
+            matches = { a, b ->
+                val x = a.first().representative; val y = b.first().representative
+                PhotoSimilarity.visualMatch(x.visual!!, y.visual!!, a.first().screenshot || b.first().screenshot)
+            }, check = { job.ensureActive() },
+            progress = { done, total -> progress(SimilarityProgress(SimilarityKind.VISUAL.label, done, total)) })
+        val visualUsed = mutableSetOf<Atom>()
+        visualClusters.forEach { cluster ->
+            val atoms = cluster.flatten()
+            if (atoms.size > 1) { append(SimilarityKind.VISUAL, atoms); visualUsed += atoms }
+        }
+        remaining = remaining.filterNot { it in visualUsed }
         var embedder: ImageEmbedder? = null
         var aiUnavailable = false
         suspend fun vector(item: Item): ByteArray? {
@@ -202,18 +207,23 @@ class SimilarityScanner(private val context: Context) {
             catch (_: LinkageError) { aiUnavailable = true; null }
         }
         try {
-            grouped(SimilarityKind.SIMILAR, 18) { a, b ->
-                if (a.screenshot || b.screenshot ||
-                    !PhotoSimilarity.similarCandidate(a.visual!!, b.visual!!,
-                        a.photo.captureMs, b.photo.captureMs) ||
-                    PhotoSimilarity.visualMatch(a.visual!!, b.visual!!, false)) false
-                else {
-                    val av = vector(a)
-                    val bv = vector(b)
-                    av != null && bv != null && PhotoSimilarity.cosine(av, bv) >= 0.93
-                }
-            }
+            val eligible = remaining.filter { it.representative.visual?.textured == true && !it.screenshot }
+            val clusters = SimilarityGrouping.cluster(eligible, 18,
+                hash = { it.representative.visual!!.hash }, matches = { first, second ->
+                    val a = first.representative; val b = second.representative
+                    if (!PhotoSimilarity.similarCandidate(a.visual!!, b.visual!!,
+                            a.photo.captureMs, b.photo.captureMs)) false
+                    else {
+                        val av = vector(a); val bv = vector(b)
+                        av != null && bv != null && PhotoSimilarity.cosine(av, bv) >= 0.93
+                    }
+                }, check = { job.ensureActive() },
+                progress = { done, total -> progress(SimilarityProgress(SimilarityKind.SIMILAR.label, done, total)) })
+            val used = mutableSetOf<Atom>()
+            clusters.filter { it.size > 1 }.forEach { append(SimilarityKind.SIMILAR, it); used += it }
+            remaining = remaining.filterNot { it in used }
         } finally { embedder?.close() }
+        remaining.filter { it.members.size > 1 }.forEach { append(SimilarityKind.EXACT, listOf(it)) }
         // Never publish fingerprints from a changed database generation or
         // currently inaccessible/changed members. Non-matching items are irrelevant.
         for ((volume, version) in versions) {
@@ -226,8 +236,8 @@ class SimilarityScanner(private val context: Context) {
         skipped += matched.filter { it.uri !in stillCurrent }.map { it.uri.toString() }
         val verified = groups.mapNotNull { group ->
             val available = group.photos.filter { it.uri in stillCurrent }
-            if (available.size > 1) SimilarityGroup(group.kind, available) else null
-        }
+            if (available.size > 1) group.copy(photos = available) else null
+        }.sortedWith(compareByDescending<SimilarityGroup> { it.potentialBytes }.thenBy { it.id })
         if (cache != null && !cacheUnavailable) try { cache.trim() }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { cacheUnavailable = true }
@@ -268,11 +278,12 @@ class SimilarityScanner(private val context: Context) {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun decode(photo: GalleryPhoto): Bitmap {
+    private fun decode(photo: GalleryPhoto, dimensions: (Int, Int) -> Unit = { _, _ -> }): Bitmap {
         val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, photo.uri)) { decoder, info, _ ->
             val width = info.size.width
             val height = info.size.height
             require(width > 0 && height > 0)
+            dimensions(width, height)
             val ratio = minOf(1.0, 224.0 / maxOf(width, height))
             decoder.setTargetSize((width * ratio).roundToInt().coerceAtLeast(1),
                 (height * ratio).roundToInt().coerceAtLeast(1))

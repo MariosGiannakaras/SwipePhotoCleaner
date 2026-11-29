@@ -2,6 +2,8 @@ package com.marios.swipephotocleaner.data
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 /** Disposable independent cache: changing algorithms never migrates or touches
  * the authoritative organizer database. Key is hashed version/generation/URI. */
@@ -16,7 +18,10 @@ data class CachedFingerprint(
     val aspect: Double = 0.0,
     val textured: Boolean = false,
     val vector: ByteArray? = null,
-    val touched: Long = System.currentTimeMillis()
+    val touched: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "0") val sourcePixels: Long = 0,
+    @ColumnInfo(defaultValue = "0") val sharpness: Double = 0.0,
+    @ColumnInfo(defaultValue = "0") val exposure: Double = 0.0
 )
 
 @Dao
@@ -29,14 +34,21 @@ interface FingerprintDao {
     suspend fun trim()
 }
 
-@Database(entities = [CachedFingerprint::class], version = 1, exportSchema = false)
+@Database(entities = [CachedFingerprint::class], version = 2, exportSchema = false)
 abstract class SimilarityCache : RoomDatabase() {
     abstract fun fingerprints(): FingerprintDao
     companion object {
+        private val qualityMigration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE fingerprints ADD COLUMN sourcePixels INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE fingerprints ADD COLUMN sharpness REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE fingerprints ADD COLUMN exposure REAL NOT NULL DEFAULT 0")
+            }
+        }
         @Volatile private var instance: SimilarityCache? = null
         fun get(context: Context): SimilarityCache = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, SimilarityCache::class.java,
-                "similarity-cache.db").build().also { instance = it }
+                "similarity-cache.db").addMigrations(qualityMigration).build().also { instance = it }
         }
     }
 }

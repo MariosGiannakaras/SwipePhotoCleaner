@@ -121,20 +121,32 @@ class SimilarityDeviceTest {
                 owned.remove(richUri)
             }
             val png = encoded(Bitmap.CompressFormat.PNG, 100)
-            val jpeg = encoded(Bitmap.CompressFormat.JPEG, 92)
             val a = create("a.png", png, "image/png")
             val b = create("b.png", png, "image/png")
-            val c = create("c.jpg", jpeg, "image/jpeg")
+            // Separate visual group: invert the labeled source so it cannot
+            // be the same perceptual group as the exact copies. Use different
+            // encodings of the same visual scene to exercise multi-reference.
+            val inverted = pixels.map { p -> Color.rgb(255 - Color.red(p), 255 - Color.green(p), 255 - Color.blue(p)) }.toIntArray()
+            bitmap.setPixels(inverted, 0, 224, 0, 0, 224, 224)
+            val visualPng = encoded(Bitmap.CompressFormat.PNG, 100)
+            val jpeg = encoded(Bitmap.CompressFormat.JPEG, 92)
+            val jpeg2 = encoded(Bitmap.CompressFormat.JPEG, 96)
+            val c = create("c.png", visualPng, "image/png")
+            val d = create("d.jpg", jpeg, "image/jpeg")
+            val e = create("e.jpg", jpeg2, "image/jpeg")
+            val visualUris = listOf(c, d, e)
             val inputs = MediaCatalog(context).loadPhotos().filter { it.uri in owned }
-            assertEquals(3, inputs.size)
+            assertEquals(5, inputs.size)
             val scanner = SimilarityScanner(context)
             val result = scanner.scan(inputs) {}
             assertTrue(result.groups.any { it.kind == SimilarityKind.EXACT &&
                 it.photos.map { p -> p.uri }.toSet() == setOf(a, b) })
             assertTrue(result.groups.any { it.kind == SimilarityKind.VISUAL &&
-                it.photos.map { p -> p.uri }.containsAll(listOf(a, b, c)) })
+                it.photos.map { p -> p.uri }.containsAll(visualUris) })
+            assertEquals(result.groups.sumOf { it.photos.size }, result.groups.flatMap { it.photos }.map { it.uri }.distinct().size)
+            assertTrue(result.groups.all { it.suggested != null })
             val usage = StorageUsageReader(context).read(inputs)
-            assertEquals(3L, usage.images.count)
+            assertEquals(5L, usage.images.count)
             assertEquals(inputs.sumOf { it.size }, usage.images.bytes)
             assertTrue(usage.videoAccess)
             assertNotNull(usage.videos)
@@ -179,7 +191,7 @@ class SimilarityDeviceTest {
                         result.groups.single { it.kind == SimilarityKind.EXACT }.id
                     val visualMode = normalMode + ":similar:" +
                         result.groups.first { it.kind == SimilarityKind.VISUAL &&
-                            it.photos.map { p -> p.uri }.containsAll(listOf(a, b, c)) }.id
+                            it.photos.map { p -> p.uri }.containsAll(visualUris) }.id
                     val normalProgress = dao.progressFor(normalMode)
                     val beforeExact = dao.progressFor(exactMode)
                     val beforeVisual = dao.progressFor(visualMode)
@@ -451,33 +463,33 @@ class SimilarityDeviceTest {
                     val visualCount = result.groups.count { it.kind == SimilarityKind.VISUAL }
                     node("Visual duplicates ($visualCount)").click()
                     val visualGroup = result.groups.first { it.kind == SimilarityKind.VISUAL &&
-                        it.photos.map { p -> p.uri }.containsAll(listOf(a, b, c)) }
+                        it.photos.map { p -> p.uri }.containsAll(visualUris) }
                     findVisibleListNode(device, "similarityResultsList", By.res("similaritySort:${visualGroup.id}"), "Sort visual group").click()
                     requireNotNull(device.wait(Until.findObject(By.textStartsWith("Visual duplicates · 3 remaining")), 30_000))
                     enterCompare()
-                    val visualA = shownPhoto(listOf(a, b, c), "A · current")
+                    val visualA = shownPhoto(visualUris, "A · current")
                     val visualAPixels = imageSamples(visualA)
                     var visualB: Uri? = null
                     holdReference {
                         node("B · reference 1/2")
-                        visualB = shownPhoto(listOf(a, b, c), "B · reference 1/2")
+                        visualB = shownPhoto(visualUris, "B · reference 1/2")
                         assertNotEquals(visualA, visualB)
                     }
                     node("A · current")
-                    assertEquals(visualA, shownPhoto(listOf(a, b, c), "A · current"))
+                    assertEquals(visualA, shownPhoto(visualUris, "A · current"))
                     requireNotNull(device.wait(Until.findObject(By.res("compareNextReference")), 8_000)).click()
                     node("A · current")
                     var visualC: Uri? = null
                     holdReference(cancel = true) {
                         node("B · reference 2/2")
-                        visualC = shownPhoto(listOf(a, b, c), "B · reference 2/2")
+                        visualC = shownPhoto(visualUris, "B · reference 2/2")
                         capture("similarity-compare-multiple")
                     }
                     node("A · current")
                     try {
-                        assertEquals(setOf(a, b, c), setOf(visualA, visualB, visualC))
+                        assertEquals(visualUris.toSet(), setOf(visualA, visualB, visualC))
                         assertEquals("Cancel after reference cycling must restore the exact original A",
-                            visualA, shownPhoto(listOf(a, b, c), "A · current"))
+                            visualA, shownPhoto(visualUris, "A · current"))
                         val restored = viewportDistance(visualAPixels, imageSamples(visualA))
                         assertTrue("Cancel after reference cycling must restore A's actual viewport (distance=$restored)",
                             restored <= 3.0)
@@ -584,7 +596,7 @@ class SimilarityDeviceTest {
                 dao.deletePair(pair.copy(id = pairId))
                 scopePrefs.edit().remove(folderPreference).commit()
             }
-            for ((uri, original) in listOf(a to png, b to png, c to jpeg)) {
+            for ((uri, original) in listOf(a to png, b to png, c to visualPng, d to jpeg, e to jpeg2)) {
                 assertArrayEquals(original, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
             }
         } finally {
