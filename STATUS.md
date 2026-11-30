@@ -2,7 +2,11 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-**CURRENT — U1–U3 corrections implemented and JVM/extra/recovery verified on #164; primary native/visual gate blocked by common display/input failure. 5/8 milestones verified; N04/N05 await exact revalidation. Phase 1/4 (exact CI #165 in progress); Phase 4/4 final Build APK HELD.** Prior CI #163 remains historical exact success. User action: None required.
+**CURRENT — Exact CI #165 terminal SUCCESS, Phases 1–3 PASS, N01–N07 verified (7/8); Phase 4/4 final Build APK HELD by explicit user instruction.** All pre-APK audit and validation work complete. N08 incomplete only because verified signed release/upgrade/delivery remains forbidden until new explicit authorization. No final APK. User action: no intermediate QA required; new explicit authorization required only before Phase 4.
+
+### Final pre-APK checkpoint — CI #165 PASS and independent audit closure — 2026-12-01
+
+Exact source `9a94934f5099dba04ecdabce4a790fa1bc08a97e`, tree `902c30e9a7831d272ad1c11b2029a57420b16663`, [CI #165](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46528464310) all three terminal SUCCESS. Complete actual logs retrieved (connected 142235742638, extra 142235742692, recovery 142235742061). 106/106 host cases per lane, 193/193 strict JVM, 35+31/66 native, 9/9 independent recovery stages, 68 compiled Android signatures, 40-reference upgrade fixture ABI, Room/compile/lint/merged release and actual ephemeral debug manifest/backup PASS. Zero failures/errors/skips/missing/unexpected/duplicates. Actual 1080×2400 display/touch readiness probe PASS in all three lanes. All 134 actual WebP captures decoded, exact lane inventories/lengths/dimensions checked and visually reviewed (73+54+7, 18 labeled sheets); four new U1–U3 screenshots show exact correction/neighbor and differentiated completed/deferred state. U1–U3 native/JVM regression tests verified; scope-count test 10k initial, eight cursor changes zero extra traversals, one decision change exactly 10k. Four earlier R1–R4 findings remain fixed/revalidated; prior 19+7 reconciled findings remain closed. #164 display/input failure did not recur, but precise OS/driver cause remains unproven; new harness gap fixed and runtime verified. No new blocking issue. Exact source ancestry and mechanical audit gate checked locally: PASS; three audit-gate host tests and diff check PASS. Documentation-only sign-off, no build/test input changes. 7/8 milestones, all pre-APK phase gates PASS. Remaining: final signed build, signed install/upgrade verification and delivery only after new explicit authorization; no physical Samsung QA claimed. No new CI, no final APK.
 
 ### CI #165 dispatched — exact-source revalidation with independent readiness gate — 2026-12-01
 
@@ -338,13 +342,13 @@ The user requested analysis of all workflows and a durable next-iteration plan. 
 - [x] N01 Shared original-quality gallery viewer and comparison groundwork.
 - [x] N02 Durable decision model, multi-Undo, Keep review and defer/revisit.
 - [x] N03 Explicit safe comparison/group actions, result/return context.
-- [ ] N04 Unified pending review, filters, corrections, consent batches and targeted recovery.
-- [ ] N05 Sorting sessions/order/period, editor, recent folders (no favorites).
+- [x] N04 Unified pending review, filters, corrections, consent batches and targeted recovery.
+- [x] N05 Sorting sessions/order/period, editor, recent folders (no favorites).
 - [x] N06 Local similarity accuracy, grouping and large-gallery scale.
 - [x] N07 Video playback, history, settings/export and UI refinements, including the user-required general Home storage correction.
 - [ ] N08 Integrated audit, native/visual checks and verified signed release.
 
-**Current checklist disposition (2026-11-30):** Prior #163 verified 7/8. Reopened N04/N05 for source-confirmed U1–U3; 5/8 verified, targeted Phase 1–3 pending, N08/Phase 4 explicitly held before final Build APK. No final APK.
+**Current checklist disposition (2026-12-01):** Exact #165 and independent reconciliation return N04/N05 to verified status. 7/8 verified (N01–N07), Phase 1–3 PASS; N08/Phase 4 held before final Build APK. No final signed build, upgrade or delivery.
 
 ### Previous release checkpoint — 2026-11-29: signed v0.1.4 verified and delivered
 
