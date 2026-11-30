@@ -372,13 +372,15 @@ class OrganizerDaoRobolectricTest {
 
     @Test fun keepAndDeferAreExclusiveAndRequireIntentionalRevisit() = runBlocking {
         val uri = "photo"
-        assertTrue(dao.recordDecision(event(uri, "keep"), null))
+        assertTrue(dao.recordDecision(event(uri, "keep", mode = "keep-trash"), null))
         assertFalse(dao.recordDecision(event(uri, "defer"), null))
         assertFalse(dao.recordDecision(event(uri, "folder", pending(uri)), pending(uri)))
         assertFalse(dao.revisitReview(uri, "different-identity"))
         assertTrue(dao.revisitReview(uri, "identity-$uri"))
         assertNull(dao.keptFor(uri))
-        assertTrue(dao.recordDecision(event(uri, "defer"), null))
+        assertTrue(dao.recordDecision(event(uri, "defer", mode = "keep-trash").copy(createdAt = 200), null))
+        assertEquals(100L, dao.lastReviewedAt("keep-trash"))
+        assertNull(dao.lastReviewedAt("pair:1"))
         assertEquals("defer", dao.observeLocalReviews().first().single().action)
         val deferred = requireNotNull(dao.latestUndoEvent())
         assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoRecorded(deferred.id, deferred.identity))

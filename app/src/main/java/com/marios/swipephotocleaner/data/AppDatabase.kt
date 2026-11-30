@@ -280,7 +280,7 @@ interface OrganizerDao {
     }
 
     @Query("""SELECT MAX(createdAt) FROM decision_events WHERE state != 'undone' AND
-        (modeKey = :base OR substr(modeKey,1,length(:base)+1) = :base || ':')""")
+        action IN ('keep','folder','trash') AND (modeKey = :base OR substr(modeKey,1,length(:base)+1) = :base || ':')""")
     suspend fun lastReviewedAt(base: String): Long?
 
     @Query("SELECT * FROM decision_events WHERE state = 'active' ORDER BY id DESC")
@@ -419,7 +419,7 @@ interface OrganizerDao {
     }
 
     @Query("""UPDATE decision_events SET state = 'active', identity = :identity,
-        modeKey = NULL, previousCaptureMs = NULL, previousId = NULL, previousVolume = NULL,
+        previousCaptureMs = NULL, previousId = NULL, previousVolume = NULL,
         expectedCaptureMs = NULL, expectedId = NULL, expectedVolume = NULL
         WHERE id = :id AND state = 'superseded' AND action = 'keep'""")
     suspend fun restoreKeepAfterMove(id: Long, identity: String)

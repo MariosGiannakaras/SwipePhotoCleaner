@@ -49,6 +49,7 @@ import com.marios.swipephotocleaner.data.mediaKindForUri
 import com.marios.swipephotocleaner.data.FolderPair
 import com.marios.swipephotocleaner.data.PendingDecision
 import com.marios.swipephotocleaner.data.decisionFingerprint
+import com.marios.swipephotocleaner.data.selectionFingerprint
 import com.marios.swipephotocleaner.data.OrganizerConfig
 import com.marios.swipephotocleaner.data.asFolderRules
 import kotlinx.coroutines.launch
@@ -100,6 +101,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val anyMediaAccess = access != MediaAccess.DENIED || videoAccess != MediaAccess.DENIED
     var approvedUris by rememberSaveable { mutableStateOf(listOf<String>()) }
     var approvedFingerprints by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var approvedSelectionKeys by rememberSaveable { mutableStateOf(listOf<String>()) }
     var approvedTrash by rememberSaveable { mutableStateOf(false) }
     var approvedDestination by rememberSaveable { mutableStateOf<String?>(null) }
     // Restore the outstanding exact consent set before gallery reconciliation.
@@ -110,14 +112,14 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     ) { grantedNotification ->
         if (!grantedNotification) vm.report("Notifications are off. Progress is still available inside the app.")
     }
-    var selected by vm.reviewSelection
+    var selectedKeys by vm.reviewSelection
     val systemConsent = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { response ->
         // In a recreated process the ViewModel's selection is initially empty.
         // Restore just the explicitly submitted batch from saved consent state,
         // including on cancellation; the authoritative Review later prunes it.
-        if (approvedUris.isNotEmpty()) selected = selected + approvedUris.toSet()
+        if (approvedUris.size == approvedSelectionKeys.size) selectedKeys = selectedKeys + approvedUris.zip(approvedSelectionKeys)
         if (response.resultCode == Activity.RESULT_OK) {
             vm.executeApproved(approvedUris.toSet(), approvedTrash, approvedDestination,
                 approvedUris.zip(approvedFingerprints).toMap())
@@ -128,6 +130,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         }
         approvedUris = emptyList()
         approvedFingerprints = emptyList()
+        approvedSelectionKeys = emptyList()
         approvedDestination = null
         vm.clearConsentPending()
     }
@@ -292,6 +295,13 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val filteredReview = remember(pending, reviewPath, reviewTrash, reviewFilter) {
         reviewFilter.apply(reviewQueue(pending, reviewPath, reviewTrash))
     }
+    val selectionCandidates = remember(filteredReview) {
+        filteredReview.filter { it.operationState != "in_flight" }
+            .associate { it.photoUri to it.selectionFingerprint() }
+    }
+    val selected = remember(selectionCandidates, selectedKeys) {
+        selectedKeys.filter { (uri, fingerprint) -> selectionCandidates[uri] == fingerprint }.keys
+    }
     val consentScope = rememberCoroutineScope()
 
     // Retain failed selections in this Review, but drop decisions that have left
@@ -301,13 +311,14 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
             val queue = filteredReview
             // Failed but retryable entries stay selected. An unverified journal
             // must never remain checked or block the retry of a safe subset.
-            val selectable = queue.filter { it.operationState != "in_flight" }
-                .map { it.photoUri }.toSet()
-            selected = selected.intersect(selectable)
+            selectedKeys = selectedKeys.filter { (uri, fingerprint) -> selectionCandidates[uri] == fingerprint }
             if (queue.isEmpty()) selectionMode = false
         }
     }
 
+    fun selectRows(uris: Set<String>) {
+        selectedKeys = selectionCandidates.filterKeys { it in uris }
+    }
     val pair = pairs.firstOrNull { it.id == pairId }
     val knownPaths = photos.map { it.path }.distinct()
     fun openReview(path: String?, isTrash: Boolean) {
@@ -318,7 +329,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         reviewTrash = isTrash
         if (!sameQueue) {
             reviewFilter = ReviewFilter()
-            selected = emptySet()
+            selectedKeys = emptyMap()
             selectionMode = false
             reviewScroll = 0
             reviewScrollOffset = 0
@@ -326,8 +337,9 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         route = "review"
     }
     fun back() {
-        if (route == "sort") sortSimilarityRoute.clear()
-        if (route == "compare") { compareStateHolder.removeState("compare"); compareSession.clear() }
+        // Leaving for Home is not an explicit Clear group / Clear picks.
+        // The scope key and exact current identity checks determine whether
+        // the saved selection/group is reusable when re-entering.
         route = when (route) {
             "preview" -> "review"
             "review" -> reviewReturnRoute
@@ -530,7 +542,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 pending = pending, photos = photos,
                                 filter = reviewFilter,
                                 visibleQueue = filteredReview,
-                                onFilter = { reviewFilter = it; selected = emptySet(); reviewScroll = 0; reviewScrollOffset = 0 },
+                                onFilter = { reviewFilter = it; selectedKeys = emptyMap(); reviewScroll = 0; reviewScrollOffset = 0 },
                                 onScrollChanged = { index, offset -> reviewScroll = index; reviewScrollOffset = offset },
                                 onRetryVerification = { renewPermissionRevision() },
                                 selectionMode = selectionMode, selected = selected,
@@ -542,29 +554,29 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 initialScrollOffset = reviewScrollOffset,
                                 onToggleMode = {
                                     selectionMode = !selectionMode
-                                    if (!selectionMode) selected = emptySet()
+                                    if (!selectionMode) selectedKeys = emptyMap()
                                 },
                                 onToggle = { uri ->
                                     if (filteredReview.none { it.photoUri == uri && it.operationState != "in_flight" }) {
                                         vm.report("This photo has an unverified operation. Inspect its details first.")
                                     } else {
                                         selectionMode = true
-                                        selected = if (uri in selected) selected - uri else selected + uri
+                                        selectRows(if (uri in selected) selected - uri else selected + uri)
                                     }
                                 },
                                 onSelectAll = {
                                     val queue = filteredReview
                                     val selectable = queue.filter { it.operationState != "in_flight" }
                                         .map { it.photoUri }.toSet()
-                                    selected = if (selectable.isNotEmpty() && selected.containsAll(selectable))
-                                        emptySet() else selectable
+                                    selectRows(if (selectable.isNotEmpty() && selected.containsAll(selectable))
+                                        emptySet() else selectable)
                                 },
                                 onSetSelection = { requested ->
                                     // Revalidate against the current authoritative Review queue.
                                     val eligible = filteredReview.filter { it.operationState != "in_flight" }
                                         .map { it.photoUri }.toSet()
                                     selectionMode = true
-                                    selected = requested.intersect(eligible)
+                                    selectRows(requested.intersect(eligible))
                                 },
                                 onPreview = { uri, scroll, offset ->
                                     previewUri = uri
@@ -578,17 +590,17 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     val currentTrash = reviewTrash
                                     vm.changeDestinations(uris, path, rows) { saved ->
                                         if (saved && route == "review" && reviewPath == currentPath && reviewTrash == currentTrash) {
-                                            selected = selected - uris
-                                            if (selected.isEmpty()) selectionMode = false
+                                            selectedKeys = selectedKeys - uris
+                                            if (selectedKeys.isEmpty()) selectionMode = false
                                         }
                                     }
                                 },
                                 onRemove = { rows -> vm.removeDecisions(rows.map { it.photoUri }.toSet(), rows) },
                                 onQueueTrash = { rows -> val uris = rows.map { it.photoUri }.toSet(); vm.changeToTrash(uris, rows) { saved ->
-                                    if (saved) { selected = selected - uris; if (selected.isEmpty()) selectionMode = false }
+                                    if (saved) { selectedKeys = selectedKeys - uris; if (selectedKeys.isEmpty()) selectionMode = false }
                                 } },
                                 onKeep = { rows -> val uris = rows.map { it.photoUri }.toSet(); vm.keepPending(uris, permissionRefresh, rows) { saved ->
-                                    if (saved) { selected = selected - uris; if (selected.isEmpty()) selectionMode = false }
+                                    if (saved) { selectedKeys = selectedKeys - uris; if (selectedKeys.isEmpty()) selectionMode = false }
                                 } },
                                 canExecute = { item ->
                                     val kind = mediaKindForUri(Uri.parse(item.photoUri))
@@ -747,6 +759,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     try {
                                         approvedUris = entries.map { it.photoUri }
                                         approvedFingerprints = entries.map { it.decisionFingerprint() }
+                                        approvedSelectionKeys = entries.map { it.selectionFingerprint() }
                                         vm.markConsentPending(approvedUris.toSet())
                                         approvedTrash = trash
                                         approvedDestination = destination
@@ -754,6 +767,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     } catch (error: Exception) {
                                         approvedUris = emptyList()
                                         approvedFingerprints = emptyList()
+                                        approvedSelectionKeys = emptyList()
                                         approvedDestination = null
                                         vm.clearConsentPending()
                                         vm.report("Unable to request Android permission: " +

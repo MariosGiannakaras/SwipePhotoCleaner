@@ -1391,6 +1391,7 @@ internal fun SortDeckScreen(
             Text("$keptCount kept · $deferredCount deferred · $currentProcessed processed in scope")
             if (blockedCount > 0) Text("$blockedCount blocked by unverified pending decisions; inspect Review.")
             Text("$processedCount verified operations linked to this scope, ${scopeProgress.processedOutsideScope} outside its current classified media.")
+            if (scope.range == SortRange.SINCE_LAST) Text("Added since last review uses MediaStore addition time and the last classification in this sorting mode when the filter was chosen, not capture date. Older unreviewed media remain available under All dates.")
             Text("The bar includes current classifications and prior verified work, counted once. Deferred and blocked media are not complete. Use Revisit kept or deferred media to resume.")
         } }, confirmButton = { TextButton(onClick = { showSummary = false; onReview(null, false) }) { Text("Review pending") } },
         dismissButton = { TextButton(onClick = { showSummary = false }) { Text("Done") } })

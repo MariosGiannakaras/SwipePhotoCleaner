@@ -4,6 +4,8 @@ import android.net.Uri
 import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.PendingDecision
+import com.marios.swipephotocleaner.data.selectionFingerprint
+import com.marios.swipephotocleaner.data.decisionFingerprint
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -123,6 +125,11 @@ class GalleryPresentationTest {
         assertEquals(media, pendingPhoto(row, mapOf(row.photoUri to media)))
         assertNull(pendingPhoto(row, mapOf(row.photoUri to media.copy(name = "replacement.jpg"))))
         assertNull(pendingPhoto(row, emptyMap()))
+        val failed = row.copy(operationState = "failed", errorMessage = "Retry review")
+        assertEquals(row.selectionFingerprint(), failed.selectionFingerprint())
+        assertNotEquals(row.decisionFingerprint(), failed.decisionFingerprint())
+        assertNotEquals(row.selectionFingerprint(), row.copy(destinationPath = right).selectionFingerprint())
+        assertNotEquals(row.selectionFingerprint(), row.copy(sourceVersion = "rebuilt-db").selectionFingerprint())
         val otherRow = queued(photo(2), right)
         val trash = queued(photo(3), null, "trash")
         assertEquals(listOf(row), ReviewFilter(destination = left).apply(listOf(row, otherRow, trash)))

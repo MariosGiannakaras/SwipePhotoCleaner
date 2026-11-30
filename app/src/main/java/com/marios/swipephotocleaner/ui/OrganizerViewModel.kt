@@ -173,7 +173,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     // A retained ViewModel survives Activity recreation without stuffing a
     // potentially large Select all list into the Android saved-state Bundle.
     // Native consent's bounded URI list is separately saved by the Activity.
-    val reviewSelection = mutableStateOf<Set<String>>(emptySet())
+    val reviewSelection = mutableStateOf<Map<String, String>>(emptyMap())
 
     private var galleryRefresh: Job? = null
     private val refreshGeneration = AtomicLong(0L) // suppress stale out-of-order gallery refreshes

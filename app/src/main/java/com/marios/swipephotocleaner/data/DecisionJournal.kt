@@ -89,3 +89,10 @@ fun PendingDecision.decisionFingerprint(): String {
 
 fun DecisionEvent.matches(photo: GalleryPhoto): Boolean =
     photoUri == photo.uri.toString() && photo.hasDecisionIdentity() && identity == photo.decisionIdentity()
+
+/** UI selection follows the immutable local decision, not a reused URI.
+ * A failed retry may change its journal fields and still be the same decision;
+ * execution consent always uses the stricter full decisionFingerprint. */
+fun PendingDecision.selectionFingerprint(): String = copy(
+    expectedName = null, expectedSha256 = null, operationState = "pending", errorMessage = null
+).decisionFingerprint()
