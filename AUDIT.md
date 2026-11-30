@@ -1,11 +1,17 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
 AUDIT_STATUS: PENDING
-OPEN_BLOCKING_FINDINGS: 3
+OPEN_BLOCKING_FINDINGS: 5
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: dcfe5582247de90b7c31b7731c5a41e057deb58a
+
+## 2026-11-30 — N08-15/N08-16 reported drag and interface quality (OPEN)
+
+Baseline `de9077b`, app code `8ed4164`; source review and approved reference images, not a new device or rendered test. User explicitly reports drag ordering of pairs does not work. **N08-15 HIGH functional**: `Screens.kt:213–251` drag detector runs on whole Card, passive 18dp DragIndicator, nested interactive children; `PairReorder.kt:25–155` draft uses per-item index/layout guard, centre delta, visible-key lookup and 16ms edge loop; a stale placement/scroll or touch interception could drop a retarget, but actual device cause remains unconfirmed. DAO reorder is transactional full-ID set validation (`AppDatabase.kt:49–56`); ViewModel locks and reports rollback (`OrganizerViewModel.kt:444–459`). Existing two-pair native `MediaStoreDeviceTest.longPressPairReorderPersistsNamesAndStableIdentifiers` verifies title long press/recreation in prior environment, not physical Samsung, explicit handle, long/variable-height lists, repeated/canceled/edge drag. Reproduce/fix and extend test while preserving IDs, aliases, queues, media and accessible move actions.
+
+**N08-16 medium actionable UX**: user asks visible click feedback and restrained purposeful motion throughout. Material Button/clickable/selectable/modal feedback already exists; no global disable found. Custom Review gesture tap applies only on up, A/B hold surface static while B is shown, whole-card reorder lacks animated sibling placement, direct route changes and abrupt message/result content; existing continuous swipe/return, predictive back, range haptic and 150/200ms progress retained. Priority and precise interaction design/acceptance in docs/UI_CONCEPTS.md. Palette source audit: standard text role contrast passes calculated pairs, weak canvas/card and selected-state separation; storage media colors almost equal in luminance, especially dark primary–secondary 1.00:1. Propose role-based palette and label/state cues without replacing violet identity; specific colors not approved. W3C WCAG 2.2 criteria as method; this is not accessibility compliance, a device fix, or a UI visual PASS. Preserve 3 earlier open findings; 5 total. No source changes or CI/APK; user hold active.
 
 ## 2026-11-30 — heatmap representative alignment follow-up (OPEN)
 
