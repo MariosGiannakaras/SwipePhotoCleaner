@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import tempfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -76,6 +77,72 @@ class ManifestTest(unittest.TestCase):
             self.assertEqual(expected, {node.get("domain") for node in rules})
             self.assertTrue(all(n.tag == "exclude" and n.get("path") == "." for n in rules))
             self.assertEqual(len(expected), len(rules))
+
+    def binary_fixture(self):
+        manifest = """E: manifest (line=1)
+    E: application (line=40)
+      A: http://schemas.android.com/apk/res/android:allowBackup(0x01010280)=false
+      A: http://schemas.android.com/apk/res/android:fullBackupContent(0x010104eb)=false
+      A: http://schemas.android.com/apk/res/android:dataExtractionRules(0x0101063e)=@0x7f0c0000
+        E: activity (line=41)
+"""
+        table = """  type xml id=0c entryCount=1
+    resource 0x7f0c0000 xml/data_extraction_rules
+      () (file) res/xml/data_extraction_rules.xml type=XML
+"""
+        lines = ["E: data-extraction-rules (line=4)"]
+        for mode in ("cloud-backup", "device-transfer"):
+            lines.append(f"    E: {mode} (line=5)")
+            for domain in sorted(guard.BACKUP_DOMAINS):
+                lines += ['        E: exclude (line=6)', f'          A: domain="{domain}" (Raw: "{domain}")',
+                          '          A: path="." (Raw: ".")']
+        return manifest, table, "\n".join(lines)
+
+    def verify_binary(self, manifest, table, rules):
+        with patch.object(guard, "run_aapt2", side_effect=[manifest, table, rules]) as run:
+            ref=guard.verify_packaged_backup_rules(Path("aapt2"), Path("actual-binary"))
+            self.assertEqual([call.args[2:] for call in run.call_args_list],
+                             [("xmltree", "AndroidManifest.xml"), ("resources",),
+                              ("xmltree", "res/xml/data_extraction_rules.xml")])
+            return ref
+
+    def test_actual_binary_numeric_reference_and_all_rules(self):
+        self.assertEqual("0x7f0c0000", self.verify_binary(*self.binary_fixture()))
+        xml=XML.replace('versionCode="5"', 'versionCode="6"').replace(
+            'versionName="0.1.4"', 'versionName="0.1.5"').replace(
+            'android:allowBackup="false"', 'android:allowBackup="false" '
+            'android:fullBackupContent="false" android:dataExtractionRules="@ref/0x7f0c0000"')
+        with self.assertRaisesRegex(ValueError, "data extraction"):
+            self.check(xml, code="6", version="0.1.5")
+        guard.inspect(xml, "6", "0.1.5", False, binary_backup_verified=True)
+
+    def test_binary_manifest_reference_missing_wrong_or_wrong_node_fails(self):
+        manifest, table, rules = self.binary_fixture()
+        for replacement in (manifest.replace("0x7f0c0000", "0x7f0c0001"),
+                            manifest.replace("=false", "=true", 1),
+                            manifest.replace("dataExtractionRules", "unknownAttribute"),
+                            manifest.replace("      A: http://schemas.android.com/apk/res/android:dataExtractionRules",
+                                             "        E: activity (line=41)\n          A: http://schemas.android.com/apk/res/android:dataExtractionRules")):
+            with self.subTest(replacement=replacement), self.assertRaises(ValueError):
+                self.verify_binary(replacement, table, rules)
+
+    def test_binary_resource_wrong_name_or_alternate_config_fails(self):
+        manifest, table, rules = self.binary_fixture()
+        for replacement in (table.replace("xml/data_extraction_rules", "xml/alternate", 1),
+                            table+"      (night) (file) res/xml/alternate.xml type=XML\n",
+                            table.replace("type=XML", "type=RAW")):
+            with self.subTest(replacement=replacement), self.assertRaises(ValueError):
+                self.verify_binary(manifest, replacement, rules)
+
+    def test_binary_rules_missing_domain_include_or_wrong_path_fails(self):
+        manifest, table, rules = self.binary_fixture()
+        for replacement in (rules.replace('A: domain="root" (Raw: "root")', 'A: domain="file" (Raw: "file")', 1),
+                            rules.replace("E: exclude", "E: include", 1),
+                            rules.replace('path="." (Raw: ".")', 'path="other" (Raw: "other")', 1),
+                            rules.replace("device-transfer", "unknown-mode"),
+                            rules+"\nE: extra (line=99)"):
+            with self.subTest(replacement=replacement), self.assertRaises(ValueError):
+                self.verify_binary(manifest, table, replacement)
 
     def test_required_image_scope(self):
         with self.assertRaisesRegex(ValueError, "gallery image permission"):

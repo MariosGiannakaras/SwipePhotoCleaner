@@ -106,6 +106,24 @@ class CompactVisualTest(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     runpy.run_path(str(script), run_name="__main__")
 
+    def test_gallery_back_diagnostics_are_separate_from_required_frames(self):
+        script = Path(__file__).with_name("log-m07-device-screens.py")
+        names = ("similarity-heatmap-back", "similarity-heatmap-home", "gallery-compare-back")
+        def response(command, **kwargs):
+            if any(command[-1].endswith(f"/{name}-diagnostic.png") for name in names):
+                return SimpleNamespace(stdout=self.raw, stderr=b"", returncode=0)
+            return SimpleNamespace(stdout=b"", stderr=b"missing", returncode=1)
+        args = [str(script), "--shard", "connected-extra", "--allow-missing"]
+        with patch("subprocess.run", side_effect=response), patch.dict(os.environ, {"SPC_COMPACT_VISUAL": "1"}):
+            with patch.object(sys, "argv", args), contextlib.redirect_stdout(io.StringIO()) as output:
+                runpy.run_path(str(script), run_name="__main__")
+                evidence = output.getvalue()
+        self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/54", evidence)
+        for name in names:
+            label = name.upper().replace("-", "_")
+            self.assertIn(f"M07_DIAGNOSTIC_{label}_WEBP_BASE64_END", evidence)
+            self.assertNotIn(f"M07_{label}_WEBP_BASE64_END", evidence)
+
     def test_native_failure_diagnostic_never_counts_as_required_frame(self):
         script = Path(__file__).with_name("log-m07-device-screens.py")
         def response(command, **kwargs):

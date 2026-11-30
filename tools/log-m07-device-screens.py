@@ -217,7 +217,8 @@ diagnostic_frames = {
     "connected": ("background-operation-progress", "background-operation-result",
                   "appearance-navigation", "review-execute", "video-frame"),
     "connected-extra": ("pair-editor-navigation", "review-expanded-selected", "review-select-all", "review-execute",
-                        "similarity-zoom-a", "similarity-zoom-b", "similarity-identity", "comparison-confirm", "review-checked-tiles", "gallery-compare-split", "gallery-compare-back"),
+                        "similarity-zoom-a", "similarity-zoom-b", "similarity-identity", "comparison-confirm", "review-checked-tiles", "gallery-compare-split", "gallery-compare-back",
+                        "similarity-heatmap-back", "similarity-heatmap-home"),
 }
 if ALLOW_MISSING and args.shard in diagnostic_frames:
     for key in diagnostic_frames[args.shard]:

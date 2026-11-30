@@ -2,6 +2,7 @@
 """Validate actual merged/packaged Android manifest XML, not aapt prose."""
 import argparse
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -13,7 +14,12 @@ APP_ID = "com.marios.swipephotocleaner"
 FORBIDDEN = {"android.permission.INTERNET", "android.permission.MANAGE_EXTERNAL_STORAGE"}
 
 
-def inspect(xml: str, code: str, name: str, debug: bool) -> list[str]:
+BACKUP_DOMAINS = {"root", "file", "database", "sharedpref", "external", "device_root",
+                  "device_file", "device_database", "device_sharedpref"}
+
+
+def inspect(xml: str, code: str, name: str, debug: bool,
+            *, binary_backup_verified: bool = False) -> list[str]:
     try:
         root = ET.fromstring(xml)
     except ET.ParseError as exc:
@@ -39,7 +45,7 @@ def inspect(xml: str, code: str, name: str, debug: bool) -> list[str]:
             raise ValueError("Automatic backup must be disabled")
         if apps[0].get(ANDROID + "fullBackupContent") != "false":
             raise ValueError("Legacy backup must be disabled")
-        if apps[0].get(ANDROID + "dataExtractionRules") != "@xml/data_extraction_rules":
+        if not binary_backup_verified and apps[0].get(ANDROID + "dataExtractionRules") != "@xml/data_extraction_rules":
             raise ValueError("Explicit data extraction rules missing")
     permissions = []
     for node in root:
@@ -59,6 +65,116 @@ def inspect(xml: str, code: str, name: str, debug: bool) -> list[str]:
     if "android.permission.READ_MEDIA_IMAGES" not in permissions:
         raise ValueError("Required gallery image permission missing")
     return permissions
+
+
+def run_aapt2(aapt: Path, archive: Path, kind: str, file: str | None = None) -> str:
+    command = [str(aapt), "dump", kind, str(archive)]
+    if file is not None:
+        command += ["--file", file]
+    result = subprocess.run(command, text=True, capture_output=True, timeout=60)
+    if result.returncode:
+        raise ValueError(f"AAPT2 binary verification failed ({result.returncode}): {result.stderr[:1000]}")
+    return result.stdout
+
+
+def verify_rule_tree(dump: str) -> None:
+    """Parse the actual compiled rules, not just the source filename or ID.
+    AAPT2's pinned 37.0.0 XML-tree output includes exact structure and raw
+    strings; reject additional modes, include rules, attributes or variants.
+    """
+    stack = []
+    root = None
+    for line in dump.splitlines():
+        if not line.strip():
+            continue
+        element = re.fullmatch(r"( *)E: ([a-z-]+) \(line=\d+\)", line)
+        attr = re.fullmatch(r'( *)A: ([a-z]+)="([^"]*)"(?: \(Raw: "([^"]*)"\))?', line)
+        if element:
+            depth = len(element.group(1))
+            while stack and stack[-1][0] >= depth:
+                stack.pop()
+            node = ET.Element(element.group(2))
+            if stack:
+                stack[-1][1].append(node)
+            elif root is not None:
+                raise ValueError("Multiple binary backup rule roots")
+            else:
+                root = node
+            stack.append((depth, node))
+        elif attr and stack and len(attr.group(1)) > stack[-1][0]:
+            node = stack[-1][1]
+            key, value, raw = attr.group(2, 3, 4)
+            if key in node.attrib or (raw is not None and raw != value):
+                raise ValueError("Ambiguous binary backup rule attribute")
+            node.set(key, value)
+        else:
+            raise ValueError(f"Unexpected binary backup rule data: {line[:200]}")
+    if root is None or root.tag != "data-extraction-rules" or root.attrib:
+        raise ValueError("Invalid compiled data-extraction-rules root")
+    if len(root) != 2 or {node.tag for node in root} != {"cloud-backup", "device-transfer"}:
+        raise ValueError("Both cloud and device-transfer exclusions required")
+    for mode in root:
+        if mode.attrib or len(mode) != len(BACKUP_DOMAINS) or {node.get("domain") for node in mode} != BACKUP_DOMAINS:
+            raise ValueError(f"Incomplete or ambiguous compiled {mode.tag} exclusion domains")
+        if any(node.tag != "exclude" or len(node) or
+               node.attrib != {"domain": node.get("domain"), "path": "."} for node in mode):
+            raise ValueError(f"Unsafe compiled {mode.tag} exclusion")
+
+
+def verify_packaged_backup_rules(aapt: Path, archive: Path) -> str:
+    """A compiled resource reference is numeric: prove its exact ID and
+    resolved resource file in the same binary, then check all exclusions.
+    Do not accept a merely nonempty reference or trust apkanalyzer's
+    human-readable symbolic rendering of a newer Android attribute.
+    """
+    manifest = run_aapt2(aapt, archive, "xmltree", "AndroidManifest.xml")
+    lines = manifest.splitlines()
+    app_indices = [i for i, line in enumerate(lines)
+                   if re.fullmatch(r" *E: application \(line=\d+\)", line)]
+    if len(app_indices) != 1:
+        raise ValueError("Expected exactly one compiled application")
+    i = app_indices[0]
+    depth = len(lines[i]) - len(lines[i].lstrip())
+    attrs = []
+    for line in lines[i+1:]:
+        if len(line) - len(line.lstrip()) <= depth or line.lstrip().startswith("E:"):
+            break
+        if line.lstrip().startswith("A:"):
+            attrs.append(line.strip())
+    prefix = "A: http://schemas.android.com/apk/res/android:"
+    for name, resource in (("allowBackup", "01010280"), ("fullBackupContent", "010104eb")):
+        matching = [x for x in attrs if x.startswith(prefix + name + "(")]
+        if matching != [f"{prefix}{name}(0x{resource})=false"]:
+            raise ValueError(f"Compiled {name} must be explicitly false")
+    reference_attrs = [line for line in attrs if line.startswith(prefix + "dataExtractionRules(")]
+    refs = [m.group(1).lower() for line in reference_attrs if (m := re.fullmatch(
+        re.escape(prefix) + r"dataExtractionRules\(0x0101063e\)=@(0x[0-9a-fA-F]{8})", line))]
+    if len(reference_attrs) != 1 or len(refs) != 1:
+        raise ValueError("Missing or ambiguous compiled dataExtractionRules reference")
+    table = run_aapt2(aapt, archive, "resources").splitlines()
+    resource_lines = [i for i, line in enumerate(table) if re.match(
+        r" *resource " + re.escape(refs[0]) + r" ", line, re.IGNORECASE)]
+    if len(resource_lines) != 1 or not re.fullmatch(
+            r" *resource " + re.escape(refs[0]) + r" xml/data_extraction_rules", table[resource_lines[0]], re.IGNORECASE):
+        raise ValueError("Compiled data extraction reference does not resolve to expected resource")
+    i = resource_lines[0]
+    depth = len(table[i]) - len(table[i].lstrip())
+    values = []
+    for line in table[i+1:]:
+        if not line.strip():
+            continue
+        if len(line) - len(line.lstrip()) <= depth:
+            break
+        values.append(line.strip())
+    match = re.fullmatch(r"\(\) \(file\) (res/[A-Za-z0-9_./-]+) type=XML", values[0]) if len(values) == 1 else None
+    if not match:
+        raise ValueError("Expected exactly one default compiled data extraction XML")
+    path = match.group(1)
+    if ".." in Path(path).parts:
+        raise ValueError("Unsafe compiled data extraction XML path")
+    verify_rule_tree(run_aapt2(aapt, archive, "xmltree", path))
+    print(f"MANIFEST_BINARY_BACKUP_PASS reference={refs[0]} file={path} modes=2 domains={len(BACKUP_DOMAINS)}")
+    return refs[0]
 
 
 def merged_manifest(directory: Path) -> Path:
@@ -101,6 +217,7 @@ def main() -> int:
     try:
         if args.merger_report:
             print_merger_provenance(args.merger_report)
+        binary_backup_verified = False
         if args.apk:
             sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
             if not sdk:
@@ -115,13 +232,19 @@ def main() -> int:
             if result.returncode:
                 raise ValueError(f"APK Analyzer failed ({result.returncode}): {result.stderr[:1000]}")
             xml = result.stdout
+            if int(args.code) >= 6:
+                aapt = Path(sdk) / "build-tools/37.0.0/aapt2"
+                if not aapt.is_file() or not os.access(aapt, os.X_OK):
+                    raise ValueError(f"Missing executable AAPT2: {aapt}")
+                verify_packaged_backup_rules(aapt, args.apk)
+                binary_backup_verified = True
             label = args.apk.name
         else:
             path = merged_manifest(args.merged_dir)
             print(f"MANIFEST_PATH {path}")
             xml = path.read_text(encoding="utf-8")
             label = "merged-release"
-        inspect(xml, args.code, args.version, args.debug)
+        inspect(xml, args.code, args.version, args.debug, binary_backup_verified=binary_backup_verified)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         print(f"::error::Manifest verification failed: {exc}", file=sys.stderr)
         return 1

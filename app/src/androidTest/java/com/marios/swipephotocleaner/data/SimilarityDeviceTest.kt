@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.net.Uri
 import android.provider.MediaStore
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.InputDevice
 import android.view.accessibility.AccessibilityNodeInfo
@@ -310,14 +311,30 @@ class SimilarityDeviceTest {
             capture("similarity-difference-overlay-split")
             tagged(chip).click()
             node("Local decisions only")
-            assertTrue(device.pressBack())
-            node("Inspect and choose local decisions")
+            backTo(device, "Inspect and choose local decisions", "similarity-heatmap-back-diagnostic") { capture(it) }
             assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(true)), 8_000) == true)
-            assertTrue(device.pressBack())
-            node("SwipePhotoCleaner")
+            backTo(device, "SwipePhotoCleaner", "similarity-heatmap-home-diagnostic") { capture(it) }
+            assertTrue(device.wait(Until.hasObject(By.res("homeList")), 8_000) == true)
         }
         assertEquals(queue, dao.allPending().toSet())
         for ((uri, keep) in keeps) assertEquals(keep, dao.keptFor(uri.toString()))
+    }
+
+    // UiDevice.pressBack() returns whether a WINDOW_CONTENT_CHANGED event
+    // arrived inside 1000ms, not whether the key was injected or the route
+    // changed. Check both real key delivery and the destination separately.
+    // Never retry Back: that could accidentally pop an already reached route.
+    private fun backTo(device: UiDevice, destination: String, diagnostic: String,
+        capture: (String) -> Unit) {
+        try {
+            assertTrue("Android KEYCODE_BACK was not injected",
+                device.pressKeyCode(KeyEvent.KEYCODE_BACK))
+            assertTrue("Single Android Back did not reach: $destination",
+                device.wait(Until.hasObject(By.text(destination)), 30_000) == true)
+        } catch (failure: Throwable) {
+            runCatching { capture(diagnostic) }
+            throw failure
+        }
     }
 
     // Keep the instrumentation entry point and the two actual UI phases in
@@ -871,11 +888,7 @@ class SimilarityDeviceTest {
             // Observe the decoded comparison after the modal disappears,
             // then exercise real Android Back exactly once.
             assertEquals(a, shownPhoto(listOf(a, b), "A · first photo"))
-            assertTrue(device.pressBack())
-            try { node("Inspect and choose local decisions") } catch (failure: Throwable) {
-                runCatching { capture("gallery-compare-back-diagnostic") }
-                throw failure
-            }
+            backTo(device, "Inspect and choose local decisions", "gallery-compare-back-diagnostic") { capture(it) }
             assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(true)), 8_000) == true)
             // The separate whole-gallery scan also includes those
             // classified/excluded photos, but exposes no Sort group.

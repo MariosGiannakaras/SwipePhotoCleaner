@@ -145,10 +145,34 @@ elif tool == "apkanalyzer":
     if mode == "bad-permission" and not base:
         print('<uses-permission android:name="android.permission.INTERNET"/>')
     backup = "" if base else (' android:allowBackup="false" android:fullBackupContent="false" '
-        'android:dataExtractionRules="@xml/data_extraction_rules"')
+        'android:dataExtractionRules="@ref/0x7f0c0000"')
     if mode == "bad-backup" and not base:
         backup = backup.replace('android:allowBackup="false"', 'android:allowBackup="true"')
     print('<application' + debug + backup + '/></manifest>')
+elif tool == "aapt2":
+    if args[:2] == ["dump", "xmltree"] and args[-1] == "AndroidManifest.xml":
+        print("E: manifest (line=1)\n    E: application (line=40)")
+        prefix = "      A: http://schemas.android.com/apk/res/android:"
+        print(prefix + "allowBackup(0x01010280)=" + ("true" if mode == "bad-backup" else "false"))
+        print(prefix + "fullBackupContent(0x010104eb)=false")
+        print(prefix + "dataExtractionRules(0x0101063e)=@0x7f0c0000")
+    elif args[:2] == ["dump", "resources"]:
+        resource = "other" if mode == "bad-backup-resource" else "data_extraction_rules"
+        print("  type xml id=0c entryCount=1")
+        print("    resource 0x7f0c0000 xml/" + resource)
+        print("      () (file) res/xml/data_extraction_rules.xml type=XML")
+    elif args[:2] == ["dump", "xmltree"] and args[-1] == "res/xml/data_extraction_rules.xml":
+        print("E: data-extraction-rules (line=4)")
+        modes = ["cloud-backup"] if mode == "bad-backup-rules" else ["cloud-backup", "device-transfer"]
+        for backup_mode in modes:
+            print("    E: " + backup_mode + " (line=5)")
+            for domain in ("root","file","database","sharedpref","external","device_root",
+                           "device_file","device_database","device_sharedpref"):
+                print("        E: exclude (line=6)")
+                print(f'          A: domain="{domain}" (Raw: "{domain}")')
+                print('          A: path="." (Raw: ".")')
+    else:
+        sys.exit(2)
 else:
     sys.exit(2)
 '''
@@ -170,7 +194,7 @@ class SigningChainTest(unittest.TestCase):
             root = Path(tmp)
             sdk = root / "sdk/build-tools/37.0.0"
             sdk.mkdir(parents=True)
-            for name in ("zipalign", "apksigner"):
+            for name in ("zipalign", "apksigner", "aapt2"):
                 path = sdk / name
                 path.write_text(MOCK_SDK)
                 path.chmod(0o755)
@@ -211,6 +235,7 @@ class SigningChainTest(unittest.TestCase):
                 self.assertEqual(code, 0, output)
                 self.assertEqual(output.count("RELEASE_SIGNER_PIN_PASS"), 3)
                 self.assertEqual(output.count("RELEASE_MANIFEST_PASS"), 2)
+                self.assertEqual(output.count("MANIFEST_BINARY_BACKUP_PASS"), 1)
                 self.assertIn("RELEASE_SIGNATURE_AND_MANIFEST_PASS version=0.1.5 code=6", output)
                 self.assertTrue(sums)
                 verifies = [x for x in events if x.startswith("apksigner verify")]
@@ -224,7 +249,8 @@ class SigningChainTest(unittest.TestCase):
         for mode, attempted_verifications in (
             ("bad-baseline-hash", 0), ("verify-exit", 1), ("bad-baseline", 1),
             ("bad-candidate", 2), ("bad-instrumentation", 3), ("bad-manifest", 2),
-            ("bad-version", 2), ("bad-permission", 2), ("bad-backup", 2)
+            ("bad-version", 2), ("bad-permission", 2), ("bad-backup", 2),
+            ("bad-backup-resource", 2), ("bad-backup-rules", 2)
         ):
             with self.subTest(mode=mode):
                 code, output, events, sums = self.run_mode(mode)
