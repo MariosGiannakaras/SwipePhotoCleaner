@@ -170,8 +170,8 @@ class SimilarityScanner(private val context: Context) {
         // Exact byte groups are indivisible atoms. If their representative is
         // a visual or semantic match, retain every exact copy in the ONE group.
         // A pHash signature is not an equivalence relation for image content.
-        // Verify every non-exact atom pair; screenshots stay exact-only until
-        // small text edits can be validated reliably at original resolution.
+        // Verify every non-exact photo atom pair. Screenshot-like content
+        // stays exact-only: no OCR or specialized document analysis.
         val rasters = object : LinkedHashMap<String, DifferenceRaster>(16, .75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DifferenceRaster>?) = size > 12
         }

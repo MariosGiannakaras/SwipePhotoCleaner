@@ -7,6 +7,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: dcfe5582247de90b7c31b7731c5a41e057deb58a
 
+## 2026-11-30 — scope clarification and partial compile evidence (OPEN)
+
+User explicitly excludes OCR and document recognition; photographs are the priority. Earlier OCR research is historical and superseded. No OCR implementation/model/dependency. Keep minimal image-visual verification, screenshot exact-byte safety, existing heatmap and storage. Android SDK + pinned AndroidX/MediaPipe compile-only slice of actual data sources/core succeeded with temporary identity/cache interfaces; full Gradle/Compose/Room and native/visual evidence still pending. Open findings and APK gates unchanged.
+
 ## 2026-11-30 — N08-13/14 follow-up evidence (OPEN)
 
 Standalone production core + storage accounting Kotlin/JUnit **62/62 PASS** including color/JPEG, translated projection, strong local changes and exclusive storage classification. Host strict copy benchmark (72 synthetic JPEGs; truth limited to original/exact/recompressed) previous 32 TP/57 FP/4 FN vs current 24 TP/0 FP/12 FN, verifier 67 pairs ~826ms; broad gate unchanged 134/180. Precision improved on this synthetic evidence but recall incomplete, not Android/model or final grouping metrics. Requires representative data and independent retrieval benchmark before sign-off. Storage layout placeholders and unindexed scope label refined; overlay original frame only. Inventory 138, full Android tests not run; documented pinned dependency/Java proxy difficulty, no new CI/APK. Audit PENDING, open blockers 3.
