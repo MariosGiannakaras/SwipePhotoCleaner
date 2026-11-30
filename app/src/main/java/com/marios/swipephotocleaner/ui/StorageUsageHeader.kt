@@ -27,21 +27,22 @@ internal fun rememberStorageUsage(
     galleryReady: Boolean,
     permissionRevision: Int,
     mediaRevision: Long
-): HomeStorage = key(permissionRevision, mediaRevision) {
+): HomeStorage {
     val context = LocalContext.current
     val reader = remember(context) { StorageUsageReader(context.applicationContext) }
     var diskLoading by remember { mutableStateOf(true) }
-    val disk by produceState<DiskUsage?>(null, reader) {
+    val disk by produceState<DiskUsage?>(null, reader, permissionRevision, mediaRevision) {
+        diskLoading = true
         value = reader.readDisk()
         diskLoading = false
     }
-    val media = key(galleryReady, photos) {
+    val media = key(permissionRevision, mediaRevision, galleryReady, photos) {
         val usage by produceState<StorageUsage?>(null, reader) {
             if (galleryReady) value = reader.read(photos)
         }
         usage
     }
-    HomeStorage(disk, diskLoading, media)
+    return HomeStorage(disk, diskLoading, media)
 }
 
 @Composable
@@ -69,28 +70,25 @@ internal fun StorageUsageHeader(
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("Device storage", style = MaterialTheme.typography.titleSmall)
             val disk = current.disk
+            Text(if (disk != null) format(disk.used) + " used of " + format(disk.total)
+                else if (current.diskLoading) "Checking storage…" else "Device storage unavailable",
+                style = MaterialTheme.typography.titleMedium)
+            Text(if (disk != null) format(disk.available) + " free · Primary storage"
+                else "Primary storage", style = MaterialTheme.typography.labelMedium)
+            val segments = disk?.let { media?.segments(it) }
             if (disk != null) {
-                Text(format(disk.used) + " used of " + format(disk.total),
-                    style = MaterialTheme.typography.titleMedium)
-                Text(format(disk.available) + " free · Primary storage",
-                    style = MaterialTheme.typography.labelMedium)
-                val segments = media?.segments(disk)
                 val parts = segments ?: listOf(0L, 0L, 0L, disk.used, disk.available)
                 StorageBar(parts, disk.total, categoryColors)
-                if (media != null && segments == null)
-                    Text("Category totals cannot be reconciled with device usage", style = MaterialTheme.typography.labelSmall)
-                else if (segments != null)
-                    Text("Primary: photos / videos / screenshots / unclassified / free",
-                        style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-            } else {
-                Text(if (current.diskLoading) "Checking storage…" else "Device storage unavailable",
-                    style = MaterialTheme.typography.bodySmall)
-            }
+            } else Canvas(Modifier.fillMaxWidth().height(8.dp)) { drawRect(categoryColors[4]) }
+            Text(when {
+                disk != null && media != null && segments == null -> "Category totals exceed measured usage"
+                else -> "Primary: known media · unclassified · free"
+            }, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             // Always reserve the same small progress slot; no artificial scan time.
             Box(Modifier.fillMaxWidth().height(4.dp)) {
                 if (scanning) LinearProgressIndicator(Modifier.fillMaxSize().testTag("storageScanning"))
             }
-            Text("Accessible media · all volumes", style = MaterialTheme.typography.labelSmall,
+            Text("Indexed media · all volumes", style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant)
             @Composable
             fun mediaLine(label: String, usage: MediaUsage?, access: MediaAccess, failed: Boolean,
@@ -114,9 +112,8 @@ internal fun StorageUsageHeader(
                 }
             }
             mediaLine("Photos", media?.all?.images, photoAccess, photoFailed, categoryColors[0], onGrantPhoto)
-            if (photoAccess != MediaAccess.DENIED && !photoFailed)
-                mediaLine("Screenshots (estimated)", media?.all?.screenshots, photoAccess, false,
-                    categoryColors[2], onGrantPhoto, showAction = false)
+            mediaLine("Screenshots (estimated)", media?.all?.screenshots, photoAccess, photoFailed,
+                categoryColors[2], onGrantPhoto, showAction = false)
             mediaLine("Videos", media?.all?.videos, videoAccess, videoFailed, categoryColors[1], onGrantVideo)
             if (photoAccess == MediaAccess.LIMITED)
                 Text("Limited photo access — only selected photos are visible.",

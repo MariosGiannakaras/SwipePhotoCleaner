@@ -82,7 +82,7 @@ jobs:
         id: jvm_summary
         if: always() && matrix.lane == 'connected'
         shell: bash
-        run: python3 tools/summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 136 --reports app/build/test-results/testDebugUnitTest
+        run: python3 tools/summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 138 --reports app/build/test-results/testDebugUnitTest
       # Step outputs in the next step's name are readable via the Jobs API
       # even when the full (PNG-heavy) job logs cannot be retrieved.
       - name: 'JVM evidence ${{ steps.jvm_summary.outputs.counts }}'

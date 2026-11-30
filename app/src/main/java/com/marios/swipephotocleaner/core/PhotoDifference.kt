@@ -10,7 +10,15 @@ import kotlin.math.sqrt
  * The caller supplies equal-aspect, orientation-correct sRGB rasters. */
 object PhotoDifference {
     data class Result(val first: IntArray, val second: IntArray, val overlap: Double,
-                      val changedFraction: Double, val meanResidual: Double)
+                      val changedFraction: Double, val meanResidual: Double,
+                      val strongLocalPatch: Boolean = false) {
+        /** Conservative interim threshold; representative camera/receipt tests still required. */
+        val visuallyEquivalent: Boolean get() = !strongLocalPatch &&
+            changedFraction <= .06 && meanResidual <= 5.0
+        /** Only for a pair with substantially different source resolution. */
+        val resizedCopyEquivalent: Boolean get() = !strongLocalPatch &&
+            changedFraction <= .07 && meanResidual <= 6.5
+    }
 
     fun compare(a: IntArray, b: IntArray, width: Int, height: Int,
                 check: () -> Unit = {}, registration: Boolean = true): Result? {
@@ -49,7 +57,7 @@ object PhotoDifference {
             if (dx != 0 || dy != 0) fits += fit(dx,dy)
         val best = fits.minWith(compareBy<Fit> { it.error }.thenBy { abs(it.dx)+abs(it.dy) })
         // Reject unrelated/flat/ambiguous registrations instead of coloring the whole photograph.
-        if (best.texture < 3.0 || best.error > 0.35) return null
+        if (best.texture < 3.0 || best.error > (if (registration) .35 else .75)) return null
         if ((best.dx != 0 || best.dy != 0) && fits.any {
                 abs(it.dx-best.dx)+abs(it.dy-best.dy) > 2 && it.error <= best.error+0.035
             }) return null
@@ -69,7 +77,7 @@ object PhotoDifference {
             }
         }
         val variance=(saa-sa*sa/samples)*(sbb-sb*sb/samples)
-        if (variance <= 0 || (sab-sa*sb/samples)/sqrt(variance) < .80) return null
+        if (variance <= 0 || (sab-sa*sb/samples)/sqrt(variance) < (if (registration) .80 else .96)) return null
         // Median luminance change, bounded; do not normalize chroma or local change.
         val histogram=IntArray(511)
         var count=0
@@ -89,26 +97,42 @@ object PhotoDifference {
             check()
             for (x in left until right) {
                 val i=y*width+x; val j=(y+best.dy)*width+x+best.dx
-                val rgb=maxOf(abs(channel(b[j],16)-channel(a[i],16)-illumination),
-                    abs(channel(b[j],8)-channel(a[i],8)-illumination),
-                    abs(channel(b[j],0)-channel(a[i],0)-illumination))
+                // JPEG chroma subsampling creates narrow colored fringes
+                // at otherwise unchanged edges. Compare perceptual luminance
+                // directly and local opponent-color averages independently.
+                var red=0; var blue=0; var window=0
+                for (yy in max(top,y-1)..minOf(bottom-1,y+1)) {
+                    for (xx in max(left,x-1)..minOf(right-1,x+1)) {
+                        val ai=yy*width+xx; val bi=(yy+best.dy)*width+xx+best.dx
+                        red += (channel(b[bi],16)-bl[bi])-(channel(a[ai],16)-al[ai])
+                        blue += (channel(b[bi],0)-bl[bi])-(channel(a[ai],0)-al[ai])
+                        window++
+                    }
+                }
+                val chroma=max(abs(red),abs(blue)).toDouble()/window
                 val edge=abs(ae[i]-be[j])
-                raw[i]=maxOf(rgb, abs(channel(a[i],24)-channel(b[j],24)), (edge*0.55).roundToInt())
+                raw[i]=maxOf(abs(bl[j]-al[i]-illumination), (chroma*0.8).roundToInt(),
+                    abs(channel(a[i],24)-channel(b[j],24)), (edge*0.55).roundToInt())
                 sum+=raw[i]
             }
         }
         val first=IntArray(n); val second=IntArray(n)
         var changed=0
+        var strongPatch=false
         for (y in top until bottom) {
             check()
             for (x in left until right) {
                 val i=y*width+x
                 val v=raw[i]
                 if (v < 15) continue // transparent noise floor
-                var support=0
+                var support=0; var strong=0
                 for (yy in max(top,y-1)..minOf(bottom-1,y+1))
-                    for (xx in max(left,x-1)..minOf(right-1,x+1))
-                        if (raw[yy*width+xx]>=15) support++
+                    for (xx in max(left,x-1)..minOf(right-1,x+1)) {
+                        val neighbor=raw[yy*width+xx]
+                        if (neighbor>=15) support++
+                        if (neighbor>=42) strong++
+                    }
+                if (strong >= 4) strongPatch=true
                 if (support < 3 && v < 42) continue
                 val strength=((v-15)/85.0).coerceIn(0.0,1.0)
                 val green=(235*(1-strength)).roundToInt()
@@ -119,6 +143,6 @@ object PhotoDifference {
                 changed++
             }
         }
-        return Result(first,second,overlap,changed.toDouble()/count,sum.toDouble()/count)
+        return Result(first,second,overlap,changed.toDouble()/count,sum.toDouble()/count,strongPatch)
     }
 }

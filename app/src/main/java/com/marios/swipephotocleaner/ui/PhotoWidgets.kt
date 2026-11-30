@@ -277,7 +277,7 @@ internal fun SimilarityComparison(
                 if (showingReference) secondPan else firstPan, Modifier.fillMaxSize()
             )
             DifferenceOverlay(if (showingReference) difference.maps?.second else difference.maps?.first,
-                bitmap, transform, viewport)
+                (if (showingReference) secondOriginal else firstOriginal).frame?.bitmap, transform, viewport)
             OriginalDecodeRetry(
                 (if (showingReference) secondOriginal else firstOriginal).failed ||
                     (if (showingReference) secondDetail else firstDetail).failed,
@@ -469,7 +469,7 @@ private fun ComparisonSidePane(photo: GalleryPhoto, label: String, transform: Co
                 translationX = offset.x; translationY = offset.y
             }, ContentScale.Fit)
             OriginalDetailOverlay(detail.frame, transform.zoom, pan, Modifier.fillMaxSize())
-            DifferenceOverlay(overlay, bitmap, transform, viewport)
+            DifferenceOverlay(overlay, base.frame?.bitmap, transform, viewport)
             OriginalDecodeRetry(base.failed || detail.failed, { retry++ }, Modifier.align(Alignment.BottomCenter))
         }
     }

@@ -1,6 +1,7 @@
 // Standalone host diagnostic: generated labeled media, real file IO and JPEG
 // decoding. No private media, Android assertions, or model-accuracy claims.
 import com.marios.swipephotocleaner.core.PhotoSimilarity;
+import com.marios.swipephotocleaner.core.PhotoDifference;
 import com.marios.swipephotocleaner.core.VisualFingerprint;
 
 import javax.imageio.*;
@@ -14,7 +15,7 @@ import java.util.*;
 import java.util.List;
 
 public final class SimilarityImageBenchmark {
-    record Sample(String label, String variant, boolean screenshot, Path file, VisualFingerprint fp, VisualFingerprint center, byte[] sha) {}
+    record Sample(String label, String variant, boolean screenshot, Path file, VisualFingerprint fp, VisualFingerprint center, byte[] sha, int[] localPixels, int[] coarsePixels, int maxSide) {}
     static BufferedImage scene(int seed) {
         var r = new Random(seed * 10973L + 21);
         var im = new BufferedImage(320, 240, BufferedImage.TYPE_INT_RGB);
@@ -54,7 +55,10 @@ public final class SimilarityImageBenchmark {
         var centered = PhotoSimilarity.INSTANCE.fingerprint(center.getRGB(0,0,32,32,null,0,32),image.getWidth(),image.getHeight());
         return new Sample(label,variant,screenshot,file,PhotoSimilarity.INSTANCE.fingerprint(
             small.getRGB(0,0,32,32,null,0,32), image.getWidth(), image.getHeight()),
-            centered, MessageDigest.getInstance("SHA-256").digest(bytes));
+            centered, MessageDigest.getInstance("SHA-256").digest(bytes),
+            resize(image,224,168).getRGB(0,0,224,168,null,0,224),
+            resize(image,96,72).getRGB(0,0,96,72,null,0,96),
+            Math.max(image.getWidth(),image.getHeight()));
     }
     static void accuracy(Path dir) throws Exception {
         var samples = new ArrayList<Sample>();
@@ -92,6 +96,9 @@ public final class SimilarityImageBenchmark {
         }
         long tp=0,fp=0,fn=0,gateTp=0,gateFp=0,gateFn=0,alternativeTP=0,alternativeFP=0,alternativeFN=0,exact=0;
         Map<String,int[]> variants = new TreeMap<>();
+        long strictOldTP=0,strictOldFP=0,strictOldFN=0,strictNewTP=0,strictNewFP=0,strictNewFN=0;
+        long verificationPairs=0, verificationNanos=0;
+        var unchangedVariants=Set.of("original","exact","recompressed");
         for (int i=0;i<samples.size();i++) for (int j=i+1;j<samples.size();j++) {
             var a=samples.get(i); var b=samples.get(j);
             boolean same=a.label.equals(b.label), byteSame=Arrays.equals(a.sha,b.sha);
@@ -101,6 +108,24 @@ public final class SimilarityImageBenchmark {
             boolean alternative=gate || (!a.screenshot && !b.screenshot &&
                 PhotoSimilarity.INSTANCE.centerCropCandidate(a.fp,b.fp,
                     a.center.getTextured()?a.center.getHash():null,b.center.getTextured()?b.center.getHash():null));
+            // Strict visual-copy truth differs from the broad same-scene
+            // candidate truth: edited/cropped/shifted photos are not copies.
+            boolean strictTruth=same && unchangedVariants.contains(a.variant) && unchangedVariants.contains(b.variant);
+            boolean verified=byteSame;
+            if(!byteSame && visual && !a.screenshot && !b.screenshot) {
+                long start=System.nanoTime();
+                var diff=PhotoDifference.INSTANCE.compare(a.localPixels,b.localPixels,224,168,
+                    () -> kotlin.Unit.INSTANCE,false);
+                verificationNanos+=System.nanoTime()-start;verificationPairs++;
+                verified=diff!=null && diff.getVisuallyEquivalent();
+                if(!verified && (double)Math.max(a.maxSide,b.maxSide)/Math.min(a.maxSide,b.maxSide)>=1.25) {
+                    var coarse=PhotoDifference.INSTANCE.compare(a.coarsePixels,b.coarsePixels,96,72,
+                        () -> kotlin.Unit.INSTANCE,false);
+                    verified=coarse!=null && coarse.getResizedCopyEquivalent();
+                }
+            }
+            if(strictTruth){if(visual)strictOldTP++;else strictOldFN++;if(verified)strictNewTP++;else strictNewFN++;}
+            else{if(visual)strictOldFP++;if(verified)strictNewFP++;}
             if(same) {if(visual)tp++;else fn++;if(gate)gateTp++;else gateFn++;if(alternative)alternativeTP++;else alternativeFN++;}
             else {if(visual)fp++;if(gate)gateFp++;if(alternative)alternativeFP++;}
             if(same && a.variant.equals("original")) {
@@ -110,6 +135,8 @@ public final class SimilarityImageBenchmark {
         System.out.printf("LABELED_GENERATED samples=%d exactPairs=%d visualTP=%d visualFP=%d visualFN=%d candidateTP=%d candidateFP=%d candidateFN=%d%n",
             samples.size(),exact,tp,fp,fn,gateTp,gateFp,gateFn);
         System.out.printf("PROPOSED_CENTER_CROP candidateTP=%d candidateFP=%d candidateFN=%d%n",alternativeTP,alternativeFP,alternativeFN);
+        System.out.printf("STRICT_VISUAL_COPY previousTP=%d previousFP=%d previousFN=%d verifiedTP=%d verifiedFP=%d verifiedFN=%d pairs=%d ms=%.2f%n",
+            strictOldTP,strictOldFP,strictOldFN,strictNewTP,strictNewFP,strictNewFN,verificationPairs,verificationNanos/1e6);
         variants.forEach((k,v)->System.out.printf("VARIANT %s count=%d visual=%d candidate=%d proposed=%d%n",k,v[0],v[1],v[2],v[3]));
     }
     static void scale(Path dir, int count) throws Exception {

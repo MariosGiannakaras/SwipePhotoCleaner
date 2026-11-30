@@ -3,6 +3,12 @@ package com.marios.swipephotocleaner.core
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.random.Random
+import java.awt.image.BufferedImage
+import javax.imageio.ImageIO
+import javax.imageio.ImageWriteParam
+import javax.imageio.IIOImage
+import java.io.ByteArrayOutputStream
+import java.io.ByteArrayInputStream
 
 class PhotoDifferenceTest {
     private val w = 80
@@ -32,6 +38,8 @@ class PhotoDifferenceTest {
         assertTrue(result.first[32*w+32] ushr 24 > 0)
         assertEquals(0,result.first[10*w+10])
         assertTrue(result.changedFraction < .03)
+        assertTrue(result.strongLocalPatch)
+        assertFalse(result.visuallyEquivalent)
         assertArrayEquals(before,a)
     }
     @Test fun uniformIlluminationAndSmallNoiseRemainTransparent() {
@@ -52,6 +60,34 @@ class PhotoDifferenceTest {
         assertTrue(r.first[30*w+30] != 0)
         assertEquals(r.first[30*w+30],r.second[32*w+33])
         assertEquals(0,r.second[0])
+    }
+    @Test fun jpegRecompressionDoesNotBecomeAColorChange() {
+        val edgeSize=224
+        val a=IntArray(edgeSize*edgeSize) { i ->
+            val x=i%edgeSize; val y=i/edgeSize
+            (255 shl 24) or ((255-(x*3+y)%256) shl 16) or
+                ((255-(y*2+x)%256) shl 8) or (255-(x+y*5)%256)
+        }
+        val image=BufferedImage(edgeSize,edgeSize,BufferedImage.TYPE_INT_RGB)
+        image.setRGB(0,0,edgeSize,edgeSize,a,0,edgeSize)
+        for (quality in listOf(.85f,.92f,.96f)) {
+            val bytes=ByteArrayOutputStream()
+            val writer=ImageIO.getImageWritersByFormatName("jpeg").next()
+            try {
+                ImageIO.createImageOutputStream(bytes).use { output ->
+                    writer.output=output
+                    val params=writer.defaultWriteParam
+                    params.compressionMode=ImageWriteParam.MODE_EXPLICIT
+                    params.compressionQuality=quality
+                    writer.write(null,IIOImage(image,null,null),params)
+                }
+            } finally { writer.dispose() }
+            val b=ImageIO.read(ByteArrayInputStream(bytes.toByteArray()))
+                .getRGB(0,0,edgeSize,edgeSize,null,0,edgeSize)
+            val result=requireNotNull(PhotoDifference.compare(a,b,edgeSize,edgeSize,registration=false))
+            assertTrue("quality=$quality: fraction=${result.changedFraction}, residual=${result.meanResidual}",
+                result.visuallyEquivalent)
+        }
     }
     @Test fun unrelatedAndUnalignableFlatInputsFailClosed() {
         assertNull(PhotoDifference.compare(photo(),photo(999),w,h))

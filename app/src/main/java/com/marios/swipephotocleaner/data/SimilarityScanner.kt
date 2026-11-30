@@ -192,10 +192,7 @@ class SimilarityScanner(private val context: Context) {
                 if (!PhotoSimilarity.visualMatch(x.visual!!, y.visual!!, false)) false
                 else {
                     val ar = raster(x); val br = raster(y)
-                    val difference = if (ar != null && br != null)
-                        compareRasters(ar,br,{ job.ensureActive() },false) else null
-                    difference != null && difference.changedFraction <= .015 &&
-                        difference.meanResidual <= 7.0
+                    ar != null && br != null && verifyVisualCopy(ar,br) { job.ensureActive() }
                 }
             }, check = { job.ensureActive() },
             progress = { done, total -> progress(SimilarityProgress(SimilarityKind.VISUAL.label, done, total)) })
