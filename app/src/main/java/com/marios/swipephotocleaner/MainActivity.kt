@@ -38,6 +38,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -268,6 +269,9 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     }
     var metadataMode by rememberSaveable { mutableStateOf(false) }
     val compareStateHolder = rememberSaveableStateHolder()
+    val editorStateHolder = rememberSaveableStateHolder()
+    var editorGateExit by rememberSaveable { mutableStateOf<String?>(null) }
+    val showAccessGate = !anyMediaAccess && (!metadataMode || route in setOf("sort", "compare", "preview"))
     // Ordinary in-app navigation and media refresh retain the comparison;
     // a newly created Activity starts a fresh comparison permission session.
     val compareRouteSession = remember { permissionRefresh }
@@ -341,7 +345,25 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         }
         route = "review"
     }
+    fun enterEditor(id: Long) {
+        editorStateHolder.removeState(PAIR_EDITOR_DRAFT_KEY)
+        editorGateExit = null
+        pairId = id
+        route = "editor"
+    }
+    fun closeEditorToHome() {
+        editorStateHolder.removeState(PAIR_EDITOR_DRAFT_KEY)
+        editorGateExit = null
+        route = "home"
+    }
     fun back() {
+        if (route == "editor") {
+            if (pairSaving) return
+            // A temporarily unmounted editor cannot ask about its draft.
+            if (showAccessGate || !roomReady) editorGateExit = "back"
+            else closeEditorToHome()
+            return
+        }
         // Leaving for Home is not an explicit Clear group / Clear picks.
         // The scope key and exact current identity checks determine whether
         // the saved selection/group is reusable when re-entering.
@@ -355,9 +377,9 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     // Root Home is left to the system's own predictive-back animation.
     var backProgress by remember(route) { mutableFloatStateOf(0f) }
     // GalleryCompareScreen owns its internal picker/comparison back stack
-    // whenever it is rendered. Keep the root handler for the denied-access
-    // gate, where the child is intentionally absent.
-    PredictiveBackHandler(route != "home" && (route != "compare" || !anyMediaAccess)) { events ->
+    // whenever it is rendered. Access and saved-data gates can both replace
+    // the child; the root owns Back until that child is mounted again.
+    PredictiveBackHandler(rootBackEnabled(route, anyMediaAccess, roomReady)) { events ->
         try {
             events.collect { event ->
                 if (route != "editor" || !pairSaving) backProgress = event.progress.coerceIn(0f, 1f)
@@ -378,7 +400,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
             // dialogs and touch controls remain clear of status/nav/cutouts.
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
               Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                if (!anyMediaAccess && (!metadataMode || route in setOf("sort", "compare", "preview"))) {
+                if (showAccessGate) {
                     Column(
                         Modifier.fillMaxSize().padding(24.dp),
                         verticalArrangement = Arrangement.Center,
@@ -393,7 +415,10 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                         OutlinedButton(onClick = ::openAppSettings) {
                             Text("Open Android settings")
                         }
-                        TextButton(onClick = { metadataMode = true; route = "home" }) { Text("Manage pending and settings") }
+                        TextButton(enabled = route != "editor" || !pairSaving, onClick = {
+                            if (route == "editor") editorGateExit = "metadata"
+                            else { metadataMode = true; route = "home" }
+                        }) { Text("Manage pending and settings") }
                     }
                 } else if (!roomReady) {
                     // Do not mount an actionable deck, editor or empty Review
@@ -422,8 +447,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                         when (route) {
                             "home" -> HomeScreen(
                                 pairs, pending, photos,
-                                onCreate = { pairId = -1; route = "editor" },
-                                onEdit = { pairId = it; route = "editor" },
+                                onCreate = { enterEditor(-1L) },
+                                onEdit = ::enterEditor,
                                 onSort = { pairId = it ?: -1; route = "sort" },
                                 onReview = ::openReview,
                                 onReorder = vm::reorderPairs,
@@ -459,7 +484,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     )
                                 )
                             }
-                            "editor" -> ResolvedPairRoute(pairId, pair, ::back, authoritative = true) { resolved ->
+                            "editor" -> RetainedPairEditorRoute(editorStateHolder, pairId, pair, ::back) { resolved ->
                                 PairEditorScreen(
                                     pair = resolved,
                                     knownPaths = knownPaths,
@@ -468,7 +493,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     onSave = { l, r, sl, sr, leftName, rightName ->
                                         val editingId = pairId
                                         vm.savePair(resolved?.id ?: 0, l, r, sl, sr, leftName, rightName) {
-                                            if (route == "editor" && pairId == editingId) route = "home"
+                                            if (route == "editor" && pairId == editingId) closeEditorToHome()
                                         }
                                     },
                                     saving = pairSaving,
@@ -477,7 +502,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     removalBlocked = reviewBusy,
                                     onRemove = { saved, leftCount, rightCount ->
                                         vm.removePair(saved, leftCount, rightCount) {
-                                            if (route == "editor" && pairId == saved.id) route = "home"
+                                            if (route == "editor" && pairId == saved.id) closeEditorToHome()
                                         }
                                     },
                                     onBack = { if (!pairSaving) back() }
@@ -707,6 +732,18 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                 }
             }
         }
+        if (route == "editor" && editorGateExit != null) {
+            AlertDialog(
+                onDismissRequest = { editorGateExit = null },
+                title = { Text("Leave pair editor?") },
+                text = { Text("Any unsaved changes will be discarded. Your saved pair and pending decisions will not change.") },
+                confirmButton = { TextButton(enabled = !pairSaving, onClick = {
+                    if (editorGateExit == "metadata") metadataMode = true
+                    closeEditorToHome()
+                }) { Text("Discard and leave") } },
+                dismissButton = { TextButton(onClick = { editorGateExit = null }) { Text("Cancel") } }
+            )
+        }
         if (confirmation != null) {
             val chosen = confirmation.orEmpty()
             val includesVideo = chosen.any { mediaKindForUri(Uri.parse(it)) == MediaKind.VIDEO }
@@ -797,6 +834,21 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
             )
         }
     }
+}
+
+internal const val PAIR_EDITOR_DRAFT_KEY = "pair-editor"
+
+/** Preserve only the active editor's saveable draft when a readiness gate
+ * temporarily replaces its content. Explicit entry/exit clears the key. */
+@Composable
+internal fun RetainedPairEditorRoute(
+    stateHolder: SaveableStateHolder,
+    pairId: Long,
+    pair: FolderPair?,
+    onBack: () -> Unit,
+    content: @Composable (FolderPair?) -> Unit
+) = stateHolder.SaveableStateProvider(PAIR_EDITOR_DRAFT_KEY) {
+    ResolvedPairRoute(pairId, pair, onBack, authoritative = true, content = content)
 }
 
 /**

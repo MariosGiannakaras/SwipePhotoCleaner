@@ -26,7 +26,7 @@ class ConnectedPlanTest(unittest.TestCase):
 
     def test_partition_and_cli(self):
         a, b = (test_shard(self.expected, lane) for lane in LANES)
-        self.assertEqual(len(a), 35)
+        self.assertEqual(len(a), 36)
         self.assertEqual(len(b), 31)
         self.assertFalse(a & b)
         self.assertEqual(a | b, self.expected)
@@ -154,7 +154,7 @@ exec "$FAKE_PYTHON" "$@"
             self.assertIn("A05=PASS A09=PASS A10=PASS", summary(LANES[0], a, METRIC, 0))
             self.assertIn("expected=31 actual=31 missing=0 unexpected=0 duplicates=0",
                           summary(LANES[1], b, "", 0))
-            self.assertIn("missing=35 unexpected=31", summary(LANES[0], b, METRIC, 1))
+            self.assertIn("missing=36 unexpected=31", summary(LANES[0], b, METRIC, 1))
             self.assertIn("duplicates=1", summary(LANES[1], b[1:] + [b[1]], "", 1))
             self.assertIn("MISSING_OR_AMBIGUOUS", summary(LANES[0], a, "", 1))
 

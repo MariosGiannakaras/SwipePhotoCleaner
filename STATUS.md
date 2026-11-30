@@ -2,7 +2,11 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-**CURRENT — Exact CI #165 terminal SUCCESS, Phases 1–3 PASS, N01–N07 verified (7/8); Phase 4/4 final Build APK HELD by explicit user instruction.** All pre-APK audit and validation work complete. N08 incomplete only because verified signed release/upgrade/delivery remains forbidden until new explicit authorization. No final APK. User action: no intermediate QA required; new explicit authorization required only before Phase 4.
+**CURRENT — Independent repeat audit confirmed two new readiness/navigation defects (F166-01/02); source corrections and pre-CI host gates PASS, exact new runtime/visual/regression verification pending.** Prior #165 remains verified for its exact source. N03/N05 reopened; 5/8 currently verified, 2 pending revalidation, N08 final signed release held. Phase 1/4 — integrated validation of new source; final Build APK explicitly HELD. User action: None required for validation; new explicit authorization required only before final packaging.
+
+### Independent repeat audit — source correction and pre-CI checkpoint — 2026-12-01
+
+Clean baseline main/audit-verification `de7aa2737954020825a26c3c06a48e3637aa240e`; #165 exact prior evidence preserved. F166-01 root Back not registered when Compare is replaced by saved-data gate, although media access remains. F166-02 temporary readiness/access gate can discard active pair editor's unsaved paths/alias/source draft; gated Back bypasses discard confirmation. Corrected root ownership, scoped editor SaveableStateHolder, explicit clear on entry/exit/save/remove, fallback discard-confirmation on gated exit. Prior mixed verified/unavailable removal hypothesis rejected on approved all-or-nothing contract and explicit separate guidance. Rechecked connected Sort/Undo/similarity/Review/consent/recovery/settings flows and ten actual #165 frames; no additional confirmed defect. New targeted JVM and Android regression tests, exact-source inventories updated to 194 JVM, 36+31 native, 69 signatures, unchanged visual/recovery requirements. 28-case source truth table reproduced old mismatch and verified corrected policy; holder integration and fail-closed gate wiring checked; all 106/106 host cases in 12 suites, targeted 5+14 strict-inventory tests, diff check PASS. No local Android SDK/Gradle/Kotlin compiler; new native/JVM and visual evidence pending. AUDIT.md contains causal matrix and finding dispositions. Source only, 5/8 verified; N03/N05 pending exact-source revalidation, Phase 1; Build APK held. First unfinished: deliberate exact-source consolidated CI, then inspect terminal logs/strict reports/actual frames and close F166-01/02 only on evidence.
 
 ### Final pre-APK checkpoint — CI #165 PASS and independent audit closure — 2026-12-01
 
@@ -341,14 +345,14 @@ The user requested analysis of all workflows and a durable next-iteration plan. 
 
 - [x] N01 Shared original-quality gallery viewer and comparison groundwork.
 - [x] N02 Durable decision model, multi-Undo, Keep review and defer/revisit.
-- [x] N03 Explicit safe comparison/group actions, result/return context.
+- [ ] N03 Explicit safe comparison/group actions, result/return context — F166-01 exact-source revalidation pending.
 - [x] N04 Unified pending review, filters, corrections, consent batches and targeted recovery.
-- [x] N05 Sorting sessions/order/period, editor, recent folders (no favorites).
+- [ ] N05 Sorting sessions/order/period, editor, recent folders (no favorites) — F166-02 exact-source revalidation pending.
 - [x] N06 Local similarity accuracy, grouping and large-gallery scale.
 - [x] N07 Video playback, history, settings/export and UI refinements, including the user-required general Home storage correction.
 - [ ] N08 Integrated audit, native/visual checks and verified signed release.
 
-**Current checklist disposition (2026-12-01):** Exact #165 and independent reconciliation return N04/N05 to verified status. 7/8 verified (N01–N07), Phase 1–3 PASS; N08/Phase 4 held before final Build APK. No final signed build, upgrade or delivery.
+**Current checklist disposition (2026-12-01):** #165 passed on prior exact source; new independent findings F166-01/02 reopen N03/N05 pending exact-source revalidation. 5/8 verified (N01/N02/N04/N06/N07), Phase 1 pending; N08/Phase 4 held before final Build APK. No final signed build, upgrade or delivery.
 
 ### Previous release checkpoint — 2026-11-29: signed v0.1.4 verified and delivered
 

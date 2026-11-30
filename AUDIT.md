@@ -1,11 +1,36 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
+AUDIT_STATUS: PENDING
+OPEN_BLOCKING_FINDINGS: 2
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: 9a94934f5099dba04ecdabce4a790fa1bc08a97e
+
+## Independent chained follow-up — navigation, draft continuity and whole-app product logic (2026-12-01)
+
+Started with clean main/audit-verification `de7aa2737954020825a26c3c06a48e3637aa240e`, exact prior runtime source `9a94934f5099dba04ecdabce4a790fa1bc08a97e` and verified CI #165. Reconciled AGENTS/PLAN/current STATUS and prior findings; examined actual root route readiness, ViewModel authority, Room transactions, scope and comparison membership, pending filters/selection, permission and consent boundaries, provider recovery, configuration and folder editor. No repeat implementation of R1–R4, U1–U3 or formerly resolved 19+7 findings without new evidence. Two new coupled readiness defects are confirmed by the mounted/unmounted execution paths, fixed in source, **not yet closed by runtime evidence**.
+
+| New finding | Cause, user impact and correction |
+|---|---|
+| F166-01 — Medium/actionable, N03, confirmed source defect | Compare route with one or more media permissions but Room snapshot not ready (initial recreation, transient observation fault): root used `route != "home" && (route != "compare" || !anyMediaAccess)`, yet the saved-data loading/failure gate replaces the nested Compare BackHandler. Neither handles system Back; the Activity may finish rather than navigate to Home, losing in-app context. New `rootBackEnabled` includes the Room readiness condition. Healthy nested Compare still owns its stack; Home still uses Android Back; all other routes keep their previous owner. Source-derived truth-table check reproduced the single bad combination among 28 combinations and verified the corrected predicate. New JVM test `rootBackRemainsAvailableWhenCompareIsReplacedByReadinessGate` adds fault/recovery transition. Actual OS Back during a real storage fault remains unverified until runtime. |
+| F166-02 — Medium/actionable, N05, confirmed source lifecycle defect | Editor uses `rememberSaveable` for exact paths, alias drafts, source flags and dialogs, but unlike Compare it was removed from composition when media permission or Room readiness gate replaced it, with no SaveableStateHolder. Returning from a temporary gate can discard unsaved edits; Back from that gate bypasses the existing unsaved-changes confirmation. Retain the active editor using stable scoped `RetainedPairEditorRoute`; explicit open/exit/successful Save/Remove clear the holder. A gated Back or Manage pending/settings confirms discard; Cancel preserves the draft. Saving remains blocked against premature navigation. Existing authoritative missing-pair path stays fail closed, and no new DB/provider write is introduced. New Android test `temporarilyUnmountedEditorRetainsExactDraftButExplicitExitClearsIt` exercises actual editor path/alias/source toggle, unmount/remount, no save/exit callback, then explicit state removal and fresh saved values. Actual permission/Room fault on a physical device remains unverified. |
+
+### Causal workflow matrix, new-source scope
+
+| Workflow chain | Disposition |
+|---|---|
+| Home pair -> edit aliases/source/path -> permission or Room gate -> Back/Cancel or restore -> explicit save/remove -> re-enter | F166-02 confirmed. Different or new pair cannot inherit draft; metadata management unchanged outside editor. Pair id and saved row/queue counts remain validated by existing DAO; no deletion of pending decisions or files. |
+| Compare A/B pick -> direct compare or similarity result -> Review -> Back -> saved-data gate/fault -> recover or Back | F166-01 confirmed. Existing exact current photos and session state retained only according to approved rules; no actionable Compare while data fault, avoid exiting app unexpectedly. |
+| Sort ordinary/group/order/time -> classification -> pending -> verified move -> return, Undo/revisit -> restart | Existing R1/R2 and U3 protections intact: history parent/group/order membership, exact identity and pending precedence; physical completion never reinstates pending via Undo. Exact #165 query/count and native chains stand as prior-source evidence, not freshly executed native evidence. Separate pair keys and explicit no-albums stay independent. |
+| Review filtered selection -> verified/unavailable mixture -> Remove local metadata -> retry selection | Investigated hypothesis: mixed removal rejection is **not a data-loss or authorization defect**. The all-or-nothing contract (PC-02/earlier finding 8) rejects mixed verified/unverified without writing; all unavailable unlocked rows can remove local metadata, verified rows use reversible correction. Review explicitly says remove/requeue changed items separately, mixed unsafe actions disabled or rejected. Rejected broadening transaction/Undo semantics; no new speculative mixed-batch behavior. |
+| Review exact selection -> preparation -> rotate/revoke/cancel -> approved callback -> partial failures -> recovery | Snapshot and complete fingerprints, cap/one destination, working/queue lock, saved exact Android result, preflight permission recheck, process-wide marker restoration/clear, provider identity/hash and durable journal remain. Non-verified moves/trash retained; no reusing consent/no copy-and-delete/no permanent delete. No new confirmed defect. |
+| Similarity scan -> classification reduces eligible count -> compare/actions -> group sorting/return | R3 behavior retained: scanned comparison context vs eligible exact membership differentiated, Sort disabled below two. Separate local correction all-or-nothing and exact identity check. R4 decision observation separate from cursor writes; no source regression. |
+| Settings exclusions -> positive scopes, alias/shared paths -> config import or video-only/denied access | Explicit exclusion hierarchy takes precedence; safe metadata-only route while denied, no unauthorized physical action; configuration validates structure/limits/pairs/aliases before transaction. N07 behavior unchanged. No new confirmed defect. |
+
+Re-inspected 10 actual #165 frames across the six approved screen families and comparison/similarity/partial receipt: populated Home, long pair editor, photo Sort, Review, unified Preview correction, Settings tree, A/B selection, partial result, completed video preview, similarity results. Existing layout and user-facing state differentiation remain consistent; no new independent visual defect confirmed. These are **prior-source** frames, not captures on the new source or the new rare fault dialog.
+
+**Pre-CI checks:** corrected source diff review, 28-case actual predicate truth table, holder/key/gate wiring checks, `git diff --check`; all 12 host suites **106/106 PASS** after updating exact test inventories; targeted strict inventory suites PASS (5 and 14 cases). Local host lacks Gradle/Kotlin compiler and Android SDK/emulator; do not claim new JVM/native execution. New expected exact inventory 194 JVM, 36+31=67 connected tests, 69 compiled Android signatures (including two recovery classes), same 134 required frames and nine recovery stages. Only expected counts incremented; no test/evidence gate weakened. Final Build APK workflow remains prohibited; its strict JVM count updated solely to preserve the later fail-closed gate. Full source and navigation failure chain reviewed before dispatch; verify all actual CI logs, new named regressions, runtime and visual inventories before closing both findings/Phase 3. No new permission, provider operation, Room schema, release/signing or dependency changes.
 
 ## Final pre-APK reconciliation — CI #165 PASS, Phases 1–3 complete; final APK HELD (2026-12-01)
 

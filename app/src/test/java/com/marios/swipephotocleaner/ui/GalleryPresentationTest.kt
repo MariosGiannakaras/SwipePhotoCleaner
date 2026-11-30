@@ -19,6 +19,23 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class GalleryPresentationTest {
+    @Test fun rootBackRemainsAvailableWhenCompareIsReplacedByReadinessGate() {
+        for (access in listOf(false, true)) {
+            for (ready in listOf(false, true)) {
+                assertFalse(rootBackEnabled("home", access, ready))
+                assertEquals(!(access && ready), rootBackEnabled("compare", access, ready))
+                for (route in listOf("sort", "editor", "settings", "review", "preview")) {
+                    assertTrue(rootBackEnabled(route, access, ready))
+                }
+            }
+        }
+        // A storage fault after entering Compare returns ownership to the
+        // root; recovering must return ownership to the nested stack.
+        assertFalse(rootBackEnabled("compare", true, true))
+        assertTrue(rootBackEnabled("compare", true, false))
+        assertFalse(rootBackEnabled("compare", true, true))
+    }
+
     private val left = "Pictures/Left/"
     private val right = "Pictures/Right/"
     private val other = "Pictures/Other/"

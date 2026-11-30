@@ -55,6 +55,11 @@ internal fun destinationPreviews(
     }
 }
 
+/** Only a mounted Compare screen can own its nested Back stack.
+ * The root must handle Back while the access or saved-data gate replaces it. */
+internal fun rootBackEnabled(route: String, anyMediaAccess: Boolean, roomReady: Boolean): Boolean =
+    route != "home" && (route != "compare" || !anyMediaAccess || !roomReady)
+
 /** Group-only cursors do not imply ordinary sorting has been started. */
 internal fun sortActionLabel(baseMode: String, progressKeys: Set<String>): String =
     if (progressKeys.any { it == baseMode ||

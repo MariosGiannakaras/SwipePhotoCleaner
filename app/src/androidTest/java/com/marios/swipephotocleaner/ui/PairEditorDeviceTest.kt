@@ -1,8 +1,14 @@
 package com.marios.swipephotocleaner.ui
 
+import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.marios.swipephotocleaner.PAIR_EDITOR_DRAFT_KEY
+import com.marios.swipephotocleaner.RetainedPairEditorRoute
 import com.marios.swipephotocleaner.data.FolderPair
 import com.marios.swipephotocleaner.data.PendingDecision
 import org.junit.Assert.*
@@ -36,6 +42,57 @@ class PairEditorDeviceTest {
         compose.onNodeWithTag("pairEditorRemove").performScrollTo().performClick()
         compose.onNodeWithTag("confirmRemovePair").performClick()
         compose.runOnIdle { assertEquals(Triple(pair, 1, 0), removed) }
+    }
+
+    @Test fun temporarilyUnmountedEditorRetainsExactDraftButExplicitExitClearsIt() {
+        val pair = FolderPair(42, "Pictures/A/", "Pictures/B/")
+        val ready = mutableStateOf(true)
+        lateinit var holder: SaveableStateHolder
+        var saves = 0
+        var exits = 0
+        compose.setContent {
+            holder = rememberSaveableStateHolder()
+            OrganizerTheme(Appearance.DARK) {
+                if (ready.value) RetainedPairEditorRoute(holder, pair.id, pair, { exits++ }) { resolved ->
+                    PairEditorScreen(resolved, emptyList(), emptyList(), emptyMap(),
+                        onSave = { _, _, _, _, _, _ -> saves++ }, onBack = { exits++ })
+                } else Text("Loading saved decisions…")
+            }
+        }
+        val leftPath = compose.onNodeWithTag("pairEditorLeftPath")
+        val leftName = compose.onNodeWithTag("pairEditorLeftName")
+        val leftSource = compose.onNodeWithTag("pairEditorLeftSource")
+        leftPath.performScrollTo().performTextReplacement("Pictures/Draft/")
+        leftName.performScrollTo().performTextReplacement("Draft name")
+        leftSource.performScrollTo().performClick()
+        leftSource.assertIsOn()
+
+        compose.runOnIdle { ready.value = false }
+        compose.onNodeWithText("Loading saved decisions…").assertExists()
+        leftPath.assertDoesNotExist()
+        compose.runOnIdle { ready.value = true }
+        leftPath.performScrollTo().assertTextContains("Pictures/Draft/")
+        leftName.performScrollTo().assertTextContains("Draft name")
+        leftSource.performScrollTo().assertIsOn()
+        compose.runOnIdle {
+            assertEquals(0, saves)
+            assertEquals(0, exits)
+            ready.value = false
+        }
+        compose.onNodeWithText("Loading saved decisions…").assertExists()
+
+        // Equivalent to confirming a leave, then opening the same saved pair.
+        compose.runOnIdle {
+            holder.removeState(PAIR_EDITOR_DRAFT_KEY)
+            ready.value = true
+        }
+        leftPath.performScrollTo().assertTextContains("Pictures/A/")
+        leftName.performScrollTo().assertTextContains("A")
+        leftSource.performScrollTo().assertIsOff()
+        compose.runOnIdle {
+            assertEquals(0, saves)
+            assertEquals(0, exits)
+        }
     }
 
     @Test fun newPairCannotRemoveAnything() {
