@@ -2,7 +2,11 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-**CURRENT — follow-up audit of main c3564949, Phase 1/4, final APK HELD.** Seven hypotheses independently traced and source corrections implemented; earlier 19 findings remain historical PASS on #161. N07 remains previously verified; N01–N06 require changed-scope reconciliation, N08 held (1/8 verified). All 98 host cases passed, strict updated JVM inventory 185, native inventory 64. Compile/native/visual evidence for new source pending. User action: None required.
+**CURRENT — follow-up audit of main c3564949, Phase 1/4, final APK HELD.** Seven hypotheses independently traced and source corrections implemented; earlier 19 findings remain historical PASS on #161. N07 remains previously verified; N01–N06 require changed-scope reconciliation, N08 held (1/8 verified). All 98 host cases passed, strict updated JVM inventory 185, native inventory 64. Compile/native/visual evidence for new source pending in [CI #162](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46481349932), exact source 13528edd220afaf612d20d7537e2ce6eaef877b0. User action: None required.
+
+### Follow-up checkpoint 3 — consolidated CI started
+
+Both source checkpoints pushed to main and audit-verification ([F1 05cd6c0](https://github.com/MariosGiannakaras/SwipePhotoCleaner/commit/05cd6c02f10010687ff9da4c3fbbaaf27cd4162c), [F2–F7 13528edd](https://github.com/MariosGiannakaras/SwipePhotoCleaner/commit/13528edd220afaf612d20d7537e2ce6eaef877b0)); exact tree 207fef192e39262234bb398144e1d6455db9c249 verified. Nonforce fast-forward ci-emulator to 13528edd, run [#162](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46481349932) observed in_progress, jobs connected 142069207028 / connected-extra 142069206513 / recovery 142069207136. Local emulator shell preflight and script syntax PASS. Next: inspect actual job results and visual evidence, fix any demonstrated failure; do not mark pending stages PASS. Final APK remains held.
 
 ### Follow-up checkpoint 2 — source reconciliation and consolidated validation readiness
 
