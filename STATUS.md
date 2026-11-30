@@ -2,9 +2,13 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-**CURRENT — follow-up audit of main c3564949, Phase 1/4, final APK HELD.** Seven hypotheses independently traced and source corrections implemented; earlier 19 findings remain historical PASS on #161. N07 remains previously verified; N01–N06 require changed-scope reconciliation, N08 held (1/8 verified). All 98 host cases passed, strict updated JVM inventory 185, native inventory 64. Compile/native/visual evidence for new source pending in [CI #162](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46481349932), exact source 13528edd220afaf612d20d7537e2ce6eaef877b0. User action: None required.
+**CURRENT — Phase 1–3 PASS, final APK HELD.** All seven follow-up findings independently reconciled on exact source `13528edd220afaf612d20d7537e2ce6eaef877b0`; prior 19 findings remain reconciled. [CI #162](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46481349932) all three jobs SUCCESS: 98 host cases per lane, 185/185 JVM, 34+30 Android, 9/9 native recovery stages; zero failure/error/skip/missing/unexpected/duplicate test identities. All 130/130 required real frames decoded and visually inspected. N01–N07 verified (7/8, 87.5%); Phase 3/4 completed, Phase 4 not started. First remaining checkpoint N08: final signed v0.1.5 APK, verified upgrade from actual distributed v0.1.4 and delivery, explicitly held until new user authorization. No physical Samsung QA claimed. User action: None required for current pre-APK task.
 
-### Follow-up checkpoint 3 — consolidated CI started
+### Follow-up checkpoint 4 — CI #162 and independent audit closure — 2026-11-30
+
+Retrieved complete actual logs of connected 142069207028, connected-extra 142069206513 and recovery 142069207136; all completed SUCCESS on exact `13528edd220afaf612d20d7537e2ce6eaef877b0`. Compile/KSP/JVM/lint, 66 Android signatures, 40-reference legacy upgrade fixture ABI, merged release and actual ephemeral debug manifest/backup, all 185 strict JVM, all 64 native and all nine recovery stages PASS with exact inventories. 98 host cases per lane. Reviewed actual similarity trace and expanded native assertions for classification/confirmation→Review→Back, selected reference, split and actual zoom/focal pixels, exact Undo and original bytes; reviewed eight new JVM regressions for Undo physical boundary, processed/requeued progress, explicit revisit, atomic readiness/fault recovery and large-group membership/rollback. Decoded 130 actual compact WebPs (69/54/7) with matching byte counts/dimensions/identity sets, visually inspected all; no new blocking defect in tested configurations. See AUDIT.md for evidence per finding and limits; processed-revisit menu and true large-device-library behavior are not separately touch/native-scale tested. Exact main handoff `31cd8c2` differs from audited source only in AUDIT.md and STATUS.md. Documentation-only closure; no new app/test changes or CI dispatch. Phase 1–3 PASS; 7/8 verified, final APK held. User action: None required.
+
+### Follow-up checkpoint 3 — consolidated CI started (historical)
 
 Both source checkpoints pushed to main and audit-verification ([F1 05cd6c0](https://github.com/MariosGiannakaras/SwipePhotoCleaner/commit/05cd6c02f10010687ff9da4c3fbbaaf27cd4162c), [F2–F7 13528edd](https://github.com/MariosGiannakaras/SwipePhotoCleaner/commit/13528edd220afaf612d20d7537e2ce6eaef877b0)); exact tree 207fef192e39262234bb398144e1d6455db9c249 verified. Nonforce fast-forward ci-emulator to 13528edd, run [#162](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46481349932) observed in_progress, jobs connected 142069207028 / connected-extra 142069206513 / recovery 142069207136. Local emulator shell preflight and script syntax PASS. Next: inspect actual job results and visual evidence, fix any demonstrated failure; do not mark pending stages PASS. Final APK remains held.
 
@@ -297,18 +301,18 @@ Local checks: `git diff --check` PASS; standalone Kotlin/JUnit 4.13.2 `PhotoDeco
 
 ### New iteration planning handoff — 2026-11-29 (documentation only)
 
-The user requested analysis of all workflows and a durable next-iteration plan. Reviewed the current source and all 122 actual CI #150 emulator frames. User explicitly clarified: normal gallery-quality original photo viewing (not enlarged thumbnails), actions from/after comparison, recent folders retained but no favorites. The ordered, detailed roadmap and acceptance criteria are in [PLAN.md — Next iteration](PLAN.md#next-iteration--user-requested-follow-up-roadmap-2026-11-29). Existing 12/12 milestones and Phase 4/4 refer to the shipped v0.1.4 baseline, not to unimplemented new work. Planning is complete; no source, tests, dependencies, CI, audit gate or APK changed. No new milestone marked complete. Original planning snapshot was 0/8; the live checklist below reflects latest verified status (7/8 after #161, Phase 4 held).
+The user requested analysis of all workflows and a durable next-iteration plan. Reviewed the current source and all 122 actual CI #150 emulator frames. User explicitly clarified: normal gallery-quality original photo viewing (not enlarged thumbnails), actions from/after comparison, recent folders retained but no favorites. The ordered, detailed roadmap and acceptance criteria are in [PLAN.md — Next iteration](PLAN.md#next-iteration--user-requested-follow-up-roadmap-2026-11-29). Existing 12/12 milestones and Phase 4/4 refer to the shipped v0.1.4 baseline, not to unimplemented new work. Planning is complete; no source, tests, dependencies, CI, audit gate or APK changed. No new milestone marked complete. Original planning snapshot was 0/8; the live checklist below reflects latest verified status (7/8 after #162, Phase 4 held).
 
-- [ ] N01 Shared original-quality gallery viewer and comparison groundwork.
-- [ ] N02 Durable decision model, multi-Undo, Keep review and defer/revisit.
-- [ ] N03 Explicit safe comparison/group actions, result/return context.
-- [ ] N04 Unified pending review, filters, corrections, consent batches and targeted recovery.
-- [ ] N05 Sorting sessions/order/period, editor, recent folders (no favorites).
-- [ ] N06 Local similarity accuracy, grouping and large-gallery scale.
+- [x] N01 Shared original-quality gallery viewer and comparison groundwork.
+- [x] N02 Durable decision model, multi-Undo, Keep review and defer/revisit.
+- [x] N03 Explicit safe comparison/group actions, result/return context.
+- [x] N04 Unified pending review, filters, corrections, consent batches and targeted recovery.
+- [x] N05 Sorting sessions/order/period, editor, recent folders (no favorites).
+- [x] N06 Local similarity accuracy, grouping and large-gallery scale.
 - [x] N07 Video playback, history, settings/export and UI refinements, including the user-required general Home storage correction.
 - [ ] N08 Integrated audit, native/visual checks and verified signed release.
 
-**Current checklist disposition (2026-11-30):** Follow-up audit reopens N01–N06 for changed-scope validation, N07 previously verified, N08 held. 1/8 currently verified; Phase 1 active. The first 19 findings remain reconciled on #161. Do not dispatch the final signed APK.
+**Current checklist disposition (2026-11-30):** Follow-up audit complete on #162; N01–N07 verified, N08 explicitly held. 7/8 currently verified (87.5%); Phase 1–3 gates PASS, Phase 4 not started. The 19 prior findings and seven follow-up findings are reconciled. Do not dispatch the final signed APK without new user authorization.
 
 ### Previous release checkpoint — 2026-11-29: signed v0.1.4 verified and delivered
 
