@@ -4516,6 +4516,8 @@ class MediaStoreDeviceTest {
         val recent = create("scope_recent_$token.jpg", path, Color.BLUE)
         val old = createWithCaptureExif("scope_old_$token.jpg", path, Color.RED,
             "2001:01:01 12:00:00", offset = "+00:00")
+        val nestedPath = "${path}Nested/"
+        val nested = create("scope_nested_$token.jpg", nestedPath, Color.YELLOW)
         val other = create("scope_other_$token.jpg", "Pictures/ZZScopeOther/", Color.GREEN)
         InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
             context.packageName, Manifest.permission.READ_MEDIA_VIDEO)
@@ -4523,7 +4525,7 @@ class MediaStoreDeviceTest {
         val fixtureProvider = Uri.parse("content://$fixtureAuthority")
         val createdVideo = requireNotNull(resolver.call(fixtureProvider, "createVideo", null, null))
         val video = Uri.parse(requireNotNull(createdVideo.getString("uri")))
-        val images = listOf(recent, old, other, video)
+        val images = listOf(recent, old, nested, other, video)
         val original = images.associateWith { hash(it) }
         val dao = AppDatabase.get(context).dao()
         val pair = FolderPair(leftPath = "Pictures/ScopeLeft$token/", rightPath = "Pictures/ScopeRight$token/")
@@ -4539,12 +4541,15 @@ class MediaStoreDeviceTest {
             var indexed = catalog.loadPhotos()
             while (SystemClock.uptimeMillis() < deadline &&
                 (indexed.none { it.uri == old && it.captureMs == expectedOldCapture } ||
-                    indexed.none { it.uri == recent })) {
+                    indexed.none { it.uri == recent } ||
+                    indexed.none { it.uri == nested && it.path == nestedPath })) {
                 SystemClock.sleep(120)
                 indexed = catalog.loadPhotos()
             }
             assertEquals("Old fixture must have its indexed EXIF capture time", expectedOldCapture,
                 indexed.firstOrNull { it.uri == old }?.captureMs ?: -1L)
+            assertEquals("Nested fixture must be indexed in the selected album subtree",
+                nestedPath, indexed.firstOrNull { it.uri == nested }?.path)
             var indexedVideo = catalog.loadVideos().firstOrNull { it.uri == video }
             val videoDeadline = SystemClock.uptimeMillis() + 12_000
             while (SystemClock.uptimeMillis() < videoDeadline &&
@@ -4577,6 +4582,35 @@ class MediaStoreDeviceTest {
                 finally { captureVisualEvidence("sort-source-albums") }
                 awaitText("Apply").click()
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
+                // Change only the subtree flag, not the selected album keys,
+                // date, or MediaStore rows. All membership-derived state must
+                // update on the existing composition and after recreation.
+                fun openLocalDecisions() {
+                    requireNotNull(device.wait(Until.findObject(
+                        By.desc("Local decisions").enabled(true)), 12_000)).click()
+                }
+                openLocalDecisions()
+                awaitText("Include selected albums’ subfolders").click()
+                assertNotNull("Subtree must include the nested photo immediately",
+                    device.wait(Until.findObject(By.textStartsWith("3 remaining ·")), 20_000))
+                openLocalDecisions()
+                awaitText("Session summary").click()
+                awaitText("3 in current scope")
+                awaitText("3 unclassified · 0 pending")
+                awaitText("Done").click()
+                scenario.recreate()
+                awaitText(album)
+                assertNotNull("Subtree scope must survive activity recreation",
+                    device.wait(Until.findObject(By.textStartsWith("3 remaining ·")), 20_000))
+                openLocalDecisions()
+                awaitText("Use exact albums").click()
+                assertNotNull("Exact scope must exclude the nested photo immediately",
+                    device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
+                openLocalDecisions()
+                awaitText("Session summary").click()
+                awaitText("2 in current scope")
+                awaitText("2 unclassified · 0 pending")
+                awaitText("Done").click()
                 awaitText("All time").click()
                 awaitText("Last 7 days").click()
                 val filtered = device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000)
@@ -4721,7 +4755,8 @@ class MediaStoreDeviceTest {
             assertEquals(original[video], hash(video))
         } finally {
             context.getSharedPreferences("sort_scopes", Context.MODE_PRIVATE).edit()
-                .remove("$key:folders").remove("$key:range").remove("$key:mediaType").commit()
+                .remove("$key:folders").remove("$key:range").remove("$key:mediaType")
+                .remove("$key:includeSubfolders").commit()
             dao.removePending(listOf(video.toString()))
             dao.deletePair(pair.copy(id = id))
             db.dao().removePending(listOf(video.toString()))

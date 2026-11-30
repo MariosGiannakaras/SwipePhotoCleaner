@@ -890,10 +890,12 @@ internal fun SortDeckScreen(
         }
     }
     val groupPhotos = remember(activeGroup) { activeGroup?.photos?.toHashSet() }
-    val scoped = remember(datedSources, scope.folders, groupPhotos) {
+    // A subtree toggle can leave the dated lists and selected folder keys
+    // equal; its flag is independently part of both membership caches.
+    val scoped = remember(datedSources, scope.folders, scope.includeSubfolders, groupPhotos) {
         datedSources.filter { scope.containsFolder(it.volume, it.path) && (groupPhotos == null || it in groupPhotos) }
     }
-    val baseOptions = remember(remaining, scope.folders) {
+    val baseOptions = remember(remaining, scope.folders, scope.includeSubfolders) {
         remaining.filter { scope.containsFolder(it.volume, it.path) }
     }
     val similarityOptions = remember(baseOptions) { baseOptions.filter { it.kind == MediaKind.PHOTO } }
