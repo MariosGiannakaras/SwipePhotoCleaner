@@ -11,12 +11,12 @@ import kotlin.math.sqrt
 object PhotoDifference {
     data class Result(val first: IntArray, val second: IntArray, val overlap: Double,
                       val changedFraction: Double, val meanResidual: Double,
-                      val strongLocalPatch: Boolean = false) {
+                      val strongLocalPatch: Boolean = false, val illuminationShift: Int = 0) {
         /** Conservative interim threshold; representative camera/receipt tests still required. */
-        val visuallyEquivalent: Boolean get() = !strongLocalPatch &&
+        val visuallyEquivalent: Boolean get() = !strongLocalPatch && abs(illuminationShift) <= 5 &&
             changedFraction <= .06 && meanResidual <= 5.0
         /** Only for a pair with substantially different source resolution. */
-        val resizedCopyEquivalent: Boolean get() = !strongLocalPatch &&
+        val resizedCopyEquivalent: Boolean get() = !strongLocalPatch && abs(illuminationShift) <= 5 &&
             changedFraction <= .07 && meanResidual <= 6.5
     }
 
@@ -143,6 +143,6 @@ object PhotoDifference {
                 changed++
             }
         }
-        return Result(first,second,overlap,changed.toDouble()/count,sum.toDouble()/count,strongPatch)
+        return Result(first,second,overlap,changed.toDouble()/count,sum.toDouble()/count,strongPatch,median)
     }
 }

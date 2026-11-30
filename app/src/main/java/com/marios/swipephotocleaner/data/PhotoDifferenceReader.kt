@@ -6,6 +6,7 @@ import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import com.marios.swipephotocleaner.core.PhotoDifference
 import com.marios.swipephotocleaner.core.PhotoRegistration
+import com.marios.swipephotocleaner.core.VisualCopy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -52,22 +53,9 @@ internal fun compareRasters(a: DifferenceRaster, b: DifferenceRaster, check: () 
 
 /** A lower-resolution verification path is only eligible for materially
  * resized copies, never for equal-resolution localized edits or screenshots. */
-internal fun verifyVisualCopy(a: DifferenceRaster, b: DifferenceRaster, check: () -> Unit): Boolean {
-    if (compareRasters(a,b,check,false)?.visuallyEquivalent == true) return true
-    val sourceA=maxOf(a.sourceWidth,a.sourceHeight)
-    val sourceB=maxOf(b.sourceWidth,b.sourceHeight)
-    if (maxOf(sourceA,sourceB).toDouble()/minOf(sourceA,sourceB) < 1.25) return false
-    fun coarse(r: DifferenceRaster): DifferenceRaster {
-        val ratio=minOf(1.0,96.0/maxOf(r.width,r.height))
-        val w=(r.width*ratio).roundToInt().coerceAtLeast(8)
-        val h=(r.height*ratio).roundToInt().coerceAtLeast(8)
-        val src=Bitmap.createBitmap(r.pixels,r.width,r.height,Bitmap.Config.ARGB_8888)
-        val scaled=Bitmap.createScaledBitmap(src,w,h,true)
-        return try { DifferenceRaster(w,h,IntArray(w*h).also { scaled.getPixels(it,0,w,0,0,w,h) }) }
-        finally { if (scaled !== src) scaled.recycle(); src.recycle() }
-    }
-    return compareRasters(coarse(a),coarse(b),check,false)?.resizedCopyEquivalent == true
-}
+internal fun verifyVisualCopy(a: DifferenceRaster, b: DifferenceRaster, check: () -> Unit): Boolean =
+    VisualCopy.verify(a.pixels,a.width,a.height,maxOf(a.sourceWidth,a.sourceHeight),
+        b.pixels,b.width,b.height,maxOf(b.sourceWidth,b.sourceHeight),check)
 
 internal suspend fun readPairDifferences(context: Context, a: GalleryPhoto, b: GalleryPhoto,
                                          maxSide: Int): PairDifferences? = withContext(Dispatchers.IO) {

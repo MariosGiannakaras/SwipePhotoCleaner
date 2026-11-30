@@ -182,6 +182,27 @@ class SimilarityDeviceTest {
                     assertEquals(1, resolver.delete(u, null, null)); owned.remove(u)
                 }
             }
+            // The same localized *photographic* edit must remain an advisory
+            // similar pair, not collapse into an exact/visual-copy category.
+            // Use ordinary photo names to exercise the independent MobileNet
+            // path instead of the screenshot-safe exact-only policy.
+            val originalPhoto = create("local_original.png", visualPng, "image/png")
+            val editedPhoto = create("local_edited.png", editedPng, "image/png")
+            try {
+                val pairPhotos = MediaCatalog(context).loadPhotos().filter { it.uri in listOf(originalPhoto, editedPhoto) }
+                assertEquals(2, pairPhotos.size)
+                val localResult = scanner.scan(pairPhotos) {}
+                assertEquals(1, localResult.groups.size)
+                assertEquals(SimilarityKind.SIMILAR, localResult.groups.single().kind)
+                assertEquals(setOf(originalPhoto, editedPhoto), localResult.groups.single().photos.map { it.uri }.toSet())
+                assertArrayEquals(visualPng, requireNotNull(resolver.openInputStream(originalPhoto)).use { it.readBytes() })
+                assertArrayEquals(editedPng, requireNotNull(resolver.openInputStream(editedPhoto)).use { it.readBytes() })
+            } finally {
+                for (u in listOf(originalPhoto, editedPhoto)) {
+                    assertEquals(1, resolver.delete(u, null, null)); owned.remove(u)
+                }
+            }
+            phase("local_edit_similar_not_duplicate_verified")
             // Actual Compose route: top storage summary, on-demand sheet, and
             // isolated group sorting without touching the existing queue.
             val dao = AppDatabase.get(context).dao()
@@ -627,6 +648,13 @@ class SimilarityDeviceTest {
                         assertTrue("Both distinct side-by-side viewports must contain the decoded exact scene", splitRendered)
                         phase("gallery_split_pixels_verified")
                         capture("gallery-compare-split")
+                        // Identical bytes have a fully transparent difference
+                        // result; switching the overlay off must restore the
+                        // existing comparison context without any decision.
+                        requireNotNull(device.wait(Until.findObject(By.res("comparisonDifferences")), 10_000)).click()
+                        node("Yellow to red · increasing difference")
+                        requireNotNull(device.wait(Until.findObject(By.res("comparisonDifferences")), 10_000)).click()
+                        node("Local decisions only")
                         node("Hold view").click()
                         node("A · first photo")
                         assertEquals(a, shownPhoto(listOf(a, b), "A · first photo"))
