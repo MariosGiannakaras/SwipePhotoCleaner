@@ -483,7 +483,7 @@ class SwipeReleaseDeviceTest {
             MaterialTheme {
                 AlbumPreviewScreen(
                     "Album", queue, images, opened.value,
-                    onPageChanged = { opened.value = it }, onBack = {}
+                    onPageChanged = { uri, _ -> opened.value = uri }, onBack = {}
                 )
             }
         }
@@ -508,6 +508,46 @@ class SwipeReleaseDeviceTest {
         compose.waitForIdle()
         compose.onNodeWithText("2/2").assertExists()
         compose.runOnIdle { assertEquals(second.uri.toString(), opened.value) }
+    }
+
+    @Test fun sortScopeAccountingDoesNotRebuildForCursorOnlyRecomposition() {
+        val count = 10_000
+        val photos = (1..count).map { i ->
+            GalleryPhoto(i.toLong(), Uri.parse("content://media/external_primary/images/media/$i"),
+                "external_primary", "Pictures/Test/", "$i.jpg", 1L, 1L, 100L,
+                databaseVersion = "test-db", addedGeneration = i.toLong())
+        }
+        val visits = java.util.concurrent.atomic.AtomicInteger()
+        val measured = object : AbstractList<GalleryPhoto>() {
+            override val size: Int get() = photos.size
+            override fun get(index: Int): GalleryPhoto {
+                visits.incrementAndGet()
+                return photos[index]
+            }
+        }
+        val cursor = mutableStateOf(0)
+        val pending = mutableStateOf(emptyMap<String, PendingDecision>())
+        compose.setContent {
+            MaterialTheme {
+                val counts = rememberSortScopeCounts(measured, pending.value, emptySet(), emptySet(), emptyMap())
+                Text("Cursor ${cursor.value} · ${counts.pending} pending")
+            }
+        }
+        compose.onNodeWithText("Cursor 0 · 0 pending").assertExists()
+        assertEquals(count, visits.get())
+        repeat(8) { i ->
+            compose.runOnIdle { cursor.value = i + 1 }
+            compose.onNodeWithText("Cursor ${i + 1} · 0 pending").assertExists()
+            assertEquals("Cursor changes must not traverse scope", count, visits.get())
+        }
+        val photo = photos.first()
+        val row = PendingDecision(photo.uri.toString(), "Pictures/Sorted/", "folder",
+            photo.path, photo.volume, photo.name, photo.captureMs, photo.modifiedMs,
+            sourceSize = photo.size, sourceVersion = photo.databaseVersion, sourceAddedGeneration = photo.addedGeneration)
+        compose.runOnIdle { pending.value = mapOf(row.photoUri to row) }
+        compose.onNodeWithText("Cursor 8 · 1 pending").assertExists()
+        assertEquals("Changed decision must cause exactly one coherent pass", count * 2, visits.get())
+        println("SPC_SCOPE_ACCOUNTING_PASS items=$count cursor_changes=8 cursor_visits=0 decision_visits=$count")
     }
 
     @Test fun captureDecodedSyntheticReleaseFrames() {

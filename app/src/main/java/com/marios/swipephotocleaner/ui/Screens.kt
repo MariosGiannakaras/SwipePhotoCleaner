@@ -3,6 +3,7 @@ package com.marios.swipephotocleaner.ui
 import com.marios.swipephotocleaner.data.operationLocked
 import com.marios.swipephotocleaner.data.archivedUnresolved
 import android.net.Uri
+import androidx.compose.ui.text.style.TextAlign
 import android.text.format.Formatter
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clip
@@ -950,21 +951,8 @@ internal fun SortDeckScreen(
     // Show exact current classifications plus verified historical work for
     // this scope. A moved photo still visible here counts only once.
     val pendingByUri = remember(pending) { pending.associateBy { it.photoUri } }
-    val currentPending = scoped.count { photo -> pendingByUri[photo.uri.toString()]?.let { !it.operationLocked && it.matchesSource(photo) } == true }
-    val blockedCount = scoped.count { photo -> pendingByUri[photo.uri.toString()]?.let { it.operationLocked || !it.matchesSource(photo) } == true }
-    val currentProcessed = scoped.count { photo ->
-        val uri = photo.uri.toString()
-        uri in processedUris && uri !in savedPendingUris && uri !in reviewedUris
-    }
-    val keptCount = scoped.count { photo ->
-        val uri = photo.uri.toString()
-        uri !in savedPendingUris && uri in reviewedUris && reviewByUri[uri]?.action == "keep"
-    }
-    val deferredCount = scoped.count { photo ->
-        val uri = photo.uri.toString()
-        uri !in savedPendingUris &&
-            reviewByUri[uri]?.let { it.action == "defer" && it.matches(photo) } == true
-    }
+    val counts = rememberSortScopeCounts(scoped, pendingByUri, reviewedUris, processedUris, reviewByUri)
+    val (currentPending, blockedCount, currentProcessed, keptCount, deferredCount) = counts
     val processedCount = processedForScope.size
     // Membership is independent of current classification. A processed photo
     // queued again, deferred, kept or blocked is still the same current item.
@@ -1268,24 +1256,22 @@ internal fun SortDeckScreen(
                     },
                     modifier = Modifier.fillMaxSize(),
                     emptyContent = {
-                        Column(Modifier.align(Alignment.Center),
+                        val presentation = sortEmptyPresentation(scoped.size, options.size, counts, scope, activeGroup != null, processedOutsideScope)
+                        val ready = scopeReady && cursorLoaded && !cursorFailed && scopeGalleryReady && !scopeSaving
+                        Column(Modifier.align(Alignment.Center).padding(horizontal = 12.dp).verticalScroll(rememberScrollState()),
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(when {
                                 scopeSaving -> "Saving source filter…"
                                 !scopeReady || cursorFailed -> "Unable to read saved sorting progress."
-                                scopeGalleryFailed -> "Unable to read gallery."
                                 scopeAccessDenied -> "Allow access to this media type."
-                                cursorLoaded && scopeGalleryReady -> when {
-                                    options.isNotEmpty() -> "End of session · ${options.size} unclassified"
-                                    activeGroup != null -> "No photos left in this group"
-                                    scope.noAlbumsSelected -> "No albums selected"
-                                    scope.mediaType != MediaTypeFilter.PHOTOS ->
-                                        if (scope.range != SortRange.ALL || scope.folders.isNotEmpty()) "No media match these filters" else "No media to sort"
-                                    scope.range != SortRange.ALL || scope.folders.isNotEmpty() -> "No photos match these filters"
-                                    else -> "No photos to sort"
-                                }
+                                scopeGalleryFailed -> "Unable to read gallery."
+                                cursorLoaded && scopeGalleryReady -> presentation.message
                                 else -> "Loading progress…"
-                            }, color = Color.White)
+                            }, color = Color.White, textAlign = TextAlign.Center)
+                            if (ready) presentation.detail?.let {
+                                Text(it, color = Color.White, textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
                             if (scopeSaving) {
                                 // Await the durable preference write, including after re-entry.
                             } else if (!scopeReady || cursorFailed) {
@@ -1300,14 +1286,31 @@ internal fun SortDeckScreen(
                                     TextButton(onClick = onGrantVideo) { Text("Allow video access", color = Color.White) }
                             } else if (scopeGalleryFailed) {
                                 TextButton(onClick = onRetryGallery) { Text("Retry gallery", color = Color.White) }
-                            } else if (cursorLoaded && scopeGalleryReady && options.isEmpty() &&
-                                activeGroup == null && scope.range != SortRange.ALL) {
-                                TextButton(enabled = !isCommitting, onClick = { setScope(scope.copy(range = SortRange.ALL)) }) {
-                                    Text("Clear date filter", color = Color.White)
-                                }
-                            } else if (cursorLoaded && scopeGalleryReady && options.isNotEmpty()) {
-                                TextButton(enabled = !isCommitting, onClick = { rememberPhoto(options.first()) }) {
-                                    Text(if (scope.order == SortOrder.NEWEST) "Start from newest" else "Start from beginning", color = Color.White)
+                            } else if (ready) {
+                                when (presentation.reason) {
+                                    SortEmptyReason.CURSOR_END -> TextButton(enabled = !isCommitting,
+                                        onClick = { rememberPhoto(options.first()) }) {
+                                        Text(if (scope.order == SortOrder.NEWEST) "Start from newest" else "Start from beginning", color = Color.White)
+                                    }
+                                    SortEmptyReason.NO_ALBUMS -> TextButton(enabled = !isCommitting,
+                                        onClick = { showAlbums = true }) { Text("Choose albums", color = Color.White) }
+                                    SortEmptyReason.NO_MATCH -> {
+                                        if (scope.range != SortRange.ALL) TextButton(enabled = !isCommitting,
+                                            onClick = { setScope(scope.copy(range = SortRange.ALL)) }) {
+                                            Text("Clear date filter", color = Color.White)
+                                        }
+                                        if (scope.folders.isNotEmpty()) TextButton(enabled = !isCommitting,
+                                            onClick = { showAlbums = true }) { Text("Choose albums", color = Color.White) }
+                                    }
+                                    SortEmptyReason.CLASSIFIED -> {
+                                        if (presentation.review) TextButton(enabled = !isCommitting,
+                                            onClick = { onReview(null, false) }) { Text("Review pending", color = Color.White) }
+                                        if (presentation.revisit) TextButton(enabled = !isCommitting,
+                                            onClick = { showReviewed = true }) { Text("Revisit kept or deferred media", color = Color.White) }
+                                        if (presentation.revisitProcessed) TextButton(enabled = !isCommitting,
+                                            onClick = { showProcessed = true }) { Text("Revisit processed media", color = Color.White) }
+                                    }
+                                    SortEmptyReason.GROUP_EMPTY, SortEmptyReason.WAITING_FOR_DECISION -> Unit
                                 }
                             }
                         }

@@ -286,6 +286,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     var reviewPath by rememberSaveable { mutableStateOf<String?>(null) }
     var reviewTrash by rememberSaveable { mutableStateOf(false) }
     var previewUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var previewIndex by rememberSaveable { mutableIntStateOf(0) }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var reviewScroll by rememberSaveable { mutableIntStateOf(0) }
     var reviewScrollOffset by rememberSaveable { mutableIntStateOf(0) }
@@ -586,6 +587,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 },
                                 onPreview = { uri, scroll, offset ->
                                     previewUri = uri
+                                    previewIndex = filteredReview.indexOfFirst { it.photoUri == uri }.coerceAtLeast(0)
                                     reviewScroll = scroll
                                     reviewScrollOffset = offset
                                     route = "preview"
@@ -645,11 +647,16 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     queue = queue,
                                     photos = photos,
                                     openedUri = previewUri,
-                                    onPageChanged = { previewUri = it },
+                                    onPageChanged = { uri, index -> previewUri = uri; previewIndex = index },
+                                    openedIndex = previewIndex,
+                                    aliases = aliases,
+                                    busy = reviewBusy,
+                                    showDecisionContext = reviewPath == null && !reviewTrash,
                                     onBack = ::back,
-                                    onCorrection = { uri, action, path ->
-                                        val expected = queue.filter { it.photoUri == uri }
-                                        if (expected.size == 1) when (action) {
+                                    onCorrection = { row, action, path ->
+                                        val uri = row.photoUri
+                                        val expected = listOf(row)
+                                        if (row in queue) when (action) {
                                             "keep" -> vm.keepPending(setOf(uri), permissionRefresh, expected)
                                             "trash" -> vm.changeToTrash(setOf(uri), expected)
                                             "folder" -> path?.let { vm.changeDestinations(setOf(uri), it, expected) }

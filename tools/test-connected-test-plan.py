@@ -26,8 +26,8 @@ class ConnectedPlanTest(unittest.TestCase):
 
     def test_partition_and_cli(self):
         a, b = (test_shard(self.expected, lane) for lane in LANES)
-        self.assertEqual(len(a), 34)
-        self.assertEqual(len(b), 30)
+        self.assertEqual(len(a), 35)
+        self.assertEqual(len(b), 31)
         self.assertFalse(a & b)
         self.assertEqual(a | b, self.expected)
         for lane, shard in zip(LANES, (a, b)):
@@ -54,12 +54,12 @@ class ConnectedPlanTest(unittest.TestCase):
 
     def test_screen_partition(self):
         a, b = (set(screen_shard(self.screens, lane)) for lane in LANES)
-        self.assertEqual(len(a), 69)
+        self.assertEqual(len(a), 73)
         self.assertEqual(len(b), 54)
         self.assertFalse(a & b)
         self.assertEqual(a | b, set(self.screens))
         self.assertTrue({"sort-video-filter", "sort-video-preview", "sort-video-completed", "sort-all-media-filter"} <= a)
-        self.assertIn("review-scrolled-return", a)
+        self.assertTrue({"review-scrolled-return", "sort-classified-empty", "sort-deferred-empty", "preview-correction-context", "preview-correction-neighbor"} <= a)
         self.assertIn("review-expanded-selected", b)
         self.assertTrue({"similarity-compare-a", "similarity-compare-b", "similarity-compare-multiple", "similarity-compare-from-results", "gallery-compare-selection", "gallery-compare-b", "gallery-compare-correction", "gallery-compare-excluded", "gallery-compare-split", "review-filter-editor"} <= b)
         with self.assertRaises(ValueError):
@@ -152,9 +152,9 @@ exec "$FAKE_PYTHON" "$@"
                 return output.read_text()
             a, b = (sorted(test_shard(self.expected, lane)) for lane in LANES)
             self.assertIn("A05=PASS A09=PASS A10=PASS", summary(LANES[0], a, METRIC, 0))
-            self.assertIn("expected=30 actual=30 missing=0 unexpected=0 duplicates=0",
+            self.assertIn("expected=31 actual=31 missing=0 unexpected=0 duplicates=0",
                           summary(LANES[1], b, "", 0))
-            self.assertIn("missing=34 unexpected=30", summary(LANES[0], b, METRIC, 1))
+            self.assertIn("missing=35 unexpected=31", summary(LANES[0], b, METRIC, 1))
             self.assertIn("duplicates=1", summary(LANES[1], b[1:] + [b[1]], "", 1))
             self.assertIn("MISSING_OR_AMBIGUOUS", summary(LANES[0], a, "", 1))
 

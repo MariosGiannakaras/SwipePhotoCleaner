@@ -2,7 +2,11 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-**CURRENT — 5/8 milestones verified; N04 and N05 reopened for three actionable medium source-level UX findings. Phase 1/4 (targeted correction and pre-CI audit) reopened, Phase 2–3 require affected-flow revalidation, Phase 4/4 (final Build APK and delivery) HELD, not started.** Prior [CI #163](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46499591212) is still verified SUCCESS on exact `bcbd986d7a5cde5e98a90eedc52ffe4652f77cb2` (tree `f15e9a2dbc69cb6814b5b139bee2d31eb1ca69d8`); no new app/build/test changes. N01–N03, N06–N07 remain verified. AUDIT_STATUS PENDING: three new confirmed UX defects, no new confirmed physical-media safety defect; no device-regression claim. Final APK requires new explicit authorization even after revalidation. User action: None required.
+**CURRENT — U1–U3 corrections implemented in source, 5/8 milestones verified; N04/N05 await exact CI and Phase 2–3 revalidation. Phase 1/4 (targeted correction and pre-CI audit); Phase 4/4 final Build APK HELD.** Prior CI #163 remains historical exact success. No new code behavior claimed runtime verified until fresh evidence. User action: None required.
+
+### Product-logic correction checkpoint — source and pre-CI audit — 2026-11-30
+
+Implemented U1 saved URI/ordinal and surviving queue neighbor, U2 accurate mixed queue decision and frozen exact correction context, U3 differentiated empty/sorting/residual states and existing actions. Single memoized scope accounting pass replaces five repeated scans; deferred identity reused from coherent verified set. Added four JVM regressions and two native tests, extended actual video sorting scenario, and required four new visual captures. Exact expected totals 193 JVM, 35+31 Android, 68 compiled Kotlin Android signatures, 73+54+7 visuals, nine recovery stages. Host 98/98 PASS; final updated inventory/visual rejection tests PASS; Python/shell/YAML/emulator preflight and diff check PASS. No available local Android SDK/Gradle/Kotlin; no new compiled/device result yet. Pre-CI audit in AUDIT.md. N04/N05 remain reopened, 5/8 verified. First unfinished: deliberate consolidated CI on exact committed source, inspect real results and visuals and reconcile all three findings; final signed APK remains held.
 
 ### Additional product-logic and usability audit — 2026-11-30
 

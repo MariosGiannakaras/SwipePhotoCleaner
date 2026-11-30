@@ -2197,6 +2197,114 @@ class MediaStoreDeviceTest {
         }
     }
 
+    @Test fun unifiedPreviewCorrectionRetainsNeighborAndExactDecision() = runBlocking {
+        val token = System.nanoTime()
+        val first = create("preview_flow_${token}_a.jpg", shade = Color.BLUE)
+        val middle = create("preview_flow_${token}_b.jpg", shade = Color.GREEN)
+        val last = create("preview_flow_${token}_c.jpg", shade = Color.RED)
+        val photos = listOf(first, middle, last)
+        val before = photos.associateWith(::metadata)
+        val hashes = photos.associateWith(::hash)
+        val dao = AppDatabase.get(context).dao()
+        val left = decision(first, "Pictures/FlowA$token/")
+        val right = decision(middle, "Pictures/FlowB$token/")
+        val trash = decision(last).copy(target = "trash", destinationPath = null)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        try {
+            listOf(left, right, trash).forEach { dao.savePending(it) }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                fun node(selector: BySelector): UiObject2 = requireNotNull(device.wait(Until.findObject(selector), 12_000)) {
+                    "Missing $selector: " + foregroundSnapshot(device)
+                }
+                fun text(label: String) = node(By.text(label))
+                fun awaitPhotoColor(expected: Int) {
+                    val deadline = SystemClock.uptimeMillis() + 12_000
+                    var actual = Color.BLACK
+                    do {
+                        val raw = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+                        try {
+                            val bitmap = if (raw.config == Bitmap.Config.HARDWARE)
+                                requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
+                            try { actual = bitmap.getPixel(bitmap.width / 2, bitmap.height / 2) }
+                            finally { if (bitmap !== raw) bitmap.recycle() }
+                        } finally { raw.recycle() }
+                        if (kotlin.math.abs(Color.red(actual) - Color.red(expected)) < 65 &&
+                            kotlin.math.abs(Color.green(actual) - Color.green(expected)) < 65 &&
+                            kotlin.math.abs(Color.blue(actual) - Color.blue(expected)) < 65) return
+                        SystemClock.sleep(150)
+                    } while (SystemClock.uptimeMillis() < deadline)
+                    fail("Wrong decoded preview photo: expected $expected, saw $actual")
+                }
+                findHomeNode(device, By.res("homeAllPending"), "All pending").click()
+                node(By.res("reviewFilters").enabled(true)).click()
+                node(By.res("reviewSearch")).text = "preview_flow_$token"
+                text("Apply").click()
+                text("3 pending photos")
+                node(By.res("reviewTile:$middle")).click()
+                text("2/3")
+                val current = "Pending folder: FlowB$token · ${right.destinationPath}"
+                text(current)
+                awaitPhotoColor(Color.GREEN)
+                scenario.recreate()
+                text("2/3")
+                text(current)
+                node(By.res("previewEdit").enabled(true)).click()
+                text("Remove from list").click()
+                text("Current: $current")
+                text("New: Remove from list (restore any previous Keep)")
+                captureVisualEvidence("preview-correction-context")
+                text("Cancel").click()
+                text("2/3")
+                assertEquals(right, dao.pendingFor(middle.toString()))
+                node(By.res("previewEdit").enabled(true)).click()
+                text("Remove from list").click()
+                val confirm = node(By.res("previewCorrectionConfirm").enabled(true))
+                assertTrue(confirm.visibleBounds.width() > 0 && confirm.visibleBounds.height() > 0)
+                confirm.click()
+                text("2/2")
+                text("Pending trash")
+                awaitPhotoColor(Color.RED)
+                assertNull(dao.pendingFor(middle.toString()))
+                assertEquals(left, dao.pendingFor(first.toString()))
+                assertEquals(trash, dao.pendingFor(last.toString()))
+                captureVisualEvidence("preview-correction-neighbor")
+                scenario.recreate()
+                text("2/2")
+                text("Pending trash")
+                node(By.res("previewEdit").enabled(true)).click()
+                text("Remove from list")
+                assertFalse("Already-trash photo must not offer Queue trash", device.hasObject(By.text("Queue trash")))
+                text("Remove from list").click()
+                text("Current: Pending trash")
+                node(By.res("previewCorrectionConfirm").enabled(true)).click()
+                text("1/1")
+                text("Pending folder: FlowA$token · ${left.destinationPath}")
+                awaitPhotoColor(Color.BLUE)
+                assertNull(dao.pendingFor(last.toString()))
+                // A journal update while a local correction is confirmed must
+                // invalidate that exact snapshot, never retarget the new row.
+                node(By.res("previewEdit").enabled(true)).click()
+                text("Queue trash").click()
+                text("New: Queue for trash")
+                val locked = left.copy(operationState = "in_flight")
+                dao.savePending(locked)
+                text("Pending folder: FlowA$token · ${left.destinationPath} · Verification required")
+                assertTrue(device.wait(Until.gone(By.res("previewCorrectionConfirm")), 12_000))
+                assertTrue(device.wait(Until.gone(By.res("previewEdit").enabled(true)), 12_000))
+                assertEquals(locked, dao.pendingFor(first.toString()))
+                text("Back").click()
+                text("1 pending photo")
+                node(By.res("reviewTile:$first"))
+                photos.forEach {
+                    assertEquals(before[it], metadata(it))
+                    assertEquals(hashes[it], hash(it))
+                }
+            }
+        } finally {
+            dao.removePending(photos.map { it.toString() })
+        }
+    }
+
     @Test fun phaseTwoRealPartialMoveResultRetainsFailedSelection() = runBlocking {
         val token = System.nanoTime()
         val authority = "com.marios.swipephotocleaner.m06fixture"
@@ -4967,12 +5075,30 @@ class MediaStoreDeviceTest {
                 while (dao.pendingFor(video.toString()) == null && SystemClock.uptimeMillis() < queueDeadline)
                     SystemClock.sleep(150)
                 assertEquals(pair.rightPath, dao.pendingFor(video.toString())?.destinationPath)
+                awaitText("Sorting completed")
+                awaitText("1 pending")
+                captureVisualEvidence("sort-classified-empty")
+                awaitText("Review pending").click()
+                requireNotNull(device.wait(Until.findObject(By.res("reviewTile:$video")), 12_000))
+                device.pressBack()
+                awaitText("Sorting completed")
                 requireNotNull(device.wait(Until.findObject(By.desc("Undo").enabled(true)), 12_000)).click()
                 val undoDeadline = SystemClock.uptimeMillis() + 12_000L
                 while (dao.pendingFor(video.toString()) != null && SystemClock.uptimeMillis() < undoDeadline)
                     SystemClock.sleep(150)
                 assertNull("Undo must remove the video decision", dao.pendingFor(video.toString()))
                 assertEquals(original[video], hash(video))
+                requireNotNull(device.wait(Until.findObject(By.textStartsWith("Play video")), 20_000))
+                openLocalDecisions()
+                awaitText("Defer current media").click()
+                awaitText("No eligible media remaining")
+                awaitText("1 deferred")
+                awaitText("Revisit kept or deferred media")
+                assertNull(dao.pendingFor(video.toString()))
+                assertEquals(original[video], hash(video))
+                captureVisualEvidence("sort-deferred-empty")
+                requireNotNull(device.wait(Until.findObject(By.desc("Undo").enabled(true)), 12_000)).click()
+                requireNotNull(device.wait(Until.findObject(By.textStartsWith("Play video")), 20_000))
                 assertEquals("VIDEOS", context.getSharedPreferences("sort_scopes", Context.MODE_PRIVATE)
                     .getString("$key:mediaType", null))
                 scenario.recreate()

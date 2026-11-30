@@ -2,6 +2,10 @@ package com.marios.swipephotocleaner.ui
 
 import android.net.Uri
 import com.marios.swipephotocleaner.core.SortScope
+import com.marios.swipephotocleaner.core.SortRange
+import com.marios.swipephotocleaner.core.MediaTypeFilter
+import com.marios.swipephotocleaner.data.DecisionEvent
+import com.marios.swipephotocleaner.data.decisionIdentity
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.PendingDecision
 import com.marios.swipephotocleaner.data.selectionFingerprint
@@ -137,4 +141,80 @@ class GalleryPresentationTest {
         assertEquals(listOf(row, trash), ReviewFilter().apply(listOf(row, archived, trash)))
         assertEquals(listOf(archived), ReviewFilter(state = "quarantined").apply(listOf(row, archived, trash)))
     }
+    @Test fun previewReanchorsOnExactUriThenSurvivingNeighborAndSavedOrdinal() {
+        val old = listOf("a", "b", "c", "d", "e")
+        assertEquals(2, previewPageIndex(old, listOf("e", "a", "c", "b"), "c", 2))
+        assertEquals(1, previewPageIndex(old, listOf("a", "e", "b"), "c", 2))
+        assertEquals(2, previewPageIndex(old, listOf("a", "b", "c"), "e", 4))
+        assertEquals(1, previewPageIndex(emptyList(), listOf("a", "b", "c"), "removed", 1))
+        assertEquals(2, previewPageIndex(emptyList(), listOf("a", "b", "c"), "removed", 99))
+        assertEquals(0, previewPageIndex(old, emptyList(), "c", 2))
+        assertEquals(0, previewPageIndex(old, listOf("a"), "e", 4))
+    }
+
+    @Test fun previewCorrectionLabelsDistinguishExactTargetsAndRefuseNoOps() {
+        val row = queued(photo(1), "Pictures/Work/Shared/")
+        val aliases = mapOf("pictures/work/shared/" to "Personal label")
+        assertEquals("Pending folder: Personal label · Pictures/Work/Shared/", previewPendingLabel(row, aliases))
+        assertEquals("Queue folder: Shared · Pictures/Other/Shared/",
+            previewCorrectionLabel("folder", "Pictures/Other/Shared/", aliases))
+        assertEquals("Pending trash", previewPendingLabel(row.copy(target = "trash", destinationPath = null), aliases))
+        assertNotNull(previewCorrectionIssue(row.copy(target = "trash", destinationPath = null), "trash", null))
+        assertNotNull(previewCorrectionIssue(row, "folder", "pictures/WORK/shared"))
+        assertNotNull(previewCorrectionIssue(row, "folder", row.originalPath))
+        assertNull(previewCorrectionIssue(row, "folder", "Pictures/Other/Shared/"))
+        assertNull(previewCorrectionIssue(row, "trash", null))
+        assertNull(previewCorrectionIssue(row, "keep", null))
+        assertTrue(previewCorrectionLabel("remove", null, aliases).contains("previous Keep"))
+    }
+
+    @Test fun scopeAccountingUsesOnePassAndPreservesExactClassificationPrecedence() {
+        val photos = (1L..10_000L).map { photo(it) }
+        val uris = photos.take(7).map { it.uri.toString() }
+        val pending = listOf(queued(photos[0], left), queued(photos[1], left).copy(operationState = "in_flight"),
+            queued(photos[2], left).copy(originalName = "replaced.jpg")).associateBy { it.photoUri }
+        fun review(index: Int, action: String) = DecisionEvent(
+            photoUri = uris[index], identity = photos[index].decisionIdentity(), action = action,
+            expectedQueue = null, modeKey = "keep-trash", previousCaptureMs = null, previousId = null,
+            previousVolume = null, expectedCaptureMs = null, expectedId = null, expectedVolume = null, createdAt = 1L)
+        val reviews = listOf(review(0, "keep"), review(4, "keep"), review(5, "defer")).associateBy { it.photoUri }
+        val reviewed = reviews.keys
+        val processed = setOf(uris[0], uris[1], uris[3], uris[4], uris[5])
+        var visits = 0
+        val measured = Iterable { photos.asSequence().onEach { visits++ }.iterator() }
+        assertEquals(SortScopeCounts(pending = 1, blocked = 2, processed = 1, kept = 1, deferred = 1),
+            sortScopeCounts(measured, pending, reviewed, processed, reviews))
+        assertEquals(photos.size, visits)
+        // The same reviewed Keep is not a classification in a folder pair.
+        assertEquals(SortScopeCounts(pending = 1, blocked = 2, processed = 2, deferred = 1),
+            sortScopeCounts(photos, pending, setOf(uris[5]), processed, reviews))
+    }
+
+    @Test fun emptySortPresentationSeparatesMatchingWorkFromMissingSources() {
+        val filtered = SortScope(folders = setOf("album"), range = SortRange.WEEK)
+        fun status(size: Int, eligible: Int, counts: SortScopeCounts = SortScopeCounts(), group: Boolean = false) =
+            sortEmptyPresentation(size, eligible, counts, filtered, group)
+        assertEquals("No photos match these filters", status(0, 0).message)
+        val moved = sortEmptyPresentation(0, 0, SortScopeCounts(), filtered, false, 3)
+        assertEquals("No current photos remaining", moved.message)
+        assertEquals("3 previously processed in this scope", moved.detail)
+        assertEquals("No current photos in this group", status(0, 0, group = true).message)
+        assertEquals(SortEmptyReason.CURSOR_END, status(3, 2).reason)
+        assertEquals(SortEmptyReason.WAITING_FOR_DECISION, status(3, 0, SortScopeCounts(pending = 2)).reason)
+        val done = status(3, 0, SortScopeCounts(pending = 1, kept = 1, processed = 1))
+        assertEquals("Sorting completed", done.message)
+        assertEquals("1 pending · 1 kept · 1 processed", done.detail)
+        assertTrue(done.review && done.revisit)
+        val blocked = status(3, 0, SortScopeCounts(pending = 1, blocked = 1, deferred = 1))
+        assertEquals("No eligible media remaining", blocked.message)
+        assertEquals("1 pending · 1 deferred · 1 blocked", blocked.detail)
+        assertTrue(blocked.review && blocked.revisit)
+        assertTrue(status(1, 0, SortScopeCounts(processed = 1)).revisitProcessed)
+        assertEquals("Group sorting completed", status(1, 0, SortScopeCounts(kept = 1), group = true).message)
+        assertEquals(SortEmptyReason.NO_ALBUMS, sortEmptyPresentation(0, 0, SortScopeCounts(),
+            filtered.copy(noAlbumsSelected = true), false).reason)
+        assertEquals("No media match these filters", sortEmptyPresentation(0, 0, SortScopeCounts(),
+            filtered.copy(mediaType = MediaTypeFilter.ALL), false).message)
+    }
+
 }
