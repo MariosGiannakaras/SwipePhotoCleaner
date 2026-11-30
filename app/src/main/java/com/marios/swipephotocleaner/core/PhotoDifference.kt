@@ -49,12 +49,33 @@ object PhotoDifference {
             return Fit(dx,dy, if (signal == 0L) 1.0 else diff.toDouble()/signal,
                 if (count == 0) 0.0 else signal.toDouble()/count)
         }
-        val radius = if (registration) minOf(12, minOf(width,height)/16) else 0
+        // Search relative to both dimensions so the allowed motion does
+        // not shrink at the higher-resolution comparison/zoom tier.
+        val radiusX = if (registration) minOf(48, width/12) else 0
+        val radiusY = if (registration) minOf(48, height/12) else 0
         val fits = mutableListOf(fit(0, 0))
-        // All bounded integer offsets, subsampled in the scoring pass, avoid
-        // missing an odd-pixel shift on high-frequency details.
-        for (dy in -radius..radius) for (dx in -radius..radius)
-            if (dx != 0 || dy != 0) fits += fit(dx,dy)
+        val evaluated=HashSet<Long>()
+        evaluated+=0L
+        fun evaluate(dx: Int,dy: Int) {
+            val key=(dx.toLong() shl 32) or (dy.toLong() and 0xffffffffL)
+            if (evaluated.add(key)) fits+=fit(dx,dy)
+        }
+        val stride=max(1,maxOf(radiusX,radiusY)/10)
+        for (dy in -radiusY..radiusY step stride)
+            for (dx in -radiusX..radiusX step stride) evaluate(dx,dy)
+        // Refine several strongest spatially distinct neighborhoods; keep
+        // the coarse competitors for the subsequent ambiguity check.
+        if (stride>1) {
+            val seeds=mutableListOf<Fit>()
+            for (candidate in fits.sortedBy { it.error }) {
+                if (seeds.none { abs(it.dx-candidate.dx)<=stride && abs(it.dy-candidate.dy)<=stride })
+                    seeds+=candidate
+                if (seeds.size>=8) break
+            }
+            for (seed in seeds)
+                for (dy in max(-radiusY,seed.dy-stride)..minOf(radiusY,seed.dy+stride))
+                    for (dx in max(-radiusX,seed.dx-stride)..minOf(radiusX,seed.dx+stride)) evaluate(dx,dy)
+        }
         val best = fits.minWith(compareBy<Fit> { it.error }.thenBy { abs(it.dx)+abs(it.dy) })
         // Reject unrelated/flat/ambiguous registrations instead of coloring the whole photograph.
         if (best.texture < 3.0 || best.error > (if (registration) .35 else .75)) return null

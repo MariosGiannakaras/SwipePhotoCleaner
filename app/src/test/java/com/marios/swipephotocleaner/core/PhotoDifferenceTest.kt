@@ -60,6 +60,24 @@ class PhotoDifferenceTest {
         assertTrue(r.first[30*w+30] != 0)
         assertEquals(r.first[30*w+30],r.second[32*w+33])
         assertEquals(0,r.second[0])
+        // The high-resolution tier must support the same fractional camera
+        // movement rather than shrink to a 12-pixel absolute limit.
+        val width=384; val height=256
+        val original=IntArray(width*height) { i ->
+            val x=i%width; val y=i/width
+            val v=(120+45*kotlin.math.sin(x*.08)+38*kotlin.math.cos(y*.13)+
+                20*kotlin.math.sin((x+y)*.17)).toInt()
+            (255 shl 24) or (v shl 16) or (v shl 8) or v
+        }
+        val shifted=IntArray(original.size) { i ->
+            val x=i%width; val y=i/width
+            if(x>=15 && y>=10) original[(y-10)*width+x-15] else 0xff333333.toInt()
+        }
+        val edit=(70+10)*width+100+15
+        shifted[edit]=0xffff0000.toInt()
+        val larger=requireNotNull(PhotoDifference.compare(original,shifted,width,height))
+        assertTrue(larger.first[70*width+100]!=0)
+        assertEquals(larger.first[70*width+100],larger.second[edit])
     }
     @Test fun jpegRecompressionDoesNotBecomeAColorChange() {
         val edgeSize=224

@@ -7,6 +7,10 @@
 - **Next iteration: Phase 1/4 reopened, 0/8 fully verified.** Latest user approval requires Home storage, similarity accuracy/retrieval and Difference Heatmap in comparison before signed v0.1.5. CI #154 SUCCESS on prior exact `77481fa`; extra 30/30 reviewed, primary/recovery/128-frame reconciliation remains pending and historical for new source. **First unfinished: incorporate the user’s additional corrections when supplied; full pinned Android compile/tests, native and visual acceptance remain pending. User explicitly holds all new CI/APK build/release actions.** v0.1.4 remains last verified release; no new APK.
 - Branch: `main`; no open PR.
 
+### Final heatmap alignment refinement — 2026-11-30
+
+The existing 12px absolute translation bound missed otherwise alignable camera motion at higher detail. Replaced it with per-dimension bounded search, coarse spatial candidates and exact local refinement; ambiguous/low-confidence alignment still fails closed. Re-ran 74/74 standalone core/storage tests PASS, plus the extended high-resolution translation regression in the six-case PhotoDifferenceTest PASS. Host public-photo heatmap corpus (28 sources, 224 transformed pairs) using production residual/registration and approximate AWT input: local edit correctly localized in 28/28, 90° rotation 28/28, shift 12/28→28/28, crop 25/28, JPEG 28/28, resize 27/28 and illumination 28/28 aligned; 4° arbitrary rotation 0/28 safely unavailable. About 32.3s total host registration+mask work, not device latency. Reproducer `tools/SimilarityHeatmapBenchmark.java`. Full Android/native/visual validation pending, no APK or new CI; user release hold remains in effect.
+
 ### Strict-copy verification checkpoint and user build hold — 2026-11-30
 
 User explicitly requests no new build when the current implementation is ready because further corrections are coming. **Do not dispatch new CI, assemble/sign/package or release an APK until user lifts this hold.** Local compile-only and unit validation are distinct from APK production; no APK was produced. Preserve all accepted source changes.

@@ -7,6 +7,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: dcfe5582247de90b7c31b7731c5a41e057deb58a
 
+## 2026-11-30 — heatmap representative alignment follow-up (OPEN)
+
+Core/storage 74/74 PASS and high-resolution translation extension PASS. 28 public source photos/224 transformed pairs: correct localized edit mask 28/28, 90° rotation 28/28, moderate crop 25/28, JPEG 28/28, resize 27/28, illumination 28/28 and shifted alignment 12→28/28 after bounded relative search. Arbitrary 4° rotations fail closed 28/28. Host 32.3s across all pairs; not Android performance or UI evidence. No gate closure, new CI or APK; hold pending user corrections.
+
 ## 2026-11-30 — strict-copy verification checkpoint; user build hold (OPEN)
 
 Pure core/storage 74/74 PASS, strict full JVM inventory 150; compile-only actual Android data slice PASS with temporary cache/identity interfaces. In a tuned bounded public corpus, pHash-gated strict-copy precision/recall improved from 76 TP/12 FP/8 FN to 84 TP/0 FP/0 FN; zero input-order asymmetry; 31,542 negative pairs. Area sampling, coherent RGB blocks and midtone exposure gates distinguish edits from copies, while the heatmap remains illumination-normalized. Actual native similar/edit and split-view Differences UI regressions added but unexecuted. Full Android compile, provider and visual evidence PENDING, findings remain OPEN. User explicitly holds any new CI, APK build/sign/release pending further corrections; do not bypass. STATUS contains handoff and limits.
