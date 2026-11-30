@@ -367,6 +367,44 @@ class SimilarityDeviceTest {
             device.executeShellCommand("screencap -p $dir/$label.png")
             assertTrue(device.executeShellCommand("ls -l $dir/$label.png").contains("$label.png"))
         }
+        fun similarityAction(tag: String, label: String, click: Boolean = true) {
+            try {
+                val (x, y) = awaitNativeAction(device, tag, label, enabled = true,
+                    timeoutMs = 30_000L, stableForMs = 450L)
+                if (click) assertTrue("Actual $tag ($label) must receive input", device.click(x, y))
+            } catch (failure: Throwable) {
+                runCatching { capture("similarity-results-transition-diagnostic") }
+                throw failure
+            }
+        }
+        fun openSimilarityResults() {
+            similarityAction("sortSimilarPhotos", "Find similar")
+            try {
+                // Wait for the actual settled result independently of the
+                // expected counts, then assert every category's exact label.
+                node("Possible matches only. Compare before sorting.")
+                requireNotNull(device.wait(Until.findObject(By.res("similarityCategory:EXACT")), 30_000))
+                for (category in SimilarityKind.entries) {
+                    val count = result.groups.count { it.kind == category }
+                    similarityAction("similarityCategory:${category.name}", "${category.label} ($count)", click = false)
+                }
+            } catch (failure: Throwable) {
+                runCatching { capture("similarity-results-transition-diagnostic") }
+                throw failure
+            }
+            phase("sort_similarity_results_verified")
+        }
+        fun clearSortingGroup() {
+            similarityAction("sortSimilarPhotos", "Clear group")
+            similarityAction("sortSimilarPhotos", "Find similar", click = false)
+            try {
+                assertFalse("Clear group must return to ordinary Sort", device.hasObject(By.res("sortCompare")))
+            } catch (failure: Throwable) {
+                runCatching { capture("similarity-results-transition-diagnostic") }
+                throw failure
+            }
+            phase("sort_similarity_group_cleared")
+        }
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 node("Device storage")
@@ -374,8 +412,7 @@ class SimilarityDeviceTest {
                 requireNotNull(device.wait(Until.findObject(By.textStartsWith("Videos:")), 30_000))
                 capture("home-storage")
                 findVisibleListNode(device, "homeList", By.res("pairSort:$pairId"), "Similarity validation pair").click()
-                requireNotNull(device.wait(Until.findObject(By.text("Find similar").enabled(true)), 30_000)).click()
-                node("Possible matches only. Compare before sorting.")
+                openSimilarityResults()
                 try { assertThemedPhotoStatusBar(scenario, "Find similar photos") }
                 finally { capture("similarity-results") }
                 val normalMode = SortScope(setOf(SortScope.folderKey(
@@ -654,14 +691,20 @@ class SimilarityDeviceTest {
                 device.pressBack()
                 requireNotNull(device.wait(Until.findObject(By.textStartsWith("Exact files · 2 remaining")), 15_000))
                 assertEquals(beforeExact, dao.progressFor(exactMode))
-                node("Clear group").click()
-                requireNotNull(device.wait(Until.findObject(By.text("Find similar").enabled(true)), 30_000)).click()
+                clearSortingGroup()
+                assertEquals(normalProgress, dao.progressFor(normalMode))
+                openSimilarityResults()
                 val visualCount = result.groups.count { it.kind == SimilarityKind.VISUAL }
-                node("Visual duplicates ($visualCount)").click()
+                similarityAction("similarityCategory:VISUAL", "Visual duplicates ($visualCount)")
                 val visualGroup = result.groups.first { it.kind == SimilarityKind.VISUAL &&
                     it.photos.map { p -> p.uri }.containsAll(visualUris) }
-                findVisibleListNode(device, "similarityResultsList", By.res("similaritySort:${visualGroup.id}"), "Sort visual group").click()
-                requireNotNull(device.wait(Until.findObject(By.textStartsWith("Visual duplicates · 3 remaining")), 30_000))
+                try {
+                    findVisibleListNode(device, "similarityResultsList", By.res("similaritySort:${visualGroup.id}"), "Sort visual group").click()
+                    requireNotNull(device.wait(Until.findObject(By.textStartsWith("Visual duplicates · 3 remaining")), 30_000))
+                } catch (failure: Throwable) {
+                    runCatching { capture("similarity-results-transition-diagnostic") }
+                    throw failure
+                }
                 enterCompare()
                 val visualA = shownPhoto(visualUris, "A · current")
                 val visualAPixels = imageSamples(visualA)
@@ -696,9 +739,7 @@ class SimilarityDeviceTest {
                 node("Back").click()
                 requireNotNull(device.wait(Until.findObject(By.textStartsWith("Visual duplicates · 3 remaining")), 15_000))
                 assertEquals(beforeVisual, dao.progressFor(visualMode))
-                node("Clear group").click()
-                requireNotNull(device.wait(Until.findObject(By.text("Find similar").enabled(true)), 30_000))
-                assertFalse("Compare is scoped to a selected group", device.hasObject(By.res("sortCompare")))
+                clearSortingGroup()
                 assertEquals(normalProgress, dao.progressFor(normalMode))
                 assertEquals(beforeKept, inputs.associate { it.uri to dao.keptFor(it.uri.toString()) })
                 phase("sort_similarity_verified")

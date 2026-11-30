@@ -108,7 +108,8 @@ class CompactVisualTest(unittest.TestCase):
 
     def test_gallery_back_diagnostics_are_separate_from_required_frames(self):
         script = Path(__file__).with_name("log-m07-device-screens.py")
-        names = ("similarity-heatmap-back", "similarity-heatmap-home", "gallery-compare-back")
+        names = ("similarity-heatmap-back", "similarity-heatmap-home", "gallery-compare-back",
+                 "similarity-results-transition")
         def response(command, **kwargs):
             if any(command[-1].endswith(f"/{name}-diagnostic.png") for name in names):
                 return SimpleNamespace(stdout=self.raw, stderr=b"", returncode=0)

@@ -196,6 +196,7 @@ internal fun SimilaritySheet(
                     SimilarityKind.entries.forEach { category ->
                         val count = current.groups.count { it.kind == category }
                         FilterChip(selected = kind == category, onClick = { kind = category },
+                            modifier = Modifier.testTag("similarityCategory:${category.name}"),
                             label = { Text("${category.label} ($count)") })
                     }
                 }

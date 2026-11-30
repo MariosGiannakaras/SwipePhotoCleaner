@@ -9,12 +9,13 @@ import androidx.test.uiautomator.UiDevice
 /** Read the freshly exported action itself and its associated visible label,
  * not an unrelated or separately enabled text node from the active window. */
 internal fun awaitNativeAction(
-    device: UiDevice, tag: String, label: String, enabled: Boolean
+    device: UiDevice, tag: String, label: String, enabled: Boolean,
+    timeoutMs: Long = 15_000L, stableForMs: Long = 0L
 ): Pair<Int, Int> {
     val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-    val deadline = SystemClock.uptimeMillis() + 15_000L
+    val deadline = SystemClock.uptimeMillis() + timeoutMs
     var diagnostic = "node not found"
-    fun inspect(node: AccessibilityNodeInfo): Pair<Int, Int>? {
+    fun inspect(node: AccessibilityNodeInfo): Rect? {
         if (node.viewIdResourceName == tag) {
             if (!node.refresh() || node.viewIdResourceName != tag) {
                 diagnostic = "Action virtual node replaced during refresh"
@@ -61,7 +62,7 @@ internal fun awaitNativeAction(
                 (!enabled || node.isClickable) && node.isVisibleToUser &&
                 !bounds.isEmpty && bounds.left >= 0 && bounds.top >= 0 &&
                 bounds.right <= device.displayWidth && bounds.bottom <= device.displayHeight) {
-                return bounds.centerX() to bounds.centerY()
+                return bounds
             }
         }
         for (i in 0 until node.childCount) {
@@ -71,10 +72,22 @@ internal fun awaitNativeAction(
         }
         return null
     }
+    var previous: Rect? = null
+    var stableSince = 0L
     do {
         val root = automation.rootInActiveWindow
-        if (root != null) try { inspect(root)?.let { return it } }
-        finally { root.recycle() }
+        val bounds = if (root != null) try { inspect(root) }
+            finally { root.recycle() } else null
+        val now = SystemClock.uptimeMillis()
+        if (bounds != null) {
+            if (bounds != previous) {
+                previous = bounds
+                stableSince = now
+            }
+            if (now - stableSince >= stableForMs) return bounds.centerX() to bounds.centerY()
+        } else {
+            previous = null
+        }
         SystemClock.sleep(150)
     } while (SystemClock.uptimeMillis() < deadline)
     throw AssertionError("Expected actual $tag with label $label enabled=$enabled; $diagnostic")
