@@ -155,6 +155,33 @@ class SimilarityDeviceTest {
             phase("initial_scan_verified")
             val again = scanner.scan(inputs) {}
             assertEquals(result.groups.map { it.id }, again.groups.map { it.id })
+            // Different screenshot content must not be grouped just because
+            // its low-resolution global fingerprint is almost unchanged.
+            val screenshotA = create("Screenshot_first.png", visualPng, "image/png")
+            val edited = inverted.copyOf()
+            for (y in 100..105) for (x in 100..105) edited[y*224+x] = Color.RED
+            bitmap.setPixels(edited, 0, 224, 0, 0, 224, 224)
+            val editedPng = encoded(Bitmap.CompressFormat.PNG, 100)
+            val screenshotB = create("Screenshot_second.png", editedPng, "image/png")
+            try {
+                val shots = MediaCatalog(context).loadPhotos().filter { it.uri in listOf(screenshotA, screenshotB) }
+                assertEquals(2, shots.size)
+                assertTrue(scanner.scan(shots) {}.groups.isEmpty())
+                val firstShot = shots.single { it.uri == screenshotA }
+                val secondShot = shots.single { it.uri == screenshotB }
+                val maps = requireNotNull(readPairDifferences(context, firstShot, secondShot, 384))
+                try {
+                    assertEquals(0, Color.alpha(maps.first.getPixel(30, 30)))
+                    assertTrue(Color.alpha(maps.first.getPixel(102, 102)) > 0)
+                    assertTrue(Color.alpha(maps.second.getPixel(102, 102)) > 0)
+                } finally { maps.first.recycle(); maps.second.recycle() }
+                assertArrayEquals(visualPng, requireNotNull(resolver.openInputStream(screenshotA)).use { it.readBytes() })
+                assertArrayEquals(editedPng, requireNotNull(resolver.openInputStream(screenshotB)).use { it.readBytes() })
+            } finally {
+                for (u in listOf(screenshotA, screenshotB)) {
+                    assertEquals(1, resolver.delete(u, null, null)); owned.remove(u)
+                }
+            }
             // Actual Compose route: top storage summary, on-demand sheet, and
             // isolated group sorting without touching the existing queue.
             val dao = AppDatabase.get(context).dao()

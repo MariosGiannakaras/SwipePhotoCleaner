@@ -7,6 +7,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: dcfe5582247de90b7c31b7731c5a41e057deb58a
 
+## 2026-11-30 — N08-14 source checkpoint (OPEN)
+
+Initial offline Difference Heatmap and conservative visual verifier implemented. Five standalone pure Kotlin/JUnit synthetic cases PASS, source inventory 136, strict workflow counts updated, existing native fixture extended; static diff check PASS. Local Android compilation blocked on pinned AGP resolution despite checksum-verified SDK/Gradle; full Android compile, accuracy/latency, representative model comparison, device/UI/gesture evidence not yet verified. Same-aspect bounded translation only; no guarantee for arbitrary crop/rotation/perspective or small non-heuristic text. Screenshots exact-only by heuristic until stronger evidence; reduced visual screenshot recall accepted as conservative interim behavior, not final validation. Continue STATUS and latest PLAN, resolve N08-12/13/14 before any release. No new CI/APK, audit PENDING.
+
 ## 2026-11-30 — N08-13 storage source checkpoint (OPEN)
 
 Implemented snapshot-only aggregation, independent StatFs read, disjoint inferred screenshots, primary/residual segment accounting and honest per-kind state, Home foreground observer, and compact presentation; added two JVM tests and adjusted existing native expectation. Static diff check PASS; Android compile/runtime/visual evidence pending. N08-13 remains open pending these checks, and N08-14 remains open. See STATUS for next checkpoint; no new CI/APK.

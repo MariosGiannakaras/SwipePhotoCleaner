@@ -64,6 +64,8 @@ import com.marios.swipephotocleaner.core.SwipeGesturePolicy
 import com.marios.swipephotocleaner.core.SwipeRelease
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.data.GalleryPhoto
+import com.marios.swipephotocleaner.data.PairDifferences
+import com.marios.swipephotocleaner.data.readPairDifferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -174,6 +176,7 @@ internal fun SimilarityComparison(
     var accessiblePreview by remember(current, references, referenceIndex) { mutableIntStateOf(0) }
     var transform by remember(current, references) { mutableStateOf(ComparisonTransform()) }
     var sideBySide by remember(current, references) { mutableStateOf(false) }
+    var showDifferences by remember(current, references) { mutableStateOf(false) }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val windowFocused = LocalWindowInfo.current.isWindowFocused
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -208,6 +211,8 @@ internal fun SimilarityComparison(
     val decoded = if (showingReference) second else first
     val bitmap = decoded.bitmap
     val latestBitmap by rememberUpdatedState(bitmap)
+    val difference = rememberPairDifferences(current, reference, showDifferences && active,
+        if (transform.zoom >= 2.5f) 768 else 384)
     val firstPan = first.bitmap?.let { transform.pan(it.width, it.height, viewport) } ?: Offset.Zero
     val secondPan = second.bitmap?.let { transform.pan(it.width, it.height, viewport) } ?: Offset.Zero
     val firstDetail = rememberOriginalFrame(current, singleViewport, transform.zoom, firstPan, detail = true, retry = retry)
@@ -233,9 +238,9 @@ internal fun SimilarityComparison(
             Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ComparisonSidePane(current, "A", transform, { transform = it },
-                    { infoPhoto = current }, Modifier.weight(1f).fillMaxHeight())
+                    { infoPhoto = current }, Modifier.weight(1f).fillMaxHeight(), difference.maps?.first)
                 ComparisonSidePane(reference, "B", transform, { transform = it },
-                    { infoPhoto = reference }, Modifier.weight(1f).fillMaxHeight())
+                    { infoPhoto = reference }, Modifier.weight(1f).fillMaxHeight(), difference.maps?.second)
             }
         } else Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
             .clipToBounds().background(Color(0xFF161616))
@@ -271,6 +276,8 @@ internal fun SimilarityComparison(
                 (if (showingReference) secondDetail else firstDetail).frame, transform.zoom,
                 if (showingReference) secondPan else firstPan, Modifier.fillMaxSize()
             )
+            DifferenceOverlay(if (showingReference) difference.maps?.second else difference.maps?.first,
+                bitmap, transform, viewport)
             OriginalDecodeRetry(
                 (if (showingReference) secondOriginal else firstOriginal).failed ||
                     (if (showingReference) secondDetail else firstDetail).failed,
@@ -297,11 +304,22 @@ internal fun SimilarityComparison(
             }
         }
         val failedDecode = !first.loading && first.bitmap == null || !second.loading && second.bitmap == null
-        Text(if (failedDecode) "One photo is unavailable. Choose another reference or go back."
-            else if (actions == null) "Compare only · nothing is sorted" else "Local decisions only · no files changed", Modifier.fillMaxWidth().padding(top = 8.dp),
-            textAlign = TextAlign.Center,
-            color = if (failedDecode) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = showDifferences, onClick = { showDifferences = !showDifferences },
+                enabled = !failedDecode, label = { Text("Differences") },
+                modifier = Modifier.testTag("comparisonDifferences"))
+            Text(when {
+                failedDecode -> "One photo is unavailable"
+                !showDifferences -> if (actions == null) "Compare only" else "Local decisions only"
+                difference.loading -> "Comparing…"
+                difference.maps == null -> "Reliable alignment unavailable"
+                difference.maps.overlap < .999 -> "Aligned area only · yellow to red"
+                else -> "Yellow to red · increasing difference"
+            }, style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.weight(1f),
+                color = if (failedDecode) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -379,11 +397,42 @@ internal fun SimilarityComparison(
     infoPhoto?.takeIf(isCurrent)?.let { item -> PhotoInfoSheet(item) { infoPhoto = null } }
 }
 
+private data class DifferenceState(val maps: PairDifferences? = null, val loading: Boolean = false)
+
+@Composable
+private fun rememberPairDifferences(a: GalleryPhoto, b: GalleryPhoto, enabled: Boolean, maxSide: Int): DifferenceState {
+    val context = LocalContext.current
+    return key(a, b, enabled, maxSide) {
+        val state by produceState(DifferenceState(loading = enabled)) {
+            if (enabled) {
+                val maps = try { readPairDifferences(context.applicationContext, a, b, maxSide) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { null }
+                catch (_: OutOfMemoryError) { null }
+                value = DifferenceState(maps)
+            }
+        }
+        state
+    }
+}
+
+@Composable
+private fun DifferenceOverlay(mask: Bitmap?, photo: Bitmap?, transform: ComparisonTransform, viewport: IntSize) {
+    if (mask == null || photo == null) return
+    Image(mask.asImageBitmap(), contentDescription = null,
+        modifier = Modifier.fillMaxSize().graphicsLayer {
+            val pan = transform.pan(photo.width, photo.height, viewport)
+            scaleX = transform.zoom; scaleY = transform.zoom
+            translationX = pan.x; translationY = pan.y
+        }, contentScale = ContentScale.Fit)
+}
+
 /** Both split panes share the same normalized focal transform. Each pane
  * maps that transform to its actual measured size, including mixed aspects. */
 @Composable
 private fun ComparisonSidePane(photo: GalleryPhoto, label: String, transform: ComparisonTransform,
-    onTransform: (ComparisonTransform) -> Unit, onInfo: () -> Unit, modifier: Modifier) {
+    onTransform: (ComparisonTransform) -> Unit, onInfo: () -> Unit, modifier: Modifier,
+    overlay: Bitmap? = null) {
     val latestTransform by rememberUpdatedState(transform)
     val latestUpdate by rememberUpdatedState(onTransform)
     val latestInfo by rememberUpdatedState(onInfo)
@@ -420,6 +469,7 @@ private fun ComparisonSidePane(photo: GalleryPhoto, label: String, transform: Co
                 translationX = offset.x; translationY = offset.y
             }, ContentScale.Fit)
             OriginalDetailOverlay(detail.frame, transform.zoom, pan, Modifier.fillMaxSize())
+            DifferenceOverlay(overlay, bitmap, transform, viewport)
             OriginalDecodeRetry(base.failed || detail.failed, { retry++ }, Modifier.align(Alignment.BottomCenter))
         }
     }

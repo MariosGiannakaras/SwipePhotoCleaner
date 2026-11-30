@@ -1,6 +1,8 @@
 package com.marios.swipephotocleaner.ui
 
 import android.text.format.Formatter
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,8 +34,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** In-memory, exact-input scan result checkpoint. A narrower set can
- * reuse verified members; any new/revised member needs a new scan. */
+/** In-memory exact-input result. Narrowing a complete-link partition can
+ * expose a different valid group, so regroup from reusable fingerprints. */
 internal class SimilaritySession {
     private var input: Set<GalleryPhoto> = emptySet()
     private var cached: SimilarityResult? = null
@@ -43,12 +45,7 @@ internal class SimilaritySession {
     fun resultFor(photos: List<GalleryPhoto>): SimilarityResult? {
         val result = cached ?: return null
         val current = photos.toHashSet()
-        if (!input.containsAll(current)) return null
-        if (current == input) return result
-        return result.copy(groups = result.groups.mapNotNull { group ->
-            val retained = group.photos.filter { it in current }
-            if (retained.size >= 2) group.copy(photos = retained) else null
-        }, skipped = result.skipped.coerceAtMost(current.size))
+        return result.takeIf { current == input }
     }
     fun save(photos: List<GalleryPhoto>, result: SimilarityResult) {
         input = photos.toHashSet(); cached = result
@@ -170,9 +167,13 @@ internal fun SimilaritySheet(
                 TextButton(onClick = { session?.clear(); attempt++ }) { Text("Retry scan") }
             } else if (current == null) {
                 Text("${progress.stage} · ${progress.done} / ${progress.total}")
-                if (progress.total > 0) LinearProgressIndicator(
-                    progress = { (progress.done.toFloat() / progress.total).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().testTag("similarityProgress"))
+                if (progress.total > 0) key(progress.stage) {
+                    val fraction by animateFloatAsState(
+                        (progress.done.toFloat() / progress.total).coerceIn(0f, 1f),
+                        tween(150), label = "similarity stage progress")
+                    LinearProgressIndicator(progress = { fraction },
+                        modifier = Modifier.fillMaxWidth().testTag("similarityProgress"))
+                }
                 else LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(if (wholeGallery) "Checking all accessible photos. No photos are changed."
                     else "Checking only the current source and time filters. No photos are changed.",
