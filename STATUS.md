@@ -2,13 +2,17 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-**CURRENT — four follow-up regressions, Phase 1/4 (implementation and integrated validation), final APK HELD.** All four confirmed and source corrected: R1 intentional Undo chronology; R2 exact parent membership history across group/order; R3 live Sort eligibility inside retained comparison results; R4 cursor-only invalidation isolation. Local 98/98 host tests, exact source inventory and SQLite measurements PASS; Kotlin/Room, runtime and visual reconciliation remain pending. Earlier seven and 19 findings remain historical PASS. N01/N07 retain unaffected verified scope; N02–N06 reopened (2/8 verified); N08 held. First unfinished checkpoint: [CI #163](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46499591212) **in progress** on exact source `bcbd986d7a5cde5e98a90eedc52ffe4652f77cb2` (tree `f15e9a2dbc69cb6814b5b139bee2d31eb1ca69d8`); fetch all three terminal job logs and actual screenshots, then reconcile findings. User action: None required.
+**CURRENT — Phase 1–3 PASS, 7/8 milestones verified; Phase 4/4 (final Build APK and delivery) HELD, not started.** [CI #163](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46499591212) completed SUCCESS on exact source `bcbd986d7a5cde5e98a90eedc52ffe4652f77cb2` (tree `f15e9a2dbc69cb6814b5b139bee2d31eb1ca69d8`); all four new findings confirmed, corrected and reconciled against actual test/visual evidence. N01–N07 verified; N08 requires final signed build, signature verification, actual signed in-place upgrade and delivery. AUDIT_STATUS PASS, zero confirmed open blocking findings in the audited scope. Prior seven and 19 findings remain reconciled. The first unfinished checkpoint is the final Build APK workflow, explicitly held by user; do not dispatch or sign/publish/distribute/deliver without new explicit authorization. User action: None required for the requested pre-APK checkpoint.
 
-### Regression checkpoint 2 — source corrections and pre-CI evidence
+### Regression checkpoint 3 — CI #163 and independent audit closure — 2026-11-30
+
+Retrieved all three actual complete logs: connected 142133640201, connected-extra 142133640675, recovery 142133640663; all exact-source SUCCESS. Compilation/Room/KSP/JVM/lint, 66 Android signatures, 40-reference fixture ABI, merged release and ephemeral debug manifest/backup PASS. Strict 189/189 JVM, 34+30/64 native, nine recovery stages, 98/98 host cases per lane, zero failures/errors/skips/missing/unexpected/duplicates. Three-lane exact checkout verified. R1 repeated physical-move chronology/migration and local Undo boundary PASS; R2 parent/order/identity progress JVM PASS; R3 actual native retained group one eligible disabled, exact local Undo restores two and enabled group action, compare/original bytes preserved PASS; R4 real Room 10k-event observer test PASS (old initial + eight rebuilds, new zero cursor-only rebuilds including new key, then complete decision transaction), atomicity/recovery tests PASS. All 130 actual compact WebPs (69/54/7) decoded, exact lane sets, lengths/dimensions validated, every frame visually reviewed including Light/Dark new counts, no new blocking visual defect. See AUDIT.md for measured host vs emulator evidence and explicit limits; no dedicated still for one-eligible group, physical Samsung/accessibility/device-scale latency or final signed upgrade claimed. Main handoff `681a30ed4779f92569783b324030682b1853147b` differs from exact audited source only in AUDIT.md and STATUS.md. This is documentation-only closure; no code/build/test inputs changed or new run dispatched. Phase 1–3 PASS, N01–N07 verified (7/8); final APK held. User action: None required.
+
+### Regression checkpoint 2 — source corrections and pre-CI evidence (historical)
 
 R2–R4 implementation/test source completed. Ordinary progress now includes verified nested-group history within the exact parent membership and all presentation orders; cursor keys, separate pairs and exact identity/no double count preserved. Retained result shows actual eligible count and disables Sort below 2 while comparison remains usable; test extends actual native decision/Undo group flow. Cursor-only writes no longer cause decision snapshot rebuilding; read all decision lists in one transaction on decision-table changes, separate fault-aware Home key labels and require both at readiness. Local SQLite 32 writes/10k and 50k history show 160→32 SELECTs and 320,032/1,600,032→32 rows; host timings in AUDIT.md (not device timing). Source 189 JVM (4 new versus #162), 64 native (34/30), 66 Android signatures expected, 98/98 host tests PASS, shell/Python preflight and diff check PASS. Room runtime query-count regression and native assertions pending exact CI. Dispatched #163 by guarded nonforce fast-forward of ci-emulator after the pre-CI source gate. API confirmed exact source and active job; no terminal results yet. Main/audit-verification source pushed; this dispatch handoff is documentation-only. No local Android SDK/Gradle/Kotlin; no final APK. No new unrelated functionality.
 
-### Regression checkpoint 1 — Undo chronology
+### Regression checkpoint 1 — Undo chronology (historical)
 
 Verified the original/newer SQLite order with synthetic interleaved decisions and a verified move. New post-move event carries the original intentional insertion order, not a wall-clock sort or new Undo priority; no old pending or cursor predecessor. Additive Room 12→13 migration and two focused JVM tests; strict expected JVM inventory 187. No local Android SDK/Gradle; new compile/runtime pending. R2–R4 remain actionable. No CI dispatch until all four reviewed corrections complete.
 
@@ -309,18 +313,18 @@ Local checks: `git diff --check` PASS; standalone Kotlin/JUnit 4.13.2 `PhotoDeco
 
 ### New iteration planning handoff — 2026-11-29 (documentation only)
 
-The user requested analysis of all workflows and a durable next-iteration plan. Reviewed the current source and all 122 actual CI #150 emulator frames. User explicitly clarified: normal gallery-quality original photo viewing (not enlarged thumbnails), actions from/after comparison, recent folders retained but no favorites. The ordered, detailed roadmap and acceptance criteria are in [PLAN.md — Next iteration](PLAN.md#next-iteration--user-requested-follow-up-roadmap-2026-11-29). Existing 12/12 milestones and Phase 4/4 refer to the shipped v0.1.4 baseline, not to unimplemented new work. Planning is complete; no source, tests, dependencies, CI, audit gate or APK changed. No new milestone marked complete. Original planning snapshot was 0/8; the live checklist below reflects latest verified status (7/8 after #162, Phase 4 held).
+The user requested analysis of all workflows and a durable next-iteration plan. Reviewed the current source and all 122 actual CI #150 emulator frames. User explicitly clarified: normal gallery-quality original photo viewing (not enlarged thumbnails), actions from/after comparison, recent folders retained but no favorites. The ordered, detailed roadmap and acceptance criteria are in [PLAN.md — Next iteration](PLAN.md#next-iteration--user-requested-follow-up-roadmap-2026-11-29). Existing 12/12 milestones and Phase 4/4 refer to the shipped v0.1.4 baseline, not to unimplemented new work. Planning is complete; no source, tests, dependencies, CI, audit gate or APK changed. No new milestone marked complete. Original planning snapshot was 0/8; the live checklist below reflects latest verified status (7/8 after #163, Phase 4 held).
 
 - [x] N01 Shared original-quality gallery viewer and comparison groundwork.
-- [ ] N02 Durable decision model, multi-Undo, Keep review and defer/revisit.
-- [ ] N03 Explicit safe comparison/group actions, result/return context.
-- [ ] N04 Unified pending review, filters, corrections, consent batches and targeted recovery.
-- [ ] N05 Sorting sessions/order/period, editor, recent folders (no favorites).
-- [ ] N06 Local similarity accuracy, grouping and large-gallery scale.
+- [x] N02 Durable decision model, multi-Undo, Keep review and defer/revisit.
+- [x] N03 Explicit safe comparison/group actions, result/return context.
+- [x] N04 Unified pending review, filters, corrections, consent batches and targeted recovery.
+- [x] N05 Sorting sessions/order/period, editor, recent folders (no favorites).
+- [x] N06 Local similarity accuracy, grouping and large-gallery scale.
 - [x] N07 Video playback, history, settings/export and UI refinements, including the user-required general Home storage correction.
 - [ ] N08 Integrated audit, native/visual checks and verified signed release.
 
-**Current checklist disposition (2026-11-30):** Four new regression hypotheses reopen N02–N06; N01/N07 unaffected, N08 explicitly held (2/8 currently verified). Phase 1 active. Previous #162 PASS is historical. No final APK.
+**Current checklist disposition (2026-11-30):** All four follow-up regressions reconciled against exact #163 evidence. N01–N07 verified (7/8); Phase 1–3 PASS, N08/Phase 4 explicitly held before final Build APK. No final APK.
 
 ### Previous release checkpoint — 2026-11-29: signed v0.1.4 verified and delivered
 

@@ -1,13 +1,42 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PENDING
-OPEN_BLOCKING_FINDINGS: 4
-RUNTIME_EVIDENCE: PENDING
-VISUAL_EVIDENCE: PENDING
-REGRESSION_EVIDENCE: PENDING
-AUDITED_SOURCE_COMMIT: 13528edd220afaf612d20d7537e2ce6eaef877b0
+AUDIT_STATUS: PASS
+OPEN_BLOCKING_FINDINGS: 0
+RUNTIME_EVIDENCE: VERIFIED
+VISUAL_EVIDENCE: VERIFIED
+REGRESSION_EVIDENCE: VERIFIED
+AUDITED_SOURCE_COMMIT: bcbd986d7a5cde5e98a90eedc52ffe4652f77cb2
 
-## Follow-up regression audit (four hypotheses, baseline 8c0f8a0 / #162)
+## Follow-up audit reconciliation — CI #163 PASS, Phase 1–3 complete, final APK HELD (2026-11-30)
+
+**Exact audited source:** `bcbd986d7a5cde5e98a90eedc52ffe4652f77cb2`, tree `f15e9a2dbc69cb6814b5b139bee2d31eb1ca69d8`; [CI #163](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46499591212). Retrieved the actual complete logs of all three terminal SUCCESS jobs. Each checkout logged the exact SHA; audited source compared with main handoff `681a30ed4779f92569783b324030682b1853147b` is ahead one documentation-only commit (AUDIT.md and STATUS.md), no divergent source/build/test inputs. Audit-verification matched main, ci-emulator matched exact source, and no open PRs. The four-hypothesis pre-CI entry below is historical; its pending statements are superseded by this reconciliation. Prior #162 and #161 closures remain valid historical evidence; not re-audited from scratch.
+
+### Phase 1 — actual integrated runtime and exact regression evidence
+
+| Lane | Actual result |
+|---|---|
+| [connected 142133640201](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46499591212/job/142133640201) | Pinned Android SDK 37.2, app and instrumented Kotlin, Room/KSP, JVM, debug lint, merged release manifest (0.1.5 code 6), **66** compiled AndroidJUnit signatures, **40**-reference legacy upgrade ABI, ephemeral debug binary manifest and backup guard PASS. **189/189 JVM; 34/34 Android** incl. A11_limited, A11_boundary, A05, A09 and A10 PASS; boot, connected, screenshots PASS. |
+| [connected-extra 142133640675](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46499591212/job/142133640675) | Ephemeral app/test/fixture compilation, Android 37 boot, **30/30 Android**, screenshots PASS. Actual similarity phase trace from initial scan through exact/visual group clearing, split pixels, local correction saved/undone, whole-gallery scan, recreation, original bytes verified and cleanup. Expanded exact-group live eligibility assertions ran in the same native method. |
+| [recovery 142133640663](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46499591212/job/142133640663) | **9/9 stages** boot, prepare, force_stop, three_photo, pre_provider, selected, revoke, live_revoke, screenshots PASS. Actual markers for 3-photo restart (queue, two moves, EXIF/original bytes), one-of-two separate-UID selected visibility, A11 limited rejection, OS permission revoke/regrant, and live OS consent revocation with no approval, durable Room and original JPEG. |
+
+All 11 host suites (98 cases per lane, 294 executions) passed. Strict actual report inventories 189 JVM and 34+30 native report zero failures/errors/skips/missing/unexpected/duplicate identities with integrity PASS. The four focused JVM methods below are included in those 189 and the expanded existing native method is included in the extra shard; the strict inventory gate establishes each outcome even though the Gradle console does not echo every method or the snapshot test's stdout. A05 measured 49 fixtures/49 rows, scan 191/67/41 ms, 12 thumbnails 1223/155 ms, max thumbnail 1,228,800 bytes, preview 277 ms/1,396,736 bytes, PSS 102,500→101,719 kB, 2,592,798-byte JPEG SHA-256 44 ms, verified move 1485 ms. Emulator observations, not a physical-device SLA. Repeated SIGABRTs in connected/extra logs explicitly identify the vendor UWB service with absent /dev/uwb0, not this application; no app-specific fatal exception or ANR in the retrieved segments. Node 20 action-runtime warning is environmental.
+
+### Phase 2 — actual visual evidence
+
+Decoded all **130/130** required compact WebPs directly from the three actual logs; validated base64, decoded format and matching declared byte counts/dimensions, and independently compared the exact 69+54+7 lane identity sets to the committed screen plan and recovery capture labels. Zero missing, duplicate or unexpected frame IDs. Visually inspected every labeled frame, including Light/Dark Home/editor/picker/Review/Sort/similarity, source filters, held/settled/swipe release, comparison/hold/reference/split/heatmap, correction/disabled action dialogs, partial move/retry, long-name and access states, native consent and recovery screens. The new two-member card shows both "2 photos" and "2 eligible to sort" in Light/Dark and the focused actual result; list scrolling exposes the action row on constrained height (native exact-tag click/disabled-state check PASS). The one-eligible retained card is verified by native assertions, not a separate screenshot. No new blocking visual defect in tested configurations. Compact imagery is not a full-resolution visual accessibility or device-specific certification; physical Samsung interaction, extreme fonts and TalkBack remain unverified.
+
+### Phase 3 — independent finding dispositions on the exact source
+
+| Finding | Disposition and supporting evidence | Verification limits |
+|---|---|---|
+| R1 Undo chronology | **CONFIRMED AND FIXED.** `restoredKeepRetainsIntentionalUndoOrderAcrossRepeatedMovesAndClockChanges` PASS: two verified moves, original intentional order retained despite reversed wall clock and fresh storage IDs, newer decision B remains candidate, direct older Undo rejected, exact B Undo then restored A local Undo, no predecessor/cursor or queue resurrection, both physical history events remain. `undoOrderMigrationPreservesLegacyEventIdentityAndChronology` PASS: additive 12→13 with preserved rows and null legacy order, original ID order. Existing physical-boundary and locked/recovery regressions also PASS. | DAO/Robolectric and migration assertions, not a separate native reproduction of this exact interleaving. Legacy null order is conservative ID order; past automatic chronology is not guessed from timestamps. |
+| R2 Parent/order progress | **CONFIRMED AND FIXED.** `groupAndAllOrdersShareOnlyExactParentHistoryWithoutDoubleCounting` PASS: source keys for all four orders share exactly normalized parent history; two verified group members leave source without lowering the completed fraction, current matching identity counted once, duplicate receipt ignored, unrelated pair/group/date/media/subtree/empty scopes excluded. Existing processed/revisit and sort cursor tests and native media/scope/move flows PASS. | Targeted fraction transition is core JVM plus integration source review; not a distinct touch-driven assertion across every filter and order permutation. Relative date semantics unchanged. |
+| R3 Similarity eligibility | **CONFIRMED AND FIXED.** Native `bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia` PASS in connected-extra: retained group after local trash decision and Review return shows one eligible, verifies the actual tagged disabled Sort group button, retained A identity and pending state; local Undo restores Not classified, two eligible and enabled exact action, then verifies Exact files · 2 remaining. No rescan, original cursor unchanged, original bytes and cleanup verified. Light/Dark and actual result frames show new separate counts. | Disabled-state verification is native semantics and interaction, not a dedicated still frame; no claim about every possible font/device layout. |
+| R4 Cursor invalidation performance | **CONFIRMED AND FIXED.** `cursorWritesDoNotRequeryLargeDecisionHistoryButRealChangesDo` PASS: real Room with 10,000 processed events and synchronized eight saves; old observer produces initial + eight full rebuilds, isolated decision observer produces none on eight cursor-only writes or a new key, then emits complete transactionally consistent pending/active/history on real decision change. Snapshot atomicity and `failedDecisionProjectionIsUnknownUntilACompleteSnapshotReturns` PASS; root requires both fault-aware projections for readiness while Home cursor keys are non-authorizing labels; exact Room transaction/provider/cursor/permission guards remain authoritative. Host SQLite 10k/50k measurements below independently demonstrate removed work. | No physical-device latency or full 50k Room benchmark claimed. The 500 ms negative-observation assertion is synchronized with actual cursor emissions, not a device performance threshold. |
+
+No new actionable blocking defect was found in the directly affected workflows or the current integrated evidence. All four hypotheses independently confirmed, fixed and reconciled; earlier seven and 19 findings remain verified for their demonstrated scope. Room migration on synthetic legacy rows, native process/permission recovery and ABI are distinct from the final signed in-place upgrade of the distributed APK, which remains a Phase 4 requirement. Phase 1, Phase 2 and Phase 3 PASS; **7/8 milestones N01–N07 verified**, N08 not complete. **Stop before Phase 4 final Build APK workflow. No final APK dispatch, signing, release publication, distribution, or delivery authorized.** User action: none required for this audit.
+
+## Follow-up regression audit (four hypotheses, baseline 8c0f8a0 / #162) — historical pre-CI checkpoint
 
 Final APK remains held. Earlier seven and 19 findings remain reconciled on the exact historical #162/#161 evidence. Targeted review of the new delta:
 
