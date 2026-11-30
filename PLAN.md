@@ -2,14 +2,14 @@
 
 ### Current release hold (2026-11-30)
 
-User will provide additional corrections. Preserve the current source checkpoints; do not dispatch new CI or produce/package/sign/release an APK until the user explicitly lifts the hold. Full validation gates remain unchanged.
+User explicitly instructed ‘Κάνε τα πάντα μέχρι πριν την δημιουργία του apk’ on 2026-11-30. Validation-only hold lifted; finish Phases 1–3, including integrated CI with the previously approved ephemeral, non-distributed debug app/test/fixture inside the emulator. **Final APK hold remains: do not dispatch Build APK, package/sign/deliver/publish the release, or start Phase 4 until the user explicitly authorizes it.** Full validation and audit gates remain unchanged.
 
 ### Additional user corrections before APK (2026-11-30)
 
 - **N08-15 — Pair reorder regression:** user reports drag for ordering pairs does not work on their device. Reopen even though a prior emulator two-pair long-press test passed. Fix reliable touch drag with a clear reachable reorder handle, real-time movement, bounded edge auto-scroll, meaningful pickup/drop feedback, accessible up/down fallback and persisted stable IDs; verify long lists, mixed heights, both directions, quick release, cancellation, concurrent refresh and recreation without altering names, paths, queues, cursors or media. Inspect source and reproduce failure; hypotheses are not a confirmed device root cause.
 - **N08-16 — Cross-app interaction quality:** user requires visible tap feedback, purposeful animations, micro-animations and micro-interactions throughout existing routes. This supersedes the older blanket “no new motion” design direction, not the accepted compact/photo-first layout or data-safety behavior. Reuse Compose/Material interaction primitives and a consistent small motion/state vocabulary. Preserve direct high-frequency sorting, photo pixels and instant A/B press/release, avoid decorative delay, respect accessibility/system motion and haptics settings. Detailed prioritized source audit and concrete candidate values in docs/UI_CONCEPTS.md; actual rendered/native feedback and feel checks are required before closure.
 - **Palette:** user requests an analysis of both Light and Dark. The approved violet identity and layouts are unchanged; the user’s continuation was interpreted as approval to apply the restrained semantic refinements/hex values in docs/UI_CONCEPTS.md. They are implemented in source, visual acceptance pending. Do not change identity or add colors merely for decoration.
-- Source implementation of N08-15/N08-16 is now checkpointed; do not close either until pinned native/visual acceptance. The current APK/CI hold remains; do not dispatch validation or package APKs until explicitly lifted.
+- Source implementation of N08-15/N08-16 is now checkpointed; do not close either until pinned native/visual acceptance. Validation-only hold lifted by the newer decision above; final APK hold remains.
 
 ### Current N06/N07 technical selection (2026-11-30)
 
