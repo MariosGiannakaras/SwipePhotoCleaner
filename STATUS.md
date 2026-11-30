@@ -2,7 +2,11 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-**CURRENT — Phase 1–3 PASS, 7/8 milestones verified; Phase 4/4 (final Build APK and delivery) HELD, not started.** [CI #163](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46499591212) completed SUCCESS on exact source `bcbd986d7a5cde5e98a90eedc52ffe4652f77cb2` (tree `f15e9a2dbc69cb6814b5b139bee2d31eb1ca69d8`); all four new findings confirmed, corrected and reconciled against actual test/visual evidence. N01–N07 verified; N08 requires final signed build, signature verification, actual signed in-place upgrade and delivery. AUDIT_STATUS PASS, zero confirmed open blocking findings in the audited scope. Prior seven and 19 findings remain reconciled. The first unfinished checkpoint is the final Build APK workflow, explicitly held by user; do not dispatch or sign/publish/distribute/deliver without new explicit authorization. User action: None required for the requested pre-APK checkpoint.
+**CURRENT — 5/8 milestones verified; N04 and N05 reopened for three actionable medium source-level UX findings. Phase 1/4 (targeted correction and pre-CI audit) reopened, Phase 2–3 require affected-flow revalidation, Phase 4/4 (final Build APK and delivery) HELD, not started.** Prior [CI #163](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46499591212) is still verified SUCCESS on exact `bcbd986d7a5cde5e98a90eedc52ffe4652f77cb2` (tree `f15e9a2dbc69cb6814b5b139bee2d31eb1ca69d8`); no new app/build/test changes. N01–N03, N06–N07 remain verified. AUDIT_STATUS PENDING: three new confirmed UX defects, no new confirmed physical-media safety defect; no device-regression claim. Final APK requires new explicit authorization even after revalidation. User action: None required.
+
+### Additional product-logic and usability audit — 2026-11-30
+
+Reviewed current approved behavior, navigation, correction and confirmation paths, sorting states and cross-mode classification, permissions, selection, operation recovery and exact #163 evidence. New U1 (AlbumPreview jumps to first after current item leaves filtered queue), U2 (mixed-queue preview loses actual decision/destination and correction confirmation is generic), U3 (Sort wrongly reports no filter matches when matching items are classified/deferred/blocked). They are source-confirmed workflow defects, not observed native failures; see AUDIT.md for scenarios and focused regression acceptance. One nonblocking observation: five full scope count passes on SortDeck recomposition, actual device cost not measured. Existing four follow-up fixes and prior reconciled findings remain closed. Local 98/98 host tests PASS and source-branch model reproduced U1/U3; no Gradle/Kotlin/ADB available, no new native run, no packaging. This audit-only checkpoint changes documentation, not code. First unfinished: correct U1/U2 (N04) and U3 (N05), targeted regression tests and pre-CI audit, consolidated exact-source CI and actual evidence reconciliation; keep final APK held.
 
 ### Regression checkpoint 3 — CI #163 and independent audit closure — 2026-11-30
 
@@ -318,13 +322,13 @@ The user requested analysis of all workflows and a durable next-iteration plan. 
 - [x] N01 Shared original-quality gallery viewer and comparison groundwork.
 - [x] N02 Durable decision model, multi-Undo, Keep review and defer/revisit.
 - [x] N03 Explicit safe comparison/group actions, result/return context.
-- [x] N04 Unified pending review, filters, corrections, consent batches and targeted recovery.
-- [x] N05 Sorting sessions/order/period, editor, recent folders (no favorites).
+- [ ] N04 Unified pending review, filters, corrections, consent batches and targeted recovery.
+- [ ] N05 Sorting sessions/order/period, editor, recent folders (no favorites).
 - [x] N06 Local similarity accuracy, grouping and large-gallery scale.
 - [x] N07 Video playback, history, settings/export and UI refinements, including the user-required general Home storage correction.
 - [ ] N08 Integrated audit, native/visual checks and verified signed release.
 
-**Current checklist disposition (2026-11-30):** All four follow-up regressions reconciled against exact #163 evidence. N01–N07 verified (7/8); Phase 1–3 PASS, N08/Phase 4 explicitly held before final Build APK. No final APK.
+**Current checklist disposition (2026-11-30):** Prior #163 verified 7/8. Reopened N04/N05 for source-confirmed U1–U3; 5/8 verified, targeted Phase 1–3 pending, N08/Phase 4 explicitly held before final Build APK. No final APK.
 
 ### Previous release checkpoint — 2026-11-29: signed v0.1.4 verified and delivered
 
