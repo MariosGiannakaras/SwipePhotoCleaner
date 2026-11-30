@@ -136,6 +136,42 @@ class SortScopeTest {
         // none are automatically counted as completed.
         assertEquals(5L, oneStillInScope.completed)
     }
+    @Test fun groupAndAllOrdersShareOnlyExactParentHistoryWithoutDoubleCounting() {
+        val scope = SortScope(folders = setOf(SortScope.folderKey(primary, "DCIM/Camera/")),
+            range = SortRange.CUSTOM, periodStart = 1000, periodEnd = 2000, includeSubfolders = true)
+        val mode = "pair:1"
+        val ordinary = scope.cursorKey(mode)
+        val oldOrder = scope.copy(order = SortOrder.OLDEST).cursorKey(mode)
+        val largestOrder = scope.copy(order = SortOrder.LARGEST).cursorKey(mode)
+        assertNotEquals(ordinary, oldOrder)
+        val keys = scope.historyCursorKeys(mode)
+        assertEquals(4, keys.size)
+        assertEquals(keys, scope.copy(order = SortOrder.SMALLEST).historyCursorKeys(mode))
+        val group = "$oldOrder:similar:g"
+        assertTrue(matchesHistoryScope(group, keys, null))
+        assertTrue(matchesHistoryScope("$largestOrder:similar:g", keys, "g"))
+        assertTrue(matchesHistoryScope(ordinary, keys, null))
+        assertFalse(matchesHistoryScope(ordinary, keys, "g"))
+        assertFalse(matchesHistoryScope("$oldOrder:similar:other", keys, "g"))
+        assertFalse(matchesHistoryScope(scope.cursorKey("pair:10"), keys, null))
+        assertFalse(matchesHistoryScope(scope.copy(periodEnd = 3000).cursorKey(mode), keys, null))
+        assertFalse(matchesHistoryScope(scope.copy(mediaType = MediaTypeFilter.ALL).cursorKey(mode), keys, null))
+        assertFalse(matchesHistoryScope(scope.copy(includeSubfolders = false).cursorKey(mode), keys, null))
+        assertFalse(matchesHistoryScope(scope.copy(noAlbumsSelected = true).cursorKey(mode), keys, null))
+        assertFalse(matchesHistoryScope(null, keys, null))
+        // Two pending group members become verified and leave the ordinary
+        // source. Reopening under any order must preserve progress.
+        val prior = SortWorkProgress(4, 2, 0, 0, 0)
+        val history = listOf(group to ("a" to "moved-a"), group to ("b" to "moved-b"),
+            largestOrder to ("a" to "moved-a"), scope.cursorKey("pair:10") to ("other" to "id"))
+        val relevant = history.filter { matchesHistoryScope(it.first, keys, null) }.map { it.second }
+        assertEquals(prior.fraction, SortWorkProgress(2, 0, 0, 0,
+            historicalOutsideScope(relevant, emptySet())).fraction, 0.0001f)
+        // If A remains visible, count the current identity only once.
+        assertEquals(prior.fraction, SortWorkProgress(3, 0, 0, 1,
+            historicalOutsideScope(relevant, setOf("a" to "moved-a"))).fraction, 0.0001f)
+    }
+
     @Test fun pendingAgainDoesNotAddHistoricalWorkToCurrentMembership() {
         val previouslyProcessed = SortWorkProgress(2, 0, 0, 1, 0)
         val history = listOf("photo1" to "identity", "photo1" to "identity")

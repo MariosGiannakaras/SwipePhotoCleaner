@@ -98,6 +98,11 @@ data class SortScope(
         return mode + ":scope:" + Base64.getUrlEncoder().withoutPadding().encodeToString(hash)
     }
 
+    // History follows membership, not the presentation order/cursor. Generate
+    // all existing persisted keys, so pre-fix history needs no guessed migration.
+    fun historyCursorKeys(mode: String): Set<String> =
+        SortOrder.entries.mapTo(HashSet()) { copy(order = it).cursorKey(mode) }
+
     companion object {
         private fun decodeFolderKey(key: String): Pair<String, String>? = runCatching {
             val raw = String(Base64.getUrlDecoder().decode(key), Charsets.UTF_8)
@@ -141,6 +146,14 @@ data class SortWorkProgress(
 
 /** Eligibility is independent of cursor filters and temporary similarity groups. */
 fun baseSortMode(mode: String): String = mode.substringBefore(":scope:").substringBefore(":similar:")
+
+/** Ordinary sorting includes completed work from nested groups in the exact
+ * source/time/media scope. A group has only its own historical receipts.
+ * Never match another pair or date/album/media filter by base mode alone. */
+fun matchesHistoryScope(eventMode: String?, ordinaryKeys: Set<String>, groupId: String?): Boolean {
+    if (eventMode == null || eventMode.substringBefore(":similar:") !in ordinaryKeys) return false
+    return groupId == null || eventMode.substringAfter(":similar:", missingDelimiterValue = "") == groupId
+}
 
 /** Historical work absent from the current exact identity membership, regardless
  * of current classification. Multiple receipts for one exact identity count once. */

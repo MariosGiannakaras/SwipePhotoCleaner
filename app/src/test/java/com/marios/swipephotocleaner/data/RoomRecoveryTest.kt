@@ -27,7 +27,7 @@ class RoomRecoveryTest {
     }
 
     @Test fun failedDecisionProjectionIsUnknownUntilACompleteSnapshotReturns() = runBlocking {
-        val loaded = DecisionSnapshot(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), listOf("pair:1"))
+        val loaded = DecisionSnapshot(emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
         var attempts = 0
         val faults = mutableListOf<Boolean>()
         val snapshots = recoverableRoomRows(flow {
@@ -35,9 +35,9 @@ class RoomRecoveryTest {
                 emit(loaded)
                 error("processed history query failed")
             }
-            emit(loaded.copy(progressKeys = listOf("pair:2")))
+            emit(loaded)
         }, onFault = { faults += it }, backoff = {}).take(3).toList()
-        assertEquals(listOf(loaded, null, loaded.copy(progressKeys = listOf("pair:2"))), snapshots)
+        assertEquals(listOf(loaded, null, loaded), snapshots)
         assertEquals(listOf(false, true, false), faults)
     }
 

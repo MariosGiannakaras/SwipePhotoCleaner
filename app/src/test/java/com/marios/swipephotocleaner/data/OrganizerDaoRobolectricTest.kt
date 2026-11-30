@@ -4,6 +4,14 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -719,6 +727,60 @@ class OrganizerDaoRobolectricTest {
         assertEquals("new", moved.localReviews.single().identity)
         assertEquals("new", moved.processedEvents.single().identity)
         assertEquals(moved.localReviews, moved.undoEvents)
+    }
+
+    @Test fun cursorWritesDoNotRequeryLargeDecisionHistoryButRealChangesDo() = runBlocking {
+        // Real Room invalidation and transaction work with synthetic history.
+        db.withTransaction {
+            repeat(10_000) { i ->
+                dao.insertEvent(event("history-$i", "folder", mode = "pair:1").copy(state = "processed"))
+            }
+        }
+        // Reproduce the old invalidation list while keeping the same decision
+        // projection, so this measures actual rebuilds rather than emissions
+        // of a StateFlow which may hide equal snapshots.
+        val old = Channel<DecisionSnapshot>(Channel.UNLIMITED)
+        val oldJob = launch(Dispatchers.Default) {
+            db.invalidationTracker.createFlow("pending_decisions", "keep_reviews", "decision_events", "sort_progress")
+                .map { dao.decisionSnapshot() }.collect { old.send(it) }
+        }
+        try {
+            assertEquals(10_000, withTimeout(20_000) { old.receive() }.processedEvents.size)
+            repeat(8) { i ->
+                dao.saveProgress(SortProgress("pair:1", i.toLong(), i.toLong()))
+                assertEquals(10_000, withTimeout(20_000) { old.receive() }.processedEvents.size)
+            }
+        } finally { oldJob.cancelAndJoin(); old.close() }
+
+        val snapshots = Channel<DecisionSnapshot>(Channel.UNLIMITED)
+        val cursors = Channel<List<String>>(Channel.UNLIMITED)
+        val decisionJob = launch(Dispatchers.Default) { db.observeDecisionSnapshots().collect { snapshots.send(it) } }
+        val cursorJob = launch(Dispatchers.Default) { dao.observeProgressKeys().collect { cursors.send(it) } }
+        try {
+            assertEquals(10_000, withTimeout(20_000) { snapshots.receive() }.processedEvents.size)
+            assertEquals(listOf("pair:1"), withTimeout(20_000) { cursors.receive() })
+            repeat(8) { i ->
+                dao.saveProgress(SortProgress("pair:1", (i + 8).toLong(), (i + 8).toLong()))
+                assertEquals(listOf("pair:1"), withTimeout(20_000) { cursors.receive() })
+            }
+            // New key (Home label) is also separate from classifications.
+            dao.saveProgress(SortProgress("pair:2", 1, 1))
+            assertEquals(setOf("pair:1", "pair:2"), withTimeout(20_000) { cursors.receive() }.toSet())
+            assertNull("Cursor-only invalidations must not re-read 10,000 history rows",
+                withTimeoutOrNull(500) { snapshots.receive() })
+            val row = pending("real-change")
+            assertTrue(dao.recordDecision(event(row.photoUri, "folder", row), row))
+            val changed = withTimeout(20_000) { snapshots.receive() }
+            assertEquals(listOf(row), changed.pending)
+            assertEquals(10_000, changed.processedEvents.size)
+            assertEquals(row.photoUri, changed.undoEvents.single().photoUri)
+            // Confirm the original projection did nine reads of all history,
+            // while the new projection did one initial + one actual mutation.
+            println("DECISION_SNAPSHOT_REQUERY_PASS history=10000 cursor_writes=8 old_rebuilds=9 new_cursor_rebuilds=0")
+        } finally {
+            decisionJob.cancelAndJoin(); cursorJob.cancelAndJoin()
+            snapshots.close(); cursors.close()
+        }
     }
 
     @Test fun largeLocalCorrectionRetainsExactMembershipAndAtomicRollback() = runBlocking {

@@ -83,6 +83,7 @@ internal class SortSimilarityRoute {
 internal fun SimilaritySheet(
     photos: List<GalleryPhoto>,
     onGroup: ((SimilarityGroup) -> Unit)? = null,
+    sortEligible: Set<GalleryPhoto> = emptySet(),
     onClose: () -> Unit,
     isCurrent: (GalleryPhoto) -> Boolean,
     wholeGallery: Boolean = false,
@@ -231,11 +232,19 @@ internal fun SimilaritySheet(
                     .testTag("similarityResultsList"), state = resultListState,
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(groups, key = { it.id }) { group ->
+                        // Keep scanned members available for inspection, while
+                        // the Sort action follows the exact live deck membership.
+                        val eligibleCount = remember(group, sortEligible) {
+                            group.photos.count { it in sortEligible }
+                        }
                         OutlinedCard(modifier = Modifier.fillMaxWidth()
                             .testTag("similarityGroup:${group.id}")) {
                             Column(Modifier.fillMaxWidth().padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("${group.photos.size} photos", style = MaterialTheme.typography.titleMedium)
+                                if (onGroup != null) Text(
+                                    "$eligibleCount eligible to sort" + if (eligibleCount < 2) " · at least 2 required" else "",
+                                    style = MaterialTheme.typography.bodySmall)
                                 Text(Formatter.formatShortFileSize(context,
                                     group.photos.sumOf { it.size.coerceAtLeast(0) }) +
                                     if (group.photos.any { it.size <= 0 }) " + unknown sizes" else "",
@@ -272,7 +281,9 @@ internal fun SimilaritySheet(
                                     }
                                     if (actions != null) FilledTonalButton(onClick = { actionGroup = group },
                                         modifier = Modifier.weight(1f)) { Text("Actions") }
-                                    if (onGroup != null) FilledTonalButton(onClick = { onGroup(group) },
+                                    if (onGroup != null) FilledTonalButton(
+                                        enabled = eligibleCount >= 2,
+                                        onClick = { onGroup(group) },
                                         modifier = Modifier.weight(1f).testTag("similaritySort:${group.id}")) {
                                         Text("Sort group")
                                     }

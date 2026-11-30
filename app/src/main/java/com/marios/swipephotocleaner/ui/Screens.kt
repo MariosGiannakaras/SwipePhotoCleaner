@@ -24,6 +24,7 @@ import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.core.SortWorkProgress
 import com.marios.swipephotocleaner.core.baseSortMode
 import com.marios.swipephotocleaner.core.historicalOutsideScope
+import com.marios.swipephotocleaner.core.matchesHistoryScope
 import com.marios.swipephotocleaner.core.SortRange
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.core.MediaTypeFilter
@@ -894,8 +895,9 @@ internal fun SortDeckScreen(
         val uri = photo.uri.toString()
         uri.takeIf { reviewByUri[uri]?.let { it.matches(photo) && (pair == null || it.action != "keep") } == true }
     }.toSet() }
-    val processedForScope = remember(processedEvents, modeKey) {
-        processedEvents.filter { it.modeKey == modeKey }
+    val historyKeys = remember(baseMode, scope) { scope.historyCursorKeys(baseMode) }
+    val processedForScope = remember(processedEvents, historyKeys, activeGroup?.id) {
+        processedEvents.filter { matchesHistoryScope(it.modeKey, historyKeys, activeGroup?.id) }
     }
     val processedByUri = remember(processedEvents, baseMode) {
         processedEvents.filter { it.state == "processed" && it.modeKey?.let(::baseSortMode) == baseMode }
@@ -937,6 +939,7 @@ internal fun SortDeckScreen(
         remaining.filter { scope.containsFolder(it.volume, it.path) }
     }
     val similarityOptions = remember(baseOptions) { baseOptions.filter { it.kind == MediaKind.PHOTO } }
+    val similarityEligible = remember(similarityOptions) { similarityOptions.toHashSet() }
     val options = remember(baseOptions, groupPhotos, scope.order) {
         val items = if (groupPhotos == null) baseOptions else baseOptions.filter { it in groupPhotos }
         if (scope.order == SortOrder.NEWEST) items else items.sortedWith(
@@ -1413,7 +1416,7 @@ internal fun SortDeckScreen(
             Text("${options.size} unclassified · $currentPending pending")
             Text("$keptCount kept · $deferredCount deferred · $currentProcessed processed in scope")
             if (blockedCount > 0) Text("$blockedCount blocked by unverified pending decisions; inspect Review.")
-            Text("$processedCount verified operations linked to this scope, ${scopeProgress.processedOutsideScope} outside its current media (distinct identities).")
+            Text("$processedCount verified operations linked to this source scope, ${scopeProgress.processedOutsideScope} outside its current media (distinct identities).")
             if (scope.range == SortRange.SINCE_LAST) Text("Added since last review uses MediaStore addition time and the last classification in this sorting mode when the filter was chosen, not capture date. Older unreviewed media remain available under All dates.")
             Text("The bar includes current classifications and prior verified work, counted once. Deferred and blocked media are not complete. Use Revisit kept or deferred media, or Revisit processed media, to resume.")
         } }, confirmButton = { TextButton(onClick = { showSummary = false; onReview(null, false) }) { Text("Review pending") } },
@@ -1513,13 +1516,14 @@ internal fun SortDeckScreen(
     if (showSimilarity && scopeGalleryReady) SimilaritySheet(currentScanPhotos, onGroup = { group ->
         // The current filtered snapshot is authoritative. Never widen it with
         // expired results or change the ordinary chronological cursor.
-        val available = similarityOptions.toHashSet()
-        val eligibleGroup = group.photos.filter { it in available }
+        val eligibleGroup = group.photos.filter {
+            it in similarityEligible && viewModel.isGalleryPhotoCurrent(it, permissionRevision)
+        }
         if (eligibleGroup.size > 1) {
             activeGroup = if (eligibleGroup == group.photos) group else group.copy(photos = eligibleGroup)
             showSimilarity = false
-        } else viewModel.report("Source photos changed. Scan again.")
-    }, onClose = { showSimilarity = false; similaritySession.closeComparison() },
+        } else viewModel.report("At least two currently eligible photos are required to sort a group.")
+    }, sortEligible = similarityEligible, onClose = { showSimilarity = false; similaritySession.closeComparison() },
         isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }, actions = comparisonActions, session = similaritySession)
     if (showAlbums) SourceAlbumSheet(albums, scope.folders, remaining.size, scopeGalleryReady,
         galleryFailed = scopeGalleryFailed, onRetryGallery = onRetryGallery, aliases = aliases,

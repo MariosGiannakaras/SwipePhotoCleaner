@@ -52,7 +52,7 @@ import com.marios.swipephotocleaner.data.MediaBatchRuntime
 import com.marios.swipephotocleaner.data.recoverableRoomRows
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
@@ -165,9 +165,10 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             _storageFaults.update { if (failed) it + name else it - name }
         }).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    val decisions = observeSafely("decision snapshot", database.invalidationTracker.createFlow(
-        "pending_decisions", "keep_reviews", "decision_events", "sort_progress"
-    ).map { dao.decisionSnapshot() })
+    val decisions = observeSafely("decision snapshot", database.observeDecisionSnapshots())
+    // Only Home's Start/Continue labels depend on these keys. Cursor reads
+    // and Undo/decision writes still validate in Room under the existing locks.
+    val progressKeys = observeSafely("sort progress", dao.observeProgressKeys().distinctUntilChanged())
     val pairs = observeSafely("pairs", dao.observePairs())
     val destinationAliases = observeSafely("destination aliases", dao.observeDestinationAliases())
     val exclusions = observeSafely("exclusions", dao.observeExclusions())

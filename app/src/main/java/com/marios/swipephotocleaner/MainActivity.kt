@@ -192,7 +192,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
 
     val pairsState by vm.pairs.collectAsState()
     val decisionState by vm.decisions.collectAsState()
-    val progressKeys = decisionState?.progressKeys
+    val progressKeys by vm.progressKeys.collectAsState()
     val pendingState = decisionState?.pending
     val aliasState by vm.destinationAliases.collectAsState()
     val aliases = remember(aliasState) { aliasState.orEmpty().associate { it.pathKey to it.name } }
@@ -205,7 +205,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val operationHistory by vm.operationHistory.collectAsState()
     val currentOperation = batchReceipt?.let { receipt -> operationHistory.orEmpty().firstOrNull { it.batchId == receipt.batchId } }
     val roomReady = storageFaults.isEmpty() && pairsState != null && decisionState != null &&
-        exclusionsState != null && operationHistory != null && batchReceipts != null && aliasState != null
+        exclusionsState != null && operationHistory != null && batchReceipts != null && aliasState != null && progressKeys != null
     val pairs = pairsState.orEmpty()
     val pending = pendingState.orEmpty()
     val exclusions = exclusionsState.orEmpty()

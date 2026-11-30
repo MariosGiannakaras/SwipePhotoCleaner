@@ -646,6 +646,20 @@ class SimilarityDeviceTest {
                 device.pressBack()
                 node("A · first photo")
                 assertEquals(resultA, shownPhoto(listOf(a, b), "A · first photo"))
+                // The exact result is still inspectable, but only one photo
+                // is eligible for Sort. No source change or rescan occurred.
+                node("Back").click()
+                node("Possible matches only. Compare before sorting.")
+                findVisibleListNode(device, "similarityResultsList",
+                    By.text("1 eligible to sort · at least 2 required"), "Retained group eligibility")
+                findVisibleListNode(device, "similarityResultsList",
+                    By.res("similaritySort:${exactGroup.id}"), "Disabled retained Sort group")
+                awaitNativeAction(device, "similaritySort:${exactGroup.id}", "Sort group", enabled = false)
+                assertEquals("trash", dao.pendingFor(resultA.toString())?.target)
+                findVisibleListNode(device, "similarityResultsList",
+                    By.res("similarityCompare:${exactGroup.id}"), "Compare retained exact result").click()
+                node("A · first photo")
+                assertEquals(resultA, shownPhoto(listOf(a, b), "A · first photo"))
                 assertEquals(LocalUndoResult.CURSOR_UNCHANGED,
                     dao.undoRecorded(savedGroupDecision.id, savedGroupDecision.identity))
                 node("A · Actions").click()
@@ -655,7 +669,12 @@ class SimilarityDeviceTest {
                 node("Back").click()
                 node("Possible matches only. Compare before sorting.")
                 assertEquals(beforeExact, dao.progressFor(exactMode))
-                findVisibleListNode(device, "similarityResultsList", By.res("similaritySort:${exactGroup.id}"), "Sort exact group").click()
+                findVisibleListNode(device, "similarityResultsList",
+                    By.text("2 eligible to sort"), "Restored group eligibility")
+                findVisibleListNode(device, "similarityResultsList",
+                    By.res("similaritySort:${exactGroup.id}"), "Enabled restored Sort group")
+                val exactSort = awaitNativeAction(device, "similaritySort:${exactGroup.id}", "Sort group", enabled = true)
+                assertTrue(device.click(exactSort.first, exactSort.second))
                 requireNotNull(device.wait(Until.findObject(By.textStartsWith("Exact files · 2 remaining")), 30_000))
                 enterCompare()
                 val first = shownPhoto(listOf(a, b), "A · current")

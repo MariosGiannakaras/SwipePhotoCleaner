@@ -11,6 +11,7 @@ import androidx.room.Transaction
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.baseSortMode
 
@@ -23,8 +24,7 @@ data class DecisionSnapshot(
     val kept: List<KeepReview>,
     val localReviews: List<DecisionEvent>,
     val undoEvents: List<DecisionEvent>,
-    val processedEvents: List<DecisionEvent>,
-    val progressKeys: List<String>
+    val processedEvents: List<DecisionEvent>
 )
 
 @Dao
@@ -510,9 +510,6 @@ interface OrganizerDao {
     @Query("SELECT * FROM decision_events WHERE state IN ('processed', 'processed_revisited') AND modeKey IS NOT NULL")
     suspend fun readProcessedEvents(): List<DecisionEvent>
 
-    @Query("SELECT modeKey FROM sort_progress")
-    suspend fun readProgressKeys(): List<String>
-
     /** All decision-facing lists belong to the same committed Room transaction. */
     @Transaction
     suspend fun decisionSnapshot(): DecisionSnapshot {
@@ -523,7 +520,7 @@ interface OrganizerDao {
         val keptByUri = kept.associateBy { it.photoUri }
         val reviews = active.filter { it.photoUri !in pendingUris &&
             (it.action == "defer" || (it.action == "keep" && keptByUri[it.photoUri]?.reviewedAt == it.createdAt)) }
-        return DecisionSnapshot(pending, kept, reviews, active, readProcessedEvents(), readProgressKeys())
+        return DecisionSnapshot(pending, kept, reviews, active, readProcessedEvents())
     }
 
     @Query("""UPDATE decision_events SET state = 'processed', modeKey = :scope,
@@ -723,6 +720,13 @@ interface OrganizerDao {
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): OrganizerDao
+
+    // Cursor-only writes do not authorize actions or change classification.
+    // Keep every decision-facing relation in one transaction on relevant
+    // invalidations; progress-key labels are observed separately.
+    fun observeDecisionSnapshots(): Flow<DecisionSnapshot> = invalidationTracker.createFlow(
+        "pending_decisions", "keep_reviews", "decision_events"
+    ).map { dao().decisionSnapshot() }
 
     companion object {
         @Volatile private var INSTANCE: AppDatabase? = null
