@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:label="Synthetic M06 test fixture" android:allowBackup="false">
         <!-- Installed on disposable CI emulator only, never shipped to users. -->
+        <!-- Exported only in this separately installed synthetic fixture,
+             so the CI shell can verify real display and touch readiness. -->
+        <activity android:name=".DisplayProbeActivity" android:exported="true" />
         <provider
             android:name=".SyntheticMediaFixtureProvider"
             android:authorities="com.marios.swipephotocleaner.m06fixture"

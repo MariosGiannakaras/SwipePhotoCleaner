@@ -47,7 +47,7 @@ jobs:
       - name: Install Android SDK 37.2 with stable command-line tools
         run: bash tools/install-android-sdk.sh
       - name: Validate visual-harness Python syntax (no APK)
-        run: python3 -m py_compile tools/capture-m06-screen.py tools/capture-m07-basic.py tools/log-m06-screenshots.py tools/log-m07-screenshots.py tools/log-m07-device-screens.py tools/check-emulator-shell.py tools/summarize-ci-evidence.py tools/compact_visual_evidence.py tools/test-compact-visual-evidence.py tools/connected_test_plan.py tools/test-connected-test-plan.py
+        run: python3 -m py_compile tools/capture-m06-screen.py tools/capture-m07-basic.py tools/log-m06-screenshots.py tools/log-m07-screenshots.py tools/log-m07-device-screens.py tools/check-emulator-shell.py tools/summarize-ci-evidence.py tools/compact_visual_evidence.py tools/test-compact-visual-evidence.py tools/connected_test_plan.py tools/test-connected-test-plan.py tools/check-emulator-display.py tools/test-emulator-display.py
       - name: Test compact CI evidence summaries (no APK)
         run: |
           python3 tools/test-summarize-ci-evidence.py
@@ -207,6 +207,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/spc-visual-env"
           "$RUNNER_TEMP/spc-visual-env/bin/python" -m pip install --disable-pip-version-check Pillow==12.1.1
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-compact-visual-evidence.py
+          "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-emulator-display.py
           echo "$RUNNER_TEMP/spc-visual-env/bin" >> "$GITHUB_PATH"
       - name: Prepare ephemeral debug app, instrumentation and fixture before emulator boot
         if: github.ref == 'refs/heads/ci-emulator'

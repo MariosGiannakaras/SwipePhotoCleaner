@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Fail closed on a broken disposable emulator display/input before native testing.
+
+The independently installed synthetic fixture contains no organizer code and
+performs no media or permission mutations. A real screen capture and one actual
+shell touch must show two distinct expected content colors, not just system bars.
+"""
+import argparse
+from io import BytesIO
+import subprocess
+import time
+
+from PIL import Image
+from compact_visual_evidence import emit_compact, MAX_COMPACT_SOURCE_BYTES, MAX_SOURCE_PIXELS
+
+PACKAGE = "com.marios.swipephotocleaner.m06fixture"
+COMPONENT = PACKAGE + "/.DisplayProbeActivity"
+BEFORE = (181, 27, 40)
+AFTER = (25, 118, 59)
+
+
+def adb(*args, timeout=15):
+    return subprocess.run(["adb", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          timeout=timeout, check=True).stdout
+
+
+def capture():
+    raw = adb("exec-out", "screencap", "-p")
+    if len(raw) > MAX_COMPACT_SOURCE_BYTES:
+        raise ValueError("Oversize emulator display capture")
+    with Image.open(BytesIO(raw)) as frame:
+        if frame.format != "PNG" or frame.width * frame.height > MAX_SOURCE_PIXELS:
+            raise ValueError("Invalid emulator display capture")
+        image = frame.convert("RGB")
+    return raw, image
+
+
+def content_matches(image, expected):
+    # Sample the interior on a 3x3 grid: black content with normal SystemUI
+    # bars, a stale frame, a colored overlay or a mismatched surface must fail.
+    if image.width < 100 or image.height < 100:
+        return False
+    return all(all(abs(actual - wanted) <= 3 for actual, wanted in zip(
+        image.getpixel((image.width * x // 4, image.height * y // 4)), expected))
+        for x in (1, 2, 3) for y in (1, 2, 3))
+
+
+def wait_for_content(expected, phase, seconds=20):
+    deadline = time.monotonic() + seconds
+    while True:
+        _, image = capture()
+        if content_matches(image, expected):
+            print(f"M07_DISPLAY_{phase}=PASS size={image.width}x{image.height} color={expected}", flush=True)
+            return image.size
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"{phase}: wrong rendered content; center={image.getpixel((image.width//2, image.height//2))}; expected={expected}")
+        # Observe asynchronous rendering, never retry the input itself.
+        time.sleep(0.5)
+
+
+def diagnostics():
+    print("M07_DISPLAY_DIAGNOSTICS_BEGIN", flush=True)
+    for service, terms in (("power", ("wakefulness", "display power", "interactive")),
+                           ("display", ("state=", "mstate=", "displaydeviceinfo", "displayinfo{")),
+                           ("window", ("mcurrentfocus", "mfocusedapp", "mhassurface", "keyguard")),
+                           ("input", ("focusedwindow", "focusedapplication", "dispatchenabled", "dispatchfrozen", "touchstates")),
+                           ("SurfaceFlinger", ("gles:", "display ", "activebuffer", "composition"))):
+        try:
+            result = adb("shell", "dumpsys", service, timeout=10).decode(errors="replace")
+            matching = [line.strip()[:500] for line in result.splitlines()
+                        if any(term in line.lower() for term in terms)]
+            print(f"{service}:\n" + "\n".join(matching[:20]), flush=True)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f"{service}: unavailable: {error}", flush=True)
+    try:
+        raw, image = capture()
+        print(f"M07_DISPLAY_DIAGNOSTIC_CENTER={image.getpixel((image.width//2, image.height//2))}", flush=True)
+        emit_compact("M07_DIAGNOSTIC_EMULATOR_DISPLAY", raw, focused=True)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f"M07_DISPLAY_DIAGNOSTIC_CAPTURE_UNAVAILABLE={error}", flush=True)
+    print("M07_DISPLAY_DIAGNOSTICS_END", flush=True)
+
+
+def probe():
+    try:
+        adb("shell", "am", "force-stop", PACKAGE)
+        result = adb("shell", "am", "start", "-W", "-n", COMPONENT).decode(errors="replace")
+        if "Status: ok" not in result.splitlines():
+            raise RuntimeError(f"Independent display probe could not launch: {result.strip()}")
+        width, height = wait_for_content(BEFORE, "BEFORE_TOUCH")
+        adb("shell", "input", "tap", str(width // 2), str(height // 2))
+        if wait_for_content(AFTER, "AFTER_TOUCH") != (width, height):
+            raise RuntimeError("Display dimensions changed during touch probe")
+        adb("shell", "am", "force-stop", PACKAGE)
+        print("M07_DISPLAY_INPUT_READY=PASS", flush=True)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f"M07_DISPLAY_INPUT_READY=FAIL {error}", flush=True)
+        diagnostics()
+        raise SystemExit(1) from error
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--diagnostics-only", action="store_true")
+    if parser.parse_args().diagnostics_only:
+        diagnostics()
+    else:
+        probe()

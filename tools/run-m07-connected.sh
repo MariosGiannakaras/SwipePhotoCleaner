@@ -50,6 +50,7 @@ else
     echo "M07_ANDROID_PROCESS_EVENTS_BEGIN"
     timeout 15s adb logcat -b events -d -v brief | grep -E 'am_(crash|kill|proc_died|anr|low_memory)|lmk' | grep -F 'com.marios.swipephotocleaner' | tail -n 50 || true
     echo "M07_ANDROID_PROCESS_EVENTS_END"
+    python3 tools/check-emulator-display.py --diagnostics-only || true
     # Kernel diagnostics may be inaccessible on the hosted runner.
     sudo dmesg --color=never 2>/dev/null | grep -Ei 'out of memory|oom-kill|killed process|segfault' | tail -n 30 || true
     python3 tools/log-m07-device-screens.py --shard "$lane" --allow-missing || true

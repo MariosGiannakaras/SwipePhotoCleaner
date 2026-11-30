@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Host regressions for the independent, non-mutating readiness check."""
+import contextlib
+from io import BytesIO, StringIO
+import importlib.util
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from PIL import Image, ImageDraw
+
+spec = importlib.util.spec_from_file_location("display_probe", Path(__file__).with_name("check-emulator-display.py"))
+probe = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(probe)
+
+
+def screen(color, bars=False):
+    frame = Image.new("RGB", (480, 1067), color)
+    if bars:
+        draw = ImageDraw.Draw(frame)
+        draw.rectangle((390, 14, 420, 26), fill=(20, 200, 70))
+        draw.rectangle((180, 1040, 300, 1043), fill="white")
+    return frame
+
+
+def png(image):
+    out = BytesIO()
+    image.save(out, "PNG")
+    return out.getvalue()
+
+
+class DisplayProbeTest(unittest.TestCase):
+    def test_black_content_with_visible_system_bars_fails_both_states(self):
+        black = screen((0, 0, 0), bars=True)
+        self.assertFalse(probe.content_matches(black, probe.BEFORE))
+        self.assertFalse(probe.content_matches(black, probe.AFTER))
+        self.assertTrue(probe.content_matches(screen(probe.BEFORE, bars=True), probe.BEFORE))
+        self.assertTrue(probe.content_matches(screen(probe.AFTER, bars=True), probe.AFTER))
+
+    def test_stale_content_or_small_colored_overlay_cannot_pass(self):
+        self.assertFalse(probe.content_matches(screen(probe.BEFORE), probe.AFTER))
+        frame = screen((0, 0, 0))
+        ImageDraw.Draw(frame).rectangle((220, 510, 260, 550), fill=probe.AFTER)
+        self.assertFalse(probe.content_matches(frame, probe.AFTER))
+        self.assertFalse(probe.content_matches(Image.new("RGB", (1, 1), probe.AFTER), probe.AFTER))
+
+    def test_actual_command_sequence_passes_after_exactly_one_touch(self):
+        calls = []
+        frames = iter([screen(probe.BEFORE), screen(probe.AFTER)])
+        def fake_adb(*args, **kwargs):
+            calls.append(args)
+            if args[:4] == ("shell", "am", "start", "-W"):
+                return b"Status: ok\n"
+            if args == ("exec-out", "screencap", "-p"):
+                return png(next(frames))
+            return b""
+        with patch.object(probe, "adb", side_effect=fake_adb), contextlib.redirect_stdout(StringIO()) as output:
+            probe.probe()
+        self.assertEqual(calls, [("shell", "am", "force-stop", probe.PACKAGE),
+                                ("shell", "am", "start", "-W", "-n", probe.COMPONENT),
+                                ("exec-out", "screencap", "-p"),
+                                ("shell", "input", "tap", "240", "533"),
+                                ("exec-out", "screencap", "-p"),
+                                ("shell", "am", "force-stop", probe.PACKAGE)])
+        self.assertIn("M07_DISPLAY_INPUT_READY=PASS", output.getvalue())
+
+    def test_black_before_touch_fails_without_injecting_input(self):
+        with patch.object(probe, "adb", return_value=b"Status: ok\n") as adb, \
+             patch.object(probe, "capture", return_value=(b"", screen((0, 0, 0), bars=True))), \
+             patch.object(probe.time, "monotonic", side_effect=[0, 21]), \
+             patch.object(probe, "diagnostics") as diag, contextlib.redirect_stdout(StringIO()) as output:
+            with self.assertRaises(SystemExit) as failure:
+                probe.probe()
+        self.assertEqual(failure.exception.code, 1)
+        self.assertFalse(any(call.args[:2] == ("shell", "input") for call in adb.call_args_list))
+        diag.assert_called_once()
+        self.assertIn("M07_DISPLAY_INPUT_READY=FAIL BEFORE_TOUCH", output.getvalue())
+        self.assertNotIn("M07_DISPLAY_INPUT_READY=PASS", output.getvalue())
+
+    def test_missing_touch_result_fails_without_repeated_input(self):
+        with patch.object(probe, "adb", return_value=b"Status: ok\n") as adb, \
+             patch.object(probe, "capture", return_value=(b"", screen(probe.BEFORE))), \
+             patch.object(probe.time, "monotonic", side_effect=[0, 0, 21]), \
+             patch.object(probe, "diagnostics") as diag, contextlib.redirect_stdout(StringIO()) as output:
+            with self.assertRaises(SystemExit):
+                probe.probe()
+        self.assertEqual(sum(call.args[:2] == ("shell", "input") for call in adb.call_args_list), 1)
+        diag.assert_called_once()
+        self.assertIn("M07_DISPLAY_INPUT_READY=FAIL AFTER_TOUCH", output.getvalue())
+
+    def test_failed_launch_or_capture_is_fatal(self):
+        for error in (b"Error: Activity not started\n", subprocess.TimeoutExpired("adb", 15), b"Status: ok\n"):
+            with self.subTest(error=error), patch.object(probe, "adb") as adb, \
+                 patch.object(probe, "diagnostics") as diag, contextlib.redirect_stdout(StringIO()) as output:
+                adb.side_effect = [b"", error, b"not PNG"]
+                with self.assertRaises(SystemExit):
+                    probe.probe()
+                self.assertIn("M07_DISPLAY_INPUT_READY=FAIL", output.getvalue())
+                diag.assert_called_once()
+
+    def test_dispatcher_blocks_all_lanes_when_probe_is_unhealthy(self):
+        dispatcher = Path(__file__).with_name("run-m07-emulator-lane.sh").resolve()
+        for lane in ("connected", "connected-extra", "recovery"):
+            with self.subTest(lane=lane), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                fixture = root / "m06fixture/build/outputs/apk/debug/m06fixture-debug.apk"
+                fixture.parent.mkdir(parents=True)
+                fixture.write_bytes(b"mock fixture")
+                for name, script in (("adb", "#!/bin/sh\nif [ \"$1 $2 $3\" = 'shell getprop ro.build.version.sdk' ]; then echo 37; fi\n"),
+                                     ("python3", "#!/bin/sh\n[ \"$1\" = tools/check-emulator-display.py ] || exit 99\necho MOCK_UNHEALTHY_DISPLAY\nexit 1\n")):
+                    executable = root / name
+                    executable.write_text(script)
+                    executable.chmod(0o755)
+                result = subprocess.run(["bash", str(dispatcher), lane], cwd=root,
+                                        env={**os.environ, "PATH": str(root) + ":" + os.environ["PATH"],
+                                             "RUNNER_TEMP": str(root)}, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertEqual((root / "spc-emulator-stages.txt").read_text(), "boot:START\n")
+                self.assertIn("MOCK_UNHEALTHY_DISPLAY", result.stdout)
+
+    def test_diagnostics_use_separate_label_and_continue_after_adb_failure(self):
+        raw = png(screen((0, 0, 0), bars=True))
+        with patch.object(probe, "adb", side_effect=[subprocess.TimeoutExpired("adb", 10)] + [b"focus"] * 4 + [raw]), \
+             contextlib.redirect_stdout(StringIO()) as output:
+            probe.diagnostics()
+        self.assertIn("power: unavailable", output.getvalue())
+        self.assertIn("M07_DIAGNOSTIC_EMULATOR_DISPLAY_WEBP_BASE64_END", output.getvalue())
+        self.assertIn("M07_DISPLAY_DIAGNOSTICS_END", output.getvalue())
+        self.assertNotIn("M07_DISPLAY_INPUT_READY=PASS", output.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

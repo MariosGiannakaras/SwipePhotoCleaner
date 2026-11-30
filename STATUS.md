@@ -2,7 +2,11 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-**CURRENT — U1–U3 corrections implemented in source, 5/8 milestones verified; N04/N05 await exact CI and Phase 2–3 revalidation. Phase 1/4 (exact CI #164 in progress); Phase 4/4 final Build APK HELD.** Prior CI #163 remains historical exact success. No new code behavior claimed runtime verified until fresh evidence. User action: None required.
+**CURRENT — U1–U3 corrections implemented and JVM/extra/recovery verified on #164; primary native/visual gate blocked by common display/input failure. 5/8 milestones verified; N04/N05 await exact revalidation. Phase 1/4 (integrated validation); Phase 4/4 final Build APK HELD.** Prior CI #163 remains historical exact success. User action: None required.
+
+### CI #164 terminal and interactive emulator gate correction — 2026-12-01
+
+Exact [CI #164](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46523704633) at `4a6df57b036e37669cdd7e60fda05c48ac82f886`: primary 193/193 strict JVM, compile/lint/Room PASS; Android 11/35 pass, 24 fail, screenshots NOT_RUN. Extra 31/31 strict native (including scope-accounting recomposition), 54/54 captures PASS; recovery nine stages, 7/7 captures PASS. All actual logs retrieved. Primary three partial PNGs byte-identical across Home and Sort, lossless WebPs 99.698% zero luminance; unrelated native consent/navigation and frame assertions fail while identical app source works on other lanes. All 64 available actual frames decoded/validated/visually inspected; 3 invalid and 61 consistent healthy-lane frames, 70 mandatory primary frames missing. No precise driver/OS root cause established; new U1–U3 native paths remain unverified. Corrected confirmed readiness-gap instead of changing unproven product behavior: independently render two expected solid colors in a CI-only fixture with one actual touch before boot PASS, fail closed with bounded display/power/input/window/compositor diagnostics, also collect these on connected failure. No tests waived, no automatic retry or backend change. 106/106 host tests (8 new), syntax/YAML/shell preflight/diff checks PASS; fixture compile and actual probe still pending CI. Exact source pre-CI review in AUDIT.md. First unfinished: push this checkpoint, deliberate consolidated CI on exact commit, inspect probe, all native results/visuals, reconcile U1–U3 and Phase 1–3. No final APK.
 
 ### CI #164 dispatched — exact-source product-logic validation — 2026-11-30
 
