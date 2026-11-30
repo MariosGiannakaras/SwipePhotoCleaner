@@ -297,7 +297,7 @@ class MediaOperations(
                     catch (_: Exception) { null }
                     if (current != null && !current.isPending && current.volume == entry.sourceVolume &&
                         !current.version.isNullOrBlank() && !entry.sourceVersion.isNullOrBlank() &&
-                        current.addedGeneration != null && entry.sourceAddedGeneration != null &&
+                        current.addedGeneration != null && (entry.sourceAddedGeneration ?: 0L) > 0L &&
                         (current.version != entry.sourceVersion || current.addedGeneration != entry.sourceAddedGeneration))
                         obsolete += entry.photoUri
                 }

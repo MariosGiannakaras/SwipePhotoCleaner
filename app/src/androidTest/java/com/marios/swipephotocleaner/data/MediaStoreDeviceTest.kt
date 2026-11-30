@@ -4765,6 +4765,32 @@ class MediaStoreDeviceTest {
                 awaitText("2 in current scope")
                 awaitText("2 unclassified · 0 pending")
                 awaitText("Done").click()
+                // Deselecting the final source is an explicit empty scope,
+                // not an implicit switch to the complete gallery.
+                fun openSourceAlbums() {
+                    requireNotNull(device.wait(Until.findObject(
+                        By.res("sortSourceAlbums").enabled(true)), 12_000)).click()
+                    awaitText("Source albums")
+                }
+                openSourceAlbums()
+                awaitText(album).click()
+                awaitText("No albums selected")
+                awaitText("Apply").click()
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("0 remaining ·")), 20_000))
+                scenario.recreate()
+                assertNotNull("Explicit empty source scope must survive recreation",
+                    device.wait(Until.findObject(By.textStartsWith("0 remaining ·")), 20_000))
+                awaitText("No albums selected")
+                openSourceAlbums()
+                awaitText("All photos").click()
+                awaitText("All eligible albums")
+                awaitText("Apply").click()
+                assertNotNull("Explicit All must include the other and nested photo",
+                    device.wait(Until.findObject(By.text(Pattern.compile("^(?:[4-9]|[1-9][0-9]+) remaining ·.*"))), 20_000))
+                openSourceAlbums()
+                awaitText(album).click()
+                awaitText("Apply").click()
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
                 awaitText("All time").click()
                 awaitText("Last 7 days").click()
                 val filtered = device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000)
