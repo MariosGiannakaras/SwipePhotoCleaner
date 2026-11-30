@@ -427,12 +427,13 @@ interface OrganizerDao {
     @Query("SELECT * FROM decision_events WHERE state = 'processed' AND modeKey IS NOT NULL")
     fun observeProcessedEvents(): Flow<List<DecisionEvent>>
 
-    @Query("UPDATE decision_events SET state = 'processed', modeKey = :scope WHERE id = :id AND state = 'active'")
-    suspend fun markProcessed(id: Long, scope: String?)
+    @Query("""UPDATE decision_events SET state = 'processed', modeKey = :scope,
+        identity = COALESCE(:verifiedMovedIdentity, identity) WHERE id = :id AND state = 'active'""")
+    suspend fun markProcessed(id: Long, scope: String?, verifiedMovedIdentity: String?)
 
     /** Verified provider result is a non-Undo event. Preserve scope attribution
      * through local retargets, but never attribute a global Compare action to a new scope. */
-    suspend fun recordPhysicalCompletion(uri: String) {
+    suspend fun recordPhysicalCompletion(uri: String, movedIdentity: String? = null) {
         val active = activeEventFor(uri) ?: return
         if (active.action !in listOf("folder", "trash")) return
         var scope = active.modeKey
@@ -443,7 +444,7 @@ interface OrganizerDao {
             if (prior.action in listOf("folder", "trash")) scope = prior.modeKey
             priorId = predecessorFor(prior.id)?.priorEventId?.takeIf { it < prior.id }
         }
-        markProcessed(active.id, scope)
+        markProcessed(active.id, scope, movedIdentity)
     }
 
     @Transaction
@@ -455,7 +456,7 @@ interface OrganizerDao {
     @Transaction
     suspend fun completeVerifiedMove(uri: String, movedIdentity: String?) {
         val previous = priorKeepForPending(uri)
-        recordPhysicalCompletion(uri)
+        recordPhysicalCompletion(uri, movedIdentity)
         removePending(listOf(uri))
         if (previous != null && movedIdentity != null) {
             restoreKeepAfterMove(previous.id, movedIdentity)

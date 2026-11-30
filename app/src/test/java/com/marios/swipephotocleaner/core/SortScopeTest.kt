@@ -122,4 +122,18 @@ class SortScopeTest {
         assertTrue(since.matchesTime(100, 100, now, zone, added = 2000))
         assertFalse(since.matchesTime(3000, 4000, now, zone, added = null))
     }
+
+    @Test fun verifiedProcessingPreservesProgressAcrossCurrentScopeChanges() {
+        val initial = SortWorkProgress(10, 4, 1, 0, 0)
+        assertEquals(0.5f, initial.fraction, 0.0001f)
+        val removed = SortWorkProgress(8, 2, 1, 0, 2)
+        assertEquals(initial.fraction, removed.fraction, 0.0001f)
+        val oneStillInScope = SortWorkProgress(9, 2, 1, 1, 2)
+        assertEquals(1, oneStillInScope.processedOutsideScope)
+        assertEquals(initial.fraction, oneStillInScope.fraction, 0.0001f)
+        assertEquals(0f, SortWorkProgress(0, 0, 0, 0, 0).fraction, 0.0001f)
+        // The other five include deferred, unclassified or blocked items:
+        // none are automatically counted as completed.
+        assertEquals(5L, oneStillInScope.completed)
+    }
 }

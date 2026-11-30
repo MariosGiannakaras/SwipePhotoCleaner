@@ -836,13 +836,13 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun changeDestinations(uris: Set<String>, pathRaw: String, onResult: (Boolean) -> Unit = {}) =
-        editReview(uris, { reversibleReviewChange(uris, "folder", pathRaw) }, onResult)
+    fun changeDestinations(uris: Set<String>, pathRaw: String, expected: List<PendingDecision>? = null, onResult: (Boolean) -> Unit = {}) =
+        editReview(uris, { reversibleReviewChange(uris, "folder", pathRaw, expected) }, onResult)
 
-    fun changeToTrash(uris: Set<String>, onResult: (Boolean) -> Unit = {}) =
-        editReview(uris, { reversibleReviewChange(uris, "trash", null) }, onResult)
+    fun changeToTrash(uris: Set<String>, expected: List<PendingDecision>? = null, onResult: (Boolean) -> Unit = {}) =
+        editReview(uris, { reversibleReviewChange(uris, "trash", null, expected) }, onResult)
 
-    fun keepPending(uris: Set<String>, revision: Int, onResult: (Boolean) -> Unit = {}) =
+    fun keepPending(uris: Set<String>, revision: Int, expected: List<PendingDecision>? = null, onResult: (Boolean) -> Unit = {}) =
         editReview(uris, {
             val rows = dao.allPending().filter { it.photoUri in uris }
             val current = _gallerySnapshot.value.photos.associateBy { it.uri.toString() }
@@ -852,22 +852,22 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         row.matchesSource(photo)
                 }
             }
-            if (rows.size != uris.size || photos.size != rows.size ||
+            if (rows.size != uris.size || (expected != null && rows.toSet() != expected.toSet()) || photos.size != rows.size ||
                 photos.any { !verifyDecisionSource(it, revision) } ||
                 photos.any { !isGalleryPhotoCurrent(it, revision) }) QueueEditResult.SELECTION_CHANGED
             else dao.keepSelected(rows, photos.map { buildLocalDecision(it, "keep", null, null, null).first })
         }, onResult)
 
-    fun removeDecisions(uris: Set<String>) =
-        editReview(uris, { reversibleReviewChange(uris, "remove", null) }, {})
+    fun removeDecisions(uris: Set<String>, expected: List<PendingDecision>? = null) =
+        editReview(uris, { reversibleReviewChange(uris, "remove", null, expected) }, {})
 
     /** Local correction only. Restore exact predecessors on Undo. Legacy or
      * inaccessible rows may be removed as metadata, but cannot be retargeted. */
-    private suspend fun reversibleReviewChange(uris: Set<String>, action: String, rawPath: String?): QueueEditResult {
+    private suspend fun reversibleReviewChange(uris: Set<String>, action: String, rawPath: String?, expected: List<PendingDecision>?): QueueEditResult {
         val path = if (action == "folder") rawPath?.let(FolderRules::normalize)
             ?: return QueueEditResult.INVALID_DESTINATION else null
         val rows = dao.allPending().filter { it.photoUri in uris }
-        if (rows.size != uris.size || rows.any { it.operationState == "in_flight" })
+        if (rows.size != uris.size || (expected != null && rows.toSet() != expected.toSet()) || rows.any { it.operationState == "in_flight" })
             return QueueEditResult.SELECTION_CHANGED
         if (path != null && rows.any { FolderRules.sameDirectory(it.originalPath, path) })
             return QueueEditResult.SAME_DESTINATION

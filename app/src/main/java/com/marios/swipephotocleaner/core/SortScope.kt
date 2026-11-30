@@ -122,3 +122,20 @@ fun matchesSortTime(captureMs: Long?, modifiedMs: Long?, cutoffMs: Long?, nowMs:
     val date = captureMs?.takeIf { it > 0 } ?: modifiedMs?.takeIf { it > 0 } ?: return false
     return date in cutoffMs..nowMs
 }
+
+/** Account for verified historical operations only once when the moved media
+ * remains eligible in this exact scope. Neither deferred nor blocked media is
+ * a completed classification. Counts are work items, not freed storage. */
+data class SortWorkProgress(
+    val currentScope: Int,
+    val currentPending: Int,
+    val currentKept: Int,
+    val currentProcessed: Int,
+    val historicalProcessed: Int
+) {
+    val processedOutsideScope = (historicalProcessed - currentProcessed).coerceAtLeast(0)
+    val totalWork = currentScope.toLong() + processedOutsideScope
+    val completed = currentPending.toLong() + currentKept + currentProcessed + processedOutsideScope
+    val fraction: Float = if (totalWork == 0L) 0f else
+        (completed.toDouble() / totalWork).toFloat().coerceIn(0f, 1f)
+}

@@ -572,21 +572,22 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     reviewScrollOffset = offset
                                     route = "preview"
                                 },
-                                onChangeDestination = { uris, path ->
+                                onChangeDestination = { rows, path ->
+                                    val uris = rows.map { it.photoUri }.toSet()
                                     val currentPath = reviewPath
                                     val currentTrash = reviewTrash
-                                    vm.changeDestinations(uris, path) { saved ->
+                                    vm.changeDestinations(uris, path, rows) { saved ->
                                         if (saved && route == "review" && reviewPath == currentPath && reviewTrash == currentTrash) {
                                             selected = selected - uris
                                             if (selected.isEmpty()) selectionMode = false
                                         }
                                     }
                                 },
-                                onRemove = vm::removeDecisions,
-                                onQueueTrash = { uris -> vm.changeToTrash(uris) { saved ->
+                                onRemove = { rows -> vm.removeDecisions(rows.map { it.photoUri }.toSet(), rows) },
+                                onQueueTrash = { rows -> val uris = rows.map { it.photoUri }.toSet(); vm.changeToTrash(uris, rows) { saved ->
                                     if (saved) { selected = selected - uris; if (selected.isEmpty()) selectionMode = false }
                                 } },
-                                onKeep = { uris -> vm.keepPending(uris, permissionRefresh) { saved ->
+                                onKeep = { rows -> val uris = rows.map { it.photoUri }.toSet(); vm.keepPending(uris, permissionRefresh, rows) { saved ->
                                     if (saved) { selected = selected - uris; if (selected.isEmpty()) selectionMode = false }
                                 } },
                                 canExecute = { item ->
@@ -629,11 +630,12 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     onPageChanged = { previewUri = it },
                                     onBack = ::back,
                                     onCorrection = { uri, action, path ->
-                                        when (action) {
-                                            "keep" -> vm.keepPending(setOf(uri), permissionRefresh)
-                                            "trash" -> vm.changeToTrash(setOf(uri))
-                                            "folder" -> path?.let { vm.changeDestinations(setOf(uri), it) }
-                                            "remove" -> vm.removeDecisions(setOf(uri))
+                                        val expected = queue.filter { it.photoUri == uri }
+                                        if (expected.size == 1) when (action) {
+                                            "keep" -> vm.keepPending(setOf(uri), permissionRefresh, expected)
+                                            "trash" -> vm.changeToTrash(setOf(uri), expected)
+                                            "folder" -> path?.let { vm.changeDestinations(setOf(uri), it, expected) }
+                                            "remove" -> vm.removeDecisions(setOf(uri), expected)
                                         }
                                     }
                                 )

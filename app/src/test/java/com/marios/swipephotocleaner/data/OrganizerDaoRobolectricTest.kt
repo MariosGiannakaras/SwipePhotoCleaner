@@ -589,6 +589,7 @@ class OrganizerDaoRobolectricTest {
         assertEquals("new-verified-identity", dao.latestUndoEvent()?.identity)
         val processed = dao.observeProcessedEvents().first().single()
         assertEquals("pair:1", processed.modeKey)
+        assertEquals("new-verified-identity", processed.identity)
         assertEquals(LocalUndoResult.STALE, dao.undoRecorded(processed.id, processed.identity))
     }
 

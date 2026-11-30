@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.ui.platform.LocalDensity
 import com.marios.swipephotocleaner.core.SortScope
+import com.marios.swipephotocleaner.core.SortWorkProgress
 import com.marios.swipephotocleaner.core.SortRange
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.core.MediaTypeFilter
@@ -104,6 +105,7 @@ import com.marios.swipephotocleaner.data.KeepReview
 import com.marios.swipephotocleaner.data.LocalUndoResult
 import com.marios.swipephotocleaner.data.DecisionEvent
 import com.marios.swipephotocleaner.data.matches
+import com.marios.swipephotocleaner.data.matchesSource
 import com.marios.swipephotocleaner.data.PendingDecision
 import com.marios.swipephotocleaner.data.SimilarityGroup
 
@@ -880,6 +882,14 @@ internal fun SortDeckScreen(
         val uri = photo.uri.toString()
         uri.takeIf { reviewByUri[uri]?.let { it.matches(photo) && (pair == null || it.action != "keep") } == true }
     }.toSet() }
+    val processedEvents by viewModel.processedEvents.collectAsState()
+    val processedForScope = remember(processedEvents, modeKey) {
+        processedEvents.orEmpty().filter { it.modeKey == modeKey }
+    }
+    val processedByUri = remember(processedForScope) { processedForScope.groupBy { it.photoUri } }
+    val processedUris = remember(photos, processedByUri) { photos.mapNotNull { photo ->
+        photo.uri.toString().takeIf { uri -> processedByUri[uri]?.any { it.matches(photo) } == true }
+    }.toSet() }
     val savedPendingUris = remember(pending) { pending.map { it.photoUri }.toSet() }
     LaunchedEffect(savedPendingUris, reviewedUris) {
         localQueued = localQueued - (savedPendingUris + reviewedUris)
@@ -897,10 +907,10 @@ internal fun SortDeckScreen(
     val datedSources = remember(visibleSources, scope, now) {
         visibleSources.filter { scope.matchesTime(it.captureMs, it.modifiedMs, now, ZoneId.systemDefault(), it.addedMs) }
     }
-    val remaining = remember(datedSources, pendingUris, reviewedUris) {
+    val remaining = remember(datedSources, pendingUris, reviewedUris, processedUris) {
         datedSources.filter {
             val uri = it.uri.toString()
-            uri !in pendingUris && uri !in reviewedUris
+            uri !in pendingUris && uri !in reviewedUris && uri !in processedUris
         }
     }
     val groupPhotos = remember(activeGroup) { activeGroup?.photos?.toHashSet() }
@@ -920,17 +930,27 @@ internal fun SortDeckScreen(
                 .thenByDescending { it.id }.thenByDescending { it.volume })
     }
     val albums = remember(visibleSources, remaining, scope.includeSubfolders) { sourceAlbums(visibleSources, remaining, scope.includeSubfolders) }
-    // Deferred media are not completed classifications. The bar explicitly
-    // describes current accessible scope, not past physical operation totals.
-    val deferredCount = scoped.count { photo ->
-        reviewByUri[photo.uri.toString()]?.let { it.action == "defer" && it.matches(photo) } == true
+    // Show exact current classifications plus verified historical work for
+    // this scope. A moved photo still visible here counts only once.
+    val pendingByUri = remember(pending) { pending.associateBy { it.photoUri } }
+    val currentPending = scoped.count { photo -> pendingByUri[photo.uri.toString()]?.matchesSource(photo) == true }
+    val blockedCount = scoped.count { photo -> pendingByUri[photo.uri.toString()]?.matchesSource(photo) == false }
+    val currentProcessed = scoped.count { photo ->
+        val uri = photo.uri.toString()
+        uri in processedUris && uri !in savedPendingUris
     }
-    val processedEvents by viewModel.processedEvents.collectAsState()
-    val processedCount = processedEvents.orEmpty().count { it.modeKey == modeKey }
-    val currentClassified = (scoped.size - options.size - deferredCount).coerceAtLeast(0)
-    val totalWork = scoped.size.toLong() + processedCount
-    val classifiedFraction = if (totalWork == 0L) 0f else
-        ((currentClassified.toLong() + processedCount).toDouble() / totalWork).toFloat().coerceIn(0f, 1f)
+    val keptCount = scoped.count { photo ->
+        val uri = photo.uri.toString()
+        uri !in savedPendingUris && uri !in processedUris && uri in reviewedUris && reviewByUri[uri]?.action == "keep"
+    }
+    val deferredCount = scoped.count { photo ->
+        val uri = photo.uri.toString()
+        uri !in savedPendingUris && uri !in processedUris &&
+            reviewByUri[uri]?.let { it.action == "defer" && it.matches(photo) } == true
+    }
+    val processedCount = processedForScope.size
+    val scopeProgress = SortWorkProgress(scoped.size, currentPending, keptCount, currentProcessed, processedCount)
+    val classifiedFraction = scopeProgress.fraction
     val knownBytes = remember(options) { options.sumOf { it.size.coerceAtLeast(0L) } }
     val unknownSizes = remember(options) { options.any { it.size <= 0L } }
     val context = LocalContext.current
@@ -1367,10 +1387,11 @@ internal fun SortDeckScreen(
     if (showSummary) AlertDialog(onDismissRequest = { showSummary = false }, title = { Text("Sort session summary") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("${scoped.size} in current scope")
-            Text("${options.size} unclassified · ${scoped.count { it.uri.toString() in savedPendingUris }} pending")
-            Text("${scoped.count { reviewByUri[it.uri.toString()]?.action == "keep" && it.uri.toString() in reviewedUris }} kept · ${scoped.count { reviewByUri[it.uri.toString()]?.action == "defer" && it.uri.toString() in reviewedUris }} deferred")
-            Text("$processedCount previously verified operations linked to this scope.")
-            Text("Deferred and skipped media are not classified. Use Revisit kept or deferred media to resume. Current scope and verified historical work are separate counts.")
+            Text("${options.size} unclassified · $currentPending pending")
+            Text("$keptCount kept · $deferredCount deferred · $currentProcessed processed in scope")
+            if (blockedCount > 0) Text("$blockedCount blocked by unverified pending decisions; inspect Review.")
+            Text("$processedCount verified operations linked to this scope, ${scopeProgress.processedOutsideScope} outside its current classified media.")
+            Text("The bar includes current classifications and prior verified work, counted once. Deferred and blocked media are not complete. Use Revisit kept or deferred media to resume.")
         } }, confirmButton = { TextButton(onClick = { showSummary = false; onReview(null, false) }) { Text("Review pending") } },
         dismissButton = { TextButton(onClick = { showSummary = false }) { Text("Done") } })
     confirmUndo?.let { event ->
@@ -1473,8 +1494,8 @@ fun ReviewScreen(
     onSelectAll: () -> Unit,
     onSetSelection: (Set<String>) -> Unit,
     onPreview: (String, Int, Int) -> Unit,
-    onChangeDestination: (Set<String>, String) -> Unit,
-    onRemove: (Set<String>) -> Unit,
+    onChangeDestination: (List<PendingDecision>, String) -> Unit,
+    onRemove: (List<PendingDecision>) -> Unit,
     onExecute: (Set<String>) -> Unit,
     onBack: () -> Unit,
     busy: Boolean = false,
@@ -1484,8 +1505,8 @@ fun ReviewScreen(
     filter: ReviewFilter = ReviewFilter(),
     visibleQueue: List<PendingDecision>? = null,
     onFilter: (ReviewFilter) -> Unit = {},
-    onQueueTrash: (Set<String>) -> Unit = {},
-    onKeep: (Set<String>) -> Unit = {},
+    onQueueTrash: (List<PendingDecision>) -> Unit = {},
+    onKeep: (List<PendingDecision>) -> Unit = {},
     canExecute: (PendingDecision) -> Boolean = { true },
     onScrollChanged: (Int, Int) -> Unit = { _, _ -> },
     onRetryVerification: () -> Unit = {}
@@ -1498,8 +1519,8 @@ fun ReviewScreen(
     val selectedBytes = selectedRows.sumOf { (it.sourceSize ?: 0L).coerceAtLeast(0L) }
     val selectedUnknown = selectedRows.any { it.sourceSize == null || it.sourceSize <= 0L }
     var showFilters by remember { mutableStateOf(false) }
-    var confirmTrashQueue by remember { mutableStateOf(false) }
-    var confirmKeep by remember { mutableStateOf(false) }
+    var confirmTrashQueue by remember { mutableStateOf<List<PendingDecision>?>(null) }
+    var confirmKeep by remember { mutableStateOf<List<PendingDecision>?>(null) }
     var confirmRemove by remember { mutableStateOf<List<PendingDecision>?>(null) }
     val includesVideo = remember(queue) { queue.any { mediaKindForUri(Uri.parse(it.photoUri)) == MediaKind.VIDEO } }
     // Empty queues must render browse state immediately, even before the root's
@@ -1512,8 +1533,9 @@ fun ReviewScreen(
     val allSelected = selectableUris.isNotEmpty() && selected.containsAll(selectableUris)
     val photosByUri = remember(photos) { photos.associateBy { it.uri.toString() } }
     var overflow by remember { mutableStateOf(false) }
-    var changeDestination by rememberSaveable { mutableStateOf(false) }
-    var changeFolderPicker by rememberSaveable { mutableStateOf(false) }
+    var changeDestination by remember { mutableStateOf(false) }
+    var changeFolderPicker by remember { mutableStateOf(false) }
+    var destinationRows by remember { mutableStateOf<List<PendingDecision>>(emptyList()) }
     var destinationText by rememberSaveable { mutableStateOf("") }
     var showingErrors by remember { mutableStateOf(false) }
     val problemEntries = remember(queue) { queue.filter { !it.errorMessage.isNullOrBlank() } }
@@ -1732,16 +1754,16 @@ fun ReviewScreen(
                         }
                         DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
                             DropdownMenuItem(text = { Text("Change destination") },
-                                onClick = { overflow = false; changeDestination = true },
+                                onClick = { overflow = false; destinationRows = selectedRows; changeDestination = true },
                                 enabled = !busy && selected.isNotEmpty())
                             if (!isTrash) DropdownMenuItem(text = { Text("Queue for trash") },
-                                onClick = { overflow = false; confirmTrashQueue = true },
+                                onClick = { overflow = false; confirmTrashQueue = selectedRows },
                                 enabled = !busy && selected.isNotEmpty())
                             DropdownMenuItem(text = { Text("Keep selected") },
-                                onClick = { overflow = false; confirmKeep = true },
+                                onClick = { overflow = false; confirmKeep = selectedRows },
                                 enabled = !busy && selectedRows.isNotEmpty() && selectedRows.all { pendingPhoto(it, photosByUri) != null })
                             DropdownMenuItem(text = { Text("Remove from list") },
-                                onClick = { overflow = false; if (selectedRows.size > 1) confirmRemove = selectedRows else onRemove(selected) },
+                                onClick = { overflow = false; if (selectedRows.size > 1) confirmRemove = selectedRows else onRemove(selectedRows) },
                                 enabled = !busy && selected.isNotEmpty())
                         }
                     }
@@ -1773,19 +1795,27 @@ fun ReviewScreen(
         AlertDialog(onDismissRequest = { confirmRemove = null }, title = { Text("Remove ${rows.size} pending items?") },
             text = { Text("These local decisions will be removed from the pending list. No files are changed.") },
             confirmButton = { TextButton(enabled = !busy && rows.all { it in queue && it.photoUri in selected },
-                onClick = { confirmRemove = null; onRemove(rows.map { it.photoUri }.toSet()) }) { Text("Remove") } },
+                onClick = { confirmRemove = null; onRemove(rows) }) { Text("Remove") } },
             dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text("Cancel") } })
     }
-    if (confirmKeep) AlertDialog(onDismissRequest = { confirmKeep = false },
+    fun previousDecisions(rows: List<PendingDecision>): String =
+        rows.groupingBy { if (it.target == "trash") "Trash" else it.destinationPath ?: "Unknown folder" }
+            .eachCount().entries.take(6).joinToString("; ") { "${it.value} → ${it.key}" } +
+            (if (rows.map { it.target to it.destinationPath }.distinct().size > 6) "; more destinations" else "")
+    fun stillSelected(rows: List<PendingDecision>) =
+        rows.isNotEmpty() && rows.toSet() == selectedRows.toSet() && rows.all { it.operationState != "in_flight" }
+    confirmKeep?.let { rows -> AlertDialog(onDismissRequest = { confirmKeep = null },
         title = { Text("Keep selected media?") },
-        text = { Text("Remove these items from pending and mark them kept. No files change.") },
-        confirmButton = { TextButton(onClick = { confirmKeep = false; onKeep(selectedRows.map { it.photoUri }.toSet()) }) { Text("Keep") } },
-        dismissButton = { TextButton(onClick = { confirmKeep = false }) { Text("Cancel") } })
-    if (confirmTrashQueue) AlertDialog(onDismissRequest = { confirmTrashQueue = false },
+        text = { Text("${rows.size} items. Previous: " + previousDecisions(rows) + ". Remove these items from pending and mark them kept. No files change.") },
+        confirmButton = { TextButton(enabled = !busy && stillSelected(rows),
+            onClick = { confirmKeep = null; onKeep(rows) }) { Text("Keep") } },
+        dismissButton = { TextButton(onClick = { confirmKeep = null }) { Text("Cancel") } }) }
+    confirmTrashQueue?.let { rows -> AlertDialog(onDismissRequest = { confirmTrashQueue = null },
         title = { Text("Queue selected media for trash?") },
-        text = { Text("This changes local decisions only. Android consent is still required before any file is moved.") },
-        confirmButton = { TextButton(onClick = { confirmTrashQueue = false; onQueueTrash(selectedRows.map { it.photoUri }.toSet()) }) { Text("Queue trash") } },
-        dismissButton = { TextButton(onClick = { confirmTrashQueue = false }) { Text("Cancel") } })
+        text = { Text("${rows.size} items. Previous: " + previousDecisions(rows) + ". This changes local decisions only. Android consent is still required before any file is moved.") },
+        confirmButton = { TextButton(enabled = !busy && stillSelected(rows),
+            onClick = { confirmTrashQueue = null; onQueueTrash(rows) }) { Text("Queue trash") } },
+        dismissButton = { TextButton(onClick = { confirmTrashQueue = null }) { Text("Cancel") } }) }
     if (showFilters) {
         var draft by remember(filter) { mutableStateOf(filter) }
         AlertDialog(onDismissRequest = { showFilters = false }, title = { Text("Pending filters") },
@@ -1861,6 +1891,8 @@ fun ReviewScreen(
             title = { Text("Change destination") },
             text = {
                 Column {
+                    Text("${destinationRows.size} selected items. Previous: " + previousDecisions(destinationRows) +
+                        ". No files change until Android consent.")
                     OutlinedTextField(destinationText, { destinationText = it },
                         label = { Text("New folder path") })
                     TextButton(onClick = { changeDestination = false; changeFolderPicker = true }) {
@@ -1873,10 +1905,10 @@ fun ReviewScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        onChangeDestination(selected, destinationText)
+                        onChangeDestination(destinationRows, destinationText)
                         changeDestination = false
                     },
-                    enabled = !busy && FolderRules.normalize(destinationText) != null
+                    enabled = !busy && stillSelected(destinationRows) && FolderRules.normalize(destinationText) != null
                 ) { Text("Change") }
             },
             dismissButton = { TextButton(onClick = { changeDestination = false }) { Text("Cancel") } }
