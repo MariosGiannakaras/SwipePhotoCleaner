@@ -1,5 +1,6 @@
 package com.marios.swipephotocleaner
 
+import com.marios.swipephotocleaner.data.operationLocked
 import android.Manifest
 import android.app.Activity
 import android.app.NotificationManager
@@ -296,7 +297,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         reviewFilter.apply(reviewQueue(pending, reviewPath, reviewTrash))
     }
     val selectionCandidates = remember(filteredReview) {
-        filteredReview.filter { it.operationState != "in_flight" }
+        filteredReview.filter { !it.operationLocked }
             .associate { it.photoUri to it.selectionFingerprint() }
     }
     val selected = remember(selectionCandidates, selectedKeys) {
@@ -545,6 +546,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 onFilter = { reviewFilter = it; selectedKeys = emptyMap(); reviewScroll = 0; reviewScrollOffset = 0 },
                                 onScrollChanged = { index, offset -> reviewScroll = index; reviewScrollOffset = offset },
                                 onRetryVerification = { renewPermissionRevision() },
+                                onArchiveUnresolved = vm::archiveUnresolvedOperations,
                                 selectionMode = selectionMode, selected = selected,
                                 busy = reviewBusy,
                                 batchReceipt = batchReceipt?.takeIf { reviewPath == null && !reviewTrash || reviewTrash && it.isTrash ||
@@ -557,7 +559,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     if (!selectionMode) selectedKeys = emptyMap()
                                 },
                                 onToggle = { uri ->
-                                    if (filteredReview.none { it.photoUri == uri && it.operationState != "in_flight" }) {
+                                    if (filteredReview.none { it.photoUri == uri && !it.operationLocked }) {
                                         vm.report("This photo has an unverified operation. Inspect its details first.")
                                     } else {
                                         selectionMode = true
@@ -566,14 +568,14 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 },
                                 onSelectAll = {
                                     val queue = filteredReview
-                                    val selectable = queue.filter { it.operationState != "in_flight" }
+                                    val selectable = queue.filter { !it.operationLocked }
                                         .map { it.photoUri }.toSet()
                                     selectRows(if (selectable.isNotEmpty() && selected.containsAll(selectable))
                                         emptySet() else selectable)
                                 },
                                 onSetSelection = { requested ->
                                     // Revalidate against the current authoritative Review queue.
-                                    val eligible = filteredReview.filter { it.operationState != "in_flight" }
+                                    val eligible = filteredReview.filter { !it.operationLocked }
                                         .map { it.photoUri }.toSet()
                                     selectionMode = true
                                     selectRows(requested.intersect(eligible))
@@ -609,7 +611,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                         (if (item.target == "trash") permission != MediaAccess.DENIED else permission == MediaAccess.FULL)
                                 },
                                 onExecute = { uris ->
-                                    val rows = filteredReview.filter { it.photoUri in uris && it.operationState != "in_flight" }
+                                    val rows = filteredReview.filter { it.photoUri in uris && !it.operationLocked }
                                     val groups = rows.groupBy { it.target to it.destinationPath }
                                     if (rows.size != uris.size || groups.size != 1) {
                                         vm.report("Select one destination or the trash queue at a time for system consent.")
@@ -720,7 +722,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             if (entries.size != chosen.size || entries.isEmpty() || entries.toSet() != confirmationRows.toSet()) {
                                 confirmation = null
                                 vm.report("Selection changed. Review the pending list before retrying.")
-                            } else if (entries.any { it.operationState == "in_flight" }) {
+                            } else if (entries.any { it.operationLocked }) {
                                 confirmation = null
                                 vm.report("Unverified in-flight photos cannot be submitted again. Check Review details.")
                             } else if (!confirmationTrash && entries.any {

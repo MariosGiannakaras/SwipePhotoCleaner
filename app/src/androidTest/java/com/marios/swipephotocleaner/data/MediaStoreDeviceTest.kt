@@ -5625,6 +5625,39 @@ class MediaStoreDeviceTest {
                 assertEquals(queued, dao.pendingFor(uri.toString()))
                 assertEquals(origin, metadata(uri).path)
                 assertEquals(originalHash, hash(uri))
+                // Simulate a legacy interrupted journal over a real owned
+                // provider row, not a running or repeated physical request.
+                requireNotNull(device.wait(Until.findObject(By.text("Close")), 8_000)).click()
+                val orphan = queued.copy(operationState = "in_flight", sourceVersion = null,
+                    sourceAddedGeneration = null, errorMessage = "Unverified legacy operation")
+                dao.savePending(orphan)
+                assertNotNull(device.wait(Until.findObject(By.text("Awaiting verification")), 12_000))
+                requireNotNull(device.wait(Until.findObject(By.text("Details")), 8_000)).click()
+                requireNotNull(device.wait(Until.findObject(By.text("Archive unresolved")), 8_000)).click()
+                requireNotNull(device.wait(Until.findObject(By.text("Archive records")), 8_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.text("0 pending photos")), 12_000))
+                val archived = requireNotNull(dao.pendingFor(uri.toString()))
+                assertEquals("quarantined", archived.operationState)
+                assertTrue(archived.operationLocked)
+                requireNotNull(device.wait(Until.findObject(By.text("Inspect")), 8_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.text("Archived unresolved")), 8_000))
+                assertEquals(QueueEditResult.SELECTION_CHANGED, dao.removeSelected(setOf(uri.toString())))
+                assertEquals(origin, metadata(uri).path)
+                assertEquals(originalHash, hash(uri))
+                // Now fixture supplies positive evidence of an obsolete
+                // incarnation; a second explicit archive retires only metadata.
+                dao.savePending(archived.copy(sourceVersion = "fixture-obsolete-epoch",
+                    sourceAddedGeneration = queued.sourceAddedGeneration,
+                    errorMessage = "Obsolete provider epoch"))
+                requireNotNull(device.wait(Until.findObject(By.text("Details")), 8_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.text("Obsolete provider epoch")), 8_000))
+                requireNotNull(device.wait(Until.findObject(By.text("Archive unresolved")), 8_000)).click()
+                requireNotNull(device.wait(Until.findObject(By.text("Archive records")), 8_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.text("0 archived unresolved")), 12_000))
+                assertNull(dao.pendingFor(uri.toString()))
+                assertTrue(dao.unresolvedOperationEvents().any { event -> event.photoUri == uri.toString() })
+                assertEquals(origin, metadata(uri).path)
+                assertEquals(originalHash, hash(uri))
             }
         } finally {
             dao.removePending(listOf(uri.toString()))

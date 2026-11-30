@@ -133,5 +133,8 @@ class GalleryPresentationTest {
         val otherRow = queued(photo(2), right)
         val trash = queued(photo(3), null, "trash")
         assertEquals(listOf(row), ReviewFilter(destination = left).apply(listOf(row, otherRow, trash)))
+        val archived = otherRow.copy(operationState = "quarantined")
+        assertEquals(listOf(row, trash), ReviewFilter().apply(listOf(row, archived, trash)))
+        assertEquals(listOf(archived), ReviewFilter(state = "quarantined").apply(listOf(row, archived, trash)))
     }
 }

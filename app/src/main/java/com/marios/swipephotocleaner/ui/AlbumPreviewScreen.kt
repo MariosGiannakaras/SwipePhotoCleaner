@@ -1,5 +1,6 @@
 package com.marios.swipephotocleaner.ui
 
+import com.marios.swipephotocleaner.data.operationLocked
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.material3.AlertDialog
@@ -84,7 +85,7 @@ fun AlbumPreviewScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
                     }
                     if (onCorrection != null && currentUri != null && photosByUri[currentUri] != null &&
-                        queue.any { it.photoUri == currentUri && it.operationState != "in_flight" }) {
+                        queue.any { it.photoUri == currentUri && !it.operationLocked }) {
                         var menu by remember(currentUri) { mutableStateOf(false) }
                         Box {
                             TextButton(onClick = { menu = true }) { Text("Edit") }
@@ -153,7 +154,7 @@ fun AlbumPreviewScreen(
         AlertDialog(onDismissRequest = { correction = null }, title = { Text("Change local decision?") },
             text = { Text("This only updates the pending list. No files are changed.") },
             confirmButton = { TextButton(onClick = {
-                if (photosByUri[uri] != null && queue.any { it.photoUri == uri && it.operationState != "in_flight" }) onCorrection?.invoke(uri, action, folderChoice)
+                if (photosByUri[uri] != null && queue.any { it.photoUri == uri && !it.operationLocked }) onCorrection?.invoke(uri, action, folderChoice)
                 correction = null; folderChoice = null
             }) { Text("Confirm") } },
             dismissButton = { TextButton(onClick = { correction = null; folderChoice = null }) { Text("Cancel") } })

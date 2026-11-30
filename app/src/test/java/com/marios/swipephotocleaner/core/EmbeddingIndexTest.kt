@@ -111,4 +111,43 @@ class EmbeddingIndexTest {
         assertTrue(groups.all { group -> group.all { it % 2 == group.first() % 2 } })
         println("DENSE_REPEATED_EMBEDDINGS n=${inputs.size} pairs=$comparisons elapsedMs=${(System.nanoTime()-started)/1_000_000}")
     }
+
+    @Test fun equivalentFullEvidenceCanSkipRepeatedPairsWithoutMergingDistinctEvidence() = runBlocking {
+        val items = (0 until 2000).toList()
+        val vector = ByteArray(1024) { (it % 7 + 2).toByte() }
+        var comparisons = 0L
+        val groups = EmbeddingGrouping.cluster(items, vector = { vector },
+            matches = { a, b, cosine ->
+                comparisons++
+                cosine == 1.0 && a % 2 == b % 2
+            }, evidenceKey = { it % 2 })
+        assertEquals(listOf(1000, 1000), groups.map { it.size })
+        assertTrue(groups.all { g -> g.map { it % 2 }.distinct().size == 1 })
+        assertTrue("Only identical full evidence may be reused", comparisons < 4000)
+        println("DENSE_IDENTICAL_EVIDENCE n=${items.size} pairs=$comparisons")
+    }
+
+    @Test fun denseDistinctVectorsPreserveReferenceCosineAndProgress() = runBlocking {
+        val base = ByteArray(1024) { (it % 17 - 8).toByte() }
+        val vectors = List(1024) { index -> base.copyOf().apply { this[index] = (this[index] + 1).toByte() } }
+        var pairs = 0L
+        var last = 0
+        var progressCalls = 0
+        val started = System.nanoTime()
+        val groups = EmbeddingGrouping.cluster(vectors.indices.toList(), vector = { vectors[it] },
+            matches = { a, b, cosine ->
+                if (pairs % 997 == 0L) assertEquals(PhotoSimilarity.cosine(vectors[a], vectors[b]), cosine, 0.0)
+                pairs++
+                cosine >= .92
+            }, progress = { done, total ->
+                assertEquals(vectors.size, total)
+                assertTrue(done >= last)
+                last = done; progressCalls++
+            })
+        assertEquals(listOf(vectors.size), groups.map { it.size })
+        assertEquals(1024L * 1023 / 2, pairs)
+        assertEquals(vectors.size, last)
+        assertTrue(progressCalls > vectors.size / 16)
+        println("DENSE_DISTINCT_EMBEDDINGS n=${vectors.size} pairs=$pairs elapsedMs=${(System.nanoTime()-started)/1_000_000}")
+    }
 }

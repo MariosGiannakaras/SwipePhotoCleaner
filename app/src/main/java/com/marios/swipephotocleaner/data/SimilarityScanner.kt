@@ -267,7 +267,11 @@ class SimilarityScanner(private val context: Context) {
                         a.photo.captureMs, b.photo.captureMs, a.cached.centerHash, b.cached.centerHash, cosine)
                 }, check = { job.ensureActive() },
                 onLimited = { atom -> skipped += atom.members.map { it.photo.uri.toString() } },
-                progress = { done, total -> progress(SimilarityProgress(SimilarityKind.SIMILAR.label, done, total)) })
+                progress = { done, total -> progress(SimilarityProgress(SimilarityKind.SIMILAR.label, done, total)) },
+                evidenceKey = { atom -> atom.representative.let {
+                    // All non-vector inputs to PhotoSimilarity.similarEvidence.
+                    Triple(it.visual, it.photo.captureMs, it.cached.centerHash)
+                } })
             val used = mutableSetOf<Atom>()
             clusters.filter { it.size > 1 }.forEach { append(SimilarityKind.SIMILAR, it); used += it }
             remaining = remaining.filterNot { it in used }

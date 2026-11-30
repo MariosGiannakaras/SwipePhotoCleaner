@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.runtime.saveable.listSaver
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.data.PendingDecision
+import com.marios.swipephotocleaner.data.archivedUnresolved
 import com.marios.swipephotocleaner.data.mediaKindForUri
 
 /** Metadata-only filters intentionally work even when media access is denied.
@@ -29,7 +30,7 @@ data class ReviewFilter(
                 (target == "all" || row.target == target) &&
                 (destination == null || row.target == "folder" && row.destinationPath == destination) &&
                 (media == "all" || kind == if (media == "photo") MediaKind.PHOTO else MediaKind.VIDEO) &&
-                (state == "all" || row.operationState == state) &&
+                (if (state == "all") !row.archivedUnresolved else row.operationState == state) &&
                 (cutoff == null || date != null && date in cutoff..now) &&
                 when (size) {
                     "small" -> bytes != null && bytes in 1L until 1_048_576L

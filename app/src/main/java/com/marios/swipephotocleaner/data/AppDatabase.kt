@@ -128,13 +128,49 @@ interface OrganizerDao {
         }
     }
 
+    /** Preserve an orphan journal while removing it from the active queue.
+     * Only the recovery path may call this after positively observing a
+     * different provider identity and excluding live operations. No receipt
+     * of completed work, Undo, or authorization is created. */
+    @Transaction
+    suspend fun retireObsoleteOperation(expected: PendingDecision): Boolean {
+        if (!expected.operationLocked || pendingFor(expected.photoUri) != expected) return false
+        val old = activeEventFor(expected.photoUri)
+        val archiveId = insertEvent(DecisionEvent(
+            photoUri = expected.photoUri, identity = "unresolved:" + expected.decisionFingerprint(),
+            action = "archive", expectedQueue = expected.decisionFingerprint(), modeKey = null,
+            previousCaptureMs = null, previousId = null, previousVolume = null,
+            expectedCaptureMs = null, expectedId = null, expectedVolume = null,
+            createdAt = System.currentTimeMillis(), state = "unresolved"
+        ))
+        savePredecessor(DecisionPredecessor(archiveId, old?.id, null, expected))
+        removePending(listOf(expected.photoUri))
+        return true
+    }
+
+    /** Atomic metadata-only recovery; uncertain identities retain the URI lock. */
+    @Transaction
+    suspend fun archiveUnresolvedOperations(expected: List<PendingDecision>, obsolete: Set<String>): Boolean {
+        val uris = expected.map { it.photoUri }.toSet()
+        if (expected.isEmpty() || uris.size != expected.size || !uris.containsAll(obsolete) ||
+            expected.any { !it.operationLocked || pendingFor(it.photoUri) != it }) return false
+        for (row in expected) {
+            if (row.photoUri in obsolete) {
+                check(retireObsoleteOperation(row))
+            } else savePending(row.copy(operationState = "quarantined",
+                errorMessage = "Archived unresolved. No retry or file change was authorized. " +
+                    "Restore access and retry verification; this record protects the original URI."))
+        }
+        return true
+    }
+
     /** Review edits are all-or-nothing; stale/in-flight rows cannot be replaced or removed. */
     @Transaction
     suspend fun retargetSelected(uris: Set<String>, rawPath: String): QueueEditResult {
         val path = FolderRules.normalize(rawPath) ?: return QueueEditResult.INVALID_DESTINATION
         val rows = allPending().filter { it.photoUri in uris }
         if (uris.isEmpty() || rows.size != uris.size ||
-            rows.any { it.operationState == "in_flight" || it.target != "folder" })
+            rows.any { it.operationLocked || it.target != "folder" })
             return QueueEditResult.SELECTION_CHANGED
         if (rows.any { FolderRules.sameDirectory(it.originalPath, path) })
             return QueueEditResult.SAME_DESTINATION
@@ -158,7 +194,7 @@ interface OrganizerDao {
         if (target !in listOf("folder", "trash")) return QueueEditResult.INVALID_DESTINATION
         val rows = allPending().filter { it.photoUri in uris }
         if (uris.isEmpty() || rows.size != uris.size ||
-            rows.any { it.operationState == "in_flight" || it.target !in listOf("folder", "trash") })
+            rows.any { it.operationLocked || it.target !in listOf("folder", "trash") })
             return QueueEditResult.SELECTION_CHANGED
         if (path != null && rows.any { FolderRules.sameDirectory(it.originalPath, path) })
             return QueueEditResult.SAME_DESTINATION
@@ -177,7 +213,7 @@ interface OrganizerDao {
     suspend fun keepSelected(rows: List<PendingDecision>, events: List<DecisionEvent>): QueueEditResult {
         val uris = rows.map { it.photoUri }.toSet()
         if (rows.isEmpty() || uris.size != rows.size || events.map { it.photoUri }.toSet() != uris ||
-            events.any { it.action != "keep" } || rows.any { it.operationState == "in_flight" } ||
+            events.any { it.action != "keep" } || rows.any { it.operationLocked } ||
             allPending().filter { it.photoUri in uris }.toSet() != rows.toSet()) return QueueEditResult.SELECTION_CHANGED
         check(correctDecisionSet(events, emptyList(), rows.associateBy { it.photoUri }, emptyMap())) { "Keep state changed" }
         return QueueEditResult.APPLIED
@@ -186,7 +222,7 @@ interface OrganizerDao {
     @Transaction
     suspend fun removeSelected(uris: Set<String>): QueueEditResult {
         val rows = allPending().filter { it.photoUri in uris }
-        if (uris.isEmpty() || rows.size != uris.size || rows.any { it.operationState == "in_flight" })
+        if (uris.isEmpty() || rows.size != uris.size || rows.any { it.operationLocked })
             return QueueEditResult.SELECTION_CHANGED
         removePending(uris.toList())
         return QueueEditResult.APPLIED
@@ -292,6 +328,9 @@ interface OrganizerDao {
         NOT EXISTS (SELECT 1 FROM pending_decisions WHERE photoUri = decision_events.photoUri)""")
     fun observeLocalReviews(): Flow<List<DecisionEvent>>
 
+    @Query("SELECT * FROM decision_events WHERE state = 'unresolved' ORDER BY id DESC")
+    suspend fun unresolvedOperationEvents(): List<DecisionEvent>
+
     @Query("SELECT * FROM decision_events WHERE state = 'active' ORDER BY id DESC LIMIT 1")
     suspend fun latestUndoEvent(): DecisionEvent?
 
@@ -325,7 +364,7 @@ interface OrganizerDao {
             it.action in listOf("keep", "defer") }
         // Keep expresses preservation, not completion of folder sorting.
         // A new folder decision can temporarily supersede it, with exact Undo.
-        val priorKeep = sameReview?.takeIf { it.action == "keep" && event.action == "folder" &&
+        val priorKeep = sameReview?.takeIf { it.action == "keep" && event.action in listOf("folder", "defer") &&
             event.modeKey?.startsWith("pair:") == true &&
             keptFor(uri)?.reviewedAt == it.createdAt }
         if (sameReview != null && priorKeep == null) return false
@@ -385,13 +424,13 @@ interface OrganizerDao {
             val kept = keptFor(uri)
             val review = old?.takeIf { it.identity == event.identity && it.action in listOf("keep", "defer") &&
                 (it.action == "defer" || kept?.reviewedAt == it.createdAt) && pending == null }
-            check(pending == expectedPending[uri] && pending?.operationState != "in_flight" &&
+            check(pending == expectedPending[uri] && pending?.operationLocked != true &&
                 review == expectedReviews[uri] && (kept == null || review?.action == "keep")) {
                 "Local decision changed or Keep identity is unverified"
             }
             // Restore old active event on Undo only if it represented the current exact local state.
             val validOld = old?.takeIf { it.identity == event.identity &&
-                (review == it || pending?.let { row -> row.decisionFingerprint() == it.expectedQueue } == true) }
+                (review == it || pending?.let { row -> !row.operationLocked && row.selectionFingerprint() == it.expectedQueue } == true) }
             if (old != null) closeEvent(old.id, if (validOld != null) "superseded" else "invalid")
             if (pending != null) removePendingChunk(listOf(uri))
             removeKept(uri)
@@ -474,6 +513,16 @@ interface OrganizerDao {
         } else {
             if (event.action !in listOf("keep", "defer") || event.identity != identity) return false
             closeEvent(event.id, "revisited")
+            if (event.action == "defer") {
+                val prior = predecessorFor(event.id)
+                val keep = prior?.priorEventId?.let { eventFor(it) }
+                if (prior?.priorQueue == null && keep?.state == "superseded" && keep.action == "keep" &&
+                    keep.photoUri == uri && keep.identity == identity && prior?.priorReviewedAt == keep.createdAt) {
+                    restoreSuperseded(keep.id)
+                    markKept(KeepReview(uri, keep.createdAt))
+                    return true
+                }
+            }
         }
         removeKept(uri)
         return true
@@ -487,8 +536,8 @@ interface OrganizerDao {
         val pending = pendingFor(event.photoUri)
         val kept = keptFor(event.photoUri)
         val valid = when (event.action) {
-            "folder", "trash" -> pending != null && pending.operationState == "pending" &&
-                pending.decisionFingerprint() == event.expectedQueue && kept == null
+            "folder", "trash" -> pending != null && !pending.operationLocked &&
+                pending.selectionFingerprint() == event.expectedQueue && kept == null
             "keep" -> pending == null && kept?.reviewedAt == event.createdAt
             "defer", "remove" -> pending == null && kept == null
             else -> false
@@ -496,7 +545,7 @@ interface OrganizerDao {
         if (!valid) {
             // In-flight work is not an Undo target; leave its record until
             // consent/recovery resolves the outcome rather than consume it.
-            if (pending?.operationState == "in_flight") return LocalUndoResult.UNAVAILABLE
+            if (pending?.operationLocked == true) return LocalUndoResult.UNAVAILABLE
             closeEvent(id, "invalid")
             return LocalUndoResult.STALE
         }

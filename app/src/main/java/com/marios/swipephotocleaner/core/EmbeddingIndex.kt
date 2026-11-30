@@ -103,17 +103,33 @@ object EmbeddingGrouping {
         override fun equals(other: Any?) = other is VectorKey && bytes.contentEquals(other.bytes)
     }
     private class Prepared(val bytes: ByteArray) {
-        val normSquared = bytes.sumOf { it.toDouble() * it.toDouble() }
+        // 1024 signed-byte products fit exactly in Int. Avoid a double
+        // conversion/multiplication per element for every dense candidate.
+        val normSquared = bytes.sumOf { it.toInt() * it.toInt() }
+        var references = 0
+        var signature: IntArray? = null
         fun cosine(other: Prepared): Double {
-            if (bytes.size != other.bytes.size || bytes.isEmpty() || normSquared == 0.0 ||
-                other.normSquared == 0.0) return -1.0
+            if (bytes.size != other.bytes.size || bytes.isEmpty() || normSquared == 0 ||
+                other.normSquared == 0) return -1.0
             if (this === other) return 1.0
-            var dot = 0.0
-            for (i in bytes.indices) dot += bytes[i].toDouble() * other.bytes[i].toDouble()
-            return (dot / kotlin.math.sqrt(normSquared * other.normSquared)).coerceIn(-1.0, 1.0)
+            var dot = 0
+            for (i in bytes.indices) dot += bytes[i].toInt() * other.bytes[i].toInt()
+            return (dot / kotlin.math.sqrt(normSquared.toDouble() * other.normSquared)).coerceIn(-1.0, 1.0)
         }
     }
     private data class Member<T>(val item: T, val vector: Prepared)
+    private class Group<T> {
+        val members = mutableListOf<T>()
+        val witnesses = mutableListOf<Member<T>>()
+        private val evidence = HashSet<Pair<Prepared, Any>>()
+        fun add(item: T, vector: Prepared, key: Any?) {
+            members += item
+            // Equal embeddings alone are NOT evidence equivalence. Only
+            // callers supplying the full non-vector predicate inputs may
+            // deduplicate otherwise identical verification work.
+            if (key == null || evidence.add(vector to key)) witnesses += Member(item, vector)
+        }
+    }
 
     suspend fun <T> cluster(
         items: List<T>,
@@ -121,44 +137,62 @@ object EmbeddingGrouping {
         matches: (T, T, Double) -> Boolean,
         check: () -> Unit = {},
         onLimited: (T) -> Unit = {},
-        progress: suspend (Int, Int) -> Unit = { _, _ -> }
+        progress: suspend (Int, Int) -> Unit = { _, _ -> },
+        evidenceKey: ((T) -> Any?)? = null
     ): List<List<T>> {
         val index = EmbeddingIndex(items.size)
-        val groups = mutableListOf<MutableList<Member<T>>>()
+        val groups = mutableListOf<Group<T>>()
         val vectors = HashMap<VectorKey, Prepared>()
+        var pairsSinceProgress = 0
         for ((position, item) in items.withIndex()) {
             check()
             val key = VectorKey(vector(item))
             val prepared = vectors.getOrPut(key) { Prepared(key.bytes) }
-            val signature = index.signature(prepared.bytes, check)
+            val signature = prepared.signature ?: index.signature(prepared.bytes, check).also {
+                prepared.signature = it
+            }
             val candidates = index.candidates(signature, check)
             if (candidates.limited) onLimited(item)
             var best = -1
             var bestWorst = Double.NEGATIVE_INFINITY
+            // Per-query only, and only for a vector with repeated witnesses.
+            // All-distinct sets allocate no pair cache, never an N² matrix.
+            var repeatedCosines: MutableMap<Prepared, Double>? = null
             for (candidate in candidates.ids) {
                 check()
                 var worst = 1.0
                 var valid = true
-                for (member in groups[candidate]) {
+                for (member in groups[candidate].witnesses) {
                     check()
-                    val cosine = prepared.cosine(member.vector)
-                    if (!matches(item, member.item, cosine)) { valid = false; break }
+                    val cosine = if (member.vector === prepared || member.vector.references <= 1)
+                        prepared.cosine(member.vector)
+                    else {
+                        val cache = repeatedCosines ?: HashMap<Prepared, Double>().also { repeatedCosines = it }
+                        cache.getOrPut(member.vector) { prepared.cosine(member.vector) }
+                    }
+                    val matchesAll = matches(item, member.item, cosine)
+                    if (++pairsSinceProgress >= 4096) {
+                        progress(position, items.size)
+                        pairsSinceProgress = 0
+                    }
+                    if (!matchesAll) { valid = false; break }
                     worst = minOf(worst, cosine)
                     if (worst < bestWorst) { valid = false; break }
                 }
                 if (valid && (worst > bestWorst || worst == bestWorst &&
-                        (best < 0 || groups[candidate].size > groups[best].size ||
-                            groups[candidate].size == groups[best].size && candidate < best))) {
+                        (best < 0 || groups[candidate].members.size > groups[best].members.size ||
+                            groups[candidate].members.size == groups[best].members.size && candidate < best))) {
                     best = candidate
                     bestWorst = worst
                 }
             }
             if (best < 0) {
                 index.add(signature, groups.size)
-                groups += mutableListOf(Member(item, prepared))
-            } else groups[best] += Member(item, prepared)
+                groups += Group<T>().also { it.add(item, prepared, evidenceKey?.invoke(item)) }
+            } else groups[best].add(item, prepared, evidenceKey?.invoke(item))
+            prepared.references++
             if (position % 16 == 15 || position == items.lastIndex) progress(position + 1, items.size)
         }
-        return groups.map { group -> group.map(Member<T>::item) }
+        return groups.map { it.members }
     }
 }

@@ -31,6 +31,8 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.longClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.marios.swipephotocleaner.data.GalleryPhoto
+import com.marios.swipephotocleaner.data.MediaCatalog
+import kotlinx.coroutines.runBlocking
 import com.marios.swipephotocleaner.data.PendingDecision
 import org.junit.Assert.assertEquals
 import org.junit.After
@@ -80,8 +82,10 @@ class SwipeReleaseDeviceTest {
         check(resolver.update(uri, ContentValues().apply {
             put(MediaStore.MediaColumns.IS_PENDING, 0)
         }, null, null) == 1)
-        val id = ContentUris.parseId(uri)
-        return GalleryPhoto(id, uri, "external_primary", path, name, id, id, 0L)
+        return runBlocking {
+            MediaCatalog(InstrumentationRegistry.getInstrumentation().targetContext).loadPhotos()
+                .single { it.uri == uri }
+        }
     }
 
     private fun waitForDecoded(count: Int) {
@@ -445,7 +449,9 @@ class SwipeReleaseDeviceTest {
         val images = listOf(first, second)
         val queue = images.mapIndexed { index, photo ->
             PendingDecision(photo.uri.toString(), "Pictures/Album/", "folder", photo.path,
-                photo.volume, photo.name, photo.captureMs, photo.modifiedMs, queuedAt = index.toLong())
+                photo.volume, photo.name, photo.captureMs, photo.modifiedMs, sourceSize = photo.size,
+                queuedAt = index.toLong(), sourceGeneration = photo.generation,
+                sourceVersion = photo.databaseVersion, sourceAddedGeneration = photo.addedGeneration)
         }
         val opened = mutableStateOf(first.uri.toString())
         compose.setContent {

@@ -385,6 +385,14 @@ class OrganizerDaoRobolectricTest {
         val deferred = requireNotNull(dao.latestUndoEvent())
         assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoRecorded(deferred.id, deferred.identity))
         assertTrue(dao.observeLocalReviews().first().isEmpty())
+        // Pair-mode deferral may pause organization without permanently
+        // discarding the earlier independent Keep/Trash decision.
+        assertTrue(dao.recordDecision(event(uri, "keep", mode = "keep-trash"), null))
+        assertTrue(dao.recordDecision(event(uri, "defer", mode = "pair:1"), null))
+        assertNull(dao.keptFor(uri))
+        assertTrue(dao.revisitReview(uri, "identity-$uri"))
+        assertNotNull(dao.keptFor(uri))
+        assertEquals("keep", dao.observeLocalReviews().first().single().action)
     }
 
     @Test fun exactIdentityIncludesGenerationAndOtherMediaMetadata() {
@@ -397,6 +405,9 @@ class OrganizerDaoRobolectricTest {
         assertFalse(event.matches(photo.copy(name = "b.jpg")))
         assertFalse(event.matches(photo.copy(size = 31)))
         assertFalse(photo.copy(generation = null, size = 0, modifiedMs = null).hasDecisionIdentity())
+        assertTrue(photo.hasQueueIdentity())
+        assertTrue(photo.copy(size = 0, sizeKnown = false).hasDecisionIdentity())
+        assertFalse(photo.copy(size = 0, sizeKnown = false).hasQueueIdentity())
     }
     @Test fun groupDecisionConflictRollsBackEveryEarlierMember() = runBlocking {
         val old = pending("existing")
@@ -593,6 +604,26 @@ class OrganizerDaoRobolectricTest {
         assertEquals("pair:1", processed.modeKey)
         assertEquals("new-verified-identity", processed.identity)
         assertEquals(LocalUndoResult.STALE, dao.undoRecorded(processed.id, processed.identity))
+    }
+
+    @Test fun verifiedFailedPairDecisionRetargetAndUndoKeepsPriorKeepHistory() = runBlocking {
+        val row = pending("failed-pair")
+        assertTrue(dao.recordDecision(event(row.photoUri, "keep"), null))
+        assertTrue(dao.recordDecision(event(row.photoUri, "folder", row, mode = "pair:1"), row))
+        val failed = row.copy(operationState = "failed", errorMessage = "Prior request not applied")
+        dao.savePending(failed)
+        val trash = row.copy(target = "trash", destinationPath = null)
+        assertTrue(dao.correctDecisionSet(listOf(event(row.photoUri, "trash", trash)), listOf(trash),
+            mapOf(row.photoUri to failed), emptyMap()))
+        val correction = requireNotNull(dao.latestUndoEvent())
+        assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoRecorded(correction.id, correction.identity))
+        assertEquals(failed, dao.pendingFor(row.photoUri))
+        val pairDecision = requireNotNull(dao.latestUndoEvent())
+        assertEquals("folder", pairDecision.action)
+        assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoRecorded(pairDecision.id, pairDecision.identity))
+        assertNull(dao.pendingFor(row.photoUri))
+        assertNotNull(dao.keptFor(row.photoUri))
+        assertEquals("keep", dao.latestUndoEvent()?.action)
     }
 
     @Test fun removalCorrectionCanRestoreExactPendingWithoutPhysicalOperation() = runBlocking {

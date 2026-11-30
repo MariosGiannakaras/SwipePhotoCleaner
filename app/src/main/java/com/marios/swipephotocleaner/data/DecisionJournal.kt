@@ -75,6 +75,11 @@ fun GalleryPhoto.hasDecisionIdentity(): Boolean = !databaseVersion.isNullOrBlank
     addedGeneration?.let { it > 0 } == true && (generation?.let { it > 0 } == true ||
         (sizeKnown && size > 0 && modifiedMs?.let { it > 0 } == true))
 
+/** Physical decisions must be revalidatable as exact queue snapshots.
+ * Keep/defer can still use a generation-backed identity with unknown size. */
+fun GalleryPhoto.hasQueueIdentity(): Boolean = hasDecisionIdentity() &&
+    sizeKnown && size > 0L && modifiedMs?.let { it > 0L } == true
+
 fun PendingDecision.decisionFingerprint(): String {
     val original = arrayOf<Any?>(photoUri, destinationPath, target, originalPath, sourceVolume,
         originalName, captureMs, modifiedMs, sourceSize, expectedName,
@@ -96,3 +101,10 @@ fun DecisionEvent.matches(photo: GalleryPhoto): Boolean =
 fun PendingDecision.selectionFingerprint(): String = copy(
     expectedName = null, expectedSha256 = null, operationState = "pending", errorMessage = null
 ).decisionFingerprint()
+
+/** Unknown operation states fail closed. Quarantine is only local archival;
+ * it retains the URI guard and all recovery evidence. */
+val PendingDecision.operationLocked: Boolean
+    get() = operationState != "pending" && operationState != "failed"
+val PendingDecision.archivedUnresolved: Boolean
+    get() = operationState == "quarantined"

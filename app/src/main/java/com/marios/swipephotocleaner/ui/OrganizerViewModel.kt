@@ -1,5 +1,7 @@
 package com.marios.swipephotocleaner.ui
 
+import com.marios.swipephotocleaner.data.operationLocked
+import com.marios.swipephotocleaner.data.hasQueueIdentity
 import android.app.Application
 import android.app.PendingIntent
 import kotlinx.coroutines.CancellationException
@@ -616,6 +618,10 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             report("Media identity is incomplete. Refresh the gallery and try again.")
             return false
         }
+        if (action in listOf("folder", "trash") && !photo.hasQueueIdentity()) {
+            report("Media size or modification time is unavailable. Refresh before queuing a physical operation.")
+            return false
+        }
         // Home observes provider changes, but Sort deliberately keeps its
         // active deck stable. A cached snapshot alone cannot authorize even
         // a local classification of a file changed by another application.
@@ -710,6 +716,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         val available = snapshot.photos.toHashSet()
                         if (_working.value || photos.any { it.uri.toString() in MediaBatchRuntime.awaitingConsent.value } || photos.any {
                             it.kind != MediaKind.PHOTO || it !in available || !it.hasDecisionIdentity() ||
+                                (action in listOf("folder", "trash") && !it.hasQueueIdentity()) ||
                                 FolderRules.isExcluded(it.path, rules) ||
                                 expectedPending[it.uri.toString()]?.matchesSource(it) == false
                         } || !isGalleryPhotoCurrent(photos.first(), permissionRevision) ||
@@ -756,7 +763,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                             val unresolved = dao.newerActiveEvents(event.id).filter { newer ->
                                 val candidate = available[newer.photoUri]
                                 newer.photoUri in MediaBatchRuntime.awaitingConsent.value ||
-                                    dao.pendingFor(newer.photoUri)?.operationState == "in_flight" ||
+                                    dao.pendingFor(newer.photoUri)?.operationLocked == true ||
                                     candidate == null || !newer.matches(candidate) ||
                                     !verifyDecisionSource(candidate, permissionRevision)
                             }.map { it.id }.toSet()
@@ -836,6 +843,18 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun archiveUnresolvedOperations(rows: List<PendingDecision>) {
+        val uris = rows.map { it.photoUri }.toSet()
+        editReview(uris, {
+            val archived = operations.archiveUnresolved(rows) {
+                _working.value || MediaBatchRuntime.awaitingConsent.value.isNotEmpty()
+            }
+            if (archived) QueueEditResult.APPLIED else QueueEditResult.SELECTION_CHANGED
+        }) { success ->
+            if (success) report("Unresolved records archived locally. No files changed. Archived locks are retained until verification.")
+        }
+    }
+
     fun changeDestinations(uris: Set<String>, pathRaw: String, expected: List<PendingDecision>? = null, onResult: (Boolean) -> Unit = {}) =
         editReview(uris, { reversibleReviewChange(uris, "folder", pathRaw, expected) }, onResult)
 
@@ -867,7 +886,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         val path = if (action == "folder") rawPath?.let(FolderRules::normalize)
             ?: return QueueEditResult.INVALID_DESTINATION else null
         val rows = dao.allPending().filter { it.photoUri in uris }
-        if (rows.size != uris.size || (expected != null && rows.toSet() != expected.toSet()) || rows.any { it.operationState == "in_flight" })
+        if (rows.size != uris.size || (expected != null && rows.toSet() != expected.toSet()) || rows.any { it.operationLocked })
             return QueueEditResult.SELECTION_CHANGED
         if (path != null && rows.any { FolderRules.sameDirectory(it.originalPath, path) })
             return QueueEditResult.SAME_DESTINATION

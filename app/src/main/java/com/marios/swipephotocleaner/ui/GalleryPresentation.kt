@@ -3,6 +3,7 @@ package com.marios.swipephotocleaner.ui
 import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.PendingDecision
+import com.marios.swipephotocleaner.data.archivedUnresolved
 import com.marios.swipephotocleaner.data.matchesSource
 import java.util.Locale
 
@@ -39,7 +40,7 @@ internal fun destinationPreviews(
     photos: List<GalleryPhoto>
 ): Map<String, GalleryPhoto?> {
     val photosByUri = photos.associateBy { it.uri.toString() }
-    val queuedByPath = pending.filter { it.target == "folder" }.groupBy { it.destinationPath }
+    val queuedByPath = pending.filter { it.target == "folder" && !it.archivedUnresolved }.groupBy { it.destinationPath }
     val actualByDirectory = mutableMapOf<String, GalleryPhoto>()
     fun directory(path: String) = path.trimEnd('/').lowercase(Locale.ROOT)
     val wanted = paths.map(::directory).toSet()

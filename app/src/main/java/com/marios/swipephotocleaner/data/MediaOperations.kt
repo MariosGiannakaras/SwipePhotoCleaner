@@ -125,7 +125,7 @@ class MediaOperations(
             withContext(Dispatchers.IO) {
                 require(queue.isNotEmpty() && (trash == (destination == null)) && queue.all {
                     it.target == (if (trash) "trash" else "folder") && it.destinationPath == destination &&
-                        it.operationState != "in_flight"
+                        !it.operationLocked
                 }) { "Selection changed. Review it again." }
                 for (entry in queue) {
                     val uri = Uri.parse(entry.photoUri)
@@ -234,7 +234,7 @@ class MediaOperations(
         withContext(Dispatchers.IO) {
         dao.allPending().forEach { entry ->
             if (shouldSkip(entry.photoUri)) return@forEach
-            if (entry.operationState != "in_flight" && entry.target != "trash") return@forEach
+            if (!entry.operationLocked && entry.target != "trash") return@forEach
             try {
                 val current = read(Uri.parse(entry.photoUri))
                 if (shouldSkip(entry.photoUri)) return@forEach
@@ -243,7 +243,7 @@ class MediaOperations(
                         dao.completeVerifiedTrash(entry.photoUri)
                     entry.target == "folder" && matchedMove(entry, current) ->
                         completeMove(entry, requireNotNull(current))
-                    entry.operationState == "in_flight" && entry.target == "folder" &&
+                    entry.operationLocked && entry.target == "folder" &&
                         current?.volume == entry.sourceVolume && sameIdentity(entry, current) &&
                         !current.isPending && !current.isTrashed &&
                         current.path == entry.originalPath &&
@@ -256,15 +256,15 @@ class MediaOperations(
                             expectedSha256 = null,
                             errorMessage = "Prior move did not complete. Reconfirm to retry."
                         ))
-                    entry.operationState == "in_flight" && entry.target == "trash" &&
+                    entry.operationLocked && entry.target == "trash" &&
                         current != null && !current.isTrashed && !current.isPending && sameIdentity(entry, current) ->
                         dao.savePending(entry.copy(
                             operationState = "pending",
                             errorMessage = "System trash was not completed. Reconfirm to retry."
                         ))
-                    entry.operationState == "in_flight" ->
+                    entry.operationLocked && !entry.archivedUnresolved ->
                         dao.savePending(entry.copy(errorMessage =
-                            "Previous operation cannot be verified. Do not retry until reviewed."))
+                            "Previous operation cannot be verified. Retry verification or archive the unresolved record."))
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -279,6 +279,33 @@ class MediaOperations(
         }
     }
 
+    /** Archive only local records, never repeat a physical request. A missing
+     * row or permission failure is not positive proof of replacement. A
+     * stable, accessible, distinct provider incarnation may retire the old
+     * lock, preserving its complete snapshot as non-Undo history. Caller
+     * holds the global queue lock and excludes active work/consent. */
+    suspend fun archiveUnresolved(expected: List<PendingDecision>, busy: () -> Boolean): Boolean =
+        operationLock.withLock {
+            withContext(Dispatchers.IO) {
+                if (busy() || expected.isEmpty() || expected.any { !it.operationLocked }) return@withContext false
+                val obsolete = mutableSetOf<String>()
+                for (entry in expected) {
+                    currentCoroutineContext().ensureActive()
+                    if (busy() || dao.pendingFor(entry.photoUri) != entry) return@withContext false
+                    val current = try { read(Uri.parse(entry.photoUri)) }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { null }
+                    if (current != null && !current.isPending && current.volume == entry.sourceVolume &&
+                        !current.version.isNullOrBlank() && !entry.sourceVersion.isNullOrBlank() &&
+                        current.addedGeneration != null && entry.sourceAddedGeneration != null &&
+                        (current.version != entry.sourceVersion || current.addedGeneration != entry.sourceAddedGeneration))
+                        obsolete += entry.photoUri
+                }
+                if (busy()) return@withContext false
+                dao.archiveUnresolvedOperations(expected, obsolete)
+            }
+        }
+
     suspend fun executeAfterConsent(
         queue: List<PendingDecision>, trash: Boolean,
         onProgress: suspend (processed: Int, verified: Int) -> Unit = { _, _ -> }
@@ -290,6 +317,7 @@ class MediaOperations(
             for ((index, entry) in queue.withIndex()) {
                 currentCoroutineContext().ensureActive()
                 try {
+                    check(!entry.archivedUnresolved) { "Archived operation requires verification." }
                     val uri = Uri.parse(entry.photoUri)
                     check(mediaKindForUri(uri) != null) { "Invalid MediaStore row." }
                     if (trash) {
@@ -314,8 +342,8 @@ class MediaOperations(
                     val current = dao.pendingFor(entry.photoUri)
                     if (current != null) {
                         dao.savePending(current.copy(
-                            operationState = if (current.operationState == "in_flight")
-                                "in_flight" else "failed",
+                            operationState = if (current.operationLocked)
+                                current.operationState else "failed",
                             errorMessage = lastError
                         ))
                     }
@@ -331,7 +359,7 @@ class MediaOperations(
         val kind = mediaKindForUri(uri) ?: error("Invalid MediaStore row.")
         val label = if (kind == MediaKind.VIDEO) "Video" else "Photo"
         // Fail closed on uncertain interrupted changes: only reconciliation can clear in_flight.
-        if (entry.operationState == "in_flight") {
+        if (entry.operationLocked) {
             val current = read(uri)
             if (matchedMove(entry, current)) {
                 completeMove(entry, requireNotNull(current))

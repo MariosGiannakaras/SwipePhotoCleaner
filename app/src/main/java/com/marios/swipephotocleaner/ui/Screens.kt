@@ -1,5 +1,7 @@
 package com.marios.swipephotocleaner.ui
 
+import com.marios.swipephotocleaner.data.operationLocked
+import com.marios.swipephotocleaner.data.archivedUnresolved
 import android.net.Uri
 import android.text.format.Formatter
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -159,10 +161,12 @@ fun HomeScreen(
     aliases: Map<String, String> = emptyMap(),
     storageHeader: @Composable () -> Unit = {}
 ) {
+    val actionablePending = remember(pending) { pending.filterNot { it.archivedUnresolved } }
+    val archivedCount = pending.size - actionablePending.size
     val activePaths = remember(pairs) { pairs.flatMap { listOf(it.leftPath, it.rightPath) }.toSet() }
     val previews = remember(activePaths, pending, photos) { destinationPreviews(activePaths, pending, photos) }
     val pendingCounts = remember(pending) {
-        pending.filter { it.target == "folder" }.groupingBy { it.destinationPath }.eachCount()
+        actionablePending.filter { it.target == "folder" }.groupingBy { it.destinationPath }.eachCount()
     }
     val listState = rememberLazyListState()
     val reorder = rememberPairReorder(pairs, listState, onReorder)
@@ -177,7 +181,7 @@ fun HomeScreen(
         ) {
             item(key = "storage-usage") { storageHeader() }
             item(key = "whole-gallery-modes") {
-                val trashCount = pending.count { it.target == "trash" }
+                val trashCount = actionablePending.count { it.target == "trash" }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val compact = maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.25f
                     if (compact) {
@@ -197,8 +201,10 @@ fun HomeScreen(
             }
             item(key = "all-pending") {
                 FilledTonalButton(onClick = { onReview(null, false) }, modifier = Modifier.fillMaxWidth().testTag("homeAllPending")) {
-                    Text("All pending (${pending.size})")
+                    Text("All pending (${actionablePending.size})")
                 }
+                if (archivedCount > 0) Text("$archivedCount archived unresolved · open All pending to inspect",
+                    style = MaterialTheme.typography.bodySmall)
             }
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -282,7 +288,7 @@ fun HomeScreen(
                 }
             }
             // A removed or edited pair never makes its queued destinations inaccessible.
-            val oldPaths = pending.filter { it.target == "folder" }
+            val oldPaths = pending.filter { it.target == "folder" && !it.archivedUnresolved }
                 .mapNotNull { it.destinationPath }
                 .filter { it !in activePaths }.distinct()
             if (oldPaths.isNotEmpty()) {
@@ -869,7 +875,7 @@ internal fun SortDeckScreen(
     val undoPending = remember(pending) { pending.associateBy { it.photoUri } }
     val undoEvent = remember(undoEvents, undoPhotos, undoPending) { undoEvents?.firstOrNull { event ->
         undoPhotos[event.photoUri]?.let(event::matches) == true &&
-            undoPending[event.photoUri]?.operationState != "in_flight"
+            undoPending[event.photoUri]?.operationLocked != true
     } }
     val reviewByUri = remember(localReviews) { localReviews.orEmpty().associateBy { it.photoUri } }
     val comparisonActions = ComparisonActions(
@@ -933,8 +939,8 @@ internal fun SortDeckScreen(
     // Show exact current classifications plus verified historical work for
     // this scope. A moved photo still visible here counts only once.
     val pendingByUri = remember(pending) { pending.associateBy { it.photoUri } }
-    val currentPending = scoped.count { photo -> pendingByUri[photo.uri.toString()]?.matchesSource(photo) == true }
-    val blockedCount = scoped.count { photo -> pendingByUri[photo.uri.toString()]?.matchesSource(photo) == false }
+    val currentPending = scoped.count { photo -> pendingByUri[photo.uri.toString()]?.let { !it.operationLocked && it.matchesSource(photo) } == true }
+    val blockedCount = scoped.count { photo -> pendingByUri[photo.uri.toString()]?.let { it.operationLocked || !it.matchesSource(photo) } == true }
     val currentProcessed = scoped.count { photo ->
         val uri = photo.uri.toString()
         uri in processedUris && uri !in savedPendingUris
@@ -1047,9 +1053,9 @@ internal fun SortDeckScreen(
 
     val pendingTrash = pair == null
     val queues = remember(pair, pending) {
-        if (pair == null) listOf(null to pending.count { it.target == "trash" })
+        if (pair == null) listOf(null to pending.count { it.target == "trash" && !it.archivedUnresolved })
         else listOf(pair.leftPath, pair.rightPath).map { path ->
-            path to pending.count { it.target == "folder" && it.destinationPath == path }
+            path to pending.count { it.target == "folder" && it.destinationPath == path && !it.archivedUnresolved }
         }
     }
     val pendingCount = queues.sumOf { it.second }
@@ -1510,7 +1516,8 @@ fun ReviewScreen(
     onKeep: (List<PendingDecision>) -> Unit = {},
     canExecute: (PendingDecision) -> Boolean = { true },
     onScrollChanged: (Int, Int) -> Unit = { _, _ -> },
-    onRetryVerification: () -> Unit = {}
+    onRetryVerification: () -> Unit = {},
+    onArchiveUnresolved: (List<PendingDecision>) -> Unit = {}
 ) {
     val wholeQueue = remember(pending, isTrash, path) { reviewQueue(pending, path, isTrash) }
     val queue = visibleQueue ?: remember(wholeQueue, filter) { filter.apply(wholeQueue) }
@@ -1529,7 +1536,7 @@ fun ReviewScreen(
     val showSelection = selectionMode && queue.isNotEmpty()
     var pressedUri by remember(queue) { mutableStateOf<String?>(null) }
     val selectableUris = remember(queue) {
-        queue.filter { it.operationState != "in_flight" }.map { it.photoUri }.toSet()
+        queue.filter { !it.operationLocked }.map { it.photoUri }.toSet()
     }
     val allSelected = selectableUris.isNotEmpty() && selected.containsAll(selectableUris)
     val photosByUri = remember(photos) { photos.associateBy { it.uri.toString() } }
@@ -1539,7 +1546,9 @@ fun ReviewScreen(
     var destinationRows by remember { mutableStateOf<List<PendingDecision>>(emptyList()) }
     var destinationText by rememberSaveable { mutableStateOf("") }
     var showingErrors by remember { mutableStateOf(false) }
-    val problemEntries = remember(queue) { queue.filter { !it.errorMessage.isNullOrBlank() } }
+    val problemEntries = remember(queue) { queue.filter { it.operationLocked || !it.errorMessage.isNullOrBlank() } }
+    val archivedCount = wholeQueue.count { it.archivedUnresolved }
+    var confirmArchive by remember { mutableStateOf<List<PendingDecision>?>(null) }
     val gridState = rememberLazyGridState(
         initialFirstVisibleItemIndex = initialScroll,
         initialFirstVisibleItemScrollOffset = initialScrollOffset
@@ -1566,7 +1575,7 @@ fun ReviewScreen(
             }
             TextButton(
                 onClick = onToggleMode,
-                enabled = queue.isNotEmpty(),
+                enabled = selectableUris.isNotEmpty(),
                 modifier = Modifier.testTag("reviewSelectionToggle")
             ) {
                 Text(if (showSelection) "Done" else "Select")
@@ -1578,7 +1587,7 @@ fun ReviewScreen(
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(if (includesVideo) {
+                Text(if (filter.state == "quarantined") "${queue.size} archived unresolved" else if (includesVideo) {
                     if (queue.size == 1) "1 pending item" else "${queue.size} pending items"
                 } else if (queue.size == 1) "1 pending photo" else "${queue.size} pending photos")
                 if (filter != ReviewFilter()) Text("${queue.size} of ${wholeQueue.size}",
@@ -1599,6 +1608,14 @@ fun ReviewScreen(
             }
         }
         BatchStatusStrip(batchReceipt, onDismissBatchReceipt)
+        if (archivedCount > 0 || filter.state == "quarantined") Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(if (filter.state == "quarantined") "Archived records protect media until verifiable."
+                else "$archivedCount archived unresolved", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = { onFilter(ReviewFilter(state = if (filter.state == "quarantined") "all" else "quarantined")) }) {
+                Text(if (filter.state == "quarantined") "Pending" else "Inspect")
+            }
+        }
         if (problemEntries.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -1711,6 +1728,7 @@ fun ReviewScreen(
                         val stateLabel = when (item.operationState) {
                             "pending" -> null
                             "in_flight" -> "Awaiting verification"
+                            "quarantined" -> "Archived unresolved"
                             "failed" -> "Needs review"
                             else -> "Check status"
                         }
@@ -1804,7 +1822,7 @@ fun ReviewScreen(
             .eachCount().entries.take(6).joinToString("; ") { "${it.value} → ${it.key}" } +
             (if (rows.map { it.target to it.destinationPath }.distinct().size > 6) "; more destinations" else "")
     fun stillSelected(rows: List<PendingDecision>) =
-        rows.isNotEmpty() && rows.toSet() == selectedRows.toSet() && rows.all { it.operationState != "in_flight" }
+        rows.isNotEmpty() && rows.toSet() == selectedRows.toSet() && rows.all { !it.operationLocked }
     confirmKeep?.let { rows -> AlertDialog(onDismissRequest = { confirmKeep = null },
         title = { Text("Keep selected media?") },
         text = { Text("${rows.size} items. Previous: " + previousDecisions(rows) + ". Remove these items from pending and mark them kept. No files change.") },
@@ -1848,7 +1866,7 @@ fun ReviewScreen(
                         }
                     }
                     options("Media", listOf("all" to "All media", "photo" to "Photos", "video" to "Videos"), draft.media) { draft = draft.copy(media = it) }
-                    options("Status", listOf("all" to "All states", "pending" to "Pending", "failed" to "Needs attention", "in_flight" to "Awaiting verification"), draft.state) { draft = draft.copy(state = it) }
+                    options("Status", listOf("all" to "Active states", "pending" to "Pending", "failed" to "Needs attention", "in_flight" to "Awaiting verification", "quarantined" to "Archived unresolved"), draft.state) { draft = draft.copy(state = it) }
                     options("Size", listOf("all" to "Any size", "small" to "Under 1 MB", "medium" to "1–10 MB", "large" to "10 MB or more", "unknown" to "Unknown"), draft.size) { draft = draft.copy(size = it) }
                     options("Capture date", listOf("0" to "Any time", "7" to "Last 7 days", "30" to "Last 30 days", "365" to "Last year"), draft.days.toString()) { draft = draft.copy(days = it.toInt()) }
                 }
@@ -1870,7 +1888,7 @@ fun ReviewScreen(
                 Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                     problemEntries.forEach { item ->
                         Text(item.originalName, style = MaterialTheme.typography.titleSmall)
-                        Text(item.errorMessage.orEmpty())
+                        Text(item.errorMessage ?: "Previous operation has not been verified.")
                         Spacer(Modifier.height(10.dp))
                     }
                 }
@@ -1879,12 +1897,27 @@ fun ReviewScreen(
                 TextButton(onClick = { showingErrors = false }) { Text("Close") }
             },
             dismissButton = {
-                if (problemEntries.any { it.operationState == "in_flight" })
+                if (problemEntries.any { it.operationLocked }) Column {
                     TextButton(enabled = !busy, onClick = { showingErrors = false; onRetryVerification() }) {
                         Text("Retry verification")
                     }
+                    TextButton(enabled = !busy, onClick = {
+                        showingErrors = false
+                        confirmArchive = problemEntries.filter { it.operationLocked }
+                    }) { Text("Archive unresolved") }
+                }
             }
         )
+    }
+    confirmArchive?.let { rows ->
+        AlertDialog(onDismissRequest = { confirmArchive = null },
+            title = { Text("Archive ${rows.size} unresolved records?") },
+            text = { Text("This changes only local history, not your media, and does not retry or count an operation as completed. " +
+                "Unverifiable records stay protected in Archived unresolved. Only a positively verified replacement identity can release an obsolete lock. " +
+                "Restore access and retry verification when possible.") },
+            confirmButton = { TextButton(enabled = !busy && rows.all { it in wholeQueue && it.operationLocked },
+                onClick = { confirmArchive = null; onArchiveUnresolved(rows) }) { Text("Archive records") } },
+            dismissButton = { TextButton(onClick = { confirmArchive = null }) { Text("Cancel") } })
     }
     if (changeDestination) {
         AlertDialog(

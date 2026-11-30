@@ -1,5 +1,7 @@
 package com.marios.swipephotocleaner.ui
 
+import com.marios.swipephotocleaner.data.operationLocked
+import com.marios.swipephotocleaner.data.hasQueueIdentity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -43,7 +45,7 @@ internal data class ComparisonActions(
         val uri = photo.uri.toString()
         pending[uri]?.let {
             return if (uri in kept) "Unavailable · conflicting local decisions"
-            else if (it.operationState == "in_flight" || !it.matchesSource(photo)) "Unavailable pending · ${it.operationState}"
+            else if (it.operationLocked || !it.matchesSource(photo)) "Unavailable pending · ${it.operationState}"
             else if (it.target == "trash") "Pending trash · ${it.operationState}"
             else "Pending ${it.destinationPath} · ${it.operationState}"
         }
@@ -85,6 +87,7 @@ internal fun ComparisonActionDialog(
     val eligible = photos.filter(::unchanged)
     val chosen = photos.filter { it.uri.toString() in selected }
     val valid = chosen.isNotEmpty() && chosen.all(::unchanged) &&
+        (action !in listOf("folder", "trash") || chosen.all { it.hasQueueIdentity() }) &&
         (action != "folder" || folder != null && chosen.none { FolderRules.sameDirectory(it.path, folder!!) })
     if (pickingFolder) {
         FolderPicker(actions.paths, actions.allPhotos,

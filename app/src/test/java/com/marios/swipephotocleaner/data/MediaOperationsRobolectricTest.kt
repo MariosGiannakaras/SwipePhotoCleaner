@@ -516,6 +516,36 @@ class MediaOperationsRobolectricTest {
         assertTrue(runCatching { ops.prepareTrashRequest(listOf(trash)) }.isFailure)
     }
 
+    @Test fun unresolvedArchiveRetainsProtectionUntilPositiveReplacementAndNeverMutatesProvider() = runBlocking {
+        val row = photo(206).copy(operationState = "in_flight", expectedName = "old.jpg", expectedSha256 = "unverified-hash")
+        val dao = database.dao()
+        dao.savePending(row)
+        val before = provider.items.getValue(206).file.readBytes()
+        val unavailable = MediaOperations(context, dao, versionFor = { null })
+        assertFalse(unavailable.archiveUnresolved(listOf(row)) { true })
+        assertEquals(row, dao.pendingFor(row.photoUri))
+        assertTrue(unavailable.archiveUnresolved(listOf(row)) { false })
+        val archived = requireNotNull(dao.pendingFor(row.photoUri))
+        assertTrue(archived.archivedUnresolved)
+        assertTrue(archived.operationLocked)
+        assertEquals(row.expectedSha256, archived.expectedSha256)
+        assertEquals(QueueEditResult.SELECTION_CHANGED, dao.removeSelected(setOf(row.photoUri)))
+        assertEquals(QueueEditResult.SELECTION_CHANGED, dao.retargetUnified(setOf(row.photoUri), "trash", null))
+        assertFalse(unavailable.archiveUnresolved(listOf(row)) { false }) // stale inspected snapshot
+        unavailable.reconcileInterrupted()
+        assertEquals(archived, dao.pendingFor(row.photoUri))
+        assertTrue(dao.unresolvedOperationEvents().isEmpty())
+        val rebuilt = MediaOperations(context, dao, versionFor = { "replacement-db" })
+        assertTrue(rebuilt.archiveUnresolved(listOf(archived)) { false })
+        assertNull(dao.pendingFor(row.photoUri))
+        val record = dao.unresolvedOperationEvents().single()
+        assertEquals("archive", record.action)
+        assertEquals(archived, dao.predecessorFor(record.id)?.priorQueue)
+        assertEquals(LocalUndoResult.STALE, dao.undoRecorded(record.id, record.identity))
+        assertEquals(0, provider.updateCount)
+        assertArrayEquals(before, provider.items.getValue(206).file.readBytes())
+    }
+
     private data class FakePhoto(
         val id: Long,
         var volume: String,

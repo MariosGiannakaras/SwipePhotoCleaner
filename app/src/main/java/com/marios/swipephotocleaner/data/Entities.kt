@@ -35,7 +35,7 @@ data class PendingDecision(
     val sourceSize: Long? = null, // MediaStore SIZE at swipe time, checked again before move
     val expectedName: String? = null,
     val expectedSha256: String? = null,
-    val operationState: String = "pending", // pending, in_flight, failed
+    val operationState: String = "pending", // pending, in_flight, failed, quarantined (locked)
     val errorMessage: String? = null,
     val queuedAt: Long = System.currentTimeMillis(),
     val sourceGeneration: Long? = null, // provider generation at the decision, if available

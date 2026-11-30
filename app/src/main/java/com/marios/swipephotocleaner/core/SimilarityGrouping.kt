@@ -6,6 +6,7 @@ package com.marios.swipephotocleaner.core
  * of the same representation repeatedly. Disjoint output avoids double-counts.
  */
 object SimilarityGrouping {
+    private data class Member<T>(val item: T, val hash: Long, val alternate: Long?)
     suspend fun <T> cluster(
         items: List<T>, radius: Int, hash: (T) -> Long,
         matches: suspend (T, T) -> Boolean, check: () -> Unit = {},
@@ -14,7 +15,8 @@ object SimilarityGrouping {
     ): List<List<T>> {
         val index = HammingIndex<Int>()
         val alternateIndex = HammingIndex<Int>()
-        val groups = mutableListOf<MutableList<T>>()
+        val groups = mutableListOf<MutableList<Member<T>>>()
+        var pairsSinceProgress = 0
         for ((position, item) in items.withIndex()) {
             check()
             val h = hash(item)
@@ -32,14 +34,20 @@ object SimilarityGrouping {
                 var valid = true
                 for (member in groups[candidate]) {
                     check()
-                    val other = hash(member)
+                    val other = member.hash
                     val cross = minOf(alternate?.let { PhotoSimilarity.distance(it, other) } ?: Int.MAX_VALUE,
-                        alternateHash?.invoke(member)?.let { PhotoSimilarity.distance(h, it) } ?: Int.MAX_VALUE)
+                        member.alternate?.let { PhotoSimilarity.distance(h, it) } ?: Int.MAX_VALUE)
                     val d = minOf(PhotoSimilarity.distance(h, other), cross.takeIf { it <= 6 } ?: Int.MAX_VALUE)
                     // A complete-link worst distance can only increase.
                     // Do not run another expensive raster comparison for a
                     // group that can no longer beat the best verified fit.
-                    if (d > radius || d > bestDistance || !matches(item, member)) { valid = false; break }
+                    if (d > radius || d > bestDistance) { valid = false; break }
+                    val verified = matches(item, member.item)
+                    if (++pairsSinceProgress >= 128) {
+                        progress(position, items.size)
+                        pairsSinceProgress = 0
+                    }
+                    if (!verified) { valid = false; break }
                     distance = maxOf(distance, d)
                 }
                 if (valid && (distance < bestDistance || distance == bestDistance &&
@@ -51,11 +59,11 @@ object SimilarityGrouping {
             if (best < 0) {
                 index.add(h, groups.size)
                 alternate?.let { alternateIndex.add(it, groups.size) }
-                groups += mutableListOf(item)
-            } else groups[best] += item
+                groups += mutableListOf(Member(item, h, alternate))
+            } else groups[best] += Member(item, h, alternate)
             if (position % 16 == 15 || position == items.lastIndex) progress(position + 1, items.size)
         }
-        return groups
+        return groups.map { group -> group.map { it.item } }
     }
 }
 
