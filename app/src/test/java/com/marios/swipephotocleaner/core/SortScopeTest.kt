@@ -128,12 +128,24 @@ class SortScopeTest {
         assertEquals(0.5f, initial.fraction, 0.0001f)
         val removed = SortWorkProgress(8, 2, 1, 0, 2)
         assertEquals(initial.fraction, removed.fraction, 0.0001f)
-        val oneStillInScope = SortWorkProgress(9, 2, 1, 1, 2)
+        val oneStillInScope = SortWorkProgress(9, 2, 1, 1, 1)
         assertEquals(1, oneStillInScope.processedOutsideScope)
         assertEquals(initial.fraction, oneStillInScope.fraction, 0.0001f)
         assertEquals(0f, SortWorkProgress(0, 0, 0, 0, 0).fraction, 0.0001f)
         // The other five include deferred, unclassified or blocked items:
         // none are automatically counted as completed.
         assertEquals(5L, oneStillInScope.completed)
+    }
+    @Test fun pendingAgainDoesNotAddHistoricalWorkToCurrentMembership() {
+        val previouslyProcessed = SortWorkProgress(2, 0, 0, 1, 0)
+        val history = listOf("photo1" to "identity", "photo1" to "identity")
+        val current = setOf("photo1" to "identity", "photo2" to "identity2")
+        val pendingAgain = SortWorkProgress(2, 1, 0, 0, historicalOutsideScope(history, current))
+        assertEquals(1, historicalOutsideScope(history, setOf("photo1" to "replacement")))
+        assertEquals(previouslyProcessed.fraction, pendingAgain.fraction, 0.0001f)
+        assertEquals(2L, pendingAgain.totalWork)
+        assertEquals(0f, SortWorkProgress(2, 0, 0, 0, 0).fraction, 0.0001f)
+        assertEquals("pair:1", baseSortMode("pair:1:scope:hash:similar:group"))
+        assertEquals("keep-trash", baseSortMode("keep-trash:similar:group"))
     }
 }

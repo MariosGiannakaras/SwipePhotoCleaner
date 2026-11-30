@@ -52,6 +52,7 @@ import com.marios.swipephotocleaner.data.MediaBatchRuntime
 import com.marios.swipephotocleaner.data.recoverableRoomRows
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
@@ -71,10 +72,14 @@ data class GallerySnapshot(
     val batchRevision: Long = 0L,
     val photoFailed: Boolean = false,
     val videoFailed: Boolean = false
-)
+) {
+    private val exactPhotos = photos.toHashSet()
+    fun contains(photo: GalleryPhoto): Boolean = photo in exactPhotos
+}
 
 class OrganizerViewModel(application: Application) : AndroidViewModel(application) {
-    private val dao = AppDatabase.get(application).dao()
+    private val database = AppDatabase.get(application)
+    private val dao = database.dao()
     // Only the non-authoritative UI scope lives in preferences. Queue, Keep,
     // and all progress/Undo transactions continue to use Room.
     private val scopes = application.getSharedPreferences("sort_scopes", android.content.Context.MODE_PRIVATE)
@@ -155,22 +160,19 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
 
     // A failed Room collection must withdraw the stale list, not crash the
     // ViewModel or turn unknown data into a real, actionable empty queue.
-    private fun <T> observeSafely(name: String, source: Flow<List<T>>) =
+    private fun <T> observeSafely(name: String, source: Flow<T>) =
         recoverableRoomRows(source, onFault = { failed ->
             _storageFaults.update { if (failed) it + name else it - name }
         }).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    val decisions = observeSafely("decision snapshot", database.invalidationTracker.createFlow(
+        "pending_decisions", "keep_reviews", "decision_events", "sort_progress"
+    ).map { dao.decisionSnapshot() })
     val pairs = observeSafely("pairs", dao.observePairs())
-    val pending = observeSafely("pending", dao.observePending())
     val destinationAliases = observeSafely("destination aliases", dao.observeDestinationAliases())
     val exclusions = observeSafely("exclusions", dao.observeExclusions())
-    val kept = observeSafely("kept", dao.observeKept())
-    val localReviews = observeSafely("local reviews", dao.observeLocalReviews())
-    val undoEvents = observeSafely("decision history", dao.observeUndoEvent())
-    val processedEvents = observeSafely("processed decisions", dao.observeProcessedEvents())
     val batchReceipts = observeSafely("batch receipt", dao.observeBatchReceipt())
     val operationHistory = observeSafely("operation history", dao.observeOperationHistory())
-    val progressKeys = observeSafely("sort progress", dao.observeProgressKeys())
 
     // A retained ViewModel survives Activity recreation without stuffing a
     // potentially large Select all list into the Android saved-state Bundle.
@@ -204,7 +206,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             permissionRevision > 0 && permissionRevision == permissionSequence.get() &&
             permissionRevision == activePermissionRevision &&
             snapshot.permissionRevision == permissionRevision &&
-            snapshot.batchRevision == MediaBatchRuntime.mediaRevision.value && photo in snapshot.photos
+            snapshot.batchRevision == MediaBatchRuntime.mediaRevision.value && snapshot.contains(photo)
     }
 
     /** Revalidate the provider as well as the active permission/batch snapshot.
@@ -320,16 +322,19 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 // MediaStore IDs are shared by collections in a volume. If an
                 // external type conversion races the separate queries, discard
                 // ambiguous rows rather than expose two decisions for one ID.
-                val ambiguous = (images + videos).groupingBy { it.volume to it.id }
-                    .eachCount().filterValues { it > 1 }.keys
-                val gallery = sortGallery((images + videos).filter { (it.volume to it.id) !in ambiguous })
+                val allFailed = (photoAccess == MediaAccess.DENIED || photoFailed) &&
+                    (videoAccess == MediaAccess.DENIED || videoFailed) && (photoFailed || videoFailed)
+                val readySnapshot = withContext(Dispatchers.Default) {
+                    val all = images + videos
+                    val ambiguous = all.groupingBy { it.volume to it.id }.eachCount().filterValues { it > 1 }.keys
+                    val gallery = sortGallery(all.filter { (it.volume to it.id) !in ambiguous })
+                    GallerySnapshot(permissionRevision, gallery, failed = allFailed,
+                        batchRevision = batchRevision, photoFailed = photoFailed, videoFailed = videoFailed)
+                }
                 if (generation != refreshGeneration.get() ||
                     permissionRevision != permissionSequence.get() ||
                     batchRevision != MediaBatchRuntime.mediaRevision.value) return@launch
-                val allFailed = (photoAccess == MediaAccess.DENIED || photoFailed) &&
-                    (videoAccess == MediaAccess.DENIED || videoFailed) && (photoFailed || videoFailed)
-                _gallerySnapshot.value = GallerySnapshot(permissionRevision, gallery, failed = allFailed,
-                    batchRevision = batchRevision, photoFailed = photoFailed, videoFailed = videoFailed)
+                _gallerySnapshot.value = readySnapshot
                 // Reconciliation must not turn a revoked provider into an empty gallery.
                 viewModelScope.launch {
                     try {
@@ -713,9 +718,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     progressLock.withLock {
                         val rules = dao.allExclusions().asFolderRules()
                         val snapshot = _gallerySnapshot.value
-                        val available = snapshot.photos.toHashSet()
                         if (_working.value || photos.any { it.uri.toString() in MediaBatchRuntime.awaitingConsent.value } || photos.any {
-                            it.kind != MediaKind.PHOTO || it !in available || !it.hasDecisionIdentity() ||
+                            it.kind != MediaKind.PHOTO || !snapshot.contains(it) || !it.hasDecisionIdentity() ||
                                 (action in listOf("folder", "trash") && !it.hasQueueIdentity()) ||
                                 FolderRules.isExcluded(it.path, rules) ||
                                 expectedPending[it.uri.toString()]?.matchesSource(it) == false
@@ -748,6 +752,23 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { false }
             if (!success) report("Review state changed or media is unavailable.")
+            onResult(success)
+        }
+    }
+
+    fun revisitProcessed(photo: GalleryPhoto, base: String, permissionRevision: Int, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val success = try {
+                queueLock.withLock {
+                    progressLock.withLock {
+                        if (_working.value || photo.uri.toString() in MediaBatchRuntime.awaitingConsent.value ||
+                            !modeStillExists(base) || !verifyDecisionSource(photo, permissionRevision)) false
+                        else dao.revisitProcessed(photo.uri.toString(), photo.decisionIdentity(), base)
+                    }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { false }
+            if (!success) report("Processed state changed or media is unavailable.")
             onResult(success)
         }
     }
@@ -913,7 +934,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     suspend fun selectedPending(uris: Set<String>): List<PendingDecision> =
-        pending.value.orEmpty().filter { it.photoUri in uris }
+        decisions.value?.pending.orEmpty().filter { it.photoUri in uris }
 
     suspend fun prepareTrashConsent(uris: Set<String>, fingerprints: Map<String, String>): PendingIntent? =
         prepareConsent(uris, true, null, fingerprints)

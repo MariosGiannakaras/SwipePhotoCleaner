@@ -43,6 +43,9 @@ internal class SimilaritySession {
     var category: SimilarityKind? = null
     var index: Int = 0
     var offset: Int = 0
+    var comparing by mutableStateOf<SimilarityGroup?>(null)
+    val comparisonView = ComparisonViewState()
+    val directComparisonView = ComparisonViewState()
     fun resultFor(photos: List<GalleryPhoto>): SimilarityResult? {
         val result = cached ?: return null
         val current = photos.toHashSet()
@@ -51,7 +54,8 @@ internal class SimilaritySession {
     fun save(photos: List<GalleryPhoto>, result: SimilarityResult) {
         input = photos.toHashSet(); cached = result
     }
-    fun clear() { input = emptySet(); cached = null; category = null; index = 0; offset = 0 }
+    fun closeComparison() { comparing = null; comparisonView.clear() }
+    fun clear() { input = emptySet(); cached = null; category = null; index = 0; offset = 0; closeComparison() }
 }
 
 /** Lives with the root sorting route while Review temporarily replaces the deck. */
@@ -60,6 +64,9 @@ internal class SortSimilarityState {
     var showSimilarity by mutableStateOf(false)
     var scanPhotos by mutableStateOf(emptyList<GalleryPhoto>())
     val session = SimilaritySession()
+    var comparison by mutableStateOf<Pair<GalleryPhoto, List<GalleryPhoto>>?>(null)
+    val comparisonView = ComparisonViewState()
+    fun closeComparison() { comparison = null; comparisonView.clear() }
 }
 internal class SortSimilarityRoute {
     private var key: String? = null
@@ -97,10 +104,12 @@ internal fun SimilaritySheet(
         snapshotFlow { resultListState.firstVisibleItemIndex to resultListState.firstVisibleItemScrollOffset }
             .collect { (index, offset) -> session?.index = index; session?.offset = offset }
     }
-    var comparing by remember(photos, attempt) { mutableStateOf<SimilarityGroup?>(null) }
+    val localSession = remember { SimilaritySession() }
+    val interaction = session ?: localSession
+    var comparing by interaction::comparing
     val available = remember(photos) { photos.toHashSet() }
-    var actionGroup by remember(photos, attempt) { mutableStateOf<SimilarityGroup?>(null) }
-    var preview by remember(photos, attempt) { mutableStateOf<Pair<SimilarityGroup, GalleryPhoto>?>(null) }
+    var actionGroup by remember { mutableStateOf<SimilarityGroup?>(null) }
+    var preview by remember { mutableStateOf<Pair<SimilarityGroup, GalleryPhoto>?>(null) }
     // Foreground-only analysis: closing or backgrounding cancels this scan.
     // Persisted fingerprints let a subsequent scan reuse verified work.
     DisposableEffect(owner) {
@@ -125,25 +134,35 @@ internal fun SimilaritySheet(
     // Keep the result/cached scan alive while comparing. Returning does not
     // trigger a second scan or mutate the active sorting group's cursor.
     comparing?.let { group ->
-        if (group.photos.size > 1 && group.photos.all { it in available }) {
-            Dialog(onDismissRequest = { comparing = null },
+        val anchor = group.photos.first()
+        val references = remember(group, available) { group.photos.drop(1).filter { it in available } }
+        if (anchor in available && isCurrent(anchor) && references.isNotEmpty()) {
+            Dialog(onDismissRequest = interaction::closeComparison,
                 properties = DialogProperties(usePlatformDefaultWidth = false,
                     decorFitsSystemWindows = false)) {
                 OrganizerFullscreenDialogBars()
-                SimilarityComparison(group.photos.first(), remember(group) { group.photos.drop(1) },
-                    isCurrent, onClose = { comparing = null }, currentLabel = "A · first photo", actions = actions)
+                SimilarityComparison(anchor, references,
+                    isCurrent, onClose = interaction::closeComparison, currentLabel = "A · first photo", actions = actions,
+                    viewState = interaction.comparisonView)
             }
             return
         }
-        LaunchedEffect(group) { comparing = null }
+        LaunchedEffect(group) { interaction.closeComparison() }
     }
     preview?.let { (group, opened) ->
-        GalleryPhotoPreview(group.photos, opened, isCurrent, onClose = { preview = null })
-        return
+        if (opened in available) {
+            GalleryPhotoPreview(remember(group, available) { group.photos.filter { it in available } }, opened,
+                isCurrent, onClose = { preview = null })
+            return
+        }
+        LaunchedEffect(opened) { preview = null }
     }
     if (actions != null) actionGroup?.let { group ->
-        ComparisonActionDialog(group.photos, actions, emptySet(), onClose = { actionGroup = null })
-        return
+        if (group.photos.all { it in available }) {
+            ComparisonActionDialog(group.photos, actions, emptySet(), onClose = { actionGroup = null })
+            return
+        }
+        LaunchedEffect(group) { actionGroup = null }
     }
     // Reserve the status-bar region above the sheet. Its own window uses
     // contrast appropriate to the dimmed theme chrome behind it.

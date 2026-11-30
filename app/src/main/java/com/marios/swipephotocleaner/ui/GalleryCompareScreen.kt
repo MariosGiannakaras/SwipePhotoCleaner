@@ -114,16 +114,20 @@ internal fun GalleryCompareScreen(
         }
     }
 
+    val localView = remember { ComparisonViewState() }
+    val directView = session?.directComparisonView ?: localView
+    fun closeComparison() { comparing = false; directView.clear() }
+
     // Own the whole gallery comparison route with one stable system-back
     // callback. A nested comparison may be temporarily replaced by the
     // loading/picker surface; the root callback must not drop its selection.
     BackHandler {
-        if (comparing) comparing = false else onClose()
+        if (comparing) closeComparison() else onClose()
     }
     if (galleryReady && comparing && validPicks.size == 2 && validPicks.all(isCurrent)) {
         SimilarityComparison(validPicks[0], listOf(validPicks[1]), isCurrent,
-            onClose = { comparing = false }, currentLabel = "A · first photo", actions = actions,
-            handleSystemBack = false)
+            onClose = ::closeComparison, currentLabel = "A · first photo", actions = actions,
+            handleSystemBack = false, viewState = directView)
         return
     }
 
@@ -267,6 +271,6 @@ internal fun GalleryCompareScreen(
         noAlbumsSelected = noAlbumsSelected,
         onApply = { keys, none -> savedFolders = ArrayList(keys); noAlbumsSelected = none; showAlbums = false }, onDismiss = { showAlbums = false },
         aliases = aliases)
-    if (scanning && galleryReady) SimilaritySheet(scopedPhotos, onClose = { scanning = false },
+    if (scanning && galleryReady) SimilaritySheet(scopedPhotos, onClose = { scanning = false; session?.closeComparison() },
         isCurrent = isCurrent, wholeGallery = range == SortRange.ALL && folders.isEmpty() && !noAlbumsSelected, actions = actions, session = session)
 }

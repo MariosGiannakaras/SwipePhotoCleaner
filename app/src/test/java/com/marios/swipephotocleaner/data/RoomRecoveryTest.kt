@@ -26,6 +26,21 @@ class RoomRecoveryTest {
         assertEquals(listOf(0L), delays)
     }
 
+    @Test fun failedDecisionProjectionIsUnknownUntilACompleteSnapshotReturns() = runBlocking {
+        val loaded = DecisionSnapshot(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), listOf("pair:1"))
+        var attempts = 0
+        val faults = mutableListOf<Boolean>()
+        val snapshots = recoverableRoomRows(flow {
+            if (attempts++ == 0) {
+                emit(loaded)
+                error("processed history query failed")
+            }
+            emit(loaded.copy(progressKeys = listOf("pair:2")))
+        }, onFault = { faults += it }, backoff = {}).take(3).toList()
+        assertEquals(listOf(loaded, null, loaded.copy(progressKeys = listOf("pair:2"))), snapshots)
+        assertEquals(listOf(false, true, false), faults)
+    }
+
     @Test fun coroutineCancellationDoesNotBecomeStorageFailureOrRetry() {
         val faults = mutableListOf<Boolean>()
         try {

@@ -22,6 +22,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.ui.platform.LocalDensity
 import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.core.SortWorkProgress
+import com.marios.swipephotocleaner.core.baseSortMode
+import com.marios.swipephotocleaner.core.historicalOutsideScope
 import com.marios.swipephotocleaner.core.SortRange
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.core.MediaTypeFilter
@@ -107,6 +109,8 @@ import com.marios.swipephotocleaner.data.KeepReview
 import com.marios.swipephotocleaner.data.LocalUndoResult
 import com.marios.swipephotocleaner.data.DecisionEvent
 import com.marios.swipephotocleaner.data.matches
+import com.marios.swipephotocleaner.data.hasDecisionIdentity
+import com.marios.swipephotocleaner.data.decisionIdentity
 import com.marios.swipephotocleaner.data.matchesSource
 import com.marios.swipephotocleaner.data.PendingDecision
 import com.marios.swipephotocleaner.data.SimilarityGroup
@@ -799,7 +803,10 @@ internal fun SortDeckScreen(
     onRetryGallery: () -> Unit = {},
     onReview: (String?, Boolean) -> Unit = { _, _ -> },
     aliases: Map<String, String> = emptyMap(),
-    similarityRoute: SortSimilarityRoute = SortSimilarityRoute()
+    similarityRoute: SortSimilarityRoute = SortSimilarityRoute(),
+    localReviews: List<DecisionEvent> = emptyList(),
+    undoEvents: List<DecisionEvent> = emptyList(),
+    processedEvents: List<DecisionEvent> = emptyList()
 ) {
     val baseMode = if (pair == null) "keep-trash" else "pair:" + pair.id
     var storedScope by remember(baseMode) { mutableStateOf(viewModel.sortScope(baseMode)) }
@@ -843,6 +850,7 @@ internal fun SortDeckScreen(
     var showQueues by remember { mutableStateOf(false) }
     var showDecisionMenu by remember { mutableStateOf(false) }
     var showReviewed by remember { mutableStateOf(false) }
+    var showProcessed by remember { mutableStateOf(false) }
     var confirmUndo by remember { mutableStateOf<DecisionEvent?>(null) }
     var infoPhoto by remember(modeKey, permissionRevision) { mutableStateOf<GalleryPhoto?>(null) }
     var playingVideo by remember(modeKey, permissionRevision) { mutableStateOf<GalleryPhoto?>(null) }
@@ -869,15 +877,13 @@ internal fun SortDeckScreen(
         )
     }
     // Browsing changes only the anchor; do not rebuild the deck on every frame.
-    val localReviews by viewModel.localReviews.collectAsState()
-    val undoEvents by viewModel.undoEvents.collectAsState()
     val undoPhotos = remember(photos) { photos.associateBy { it.uri.toString() } }
     val undoPending = remember(pending) { pending.associateBy { it.photoUri } }
-    val undoEvent = remember(undoEvents, undoPhotos, undoPending) { undoEvents?.firstOrNull { event ->
+    val undoEvent = remember(undoEvents, undoPhotos, undoPending) { undoEvents.firstOrNull { event ->
         undoPhotos[event.photoUri]?.let(event::matches) == true &&
             undoPending[event.photoUri]?.operationLocked != true
     } }
-    val reviewByUri = remember(localReviews) { localReviews.orEmpty().associateBy { it.photoUri } }
+    val reviewByUri = remember(localReviews) { localReviews.associateBy { it.photoUri } }
     val comparisonActions = ComparisonActions(
         remember(pending) { pending.associateBy { it.photoUri } }, reviewByUri,
         remember(kept) { kept.associateBy { it.photoUri } }, exclusions, remember(photos) { photos.map { it.path }.distinct() }, photos, aliases,
@@ -888,11 +894,13 @@ internal fun SortDeckScreen(
         val uri = photo.uri.toString()
         uri.takeIf { reviewByUri[uri]?.let { it.matches(photo) && (pair == null || it.action != "keep") } == true }
     }.toSet() }
-    val processedEvents by viewModel.processedEvents.collectAsState()
     val processedForScope = remember(processedEvents, modeKey) {
-        processedEvents.orEmpty().filter { it.modeKey == modeKey }
+        processedEvents.filter { it.modeKey == modeKey }
     }
-    val processedByUri = remember(processedForScope) { processedForScope.groupBy { it.photoUri } }
+    val processedByUri = remember(processedEvents, baseMode) {
+        processedEvents.filter { it.state == "processed" && it.modeKey?.let(::baseSortMode) == baseMode }
+            .groupBy { it.photoUri }
+    }
     val processedUris = remember(photos, processedByUri) { photos.mapNotNull { photo ->
         photo.uri.toString().takeIf { uri -> processedByUri[uri]?.any { it.matches(photo) } == true }
     }.toSet() }
@@ -943,19 +951,29 @@ internal fun SortDeckScreen(
     val blockedCount = scoped.count { photo -> pendingByUri[photo.uri.toString()]?.let { it.operationLocked || !it.matchesSource(photo) } == true }
     val currentProcessed = scoped.count { photo ->
         val uri = photo.uri.toString()
-        uri in processedUris && uri !in savedPendingUris
+        uri in processedUris && uri !in savedPendingUris && uri !in reviewedUris
     }
     val keptCount = scoped.count { photo ->
         val uri = photo.uri.toString()
-        uri !in savedPendingUris && uri !in processedUris && uri in reviewedUris && reviewByUri[uri]?.action == "keep"
+        uri !in savedPendingUris && uri in reviewedUris && reviewByUri[uri]?.action == "keep"
     }
     val deferredCount = scoped.count { photo ->
         val uri = photo.uri.toString()
-        uri !in savedPendingUris && uri !in processedUris &&
+        uri !in savedPendingUris &&
             reviewByUri[uri]?.let { it.action == "defer" && it.matches(photo) } == true
     }
     val processedCount = processedForScope.size
-    val scopeProgress = SortWorkProgress(scoped.size, currentPending, keptCount, currentProcessed, processedCount)
+    // Membership is independent of current classification. A processed photo
+    // queued again, deferred, kept or blocked is still the same current item.
+    val processedOutsideScope = remember(scoped, processedForScope) {
+        val history = processedForScope.map { it.photoUri to it.identity }
+        val historyUris = processedForScope.mapTo(HashSet()) { it.photoUri }
+        val currentMembership = scoped.asSequence()
+            .filter { it.uri.toString() in historyUris && it.hasDecisionIdentity() }
+            .map { it.uri.toString() to it.decisionIdentity() }.toSet()
+        historicalOutsideScope(history, currentMembership)
+    }
+    val scopeProgress = SortWorkProgress(scoped.size, currentPending, keptCount, currentProcessed, processedOutsideScope)
     val classifiedFraction = scopeProgress.fraction
     val knownBytes = remember(options) { options.sumOf { it.size.coerceAtLeast(0L) } }
     val unknownSizes = remember(options) { options.any { it.size <= 0L } }
@@ -982,29 +1000,26 @@ internal fun SortDeckScreen(
     val next = if (scopeReady && cursorLoaded && scopeGalleryReady && !scopeSaving) options.getOrNull(index + 1) else null
     val previous = if (cursorLoaded && current != null && index > 0) options.getOrNull(index - 1) else null
 
-    // A comparison is a transient, read-only view of the exact eligible group.
-    // Invalidate immediately on cursor, scope, membership, or permission changes.
-    var comparison by remember(modeKey, permissionRevision) {
-        mutableStateOf<Pair<GalleryPhoto, List<GalleryPhoto>>?>(null)
-    }
+    // The route owns the exact comparison across a temporary Review handoff.
+    var comparison by groupState::comparison
     val requested = comparison
     val canCompare = activeGroup != null && current != null && options.size > 1 &&
         !isCommitting && scopeGalleryReady
     if (requested != null) {
-        val valid = scopeGalleryReady && requested.second.all { photo ->
-            photo in datedSources && scope.containsFolder(photo.volume, photo.path) &&
-                viewModel.isGalleryPhotoCurrent(photo, permissionRevision)
+        val currentMembers = remember(scoped) { scoped.toHashSet() }
+        val validReferences = remember(requested, currentMembers) {
+            requested.second.filter { it != requested.first && it in currentMembers }
         }
-        if (valid) {
+        if (scopeGalleryReady && requested.first in currentMembers && validReferences.isNotEmpty()) {
             SimilarityComparison(
-                current = requested.first,
-                references = remember(requested) { requested.second.filter { it != requested.first } },
+                current = requested.first, references = validReferences,
                 isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) },
-                onClose = { comparison = null }, actions = comparisonActions
+                onClose = groupState::closeComparison, actions = comparisonActions,
+                viewState = groupState.comparisonView
             )
             return
         }
-        LaunchedEffect(requested) { comparison = null }
+        if (scopeGalleryReady) LaunchedEffect(requested) { groupState.closeComparison() }
     }
 
     fun rememberPhoto(item: GalleryPhoto, atEnd: Boolean = false): Boolean {
@@ -1202,7 +1217,7 @@ internal fun SortDeckScreen(
             if (scope.mediaType != MediaTypeFilter.VIDEOS) FilledTonalButton(
                 enabled = !isCommitting && !scopeSaving && cursorLoaded && scopeGalleryReady &&
                     (activeGroup != null || similarityOptions.size > 1),
-                onClick = { if (activeGroup != null) activeGroup = null else { scanPhotos = similarityOptions; showSimilarity = true } },
+                onClick = { if (activeGroup != null) { activeGroup = null; groupState.closeComparison() } else { scanPhotos = similarityOptions; showSimilarity = true } },
                 modifier = Modifier.testTag("sortSimilarPhotos")
             ) {
                 if (activeGroup == null) {
@@ -1318,7 +1333,7 @@ internal fun SortDeckScreen(
                 enabled = canUndo,
                 onClick = {
                     undoEvent?.let { event ->
-                        if (event.modeKey == modeKey && event == undoEvents?.firstOrNull()) undo(event) else confirmUndo = event
+                        if (event.modeKey == modeKey && event == undoEvents.firstOrNull()) undo(event) else confirmUndo = event
                     }
                 },
                 colors = IconButtonDefaults.iconButtonColors(
@@ -1359,6 +1374,8 @@ internal fun SortDeckScreen(
                         onClick = { showDecisionMenu = false; deferCurrent() })
                     DropdownMenuItem(text = { Text("Revisit kept or deferred media") },
                         onClick = { showDecisionMenu = false; showReviewed = true })
+                    DropdownMenuItem(text = { Text("Revisit processed media") },
+                        onClick = { showDecisionMenu = false; showProcessed = true })
                 }
             }
         }
@@ -1396,9 +1413,9 @@ internal fun SortDeckScreen(
             Text("${options.size} unclassified · $currentPending pending")
             Text("$keptCount kept · $deferredCount deferred · $currentProcessed processed in scope")
             if (blockedCount > 0) Text("$blockedCount blocked by unverified pending decisions; inspect Review.")
-            Text("$processedCount verified operations linked to this scope, ${scopeProgress.processedOutsideScope} outside its current classified media.")
+            Text("$processedCount verified operations linked to this scope, ${scopeProgress.processedOutsideScope} outside its current media (distinct identities).")
             if (scope.range == SortRange.SINCE_LAST) Text("Added since last review uses MediaStore addition time and the last classification in this sorting mode when the filter was chosen, not capture date. Older unreviewed media remain available under All dates.")
-            Text("The bar includes current classifications and prior verified work, counted once. Deferred and blocked media are not complete. Use Revisit kept or deferred media to resume.")
+            Text("The bar includes current classifications and prior verified work, counted once. Deferred and blocked media are not complete. Use Revisit kept or deferred media, or Revisit processed media, to resume.")
         } }, confirmButton = { TextButton(onClick = { showSummary = false; onReview(null, false) }) { Text("Review pending") } },
         dismissButton = { TextButton(onClick = { showSummary = false }) { Text("Done") } })
     confirmUndo?.let { event ->
@@ -1406,7 +1423,7 @@ internal fun SortDeckScreen(
         AlertDialog(onDismissRequest = { confirmUndo = null },
             title = { Text("Undo last local decision?") },
             text = { Text("${photo?.name ?: "Media unavailable"} · ${event.action}. " +
-                (if (event != undoEvents?.firstOrNull()) "Newer unavailable decisions are retained. " else "") +
+                (if (event != undoEvents.firstOrNull()) "Newer unavailable decisions are retained. " else "") +
                 "This does not reverse any completed file operation.") },
             confirmButton = { TextButton(onClick = { confirmUndo = null; undo(event) }) { Text("Undo") } },
             dismissButton = { TextButton(onClick = { confirmUndo = null }) { Text("Cancel") } })
@@ -1453,8 +1470,44 @@ internal fun SortDeckScreen(
             },
             confirmButton = { TextButton(onClick = { showReviewed = false }, enabled = !isCommitting) { Text("Done") } })
     }
-    val currentScanPhotos = remember(scanPhotos, similarityOptions) {
-        val current = similarityOptions.toHashSet()
+    if (showProcessed) {
+        val entries = remember(scoped, processedUris, pendingUris, reviewedUris) {
+            scoped.filter { photo -> val uri = photo.uri.toString()
+                uri in processedUris && uri !in pendingUris && uri !in reviewedUris }
+        }
+        AlertDialog(onDismissRequest = { if (!isCommitting) showProcessed = false },
+            title = { Text("Revisit processed media") },
+            text = {
+                if (entries.isEmpty()) Text("No accessible processed media in this scope. Change the source filters to revisit other photos.")
+                else androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                    items(entries.size, key = { entries[it].uri.toString() }) { index ->
+                        val photo = entries[index]
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            GalleryImage(photo.uri, Modifier.size(54.dp), 128, ContentScale.Crop, photo)
+                            Text(photo.name, Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 2,
+                                overflow = TextOverflow.Ellipsis)
+                            TextButton(enabled = !isCommitting && scopeGalleryReady, onClick = {
+                                isCommitting = true
+                                viewModel.revisitProcessed(photo, baseMode, permissionRevision) { saved ->
+                                    if (saved) {
+                                        showProcessed = false
+                                        viewModel.saveProgress(modeKey, photo, permissionRevision, scope.order) { positioned ->
+                                            if (positioned) anchor = photo.sortKey(scope.order)
+                                            isCommitting = false
+                                        }
+                                    } else isCommitting = false
+                                }
+                            }) { Text("Revisit") }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showProcessed = false }, enabled = !isCommitting) { Text("Done") } })
+    }
+    // Classification changes eligibility, not the identity/accessibility of
+    // a scanned photo. Keep the inspected result and its confirmation alive.
+    val currentScanPhotos = remember(scanPhotos, datedSources, scope) {
+        val current = datedSources.filter { scope.containsFolder(it.volume, it.path) }.toHashSet()
         scanPhotos.filter { it in current }
     }
     if (showSimilarity && scopeGalleryReady) SimilaritySheet(currentScanPhotos, onGroup = { group ->
@@ -1466,7 +1519,7 @@ internal fun SortDeckScreen(
             activeGroup = if (eligibleGroup == group.photos) group else group.copy(photos = eligibleGroup)
             showSimilarity = false
         } else viewModel.report("Source photos changed. Scan again.")
-    }, onClose = { showSimilarity = false },
+    }, onClose = { showSimilarity = false; similaritySession.closeComparison() },
         isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }, actions = comparisonActions, session = similaritySession)
     if (showAlbums) SourceAlbumSheet(albums, scope.folders, remaining.size, scopeGalleryReady,
         galleryFailed = scopeGalleryFailed, onRetryGallery = onRetryGallery, aliases = aliases,

@@ -629,6 +629,29 @@ class SimilarityDeviceTest {
                 }
                 node("A · first photo")
                 assertEquals(resultA, shownPhoto(listOf(a, b), "A · first photo"))
+                // A local decision changes sorting eligibility, not the scanned
+                // photo's identity. Its success dialog and Review handoff must
+                // survive that very change, and Back restores the comparison.
+                node("A · Actions").click()
+                node("Choose photo decisions")
+                node("Queue trash").click()
+                val queueConfirm = awaitNativeAction(device, "confirmComparisonDecision", "Confirm 1", enabled = true)
+                assertTrue(device.click(queueConfirm.first, queueConfirm.second))
+                node("Local decision saved")
+                val savedGroupDecision = requireNotNull(dao.latestUndoEvent())
+                assertEquals(resultA.toString(), savedGroupDecision.photoUri)
+                assertEquals("trash", dao.pendingFor(resultA.toString())?.target)
+                node("Review pending").click()
+                node("Pending trash")
+                device.pressBack()
+                node("A · first photo")
+                assertEquals(resultA, shownPhoto(listOf(a, b), "A · first photo"))
+                assertEquals(LocalUndoResult.CURSOR_UNCHANGED,
+                    dao.undoRecorded(savedGroupDecision.id, savedGroupDecision.identity))
+                node("A · Actions").click()
+                node("Not classified")
+                node("Cancel").click()
+                assertNull(dao.pendingFor(resultA.toString()))
                 node("Back").click()
                 node("Possible matches only. Compare before sorting.")
                 assertEquals(beforeExact, dao.progressFor(exactMode))
@@ -736,6 +759,36 @@ class SimilarityDeviceTest {
                     runCatching { capture("similarity-identity-diagnostic") }
                     throw failure
                 }
+                // Preserve the selected reference and actual zoom/focal
+                // position through an explicit local action -> Review -> Back.
+                doubleTapPhoto(visualA)
+                val beforeReviewZoom = imageSamples(visualA)
+                node("Side by side").click()
+                node("Hold view")
+                node("A · Actions").click()
+                node("Queue trash").click()
+                val handoffConfirm = awaitNativeAction(device, "confirmComparisonDecision", "Confirm 1", enabled = true)
+                assertTrue(device.click(handoffConfirm.first, handoffConfirm.second))
+                node("Local decision saved")
+                val handoff = requireNotNull(dao.latestUndoEvent())
+                assertEquals(visualA.toString(), handoff.photoUri)
+                node("Review pending").click()
+                node("Pending trash")
+                device.pressBack()
+                node("Hold view").click()
+                node("A · current")
+                assertEquals(visualA, shownPhoto(visualUris, "A · current"))
+                assertTrue("Review return must preserve actual zoom and focal position",
+                    viewportDistance(beforeReviewZoom, imageSamples(visualA)) <= 3.0)
+                holdReference {
+                    node("B · reference 2/2")
+                    assertEquals(visualC, shownPhoto(visualUris, "B · reference 2/2"))
+                }
+                assertEquals(LocalUndoResult.CURSOR_UNCHANGED,
+                    dao.undoRecorded(handoff.id, handoff.identity))
+                node("A · Actions").click()
+                node("Not classified")
+                node("Cancel").click()
                 node("Back").click()
                 requireNotNull(device.wait(Until.findObject(By.textStartsWith("Visual duplicates · 3 remaining")), 15_000))
                 assertEquals(beforeVisual, dao.progressFor(visualMode))

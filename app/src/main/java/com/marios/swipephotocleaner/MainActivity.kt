@@ -191,21 +191,21 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     }
 
     val pairsState by vm.pairs.collectAsState()
-    val progressKeys by vm.progressKeys.collectAsState()
-    val pendingState by vm.pending.collectAsState()
+    val decisionState by vm.decisions.collectAsState()
+    val progressKeys = decisionState?.progressKeys
+    val pendingState = decisionState?.pending
     val aliasState by vm.destinationAliases.collectAsState()
     val aliases = remember(aliasState) { aliasState.orEmpty().associate { it.pathKey to it.name } }
     val exclusionsState by vm.exclusions.collectAsState()
-    val keptState by vm.kept.collectAsState()
-    val localReviewState by vm.localReviews.collectAsState()
-    val undoEventState by vm.undoEvents.collectAsState()
+    val keptState = decisionState?.kept
+    val localReviewState = decisionState?.localReviews
     val storageFaults by vm.storageFaults.collectAsState()
     val batchReceipts by vm.batchReceipts.collectAsState()
     val batchReceipt = batchReceipts?.firstOrNull()
     val operationHistory by vm.operationHistory.collectAsState()
     val currentOperation = batchReceipt?.let { receipt -> operationHistory.orEmpty().firstOrNull { it.batchId == receipt.batchId } }
-    val roomReady = storageFaults.isEmpty() && pairsState != null && pendingState != null &&
-        exclusionsState != null && keptState != null && localReviewState != null && undoEventState != null && operationHistory != null && batchReceipts != null && progressKeys != null && aliasState != null
+    val roomReady = storageFaults.isEmpty() && pairsState != null && decisionState != null &&
+        exclusionsState != null && operationHistory != null && batchReceipts != null && aliasState != null
     val pairs = pairsState.orEmpty()
     val pending = pendingState.orEmpty()
     val exclusions = exclusionsState.orEmpty()
@@ -268,6 +268,9 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     }
     var metadataMode by rememberSaveable { mutableStateOf(false) }
     val compareStateHolder = rememberSaveableStateHolder()
+    // Ordinary in-app navigation and media refresh retain the comparison;
+    // a newly created Activity starts a fresh comparison permission session.
+    val compareRouteSession = remember { permissionRefresh }
     val compareSession = remember { SimilaritySession() }
     val sortSimilarityRoute = remember { SortSimilarityRoute() }
     // Chrome follows the chosen theme; only the fitted image stage is neutral dark.
@@ -435,8 +438,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                         ::allowPhotoAccess, ::allowVideoAccess, ::renewPermissionRevision)
                                 }
                             )
-                            "compare" -> compareStateHolder.SaveableStateProvider("compare") {
-                              key(permissionRefresh, mediaRevision) {
+                            "compare" -> compareStateHolder.SaveableStateProvider("compare:$compareRouteSession") {
                                 GalleryCompareScreen(
                                     aliases = aliases,
                                     photos = photoOnly,
@@ -455,7 +457,6 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                         ::openReview
                                     )
                                 )
-                              }
                             }
                             "editor" -> ResolvedPairRoute(pairId, pair, ::back, authoritative = true) { resolved ->
                                 PairEditorScreen(
@@ -522,6 +523,9 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 SortDeckScreen(
                                     pair = resolved, photos = photos, pending = pending,
                                     kept = kept, exclusions = exclusions.asFolderRules(),
+                                    localReviews = decisionState?.localReviews.orEmpty(),
+                                    undoEvents = decisionState?.undoEvents.orEmpty(),
+                                    processedEvents = decisionState?.processedEvents.orEmpty(),
                                     viewModel = vm, onClose = ::back,
                                     permissionRevision = permissionRefresh,
                                     galleryReady = galleryCurrent,

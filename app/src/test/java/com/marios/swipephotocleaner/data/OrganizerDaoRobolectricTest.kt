@@ -644,6 +644,66 @@ class OrganizerDaoRobolectricTest {
         assertEquals("processed", dao.eventFor(completedId)?.state)
     }
 
+    @Test fun processedRevisitIsExplicitAcrossScopesAndRetainsPhysicalHistory() = runBlocking {
+        val uri = "processed-revisit"
+        val row = pending(uri)
+        assertTrue(dao.recordDecision(event(uri, "folder", row, mode = "pair:1"), row))
+        dao.completeVerifiedMove(uri, "moved")
+        val newDecision = event(uri, "folder", row, mode = "pair:1:scope:other:similar:group", identity = "moved")
+        assertFalse(dao.recordDecision(newDecision, row))
+        assertFalse(dao.revisitProcessed(uri, "different", "pair:1"))
+        assertFalse(dao.revisitProcessed(uri, "moved", "pair:10"))
+        val processed = dao.decisionSnapshot()
+        assertTrue(processed.pending.isEmpty())
+        assertEquals("processed", processed.processedEvents.single().state)
+        assertTrue(dao.revisitProcessed(uri, "moved", "pair:1"))
+        assertTrue(dao.recordDecision(newDecision, row))
+        val requeued = dao.decisionSnapshot()
+        assertEquals(row, requeued.pending.single())
+        assertEquals("processed_revisited", requeued.processedEvents.single().state)
+        assertEquals(newDecision.identity, requeued.undoEvents.single().identity)
+        assertFalse(dao.revisitProcessed(uri, "moved", "pair:1"))
+        assertEquals(LocalUndoResult.STALE, dao.undoRecorded(processed.processedEvents.single().id, "moved"))
+    }
+
+    @Test fun decisionSnapshotReflectsAtomicKeepCorrectionAndMove() = runBlocking {
+        val uri = "snapshot-move"
+        val row = pending(uri)
+        assertTrue(dao.recordDecision(event(uri, "keep"), null))
+        assertTrue(dao.recordDecision(event(uri, "folder", row, mode = "pair:1"), row))
+        val pending = dao.decisionSnapshot()
+        assertEquals(row, pending.pending.single())
+        assertTrue(pending.kept.isEmpty())
+        assertTrue(pending.localReviews.isEmpty())
+        assertTrue(pending.processedEvents.isEmpty())
+        dao.completeVerifiedMove(uri, "new")
+        val moved = dao.decisionSnapshot()
+        assertTrue(moved.pending.isEmpty())
+        assertEquals(uri, moved.kept.single().photoUri)
+        assertEquals("new", moved.localReviews.single().identity)
+        assertEquals("new", moved.processedEvents.single().identity)
+        assertEquals(moved.localReviews, moved.undoEvents)
+    }
+
+    @Test fun largeLocalCorrectionRetainsExactMembershipAndAtomicRollback() = runBlocking {
+        val rows = (0 until 1000).map { pending("large-$it") }
+        val initial = rows.map { event(it.photoUri, "folder", it) }
+        assertTrue(dao.recordDecisionSet(initial, rows))
+        val corrections = rows.map { event(it.photoUri, "keep") }
+        val expected = rows.associateBy { it.photoUri }
+        // A mismatch at the end must roll back the entire correction.
+        try {
+            dao.correctDecisionSet(corrections, emptyList(), expected - rows.last().photoUri, emptyMap())
+            fail("Expected stale snapshot rejection")
+        } catch (_: IllegalStateException) { }
+        assertEquals(expected, dao.decisionSnapshot().pending.associateBy { it.photoUri })
+        assertTrue(dao.correctDecisionSet(corrections, emptyList(), expected, emptyMap()))
+        val snapshot = dao.decisionSnapshot()
+        assertTrue(snapshot.pending.isEmpty())
+        assertEquals(1000, snapshot.localReviews.size)
+        assertEquals(1000, snapshot.kept.size)
+    }
+
     @Test fun verifiedFailedPairDecisionRetargetAndUndoKeepsPriorKeepHistory() = runBlocking {
         val row = pending("failed-pair")
         assertTrue(dao.recordDecision(event(row.photoUri, "keep"), null))

@@ -2,8 +2,10 @@ package com.marios.swipephotocleaner.ui
 
 import com.marios.swipephotocleaner.data.operationLocked
 import com.marios.swipephotocleaner.data.hasQueueIdentity
+import com.marios.swipephotocleaner.data.hasDecisionIdentity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
@@ -14,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,7 +43,7 @@ internal data class ComparisonActions(
     val openReview: (String?, Boolean) -> Unit
 ) {
     fun status(photo: GalleryPhoto): String {
-        if (!isCurrent(photo)) return "Unavailable"
+        if (!isCurrent(photo) || !photo.hasDecisionIdentity()) return "Unavailable"
         if (FolderRules.isExcluded(photo.path, exclusions)) return "Excluded source"
         val uri = photo.uri.toString()
         pending[uri]?.let {
@@ -77,16 +80,22 @@ internal fun ComparisonActionDialog(
     var busy by remember { mutableStateOf(false) }
     var success by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    val originalPending = remember(photos) { actions.pending }
-    val originalReviews = remember(photos) { actions.reviews }
-    fun unchanged(photo: GalleryPhoto): Boolean {
-        val uri = photo.uri.toString()
-        return actions.eligible(photo) && actions.pending[uri] == originalPending[uri] &&
-            actions.reviews[uri] == originalReviews[uri]
+    val photosByUri = remember(photos) { photos.associateBy { it.uri.toString() } }
+    val originalPending = remember(photos) { actions.pending.filterKeys { it in photosByUri } }
+    val originalReviews = remember(photos) { actions.reviews.filterKeys { it in photosByUri } }
+    // Reuse exact eligibility for selection changes, LazyColumn rows, and
+    // validation. The ViewModel still revalidates every provider identity.
+    val statuses = remember(photos, actions) { photosByUri.mapValues { (_, photo) -> actions.status(photo) } }
+    val eligibleUris = remember(statuses, actions, originalPending, originalReviews) {
+        statuses.keys.filterTo(HashSet()) { uri ->
+            val status = statuses.getValue(uri)
+            !status.startsWith("Unavailable") && status != "Excluded source" &&
+                actions.pending[uri] == originalPending[uri] && actions.reviews[uri] == originalReviews[uri]
+        }
     }
-    val eligible = photos.filter(::unchanged)
-    val chosen = photos.filter { it.uri.toString() in selected }
-    val valid = chosen.isNotEmpty() && chosen.all(::unchanged) &&
+    val chosen = remember(photos, selected) { photos.filter { it.uri.toString() in selected } }
+    val allChosenEligible = remember(chosen, eligibleUris) { chosen.all { it.uri.toString() in eligibleUris } }
+    val valid = chosen.isNotEmpty() && allChosenEligible &&
         (action !in listOf("folder", "trash") || chosen.all { it.hasQueueIdentity() }) &&
         (action != "folder" || folder != null && chosen.none { FolderRules.sameDirectory(it.path, folder!!) })
     if (pickingFolder) {
@@ -103,9 +112,8 @@ internal fun ComparisonActionDialog(
             else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("${chosen.size} selected", Modifier.weight(1f))
-                    TextButton(enabled = !busy && eligible.isNotEmpty(), onClick = {
-                        selected = if (eligible.all { it.uri.toString() in selected }) emptySet()
-                            else eligible.map { it.uri.toString() }.toSet()
+                    TextButton(enabled = !busy && eligibleUris.isNotEmpty(), onClick = {
+                        selected = if (selected.containsAll(eligibleUris)) emptySet() else eligibleUris
                     }) { Text("Select eligible") }
                 }
                 LazyColumn(Modifier.heightIn(max = 200.dp)) {
@@ -113,12 +121,12 @@ internal fun ComparisonActionDialog(
                         val photo = photos[index]
                         val uri = photo.uri.toString()
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = uri in selected, enabled = !busy && unchanged(photo),
+                            Checkbox(checked = uri in selected, enabled = !busy && uri in eligibleUris,
                                 onCheckedChange = { value -> selected = if (value) selected + uri else selected - uri })
                             GalleryImage(photo.uri, Modifier.size(44.dp), 128, ContentScale.Crop, photo)
                             Column(Modifier.weight(1f).padding(start = 8.dp)) {
                                 Text(photo.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(actions.status(photo), style = MaterialTheme.typography.labelSmall)
+                                Text(statuses.getValue(uri), style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -127,9 +135,11 @@ internal fun ComparisonActionDialog(
                     "folder" to "Queue folder", "defer" to "Defer")
                 Column {
                     choices.forEach { (key, label) ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = action == key, enabled = !busy,
-                                onClick = { action = key; failed = false })
+                        Row(Modifier.fillMaxWidth().selectable(selected = action == key,
+                            enabled = !busy, role = Role.RadioButton,
+                            onClick = { action = key; failed = false }),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = action == key, enabled = !busy, onClick = null)
                             Text(label)
                         }
                     }
@@ -137,7 +147,7 @@ internal fun ComparisonActionDialog(
                 if (action == "folder") TextButton(enabled = !busy, onClick = { pickingFolder = true }) {
                     Text(folder?.let { folderDisplayName(it, actions.aliases) } ?: "Choose destination")
                 }
-                if (failed || chosen.any { !unchanged(it) }) Text(
+                if (failed || !allChosenEligible) Text(
                     "Selection or access changed. No decision was saved; refresh your selection.",
                     color = MaterialTheme.colorScheme.error)
                 if (chosen.any { originalPending.containsKey(it.uri.toString()) || originalReviews[it.uri.toString()]?.matches(it) == true })
@@ -154,7 +164,7 @@ internal fun ComparisonActionDialog(
                     val uris = chosen.map { it.uri.toString() }.toSet()
                     actions.apply(chosen, action, folder,
                         originalPending.filterKeys { it in uris },
-                        originalReviews.filter { (uri, event) -> chosen.any { it.uri.toString() == uri && event.matches(it) } }) { saved ->
+                        originalReviews.filter { (uri, event) -> uri in uris && photosByUri[uri]?.let(event::matches) == true }) { saved ->
                         busy = false; success = saved; failed = !saved
                     }
                 }) { Text(if (busy) "Saving…" else "Confirm ${chosen.size}") }

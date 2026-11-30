@@ -131,11 +131,18 @@ data class SortWorkProgress(
     val currentPending: Int,
     val currentKept: Int,
     val currentProcessed: Int,
-    val historicalProcessed: Int
+    val processedOutsideScope: Int
 ) {
-    val processedOutsideScope = (historicalProcessed - currentProcessed).coerceAtLeast(0)
     val totalWork = currentScope.toLong() + processedOutsideScope
     val completed = currentPending.toLong() + currentKept + currentProcessed + processedOutsideScope
     val fraction: Float = if (totalWork == 0L) 0f else
         (completed.toDouble() / totalWork).toFloat().coerceIn(0f, 1f)
 }
+
+/** Eligibility is independent of cursor filters and temporary similarity groups. */
+fun baseSortMode(mode: String): String = mode.substringBefore(":scope:").substringBefore(":similar:")
+
+/** Historical work absent from the current exact identity membership, regardless
+ * of current classification. Multiple receipts for one exact identity count once. */
+fun <T> historicalOutsideScope(history: Iterable<T>, current: Set<T>): Int =
+    history.toSet().count { it !in current }

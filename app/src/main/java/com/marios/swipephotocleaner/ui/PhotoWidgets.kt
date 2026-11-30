@@ -156,6 +156,24 @@ private fun GalleryBitmap(
     }
 }
 
+/** Exact current anchor owns durable-in-route viewing context. Input presses,
+ * decoder state and actionable dialog selections are intentionally transient. */
+internal class ComparisonViewState {
+    private var anchor: GalleryPhoto? = null
+    private var viewing = Viewing()
+    internal class Viewing {
+        var reference by mutableStateOf<GalleryPhoto?>(null)
+        var transform by mutableStateOf(ComparisonTransform())
+        var sideBySide by mutableStateOf(false)
+        var showDifferences by mutableStateOf(false)
+    }
+    fun forAnchor(photo: GalleryPhoto): Viewing {
+        if (anchor != photo) { anchor = photo; viewing = Viewing() }
+        return viewing
+    }
+    fun clear() { anchor = null; viewing = Viewing() }
+}
+
 /**
  * Rapid A/B comparison without the sorting deck, gesture dispatcher or writes.
  * Decode only the current photo and one reference, at the same fit viewport;
@@ -170,17 +188,20 @@ internal fun SimilarityComparison(
     onClose: () -> Unit,
     currentLabel: String = "A · current",
     actions: ComparisonActions? = null,
-    handleSystemBack: Boolean = true
+    handleSystemBack: Boolean = true,
+    viewState: ComparisonViewState? = null
 ) {
     BackHandler(enabled = handleSystemBack, onBack = onClose)
-    var referenceIndex by remember(current, references) { mutableIntStateOf(0) }
+    val localState = remember { ComparisonViewState() }
+    val viewing = (viewState ?: localState).forAnchor(current)
+    val referenceIndex = references.indexOfFirst { it == viewing.reference }.coerceAtLeast(0)
     var held by remember(current, references, referenceIndex) { mutableStateOf(false) }
     var keyboardHeld by remember(current, references, referenceIndex) { mutableStateOf(false) }
     var holdFocused by remember { mutableStateOf(false) }
     var accessiblePreview by remember(current, references, referenceIndex) { mutableIntStateOf(0) }
-    var transform by remember(current, references) { mutableStateOf(ComparisonTransform()) }
-    var sideBySide by remember(current, references) { mutableStateOf(false) }
-    var showDifferences by remember(current, references) { mutableStateOf(false) }
+    var transform by viewing::transform
+    var sideBySide by viewing::sideBySide
+    var showDifferences by viewing::showDifferences
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val windowFocused = LocalWindowInfo.current.isWindowFocused
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -193,6 +214,7 @@ internal fun SimilarityComparison(
         LaunchedEffect(current, reference) { onClose() }
         return
     }
+    SideEffect { if (viewing.reference != reference) viewing.reference = reference }
     var actionSelection by remember(current, reference) { mutableStateOf<Set<String>?>(null) }
     var retry by remember(current, reference) { mutableIntStateOf(0) }
     var infoPhoto by remember(current, reference) { mutableStateOf<GalleryPhoto?>(null) }
@@ -401,7 +423,7 @@ internal fun SimilarityComparison(
                     onClick = {
                         val next = (referenceIndex + 1) % references.size
                         if (isCurrent(current) && isCurrent(references[next])) {
-                            referenceIndex = next
+                            viewing.reference = references[next]
                             held = false
                             keyboardHeld = false
                             accessiblePreview = 0

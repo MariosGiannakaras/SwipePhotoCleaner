@@ -12,10 +12,20 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
 import com.marios.swipephotocleaner.core.FolderRules
+import com.marios.swipephotocleaner.core.baseSortMode
 
 enum class QueueEditResult {
     APPLIED, SELECTION_CHANGED, SAME_DESTINATION, INVALID_DESTINATION
 }
+
+data class DecisionSnapshot(
+    val pending: List<PendingDecision>,
+    val kept: List<KeepReview>,
+    val localReviews: List<DecisionEvent>,
+    val undoEvents: List<DecisionEvent>,
+    val processedEvents: List<DecisionEvent>,
+    val progressKeys: List<String>
+)
 
 @Dao
 interface OrganizerDao {
@@ -359,6 +369,7 @@ interface OrganizerDao {
     suspend fun recordDecision(event: DecisionEvent, item: PendingDecision?): Boolean {
         val uri = event.photoUri
         if (event.id != 0L || event.state != "active" || pendingFor(uri) != null) return false
+        if (event.modeKey != null && isProcessedInMode(uri, event.identity, baseSortMode(event.modeKey))) return false
         val existing = activeEventFor(uri)
         val sameReview = existing?.takeIf { it.identity == event.identity &&
             it.action in listOf("keep", "defer") }
@@ -416,7 +427,8 @@ interface OrganizerDao {
         val eventUris = events.mapTo(HashSet(events.size)) { it.photoUri }
         val byUri = items.associateBy { it.photoUri }
         if (events.isEmpty() || eventUris.size != events.size || events.any { it.modeKey != null } ||
-            byUri.size != items.size || !eventUris.containsAll(byUri.keys)) return false
+            byUri.size != items.size || !eventUris.containsAll(byUri.keys) ||
+            !eventUris.containsAll(expectedPending.keys) || !eventUris.containsAll(expectedReviews.keys)) return false
         events.forEach { event ->
             val uri = event.photoUri
             val pending = pendingFor(uri)
@@ -462,8 +474,54 @@ interface OrganizerDao {
     @Query("SELECT EXISTS(SELECT 1 FROM decision_events WHERE photoUri = :uri AND id > :id AND state IN ('processed', 'processed_revisited'))")
     suspend fun hasPhysicalCompletionAfter(uri: String, id: Long): Boolean
 
-    @Query("SELECT * FROM decision_events WHERE state = 'processed' AND modeKey IS NOT NULL")
+    @Query("SELECT * FROM decision_events WHERE state IN ('processed', 'processed_revisited') AND modeKey IS NOT NULL")
     fun observeProcessedEvents(): Flow<List<DecisionEvent>>
+
+    @Query("""SELECT EXISTS(SELECT 1 FROM decision_events WHERE photoUri = :uri AND identity = :identity
+        AND state = 'processed' AND (modeKey = :base OR substr(modeKey,1,length(:base)+1) = :base || ':'))""")
+    suspend fun isProcessedInMode(uri: String, identity: String, base: String): Boolean
+
+    @Query("""UPDATE decision_events SET state = 'processed_revisited'
+        WHERE photoUri = :uri AND identity = :identity AND state = 'processed'
+        AND (modeKey = :base OR substr(modeKey,1,length(:base)+1) = :base || ':')""")
+    suspend fun reopenProcessed(uri: String, identity: String, base: String): Int
+
+    @Transaction
+    suspend fun revisitProcessed(uri: String, identity: String, base: String): Boolean {
+        if (pendingFor(uri) != null) return false
+        val review = activeEventFor(uri)
+        if (review?.identity == identity && (review.action == "defer" ||
+            (base == "keep-trash" && review.action == "keep"))) return false
+        return reopenProcessed(uri, identity, base) > 0
+    }
+
+    @Query("SELECT * FROM pending_decisions ORDER BY queuedAt ASC, photoUri ASC")
+    suspend fun readOrderedPending(): List<PendingDecision>
+
+    @Query("SELECT * FROM keep_reviews")
+    suspend fun readKept(): List<KeepReview>
+
+    @Query("SELECT * FROM decision_events WHERE state = 'active' ORDER BY id DESC")
+    suspend fun readActiveEvents(): List<DecisionEvent>
+
+    @Query("SELECT * FROM decision_events WHERE state IN ('processed', 'processed_revisited') AND modeKey IS NOT NULL")
+    suspend fun readProcessedEvents(): List<DecisionEvent>
+
+    @Query("SELECT modeKey FROM sort_progress")
+    suspend fun readProgressKeys(): List<String>
+
+    /** All decision-facing lists belong to the same committed Room transaction. */
+    @Transaction
+    suspend fun decisionSnapshot(): DecisionSnapshot {
+        val pending = readOrderedPending()
+        val kept = readKept()
+        val active = readActiveEvents()
+        val pendingUris = pending.mapTo(HashSet(pending.size)) { it.photoUri }
+        val keptByUri = kept.associateBy { it.photoUri }
+        val reviews = active.filter { it.photoUri !in pendingUris &&
+            (it.action == "defer" || (it.action == "keep" && keptByUri[it.photoUri]?.reviewedAt == it.createdAt)) }
+        return DecisionSnapshot(pending, kept, reviews, active, readProcessedEvents(), readProgressKeys())
+    }
 
     @Query("""UPDATE decision_events SET state = 'processed', modeKey = :scope,
         identity = COALESCE(:verifiedMovedIdentity, identity) WHERE id = :id AND state = 'active'""")

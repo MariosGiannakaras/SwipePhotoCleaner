@@ -2,7 +2,11 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-**CURRENT — follow-up audit of main c3564949, Phase 1/4, final APK HELD.** Previous #161 reconciled all 19 findings, but the seven new hypotheses reopen affected milestones. N07 remains previously verified; N01–N06 require changed-scope reconciliation; N08 remains held (1/8 verified). No new release or CI dispatch. User action: None required.
+**CURRENT — follow-up audit of main c3564949, Phase 1/4, final APK HELD.** Seven hypotheses independently traced and source corrections implemented; earlier 19 findings remain historical PASS on #161. N07 remains previously verified; N01–N06 require changed-scope reconciliation, N08 held (1/8 verified). All 98 host cases passed, strict updated JVM inventory 185, native inventory 64. Compile/native/visual evidence for new source pending. User action: None required.
+
+### Follow-up checkpoint 2 — source reconciliation and consolidated validation readiness
+
+F2–F7 implemented and evidence disposition in AUDIT.md; preserved prior Keep/physical history, independent sorting pair/history semantics, explicit processed revisit, coherent Room decision projection, exact A/B view context and stable local-action confirmation, indexed group transactions and gallery membership. Eight new JVM regression methods compared with #161 (185 expected), expanded existing native similarity case without changing its inventory. 98 host cases across 11 suites PASS, strict inventory after final edit PASS, git diff --check PASS. No local Gradle/SDK/compiler and direct downloads timed out. Next: push exact checkpoint and deliberately fast-forward ci-emulator once for consolidated pre-release validation, inspect actual logs and required visual frames, reconcile failures before audit PASS. No final APK.
 
 ### Follow-up checkpoint 1 — Undo physical boundary
 
@@ -291,16 +295,16 @@ Local checks: `git diff --check` PASS; standalone Kotlin/JUnit 4.13.2 `PhotoDeco
 
 The user requested analysis of all workflows and a durable next-iteration plan. Reviewed the current source and all 122 actual CI #150 emulator frames. User explicitly clarified: normal gallery-quality original photo viewing (not enlarged thumbnails), actions from/after comparison, recent folders retained but no favorites. The ordered, detailed roadmap and acceptance criteria are in [PLAN.md — Next iteration](PLAN.md#next-iteration--user-requested-follow-up-roadmap-2026-11-29). Existing 12/12 milestones and Phase 4/4 refer to the shipped v0.1.4 baseline, not to unimplemented new work. Planning is complete; no source, tests, dependencies, CI, audit gate or APK changed. No new milestone marked complete. Original planning snapshot was 0/8; the live checklist below reflects latest verified status (7/8 after #161, Phase 4 held).
 
-- [x] N01 Shared original-quality gallery viewer and comparison groundwork.
-- [x] N02 Durable decision model, multi-Undo, Keep review and defer/revisit.
-- [x] N03 Explicit safe comparison/group actions, result/return context.
-- [x] N04 Unified pending review, filters, corrections, consent batches and targeted recovery.
-- [x] N05 Sorting sessions/order/period, editor, recent folders (no favorites).
-- [x] N06 Local similarity accuracy, grouping and large-gallery scale.
+- [ ] N01 Shared original-quality gallery viewer and comparison groundwork.
+- [ ] N02 Durable decision model, multi-Undo, Keep review and defer/revisit.
+- [ ] N03 Explicit safe comparison/group actions, result/return context.
+- [ ] N04 Unified pending review, filters, corrections, consent batches and targeted recovery.
+- [ ] N05 Sorting sessions/order/period, editor, recent folders (no favorites).
+- [ ] N06 Local similarity accuracy, grouping and large-gallery scale.
 - [x] N07 Video playback, history, settings/export and UI refinements, including the user-required general Home storage correction.
 - [ ] N08 Integrated audit, native/visual checks and verified signed release.
 
-**Current checklist disposition (2026-11-30):** N01–N07 verified by exact-source #157, 7/8. N08 audit and Phases 1–3 complete, final signed APK/upgrade/delivery held. This replaces the historical resume instruction above; do not repeat completed checks or change the signed-release gate. Resume Phase 4 only with explicit authorization; if source/build inputs change, reopen the affected evidence first.
+**Current checklist disposition (2026-11-30):** Follow-up audit reopens N01–N06 for changed-scope validation, N07 previously verified, N08 held. 1/8 currently verified; Phase 1 active. The first 19 findings remain reconciled on #161. Do not dispatch the final signed APK.
 
 ### Previous release checkpoint — 2026-11-29: signed v0.1.4 verified and delivered
 

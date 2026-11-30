@@ -34,6 +34,20 @@ class MediaCatalogRobolectricTest {
         ShadowContentResolver.registerProviderInternal("media", provider)
     }
 
+    @Test fun indexedGalleryMembershipRejectsReplacementAcrossLargeGallery() {
+        val photos = (1L..10_000L).map { id ->
+            GalleryPhoto(id, Uri.parse("content://media/external_primary/images/media/$id"),
+                "external_primary", "DCIM/Camera/", "$id.jpg", 1000L, 1000L, 100L,
+                generation = 1L, databaseVersion = "version", addedGeneration = id)
+        }
+        val snapshot = com.marios.swipephotocleaner.ui.GallerySnapshot(1, photos)
+        for (photo in photos.takeLast(2000)) {
+            assertTrue(snapshot.contains(photo.copy()))
+            assertFalse(snapshot.contains(photo.copy(generation = 2L)))
+            assertFalse(snapshot.contains(photo.copy(databaseVersion = "replacement")))
+        }
+    }
+
     @Test fun storageSummarizesOneSnapshotWithoutDoubleCountingOrQueryingVideos() = runBlocking {
         val primary = GalleryPhoto(1, Uri.parse("content://media/external_primary/images/media/1"),
             "external_primary", "DCIM/Camera/", "photo.jpg", null, null, 100)
