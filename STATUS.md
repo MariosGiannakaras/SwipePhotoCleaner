@@ -2,7 +2,11 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-**CURRENT — U1–U3 corrections implemented in source, 5/8 milestones verified; N04/N05 await exact CI and Phase 2–3 revalidation. Phase 1/4 (targeted correction and pre-CI audit); Phase 4/4 final Build APK HELD.** Prior CI #163 remains historical exact success. No new code behavior claimed runtime verified until fresh evidence. User action: None required.
+**CURRENT — U1–U3 corrections implemented in source, 5/8 milestones verified; N04/N05 await exact CI and Phase 2–3 revalidation. Phase 1/4 (exact CI #164 in progress); Phase 4/4 final Build APK HELD.** Prior CI #163 remains historical exact success. No new code behavior claimed runtime verified until fresh evidence. User action: None required.
+
+### CI #164 dispatched — exact-source product-logic validation — 2026-11-30
+
+Pushed corrected source `4a6df57b036e37669cdd7e60fda05c48ac82f886` (tree `f12d369b86c35f4d38e2d02655b22cad6b9cb07f`) to main/audit-verification with all 17 exact local/remote blob and tree hashes matched. After pre-CI source audit and host checks, advanced ci-emulator nonforce from exact #163 source to that commit, starting [Screenshots #164](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46523704633). API confirms exact head and active all three jobs (connected 142218994418, extra 142218994962, recovery 142218993857); none terminal at checkpoint. Expected 193 JVM, 35+31 Android, 68 signatures, 134 visuals (73/54/7), nine recovery stages. N04/N05 still pending; no fresh device result or phase closure claimed. First unfinished: retrieve terminal run logs, inspect actual test and visual evidence, correct any diagnosed regression before another consolidated dispatch, reconcile targeted audit. Do not start final Build APK.
 
 ### Product-logic correction checkpoint — source and pre-CI audit — 2026-11-30
 

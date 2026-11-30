@@ -9,6 +9,8 @@ AUDITED_SOURCE_COMMIT: bcbd986d7a5cde5e98a90eedc52ffe4652f77cb2
 
 ## Product-logic corrections — pre-CI source checkpoint (2026-11-30)
 
+**CI dispatch:** [Screenshots #164](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46523704633) is running on exact audited candidate `4a6df57b036e37669cdd7e60fda05c48ac82f886` (tree `f12d369b86c35f4d38e2d02655b22cad6b9cb07f`). Main/audit-verification and deliberate nonforce ci-emulator push verified; connected 142218994418, connected-extra 142218994962, recovery 142218993857 active. No runtime/visual results yet; gates remain pending.
+
 U1–U3 implemented, awaiting exact-source runtime/visual verification, not closed. Base main `875a008f8f7535bc0e023d255551b368adf5501c`. User authorized all corrections; final Build APK hold remains.
 
 | Finding | Implemented behavior and causal validation |
