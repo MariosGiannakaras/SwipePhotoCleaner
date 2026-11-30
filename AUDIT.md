@@ -7,6 +7,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: dcfe5582247de90b7c31b7731c5a41e057deb58a
 
+## 2026-11-30 — corrected exact-source CI #153 running
+
+[CI #153 / 46373133166](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46373133166) deliberately dispatched on `81f582b3e074dd9b174dbd709535dcd2331a951d`, tree `8d462a166d0f531ccfca4bf1ae82e99e56187ebc`; exact local/remote tree, input equality to successful acd38fe source, and nonforce ancestor verified. No competing active job before dispatch. All three jobs in progress (141694376750, 141694376990, 141694377083). Native and actual screenshot evidence pending; N08-10 and N08-11 open pending real runtime proof. Required exact 129 JVM, 64 native, 128 frames, nine recovery stages. Audit **PENDING**; release remains blocked.
+
 ## 2026-11-30 — exact correction pre-CI local evidence PASS
 
 Source/test input `acd38fe043679c9d79377e616bd0c04ec48b7b7a`, tree `f79c0b8d1828dbfd48cf6c7bfa0cbf46b6eb2a03`. Targeted Android debug and AndroidTest Kotlin/Java compile, 29/29 DAO tests PASS (including legacy Keep group rollback/revisit, existing exact-Keep Undo) and 66 compiled native method signatures. Full JVM strict identity reconciliation 129/129, zero failures/errors/skips/unexpected/duplicates/missing; A11 limited/boundary PASS. Release Kotlin compile and verified merged versionCode 6/versionName 0.1.5 manifest PASS. Online lint interrupted only after slow metadata lookup; actual pinned dependency offline lint BUILD SUCCESSFUL, 0 errors/32 warnings with no lint suppression, online CI remains required. Full exact host suite 91/91 PASS, Bash/Python/emulator preflight PASS and fail-closed audit gate. No local runtime evidence (no /dev/kvm) and no packaged APK. N08-10 correction verified in Room only, visual/native gate open; N08-11 process crash root cause not established and blocks release. Same exact production/native source as f82a6e4 plus tested diagnostic host guard, no unrelated or signing changes. Ready for one integrated CI; do not infer PASS until all 64 actual native methods, 128 frames, all recovery and strict JVM evidence reconciled.
