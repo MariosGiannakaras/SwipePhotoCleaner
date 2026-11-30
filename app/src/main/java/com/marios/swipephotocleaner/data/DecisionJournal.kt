@@ -43,7 +43,8 @@ data class DecisionPredecessor(
 )
 
 fun PendingDecision.matchesSource(photo: GalleryPhoto): Boolean =
-    photoUri == photo.uri.toString() && sourceSize != null && sourceSize == photo.size &&
+    photoUri == photo.uri.toString() && sourceSize != null && photo.sizeKnown && sourceSize == photo.size &&
+        (sourceGeneration == null || sourceGeneration == photo.generation) &&
         modifiedMs != null && modifiedMs == photo.modifiedMs && originalPath == photo.path &&
         originalName == photo.name && captureMs == photo.captureMs && sourceVolume == photo.volume
 
@@ -70,11 +71,17 @@ fun GalleryPhoto.decisionIdentity(): String = fingerprint(uri, id, volume, path,
     modifiedMs, size, generation, kind.name, durationMs)
 
 fun GalleryPhoto.hasDecisionIdentity(): Boolean = generation?.let { it > 0 } == true ||
-    (size > 0 && modifiedMs?.let { it > 0 } == true)
+    (sizeKnown && size > 0 && modifiedMs?.let { it > 0 } == true)
 
-fun PendingDecision.decisionFingerprint(): String = fingerprint(photoUri, destinationPath, target,
-    originalPath, sourceVolume, originalName, captureMs, modifiedMs, sourceSize, expectedName,
-    expectedSha256, operationState, errorMessage, queuedAt)
+fun PendingDecision.decisionFingerprint(): String {
+    val original = arrayOf<Any?>(photoUri, destinationPath, target, originalPath, sourceVolume,
+        originalName, captureMs, modifiedMs, sourceSize, expectedName,
+        expectedSha256, operationState, errorMessage, queuedAt)
+    // Historical events and predecessor snapshots must retain their exact v10
+    // fingerprint when the migration cannot supply a generation.
+    return if (sourceGeneration == null) fingerprint(*original)
+    else fingerprint(*original, sourceGeneration)
+}
 
 fun DecisionEvent.matches(photo: GalleryPhoto): Boolean =
     photoUri == photo.uri.toString() && photo.hasDecisionIdentity() && identity == photo.decisionIdentity()

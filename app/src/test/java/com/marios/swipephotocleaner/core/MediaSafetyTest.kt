@@ -76,6 +76,20 @@ class MediaSafetyTest {
         assertNotNull(MediaSafety.rejectTrash(validQueued, unpublished))
     }
 
+    @Test fun sameSizeAndTimestampCannotHideChangedOrMissingKnownGeneration() {
+        val original = queued.copy(size = 2048L, generation = 7L)
+        val actual = current.copy(size = 2048L, generation = 7L)
+        assertNull(MediaSafety.rejectMove(original, actual, destination))
+        assertNull(MediaSafety.rejectTrash(original, actual))
+        for (changed in listOf(actual.copy(generation = 8L), actual.copy(generation = null))) {
+            assertNotNull(MediaSafety.rejectMove(original, changed, destination))
+            assertNotNull(MediaSafety.rejectTrash(original, changed))
+        }
+        // Pre-v11 rows have no generation; preserve their existing safeguards.
+        assertNull(MediaSafety.rejectMove(original.copy(generation = null), actual, destination))
+        assertNull(MediaSafety.rejectTrash(original.copy(generation = null), actual))
+    }
+
     @Test fun trashedOrAlreadyLocatedInDestinationIsRejected() {
         assertNotNull(MediaSafety.rejectMove(queued,
             current.copy(trashed = true), destination))

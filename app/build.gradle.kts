@@ -62,6 +62,12 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("com.google.mediapipe:tasks-vision:1.1.0")
+    constraints {
+        // MediaPipe 1.1.0 resolves 4.26.1, vulnerable to CVE-2024-7254.
+        implementation("com.google.protobuf:protobuf-javalite:4.27.5") {
+            because("Minimum fixed 4.x runtime for GHSA-735f-pc8j-v9w8")
+        }
+    }
     implementation("androidx.room:room-runtime:2.8.5")
     implementation("androidx.room:room-ktx:2.8.5")
     ksp("androidx.room:room-compiler:2.8.5")

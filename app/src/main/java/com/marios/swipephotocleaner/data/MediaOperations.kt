@@ -47,6 +47,7 @@ class MediaOperations(
         val name: String,
         val size: Long?,
         val modifiedMs: Long?,
+        val generation: Long?,
         val isTrashed: Boolean,
         val isPending: Boolean
     )
@@ -58,6 +59,7 @@ class MediaOperations(
             MediaStore.MediaColumns.DISPLAY_NAME,
             MediaStore.MediaColumns.SIZE,
             MediaStore.MediaColumns.DATE_MODIFIED,
+            MediaStore.MediaColumns.GENERATION_MODIFIED,
             MediaStore.MediaColumns.IS_TRASHED,
             MediaStore.MediaColumns.IS_PENDING
         )
@@ -76,6 +78,9 @@ class MediaOperations(
                 },
                 modifiedMs = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED).let { idx ->
                     if (c.isNull(idx)) null else c.getLong(idx).takeIf { it > 0L }?.times(1000L)
+                },
+                generation = c.getColumnIndexOrThrow(MediaStore.MediaColumns.GENERATION_MODIFIED).let { idx ->
+                    if (c.isNull(idx)) null else c.getLong(idx).takeIf { it > 0L }
                 },
                 isTrashed = c.getInt(c.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_TRASHED)) == 1,
                 isPending = c.getInt(c.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_PENDING)) == 1
@@ -103,9 +108,9 @@ class MediaOperations(
                         ?: error("Media unavailable: " + entry.originalName)
                     val reason = MediaSafety.rejectTrash(
                         QueuedMediaSource(entry.sourceVolume, entry.originalPath,
-                            entry.originalName, entry.modifiedMs, entry.sourceSize),
+                            entry.originalName, entry.modifiedMs, entry.sourceSize, entry.sourceGeneration),
                         ObservedMediaSource(current.volume, current.path, current.name,
-                            current.modifiedMs, current.isTrashed, current.size, current.isPending)
+                            current.modifiedMs, current.isTrashed, current.size, current.isPending, current.generation)
                     )
                     if (reason != null) error(entry.originalName + ": " +
                         (if (kind == MediaKind.VIDEO) reason.replaceFirst("Photo", "Video") else reason))
@@ -301,11 +306,11 @@ class MediaOperations(
         val rejection = MediaSafety.rejectMove(
             queued = QueuedMediaSource(
                 entry.sourceVolume, entry.originalPath, entry.originalName,
-                entry.modifiedMs, entry.sourceSize
+                entry.modifiedMs, entry.sourceSize, entry.sourceGeneration
             ),
             observed = ObservedMediaSource(
                 before.volume, before.path, before.name, before.modifiedMs,
-                before.isTrashed, before.size, before.isPending
+                before.isTrashed, before.size, before.isPending, before.generation
             ),
             destination = destination
         )

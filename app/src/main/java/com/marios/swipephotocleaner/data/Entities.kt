@@ -37,7 +37,8 @@ data class PendingDecision(
     val expectedSha256: String? = null,
     val operationState: String = "pending", // pending, in_flight, failed
     val errorMessage: String? = null,
-    val queuedAt: Long = System.currentTimeMillis()
+    val queuedAt: Long = System.currentTimeMillis(),
+    val sourceGeneration: Long? = null // provider generation at the decision, if available
 )
 
 @Entity(tableName = "global_exclusions")

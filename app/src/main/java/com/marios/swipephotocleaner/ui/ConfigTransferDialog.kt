@@ -14,6 +14,9 @@ import com.marios.swipephotocleaner.data.ConfigImportResult
 import com.marios.swipephotocleaner.data.OrganizerConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import java.nio.ByteBuffer
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -51,14 +54,17 @@ internal fun ConfigTransferDialog(config: OrganizerConfig, onClose: () -> Unit,
                     val bytes = ByteArrayOutputStream()
                     requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
                         val buffer = ByteArray(8192)
+                        val job = currentCoroutineContext()
                         while (true) {
+                            job.ensureActive()
                             val read = input.read(buffer)
                             if (read < 0) break
+                            require(read > 0) { "Configuration provider returned an empty read" }
                             require(bytes.size() + read <= OrganizerConfig.MAX_BYTES)
                             bytes.write(buffer, 0, read)
                         }
                     }
-                    OrganizerConfig.decode(bytes.toString(Charsets.UTF_8.name()))
+                    OrganizerConfig.decode(Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes.toByteArray())).toString())
                 }
                 message = null
             } catch (cancelled: CancellationException) { throw cancelled }

@@ -5674,6 +5674,22 @@ class MediaStoreDeviceTest {
             val oldPhoto = before.photos.single { it.uri == unqueuedUri }
             assertTrue(vm.isGalleryPhotoCurrent(oldPhoto, firstRevision))
 
+            // The active sorting deck may still contain this exact cached row
+            // after an external provider metadata change. A local decision
+            // must freshly validate it before either queue or cursor writes.
+            val originalBytes = hash(unqueuedUri)
+            assertEquals(1, context.contentResolver.update(unqueuedUri, ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "stale_generation_$token.jpg")
+            }, null, null))
+            assertTrue(vm.isGalleryPhotoCurrent(oldPhoto, firstRevision))
+            val staleDecision = kotlinx.coroutines.CompletableDeferred<Boolean>()
+            vm.decide(oldPhoto, pair.rightPath, false, true, mode,
+                com.marios.swipephotocleaner.core.SortCursor.END, firstRevision) { staleDecision.complete(it) }
+            assertFalse(kotlinx.coroutines.withTimeout(10_000) { staleDecision.await() })
+            assertNull(persistentDao.pendingFor(unqueuedUri.toString()))
+            assertNull(persistentDao.progressFor(mode))
+            assertEquals(originalBytes, hash(unqueuedUri))
+
             // Allocate a fresh token as a recreated composition does, even
             // before its asynchronous refresh/invalidation has run.
             val newRevision = vm.nextPermissionRevision()

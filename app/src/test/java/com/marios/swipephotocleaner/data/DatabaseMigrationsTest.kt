@@ -18,6 +18,45 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class DatabaseMigrationsTest {
+    @Test fun generationMigrationPreservesLegacyPendingAndPredecessorRows() {
+        val context = RuntimeEnvironment.getApplication()
+        val name = "generation-v10-migration-probe.db"
+        context.deleteDatabase(name)
+        try {
+            context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { db ->
+                db.execSQL("CREATE TABLE pending_decisions (photoUri TEXT PRIMARY KEY, originalName TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE decision_predecessors (eventId INTEGER PRIMARY KEY, prior_photoUri TEXT)")
+                db.execSQL("INSERT INTO pending_decisions VALUES ('synthetic:1', 'before.jpg')")
+                db.execSQL("INSERT INTO decision_predecessors VALUES (7, 'synthetic:1')")
+                db.version = 10
+            }
+            val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(name)
+                .callback(object : SupportSQLiteOpenHelper.Callback(11) {
+                    override fun onCreate(db: SupportSQLiteDatabase) = error("Unexpected fresh DB")
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                        DatabaseMigrations.MIGRATION_10_11.migrate(db)
+                    }
+                }).build()
+            val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
+            try {
+                val db = helper.writableDatabase
+                db.query("SELECT photoUri, originalName, sourceGeneration FROM pending_decisions").use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals("synthetic:1", it.getString(0))
+                    assertEquals("before.jpg", it.getString(1))
+                    assertTrue(it.isNull(2))
+                }
+                db.query("SELECT eventId, prior_photoUri, prior_sourceGeneration FROM decision_predecessors").use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals(7L, it.getLong(0))
+                    assertEquals("synthetic:1", it.getString(1))
+                    assertTrue(it.isNull(2))
+                }
+            } finally { helper.close() }
+        } finally { context.deleteDatabase(name) }
+    }
+
     @Test fun migrationAddsNullableSourceSizeWithoutChangingPendingRows() {
         val context = RuntimeEnvironment.getApplication()
         val name = "source-size-migration-probe.db"
@@ -87,7 +126,7 @@ class DatabaseMigrationsTest {
             }
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
                 .addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
-                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5, DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7, DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10)
+                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5, DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7, DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10, DatabaseMigrations.MIGRATION_10_11)
                 .allowMainThreadQueries()
                 .build()
             try {
@@ -115,6 +154,7 @@ class DatabaseMigrationsTest {
                 assertEquals("Pictures/Right/", pair.rightPath)
                 assertEquals("legacy.jpg", original.originalName)
                 assertNull(original.sourceSize)
+                assertNull(original.sourceGeneration)
                 assertEquals(SortProgress("pair:9", 123L, 7L), migrated.dao().progressFor("pair:9"))
                 val updated = SortProgress("pair:9", 123L, 7L, "0123-4567")
                 migrated.dao().saveProgress(updated)

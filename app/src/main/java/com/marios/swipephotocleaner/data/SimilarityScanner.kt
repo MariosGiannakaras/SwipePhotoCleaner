@@ -66,6 +66,11 @@ class SimilarityScanner(private val context: Context) {
         progress: suspend (SimilarityProgress) -> Unit
     ): SimilarityResult = withContext(Dispatchers.IO) {
         val job = currentCoroutineContext()
+        val catalog = MediaCatalog(context)
+        suspend fun isCurrent(photo: GalleryPhoto): Boolean = try {
+            catalog.matchesCurrent(photo)
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { false }
         var cacheUnavailable = false
         val cache = try { SimilarityCache.get(context).fingerprints() }
         catch (_: Exception) { cacheUnavailable = true; null }
@@ -176,7 +181,7 @@ class SimilarityScanner(private val context: Context) {
         val rasters = object : LinkedHashMap<String, DifferenceRaster>(16, .75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DifferenceRaster>?) = size > 12
         }
-        fun raster(item: Item): DifferenceRaster? {
+        suspend fun raster(item: Item): DifferenceRaster? {
             val key = item.photo.uri.toString()
             return rasters[key] ?: try {
                 if (!isCurrent(item.photo)) error("Photo changed")
@@ -295,21 +300,6 @@ class SimilarityScanner(private val context: Context) {
         job.ensureActive()
         SimilarityResult(verified, skipped.size, aiUnavailable, cacheUnavailable)
     }
-
-    /** Metadata revalidation handles deletion, revocation and ordinary edits.
-     * Without generation we never reuse cache entries across scans. */
-    private fun isCurrent(photo: GalleryPhoto): Boolean = try {
-        context.contentResolver.query(photo.uri, arrayOf(
-            MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED,
-            MediaStore.MediaColumns.GENERATION_MODIFIED, MediaStore.MediaColumns.IS_TRASHED,
-            MediaStore.MediaColumns.IS_PENDING
-        ), null, null, null)?.use {
-            it.moveToFirst() && it.getLong(0) == photo.size &&
-                (if (it.isNull(1)) null else it.getLong(1) * 1000L) == photo.modifiedMs &&
-                (photo.generation == null || (!it.isNull(2) && it.getLong(2) == photo.generation)) &&
-                it.getInt(3) == 0 && it.getInt(4) == 0
-        } == true
-    } catch (_: Exception) { false }
 
     private suspend fun fullHash(photo: GalleryPhoto): String {
         val job = currentCoroutineContext()

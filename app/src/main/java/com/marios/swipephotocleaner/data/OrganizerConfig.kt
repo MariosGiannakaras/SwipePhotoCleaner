@@ -1,6 +1,9 @@
 package com.marios.swipephotocleaner.data
 
 import com.marios.swipephotocleaner.core.FolderRules
+import android.util.JsonReader
+import android.util.JsonToken
+import java.io.StringReader
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -30,8 +33,33 @@ data class OrganizerConfig(
 
     companion object {
         const val MAX_BYTES = 1_048_576
+        private const val MAX_JSON_DEPTH = 16
+
+        // JSONObject is recursive and accepts lenient extensions. Validate
+        // iteratively before constructing its object graph from an untrusted
+        // SAF document; a byte cap alone does not cap nesting/stack depth.
+        private fun validateJson(text: String) {
+            JsonReader(StringReader(text)).use { reader ->
+                reader.isLenient = false
+                require(reader.peek() == JsonToken.BEGIN_OBJECT) { "Expected a configuration object" }
+                var depth = 0
+                while (true) when (reader.peek()) {
+                    JsonToken.BEGIN_OBJECT -> { require(++depth <= MAX_JSON_DEPTH); reader.beginObject() }
+                    JsonToken.BEGIN_ARRAY -> { require(++depth <= MAX_JSON_DEPTH); reader.beginArray() }
+                    JsonToken.END_OBJECT -> { reader.endObject(); depth-- }
+                    JsonToken.END_ARRAY -> { reader.endArray(); depth-- }
+                    JsonToken.NAME -> reader.nextName()
+                    JsonToken.STRING, JsonToken.NUMBER -> reader.nextString()
+                    JsonToken.BOOLEAN -> reader.nextBoolean()
+                    JsonToken.NULL -> reader.nextNull()
+                    JsonToken.END_DOCUMENT -> { require(depth == 0); return }
+                }
+            }
+        }
+
         fun decode(text: String): OrganizerConfig {
             require(text.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "Configuration is too large" }
+            validateJson(text)
             val root = JSONObject(text)
             require(root.getString("format") == "SwipePhotoCleaner-config" && root.getInt("version") == 1) {
                 "Unsupported configuration format"

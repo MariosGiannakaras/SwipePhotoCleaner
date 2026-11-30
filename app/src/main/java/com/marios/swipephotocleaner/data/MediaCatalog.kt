@@ -95,7 +95,9 @@ class MediaCatalog(private val context: Context) {
                 cursor.getString(2) == photo.path && cursor.getString(3) == photo.name &&
                 value(4)?.takeIf { it > 0L } == photo.captureMs &&
                 value(5)?.times(1000L) == photo.modifiedMs &&
-                cursor.getLong(6) == photo.size && value(7)?.takeIf { it > 0L } == photo.generation &&
+                cursor.getLong(6) == photo.size &&
+                (value(6)?.let { it >= 0L } == true) == photo.sizeKnown &&
+                value(7)?.takeIf { it > 0L } == photo.generation &&
                 value(8) == 0L && value(9) == 0L &&
                 (photo.kind != MediaKind.VIDEO || value(10)?.takeIf { it > 0L } == photo.durationMs) &&
                 !cursor.moveToNext()

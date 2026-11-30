@@ -77,4 +77,10 @@ object DatabaseMigrations {
         }
     }
 
+    val MIGRATION_10_11 = object : Migration(10, 11) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE pending_decisions ADD COLUMN sourceGeneration INTEGER")
+            db.execSQL("ALTER TABLE decision_predecessors ADD COLUMN prior_sourceGeneration INTEGER")
+        }
+    }
 }

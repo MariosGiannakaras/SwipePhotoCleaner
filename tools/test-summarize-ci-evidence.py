@@ -61,7 +61,7 @@ class EvidenceTest(unittest.TestCase):
         cmd = [sys.executable, str(SCRIPT), mode, "--reports", str(self.reports),
                "--output", str(self.output)]
         if mode == "jvm" and "--sources" not in extra:
-            cmd += ["--sources", str(JVM_SOURCES), "--expected-tests", "129"]
+            cmd += ["--sources", str(JVM_SOURCES), "--expected-tests", "159"]
         if mode == "android":
             cmd += ["--trace", str(self.trace), "--stages", str(self.ledger)]
         if mode == "native":
@@ -159,7 +159,7 @@ class EvidenceTest(unittest.TestCase):
 
     def complete_jvm_report(self):
         expected = sorted(source_inventory(JVM_SOURCES, exclude_classes=()))
-        self.assertEqual(len(expected), 129)
+        self.assertEqual(len(expected), 159)
         root = ET.Element("testsuite", tests=str(len(expected)),
                           failures="0", errors="0", skipped="0")
         for cls, method in expected:
@@ -172,13 +172,13 @@ class EvidenceTest(unittest.TestCase):
         self.report("jvm")
         out = self.run_summary("jvm", 1)
         self.assertIn("tests=2", out["counts"])
-        self.assertIn("missing=127", out["inventory"])
+        self.assertIn("missing=157", out["inventory"])
         self.assertEqual(out["report_integrity"], "PASS")
 
     def test_jvm_exact_inventory_accepts_complete_report_and_rejects_omissions_or_replacements(self):
         path = self.complete_jvm_report()
         out = self.run_summary("jvm", 0)
-        self.assertEqual(out["inventory"], "expected=129 actual=129 missing=0 unexpected=0 duplicates=0")
+        self.assertEqual(out["inventory"], "expected=159 actual=159 missing=0 unexpected=0 duplicates=0")
         self.assertEqual(out["report_integrity"], "PASS")
 
         for scenario in ("missing", "duplicate", "replacement"):
@@ -189,7 +189,7 @@ class EvidenceTest(unittest.TestCase):
                 first, second = root.findall("testcase")[:2]
                 if scenario == "missing":
                     root.remove(second)
-                    root.set("tests", "128")
+                    root.set("tests", "158")
                 elif scenario == "duplicate":
                     second.attrib.update(first.attrib)
                 else:
@@ -209,28 +209,28 @@ class EvidenceTest(unittest.TestCase):
                 self.complete_jvm_report()
                 tree = ET.parse(path)
                 ET.SubElement(tree.getroot().find("testcase"), tag)
-                tree.write(path)  # Aggregate false green: 129 tests, no issues.
+                tree.write(path)  # Aggregate false green: 159 tests, no issues.
                 result = self.run_summary("jvm", 1)
                 self.assertIn("failures=0 errors=0 skipped=0", result["counts"])
                 self.assertEqual(result["report_integrity"], "MISMATCH")
-                self.assertEqual(result["inventory"], "expected=129 actual=129 missing=0 unexpected=0 duplicates=0")
+                self.assertEqual(result["inventory"], "expected=159 actual=159 missing=0 unexpected=0 duplicates=0")
         self.complete_jvm_report()
         tree = ET.parse(path)
         tree.getroot().remove(tree.getroot().find("testcase"))
-        tree.write(path)  # 129 declared, 128 actual.
-        self.assertIn("actual=128", self.run_summary("jvm", 1)["inventory"])
+        tree.write(path)  # 159 declared, 158 actual.
+        self.assertIn("actual=158", self.run_summary("jvm", 1)["inventory"])
 
     def test_jvm_workflows_require_exact_inventory(self):
         for name in ("screenshots.yml", "build-apk.yml"):
             source = (SCRIPT.resolve().parents[1] / ".github/workflows" / name).read_text()
-            self.assertIn("summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 129", source)
+            self.assertIn("summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 159", source)
             self.assertIn("python3 tools/test-summarize-ci-evidence.py", source)
 
     def test_jvm_cannot_run_without_mandatory_source_and_count(self):
         self.report("jvm")
         args = [sys.executable, str(SCRIPT), "jvm", "--reports", str(self.reports),
                 "--output", str(self.output)]
-        for flags in ([], ["--sources", str(JVM_SOURCES)], ["--expected-tests", "129"]):
+        for flags in ([], ["--sources", str(JVM_SOURCES)], ["--expected-tests", "159"]):
             result = subprocess.run(args + flags, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("JVM evidence requires exact source inventory and expected test count", result.stderr)

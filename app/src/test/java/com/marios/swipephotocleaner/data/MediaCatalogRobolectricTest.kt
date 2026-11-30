@@ -1,5 +1,7 @@
 package com.marios.swipephotocleaner.data
 
+import android.Manifest
+import org.robolectric.Shadows.shadowOf
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
@@ -107,6 +109,30 @@ class MediaCatalogRobolectricTest {
         assertTrue(scan.isCancelled)
         assertEquals(100, provider.rowsVisited)
         assertTrue(provider.cursorClosed)
+    }
+
+    @Test fun exactRevalidationRejectsChangedGenerationAndUnknownSizeDespiteSameNumericValue() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        shadowOf(context).grantPermissions(Manifest.permission.READ_MEDIA_IMAGES)
+        val original = photo(77L, 1700000000000L, 1700000000L) + mapOf(
+            MediaStore.MediaColumns.SIZE to 0L,
+            MediaStore.MediaColumns.GENERATION_MODIFIED to 9L,
+            MediaStore.MediaColumns.IS_TRASHED to 0L,
+            MediaStore.MediaColumns.IS_PENDING to 0L
+        )
+        provider.photos = listOf(original)
+        val catalog = MediaCatalog(context)
+        val snapshot = catalog.loadPhotos().single()
+        assertTrue(snapshot.sizeKnown)
+        assertTrue(catalog.matchesCurrent(snapshot))
+        provider.photos = listOf(original + (MediaStore.MediaColumns.SIZE to null))
+        assertFalse(catalog.matchesCurrent(snapshot))
+        provider.photos = listOf(original + (MediaStore.MediaColumns.GENERATION_MODIFIED to 10L))
+        assertFalse(catalog.matchesCurrent(snapshot))
+        provider.photos = listOf(original + (MediaStore.MediaColumns.DISPLAY_NAME to "renamed.jpg"))
+        assertFalse(catalog.matchesCurrent(snapshot))
+        provider.photos = listOf(original)
+        assertTrue(catalog.matchesCurrent(snapshot))
     }
 
     @Test fun emptyButAccessibleGalleryIsNotAnError() = runBlocking {

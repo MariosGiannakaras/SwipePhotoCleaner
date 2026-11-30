@@ -533,7 +533,7 @@ interface OrganizerDao {
         OperationReceipt::class,
         DecisionPredecessor::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -549,7 +549,8 @@ abstract class AppDatabase : RoomDatabase() {
             ).addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
                 DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5,
                 DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7,
-                DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10).build().also { INSTANCE = it }
+                DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10,
+                DatabaseMigrations.MIGRATION_10_11).build().also { INSTANCE = it }
         }
     }
 }

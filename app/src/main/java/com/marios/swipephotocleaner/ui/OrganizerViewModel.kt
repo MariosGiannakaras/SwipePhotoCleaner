@@ -575,7 +575,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                     val progress = SortProgress(modeKey, nextCursor.captureMs, nextCursor.id, nextCursor.volume)
                     val action = if (isKeepTrash && right) "keep" else if (isKeepTrash) "trash" else "folder"
-                    saveLocalDecision(photo, action, destination, modeKey, progress, order)
+                    saveLocalDecision(photo, action, destination, modeKey, progress, order, permissionRevision)
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -594,9 +594,18 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     /** Called while holding queueLock and progressLock. Compare and Sort
      * share the same transaction; comparison deliberately supplies no cursor. */
     private suspend fun saveLocalDecision(photo: GalleryPhoto, action: String,
-        destination: String?, modeKey: String?, cursor: SortProgress?, order: SortOrder = SortOrder.NEWEST): Boolean {
+        destination: String?, modeKey: String?, cursor: SortProgress?, order: SortOrder,
+        permissionRevision: Int): Boolean {
         if (!photo.hasDecisionIdentity()) {
             report("Media identity is incomplete. Refresh the gallery and try again.")
+            return false
+        }
+        // Home observes provider changes, but Sort deliberately keeps its
+        // active deck stable. A cached snapshot alone cannot authorize even
+        // a local classification of a file changed by another application.
+        if (!catalog.matchesCurrent(photo) || !isGalleryPhotoCurrent(photo, permissionRevision)) {
+            report("Gallery access or media information changed. Review the media again.")
+            refreshPhotos(permissionRevision)
             return false
         }
         val (event, item) = buildLocalDecision(photo, action, destination, modeKey, cursor, order)
@@ -611,7 +620,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             target = action, originalPath = photo.path, sourceVolume = photo.volume,
             originalName = photo.name, captureMs = photo.captureMs,
             modifiedMs = photo.modifiedMs?.takeIf { it > 0L },
-            sourceSize = photo.size.takeIf { it > 0L }, queuedAt = now
+            sourceSize = photo.size.takeIf { photo.sizeKnown && it > 0L }, queuedAt = now,
+            sourceGeneration = photo.generation?.takeIf { it > 0L }
         ) else null
         return DecisionEvent(
             photoUri = photo.uri.toString(), identity = photo.decisionIdentity(), action = action,
@@ -654,7 +664,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         if (_working.value || !isGalleryPhotoCurrent(photo, permissionRevision) ||
                             (modeKey != null && !modeStillExists(modeKey)) ||
                             FolderRules.isExcluded(photo.path, dao.allExclusions().asFolderRules())) false
-                        else saveLocalDecision(photo, action, path, modeKey, cursor, order)
+                        else saveLocalDecision(photo, action, path, modeKey, cursor, order, permissionRevision)
                     }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -812,13 +822,12 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             val photos = rows.mapNotNull { row ->
                 current[row.photoUri]?.takeIf { photo ->
                     isGalleryPhotoCurrent(photo, revision) && photo.hasDecisionIdentity() &&
-                        row.sourceSize != null && row.sourceSize == photo.size &&
-                        row.modifiedMs != null && row.modifiedMs == photo.modifiedMs &&
-                        row.originalName == photo.name && row.originalPath == photo.path &&
-                        row.sourceVolume == photo.volume && row.captureMs == photo.captureMs
+                        row.matchesSource(photo)
                 }
             }
-            if (rows.size != uris.size || photos.size != rows.size) QueueEditResult.SELECTION_CHANGED
+            if (rows.size != uris.size || photos.size != rows.size ||
+                photos.any { !catalog.matchesCurrent(it) } ||
+                photos.any { !isGalleryPhotoCurrent(it, revision) }) QueueEditResult.SELECTION_CHANGED
             else dao.keepSelected(rows, photos.map { buildLocalDecision(it, "keep", null, null, null).first })
         }, onResult)
 

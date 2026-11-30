@@ -10,7 +10,8 @@ data class QueuedMediaSource(
     val path: String,
     val name: String,
     val modifiedMs: Long?,
-    val size: Long? = null
+    val size: Long? = null,
+    val generation: Long? = null
 )
 
 data class ObservedMediaSource(
@@ -20,7 +21,8 @@ data class ObservedMediaSource(
     val modifiedMs: Long?,
     val trashed: Boolean,
     val size: Long? = null,
-    val pending: Boolean = false
+    val pending: Boolean = false,
+    val generation: Long? = null
 )
 
 object MediaSafety {
@@ -31,6 +33,8 @@ object MediaSafety {
         observed.volume != queued.volume -> "Photo volume changed."
         observed.path != queued.path -> "Photo was moved externally."
         observed.name != queued.name -> "Photo was renamed since it was queued."
+        queued.generation != null && queued.generation != observed.generation ->
+            "Photo generation changed since it was queued. Remove and requeue before trashing."
         queued.modifiedMs == null || queued.modifiedMs <= 0L ||
             observed.modifiedMs == null || observed.modifiedMs <= 0L ||
             queued.size == null || queued.size <= 0L ||
@@ -51,6 +55,8 @@ object MediaSafety {
         observed.path != queued.path -> "Photo was moved externally; review its location."
         observed.name != queued.name -> "Photo was renamed since it was queued; review the selection."
         observed.path == destination -> "Photo already belongs to the destination."
+        queued.generation != null && queued.generation != observed.generation ->
+            "Photo generation changed since it was queued. Remove and requeue before moving."
         queued.modifiedMs != null && observed.modifiedMs != null &&
             queued.modifiedMs != observed.modifiedMs ->
             "Photo was modified since it was queued. Remove and requeue before moving."

@@ -88,6 +88,42 @@ class MediaOperationsRobolectricTest {
         )
     }
 
+    @Test fun changedGenerationRejectsMoveAndTrashBeforeProviderMutation() = runBlocking {
+        val item = photo(190).copy(sourceGeneration = 1L)
+        val source = provider.items.getValue(190)
+        database.dao().savePending(item)
+        val original = source.file.readBytes()
+        // Same name, size, modified timestamp, and URI; newer provider generation.
+        source.generation = 2L
+        val changed = original.copyOf().apply { this[0] = (this[0] + 1).toByte() }
+        source.file.writeBytes(changed)
+        assertEquals(item.sourceSize, source.file.length())
+        val dao = database.dao()
+        assertEquals(QueueEditResult.APPLIED,
+            dao.retargetUnified(setOf(item.photoUri), "folder", "Pictures/Other/"))
+        val retargeted = requireNotNull(dao.pendingFor(item.photoUri))
+        assertEquals(item.sourceGeneration, retargeted.sourceGeneration)
+        val ops = MediaOperations(context, dao)
+        val result = ops.executeAfterConsent(listOf(retargeted), false)
+        assertEquals(0, result.completed)
+        assertTrue(result.lastError.orEmpty().contains("generation changed"))
+        val retained = requireNotNull(database.dao().pendingFor(item.photoUri))
+        assertEquals(1L, retained.sourceGeneration)
+        assertEquals(QueueEditResult.APPLIED, dao.retargetUnified(setOf(item.photoUri), "trash", null))
+        val trash = requireNotNull(dao.pendingFor(item.photoUri))
+        assertEquals(1L, trash.sourceGeneration)
+        try {
+            ops.prepareTrashRequest(listOf(trash))
+            fail("Changed media must not reach the system trash request")
+        } catch (expected: IllegalStateException) {
+            assertTrue(expected.message.orEmpty().contains("generation changed"))
+        }
+        assertEquals(0, provider.updateCount)
+        assertFalse(source.trashed)
+        assertArrayEquals(changed, source.file.readBytes())
+        assertEquals(trash, database.dao().pendingFor(item.photoUri))
+    }
+
     @Test fun approvedMoveChangesOnlyMediaStoreMetadataAndClearsQueue() = runBlocking {
         val item = photo(101)
         database.dao().savePending(item)
@@ -474,7 +510,8 @@ class MediaOperationsRobolectricTest {
         var modifiedSecs: Long,
         val file: File,
         var trashed: Boolean = false,
-        val kind: MediaKind = MediaKind.PHOTO
+        val kind: MediaKind = MediaKind.PHOTO,
+        var generation: Long = 1L
     )
 
     private class SyntheticMediaProvider : ContentProvider() {
@@ -534,6 +571,8 @@ class MediaOperationsRobolectricTest {
                         MediaStore.MediaColumns.DISPLAY_NAME to photo.name,
                         MediaStore.MediaColumns.SIZE to photo.file.length(),
                         MediaStore.MediaColumns.DATE_MODIFIED to photo.modifiedSecs,
+                        MediaStore.MediaColumns.GENERATION_MODIFIED to photo.generation,
+                        MediaStore.MediaColumns.IS_PENDING to 0,
                         MediaStore.MediaColumns.IS_TRASHED to if (photo.trashed) 1 else 0
                     )
                     addRow(columns.map { values[it] }.toTypedArray())

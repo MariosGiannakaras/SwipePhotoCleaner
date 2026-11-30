@@ -484,9 +484,19 @@ class OrganizerDaoRobolectricTest {
         assertTrue(runCatching { OrganizerConfig.decode(unsafe) }.isFailure)
         assertTrue(runCatching { OrganizerConfig.decode(valid.replace("SwipePhotoCleaner-config", "unknown")) }.isFailure)
         assertTrue(runCatching { OrganizerConfig.decode("x".repeat(OrganizerConfig.MAX_BYTES + 1)) }.isFailure)
+        val nested = valid.dropLast(1) + ",\"nested\":" + "[".repeat(10000) + "0" + "]".repeat(10000) + "}"
+        // Catch Exception only: a StackOverflowError is not a passing rejection.
+        try {
+            OrganizerConfig.decode(nested)
+            fail("Deeply nested untrusted configuration must be rejected before JSONObject")
+        } catch (_: IllegalArgumentException) { }
+        assertTrue(runCatching { OrganizerConfig.decode(valid + "{}") }.isFailure)
+        val decoded = OrganizerConfig.decode(valid)
+        val symbols = decoded.copy(pairs = decoded.pairs.map { it.copy(name = "Alias { [ ] } \"quoted\"") })
+        assertEquals(symbols.pairs.single().name, OrganizerConfig.decode(symbols.encode()).pairs.single().name)
     }
     @Test fun comparisonCorrectionRestoresPriorQueueAndEarlierUndo() = runBlocking {
-        val row = pending("correction")
+        val row = pending("correction").copy(sourceGeneration = 42L)
         assertTrue(dao.recordDecision(event(row.photoUri, "folder", row), row))
         val original = requireNotNull(dao.latestUndoEvent())
         assertTrue(dao.correctDecisionSet(listOf(event(row.photoUri, "keep").copy(createdAt = 200)),
