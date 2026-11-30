@@ -166,11 +166,12 @@ internal fun SimilaritySheet(
                 Text("Unable to complete scan. Your photos and decisions are unchanged.")
                 TextButton(onClick = { session?.clear(); attempt++ }) { Text("Retry scan") }
             } else if (current == null) {
-                Text("${progress.stage} · ${progress.done} / ${progress.total}")
+                Text("${progress.stage} · ${progress.done} / ${progress.total}",
+                    Modifier.organizerEntrance(progress.stage))
                 if (progress.total > 0) key(progress.stage) {
                     val fraction by animateFloatAsState(
                         (progress.done.toFloat() / progress.total).coerceIn(0f, 1f),
-                        tween(150), label = "similarity stage progress")
+                        tween(150, easing = OrganizerMotion.exit), label = "similarity stage progress")
                     LinearProgressIndicator(progress = { fraction },
                         modifier = Modifier.fillMaxWidth().testTag("similarityProgress"))
                 }
@@ -180,7 +181,9 @@ internal fun SimilaritySheet(
                     style = MaterialTheme.typography.bodySmall)
             } else {
                 Text(if (wholeGallery) "Possible matches only. Compare to inspect; nothing is sorted."
-                    else "Possible matches only. Compare before sorting.", style = MaterialTheme.typography.bodySmall)
+                    else "Possible matches only. Compare before sorting.",
+                    modifier = Modifier.organizerEntrance("similarity-result-summary"),
+                    style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = { session?.clear(); attempt++ }) { Text("Rescan") }

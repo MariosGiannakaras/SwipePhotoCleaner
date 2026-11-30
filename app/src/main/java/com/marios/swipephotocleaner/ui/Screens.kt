@@ -36,12 +36,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.border
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
@@ -164,12 +163,11 @@ fun HomeScreen(
     }
     val listState = rememberLazyListState()
     val reorder = rememberPairReorder(pairs, listState, onReorder)
-    val haptics = LocalHapticFeedback.current
     Column(Modifier.semantics { testTagsAsResourceId = true }) {
         Header("SwipePhotoCleaner", onSettings = onSettings)
         BatchStatusStrip(batchReceipt, onDismissBatchReceipt)
         LazyColumn(
-            Modifier.fillMaxSize().testTag("homeList"),
+            Modifier.fillMaxSize().testTag("homeList").pairReorderGestures(reorder),
             state = listState,
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -212,29 +210,17 @@ fun HomeScreen(
             }
             items(reorder.visiblePairs, key = { it.id }) { pair ->
                 val dragged = reorder.dragId == pair.id
+                val settling = reorder.settlement?.id == pair.id
                 Card(Modifier.fillMaxWidth()
-                    .zIndex(if (dragged) 1f else 0f)
+                    .animateItem(fadeInSpec = null, fadeOutSpec = null,
+                        placementSpec = if (dragged || settling) null else
+                            tween(OrganizerMotion.CHANGE_MS, easing = OrganizerMotion.placement))
+                    .zIndex(if (dragged || settling) 1f else 0f)
                     .graphicsLayer {
                         translationY = reorder.translation(pair.id)
-                        scaleX = if (dragged) 0.98f else 1f
-                        scaleY = if (dragged) 0.98f else 1f
                     }
                     .then(if (dragged) Modifier.border(2.dp, MaterialTheme.colorScheme.primary,
-                        RoundedCornerShape(12.dp)) else Modifier)
-                    .pointerInput(pair.id) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = {
-                                if (reorder.start(pair.id))
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            },
-                            onDrag = { change, amount ->
-                                change.consume()
-                                reorder.dragBy(pair.id, amount.y)
-                            },
-                            onDragEnd = { reorder.finish(pair.id) },
-                            onDragCancel = { reorder.cancel(pair.id) }
-                        )
-                    }
+                        RoundedCornerShape(14.dp)) else Modifier)
                     .semantics {
                         customActions = listOf(
                             CustomAccessibilityAction("Move pair up") { reorder.moveBy(pair.id, -1) },
@@ -247,16 +233,35 @@ fun HomeScreen(
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(Icons.Default.DragIndicator, contentDescription = "Hold to reorder",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                            Text(pairDisplayName(pair, aliases), Modifier.weight(1f),
+                            val gripActive = dragged || reorder.pressedId == pair.id
+                            Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp))
+                                .background(if (gripActive) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .onGloballyPositioned { reorder.setHandle(pair.id, it) }
+                                .testTag("pairDragHandle:${pair.id}")
+                                .semantics {
+                                    contentDescription = "Drag to reorder"
+                                    stateDescription = if (dragged) "Dragging" else "Ready"
+                                    customActions = listOf(
+                                        CustomAccessibilityAction("Move pair up") { reorder.moveBy(pair.id, -1) },
+                                        CustomAccessibilityAction("Move pair down") { reorder.moveBy(pair.id, 1) }
+                                    )
+                                }, contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.DragIndicator, contentDescription = null,
+                                    tint = if (gripActive) MaterialTheme.colorScheme.onPrimaryContainer
+                                        else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                            }
+                            Text(pairDisplayName(pair, aliases), Modifier.weight(1f)
+                                .onGloballyPositioned { reorder.setTitle(pair.id, it) },
                                 style = MaterialTheme.typography.titleMedium,
                                 maxLines = 3, overflow = TextOverflow.Ellipsis)
                             IconButton(onClick = { onEdit(pair.id) },
                                 modifier = Modifier.size(48.dp).testTag("pairEdit:${pair.id}")) {
                                 Icon(Icons.Default.Edit, contentDescription = "Edit")
                             }
-                            Button(onClick = { onSort(pair.id) }, modifier = Modifier.testTag("pairSort:${pair.id}"),
+                            val sortPress = remember { MutableInteractionSource() }
+                            Button(onClick = { onSort(pair.id) }, modifier = Modifier.testTag("pairSort:${pair.id}")
+                                .organizerPressScale(sortPress), interactionSource = sortPress,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                                 Text(sortActionLabel("pair:${pair.id}", progressKeys),
                                     style = MaterialTheme.typography.labelMedium)
@@ -281,7 +286,7 @@ fun HomeScreen(
                 item { Text("Pending folders", Modifier.testTag("pendingFoldersHeader"),
                     style = MaterialTheme.typography.titleLarge) }
                 items(oldPaths) { path ->
-                    Card(Modifier.fillMaxWidth().clickable(onClick = { onReview(path, false) })
+                    Card(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).organizerClickable(onClick = { onReview(path, false) })
                         .testTag("pendingFolder:$path"),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Row(Modifier.fillMaxWidth().padding(12.dp),
@@ -306,14 +311,14 @@ private fun KeepTrashMode(modifier: Modifier, count: Int, sortLabel: String,
     onSort: () -> Unit, onPending: () -> Unit) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = sortLabel, onClick = onSort)
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).organizerClickable(label = sortLabel, role = Role.Button, onClick = onSort)
                 .testTag("homeKeepTrash").padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                 Text("Keep / Trash", style = MaterialTheme.typography.titleSmall)
             }
             Surface(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .clickable(onClickLabel = "Review pending trash", onClick = onPending)
+                .clip(RoundedCornerShape(12.dp)).organizerClickable(label = "Review pending trash", role = Role.Button, onClick = onPending)
                 .semantics { contentDescription = "Pending trash ($count)" }
                 .testTag("homePendingTrash"), shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.errorContainer,
@@ -328,7 +333,7 @@ private fun KeepTrashMode(modifier: Modifier, count: Int, sortLabel: String,
 
 @Composable
 private fun CompareMode(modifier: Modifier, onCompare: () -> Unit) {
-    Card(modifier.heightIn(min = 108.dp).clickable(onClick = onCompare).testTag("homeCompare"),
+    Card(modifier.heightIn(min = 108.dp).clip(RoundedCornerShape(14.dp)).organizerClickable(role = Role.Button, scaleOnTouch = true, onClick = onCompare).testTag("homeCompare"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 108.dp).padding(12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -353,7 +358,7 @@ private fun DestinationCard(
     path: String, name: String, direction: String, count: Int, preview: GalleryPhoto?,
     modifier: Modifier, onClick: () -> Unit
 ) {
-    Row(modifier.heightIn(min = 58.dp).clickable(onClickLabel = "Review $direction destination", onClick = onClick)
+    Row(modifier.heightIn(min = 58.dp).clip(RoundedCornerShape(10.dp)).organizerClickable(label = "Review $direction destination", role = Role.Button, onClick = onClick)
         .testTag("folderPreview:$path"), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(if (direction == "Left swipe") Icons.AutoMirrored.Filled.ArrowBack else Icons.AutoMirrored.Filled.ArrowForward,
@@ -488,7 +493,9 @@ fun PairEditorScreen(
                 .testTag("pairEditorValidation"),
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
+        val savePress = remember { MutableInteractionSource() }
         Button(
+            interactionSource = savePress,
             onClick = {
                 focusManager.clearFocus(force = true)
                 keyboard?.hide()
@@ -496,6 +503,7 @@ fun PairEditorScreen(
             },
             enabled = !saving && l != null && r != null && !sameDestination,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("pairEditorSave")
+                .organizerPressScale(savePress, enabled = !saving && l != null && r != null && !sameDestination)
         ) { Text(if (saving) "Saving…" else "Save pair") }
     }
     if (discardDraft) AlertDialog(onDismissRequest = { discardDraft = false },
@@ -1193,6 +1201,7 @@ internal fun SortDeckScreen(
                     onNext = { next?.let { rememberPhoto(it) } == true },
                     onPrevious = { previous?.let { rememberPhoto(it) } == true },
                     previousPhoto = previous,
+                    keepTrashMode = pair == null,
                     onInfo = { photo ->
                         if (!isCommitting && viewModel.isGalleryPhotoCurrent(photo, permissionRevision))
                             infoPhoto = photo
@@ -1472,6 +1481,7 @@ fun ReviewScreen(
     // Empty queues must render browse state immediately, even before the root's
     // asynchronous selection reconciliation effect has run.
     val showSelection = selectionMode && queue.isNotEmpty()
+    var pressedUri by remember(queue) { mutableStateOf<String?>(null) }
     val selectableUris = remember(queue) {
         queue.filter { it.operationState != "in_flight" }.map { it.photoUri }.toSet()
     }
@@ -1560,7 +1570,8 @@ fun ReviewScreen(
                             gridState.firstVisibleItemScrollOffset)
                     },
                     onIneligible = onToggle,
-                    onSelection = onSetSelection
+                    onSelection = onSetSelection,
+                    onPressed = { pressedUri = it }
                 ),
                 contentPadding = PaddingValues(3.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -1609,6 +1620,10 @@ fun ReviewScreen(
                                     style = MaterialTheme.typography.labelSmall)
                             }
                         }
+                        if (pressedUri == item.photoUri)
+                            Box(Modifier.matchParentSize()
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = .15f))
+                                .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp)))
                         if (showSelection && item.photoUri in selectableUris) {
                             if (isSelected) Box(Modifier.matchParentSize().border(
                                 2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp)))
@@ -1809,13 +1824,20 @@ private fun BatchStatusStrip(receipt: BatchReceipt?, onDismiss: (String) -> Unit
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val color = when {
+                receipt.status == "interrupted" -> MaterialTheme.colorScheme.error
+                receipt.status == "completed" && receipt.verified == receipt.total -> MaterialTheme.colorScheme.tertiary
+                receipt.status == "completed" -> MaterialTheme.colorScheme.error
+                else -> MaterialTheme.colorScheme.onSurface
+            }
             Text(when {
                 receipt.status == "interrupted" -> "Last operation interrupted"
                 receipt.status == "completed" && receipt.verified == receipt.total -> "Last operation completed"
                 receipt.status == "completed" -> "Last operation needs review"
                 receipt.isTrash -> "Verifying system trash"
                 else -> "Moving photos"
-            }, style = MaterialTheme.typography.titleSmall)
+            }, modifier = Modifier.organizerEntrance(receipt.batchId to receipt.status),
+                color = color, style = MaterialTheme.typography.titleSmall)
             Text(when (receipt.status) {
                 "interrupted" -> "Last recorded: ${receipt.verified} of ${receipt.total} verified. Review remaining photos before retrying."
                 "completed" -> "${receipt.verified} of ${receipt.total} verified · ${receipt.total - receipt.verified} need review"

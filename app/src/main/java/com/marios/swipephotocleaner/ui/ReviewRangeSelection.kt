@@ -61,12 +61,14 @@ internal fun Modifier.reviewGridGestures(
     selected: Set<String>,
     onTap: (String) -> Unit,
     onIneligible: (String) -> Unit,
-    onSelection: (Set<String>) -> Unit
+    onSelection: (Set<String>) -> Unit,
+    onPressed: (String?) -> Unit = {}
 ): Modifier {
     val latestSelected by rememberUpdatedState(selected)
     val latestTap by rememberUpdatedState(onTap)
     val latestIneligible by rememberUpdatedState(onIneligible)
     val latestSelection by rememberUpdatedState(onSelection)
+    val latestPressed by rememberUpdatedState(onPressed)
     val haptics = LocalHapticFeedback.current
     var active by remember(order, eligible) { mutableStateOf(false) }
     var anchor by remember(order, eligible) { mutableIntStateOf(-1) }
@@ -105,61 +107,65 @@ internal fun Modifier.reviewGridGestures(
             val start = grid.indexAt(down.position, nearest = false) ?: return@awaitEachGesture
             if (start !in order.indices) return@awaitEachGesture
             val uri = order[start]
-            var tap = false
-            // AwaitPointerEventScope timeout uses pointer-event time and keeps
-            // the gesture cancellable by a normal vertical scroll.
-            val completed = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Main)
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    if (event.changes.count { it.pressed } > 1 || change.isConsumed ||
-                        (change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
-                    if (!change.pressed) {
-                        tap = true
-                        change.consume()
-                        break
-                    }
-                    val final = awaitPointerEvent(PointerEventPass.Final)
-                    if (final.changes.any { it.id == down.id && it.isConsumed }) break
-                }
-                true
-            } ?: false
-            if (completed) {
-                if (tap) latestTap(uri)
-                return@awaitEachGesture
-            }
-            if (uri !in eligible) {
-                latestIneligible(uri)
-                return@awaitEachGesture
-            }
-            anchor = start
-            initial = latestSelected.intersect(eligible)
-            selecting = uri !in initial
-            point = down.position
-            applied = null
-            active = true
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            // Select the held tile immediately, independent of the grid's
-            // layout adjustment when the selection toolbar becomes visible.
-            val held = reviewRangeSelection(order, eligible, initial, anchor, anchor, selecting)
-            applied = held
-            latestSelection(held)
+            latestPressed(uri)
             try {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    change.consume()
-                    if (!change.pressed || event.changes.count { it.pressed } > 1) break
-                    if (change.position != change.previousPosition) {
-                        point = change.position
-                        applyAt(point)
+                var tap = false
+                // AwaitPointerEventScope timeout uses pointer-event time and keeps
+                // the gesture cancellable by a normal vertical scroll.
+                val completed = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (event.changes.count { it.pressed } > 1 || change.isConsumed ||
+                            (change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                        if (!change.pressed) {
+                            tap = true
+                            change.consume()
+                            break
+                        }
+                        val final = awaitPointerEvent(PointerEventPass.Final)
+                        if (final.changes.any { it.id == down.id && it.isConsumed }) break
                     }
+                    true
+                } ?: false
+                if (completed) {
+                    if (tap) latestTap(uri)
+                    return@awaitEachGesture
                 }
-            } finally {
-                active = false
-                anchor = -1
+                latestPressed(null)
+                if (uri !in eligible) {
+                    latestIneligible(uri)
+                    return@awaitEachGesture
+                }
+                anchor = start
+                initial = latestSelected.intersect(eligible)
+                selecting = uri !in initial
+                point = down.position
                 applied = null
-            }
+                active = true
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                // Select the held tile immediately, independent of the grid's
+                // layout adjustment when the selection toolbar becomes visible.
+                val held = reviewRangeSelection(order, eligible, initial, anchor, anchor, selecting)
+                applied = held
+                latestSelection(held)
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        change.consume()
+                        if (!change.pressed || event.changes.count { it.pressed } > 1) break
+                        if (change.position != change.previousPosition) {
+                            point = change.position
+                            applyAt(point)
+                        }
+                    }
+                } finally {
+                    active = false
+                    anchor = -1
+                    applied = null
+                }
+            } finally { latestPressed(null) }
         }
     }
 }

@@ -6,6 +6,7 @@ import android.os.CancellationSignal
 import android.util.Size
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -133,7 +134,7 @@ private fun GalleryBitmap(
     placeholder: (@Composable () -> Unit)? = null,
     kind: MediaKind = MediaKind.PHOTO
 ) {
-    Box(modifier.background(Color(0xFF161616)), contentAlignment = Alignment.Center) {
+    Box(modifier.background(PhotoStage), contentAlignment = Alignment.Center) {
         val bitmap = decoded.bitmap
         if (bitmap != null) {
             Image(
@@ -173,6 +174,7 @@ internal fun SimilarityComparison(
     var referenceIndex by remember(current, references) { mutableIntStateOf(0) }
     var held by remember(current, references, referenceIndex) { mutableStateOf(false) }
     var keyboardHeld by remember(current, references, referenceIndex) { mutableStateOf(false) }
+    var holdFocused by remember { mutableStateOf(false) }
     var accessiblePreview by remember(current, references, referenceIndex) { mutableIntStateOf(0) }
     var transform by remember(current, references) { mutableStateOf(ComparisonTransform()) }
     var sideBySide by remember(current, references) { mutableStateOf(false) }
@@ -243,7 +245,7 @@ internal fun SimilarityComparison(
                     { infoPhoto = reference }, Modifier.weight(1f).fillMaxHeight(), difference.maps?.second)
             }
         } else Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
-            .clipToBounds().background(Color(0xFF161616))
+            .clipToBounds().background(PhotoStage)
             .onSizeChanged { viewport = it }
             .testTag("comparisonPhoto:${displayed.uri}")
             .semantics {
@@ -339,7 +341,7 @@ internal fun SimilarityComparison(
                             } else { onClose(); false }
                         }
                     }
-                    .onFocusChanged { if (!it.isFocused) keyboardHeld = false }
+                    .onFocusChanged { holdFocused = it.isFocused; if (!it.isFocused) keyboardHeld = false }
                     .onKeyEvent { event ->
                         if (!ready || event.key !in listOf(Key.Spacebar, Key.Enter, Key.DirectionCenter)) false
                         else {
@@ -362,14 +364,22 @@ internal fun SimilarityComparison(
                         }
                     },
                 shape = RoundedCornerShape(24.dp),
-                color = if (ready) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = if (ready) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
+                color = when {
+                    !ready -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    showingReference -> MaterialTheme.colorScheme.primaryContainer
+                    else -> MaterialTheme.colorScheme.primary
+                },
+                contentColor = when {
+                    !ready -> MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
+                    showingReference -> MaterialTheme.colorScheme.onPrimaryContainer
+                    else -> MaterialTheme.colorScheme.onPrimary
+                },
+                border = if (ready && holdFocused) BorderStroke(2.dp, if (showingReference)
+                    MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary) else null
             ) {
                 Box(Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center) {
-                    Text("Hold to view B", textAlign = TextAlign.Center,
+                    Text(if (showingReference) "Showing B" else "Hold to view B", textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.labelLarge)
                 }
             }
@@ -488,6 +498,7 @@ fun SwipePhoto(
     modifier: Modifier = Modifier,
     previousPhoto: GalleryPhoto? = null,
     onInfo: (GalleryPhoto) -> Unit = {},
+    keepTrashMode: Boolean = true,
     emptyContent: @Composable BoxScope.() -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
@@ -605,7 +616,7 @@ fun SwipePhoto(
     }
     val offsetY = (if (dragAxis == SwipeAxis.VERTICAL) boundedVertical(dragY, cardHeightPx) else 0f) + releaseY.value
 
-    Box(modifier.background(Color.Black).clipToBounds()) {
+    Box(modifier.background(PhotoStage).clipToBounds()) {
         // Keep this deck mounted when the last decision changes photo to null.
         // The empty state may appear behind the outgoing card, never replace it mid-flight.
         if (photo == null) emptyContent()
@@ -797,7 +808,7 @@ fun SwipePhoto(
                 // Vertical browsing remains visually neutral and never selects a destination.
                 if (abs(effectiveX) > 12f && (departing || returning || dragAxis == SwipeAxis.HORIZONTAL)) {
                     val isRight = effectiveX > 0f
-                    val tint = if (isRight) Color(0xFF188A4F) else Color(0xFFB32632)
+                    val tint = if (!keepTrashMode) PairDestinationTint else if (isRight) Color(0xFF188A4F) else Color(0xFFB32632)
                     val strength = (abs(effectiveX) / (cardWidthPx * 0.30f))
                         .coerceIn(0f, 1f)
                     Box(
@@ -897,7 +908,7 @@ fun ZoomablePreview(
     // Fit-scale one-finger drags explicitly belong to the parent pager.
     // No transformable child competes with the pager for that same swipe.
     Box(
-        modifier.clipToBounds().background(Color.Black)
+        modifier.clipToBounds().background(PhotoStage)
             .onSizeChanged { viewport = it; pan = bound(pan, zoom) }
             .semantics {
                 onLongClick(label = if (photoRevision?.kind == MediaKind.VIDEO) "Video information" else "Photo information") { latestInfo(); true }

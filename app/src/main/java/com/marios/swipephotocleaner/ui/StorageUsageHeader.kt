@@ -62,8 +62,7 @@ internal fun StorageUsageHeader(
         ((photoAccess != MediaAccess.DENIED && !photoFailed) ||
             (videoAccess != MediaAccess.DENIED && !videoFailed)))
     val colors = MaterialTheme.colorScheme
-    val categoryColors = listOf(colors.primary, colors.tertiary, colors.secondary,
-        colors.outline, colors.surfaceVariant)
+    val categoryColors = if (LocalOrganizerDark.current) OrganizerStorageDark else OrganizerStorageLight
     fun format(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
     Card(Modifier.fillMaxWidth().testTag("storageUsage"),
         colors = CardDefaults.cardColors(containerColor = colors.surface)) {
@@ -126,16 +125,25 @@ internal fun StorageUsageHeader(
 private fun StorageBar(parts: List<Long>, total: Long, colors: List<Color>) {
     val targets = parts.runningFold(0.0) { acc, part -> acc + part.toDouble() / total }.drop(1)
     val ends = targets.map { target ->
-        animateFloatAsState(target.coerceIn(0.0, 1.0).toFloat(), tween(200), label = "storage segment").value
+        animateFloatAsState(target.coerceIn(0.0, 1.0).toFloat(), tween(200, easing = OrganizerMotion.exit), label = "storage segment").value
     }
+    val separator = MaterialTheme.colorScheme.surface
     Canvas(Modifier.fillMaxWidth().height(8.dp).semantics {
         contentDescription = "Primary storage breakdown, known media and unclassified used space"
     }) {
         var start = 0f
+        val boundaries = mutableListOf<Float>()
         ends.forEachIndexed { index, end ->
             val right = (end * size.width).coerceIn(start, size.width)
             drawRect(colors[index], Offset(start, 0f), Size(right - start, size.height))
+            val width = right - start
+            val next = ends.getOrNull(index + 1)?.let { it * size.width - right } ?: 0f
+            if (width >= 2.dp.toPx() && next >= 2.dp.toPx()) {
+                // Keep measured segment endpoints intact; separate only readable bands.
+                boundaries += right
+            }
             start = right
         }
+        boundaries.forEach { x -> drawLine(separator, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx()) }
     }
 }

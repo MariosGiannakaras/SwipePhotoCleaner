@@ -344,8 +344,11 @@ class SimilarityDeviceTest {
                             finally { motion.recycle() }
                         }
                         event(MotionEvent.ACTION_DOWN)
-                        try { block() }
-                        finally { event(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP) }
+                        try {
+                            assertTrue(device.wait(Until.hasObject(By.text("Showing B")), 5_000))
+                            block()
+                        } finally { event(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP) }
+                        assertTrue(device.wait(Until.hasObject(By.text("Hold to view B")), 5_000))
                     }
 
                     fun photoBounds(uri: Uri) = requireNotNull(device.wait(

@@ -221,6 +221,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val reviewEditing by vm.reviewEditing.collectAsState()
     val reviewBusy = working || reviewEditing
     var route by rememberSaveable { mutableStateOf("home") }
+    val routeEntrance = rememberRouteEntrance(route)
     // Observe only idle foreground Home. Coalesce provider bursts; never
     // invalidate an active comparison, consent or review transaction.
     val observeHome = route == "home" && anyMediaAccess && !reviewBusy &&
@@ -377,6 +378,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 val scale = 1f - 0.02f * backProgress
                                 scaleX = scale
                                 scaleY = scale
+                                alpha = routeEntrance.value
                             }
                     ) {
                         when (route) {
@@ -621,13 +623,26 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                 val galleryFailed = anyMediaAccess && galleryCurrent && snapshot.failed
                 val feedback = message ?: if (galleryFailed) "Gallery unavailable." else successMessage
                 if (feedback != null) {
-                    Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    val colors = MaterialTheme.colorScheme
+                    val isFailure = message == null && galleryFailed
+                    val isSuccess = message == null && !galleryFailed && successMessage != null
+                    val container = when {
+                        isFailure -> colors.errorContainer
+                        isSuccess -> colors.tertiaryContainer
+                        else -> colors.surfaceContainerHigh
+                    }
+                    val foreground = when {
+                        isFailure -> colors.onErrorContainer
+                        isSuccess -> colors.onTertiaryContainer
+                        else -> colors.onSurface
+                    }
+                    Surface(Modifier.fillMaxWidth(), color = container, contentColor = foreground) {
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(feedback, Modifier.weight(1f).heightIn(max = 96.dp)
-                                .verticalScroll(rememberScrollState()).semantics { liveRegion = LiveRegionMode.Polite },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface)
+                                .verticalScroll(rememberScrollState()).semantics { liveRegion = LiveRegionMode.Polite }
+                                .organizerEntrance(feedback), style = MaterialTheme.typography.bodySmall,
+                                color = foreground)
                             if (galleryFailed) TextButton(onClick = {
                                 vm.clearMessage()
                                 renewPermissionRevision()

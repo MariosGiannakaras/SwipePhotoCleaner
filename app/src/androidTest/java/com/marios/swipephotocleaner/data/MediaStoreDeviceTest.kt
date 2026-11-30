@@ -4398,6 +4398,46 @@ class MediaStoreDeviceTest {
                 assertEquals(second.rightPath, dao.pairFor(secondId)?.rightPath)
                 assertEquals("First pair", dao.pairFor(firstId)?.name)
                 captureVisualEvidence("home-reordered-pairs")
+                // Dedicated handle: immediate drag, reverse direction and
+                // quick release without waiting for the title hold timeout.
+                fun handleDrag(cancel: Boolean) {
+                    val handle = requireNotNull(device.wait(Until.findObject(
+                        By.res("pairDragHandle:$firstId")), 10_000)).visibleBounds
+                    val target = title(secondTitle).visibleBounds
+                    val x = handle.exactCenterX()
+                    val start = handle.exactCenterY()
+                    val end = target.exactCenterY() - device.displayHeight * .025f
+                    val downAt = SystemClock.uptimeMillis()
+                    fun send(action: Int, y: Float) {
+                        val event = MotionEvent.obtain(downAt, SystemClock.uptimeMillis(), action, x, y, 0)
+                        try {
+                            event.source = InputDevice.SOURCE_TOUCHSCREEN
+                            assertTrue(automation.injectInputEvent(event, true))
+                        } finally { event.recycle() }
+                    }
+                    send(MotionEvent.ACTION_DOWN, start)
+                    var released = false
+                    try {
+                        for (step in 1..4) {
+                            send(MotionEvent.ACTION_MOVE, start + (end - start) * step / 4f)
+                            SystemClock.sleep(20)
+                        }
+                        send(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP, end)
+                        released = true
+                    } finally { if (!released) send(MotionEvent.ACTION_CANCEL, start) }
+                }
+                handleDrag(cancel = true)
+                SystemClock.sleep(350)
+                assertEquals(listOf(secondId, firstId),
+                    dao.orderedPairIds().filter { it == firstId || it == secondId })
+                assertTrue(title(secondTitle).visibleBounds.centerY() < title(firstTitle).visibleBounds.centerY())
+                handleDrag(cancel = false)
+                val reversedDeadline = SystemClock.uptimeMillis() + 12_000
+                while (dao.orderedPairIds().filter { it == firstId || it == secondId } != listOf(firstId, secondId) &&
+                    SystemClock.uptimeMillis() < reversedDeadline) SystemClock.sleep(150)
+                assertEquals(listOf(firstId, secondId), dao.orderedPairIds().filter { it == firstId || it == secondId })
+                scenario.recreate()
+                assertTrue(title(firstTitle).visibleBounds.centerY() < title(secondTitle).visibleBounds.centerY())
             }
         } finally {
             dao.deletePair(first.copy(id = firstId))

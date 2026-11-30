@@ -1,0 +1,144 @@
+package com.marios.swipephotocleaner.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+
+/** One vocabulary for the few application-owned animations. Native Material
+ * sheets, dialogs, and the continuous photo gestures keep their own physics.
+ * Compose animation APIs respect the system MotionDurationScale. */
+internal object OrganizerMotion {
+    val exit = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+    val placement = CubicBezierEasing(0.77f, 0f, 0.175f, 1f)
+    const val PRESS_MS = 160
+    const val CHANGE_MS = 180
+}
+
+/**
+ * Passive touch tracking: never consume events or delay the component's click.
+ * Keyboard/a11y activation keeps native state feedback without a scale effect.
+ */
+@Composable
+internal fun Modifier.organizerPressScale(
+    source: MutableInteractionSource,
+    enabled: Boolean = true
+): Modifier {
+    var touched by remember { mutableStateOf(false) }
+    val pressed by source.collectIsPressedAsState()
+    val scale = animateFloatAsState(
+        if (enabled && touched && pressed) 0.97f else 1f,
+        tween(OrganizerMotion.PRESS_MS, easing = OrganizerMotion.exit), label = "touch press"
+    )
+    return pointerInput(enabled) {
+        if (!enabled) return@pointerInput
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            try {
+                touched = down.type == PointerType.Touch
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Final)
+                    if (event.changes.none { it.id == down.id && it.pressed } ||
+                        event.changes.count { it.pressed } > 1) break
+                }
+            } finally { touched = false }
+        }
+    }.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+}
+
+/** A single bounded state layer for application-owned clickable surfaces.
+ * Ordinary Material Buttons retain their native ripple, so never stack two
+ * indications. The semantic click remains foundation's accessible click. */
+@Composable
+internal fun Modifier.organizerClickable(
+    enabled: Boolean = true,
+    role: Role? = null,
+    label: String? = null,
+    scaleOnTouch: Boolean = false,
+    onClick: () -> Unit
+): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val focused by source.collectIsFocusedAsState()
+    var touchDown by remember { mutableStateOf(false) }
+    val active = enabled && (pressed || touchDown)
+    val tint = MaterialTheme.colorScheme.primary
+    val amount = animateFloatAsState(
+        if (active) 0.15f else 0f,
+        if (active) snap() else tween(120, easing = OrganizerMotion.exit), label = "press state layer"
+    )
+    val scale = if (scaleOnTouch) Modifier.organizerPressScale(source, enabled) else Modifier
+    // Foundation defers PressInteraction in scrollable containers while
+    // distinguishing a scroll from a tap. This passive layer is immediate,
+    // clears at touch slop and never consumes a pointer event.
+    return pointerInput(enabled) {
+        if (!enabled) return@pointerInput
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (down.type != PointerType.Touch || down.isConsumed) return@awaitEachGesture
+            touchDown = true
+            try {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Final)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed || event.changes.count { it.pressed } > 1 ||
+                        (change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                    if (change.position != change.previousPosition && change.isConsumed) break
+                }
+            } finally { touchDown = false }
+        }
+    }.then(scale).drawWithContent {
+        drawContent()
+        if (amount.value > 0f) drawRect(tint.copy(alpha = amount.value))
+        if (enabled && focused) drawRect(tint, style = Stroke(2.dp.toPx()))
+    }.clickable(
+        interactionSource = source, indication = null, enabled = enabled,
+        onClickLabel = label, role = role, onClick = onClick
+    )
+}
+
+/** Destination/receipt entrance updates a single composition, never holds the
+ * outgoing route alive. A key change interrupts previous opacity work. */
+@Composable
+internal fun rememberOrganizerEntrance(key: Any?, animate: Boolean = true): State<Float> {
+    val alpha = remember(key) { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(alpha) {
+        if (animate) alpha.animateTo(1f, tween(OrganizerMotion.CHANGE_MS, easing = OrganizerMotion.exit))
+    }
+    return alpha.asState()
+}
+
+@Composable
+internal fun Modifier.organizerEntrance(key: Any?, animate: Boolean = true): Modifier {
+    val alpha = rememberOrganizerEntrance(key, animate)
+    return graphicsLayer { this.alpha = alpha.value }
+}
+
+/** Only explicit, occasional Home forward navigation animates. Fast sorting,
+ * viewer, Back and in-route A/B interactions remain immediate. */
+@Composable
+internal fun rememberRouteEntrance(route: String): State<Float> {
+    var previous by remember { mutableStateOf(route) }
+    val animate = previous == "home" && route in setOf("editor", "settings", "review", "compare")
+    val alpha = rememberOrganizerEntrance(route, animate)
+    SideEffect { previous = route }
+    return alpha
+}

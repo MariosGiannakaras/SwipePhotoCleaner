@@ -41,11 +41,11 @@ internal val OrganizerLightColors = lightColorScheme(
     secondaryContainer = Color(0xFFEFE9F7), onSecondaryContainer = Color(0xFF453759),
     tertiary = Color(0xFF28654B), onTertiary = Color.White,
     tertiaryContainer = Color(0xFFD2EBDD), onTertiaryContainer = Color(0xFF16432E),
-    background = Color(0xFFF7F6FA), onBackground = Color(0xFF1C1B20),
+    background = Color(0xFFF3F2F6), onBackground = Color(0xFF1C1B20),
     surface = Color.White, onSurface = Color(0xFF1C1B20),
-    surfaceVariant = Color(0xFFE9E6EE), onSurfaceVariant = Color(0xFF595560),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF7F6FA),
-    surfaceContainer = Color(0xFFF0EDF4), surfaceContainerHigh = Color(0xFFE9E6EE),
+    surfaceVariant = Color(0xFFE4E2EB), onSurfaceVariant = Color(0xFF595560),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF3F2F6),
+    surfaceContainer = Color(0xFFECEAF1), surfaceContainerHigh = Color(0xFFE4E2EB),
     surfaceContainerHighest = Color(0xFFE1DDE7),
     outline = Color(0xFF77717E), outlineVariant = Color(0xFFD4CFDC),
     error = Color(0xFFA32843), onError = Color.White,
@@ -61,11 +61,11 @@ internal val OrganizerDarkColors = darkColorScheme(
     secondaryContainer = Color(0xFF2A2538), onSecondaryContainer = Color(0xFFD9CBF7),
     tertiary = Color(0xFF8BD4AD), onTertiary = Color(0xFF103925),
     tertiaryContainer = Color(0xFF214B35), onTertiaryContainer = Color(0xFFB2E8C8),
-    background = Color(0xFF121214), onBackground = Color(0xFFF4F1F7),
-    surface = Color(0xFF1C1C20), onSurface = Color(0xFFF4F1F7),
-    surfaceVariant = Color(0xFF29282E), onSurfaceVariant = Color(0xFFC4BEC9),
-    surfaceContainerLowest = Color(0xFF121214), surfaceContainerLow = Color(0xFF19191D),
-    surfaceContainer = Color(0xFF202025), surfaceContainerHigh = Color(0xFF29282E),
+    background = Color(0xFF101113), onBackground = Color(0xFFF4F1F7),
+    surface = Color(0xFF202126), onSurface = Color(0xFFF4F1F7),
+    surfaceVariant = Color(0xFF2F3037), onSurfaceVariant = Color(0xFFC4BEC9),
+    surfaceContainerLowest = Color(0xFF101113), surfaceContainerLow = Color(0xFF19191D),
+    surfaceContainer = Color(0xFF28292F), surfaceContainerHigh = Color(0xFF2F3037),
     surfaceContainerHighest = Color(0xFF34323A),
     outline = Color(0xFF938D9C), outlineVariant = Color(0xFF45424B),
     error = Color(0xFFFFADB9), onError = Color(0xFF4B1021),
@@ -73,6 +73,17 @@ internal val OrganizerDarkColors = darkColorScheme(
     inverseSurface = Color(0xFFE8E4ED), inverseOnSurface = Color(0xFF29262F),
     inversePrimary = Color(0xFF5B4299), surfaceTint = Color(0xFFC7B6FF)
 )
+
+/** Data-only colors: never repurpose Keep/success or Trash/error for categories. */
+internal val OrganizerStorageLight = listOf(
+    OrganizerLightColors.primary, Color(0xFF236D89), Color(0xFF9D6418),
+    Color(0xFF71717E), Color(0xFFE0E2E8)
+)
+internal val OrganizerStorageDark = listOf(
+    OrganizerDarkColors.primary, Color(0xFF6BCBE2), Color(0xFFD9AC68),
+    Color(0xFF797E8A), Color(0xFF34363F)
+)
+internal val PairDestinationTint = Color(0xFF5B4299)
 
 internal val OrganizerShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(10.dp),
