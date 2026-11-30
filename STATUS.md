@@ -2,7 +2,11 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-**CURRENT — U1–U3 corrections implemented and JVM/extra/recovery verified on #164; primary native/visual gate blocked by common display/input failure. 5/8 milestones verified; N04/N05 await exact revalidation. Phase 1/4 (integrated validation); Phase 4/4 final Build APK HELD.** Prior CI #163 remains historical exact success. User action: None required.
+**CURRENT — U1–U3 corrections implemented and JVM/extra/recovery verified on #164; primary native/visual gate blocked by common display/input failure. 5/8 milestones verified; N04/N05 await exact revalidation. Phase 1/4 (exact CI #165 in progress); Phase 4/4 final Build APK HELD.** Prior CI #163 remains historical exact success. User action: None required.
+
+### CI #165 dispatched — exact-source revalidation with independent readiness gate — 2026-12-01
+
+Committed and pushed `9a94934f5099dba04ecdabce4a790fa1bc08a97e` (tree `902c30e9a7831d272ad1c11b2029a57420b16663`) to main/audit-verification; all nine changed file blobs and tree matched the locally tested staged source. Advanced ci-emulator nonforce from exact #164 source. [Screenshots #165](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46528464310) API confirms exact head and three active jobs: primary 142235742638, extra 142235742692, recovery 142235742061. No terminal results at this checkpoint. Expected 106 host cases per lane, 193 JVM, 35+31 Android, 68 signatures, 134 required frames, nine recovery stages, successful display/touch probe before boot PASS on every lane. First unfinished: retrieve actual terminal logs, verify readiness markers, strict reports and all useful real visuals, including previously missing U1–U3 evidence; diagnose any remaining failure without waiving checks. 5/8 verified, final Build APK held. User action: None required.
 
 ### CI #164 terminal and interactive emulator gate correction — 2026-12-01
 
