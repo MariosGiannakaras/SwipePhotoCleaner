@@ -1,11 +1,15 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
 AUDIT_STATUS: PENDING
-OPEN_BLOCKING_FINDINGS: 1
+OPEN_BLOCKING_FINDINGS: 2
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: dcfe5582247de90b7c31b7731c5a41e057deb58a
+
+## 2026-11-30 — N08-13 release-blocking Home storage correction handoff
+
+User explicitly requires the corrections from the general storage/animation assessment below before the next APK. The findings are grouped into one acceptance block: inconsistent independent video snapshot, indefinite loading on no media grants, stale refresh/volume/accounting issues, and requested truthful, stable, improved Home scan presentation. Resolve with targeted tests and actual exact-source integrated native/visual evidence per PLAN.md's newest pre-release correction priority. N08-12 is still pending full #154 reconciliation; #154 SUCCESS on prior source is not new-source sign-off. Audit and packaging remain blocked. The following assessment and evidence are historical; the general storage corrections are now approved for this release, whereas the distinct similarity/model/heatmap proposals are not. No implementation or dispatch in this documentation checkpoint.
 
 ## 2026-11-30 — User clarification: Home general storage analysis, field video comparison (assessment only)
 
