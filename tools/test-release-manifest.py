@@ -56,6 +56,27 @@ class ManifestTest(unittest.TestCase):
                 with self.subTest(permission=permission, tag=tag), self.assertRaisesRegex(ValueError, permission):
                     self.check(XML.replace("<application ", f'<{tag} android:name="{permission}"/>\n<application '))
 
+    def test_candidate_backup_flags_and_all_domain_exclusions(self):
+        manifest = XML.replace('versionCode="5"', 'versionCode="6"').replace(
+            'versionName="0.1.4"', 'versionName="0.1.5"').replace(
+            'android:allowBackup="false"', 'android:allowBackup="false" '
+            'android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules"')
+        self.check(manifest, code="6", version="0.1.5")
+        for flag in ('android:allowBackup="false"', 'android:fullBackupContent="false"',
+                     'android:dataExtractionRules="@xml/data_extraction_rules"'):
+            with self.subTest(flag=flag), self.assertRaises(ValueError):
+                self.check(manifest.replace(flag, ''), code="6", version="0.1.5")
+        root = ET.parse(ROOT / "app/src/main/res/xml/data_extraction_rules.xml").getroot()
+        self.assertEqual("data-extraction-rules", root.tag)
+        expected = {"root", "file", "database", "sharedpref", "external", "device_root",
+                    "device_file", "device_database", "device_sharedpref"}
+        for mode in ("cloud-backup", "device-transfer"):
+            self.assertEqual(1, len(root.findall(mode)))
+            rules = root.find(mode)
+            self.assertEqual(expected, {node.get("domain") for node in rules})
+            self.assertTrue(all(n.tag == "exclude" and n.get("path") == "." for n in rules))
+            self.assertEqual(len(expected), len(rules))
+
     def test_required_image_scope(self):
         with self.assertRaisesRegex(ValueError, "gallery image permission"):
             self.check(XML.replace("READ_MEDIA_IMAGES", "READ_MEDIA_VISUAL_USER_SELECTED"))

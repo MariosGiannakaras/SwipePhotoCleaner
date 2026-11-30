@@ -66,7 +66,16 @@ class EmbeddingIndexTest {
     @Test fun hugeSingleGroupIsNotTruncated() = runBlocking {
         val q = quantized(vector(Random(42)))
         val items = (0 until 150).toList()
-        assertEquals(listOf(items), EmbeddingGrouping.cluster(items,{q},{_,_,c->c>=.99}))
+        var comparisons = 0
+        val started = System.nanoTime()
+        assertEquals(listOf(items), EmbeddingGrouping.cluster(items,{q},{_,_,c->comparisons++; c>=.99}))
+        println("DENSE_EMBEDDING_GROUP n=${items.size} comparisons=$comparisons elapsedMs=${(System.nanoTime()-started)/1_000_000}")
+        var checked = 0
+        try {
+            EmbeddingGrouping.cluster(items, { q }, { _, _, c -> checked++; c >= .99 },
+                check = { if (checked >= 4000) throw kotlinx.coroutines.CancellationException() })
+            fail("Expected cancellation during dense embedding verification")
+        } catch (_: kotlinx.coroutines.CancellationException) { assertEquals(4000, checked) }
     }
 
     @Test fun denseCandidateLimitIsExplicitAndCancellationIsChecked() {

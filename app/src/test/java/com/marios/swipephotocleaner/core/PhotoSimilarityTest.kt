@@ -91,9 +91,22 @@ class PhotoSimilarityTest {
         assertTrue(PhotoSimilarity.visualMatch(a, b, false))
     }
     @Test fun groupingDoesNotTruncateLargeExactSignatureSets() = kotlinx.coroutines.runBlocking {
-        val items = (0 until 150).toList()
-        val groups = SimilarityGrouping.cluster(items, 6, hash = { 0L }, matches = { _, _ -> true })
+        val items = (0 until 1000).toList()
+        var comparisons = 0
+        val started = System.nanoTime()
+        val groups = SimilarityGrouping.cluster(items, 6, hash = { 0L },
+            matches = { _, _ -> comparisons++; true })
         assertEquals(listOf(items), groups)
+        println("DENSE_VISUAL_GROUP n=${items.size} comparisons=$comparisons elapsedMs=${(System.nanoTime()-started)/1_000_000}")
+        // A dense real library may take much longer than this cheap synthetic
+        // predicate; cancellation must be checked inside member verification.
+        var checked = 0
+        try {
+            SimilarityGrouping.cluster(items, 6, hash = { 0L },
+                matches = { _, _ -> checked++; true },
+                check = { if (checked >= 4000) throw kotlinx.coroutines.CancellationException() })
+            fail("Expected cancellation during dense group verification")
+        } catch (_: kotlinx.coroutines.CancellationException) { assertEquals(4000, checked) }
     }
 
     @Test fun completeLinkAvoidsTransitiveFalsePositiveAndChoosesClosestCluster() = kotlinx.coroutines.runBlocking {
@@ -105,6 +118,14 @@ class PhotoSimilarityTest {
         val all = groups.flatten()
         assertEquals(values.toSet(), all.toSet())
         assertEquals(values.size, all.size)
+        // Representative 0 is the best confirmed fit for item 1. Group 7
+        // has a strictly worse lower bound and must not invoke a costly verifier.
+        val checked = mutableListOf<Pair<Long, Long>>()
+        val closest = SimilarityGrouping.cluster(listOf(0L, 7L, 1L), 3, hash = { it },
+            matches = { a, b -> checked += a to b; a != 7L })
+        assertEquals(listOf(listOf(0L, 1L), listOf(7L)), closest)
+        assertFalse(1L to 7L in checked)
+
     }
 
     @Test fun hammingIndexedCandidateRetrievalMatchesIndependentBruteForceOnLabeledCorpus() {

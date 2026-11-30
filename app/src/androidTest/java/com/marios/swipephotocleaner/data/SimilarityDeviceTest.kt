@@ -223,375 +223,375 @@ class SimilarityDeviceTest {
         visualUris: List<Uri>, result: SimilarityResult, phase: (String) -> Unit
     ) {
         val context = instrumentation.targetContext
-    // Actual Compose route: top storage summary, on-demand sheet, and
-    // isolated group sorting without touching the existing queue.
-    val dao = AppDatabase.get(context).dao()
-    val pair = FolderPair(leftPath = "Pictures/SPCLeft_${System.nanoTime()}/",
-        rightPath = "Pictures/SPCRight_${System.nanoTime()}/", name = "Similarity validation")
-    val pairId = dao.savePairWithOrder(pair) ?: error("Could not insert test pair")
-    val scopePrefs = context.getSharedPreferences("sort_scopes", android.content.Context.MODE_PRIVATE)
-    val folderPreference = "pair:$pairId:folders"
-    assertTrue(scopePrefs.edit().putStringSet(folderPreference,
-        setOf(SortScope.folderKey(MediaStore.VOLUME_EXTERNAL_PRIMARY, directory))).commit())
-    val beforeQueue = dao.allPending().toSet()
-    val device = UiDevice.getInstance(instrumentation)
-    fun node(text: String) = requireNotNull(device.wait(Until.findObject(By.text(text)), 30_000)) {
-        "Missing actual UI: $text"
-    }
-    fun capture(label: String) {
-        device.waitForIdle()
-        val dir = "/data/local/tmp/SwipePhotoCleanerM07"
-        device.executeShellCommand("mkdir -p $dir")
-        device.executeShellCommand("screencap -p $dir/$label.png")
-        assertTrue(device.executeShellCommand("ls -l $dir/$label.png").contains("$label.png"))
-    }
-    try {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            node("Device storage")
-            requireNotNull(device.wait(Until.findObject(By.textStartsWith("Photos:")), 30_000))
-            requireNotNull(device.wait(Until.findObject(By.textStartsWith("Videos:")), 30_000))
-            capture("home-storage")
-            findVisibleListNode(device, "homeList", By.res("pairSort:$pairId"), "Similarity validation pair").click()
-            requireNotNull(device.wait(Until.findObject(By.text("Find similar").enabled(true)), 30_000)).click()
-            node("Possible matches only. Compare before sorting.")
-            try { assertThemedPhotoStatusBar(scenario, "Find similar photos") }
-            finally { capture("similarity-results") }
-            val normalMode = SortScope(setOf(SortScope.folderKey(
-                MediaStore.VOLUME_EXTERNAL_PRIMARY, directory))).cursorKey("pair:$pairId")
-            val exactMode = normalMode + ":similar:" +
-                result.groups.single { it.kind == SimilarityKind.EXACT }.id
-            val visualMode = normalMode + ":similar:" +
-                result.groups.first { it.kind == SimilarityKind.VISUAL &&
-                    it.photos.map { p -> p.uri }.containsAll(visualUris) }.id
-            val normalProgress = dao.progressFor(normalMode)
-            val beforeExact = dao.progressFor(exactMode)
-            val beforeVisual = dao.progressFor(visualMode)
-            val beforeKept = inputs.associate { it.uri to dao.keptFor(it.uri.toString()) }
+        // Actual Compose route: top storage summary, on-demand sheet, and
+        // isolated group sorting without touching the existing queue.
+        val dao = AppDatabase.get(context).dao()
+        val pair = FolderPair(leftPath = "Pictures/SPCLeft_${System.nanoTime()}/",
+            rightPath = "Pictures/SPCRight_${System.nanoTime()}/", name = "Similarity validation")
+        val pairId = dao.savePairWithOrder(pair) ?: error("Could not insert test pair")
+        val scopePrefs = context.getSharedPreferences("sort_scopes", android.content.Context.MODE_PRIVATE)
+        val folderPreference = "pair:$pairId:folders"
+        assertTrue(scopePrefs.edit().putStringSet(folderPreference,
+            setOf(SortScope.folderKey(MediaStore.VOLUME_EXTERNAL_PRIMARY, directory))).commit())
+        val beforeQueue = dao.allPending().toSet()
+        val device = UiDevice.getInstance(instrumentation)
+        fun node(text: String) = requireNotNull(device.wait(Until.findObject(By.text(text)), 30_000)) {
+            "Missing actual UI: $text"
+        }
+        fun capture(label: String) {
+            device.waitForIdle()
+            val dir = "/data/local/tmp/SwipePhotoCleanerM07"
+            device.executeShellCommand("mkdir -p $dir")
+            device.executeShellCommand("screencap -p $dir/$label.png")
+            assertTrue(device.executeShellCommand("ls -l $dir/$label.png").contains("$label.png"))
+        }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                node("Device storage")
+                requireNotNull(device.wait(Until.findObject(By.textStartsWith("Photos:")), 30_000))
+                requireNotNull(device.wait(Until.findObject(By.textStartsWith("Videos:")), 30_000))
+                capture("home-storage")
+                findVisibleListNode(device, "homeList", By.res("pairSort:$pairId"), "Similarity validation pair").click()
+                requireNotNull(device.wait(Until.findObject(By.text("Find similar").enabled(true)), 30_000)).click()
+                node("Possible matches only. Compare before sorting.")
+                try { assertThemedPhotoStatusBar(scenario, "Find similar photos") }
+                finally { capture("similarity-results") }
+                val normalMode = SortScope(setOf(SortScope.folderKey(
+                    MediaStore.VOLUME_EXTERNAL_PRIMARY, directory))).cursorKey("pair:$pairId")
+                val exactMode = normalMode + ":similar:" +
+                    result.groups.single { it.kind == SimilarityKind.EXACT }.id
+                val visualMode = normalMode + ":similar:" +
+                    result.groups.first { it.kind == SimilarityKind.VISUAL &&
+                        it.photos.map { p -> p.uri }.containsAll(visualUris) }.id
+                val normalProgress = dao.progressFor(normalMode)
+                val beforeExact = dao.progressFor(exactMode)
+                val beforeVisual = dao.progressFor(visualMode)
+                val beforeKept = inputs.associate { it.uri to dao.keptFor(it.uri.toString()) }
 
-            fun enterCompare() {
-                requireNotNull(device.wait(Until.findObject(By.res("sortCompare").enabled(true)), 15_000)).click()
-                node("Compare photos")
-                node("A · current")
-            }
-            data class ComparisonIdentity(val uri: Uri, val side: String, val name: String)
-            val fixtureNames = inputs.associate { it.uri to it.name }
-            val sideLabel = Regex("A · (current|first photo)|B · reference [0-9]+/[0-9]+")
-            fun shownPhoto(candidates: List<Uri>, expectedSide: String): Uri {
-                assertTrue("Comparison must finish both bounded decodes", device.wait(
-                    Until.hasObject(By.res("compareToggle").enabled(true)), 15_000) == true)
-                requireNotNull(device.wait(Until.findObject(By.desc("Photo")), 8_000))
-                val automation = instrumentation.uiAutomation
-                val deadline = SystemClock.uptimeMillis() + 8_000
-                var previous: ComparisonIdentity? = null
-                var stable = 0
-                var diagnostic = "No comparison subtree"
-                // The title, filename and virtual viewport ID may be
-                // published to native accessibility in different frames
-                // after UP/CANCEL. Observe the actual refreshed subtree,
-                // not three independent hasObject calls on cached IDs.
-                // Never wait for the *expected* A or B URI: three stable
-                // coherent samples of any eligible identity are returned
-                // and the caller still asserts the exact required URI.
-                do {
-                    val tags = mutableListOf<String>()
-                    val sides = mutableListOf<String>()
-                    val names = mutableListOf<String>()
-                    var controlReady = false
-                    fun visit(n: AccessibilityNodeInfo, inComparison: Boolean) {
-                        val inside = inComparison || n.viewIdResourceName == "similarityComparison"
-                        if (inside) {
-                            val oldId = n.viewIdResourceName.orEmpty()
-                            val oldText = n.text?.toString().orEmpty()
-                            val relevant = oldId.startsWith("comparisonPhoto:") ||
-                                oldId == "compareToggle" || sideLabel.matches(oldText) ||
-                                oldText in fixtureNames.values
-                            if (relevant && n.refresh() && n.isVisibleToUser) {
-                                val id = n.viewIdResourceName.orEmpty()
-                                val label = n.text?.toString().orEmpty()
-                                val bounds = Rect()
-                                n.getBoundsInScreen(bounds)
-                                if (!bounds.isEmpty) {
-                                    if (id.startsWith("comparisonPhoto:")) tags.add(id)
-                                    if (id == "compareToggle" && n.isEnabled) controlReady = true
-                                    if (sideLabel.matches(label)) sides.add(label)
-                                    if (label in fixtureNames.values) names.add(label)
+                fun enterCompare() {
+                    requireNotNull(device.wait(Until.findObject(By.res("sortCompare").enabled(true)), 15_000)).click()
+                    node("Compare photos")
+                    node("A · current")
+                }
+                data class ComparisonIdentity(val uri: Uri, val side: String, val name: String)
+                val fixtureNames = inputs.associate { it.uri to it.name }
+                val sideLabel = Regex("A · (current|first photo)|B · reference [0-9]+/[0-9]+")
+                fun shownPhoto(candidates: List<Uri>, expectedSide: String): Uri {
+                    assertTrue("Comparison must finish both bounded decodes", device.wait(
+                        Until.hasObject(By.res("compareToggle").enabled(true)), 15_000) == true)
+                    requireNotNull(device.wait(Until.findObject(By.desc("Photo")), 8_000))
+                    val automation = instrumentation.uiAutomation
+                    val deadline = SystemClock.uptimeMillis() + 8_000
+                    var previous: ComparisonIdentity? = null
+                    var stable = 0
+                    var diagnostic = "No comparison subtree"
+                    // The title, filename and virtual viewport ID may be
+                    // published to native accessibility in different frames
+                    // after UP/CANCEL. Observe the actual refreshed subtree,
+                    // not three independent hasObject calls on cached IDs.
+                    // Never wait for the *expected* A or B URI: three stable
+                    // coherent samples of any eligible identity are returned
+                    // and the caller still asserts the exact required URI.
+                    do {
+                        val tags = mutableListOf<String>()
+                        val sides = mutableListOf<String>()
+                        val names = mutableListOf<String>()
+                        var controlReady = false
+                        fun visit(n: AccessibilityNodeInfo, inComparison: Boolean) {
+                            val inside = inComparison || n.viewIdResourceName == "similarityComparison"
+                            if (inside) {
+                                val oldId = n.viewIdResourceName.orEmpty()
+                                val oldText = n.text?.toString().orEmpty()
+                                val relevant = oldId.startsWith("comparisonPhoto:") ||
+                                    oldId == "compareToggle" || sideLabel.matches(oldText) ||
+                                    oldText in fixtureNames.values
+                                if (relevant && n.refresh() && n.isVisibleToUser) {
+                                    val id = n.viewIdResourceName.orEmpty()
+                                    val label = n.text?.toString().orEmpty()
+                                    val bounds = Rect()
+                                    n.getBoundsInScreen(bounds)
+                                    if (!bounds.isEmpty) {
+                                        if (id.startsWith("comparisonPhoto:")) tags.add(id)
+                                        if (id == "compareToggle" && n.isEnabled) controlReady = true
+                                        if (sideLabel.matches(label)) sides.add(label)
+                                        if (label in fixtureNames.values) names.add(label)
+                                    }
                                 }
                             }
+                            for (index in 0 until n.childCount) {
+                                val child = n.getChild(index) ?: continue
+                                try { visit(child, inside) } finally { child.recycle() }
+                            }
                         }
-                        for (index in 0 until n.childCount) {
-                            val child = n.getChild(index) ?: continue
-                            try { visit(child, inside) } finally { child.recycle() }
+                        val root = automation.rootInActiveWindow
+                        if (root != null) try { visit(root, false) } finally { root.recycle() }
+                        val uri = tags.singleOrNull()?.let { tag ->
+                            candidates.singleOrNull { tag == "comparisonPhoto:$it" }
                         }
-                    }
-                    val root = automation.rootInActiveWindow
-                    if (root != null) try { visit(root, false) } finally { root.recycle() }
-                    val uri = tags.singleOrNull()?.let { tag ->
-                        candidates.singleOrNull { tag == "comparisonPhoto:$it" }
-                    }
-                    val side = sides.singleOrNull()
-                    val name = names.singleOrNull()
-                    val sample = if (controlReady && uri != null && side != null &&
-                        name != null && fixtureNames[uri] == name) {
-                        ComparisonIdentity(uri, side, name)
-                    } else null
-                    stable = if (sample != null) {
-                        if (sample == previous) stable + 1 else 1
-                    } else 0
-                    diagnostic = "viewports=$tags sides=$sides filenames=$names ready=$controlReady stable=$stable"
-                    previous = sample
-                    if (sample != null && stable >= 3) {
-                        if (sample.side != expectedSide) {
-                            runCatching { capture("similarity-identity-diagnostic") }
-                            assertEquals("Stable native comparison side", expectedSide, sample.side)
+                        val side = sides.singleOrNull()
+                        val name = names.singleOrNull()
+                        val sample = if (controlReady && uri != null && side != null &&
+                            name != null && fixtureNames[uri] == name) {
+                            ComparisonIdentity(uri, side, name)
+                        } else null
+                        stable = if (sample != null) {
+                            if (sample == previous) stable + 1 else 1
+                        } else 0
+                        diagnostic = "viewports=$tags sides=$sides filenames=$names ready=$controlReady stable=$stable"
+                        previous = sample
+                        if (sample != null && stable >= 3) {
+                            if (sample.side != expectedSide) {
+                                runCatching { capture("similarity-identity-diagnostic") }
+                                assertEquals("Stable native comparison side", expectedSide, sample.side)
+                            }
+                            return sample.uri
                         }
-                        return sample.uri
-                    }
-                    SystemClock.sleep(150)
-                } while (SystemClock.uptimeMillis() < deadline)
-                runCatching { capture("similarity-identity-diagnostic") }
-                throw AssertionError("No stable coherent native comparison identity: $diagnostic")
-            }
-            fun holdReference(cancel: Boolean = false, block: () -> Unit) {
-                val button = requireNotNull(device.wait(
-                    Until.findObject(By.res("compareToggle").enabled(true)), 10_000))
-                val bounds = button.visibleBounds
-                val downTime = SystemClock.uptimeMillis()
-                fun event(action: Int) {
-                    val motion = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action,
-                        bounds.exactCenterX(), bounds.exactCenterY(), 0)
-                    motion.source = InputDevice.SOURCE_TOUCHSCREEN
-                    try { assertTrue(instrumentation.uiAutomation.injectInputEvent(motion, true)) }
-                    finally { motion.recycle() }
+                        SystemClock.sleep(150)
+                    } while (SystemClock.uptimeMillis() < deadline)
+                    runCatching { capture("similarity-identity-diagnostic") }
+                    throw AssertionError("No stable coherent native comparison identity: $diagnostic")
                 }
-                event(MotionEvent.ACTION_DOWN)
-                try {
-                    assertTrue(device.wait(Until.hasObject(By.text("Showing B")), 5_000))
-                    block()
-                } finally { event(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP) }
-                assertTrue(device.wait(Until.hasObject(By.text("Hold to view B")), 5_000))
-            }
-
-            fun photoBounds(uri: Uri) = requireNotNull(device.wait(
-                Until.findObject(By.res("comparisonPhoto:$uri")), 8_000)).visibleBounds
-            data class ViewportSample(val bounds: Rect, val pixels: List<Int>)
-            fun pixelDistance(a: List<Int>, b: List<Int>): Double =
-                a.zip(b).map { (left, right) ->
-                    (kotlin.math.abs(Color.red(left) - Color.red(right)) +
-                        kotlin.math.abs(Color.green(left) - Color.green(right)) +
-                        kotlin.math.abs(Color.blue(left) - Color.blue(right))) / 3.0
-                }.average()
-            fun imageSamples(uri: Uri): ViewportSample {
-                device.waitForIdle(1_500)
-                val deadline = SystemClock.uptimeMillis() + 8_000
-                var previous: ViewportSample? = null
-                var stable = 0
-                var diagnostic = "viewport not found"
-                do {
+                fun holdReference(cancel: Boolean = false, block: () -> Unit) {
+                    val button = requireNotNull(device.wait(
+                        Until.findObject(By.res("compareToggle").enabled(true)), 10_000))
+                    val bounds = button.visibleBounds
+                    val downTime = SystemClock.uptimeMillis()
+                    fun event(action: Int) {
+                        val motion = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action,
+                            bounds.exactCenterX(), bounds.exactCenterY(), 0)
+                        motion.source = InputDevice.SOURCE_TOUCHSCREEN
+                        try { assertTrue(instrumentation.uiAutomation.injectInputEvent(motion, true)) }
+                        finally { motion.recycle() }
+                    }
+                    event(MotionEvent.ACTION_DOWN)
                     try {
-                        val node = device.findObject(By.res("comparisonPhoto:$uri"))
-                        if (node != null) {
-                            val bounds = Rect(node.visibleBounds)
-                            val raw = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
-                            val sample = try {
-                                val image = if (raw.config == Bitmap.Config.HARDWARE)
-                                    requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
-                                try {
-                                    check(bounds.width() > 0 && bounds.height() > 0 &&
-                                        bounds.left >= 0 && bounds.top >= 0 &&
-                                        bounds.right <= image.width && bounds.bottom <= image.height)
-                                    ViewportSample(bounds, (2..6).flatMap { row ->
-                                        (2..6).map { col -> image.getPixel(
-                                            bounds.left + bounds.width() * col / 8,
-                                            bounds.top + bounds.height() * row / 8) }
-                                    })
-                                } finally { if (image !== raw) image.recycle() }
-                            } finally { raw.recycle() }
-                            // The accessibility tree may lead the
-                            // compositor. Require three independently
-                            // sampled stable frames of this exact URI,
-                            // without using the expected A/B pixels as
-                            // the condition that ends the wait.
-                            val stillVisible = device.findObject(By.res("comparisonPhoto:$uri"))
-                            if (stillVisible?.visibleBounds == bounds) {
-                                val last = previous
-                                stable = if (last != null && last.bounds == bounds &&
-                                    pixelDistance(last.pixels, sample.pixels) <= 0.5) stable + 1 else 1
-                                diagnostic = "bounds=$bounds stableFrames=$stable"
-                                previous = sample
-                                if (stable >= 3) return sample
+                        assertTrue(device.wait(Until.hasObject(By.text("Showing B")), 5_000))
+                        block()
+                    } finally { event(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP) }
+                    assertTrue(device.wait(Until.hasObject(By.text("Hold to view B")), 5_000))
+                }
+
+                fun photoBounds(uri: Uri) = requireNotNull(device.wait(
+                    Until.findObject(By.res("comparisonPhoto:$uri")), 8_000)).visibleBounds
+                data class ViewportSample(val bounds: Rect, val pixels: List<Int>)
+                fun pixelDistance(a: List<Int>, b: List<Int>): Double =
+                    a.zip(b).map { (left, right) ->
+                        (kotlin.math.abs(Color.red(left) - Color.red(right)) +
+                            kotlin.math.abs(Color.green(left) - Color.green(right)) +
+                            kotlin.math.abs(Color.blue(left) - Color.blue(right))) / 3.0
+                    }.average()
+                fun imageSamples(uri: Uri): ViewportSample {
+                    device.waitForIdle(1_500)
+                    val deadline = SystemClock.uptimeMillis() + 8_000
+                    var previous: ViewportSample? = null
+                    var stable = 0
+                    var diagnostic = "viewport not found"
+                    do {
+                        try {
+                            val node = device.findObject(By.res("comparisonPhoto:$uri"))
+                            if (node != null) {
+                                val bounds = Rect(node.visibleBounds)
+                                val raw = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                                val sample = try {
+                                    val image = if (raw.config == Bitmap.Config.HARDWARE)
+                                        requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
+                                    try {
+                                        check(bounds.width() > 0 && bounds.height() > 0 &&
+                                            bounds.left >= 0 && bounds.top >= 0 &&
+                                            bounds.right <= image.width && bounds.bottom <= image.height)
+                                        ViewportSample(bounds, (2..6).flatMap { row ->
+                                            (2..6).map { col -> image.getPixel(
+                                                bounds.left + bounds.width() * col / 8,
+                                                bounds.top + bounds.height() * row / 8) }
+                                        })
+                                    } finally { if (image !== raw) image.recycle() }
+                                } finally { raw.recycle() }
+                                // The accessibility tree may lead the
+                                // compositor. Require three independently
+                                // sampled stable frames of this exact URI,
+                                // without using the expected A/B pixels as
+                                // the condition that ends the wait.
+                                val stillVisible = device.findObject(By.res("comparisonPhoto:$uri"))
+                                if (stillVisible?.visibleBounds == bounds) {
+                                    val last = previous
+                                    stable = if (last != null && last.bounds == bounds &&
+                                        pixelDistance(last.pixels, sample.pixels) <= 0.5) stable + 1 else 1
+                                    diagnostic = "bounds=$bounds stableFrames=$stable"
+                                    previous = sample
+                                    if (stable >= 3) return sample
+                                } else {
+                                    stable = 0
+                                    previous = null
+                                }
                             } else {
                                 stable = 0
                                 previous = null
                             }
-                        } else {
+                        } catch (_: StaleObjectException) {
                             stable = 0
                             previous = null
+                            diagnostic = "viewport replaced"
                         }
-                    } catch (_: StaleObjectException) {
-                        stable = 0
-                        previous = null
-                        diagnostic = "viewport replaced"
-                    }
-                    SystemClock.sleep(150)
-                } while (SystemClock.uptimeMillis() < deadline)
-                throw AssertionError("No stable rendered viewport for $uri: $diagnostic")
-            }
-            fun viewportDistance(a: ViewportSample, b: ViewportSample): Double {
-                assertEquals("A/B must use the same actual screen viewport", a.bounds, b.bounds)
-                return pixelDistance(a.pixels, b.pixels)
-            }
-            fun doubleTapPhoto(uri: Uri) {
-                val bounds = photoBounds(uri)
-                val x = bounds.left + bounds.width() * .63f
-                val y = bounds.top + bounds.height() * .53f
-                repeat(2) {
-                    val start = SystemClock.uptimeMillis()
-                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-                        val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, x, y, 0)
-                        event.source = InputDevice.SOURCE_TOUCHSCREEN
-                        try { assertTrue(instrumentation.uiAutomation.injectInputEvent(event, true)) }
-                        finally { event.recycle() }
-                    }
-                    SystemClock.sleep(80)
+                        SystemClock.sleep(150)
+                    } while (SystemClock.uptimeMillis() < deadline)
+                    throw AssertionError("No stable rendered viewport for $uri: $diagnostic")
                 }
-            }
+                fun viewportDistance(a: ViewportSample, b: ViewportSample): Double {
+                    assertEquals("A/B must use the same actual screen viewport", a.bounds, b.bounds)
+                    return pixelDistance(a.pixels, b.pixels)
+                }
+                fun doubleTapPhoto(uri: Uri) {
+                    val bounds = photoBounds(uri)
+                    val x = bounds.left + bounds.width() * .63f
+                    val y = bounds.top + bounds.height() * .53f
+                    repeat(2) {
+                        val start = SystemClock.uptimeMillis()
+                        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                            val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, x, y, 0)
+                            event.source = InputDevice.SOURCE_TOUCHSCREEN
+                            try { assertTrue(instrumentation.uiAutomation.injectInputEvent(event, true)) }
+                            finally { event.recycle() }
+                        }
+                        SystemClock.sleep(80)
+                    }
+                }
 
-            // Compare from the result before a sorting decision, then return
-            // to the same retained scan result without starting a cursor.
-            val exactGroup = result.groups.single { it.kind == SimilarityKind.EXACT }
-            findVisibleListNode(device, "similarityResultsList",
-                By.res("similarityCompare:${exactGroup.id}"), "Exact result Compare A/B").click()
-            node("A · first photo")
-            val resultA = shownPhoto(listOf(a, b), "A · first photo")
-            holdReference {
-                node("B · reference 1/1")
-                assertNotEquals(resultA, shownPhoto(listOf(a, b), "B · reference 1/1"))
-                capture("similarity-compare-from-results")
-            }
-            node("A · first photo")
-            assertEquals(resultA, shownPhoto(listOf(a, b), "A · first photo"))
-            node("Back").click()
-            node("Possible matches only. Compare before sorting.")
-            assertEquals(beforeExact, dao.progressFor(exactMode))
-            findVisibleListNode(device, "similarityResultsList", By.res("similaritySort:${exactGroup.id}"), "Sort exact group").click()
-            requireNotNull(device.wait(Until.findObject(By.textStartsWith("Exact files · 2 remaining")), 30_000))
-            enterCompare()
-            val first = shownPhoto(listOf(a, b), "A · current")
-            assertFalse("No extra reference selector for two photos",
-                device.hasObject(By.res("compareNextReference")))
-            capture("similarity-compare-a")
-            holdReference {
-                node("B · reference 1/1")
-                val second = shownPhoto(listOf(a, b), "B · reference 1/1")
-                assertNotEquals(first, second)
-                capture("similarity-compare-b")
-            }
-            node("A · current")
-            assertEquals(first, shownPhoto(listOf(a, b), "A · current"))
-            // The identical-byte fixtures make the *rendered pixels* an
-            // independent oracle for shared zoom/pan, not only state.
-            val fitPixels = imageSamples(first)
-            doubleTapPhoto(first)
-            val zoomPixels = imageSamples(first)
-            assertTrue("Double tap must change the actual fitted pixels",
-                viewportDistance(fitPixels, zoomPixels) > 8.0)
-            val viewport = photoBounds(first)
-            assertTrue(device.swipe(viewport.centerX(), viewport.centerY(),
-                viewport.centerX() - viewport.width() / 7, viewport.centerY(), 18))
-            val panPixels = imageSamples(first)
-            assertTrue("Enlarged photo must actually pan",
-                viewportDistance(zoomPixels, panPixels) > 5.0)
-            // Keep a distinct diagnostic frame of each side; they
-            // are never counted as passing mandatory screenshot evidence.
-            runCatching { capture("similarity-zoom-a-diagnostic") }
-            repeat(2) { index ->
-                holdReference(cancel = index == 1) {
+                // Compare from the result before a sorting decision, then return
+                // to the same retained scan result without starting a cursor.
+                val exactGroup = result.groups.single { it.kind == SimilarityKind.EXACT }
+                findVisibleListNode(device, "similarityResultsList",
+                    By.res("similarityCompare:${exactGroup.id}"), "Exact result Compare A/B").click()
+                node("A · first photo")
+                val resultA = shownPhoto(listOf(a, b), "A · first photo")
+                holdReference {
                     node("B · reference 1/1")
-                    val reference = shownPhoto(listOf(a, b), "B · reference 1/1")
-                    assertNotEquals(first, reference)
-                    val referenceSample = try { imageSamples(reference) }
-                    finally { runCatching { capture("similarity-zoom-b-diagnostic") } }
-                    val distance = viewportDistance(panPixels, referenceSample)
-                    assertTrue("B must preserve A's actual magnification and focal point (distance=$distance)",
-                        distance <= 3.0)
+                    assertNotEquals(resultA, shownPhoto(listOf(a, b), "B · reference 1/1"))
+                    capture("similarity-compare-from-results")
+                }
+                node("A · first photo")
+                assertEquals(resultA, shownPhoto(listOf(a, b), "A · first photo"))
+                node("Back").click()
+                node("Possible matches only. Compare before sorting.")
+                assertEquals(beforeExact, dao.progressFor(exactMode))
+                findVisibleListNode(device, "similarityResultsList", By.res("similaritySort:${exactGroup.id}"), "Sort exact group").click()
+                requireNotNull(device.wait(Until.findObject(By.textStartsWith("Exact files · 2 remaining")), 30_000))
+                enterCompare()
+                val first = shownPhoto(listOf(a, b), "A · current")
+                assertFalse("No extra reference selector for two photos",
+                    device.hasObject(By.res("compareNextReference")))
+                capture("similarity-compare-a")
+                holdReference {
+                    node("B · reference 1/1")
+                    val second = shownPhoto(listOf(a, b), "B · reference 1/1")
+                    assertNotEquals(first, second)
+                    capture("similarity-compare-b")
                 }
                 node("A · current")
                 assertEquals(first, shownPhoto(listOf(a, b), "A · current"))
-                val restored = viewportDistance(panPixels, imageSamples(first))
-                assertTrue("Release/cancel must restore A without resetting the transform (distance=$restored)",
-                    restored <= 3.0)
+                // The identical-byte fixtures make the *rendered pixels* an
+                // independent oracle for shared zoom/pan, not only state.
+                val fitPixels = imageSamples(first)
+                doubleTapPhoto(first)
+                val zoomPixels = imageSamples(first)
+                assertTrue("Double tap must change the actual fitted pixels",
+                    viewportDistance(fitPixels, zoomPixels) > 8.0)
+                val viewport = photoBounds(first)
+                assertTrue(device.swipe(viewport.centerX(), viewport.centerY(),
+                    viewport.centerX() - viewport.width() / 7, viewport.centerY(), 18))
+                val panPixels = imageSamples(first)
+                assertTrue("Enlarged photo must actually pan",
+                    viewportDistance(zoomPixels, panPixels) > 5.0)
+                // Keep a distinct diagnostic frame of each side; they
+                // are never counted as passing mandatory screenshot evidence.
+                runCatching { capture("similarity-zoom-a-diagnostic") }
+                repeat(2) { index ->
+                    holdReference(cancel = index == 1) {
+                        node("B · reference 1/1")
+                        val reference = shownPhoto(listOf(a, b), "B · reference 1/1")
+                        assertNotEquals(first, reference)
+                        val referenceSample = try { imageSamples(reference) }
+                        finally { runCatching { capture("similarity-zoom-b-diagnostic") } }
+                        val distance = viewportDistance(panPixels, referenceSample)
+                        assertTrue("B must preserve A's actual magnification and focal point (distance=$distance)",
+                            distance <= 3.0)
+                    }
+                    node("A · current")
+                    assertEquals(first, shownPhoto(listOf(a, b), "A · current"))
+                    val restored = viewportDistance(panPixels, imageSamples(first))
+                    assertTrue("Release/cancel must restore A without resetting the transform (distance=$restored)",
+                        restored <= 3.0)
+                }
+                doubleTapPhoto(first)
+                val reset = viewportDistance(fitPixels, imageSamples(first))
+                assertTrue("Reset zoom must restore the fitted viewport (distance=$reset)", reset <= 3.0)
+                // Swipes in comparison cannot classify or advance.
+                assertTrue(device.swipe(device.displayWidth / 5, device.displayHeight / 2,
+                    device.displayWidth * 4 / 5, device.displayHeight / 2, 20))
+                assertEquals(first, shownPhoto(listOf(a, b), "A · current"))
+                // System Back returns to the same group, not the Home route.
+                device.pressBack()
+                requireNotNull(device.wait(Until.findObject(By.textStartsWith("Exact files · 2 remaining")), 15_000))
+                assertEquals(beforeExact, dao.progressFor(exactMode))
+                node("Clear group").click()
+                requireNotNull(device.wait(Until.findObject(By.text("Find similar").enabled(true)), 30_000)).click()
+                val visualCount = result.groups.count { it.kind == SimilarityKind.VISUAL }
+                node("Visual duplicates ($visualCount)").click()
+                val visualGroup = result.groups.first { it.kind == SimilarityKind.VISUAL &&
+                    it.photos.map { p -> p.uri }.containsAll(visualUris) }
+                findVisibleListNode(device, "similarityResultsList", By.res("similaritySort:${visualGroup.id}"), "Sort visual group").click()
+                requireNotNull(device.wait(Until.findObject(By.textStartsWith("Visual duplicates · 3 remaining")), 30_000))
+                enterCompare()
+                val visualA = shownPhoto(visualUris, "A · current")
+                val visualAPixels = imageSamples(visualA)
+                var visualB: Uri? = null
+                holdReference {
+                    node("B · reference 1/2")
+                    visualB = shownPhoto(visualUris, "B · reference 1/2")
+                    assertNotEquals(visualA, visualB)
+                }
+                node("A · current")
+                assertEquals(visualA, shownPhoto(visualUris, "A · current"))
+                requireNotNull(device.wait(Until.findObject(By.res("compareNextReference")), 8_000)).click()
+                node("A · current")
+                var visualC: Uri? = null
+                holdReference(cancel = true) {
+                    node("B · reference 2/2")
+                    visualC = shownPhoto(visualUris, "B · reference 2/2")
+                    capture("similarity-compare-multiple")
+                }
+                node("A · current")
+                try {
+                    assertEquals(visualUris.toSet(), setOf(visualA, visualB, visualC))
+                    assertEquals("Cancel after reference cycling must restore the exact original A",
+                        visualA, shownPhoto(visualUris, "A · current"))
+                    val restored = viewportDistance(visualAPixels, imageSamples(visualA))
+                    assertTrue("Cancel after reference cycling must restore A's actual viewport (distance=$restored)",
+                        restored <= 3.0)
+                } catch (failure: AssertionError) {
+                    runCatching { capture("similarity-identity-diagnostic") }
+                    throw failure
+                }
+                node("Back").click()
+                requireNotNull(device.wait(Until.findObject(By.textStartsWith("Visual duplicates · 3 remaining")), 15_000))
+                assertEquals(beforeVisual, dao.progressFor(visualMode))
+                node("Clear group").click()
+                requireNotNull(device.wait(Until.findObject(By.text("Find similar").enabled(true)), 30_000))
+                assertFalse("Compare is scoped to a selected group", device.hasObject(By.res("sortCompare")))
+                assertEquals(normalProgress, dao.progressFor(normalMode))
+                assertEquals(beforeKept, inputs.associate { it.uri to dao.keptFor(it.uri.toString()) })
+                phase("sort_similarity_verified")
+                verifyGalleryComparison(instrumentation, scenario, device, dao, directory, inputs,
+                    a, b, exactGroup, normalMode, exactMode, visualMode, normalProgress, beforeExact,
+                    beforeVisual, ::node, ::capture, ::shownPhoto,
+                    { block -> holdReference(block = block) }, ::pixelDistance, phase)
+                assertEquals(beforeKept, inputs.associate { it.uri to dao.keptFor(it.uri.toString()) })
+                assertEquals(beforeQueue, dao.allPending().toSet())
             }
-            doubleTapPhoto(first)
-            val reset = viewportDistance(fitPixels, imageSamples(first))
-            assertTrue("Reset zoom must restore the fitted viewport (distance=$reset)", reset <= 3.0)
-            // Swipes in comparison cannot classify or advance.
-            assertTrue(device.swipe(device.displayWidth / 5, device.displayHeight / 2,
-                device.displayWidth * 4 / 5, device.displayHeight / 2, 20))
-            assertEquals(first, shownPhoto(listOf(a, b), "A · current"))
-            // System Back returns to the same group, not the Home route.
-            device.pressBack()
-            requireNotNull(device.wait(Until.findObject(By.textStartsWith("Exact files · 2 remaining")), 15_000))
-            assertEquals(beforeExact, dao.progressFor(exactMode))
-            node("Clear group").click()
-            requireNotNull(device.wait(Until.findObject(By.text("Find similar").enabled(true)), 30_000)).click()
-            val visualCount = result.groups.count { it.kind == SimilarityKind.VISUAL }
-            node("Visual duplicates ($visualCount)").click()
-            val visualGroup = result.groups.first { it.kind == SimilarityKind.VISUAL &&
-                it.photos.map { p -> p.uri }.containsAll(visualUris) }
-            findVisibleListNode(device, "similarityResultsList", By.res("similaritySort:${visualGroup.id}"), "Sort visual group").click()
-            requireNotNull(device.wait(Until.findObject(By.textStartsWith("Visual duplicates · 3 remaining")), 30_000))
-            enterCompare()
-            val visualA = shownPhoto(visualUris, "A · current")
-            val visualAPixels = imageSamples(visualA)
-            var visualB: Uri? = null
-            holdReference {
-                node("B · reference 1/2")
-                visualB = shownPhoto(visualUris, "B · reference 1/2")
-                assertNotEquals(visualA, visualB)
-            }
-            node("A · current")
-            assertEquals(visualA, shownPhoto(visualUris, "A · current"))
-            requireNotNull(device.wait(Until.findObject(By.res("compareNextReference")), 8_000)).click()
-            node("A · current")
-            var visualC: Uri? = null
-            holdReference(cancel = true) {
-                node("B · reference 2/2")
-                visualC = shownPhoto(visualUris, "B · reference 2/2")
-                capture("similarity-compare-multiple")
-            }
-            node("A · current")
-            try {
-                assertEquals(visualUris.toSet(), setOf(visualA, visualB, visualC))
-                assertEquals("Cancel after reference cycling must restore the exact original A",
-                    visualA, shownPhoto(visualUris, "A · current"))
-                val restored = viewportDistance(visualAPixels, imageSamples(visualA))
-                assertTrue("Cancel after reference cycling must restore A's actual viewport (distance=$restored)",
-                    restored <= 3.0)
-            } catch (failure: AssertionError) {
-                runCatching { capture("similarity-identity-diagnostic") }
-                throw failure
-            }
-            node("Back").click()
-            requireNotNull(device.wait(Until.findObject(By.textStartsWith("Visual duplicates · 3 remaining")), 15_000))
-            assertEquals(beforeVisual, dao.progressFor(visualMode))
-            node("Clear group").click()
-            requireNotNull(device.wait(Until.findObject(By.text("Find similar").enabled(true)), 30_000))
-            assertFalse("Compare is scoped to a selected group", device.hasObject(By.res("sortCompare")))
-            assertEquals(normalProgress, dao.progressFor(normalMode))
-            assertEquals(beforeKept, inputs.associate { it.uri to dao.keptFor(it.uri.toString()) })
-            phase("sort_similarity_verified")
-            verifyGalleryComparison(instrumentation, scenario, device, dao, directory, inputs,
-                a, b, exactGroup, normalMode, exactMode, visualMode, normalProgress, beforeExact,
-                beforeVisual, ::node, ::capture, ::shownPhoto,
-                { block -> holdReference(block = block) }, ::pixelDistance, phase)
-            assertEquals(beforeKept, inputs.associate { it.uri to dao.keptFor(it.uri.toString()) })
             assertEquals(beforeQueue, dao.allPending().toSet())
+        } finally {
+            dao.deletePair(pair.copy(id = pairId))
+            scopePrefs.edit().remove(folderPreference).commit()
         }
-        assertEquals(beforeQueue, dao.allPending().toSet())
-    } finally {
-        dao.deletePair(pair.copy(id = pairId))
-        scopePrefs.edit().remove(folderPreference).commit()
-    }
     }
 
     private suspend fun verifyGalleryComparison(
@@ -695,6 +695,12 @@ class SimilarityDeviceTest {
             assertTrue("Both distinct side-by-side viewports must contain the decoded exact scene", splitRendered)
             phase("gallery_split_pixels_verified")
             capture("gallery-compare-split")
+            // Both panes export their own accessibility actions and share the
+            // same zoom state; non-touch users can inspect and reset either side.
+            awaitComparisonAction(instrumentation, "comparisonSplit:A:$a", "Zoom in", perform = true)
+            awaitComparisonAction(instrumentation, "comparisonSplit:B:$b", "Reset zoom", perform = true)
+            awaitComparisonAction(instrumentation, "comparisonSplit:A:$a", "Zoom in")
+            awaitComparisonAction(instrumentation, "comparisonSplit:B:$b", "Photo information")
             // Identical bytes have a fully transparent difference
             // result; switching the overlay off must restore the
             // existing comparison context without any decision.
@@ -787,6 +793,34 @@ class SimilarityDeviceTest {
             dao.removeKept(b.toString())
             dao.removeExclusion(excluded)
         }
+    }
+
+
+    private fun awaitComparisonAction(
+        instrumentation: android.app.Instrumentation, tag: String, label: String, perform: Boolean = false
+    ) {
+        val automation = instrumentation.uiAutomation
+        val deadline = SystemClock.uptimeMillis() + 10_000
+        fun inspect(node: AccessibilityNodeInfo): Boolean {
+            if (node.viewIdResourceName == tag && node.refresh() && node.isVisibleToUser) {
+                val action = node.actionList.firstOrNull { it.label?.toString() == label }
+                if (action != null) {
+                    if (perform) assertTrue("Accessibility action $label on $tag", node.performAction(action.id))
+                    return true
+                }
+            }
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                try { if (inspect(child)) return true } finally { child.recycle() }
+            }
+            return false
+        }
+        do {
+            val root = automation.rootInActiveWindow
+            if (root != null) try { if (inspect(root)) return } finally { root.recycle() }
+            SystemClock.sleep(150)
+        } while (SystemClock.uptimeMillis() < deadline)
+        throw AssertionError("Missing visible accessibility action $label on $tag")
     }
 
 }

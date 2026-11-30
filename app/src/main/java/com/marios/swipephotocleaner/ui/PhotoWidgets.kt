@@ -45,6 +45,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -201,6 +202,12 @@ internal fun SimilarityComparison(
     val secondOriginal = rememberOriginalFrame(reference, singleViewport, retry = retry)
     val first = firstOriginal.frame?.let { GalleryBitmapState(it.bitmap, false) } ?: firstThumb
     val second = secondOriginal.frame?.let { GalleryBitmapState(it.bitmap, false) } ?: secondThumb
+    var splitAStatus by remember(current, reference, sideBySide) { mutableStateOf(ComparisonOriginalStatus.LOADING) }
+    var splitBStatus by remember(current, reference, sideBySide) { mutableStateOf(ComparisonOriginalStatus.LOADING) }
+    val originalsReady = if (sideBySide) splitAStatus == ComparisonOriginalStatus.READY && splitBStatus == ComparisonOriginalStatus.READY
+        else firstOriginal.frame != null && secondOriginal.frame != null
+    val originalFailed = if (sideBySide) splitAStatus == ComparisonOriginalStatus.FAILED || splitBStatus == ComparisonOriginalStatus.FAILED
+        else firstOriginal.failed || secondOriginal.failed
     val ready = first.bitmap != null && second.bitmap != null && active
     val showingReference = ready && (held || keyboardHeld || accessiblePreview != 0)
     LaunchedEffect(ready) {
@@ -240,9 +247,11 @@ internal fun SimilarityComparison(
             Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ComparisonSidePane(current, "A", transform, { transform = it },
-                    { infoPhoto = current }, Modifier.weight(1f).fillMaxHeight(), difference.maps?.first)
+                    { infoPhoto = current }, Modifier.weight(1f).fillMaxHeight(),
+                    difference.maps?.first?.takeIf { originalsReady }, { splitAStatus = it })
                 ComparisonSidePane(reference, "B", transform, { transform = it },
-                    { infoPhoto = reference }, Modifier.weight(1f).fillMaxHeight(), difference.maps?.second)
+                    { infoPhoto = reference }, Modifier.weight(1f).fillMaxHeight(),
+                    difference.maps?.second?.takeIf { originalsReady }, { splitBStatus = it })
             }
         } else Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
             .clipToBounds().background(PhotoStage)
@@ -278,7 +287,8 @@ internal fun SimilarityComparison(
                 (if (showingReference) secondDetail else firstDetail).frame, transform.zoom,
                 if (showingReference) secondPan else firstPan, Modifier.fillMaxSize()
             )
-            DifferenceOverlay(if (showingReference) difference.maps?.second else difference.maps?.first,
+            DifferenceOverlay((if (showingReference) difference.maps?.second else difference.maps?.first)
+                ?.takeIf { originalsReady },
                 (if (showingReference) secondOriginal else firstOriginal).frame?.bitmap, transform, viewport)
             OriginalDecodeRetry(
                 (if (showingReference) secondOriginal else firstOriginal).failed ||
@@ -314,6 +324,8 @@ internal fun SimilarityComparison(
             Text(when {
                 failedDecode -> "One photo is unavailable"
                 !showDifferences -> if (actions == null) "Compare only" else "Local decisions only"
+                originalFailed -> "Original unavailable · retry photo"
+                !originalsReady -> "Loading original photos…"
                 difference.loading -> "Comparing…"
                 difference.maps == null -> "Reliable alignment unavailable"
                 difference.maps.overlap < .999 -> "Aligned area only · yellow to red"
@@ -407,6 +419,8 @@ internal fun SimilarityComparison(
     infoPhoto?.takeIf(isCurrent)?.let { item -> PhotoInfoSheet(item) { infoPhoto = null } }
 }
 
+private enum class ComparisonOriginalStatus { LOADING, READY, FAILED }
+
 private data class DifferenceState(val maps: PairDifferences? = null, val loading: Boolean = false)
 
 @Composable
@@ -442,7 +456,7 @@ private fun DifferenceOverlay(mask: Bitmap?, photo: Bitmap?, transform: Comparis
 @Composable
 private fun ComparisonSidePane(photo: GalleryPhoto, label: String, transform: ComparisonTransform,
     onTransform: (ComparisonTransform) -> Unit, onInfo: () -> Unit, modifier: Modifier,
-    overlay: Bitmap? = null) {
+    overlay: Bitmap? = null, onOriginalStatus: (ComparisonOriginalStatus) -> Unit = {}) {
     val latestTransform by rememberUpdatedState(transform)
     val latestUpdate by rememberUpdatedState(onTransform)
     val latestInfo by rememberUpdatedState(onInfo)
@@ -450,27 +464,45 @@ private fun ComparisonSidePane(photo: GalleryPhoto, label: String, transform: Co
     var retry by remember(photo) { mutableIntStateOf(0) }
     val thumbnail = rememberGalleryBitmap(photo.uri, 1024, photo)
     val base = rememberOriginalFrame(photo, viewport, retry = retry)
+    val originalStatus = when {
+        base.failed -> ComparisonOriginalStatus.FAILED
+        base.frame != null -> ComparisonOriginalStatus.READY
+        else -> ComparisonOriginalStatus.LOADING
+    }
+    LaunchedEffect(photo, originalStatus) { onOriginalStatus(originalStatus) }
     val decoded = base.frame?.let { GalleryBitmapState(it.bitmap, false) } ?: thumbnail
     val bitmap = decoded.bitmap
     val latestBitmap by rememberUpdatedState(bitmap)
     val pan = bitmap?.let { transform.pan(it.width, it.height, viewport) } ?: Offset.Zero
     val detail = rememberOriginalFrame(photo, viewport, transform.zoom, pan, true, retry)
+    fun change(centroid: Offset, ratio: Float, movement: Offset) {
+        val image = latestBitmap ?: return
+        latestUpdate(latestTransform.apply(image.width, image.height, viewport,
+            centroid, ratio, movement))
+    }
+    fun toggleZoom(centroid: Offset) = change(centroid,
+        (if (latestTransform.zoom > 1f) 1f else 2.5f) / latestTransform.zoom, Offset.Zero)
     Column(modifier) {
         Text("$label · ${photo.name}", modifier = Modifier.padding(4.dp), maxLines = 1,
             overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(PhotoStage)
             .testTag("comparisonSplit:$label:${photo.uri}")
             .onSizeChanged { viewport = it }
+            .semantics {
+                contentDescription = "Photo $label: ${photo.name}"
+                customActions = listOf(
+                    CustomAccessibilityAction(if (transform.zoom > 1f) "Reset zoom" else "Zoom in") {
+                        if (bitmap == null || viewport.width <= 0 || viewport.height <= 0) false else {
+                            toggleZoom(Offset(viewport.width / 2f, viewport.height / 2f)); true
+                        }
+                    },
+                    CustomAccessibilityAction("Photo information") { latestInfo(); true }
+                )
+            }
             .pointerInput(photo, viewport) {
-                fun change(centroid: Offset, ratio: Float, movement: Offset) {
-                    val image = latestBitmap ?: return
-                    latestUpdate(latestTransform.apply(image.width, image.height, viewport,
-                        centroid, ratio, movement))
-                }
                 detectPhotoGestures(canStart = { latestBitmap != null }, isZoomed = { latestTransform.zoom > 1f },
                     delegateFitDrag = true, onTransform = ::change,
-                    onDoubleTap = { p -> change(p, (if (latestTransform.zoom > 1f) 1f else 2.5f) /
-                        latestTransform.zoom, Offset.Zero) }, onHold = { latestInfo() })
+                    onDoubleTap = ::toggleZoom, onHold = { latestInfo() })
             }) {
             GalleryBitmap(decoded, Modifier.fillMaxSize().graphicsLayer {
                 val applied = latestTransform

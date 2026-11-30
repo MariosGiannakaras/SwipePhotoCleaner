@@ -208,7 +208,9 @@ internal fun GalleryCompareScreen(
                                 shape = androidx.compose.foundation.shape.CircleShape) {
                                 TextButton(onClick = { togglePick(photo) }, enabled = enabled,
                                     modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("galleryComparePhoto:${photo.uri}"),
+                                        .testTag("galleryComparePhoto:${photo.uri}")
+                                        .semantics { contentDescription = if (index >= 0)
+                                            "Remove photo $slot: ${photo.name}" else "Select photo: ${photo.name}" },
                                     contentPadding = PaddingValues(4.dp),
                                     colors = ButtonDefaults.textButtonColors(
                                         contentColor = if (index >= 0) MaterialTheme.colorScheme.onPrimary

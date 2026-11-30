@@ -7,7 +7,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -1560,7 +1560,9 @@ fun ReviewScreen(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(reviewGridColumnCount(LocalConfiguration.current.screenWidthDp)),
+                columns = GridCells.Fixed(reviewGridColumnCount(with(LocalDensity.current) {
+                    LocalWindowInfo.current.containerSize.width.toDp().value.toInt()
+                })),
                 state = gridState,
                 modifier = Modifier.weight(1f).testTag("reviewGrid").reviewGridGestures(
                     gridState, queue.map { it.photoUri }, selectableUris, selected,

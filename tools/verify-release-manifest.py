@@ -32,6 +32,15 @@ def inspect(xml: str, code: str, name: str, debug: bool) -> list[str]:
     print(f"MANIFEST_DEBUGGABLE value={raw_debug}")
     if raw_debug != ("true" if debug else "false"):
         raise ValueError(f"Unexpected debuggable flag; expected {str(debug).lower()}")
+    # v0.1.5+ excludes automated app-data backup/transfer. Preserve the
+    # historical manifest check for previously distributed upgrade baselines.
+    if int(code) >= 6:
+        if apps[0].get(ANDROID + "allowBackup") != "false":
+            raise ValueError("Automatic backup must be disabled")
+        if apps[0].get(ANDROID + "fullBackupContent") != "false":
+            raise ValueError("Legacy backup must be disabled")
+        if apps[0].get(ANDROID + "dataExtractionRules") != "@xml/data_extraction_rules":
+            raise ValueError("Explicit data extraction rules missing")
     permissions = []
     for node in root:
         if node.tag.startswith("uses-permission"):

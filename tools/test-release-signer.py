@@ -144,7 +144,11 @@ elif tool == "apkanalyzer":
     print('<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>')
     if mode == "bad-permission" and not base:
         print('<uses-permission android:name="android.permission.INTERNET"/>')
-    print('<application' + debug + '/></manifest>')
+    backup = "" if base else (' android:allowBackup="false" android:fullBackupContent="false" '
+        'android:dataExtractionRules="@xml/data_extraction_rules"')
+    if mode == "bad-backup" and not base:
+        backup = backup.replace('android:allowBackup="false"', 'android:allowBackup="true"')
+    print('<application' + debug + backup + '/></manifest>')
 else:
     sys.exit(2)
 '''
@@ -220,7 +224,7 @@ class SigningChainTest(unittest.TestCase):
         for mode, attempted_verifications in (
             ("bad-baseline-hash", 0), ("verify-exit", 1), ("bad-baseline", 1),
             ("bad-candidate", 2), ("bad-instrumentation", 3), ("bad-manifest", 2),
-            ("bad-version", 2), ("bad-permission", 2)
+            ("bad-version", 2), ("bad-permission", 2), ("bad-backup", 2)
         ):
             with self.subTest(mode=mode):
                 code, output, events, sums = self.run_mode(mode)

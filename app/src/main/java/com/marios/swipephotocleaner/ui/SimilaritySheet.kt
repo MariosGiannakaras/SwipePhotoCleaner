@@ -32,6 +32,7 @@ import com.marios.swipephotocleaner.core.SimilarityKind
 import com.marios.swipephotocleaner.data.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 
 /** In-memory exact-input result. Narrowing a complete-link partition can
@@ -91,9 +92,10 @@ internal fun SimilaritySheet(
     var showQuality by remember { mutableStateOf(true) }
     var kind by remember { mutableStateOf(session?.category ?: result?.groups?.firstOrNull()?.kind ?: SimilarityKind.EXACT) }
     val resultListState = rememberLazyListState(session?.index ?: 0, session?.offset ?: 0)
-    LaunchedEffect(kind, resultListState.firstVisibleItemIndex, resultListState.firstVisibleItemScrollOffset) {
-        session?.category = kind; session?.index = resultListState.firstVisibleItemIndex
-        session?.offset = resultListState.firstVisibleItemScrollOffset
+    LaunchedEffect(kind, resultListState, session) {
+        session?.category = kind
+        snapshotFlow { resultListState.firstVisibleItemIndex to resultListState.firstVisibleItemScrollOffset }
+            .collect { (index, offset) -> session?.index = index; session?.offset = offset }
     }
     var comparing by remember(photos, attempt) { mutableStateOf<SimilarityGroup?>(null) }
     val available = remember(photos) { photos.toHashSet() }

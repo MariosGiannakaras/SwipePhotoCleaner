@@ -202,6 +202,18 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             snapshot.batchRevision == MediaBatchRuntime.mediaRevision.value && photo in snapshot.photos
     }
 
+    /** Revalidate the provider as well as the active permission/batch snapshot.
+     * A failure may be an external edit or a revoked read grant. Refresh only
+     * the still-active revision; do not reactivate an older permission token. */
+    private suspend fun verifyDecisionSource(photo: GalleryPhoto, revision: Int): Boolean {
+        if (!isGalleryPhotoCurrent(photo, revision)) return false
+        val current = try { catalog.matchesCurrent(photo) }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { false }
+        if (!current) refreshPhotos(revision)
+        return current && isGalleryPhotoCurrent(photo, revision)
+    }
+
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
     private val _successMessage = MutableStateFlow<String?>(null)
@@ -603,9 +615,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         // Home observes provider changes, but Sort deliberately keeps its
         // active deck stable. A cached snapshot alone cannot authorize even
         // a local classification of a file changed by another application.
-        if (!catalog.matchesCurrent(photo) || !isGalleryPhotoCurrent(photo, permissionRevision)) {
+        if (!verifyDecisionSource(photo, permissionRevision)) {
             report("Gallery access or media information changed. Review the media again.")
-            refreshPhotos(permissionRevision)
             return false
         }
         val (event, item) = buildLocalDecision(photo, action, destination, modeKey, cursor, order)
@@ -696,8 +707,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                                 FolderRules.isExcluded(it.path, rules) ||
                                 expectedPending[it.uri.toString()]?.matchesSource(it) == false
                         } || !isGalleryPhotoCurrent(photos.first(), permissionRevision) ||
-                            photos.any { !catalog.matchesCurrent(it) } ||
-                            !isGalleryPhotoCurrent(photos.first(), permissionRevision)) false
+                            photos.any { !verifyDecisionSource(it, permissionRevision) } ||
+                            photos.any { !isGalleryPhotoCurrent(it, permissionRevision) }) false
                         else {
                             val (events, items) = photos.map {
                                 buildLocalDecision(it, action, path, null, null)
@@ -717,7 +728,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val success = try {
                 queueLock.withLock {
-                    if (_working.value || !isGalleryPhotoCurrent(photo, permissionRevision)) false
+                    if (_working.value || !verifyDecisionSource(photo, permissionRevision)) false
                     else dao.revisitReview(photo.uri.toString(), photo.decisionIdentity())
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -736,7 +747,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         else {
                             val photo = _gallerySnapshot.value.photos.firstOrNull { event.matches(it) &&
                                 isGalleryPhotoCurrent(it, permissionRevision) }
-                            dao.undoRecorded(event.id, photo?.takeIf { catalog.matchesCurrent(it) && isGalleryPhotoCurrent(it, permissionRevision) }?.decisionIdentity())
+                            dao.undoRecorded(event.id, photo?.takeIf { verifyDecisionSource(it, permissionRevision) }?.decisionIdentity())
                         }
                     }
                 }
@@ -826,7 +837,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
             if (rows.size != uris.size || photos.size != rows.size ||
-                photos.any { !catalog.matchesCurrent(it) } ||
+                photos.any { !verifyDecisionSource(it, revision) } ||
                 photos.any { !isGalleryPhotoCurrent(it, revision) }) QueueEditResult.SELECTION_CHANGED
             else dao.keepSelected(rows, photos.map { buildLocalDecision(it, "keep", null, null, null).first })
         }, onResult)
@@ -836,9 +847,6 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
 
     suspend fun selectedPending(uris: Set<String>): List<PendingDecision> =
         pending.value.orEmpty().filter { it.photoUri in uris }
-
-    suspend fun savePendingChange(item: PendingDecision) = dao.savePending(item)
-    suspend fun removeCompleted(uris: List<String>) = if (uris.isNotEmpty()) dao.removePending(uris) else Unit
 
     suspend fun prepareTrashConsent(uris: Set<String>): PendingIntent? {
         if (uris.isEmpty() || !_working.compareAndSet(false, true)) return null

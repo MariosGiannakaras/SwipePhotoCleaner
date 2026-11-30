@@ -36,7 +36,10 @@ object SimilarityGrouping {
                     val cross = minOf(alternate?.let { PhotoSimilarity.distance(it, other) } ?: Int.MAX_VALUE,
                         alternateHash?.invoke(member)?.let { PhotoSimilarity.distance(h, it) } ?: Int.MAX_VALUE)
                     val d = minOf(PhotoSimilarity.distance(h, other), cross.takeIf { it <= 6 } ?: Int.MAX_VALUE)
-                    if (d > radius || !matches(item, member)) { valid = false; break }
+                    // A complete-link worst distance can only increase.
+                    // Do not run another expensive raster comparison for a
+                    // group that can no longer beat the best verified fit.
+                    if (d > radius || d > bestDistance || !matches(item, member)) { valid = false; break }
                     distance = maxOf(distance, d)
                 }
                 if (valid && (distance < bestDistance || distance == bestDistance &&

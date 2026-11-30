@@ -5690,6 +5690,26 @@ class MediaStoreDeviceTest {
             assertNull(persistentDao.progressFor(mode))
             assertEquals(originalBytes, hash(unqueuedUri))
 
+            // Revisit must not remove a previous classification based on
+            // another stale cached identity; re-use the refreshed original.
+            val refreshed = kotlinx.coroutines.withTimeout(20_000) {
+                vm.gallerySnapshot.first { snapshot -> snapshot.permissionRevision == firstRevision &&
+                    snapshot.photos.any { it.uri == unqueuedUri && it.name == "stale_generation_$token.jpg" } }
+            }.photos.single { it.uri == unqueuedUri }
+            val legacyKeep = KeepReview(unqueuedUri.toString())
+            persistentDao.markKept(legacyKeep)
+            try {
+                assertEquals(1, context.contentResolver.update(unqueuedUri, ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "stale_revisit_$token.jpg")
+                }, null, null))
+                assertTrue(vm.isGalleryPhotoCurrent(refreshed, firstRevision))
+                val revisit = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                vm.revisit(refreshed, firstRevision) { revisit.complete(it) }
+                assertFalse(kotlinx.coroutines.withTimeout(10_000) { revisit.await() })
+                assertEquals(legacyKeep, persistentDao.keptFor(unqueuedUri.toString()))
+                assertEquals(originalBytes, hash(unqueuedUri))
+            } finally { persistentDao.removeKept(unqueuedUri.toString()) }
+
             // Allocate a fresh token as a recreated composition does, even
             // before its asynchronous refresh/invalidation has run.
             val newRevision = vm.nextPermissionRevision()
