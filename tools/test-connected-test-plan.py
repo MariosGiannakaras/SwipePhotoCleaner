@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Ensure every test, metric and visual frame has exactly one connected owner."""
 import ast
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -65,6 +66,67 @@ class ConnectedPlanTest(unittest.TestCase):
             screen_shard(self.screens[:-1], LANES[0])
         with self.assertRaises(ValueError):
             screen_shard(self.screens[:-1] + (self.screens[0],), LANES[0])
+
+    def test_connected_crash_diagnostics_preserve_original_outcome(self):
+        # Use synthetic subprocesses, never the real emulator or Gradle. The
+        # failure-enrichment path must not retry instrumentation or convert a
+        # crash/timeout into success when diagnostic transport itself fails.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            commands = {
+                "gradle": '''#!/bin/bash
+echo run >> "$FAKE_STATE/invocations"
+for i in {1..100}; do
+    [[ -f "$FAKE_STATE/trace-ready" ]] && exit "$FAKE_RESULT"
+    sleep .02
+done
+exit 99
+''',
+                "adb": '''#!/bin/bash
+case "$*" in
+  *"logcat -v brief -s"*)
+    echo "I/SPC_SIMILARITY: gallery_correction_saved"
+    touch "$FAKE_STATE/trace-ready"
+    exec sleep 60 ;;
+  *"logcat -b crash"*) echo "synthetic crash buffer"; exit 1 ;;
+  *"exit-info"*) echo "synthetic exit info" ;;
+  *"logcat -b events"*) echo "am_crash com.marios.swipephotocleaner" ;;
+  *"devices -l"*) echo "synthetic emulator" ;;
+  *) exit 1 ;;
+esac
+''',
+                "sudo": "#!/bin/bash\nexit 1\n",
+                "python3": '''#!/bin/bash
+if [[ "$1" == "tools/log-m07-device-screens.py" ]]; then
+    echo "synthetic screenshot transport failed"
+    exit 1
+fi
+exec "$FAKE_PYTHON" "$@"
+''',
+            }
+            for name, script in commands.items():
+                path = root / name
+                path.write_text(script)
+                path.chmod(0o755)
+            for exit_code in (0, 1, 124):
+                with self.subTest(exit_code=exit_code):
+                    (root / "trace-ready").unlink(missing_ok=True)
+                    (root / "invocations").unlink(missing_ok=True)
+                    result = subprocess.run(
+                        ["bash", "tools/run-m07-connected.sh", "connected-extra"],
+                        cwd=TOOLS.parent, text=True, capture_output=True, timeout=15,
+                        env=dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"],
+                                 FAKE_PYTHON=sys.executable, FAKE_STATE=str(root),
+                                 FAKE_RESULT=str(exit_code), RUNNER_TEMP=str(root)))
+                    self.assertEqual(result.returncode, exit_code, result.stdout + result.stderr)
+                    self.assertEqual((root / "invocations").read_text().splitlines(), ["run"])
+                    self.assertIn("M07_SIMILARITY_PHASE_TRACE_BEGIN", result.stdout)
+                    self.assertIn("gallery_correction_saved", result.stdout)
+                    self.assertIn("M07_SIMILARITY_PHASE_TRACE_END", result.stdout)
+                    for marker in ("M07_ANDROID_CRASH_BUFFER_BEGIN", "synthetic crash buffer",
+                                   "synthetic exit info", "am_crash com.marios.swipephotocleaner",
+                                   "synthetic screenshot transport failed"):
+                        self.assertEqual(marker in result.stdout, exit_code != 0, marker)
 
     def test_xml_cannot_pass_with_wrong_shard_or_missing_performance(self):
         with tempfile.TemporaryDirectory() as directory:
