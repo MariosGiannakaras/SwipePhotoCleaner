@@ -25,7 +25,8 @@ data class GalleryPhoto(
     val size: Long,
     val generation: Long? = null,
     val kind: MediaKind = MediaKind.PHOTO,
-    val durationMs: Long? = null
+    val durationMs: Long? = null,
+    val sizeKnown: Boolean = size > 0
 ) {
     val chronologicalMs: Long get() = captureMs ?: modifiedMs ?: 0L
 }
@@ -154,7 +155,8 @@ class MediaCatalog(private val context: Context) {
                         cursor.getLong(generationCol).takeIf { it > 0L } else null,
                     kind = kind,
                     durationMs = if (durationCol >= 0 && !cursor.isNull(durationCol))
-                        cursor.getLong(durationCol).takeIf { it > 0L } else null
+                        cursor.getLong(durationCol).takeIf { it > 0L } else null,
+                    sizeKnown = !cursor.isNull(sizeCol) && cursor.getLong(sizeCol) >= 0L
                 )
             }
         }

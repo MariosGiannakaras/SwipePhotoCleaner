@@ -149,10 +149,9 @@ class SimilarityDeviceTest {
             assertEquals(result.groups.sumOf { it.photos.size }, result.groups.flatMap { it.photos }.map { it.uri }.distinct().size)
             assertTrue(result.groups.all { it.suggested != null })
             val usage = StorageUsageReader(context).read(inputs)
-            assertEquals(5L, usage.images.count)
-            assertEquals(inputs.sumOf { it.size }, usage.images.bytes)
-            assertTrue(usage.videoAccess)
-            assertNotNull(usage.videos)
+            assertEquals(5L, usage.all.images.count)
+            assertEquals(inputs.sumOf { it.size }, usage.all.images.bytes)
+            assertEquals(0L, usage.all.videos.count) // exactly the supplied authoritative snapshot
             phase("initial_scan_verified")
             val again = scanner.scan(inputs) {}
             assertEquals(result.groups.map { it.id }, again.groups.map { it.id })

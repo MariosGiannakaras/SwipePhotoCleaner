@@ -29,6 +29,22 @@ class MediaCatalogRobolectricTest {
         ShadowContentResolver.registerProviderInternal("media", provider)
     }
 
+    @Test fun storageSummarizesOneSnapshotWithoutDoubleCountingOrQueryingVideos() = runBlocking {
+        val primary = GalleryPhoto(1, Uri.parse("content://media/external_primary/images/media/1"),
+            "external_primary", "DCIM/Camera/", "photo.jpg", null, null, 100)
+        val screenshot = primary.copy(id = 2, path = "Pictures/Screenshots/", name = "s.png", size = 20)
+        val video = primary.copy(id = 3, kind = MediaKind.VIDEO, size = 30)
+        val removable = primary.copy(id = 4, volume = "1234-5678", size = 900)
+        val unknown = primary.copy(id = 5, size = 0, sizeKnown = false)
+        val zero = primary.copy(id = 6, size = 0, sizeKnown = true)
+        val usage = StorageUsageReader(RuntimeEnvironment.getApplication())
+            .read(listOf(primary, screenshot, video, removable, unknown, zero))
+        assertEquals(MediaUsage(4, 1000, 1), usage.all.images)
+        assertEquals(MediaUsage(3, 100, 1), usage.primary.images)
+        assertEquals(MediaUsage(1, 20), usage.primary.screenshots)
+        assertEquals(MediaUsage(1, 30), usage.primary.videos)
+    }
+
     @Test fun sortingUsesActualCaptureOrModificationTimeAndStableIdTieBreaker() = runBlocking {
         provider.photos = listOf(
             photo(1L, null, 1730000000L),

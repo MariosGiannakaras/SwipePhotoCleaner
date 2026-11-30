@@ -4,6 +4,9 @@ import android.Manifest
 import android.app.Activity
 import android.app.NotificationManager
 import android.content.Intent
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.provider.MediaStore
 import androidx.activity.result.IntentSenderRequest
@@ -48,6 +51,8 @@ import com.marios.swipephotocleaner.data.FolderPair
 import com.marios.swipephotocleaner.data.OrganizerConfig
 import com.marios.swipephotocleaner.data.asFolderRules
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 
 class MainActivity : ComponentActivity() {
@@ -209,13 +214,41 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val successMessage by vm.successMessage.collectAsState()
     // The read survives Home leaving/re-entering; a permission or batch
     // revision still discards the old metadata immediately.
-    val storageUsage = rememberStorageUsage(photos, galleryCurrent && !snapshot.failed && anyMediaAccess,
+    val storageUsage = rememberStorageUsage(photos, galleryCurrent && anyMediaAccess,
         permissionRefresh, mediaRevision)
     val working by vm.working.collectAsState()
     val pairSaving by vm.pairSaving.collectAsState()
     val reviewEditing by vm.reviewEditing.collectAsState()
     val reviewBusy = working || reviewEditing
     var route by rememberSaveable { mutableStateOf("home") }
+    // Observe only idle foreground Home. Coalesce provider bursts; never
+    // invalidate an active comparison, consent or review transaction.
+    val observeHome = route == "home" && anyMediaAccess && !reviewBusy &&
+        approvedUris.isEmpty() && preparingConsent.isEmpty()
+    val refreshHome by rememberUpdatedState { renewPermissionRevision() }
+    val observerScope = rememberCoroutineScope()
+    DisposableEffect(context, lifecycle, observeHome) {
+        var queued: Job? = null
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                if (!lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+                queued?.cancel()
+                queued = observerScope.launch {
+                    delay(350)
+                    if (lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) refreshHome()
+                }
+            }
+        }
+        val registered = observeHome && runCatching {
+            context.contentResolver.registerContentObserver(
+                Uri.parse("content://media"), true, observer)
+            true
+        }.getOrDefault(false)
+        onDispose {
+            queued?.cancel()
+            if (registered) context.contentResolver.unregisterContentObserver(observer)
+        }
+    }
     var metadataMode by rememberSaveable { mutableStateOf(false) }
     val compareStateHolder = rememberSaveableStateHolder()
     val compareSession = remember(permissionRefresh, mediaRevision) { SimilaritySession() }
@@ -361,9 +394,9 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                 onDismissBatchReceipt = vm::dismissBatchReceipt,
                                 aliases = aliases,
                                 storageHeader = {
-                                    StorageUsageHeader(storageUsage, galleryCurrent && snapshot.failed,
-                                        access == MediaAccess.LIMITED, ::allowVideoAccess, ::renewPermissionRevision,
-                                        photoAccess = access, photoFailed = snapshot.photoFailed, onGrantPhoto = ::allowPhotoAccess)
+                                    StorageUsageHeader(storageUsage, access, videoAccess,
+                                        galleryCurrent && snapshot.photoFailed, galleryCurrent && snapshot.videoFailed,
+                                        ::allowPhotoAccess, ::allowVideoAccess, ::renewPermissionRevision)
                                 }
                             )
                             "compare" -> compareStateHolder.SaveableStateProvider("compare") {

@@ -1,14 +1,9 @@
 package com.marios.swipephotocleaner.data
 
-import android.Manifest
-import com.marios.swipephotocleaner.core.MediaKind
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.StatFs
 import android.provider.MediaStore
-import androidx.core.content.ContextCompat
-import kotlinx.coroutines.CancellationException
+import com.marios.swipephotocleaner.core.MediaKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -27,54 +22,64 @@ data class DiskUsage(val total: Long, val available: Long) {
     val fraction: Float get() = if (total > 0) used.toDouble().div(total).coerceIn(0.0, 1.0).toFloat() else 0f
 }
 
-data class StorageUsage(
-    val disk: DiskUsage?,
-    val images: MediaUsage,
-    val videos: MediaUsage?,
-    val videoAccess: Boolean,
-    val videoLimited: Boolean
-)
+/** Categories are disjoint: screenshots are an inferred subset of images, not extra media. */
+data class StorageCategories(
+    val images: MediaUsage = MediaUsage(),
+    val screenshots: MediaUsage = MediaUsage(),
+    val videos: MediaUsage = MediaUsage()
+) {
+    fun add(photo: GalleryPhoto): StorageCategories {
+        val size = photo.size.takeIf { photo.sizeKnown && it >= 0 }
+        return when {
+            photo.kind == MediaKind.VIDEO -> copy(videos = videos.add(size))
+            isScreenshot(photo) -> copy(screenshots = screenshots.add(size))
+            else -> copy(images = images.add(size))
+        }
+    }
+}
 
-/** Read-only metadata scan. Never requests broad storage or opens media bytes. */
+internal fun isScreenshot(photo: GalleryPhoto): Boolean =
+    photo.kind == MediaKind.PHOTO &&
+        (photo.path.split('/').any { it.equals("Screenshots", ignoreCase = true) } ||
+            photo.name.startsWith("Screenshot_", ignoreCase = true) ||
+            photo.name.startsWith("Screenshot-", ignoreCase = true))
+
+data class StorageUsage(val all: StorageCategories, val primary: StorageCategories) {
+    /** Return nothing if unlike filesystem and indexed logical bytes cannot reconcile. */
+    fun segments(disk: DiskUsage): List<Long>? {
+        if (disk.total <= 0 || disk.available !in 0..disk.total) return null
+        val known = listOf(primary.images.bytes, primary.videos.bytes, primary.screenshots.bytes)
+        var remaining = disk.used
+        for (bytes in known) {
+            if (bytes !in 0..remaining) return null
+            remaining -= bytes
+        }
+        return known + remaining + disk.available
+    }
+}
+
+/** Disk accounting is independent of grants; media is derived from the published gallery only. */
 class StorageUsageReader(private val context: Context) {
-    suspend fun read(photos: List<GalleryPhoto>): StorageUsage = withContext(Dispatchers.IO) {
-        val job = currentCoroutineContext()
-        fun granted(permission: String) =
-            ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-        val fullVideo = if (Build.VERSION.SDK_INT >= 33) granted(Manifest.permission.READ_MEDIA_VIDEO)
-            else granted(Manifest.permission.READ_EXTERNAL_STORAGE)
-        val partialVideo = Build.VERSION.SDK_INT >= 34 &&
-            granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) && !fullVideo
-        val disk = try {
-            val dir = context.getExternalFilesDir(null)
-            if (dir == null) null else StatFs(dir.absolutePath).let {
-                if (it.totalBytes > 0) DiskUsage(it.totalBytes, it.availableBytes.coerceIn(0, it.totalBytes))
-                else null
+    suspend fun readDisk(): DiskUsage? = withContext(Dispatchers.IO) {
+        try {
+            context.getExternalFilesDir(null)?.let { dir ->
+                StatFs(dir.absolutePath).let {
+                    if (it.totalBytes > 0) DiskUsage(it.totalBytes, it.availableBytes.coerceIn(0, it.totalBytes))
+                    else null
+                }
             }
         } catch (_: Exception) { null }
-        val images = photos.asSequence().filter { it.kind == MediaKind.PHOTO }.fold(MediaUsage()) { usage, photo ->
+    }
+
+    suspend fun read(photos: List<GalleryPhoto>): StorageUsage = withContext(Dispatchers.Default) {
+        val job = currentCoroutineContext()
+        var all = StorageCategories()
+        var primary = StorageCategories()
+        for (photo in photos) {
             job.ensureActive()
-            // The catalog represents missing SIZE as zero; don't claim it is known.
-            usage.add(photo.size.takeIf { it > 0 })
+            all = all.add(photo)
+            if (photo.volume == MediaStore.VOLUME_EXTERNAL_PRIMARY) primary = primary.add(photo)
         }
-        val videos = if (!fullVideo && !partialVideo) null else try {
-            val cursor = context.contentResolver.query(
-                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                arrayOf(MediaStore.MediaColumns.SIZE),
-                MediaStore.MediaColumns.IS_TRASHED + " = 0 AND " + MediaStore.MediaColumns.IS_PENDING + " = 0",
-                null, null
-            ) ?: error("Video provider unavailable")
-            cursor.use {
-                var usage = MediaUsage()
-                while (it.moveToNext()) {
-                    job.ensureActive()
-                    usage = usage.add(if (it.isNull(0)) null else it.getLong(0))
-                }
-                usage
-            }
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { null }
-        job.ensureActive()
-        StorageUsage(disk, images, videos, fullVideo || partialVideo, partialVideo)
+        StorageUsage(all, primary)
     }
 }

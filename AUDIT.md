@@ -7,6 +7,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: dcfe5582247de90b7c31b7731c5a41e057deb58a
 
+## 2026-11-30 — N08-13 storage source checkpoint (OPEN)
+
+Implemented snapshot-only aggregation, independent StatFs read, disjoint inferred screenshots, primary/residual segment accounting and honest per-kind state, Home foreground observer, and compact presentation; added two JVM tests and adjusted existing native expectation. Static diff check PASS; Android compile/runtime/visual evidence pending. N08-13 remains open pending these checks, and N08-14 remains open. See STATUS for next checkpoint; no new CI/APK.
+
 ## 2026-11-30 — N08-14 similarity accuracy and localized comparison overlay (OPEN)
 
 Latest user authorization includes the prior similarity research and Difference Heatmap alongside N08-13 Home storage. See the newest PLAN.md decision for algorithms, conservative fallback, UX and acceptance. Current exact grouping/center-crop/cache/quality and original-detail A/B are reusable; 134/180 synthetic same-scene candidate recall is not final recall. Verify filtered regrouping, unknown sizes, edited screenshots/text, alignment/confidence, illumination, local structure/color, transparent unchanged areas, no image modifications and cancellation. New evidence required before integrated CI and independent sign-off. N08-12 and N08-13 remain open; no gate or inventory weakening, no signed APK. Historical assessment-only wording below is superseded by the latest approval.
