@@ -2,7 +2,11 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-**CURRENT — Prospective invariant/failure-family audit completed in source; CI #166 partial failure, new exact-source verification pending.** #165 passed only for its prior exact source; #166 connected lanes passed, recovery failed. N03/N04/N05 reopened; 4/8 currently verified, 3 pending revalidation, N08 final signed release held. Phase 1/4 — integrated validation of new source; final Build APK explicitly HELD. User action: None required for validation; new explicit authorization required only before final packaging.
+**CURRENT — Prospective invariant/failure-family audit completed in source; CI #166 partial failure, exact-source CI #167 in progress.** #165 passed only for its prior exact source; #166 connected lanes passed, recovery failed. N03/N04/N05 reopened; 4/8 currently verified, 3 pending revalidation, N08 final signed release held. Phase 1/4 — integrated validation of new source; final Build APK explicitly HELD. User action: None required for validation; new explicit authorization required only before final packaging.
+
+### CI #167 dispatched — exact-source prospective audit validation — 2026-12-01
+
+[CI #167](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46540405222) API confirms IN_PROGRESS on exact source `1bde559260f714ac04b07906d630e8b530c4c5ee`, tree `ed28bcd3e8e81948693a522522fe7f3b1be54808`, after nonforce fast-forward of ci-emulator from `0d74bafafb16e4dd7a9a85a42adca234cb17eb52`. All 21 changed blobs and complete tree matched local staged, host-checked source; main and audit-verification updated nonforce and local tree clean. Jobs connected 142277278168, connected-extra 142277278120, recovery 142277277674; no terminal results yet. Expected 197 JVM, 38+31 native, 71 compiled signatures, 134 frames and nine recovery stages. First unfinished: collect actual terminal logs, verify named regressions, measured consent Parcel size, all recovery stages and actual visual evidence; diagnose any failure before further implementation or dispatch. 4/8 verified, Phase 1; Build APK HELD. User action: None required.
 
 ### Prospective whole-workflow checkpoint — 2026-12-01
 

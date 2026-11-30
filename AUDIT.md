@@ -7,6 +7,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: 9a94934f5099dba04ecdabce4a790fa1bc08a97e
 
+## Exact-source CI #167 dispatch — prospective invariants pending runtime verification (2026-12-01)
+
+[CI #167](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46540405222) API confirms IN_PROGRESS on exact source `1bde559260f714ac04b07906d630e8b530c4c5ee`, tree `ed28bcd3e8e81948693a522522fe7f3b1be54808`, after nonforce fast-forward of ci-emulator from `0d74bafafb16e4dd7a9a85a42adca234cb17eb52`. All 21 changed blobs and complete tree matched local staged, host-checked source; main and audit-verification updated nonforce and local tree clean. Jobs connected 142277278168, connected-extra 142277278120, recovery 142277277674; no terminal results yet. Expected 197 JVM, 38+31 native, 71 compiled signatures, 134 frames and nine recovery stages. First unfinished: collect actual terminal logs, verify named regressions, measured consent Parcel size, all recovery stages and actual visual evidence; diagnose any failure before further implementation or dispatch. 4/8 verified, Phase 1; Build APK HELD. User action: None required.
+
 ## Prospective invariant and failure-family audit — #166 terminal, new-source checkpoint (2026-12-01)
 
 Started at clean main/audit-verification `ca6192b656d5170271535a496744fc3c99c64762`; prior exact #166 source `0d74bafafb16e4dd7a9a85a42adca234cb17eb52`. Rather than repeat isolated correction passes, trace common invariants and failure cut points across all affected decisions, routes and provider operations. AGENTS.md now requires a bounded state-owner/trust-boundary matrix, limits, negative evidence and representative cross-product regressions before consolidated CI. This reduces repeated discovery; finite tests cannot prove absence of future bugs.
