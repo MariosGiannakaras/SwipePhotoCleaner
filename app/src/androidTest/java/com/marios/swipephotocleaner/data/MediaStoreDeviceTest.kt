@@ -2283,10 +2283,26 @@ class MediaStoreDeviceTest {
                 renameOwned(renamed)
                 val approve = systemApproval()
                 assertTrue("System write approval must still be present", approve.isEnabled)
+                val previousBatch = dao.lastBatchReceipt()?.batchId
                 approve.click()
                 val result = By.textStartsWith("Completed 1 of 2. 1 remain pending.")
-                assertNotNull("Actual partial batch result missing; " + foregroundSnapshot(device),
-                    device.wait(Until.findObject(result), 30_000))
+                // Collect diagnostics only if the actual wait fails. Eager
+                // accessibility snapshots during the dialog-to-review transition
+                // can throw before the wait is ever executed.
+                if (device.wait(Until.findObject(result), 30_000) == null) {
+                    throw AssertionError("Actual partial batch result missing; " + foregroundSnapshot(device))
+                }
+                val receipt = kotlinx.coroutines.withTimeout(10_000L) {
+                    dao.observeBatchReceipt().first { receipts ->
+                        receipts.any { it.batchId != previousBatch && it.status == "completed" }
+                    }
+                }.single()
+                assertNotEquals("Must record a new physical batch", previousBatch, receipt.batchId)
+                assertEquals(2, receipt.total)
+                assertEquals(2, receipt.processed)
+                assertEquals(1, receipt.verified)
+                assertFalse(receipt.isTrash)
+                assertEquals(right, dao.operationFor(receipt.batchId)?.destinationPath)
                 assertNotNull(device.wait(Until.findObject(By.text("1 pending photo")), 10_000))
                 assertNotNull(device.wait(Until.findObject(By.text("1 selected")), 10_000))
                 assertNotNull(device.wait(Until.findObject(By.text("1 needs attention")), 10_000))
@@ -2308,6 +2324,15 @@ class MediaStoreDeviceTest {
                 assertEquals(staleHash, hash(stale))
             }
         } finally {
+            // Clear only this test's terminal current receipt. The operation
+            // history stays recorded; a failed fixture must not bleed a result
+            // banner into the subsequent unrelated Home screenshot.
+            dao.lastBatchReceipt()?.let { receipt ->
+                if (receipt.status != "running" &&
+                    dao.operationFor(receipt.batchId)?.destinationPath == right) {
+                    dao.clearBatchReceipt(receipt.batchId)
+                }
+            }
             dao.removePending(ids)
             dao.deletePair(pair.copy(id = pairId))
             assertEquals("Separate owner must clean the synthetic foreign photo", 1,
@@ -3402,11 +3427,19 @@ class MediaStoreDeviceTest {
     }
 
     private fun foregroundSnapshot(device: UiDevice): String {
-        val buttons = device.findObjects(By.clazz("android.widget.Button"))
-            .take(16).map { it.text.orEmpty() }
-        val labels = device.findObjects(By.clazz("android.widget.TextView"))
-            .take(16).map { it.text.orEmpty() }
-        return "foreground=${device.currentPackageName}; buttons=$buttons; labels=$labels"
+        // Diagnostic collection is best-effort: a disappearing accessibility
+        // node must never replace the original assertion or abort a real wait.
+        fun texts(clazz: String): List<String> = try {
+            device.findObjects(By.clazz(clazz)).take(16).map { node ->
+                try { node.text.orEmpty() }
+                catch (_: StaleObjectException) { "<node changed>" }
+            }
+        } catch (_: StaleObjectException) { listOf("<tree changed>") }
+        val buttons = texts("android.widget.Button")
+        val labels = texts("android.widget.TextView")
+        val foreground = try { device.currentPackageName }
+            catch (_: StaleObjectException) { "<window changed>" }
+        return "foreground=$foreground; buttons=$buttons; labels=$labels"
     }
 
     private fun confirmSystemDialog(sender: IntentSender, approve: Boolean, evidence: String? = null): Int {

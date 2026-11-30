@@ -32,7 +32,10 @@ import androidx.compose.ui.test.longClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.MediaCatalog
+import com.marios.swipephotocleaner.data.decisionIdentity
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import com.marios.swipephotocleaner.data.PendingDecision
 import org.junit.Assert.assertEquals
 import org.junit.After
@@ -366,23 +369,45 @@ class SwipeReleaseDeviceTest {
         // Replace actual bytes at the same MediaStore URI. A fresh catalog record
         // must invalidate the remembered thumbnail even though its URI is unchanged.
         val resolver = instrumentation.targetContext.contentResolver
-        val replacement = Bitmap.createBitmap(320, 560, Bitmap.Config.ARGB_8888)
-        try {
+        // Different dimensions guarantee a distinct encoded size without
+        // relying on second-resolution DATE_MODIFIED or JPEG color-dependent
+        // compression. Retain the aspect ratio and same provider row/URI.
+        val replacement = Bitmap.createBitmap(640, 1120, Bitmap.Config.ARGB_8888)
+        val replacementBytes = try {
             replacement.eraseColor(android.graphics.Color.YELLOW)
-            requireNotNull(resolver.openOutputStream(first.uri, "wt")).use {
-                check(replacement.compress(Bitmap.CompressFormat.JPEG, 95, it))
+            java.io.ByteArrayOutputStream().use { output ->
+                check(replacement.compress(Bitmap.CompressFormat.JPEG, 95, output))
+                output.toByteArray()
             }
         } finally { replacement.recycle() }
-        val changed = requireNotNull(resolver.query(
-            first.uri,
-            arrayOf(MediaStore.MediaColumns.DATE_MODIFIED, MediaStore.MediaColumns.SIZE),
-            null, null, null
-        )).use { cursor ->
-            check(cursor.moveToFirst())
-            first.copy(modifiedMs = cursor.getLong(0) * 1000L, size = cursor.getLong(1))
+        val originalBytes = requireNotNull(resolver.openInputStream(first.uri)).use { it.readBytes() }
+        assertEquals(first.size, originalBytes.size.toLong())
+        assertTrue("Replacement fixture must have a different encoded size",
+            originalBytes.size != replacementBytes.size)
+        requireNotNull(resolver.openOutputStream(first.uri, "wt")).use { it.write(replacementBytes) }
+        assertTrue("Same URI must contain the actual replacement bytes",
+            requireNotNull(resolver.openInputStream(first.uri)).use { it.readBytes() }
+                .contentEquals(replacementBytes))
+        // MediaStore's close/scan can publish metadata asynchronously. Observe
+        // its authoritative catalog (including generation/version), not a
+        // fabricated copy or an immediate two-column query.
+        val changed = runBlocking {
+            val catalog = MediaCatalog(instrumentation.targetContext)
+            withTimeout(15_000L) {
+                var observed = catalog.loadPhotos().singleOrNull { it.uri == first.uri }
+                while (observed == null || !observed.sizeKnown ||
+                    observed.size != replacementBytes.size.toLong()) {
+                    delay(200)
+                    observed = catalog.loadPhotos().singleOrNull { it.uri == first.uri }
+                }
+                requireNotNull(observed)
+            }
         }
         assertEquals(first.uri, changed.uri)
-        assertTrue(changed != first)
+        assertEquals(first.databaseVersion, changed.databaseVersion)
+        assertEquals(first.addedGeneration, changed.addedGeneration)
+        assertTrue("The authoritative replacement must invalidate exact identity",
+            changed.decisionIdentity() != first.decisionIdentity())
         compose.runOnIdle { current.value = changed }
         awaitFrame("Changed same-URI photo decoded without old pixels", decoded = true, expectYellow = true)
         swipeDevice(.2f, .5f, .8f, .5f)
