@@ -1,6 +1,8 @@
 package com.marios.swipephotocleaner.data
 
 import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.StaleObjectException
@@ -46,6 +48,36 @@ internal fun findVisibleListNode(
                 }
             } catch (_: StaleObjectException) { /* Retry with fresh bounds. */ }
             SystemClock.sleep(300)
+            visible()?.let { return it }
+        }
+    }
+    // If physical scrolling did not expose the exact child, use the native
+    // scroll action of the *current tagged list* as an accessibility fallback.
+    // This also covers a Home viewport relaid out during an asynchronous scan,
+    // rather than retrying a stale coordinate or assuming an offscreen label.
+    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+    fun scrollCurrentList(down: Boolean): Boolean {
+        val action = if (down) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+            else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        fun findAndScroll(node: AccessibilityNodeInfo): Boolean {
+            if (node.viewIdResourceName == listTag && node.refresh() &&
+                node.viewIdResourceName == listTag && node.isVisibleToUser &&
+                node.actionList.any { it.id == action }) return node.performAction(action)
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                try { if (findAndScroll(child)) return true }
+                finally { child.recycle() }
+            }
+            return false
+        }
+        val root = automation.rootInActiveWindow ?: return false
+        return try { findAndScroll(root) } finally { root.recycle() }
+    }
+    for (down in listOf(true, false)) {
+        repeat(8) {
+            // False can mean a partial scroll or a transient tree replacement.
+            scrollCurrentList(down)
+            SystemClock.sleep(350)
             visible()?.let { return it }
         }
     }

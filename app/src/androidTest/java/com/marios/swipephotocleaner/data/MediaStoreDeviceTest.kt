@@ -2164,6 +2164,17 @@ class MediaStoreDeviceTest {
                 expect("2 selected")
                 requireNotNull(device.wait(Until.findObject(By.desc("More selection actions")), 8_000)).click()
                 click("Remove from list")
+                expect("Remove 2 pending items?")
+                // Bulk removal must be cancellable without losing reviewed work.
+                click("Cancel")
+                expect("2 pending photos")
+                expect("2 selected")
+                assertEquals(pair.leftPath, dao.pendingFor(portrait.toString())?.destinationPath)
+                assertEquals(pair.leftPath, dao.pendingFor(panorama.toString())?.destinationPath)
+                requireNotNull(device.wait(Until.findObject(By.desc("More selection actions")), 8_000)).click()
+                click("Remove from list")
+                expect("Remove 2 pending items?")
+                click("Remove")
                 expect("No pending photos")
                 // Assert enabled state on the tagged button, not its child text.
                 // Preserve the exact screenshot even when the assertion fails.
@@ -2188,10 +2199,15 @@ class MediaStoreDeviceTest {
 
     @Test fun phaseTwoRealPartialMoveResultRetainsFailedSelection() = runBlocking {
         val token = System.nanoTime()
-        val valid = create("m07_result_valid_$token.jpg")
+        val authority = "com.marios.swipephotocleaner.m06fixture"
+        val fixture = Uri.parse("content://$authority")
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
+        // A separately owned member guarantees a genuine system write dialog;
+        // the owned member can be changed by its owner while that dialog is open.
+        val valid = Uri.parse(requireNotNull(requireNotNull(
+            resolver.call(fixture, "create", null, null)).getString("uri")))
         val stale = create("m07_result_stale_$token.jpg", shade = Color.YELLOW)
-        val validHash = hash(valid)
-        val staleHash = hash(stale)
         val right = "Pictures/M07Results$token/"
         val pair = FolderPair(leftPath = "Pictures/M07Other$token/", rightPath = right)
         val dao = AppDatabase.get(context).dao()
@@ -2199,53 +2215,93 @@ class MediaStoreDeviceTest {
         val ids = listOf(valid.toString(), stale.toString())
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         try {
-            dao.savePending(decision(valid, right))
-            dao.savePending(decision(stale, right))
-            // Simulate an external rename after the decision. Keep the URI
-            // valid so both items can enter the genuine Android write request.
-            val renamed = "m07_result_renamed_$token.jpg"
-            assertEquals(1, resolver.update(stale, ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, renamed)
-            }, null, null))
-            InstrumentationRegistry.getInstrumentation().uiAutomation
-                .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
-            ActivityScenario.launch(MainActivity::class.java).use {
-                val card = findHomeNode(device, By.text(right), "Expected Home destination")
-                assertNotNull("Result fixture destination unavailable on Home", card)
-                card!!.click()
+            val owner = requireNotNull(resolver.query(valid,
+                arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME), null, null, null)).use {
+                    check(it.moveToFirst())
+                    it.getString(0)
+                }
+            assertEquals("Real separate media owner required", authority, owner)
+            val validBefore = metadata(valid)
+            val validHash = hash(valid)
+            val staleHash = hash(stale)
+            val firstValid = decision(valid, right)
+            val firstStale = decision(stale, right)
+            dao.savePending(firstValid)
+            dao.savePending(firstStale)
+            fun renameOwned(name: String) {
+                assertEquals(1, resolver.update(stale, ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                }, null, null))
+                assertEquals(name, metadata(stale).name)
+                assertEquals(staleHash, hash(stale))
+            }
+            fun selectBoth() {
+                awaitStableHomeControl(device, By.res("folderPreview:$right"), "Exact result fixture destination").click()
                 assertNotNull(device.wait(Until.findObject(By.text("2 pending photos")), 12_000))
                 requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
                 requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.text("2 selected")), 8_000))
+            }
+
+            // A change before consent must block the entire stale selection.
+            renameOwned("m07_result_preflight_$token.jpg")
+            ActivityScenario.launch(MainActivity::class.java).use {
+                selectBoth()
+                assertNotNull(device.wait(Until.findObject(By.text("Unavailable")), 12_000))
+                awaitReviewExecute(device, isTrash = false, count = 2, enabled = false)
+                assertNotNull(device.wait(Until.findObject(By.res("reviewBlockedSelection")), 8_000))
+                assertTrue("Stale selection cannot enter provider consent",
+                    runCatching {
+                        MediaOperations(context, dao).prepareConsentRequest(listOf(firstValid, firstStale), false, right)
+                    }.isFailure)
+                assertEquals(firstValid, dao.pendingFor(valid.toString()))
+                assertEquals(firstStale, dao.pendingFor(stale.toString()))
+                assertEquals(validBefore, metadata(valid))
+                assertEquals(origin, metadata(stale).path)
+            }
+
+            // Recreate the test fixture with an explicitly newly inspected
+            // immutable decision. No previous Android consent was requested.
+            val inspected = decision(stale, right)
+            dao.savePending(inspected)
+            val renamed = "m07_result_after_consent_$token.jpg"
+            ActivityScenario.launch(MainActivity::class.java).use {
+                selectBoth()
                 clickReviewExecute(device, isTrash = false, count = 2)
                 requireNotNull(device.wait(Until.findObject(By.text("Continue")), 8_000)).click()
-                // The actual MainActivity issues the system request. Some
-                // owned-media requests may return without displaying a dialog.
-                val result = By.textStartsWith("Completed 1 of 2. 1 remain pending.")
-                val deadline = SystemClock.uptimeMillis() + 30_000
-                var approvalTapped = false
-                while (!device.hasObject(result) && SystemClock.uptimeMillis() < deadline) {
-                    if (!approvalTapped) {
-                        val approve = device.findObject(By.res("android", "button1"))
-                            ?: device.findObject(By.text("Allow"))
-                        if (approve != null) {
-                            approve.click()
-                            approvalTapped = true
-                        }
+                fun systemApproval() = device.wait(Until.findObject(By.res("android", "button1")), 12_000)
+                    ?: requireNotNull(device.wait(Until.findObject(By.text("Allow")), 8_000)) {
+                        "Genuine foreign-owner consent missing; " + foregroundSnapshot(device)
                     }
-                    SystemClock.sleep(250)
-                }
-                assertNotNull("Actual partial batch result missing",
-                    device.wait(Until.findObject(result), 5_000))
+                assertTrue("Expected genuine enabled write approval", systemApproval().isEnabled)
+                assertEquals("No physical operation before consent", validBefore, metadata(valid))
+                assertEquals(inspected, dao.pendingFor(stale.toString()))
+                assertEquals(origin, metadata(stale).path)
+                // Now the exact request already exists; mutate the owned item
+                // before approving. The service must revalidate each original
+                // snapshot and keep the changed row rather than blindly move it.
+                renameOwned(renamed)
+                val approve = systemApproval()
+                assertTrue("System write approval must still be present", approve.isEnabled)
+                approve.click()
+                val result = By.textStartsWith("Completed 1 of 2. 1 remain pending.")
+                assertNotNull("Actual partial batch result missing; " + foregroundSnapshot(device),
+                    device.wait(Until.findObject(result), 30_000))
                 assertNotNull(device.wait(Until.findObject(By.text("1 pending photo")), 10_000))
                 assertNotNull(device.wait(Until.findObject(By.text("1 selected")), 10_000))
                 assertNotNull(device.wait(Until.findObject(By.text("1 needs attention")), 10_000))
                 captureVisualEvidence("review-partial-result")
                 requireNotNull(device.wait(Until.findObject(By.text("Dismiss")), 8_000)).click()
-                awaitReviewExecute(device, isTrash = false, count = 1)
+                // Retain the failed metadata selection, but don't re-authorize a
+                // different file from its old snapshot. A new decision is needed.
+                awaitReviewExecute(device, isTrash = false, count = 1, enabled = false)
+                assertNotNull(device.wait(Until.findObject(By.res("reviewBlockedSelection")), 8_000))
                 captureVisualEvidence("review-partial-retry")
                 assertNull(dao.pendingFor(valid.toString()))
                 assertEquals("failed", dao.pendingFor(stale.toString())?.operationState)
+                assertEquals(inspected.selectionFingerprint(), dao.pendingFor(stale.toString())?.selectionFingerprint())
                 assertEquals(right, metadata(valid).path)
+                assertEquals(validBefore.name, metadata(valid).name)
                 assertEquals(origin, metadata(stale).path)
                 assertEquals(renamed, metadata(stale).name)
                 assertEquals(validHash, hash(valid))
@@ -2254,6 +2310,8 @@ class MediaStoreDeviceTest {
         } finally {
             dao.removePending(ids)
             dao.deletePair(pair.copy(id = pairId))
+            assertEquals("Separate owner must clean the synthetic foreign photo", 1,
+                requireNotNull(resolver.call(fixture, "cleanup", valid.toString(), null)).getInt("deleted"))
         }
     }
 
@@ -2395,8 +2453,13 @@ class MediaStoreDeviceTest {
                 assertNotNull("Save pair action missing", save)
                 save!!.click()
 
+                val savedPair = kotlinx.coroutines.withTimeout(12_000) {
+                    dao.observePairs().first { rows -> rows.any { it.id == pairId && it.rightPath == newRight } }
+                }.single { it.id == pairId }
+                assertEquals(left, savedPair.leftPath)
+                assertEquals(entry, dao.pendingFor(photo.toString()))
                 assertNotNull("New right destination not shown after UI save",
-                    findHomeNode(device, By.text(newRight), "Expected Home destination"))
+                    awaitStableHomeControl(device, By.res("folderPreview:$newRight"), "Exact saved right destination"))
                 findHomeNode(device, By.res("pendingFoldersHeader"), "Pending folders")
                 findHomeNode(device, By.res("pendingFolder:$oldRight"), "Old queued destination").click()
                 assertNotNull("Old Review lost queued photo after editor Save",
@@ -2411,7 +2474,7 @@ class MediaStoreDeviceTest {
 
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertNotNull("Edited destination missing after Activity relaunch",
-                    findHomeNode(device, By.text(newRight), "Expected Home destination"))
+                    awaitStableHomeControl(device, By.res("folderPreview:$newRight"), "Exact reopened right destination"))
                 findHomeNode(device, By.res("pendingFolder:$oldRight"), "Old queued destination after relaunch").click()
                 assertNotNull("Old Review not restored on Activity relaunch",
                     device.wait(Until.findObject(By.text("1 pending photo")), 12_000))

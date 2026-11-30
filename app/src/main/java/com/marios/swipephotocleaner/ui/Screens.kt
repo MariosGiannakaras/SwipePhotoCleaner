@@ -1540,6 +1540,8 @@ fun ReviewScreen(
     }
     val allSelected = selectableUris.isNotEmpty() && selected.containsAll(selectableUris)
     val photosByUri = remember(photos) { photos.associateBy { it.uri.toString() } }
+    val selectedVerified = selectedRows.isNotEmpty() && selectedRows.all { pendingPhoto(it, photosByUri) != null }
+    val selectedBlocked = selectedRows.any { !canExecute(it) }
     var overflow by remember { mutableStateOf(false) }
     var changeDestination by remember { mutableStateOf(false) }
     var changeFolderPicker by remember { mutableStateOf(false) }
@@ -1608,6 +1610,10 @@ fun ReviewScreen(
             }
         }
         BatchStatusStrip(batchReceipt, onDismissBatchReceipt)
+        if (showSelection && selectedBlocked) Text(
+            "Some selected items are unavailable or lack required access. Deselect them, restore access, or remove and requeue changed items separately.",
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("reviewBlockedSelection"),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (archivedCount > 0 || filter.state == "quarantined") Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text(if (filter.state == "quarantined") "Archived records protect media until verifiable."
@@ -1774,13 +1780,13 @@ fun ReviewScreen(
                         DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
                             DropdownMenuItem(text = { Text("Change destination") },
                                 onClick = { overflow = false; destinationRows = selectedRows; changeDestination = true },
-                                enabled = !busy && selected.isNotEmpty())
+                                enabled = !busy && selectedVerified)
                             if (!isTrash) DropdownMenuItem(text = { Text("Queue for trash") },
                                 onClick = { overflow = false; confirmTrashQueue = selectedRows },
-                                enabled = !busy && selected.isNotEmpty())
+                                enabled = !busy && selectedVerified)
                             DropdownMenuItem(text = { Text("Keep selected") },
                                 onClick = { overflow = false; confirmKeep = selectedRows },
-                                enabled = !busy && selectedRows.isNotEmpty() && selectedRows.all { pendingPhoto(it, photosByUri) != null })
+                                enabled = !busy && selectedVerified)
                             DropdownMenuItem(text = { Text("Remove from list") },
                                 onClick = { overflow = false; if (selectedRows.size > 1) confirmRemove = selectedRows else onRemove(selectedRows) },
                                 enabled = !busy && selected.isNotEmpty())
@@ -1790,7 +1796,7 @@ fun ReviewScreen(
                     val executesTrash = isTrash || allQueues && selectedRows.isNotEmpty() && selectedRows.all { it.target == "trash" }
                     val executeLabel = if (selectedRows.isNotEmpty() && !oneQueue) "Select one destination"
                         else (if (executesTrash) "Move to trash (" else "Move (") + selectedRows.size + ")"
-                    Button(enabled = !busy && selectedRows.isNotEmpty() && oneQueue && selectedRows.all(canExecute), onClick = { onExecute(selectedRows.map { it.photoUri }.toSet()) },
+                    Button(enabled = !busy && selectedRows.isNotEmpty() && oneQueue && !selectedBlocked, onClick = { onExecute(selectedRows.map { it.photoUri }.toSet()) },
                         colors = if (executesTrash) ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError
@@ -1822,7 +1828,7 @@ fun ReviewScreen(
             .eachCount().entries.take(6).joinToString("; ") { "${it.value} → ${it.key}" } +
             (if (rows.map { it.target to it.destinationPath }.distinct().size > 6) "; more destinations" else "")
     fun stillSelected(rows: List<PendingDecision>) =
-        rows.isNotEmpty() && rows.toSet() == selectedRows.toSet() && rows.all { !it.operationLocked }
+        rows.isNotEmpty() && selectedVerified && rows.toSet() == selectedRows.toSet() && rows.all { !it.operationLocked }
     confirmKeep?.let { rows -> AlertDialog(onDismissRequest = { confirmKeep = null },
         title = { Text("Keep selected media?") },
         text = { Text("${rows.size} items. Previous: " + previousDecisions(rows) + ". Remove these items from pending and mark them kept. No files change.") },
