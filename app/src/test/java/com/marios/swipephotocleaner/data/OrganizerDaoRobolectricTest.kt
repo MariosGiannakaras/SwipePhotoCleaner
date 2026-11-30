@@ -606,6 +606,44 @@ class OrganizerDaoRobolectricTest {
         assertEquals(LocalUndoResult.STALE, dao.undoRecorded(processed.id, processed.identity))
     }
 
+    @Test fun verifiedMoveCutsObsoletePendingPredecessorsFromRestoredKeep() = runBlocking {
+        for (target in listOf("folder", "trash")) {
+            val uri = "boundary-$target"
+            val original = pending(uri).let { if (target == "trash") it.copy(target = target, destinationPath = null) else it }
+            assertTrue(dao.recordDecision(event(uri, target, original), original))
+            assertTrue(dao.correctDecisionSet(listOf(event(uri, "keep")), emptyList(),
+                mapOf(uri to original), emptyMap()))
+            val priorKeep = requireNotNull(dao.latestUndoEvent())
+            val move = pending(uri)
+            assertTrue(dao.recordDecision(event(uri, "folder", move, mode = "pair:1"), move))
+            dao.completeVerifiedMove(uri, "moved-$target")
+            val keep = requireNotNull(dao.latestUndoEvent())
+            assertTrue(keep.id > priorKeep.id)
+            assertEquals(original, dao.predecessorFor(priorKeep.id)?.priorQueue)
+            assertNull(dao.predecessorFor(keep.id))
+            assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoRecorded(keep.id, keep.identity))
+            assertNull(dao.pendingFor(uri))
+            assertNull(dao.keptFor(uri))
+            assertTrue(dao.observeProcessedEvents().first().any { it.photoUri == uri })
+        }
+    }
+
+    @Test fun legacyRestoredKeepCannotUndoAcrossPhysicalCompletion() = runBlocking {
+        val uri = "legacy-boundary"
+        val row = pending(uri)
+        val obsolete = dao.insertEvent(event(uri, "folder", row).copy(state = "superseded"))
+        val keep = event(uri, "keep").copy(identity = "after-move")
+        val keepId = dao.insertEvent(keep)
+        dao.markKept(KeepReview(uri, keep.createdAt))
+        dao.savePredecessor(DecisionPredecessor(keepId, obsolete, null, row))
+        val completedId = dao.insertEvent(event(uri, "folder", row, mode = "pair:1")
+            .copy(state = "processed", identity = keep.identity))
+        assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoRecorded(keepId, keep.identity))
+        assertNull(dao.pendingFor(uri))
+        assertEquals("superseded", dao.eventFor(obsolete)?.state)
+        assertEquals("processed", dao.eventFor(completedId)?.state)
+    }
+
     @Test fun verifiedFailedPairDecisionRetargetAndUndoKeepsPriorKeepHistory() = runBlocking {
         val row = pending("failed-pair")
         assertTrue(dao.recordDecision(event(row.photoUri, "keep"), null))

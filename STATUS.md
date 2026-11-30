@@ -2,7 +2,11 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-**CURRENT — independent audit Phase 1–3 PASS, final APK HELD — 2026-11-30.** v0.1.5 **7/8 verified (87.5%), Phase 4/4 boundary — final Build, install-test and deliver APK NOT STARTED.** [CI #161](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46463547145) completed SUCCESS on exact audited source `e41fbebe01c53dff6f56b7bd5d57a8f0c6d4088d`: 98 host cases per lane, strict 177/177 JVM, 64/64 Android native, nine recovery stages, 130/130 required decoded and reviewed visual frames. All 19 supplied hypotheses individually reconciled in AUDIT.md with tests, evidence limits and zero demonstrated blocking findings. N01–N07 complete, N08 native/visual/audit portion complete; signed release verification and delivery remain. Previous #158–#160 failures are now verified corrected, not ignored. **Latest user instruction: stop exactly before final Build APK even after audit PASS. No dispatch, final packaging, signing, deployment or publication without new explicit authorization.** User action: None required for the current pre-APK scope.
+**CURRENT — follow-up audit of main c3564949, Phase 1/4, final APK HELD.** Previous #161 reconciled all 19 findings, but the seven new hypotheses reopen affected milestones. N07 remains previously verified; N01–N06 require changed-scope reconciliation; N08 remains held (1/8 verified). No new release or CI dispatch. User action: None required.
+
+### Follow-up checkpoint 1 — Undo physical boundary
+
+Confirmed F1 in Room: restoring Keep in place could resurrect a superseded pre-move queue. Preserve original history and append a fresh local Keep after verified move; prevent legacy Undo from crossing a later processed event. Linearized bulk transaction membership checks (F7 partial). Added two regression cases and updated strict JVM inventory to 179; runtime evidence pending. Next: F2/F3 progress and explicit processed-media revisit, F6 authoritative readiness, then F4/F5 context and F7 remaining bottlenecks.
 
 ### Phase 1–3 completed — CI #161 PASS, all 19 independent findings reconciled — 2026-11-30
 

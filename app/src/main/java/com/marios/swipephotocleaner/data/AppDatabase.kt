@@ -387,10 +387,10 @@ interface OrganizerDao {
 
     @Transaction
     suspend fun recordDecisionSet(events: List<DecisionEvent>, items: List<PendingDecision>): Boolean {
-        if (events.isEmpty() || events.map { it.photoUri }.distinct().size != events.size ||
-            items.map { it.photoUri }.distinct().size != items.size) return false
+        val eventUris = events.mapTo(HashSet(events.size)) { it.photoUri }
         val byUri = items.associateBy { it.photoUri }
-        if (items.any { item -> events.none { it.photoUri == item.photoUri } }) return false
+        if (events.isEmpty() || eventUris.size != events.size || byUri.size != items.size ||
+            !eventUris.containsAll(byUri.keys)) return false
         // Any failure rolls back this entire transaction, including previously
         // recorded items. No partially accepted group can become actionable.
         events.forEach { event ->
@@ -413,10 +413,10 @@ interface OrganizerDao {
     @Transaction
     suspend fun correctDecisionSet(events: List<DecisionEvent>, items: List<PendingDecision>,
         expectedPending: Map<String, PendingDecision>, expectedReviews: Map<String, DecisionEvent>): Boolean {
-        if (events.isEmpty() || events.map { it.photoUri }.distinct().size != events.size ||
-            events.any { it.modeKey != null }) return false
+        val eventUris = events.mapTo(HashSet(events.size)) { it.photoUri }
         val byUri = items.associateBy { it.photoUri }
-        if (byUri.size != items.size || items.any { row -> events.none { it.photoUri == row.photoUri } }) return false
+        if (events.isEmpty() || eventUris.size != events.size || events.any { it.modeKey != null } ||
+            byUri.size != items.size || !eventUris.containsAll(byUri.keys)) return false
         events.forEach { event ->
             val uri = event.photoUri
             val pending = pendingFor(uri)
@@ -457,11 +457,10 @@ interface OrganizerDao {
         return null
     }
 
-    @Query("""UPDATE decision_events SET state = 'active', identity = :identity,
-        previousCaptureMs = NULL, previousId = NULL, previousVolume = NULL,
-        expectedCaptureMs = NULL, expectedId = NULL, expectedVolume = NULL
-        WHERE id = :id AND state = 'superseded' AND action = 'keep'""")
-    suspend fun restoreKeepAfterMove(id: Long, identity: String)
+    // Compatibility guard for Keep events reactivated in place by older builds.
+    // An earlier local event cannot restore any predecessor across a physical receipt.
+    @Query("SELECT EXISTS(SELECT 1 FROM decision_events WHERE photoUri = :uri AND id > :id AND state IN ('processed', 'processed_revisited'))")
+    suspend fun hasPhysicalCompletionAfter(uri: String, id: Long): Boolean
 
     @Query("SELECT * FROM decision_events WHERE state = 'processed' AND modeKey IS NOT NULL")
     fun observeProcessedEvents(): Flow<List<DecisionEvent>>
@@ -498,7 +497,11 @@ interface OrganizerDao {
         recordPhysicalCompletion(uri, movedIdentity)
         removePending(listOf(uri))
         if (previous != null && movedIdentity != null) {
-            restoreKeepAfterMove(previous.id, movedIdentity)
+            // A new local Keep starts after the verified physical boundary.
+            // Preserve the original event and its predecessor as historical evidence.
+            insertEvent(previous.copy(id = 0, identity = movedIdentity, state = "active",
+                previousCaptureMs = null, previousId = null, previousVolume = null,
+                expectedCaptureMs = null, expectedId = null, expectedVolume = null))
             markKept(KeepReview(uri, previous.createdAt))
         }
     }
@@ -553,7 +556,7 @@ interface OrganizerDao {
         closeEvent(id, "undone")
         if (pending != null) removePending(listOf(event.photoUri))
         if (event.action == "keep") removeKept(event.photoUri)
-        predecessorFor(id)?.let { prior ->
+        predecessorFor(id)?.takeUnless { hasPhysicalCompletionAfter(event.photoUri, id) }?.let { prior ->
             prior.priorQueue?.let { savePending(it) }
             prior.priorReviewedAt?.let { markKept(KeepReview(event.photoUri, it)) }
             prior.priorEventId?.let { restoreSuperseded(it) }

@@ -1,11 +1,20 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
+AUDIT_STATUS: PENDING
+OPEN_BLOCKING_FINDINGS: 7
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: e41fbebe01c53dff6f56b7bd5d57a8f0c6d4088d
+
+## Follow-up independent audit — baseline c3564949
+
+The preceding 19 findings and CI #161 are historical verified evidence; this new audit reopens only affected workflows. Final APK remains held. No new CI dispatched until all source checkpoints and applicable local checks are complete.
+
+| Finding | Evidence and current disposition |
+|---|---|
+| F1 Undo across verified move | Confirmed: in-place reinstatement of Keep left the embedded pre-move queue predecessor reachable. A fresh active Keep event preserves classification, historical attribution and original timestamp without predecessor or cursor; older in-place restored Keep records are protected by the later physical-event boundary. Two Room regression cases exercise original folder/trash predecessors and legacy state. Runtime validation pending. |
+| F2–F7 | Under independent verification; no runtime sign-off yet. |
 
 ## Independent audit reconciliation — 2026-11-30 — Phase 1–3 PASS, final APK HELD
 
