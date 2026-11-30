@@ -10,6 +10,10 @@ AUDITED_SOURCE_COMMIT: PENDING
 ## Reopened independent audit — 2026-11-30 (current)
 The user supplied 19 independently verifiable hypotheses for main `772afa45c915ccea4566e8a3e2b14ebd5eb849bc`. Reopen the gate: the earlier PASS below is historical, not a sign-off for the newly requested scope. The latest user instruction reinstates the final-build hold even after a future PASS. Temporary builds required for checks are authorized; no final Build APK/sign/delivery/deploy/publication until new explicit authorization. The work branch `audit-verification` completed independent source/causal review and local validation below. Nonforce fast-forward of main and ci-emulator to exact source `6ea7a6ac38c303b0f46a286e0f4e6b836292f828` succeeded; [CI #158](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46440952638) completed with two successful lanes and one failed lane; details and corrected source gate below. This was integrated validation, not release packaging. The audited source and release gate remain PENDING until actual native, recovery, visual and independent evidence are reconciled.
 
+## Exact-source corrected integrated run #159 (OPEN)
+
+The correction checkpoint was pushed to main/audit-verification and fast-forwarded nonforce to ci-emulator after exact tree validation and zero-behind comparison. [CI #159](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46446797742) observed IN_PROGRESS on `7c5e7e561ae6287a0cf8a863c94d82aaa1e5bcff` (tree `5debaff2ff31c3f95faddfb2105b30f12dec2976`). Only app UI, two native test files and existing tracking docs changed versus failed #158. Require all actual reports and 130 required frames, especially the three previously missing. All 19 hypotheses remain open to evidence reconciliation; release gate PENDING, final APK prohibited by user hold.
+
 ## CI #158 terminal: causal verification and corrected checkpoint (OPEN)
 
 Exact checkout `6ea7a6ac38c303b0f46a286e0f4e6b836292f828`, [CI #158](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46440952638), all three actual job logs inspected:
