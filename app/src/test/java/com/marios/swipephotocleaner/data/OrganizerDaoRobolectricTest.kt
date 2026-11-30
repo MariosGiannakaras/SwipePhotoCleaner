@@ -387,7 +387,8 @@ class OrganizerDaoRobolectricTest {
 
     @Test fun exactIdentityIncludesGenerationAndOtherMediaMetadata() {
         val photo = GalleryPhoto(9, android.net.Uri.parse("content://media/external_primary/images/media/9"),
-            "external_primary", "DCIM/Camera/", "a.jpg", 10, 20, 30, 40)
+            "external_primary", "DCIM/Camera/", "a.jpg", 10, 20, 30, 40,
+            databaseVersion = "db-1", addedGeneration = 1)
         val event = event(photo.uri.toString(), "keep", identity = photo.decisionIdentity())
         assertTrue(event.matches(photo))
         assertFalse(event.matches(photo.copy(generation = 41)))
@@ -551,4 +552,54 @@ class OrganizerDaoRobolectricTest {
         assertNull(dao.pendingFor("kept"))
     }
 
+    @Test fun keepDoesNotBlockFolderSortAndUndoRestoresExactKeep() = runBlocking {
+        val uri = "photo-kept"
+        val row = pending(uri)
+        assertTrue(dao.recordDecision(event(uri, "keep"), null))
+        val keep = requireNotNull(dao.latestUndoEvent())
+        assertTrue(dao.recordDecision(event(uri, "folder", row, mode = "pair:1", before = 1, after = 2), row))
+        val move = requireNotNull(dao.latestUndoEvent())
+        assertEquals(row, dao.pendingFor(uri))
+        assertEquals(LocalUndoResult.RESTORED, dao.undoRecorded(move.id, move.identity))
+        assertEquals(keep, dao.latestUndoEvent())
+        assertNotNull(dao.keptFor(uri))
+    }
+
+    @Test fun unavailableNewerUndoCanBeBypassedWithoutConsumingHistory() = runBlocking {
+        val first = event("earlier", "keep")
+        val second = event("later", "keep")
+        assertTrue(dao.recordDecision(first, null))
+        val earlier = requireNotNull(dao.latestUndoEvent())
+        assertTrue(dao.recordDecision(second, null))
+        val later = requireNotNull(dao.latestUndoEvent())
+        assertEquals(LocalUndoResult.STALE, dao.undoRecorded(earlier.id, earlier.identity))
+        assertEquals(LocalUndoResult.CURSOR_UNCHANGED,
+            dao.undoRecorded(earlier.id, earlier.identity, setOf(later.id)))
+        assertEquals(later, dao.latestUndoEvent())
+        assertNotNull(dao.keptFor("later"))
+    }
+    @Test fun verifiedMoveRestoresKeepAndRecordsNonUndoableScopeHistory() = runBlocking {
+        val uri = "moved-keep"
+        val row = pending(uri)
+        assertTrue(dao.recordDecision(event(uri, "keep"), null))
+        assertTrue(dao.recordDecision(event(uri, "folder", row, mode = "pair:1", before = 1, after = 2), row))
+        dao.completeVerifiedMove(uri, "new-verified-identity")
+        assertNull(dao.pendingFor(uri))
+        assertNotNull(dao.keptFor(uri))
+        assertEquals("new-verified-identity", dao.latestUndoEvent()?.identity)
+        val processed = dao.observeProcessedEvents().first().single()
+        assertEquals("pair:1", processed.modeKey)
+        assertEquals(LocalUndoResult.STALE, dao.undoRecorded(processed.id, processed.identity))
+    }
+
+    @Test fun removalCorrectionCanRestoreExactPendingWithoutPhysicalOperation() = runBlocking {
+        val row = pending("removed")
+        assertTrue(dao.recordDecision(event(row.photoUri, "folder", row), row))
+        assertTrue(dao.correctDecisionSet(listOf(event(row.photoUri, "remove")), emptyList(),
+            mapOf(row.photoUri to row), emptyMap()))
+        assertNull(dao.pendingFor(row.photoUri))
+        val removal = requireNotNull(dao.latestUndoEvent())
+        assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoRecorded(removal.id, removal.identity))
+        assertEquals(row, dao.pendingFor(row.photoUri))
+    }
 }

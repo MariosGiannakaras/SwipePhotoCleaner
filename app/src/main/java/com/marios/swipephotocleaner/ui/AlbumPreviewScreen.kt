@@ -41,10 +41,13 @@ fun AlbumPreviewScreen(
     onCorrection: ((String, String, String?) -> Unit)? = null
 ) {
     val uris = remember(queue) { queue.map { it.photoUri } }
-    val photosByUri = remember(photos) { photos.associateBy { it.uri.toString() } }
-    var correction by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var folderUri by remember { mutableStateOf<String?>(null) }
-    var folderChoice by remember { mutableStateOf<String?>(null) }
+    val photosByUri = remember(photos, queue) {
+        val current = photos.associateBy { it.uri.toString() }
+        queue.mapNotNull { row -> pendingPhoto(row, current)?.let { row.photoUri to it } }.toMap()
+    }
+    var correction by remember(queue, photosByUri) { mutableStateOf<Pair<String, String>?>(null) }
+    var folderUri by remember(queue, photosByUri) { mutableStateOf<String?>(null) }
+    var folderChoice by remember(queue, photosByUri) { mutableStateOf<String?>(null) }
     var infoPhoto by remember { mutableStateOf<GalleryPhoto?>(null) }
     var playingVideo by remember { mutableStateOf<GalleryPhoto?>(null) }
     LaunchedEffect(photosByUri, uris) {
@@ -80,7 +83,7 @@ fun AlbumPreviewScreen(
                         path?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
                     }
-                    if (onCorrection != null && currentUri != null &&
+                    if (onCorrection != null && currentUri != null && photosByUri[currentUri] != null &&
                         queue.any { it.photoUri == currentUri && it.operationState != "in_flight" }) {
                         var menu by remember(currentUri) { mutableStateOf(false) }
                         Box {
@@ -150,7 +153,7 @@ fun AlbumPreviewScreen(
         AlertDialog(onDismissRequest = { correction = null }, title = { Text("Change local decision?") },
             text = { Text("This only updates the pending list. No files are changed.") },
             confirmButton = { TextButton(onClick = {
-                if (queue.any { it.photoUri == uri && it.operationState != "in_flight" }) onCorrection?.invoke(uri, action, folderChoice)
+                if (photosByUri[uri] != null && queue.any { it.photoUri == uri && it.operationState != "in_flight" }) onCorrection?.invoke(uri, action, folderChoice)
                 correction = null; folderChoice = null
             }) { Text("Confirm") } },
             dismissButton = { TextButton(onClick = { correction = null; folderChoice = null }) { Text("Cancel") } })

@@ -94,4 +94,32 @@ class SortScopeTest {
         assertFalse(custom.matchesTime(2001, null, now, zone))
         assertNotEquals(custom.cursorKey("keep-trash"), custom.copy(periodEnd = 3000).cursorKey("keep-trash"))
     }
+    @Test fun explicitlyEmptyAlbumsDoNotMatchOrReuseAllCursor() {
+        val all = SortScope()
+        val none = all.copy(noAlbumsSelected = true)
+        assertFalse(none.containsFolder(primary, "Pictures/"))
+        assertFalse(none.copy(includeSubfolders = true).containsFolder(primary, "Pictures/Child/"))
+        assertNotEquals(all.cursorKey("keep-trash"), none.cursorKey("keep-trash"))
+        assertEquals(all.cursorKey("keep-trash"), none.copy(noAlbumsSelected = false).cursorKey("keep-trash"))
+    }
+
+    @Test fun inactiveDateBoundsAreIgnoredAndClearedWithoutChangingLegacyCursor() {
+        val custom = SortScope(range = SortRange.CUSTOM, periodStart = 1000, periodEnd = 2000)
+        val cleared = custom.copy(range = SortRange.ALL)
+        assertEquals(SortScope(), cleared.normalized())
+        assertEquals(SortScope().cursorKey("keep-trash"), cleared.cursorKey("keep-trash"))
+        assertEquals(SortScope(range = SortRange.WEEK).cursorKey("pair:3"),
+            custom.copy(range = SortRange.WEEK).cursorKey("pair:3"))
+        assertEquals(custom, custom.normalized())
+        val since = custom.copy(range = SortRange.SINCE_LAST)
+        assertEquals(1000L, since.normalized().periodStart)
+        assertNull(since.normalized().periodEnd)
+    }
+    @Test fun sinceLastReviewUsesAdditionNotCaptureAndFreezesBaseline() {
+        val since = SortScope(range = SortRange.SINCE_LAST, periodStart = 2000)
+        assertTrue(since.matchesTime(100, 100, now, zone, added = 3000))
+        assertFalse(since.matchesTime(3000, 4000, now, zone, added = 100))
+        assertTrue(since.matchesTime(100, 100, now, zone, added = 2000))
+        assertFalse(since.matchesTime(3000, 4000, now, zone, added = null))
+    }
 }

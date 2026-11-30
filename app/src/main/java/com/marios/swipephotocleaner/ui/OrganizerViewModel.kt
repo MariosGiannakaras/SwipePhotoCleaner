@@ -91,8 +91,9 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             SortOrder.valueOf(scopes.getString("$mode:order", "NEWEST") ?: "NEWEST"),
             scopes.getLong("$mode:periodStart", Long.MIN_VALUE).takeUnless { it == Long.MIN_VALUE },
             scopes.getLong("$mode:periodEnd", Long.MIN_VALUE).takeUnless { it == Long.MIN_VALUE },
-            scopes.getBoolean("$mode:includeSubfolders", false)
-        )
+            scopes.getBoolean("$mode:includeSubfolders", false),
+            scopes.getBoolean("$mode:noAlbumsSelected", false)
+        ).normalized()
     } catch (failure: Exception) {
         report("Could not read the saved source filter. Retry before sorting.")
         null
@@ -115,8 +116,9 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         .putString("$mode:order", value.order.name)
                         .putLong("$mode:periodStart", value.periodStart ?: Long.MIN_VALUE)
                         .putLong("$mode:periodEnd", value.periodEnd ?: Long.MIN_VALUE)
-                        .putBoolean("$mode:includeSubfolders", value.includeSubfolders).commit()
-                    if (persist(scope)) true else {
+                        .putBoolean("$mode:includeSubfolders", value.includeSubfolders)
+                        .putBoolean("$mode:noAlbumsSelected", value.noAlbumsSelected).commit()
+                    if (persist(scope.normalized())) true else {
                         // SharedPreferences changes memory even on disk failure.
                         // Restore the old filter best-effort and keep the UI unchanged.
                         persist(previous)
@@ -163,6 +165,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     val kept = observeSafely("kept", dao.observeKept())
     val localReviews = observeSafely("local reviews", dao.observeLocalReviews())
     val undoEvents = observeSafely("decision history", dao.observeUndoEvent())
+    val processedEvents = observeSafely("processed decisions", dao.observeProcessedEvents())
     val batchReceipts = observeSafely("batch receipt", dao.observeBatchReceipt())
     val operationHistory = observeSafely("operation history", dao.observeOperationHistory())
     val progressKeys = observeSafely("sort progress", dao.observeProgressKeys())
@@ -571,7 +574,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     progressLock.withLock progress@{
                     // The queue/progress mutexes may have suspended this action.
                     // Recheck the exact snapshot immediately before the transaction.
-                    if (_working.value || !isGalleryPhotoCurrent(photo, permissionRevision) || !modeStillExists(modeKey)) {
+                    if (_working.value || photo.uri.toString() in MediaBatchRuntime.awaitingConsent.value ||
+                            !isGalleryPhotoCurrent(photo, permissionRevision) || !modeStillExists(modeKey)) {
                         _message.value = "Gallery access or photo information changed. Review the photo again."
                         return@progress false
                     }
@@ -632,7 +636,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             originalName = photo.name, captureMs = photo.captureMs,
             modifiedMs = photo.modifiedMs?.takeIf { it > 0L },
             sourceSize = photo.size.takeIf { photo.sizeKnown && it > 0L }, queuedAt = now,
-            sourceGeneration = photo.generation?.takeIf { it > 0L }
+            sourceGeneration = photo.generation?.takeIf { it > 0L },
+            sourceVersion = photo.databaseVersion, sourceAddedGeneration = photo.addedGeneration
         ) else null
         return DecisionEvent(
             photoUri = photo.uri.toString(), identity = photo.decisionIdentity(), action = action,
@@ -672,7 +677,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             val saved = try {
                 queueLock.withLock {
                     progressLock.withLock {
-                        if (_working.value || !isGalleryPhotoCurrent(photo, permissionRevision) ||
+                        if (_working.value || photo.uri.toString() in MediaBatchRuntime.awaitingConsent.value ||
+                            !isGalleryPhotoCurrent(photo, permissionRevision) ||
                             (modeKey != null && !modeStillExists(modeKey)) ||
                             FolderRules.isExcluded(photo.path, dao.allExclusions().asFolderRules())) false
                         else saveLocalDecision(photo, action, path, modeKey, cursor, order, permissionRevision)
@@ -702,7 +708,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         val rules = dao.allExclusions().asFolderRules()
                         val snapshot = _gallerySnapshot.value
                         val available = snapshot.photos.toHashSet()
-                        if (_working.value || photos.any {
+                        if (_working.value || photos.any { it.uri.toString() in MediaBatchRuntime.awaitingConsent.value } || photos.any {
                             it.kind != MediaKind.PHOTO || it !in available || !it.hasDecisionIdentity() ||
                                 FolderRules.isExcluded(it.path, rules) ||
                                 expectedPending[it.uri.toString()]?.matchesSource(it) == false
@@ -728,7 +734,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val success = try {
                 queueLock.withLock {
-                    if (_working.value || !verifyDecisionSource(photo, permissionRevision)) false
+                    if (_working.value || photo.uri.toString() in MediaBatchRuntime.awaitingConsent.value ||
+                        !verifyDecisionSource(photo, permissionRevision)) false
                     else dao.revisitReview(photo.uri.toString(), photo.decisionIdentity())
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -743,11 +750,19 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             val result = try {
                 queueLock.withLock {
                     progressLock.withLock {
-                        if (_working.value) LocalUndoResult.UNAVAILABLE
+                        if (_working.value || event.photoUri in MediaBatchRuntime.awaitingConsent.value) LocalUndoResult.UNAVAILABLE
                         else {
-                            val photo = _gallerySnapshot.value.photos.firstOrNull { event.matches(it) &&
-                                isGalleryPhotoCurrent(it, permissionRevision) }
-                            dao.undoRecorded(event.id, photo?.takeIf { verifyDecisionSource(it, permissionRevision) }?.decisionIdentity())
+                            val available = _gallerySnapshot.value.photos.associateBy { it.uri.toString() }
+                            val unresolved = dao.newerActiveEvents(event.id).filter { newer ->
+                                val candidate = available[newer.photoUri]
+                                newer.photoUri in MediaBatchRuntime.awaitingConsent.value ||
+                                    dao.pendingFor(newer.photoUri)?.operationState == "in_flight" ||
+                                    candidate == null || !newer.matches(candidate) ||
+                                    !verifyDecisionSource(candidate, permissionRevision)
+                            }.map { it.id }.toSet()
+                            val photo = available[event.photoUri]?.takeIf { event.matches(it) &&
+                                verifyDecisionSource(it, permissionRevision) }
+                            dao.undoRecorded(event.id, photo?.decisionIdentity(), unresolved)
                         }
                     }
                 }
@@ -764,7 +779,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun editReview(uris: Set<String>, change: suspend () -> QueueEditResult,
                            onResult: (Boolean) -> Unit) {
-        if (uris.isEmpty() || _working.value || _reviewEditing.value) {
+        if (uris.isEmpty() || _working.value || _reviewEditing.value ||
+            uris.any { it in MediaBatchRuntime.awaitingConsent.value }) {
             report("Wait for the current operation, or select photos first.")
             onResult(false)
             return
@@ -773,7 +789,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val success = try {
                 queueLock.withLock {
-                    if (_working.value) {
+                    if (_working.value || uris.any { it in MediaBatchRuntime.awaitingConsent.value }) {
                         report("Wait for the current media operation to finish.")
                         false
                     } else {
@@ -821,10 +837,10 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun changeDestinations(uris: Set<String>, pathRaw: String, onResult: (Boolean) -> Unit = {}) =
-        editReview(uris, { dao.retargetUnified(uris, "folder", pathRaw) }, onResult)
+        editReview(uris, { reversibleReviewChange(uris, "folder", pathRaw) }, onResult)
 
     fun changeToTrash(uris: Set<String>, onResult: (Boolean) -> Unit = {}) =
-        editReview(uris, { dao.retargetUnified(uris, "trash", null) }, onResult)
+        editReview(uris, { reversibleReviewChange(uris, "trash", null) }, onResult)
 
     fun keepPending(uris: Set<String>, revision: Int, onResult: (Boolean) -> Unit = {}) =
         editReview(uris, {
@@ -843,19 +859,51 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }, onResult)
 
     fun removeDecisions(uris: Set<String>) =
-        editReview(uris, { dao.removeSelected(uris) }, {})
+        editReview(uris, { reversibleReviewChange(uris, "remove", null) }, {})
+
+    /** Local correction only. Restore exact predecessors on Undo. Legacy or
+     * inaccessible rows may be removed as metadata, but cannot be retargeted. */
+    private suspend fun reversibleReviewChange(uris: Set<String>, action: String, rawPath: String?): QueueEditResult {
+        val path = if (action == "folder") rawPath?.let(FolderRules::normalize)
+            ?: return QueueEditResult.INVALID_DESTINATION else null
+        val rows = dao.allPending().filter { it.photoUri in uris }
+        if (rows.size != uris.size || rows.any { it.operationState == "in_flight" })
+            return QueueEditResult.SELECTION_CHANGED
+        if (path != null && rows.any { FolderRules.sameDirectory(it.originalPath, path) })
+            return QueueEditResult.SAME_DESTINATION
+        val changed = rows.filter { action == "remove" || it.target != action || it.destinationPath != path }
+        if (changed.isEmpty()) return QueueEditResult.APPLIED
+        val revision = activePermissionRevision
+        val available = _gallerySnapshot.value.photos.associateBy { it.uri.toString() }
+        val verified = changed.mapNotNull { row ->
+            available[row.photoUri]?.takeIf { row.matchesSource(it) && it.hasDecisionIdentity() &&
+                verifyDecisionSource(it, revision) }?.let { row to it }
+        }
+        if (verified.size != changed.size) {
+            if (action == "remove" && verified.isEmpty()) return dao.removeSelected(uris)
+            return QueueEditResult.SELECTION_CHANGED
+        }
+        if (verified.any { (_, photo) -> !isGalleryPhotoCurrent(photo, revision) })
+            return QueueEditResult.SELECTION_CHANGED
+        val (events, items) = verified.map { (row, photo) ->
+            val corrected = if (action == "remove" && dao.priorKeepForPending(row.photoUri) != null) "keep" else action
+            buildLocalDecision(photo, corrected, path, null, null)
+        }.unzip()
+        return if (dao.correctDecisionSet(events, items.filterNotNull(), changed.associateBy { it.photoUri }, emptyMap()))
+            QueueEditResult.APPLIED else QueueEditResult.SELECTION_CHANGED
+    }
 
     suspend fun selectedPending(uris: Set<String>): List<PendingDecision> =
         pending.value.orEmpty().filter { it.photoUri in uris }
 
-    suspend fun prepareTrashConsent(uris: Set<String>): PendingIntent? {
+    suspend fun prepareTrashConsent(uris: Set<String>, fingerprints: Map<String, String>): PendingIntent? {
         if (uris.isEmpty() || !_working.compareAndSet(false, true)) return null
         try {
             return queueLock.withLock {
                 val queue = dao.allPending().filter { it.photoUri in uris }
                 val unchanged = ConsentBatch.isUnchanged(uris, true, null,
                     queue.map { ConsentRow(it.photoUri, it.target, it.destinationPath, it.operationState) })
-                if (!unchanged || !ConsentBatch.isWithinLimit(queue.size)) {
+                if (!unchanged || !ConsentBatch.sameSnapshots(fingerprints, queue.associate { it.photoUri to it.decisionFingerprint() })) {
                     error("Trash selection changed or exceeds the Android batch limit.")
                 }
                 operations.prepareTrashRequest(queue)
@@ -872,11 +920,11 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun executeApproved(uris: Set<String>, isTrash: Boolean, approvedDestination: String?) {
+    fun executeApproved(uris: Set<String>, isTrash: Boolean, approvedDestination: String?, fingerprints: Map<String, String>) {
         if (uris.isEmpty() || _working.value) return
         // Start while the approved Activity is visible, passing temporary URI
         // grants to a private service. No persistent job can replay a consent.
-        val id = MediaBatchRuntime.launch(getApplication<Application>(), uris, isTrash, approvedDestination)
+        val id = MediaBatchRuntime.launch(getApplication<Application>(), uris, isTrash, approvedDestination, fingerprints)
         if (id == null) {
             if (!_working.value) report("Unable to start operation. Review pending photos and reconfirm.")
             return

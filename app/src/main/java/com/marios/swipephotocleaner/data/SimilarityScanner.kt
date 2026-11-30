@@ -93,9 +93,9 @@ class SimilarityScanner(private val context: Context) {
             val uri = photo.uri.toString()
             if (!photo.sizeKnown || photo.size <= 0) skipped += uri // exact-byte eligibility unknown
             try {
-                if (!isCurrent(photo)) error("Photo changed")
-                val key = if (photo.generation != null && versions[photo.volume] != null)
-                    digestKey(listOf(CACHE_VERSION, versions[photo.volume], uri, photo.generation,
+                if (!isCurrent(photo) || photo.databaseVersion != versions[photo.volume]) error("Photo changed")
+                val key = if (photo.generation != null && photo.addedGeneration != null && versions[photo.volume] != null)
+                    digestKey(listOf(CACHE_VERSION, versions[photo.volume], uri, photo.generation, photo.addedGeneration,
                         photo.modifiedMs, photo.size).joinToString("|")) else ""
                 val previous = if (key.isNotEmpty() && cache != null && !cacheUnavailable) try {
                     cache.get(key)

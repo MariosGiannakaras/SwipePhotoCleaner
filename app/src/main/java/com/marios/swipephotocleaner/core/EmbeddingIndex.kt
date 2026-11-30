@@ -95,6 +95,26 @@ class EmbeddingIndex(private val capacity: Int, private val limit: Int = 512) {
  * caller, never passed off as a complete scan. No limit on the group size.
  */
 object EmbeddingGrouping {
+    // Intern identical quantized vectors only for cosine math, never for
+    // media equivalence: the per-photo match predicate still runs for each pair.
+    private class VectorKey(val bytes: ByteArray) {
+        private val hash = bytes.contentHashCode()
+        override fun hashCode() = hash
+        override fun equals(other: Any?) = other is VectorKey && bytes.contentEquals(other.bytes)
+    }
+    private class Prepared(val bytes: ByteArray) {
+        val normSquared = bytes.sumOf { it.toDouble() * it.toDouble() }
+        fun cosine(other: Prepared): Double {
+            if (bytes.size != other.bytes.size || bytes.isEmpty() || normSquared == 0.0 ||
+                other.normSquared == 0.0) return -1.0
+            if (this === other) return 1.0
+            var dot = 0.0
+            for (i in bytes.indices) dot += bytes[i].toDouble() * other.bytes[i].toDouble()
+            return (dot / kotlin.math.sqrt(normSquared * other.normSquared)).coerceIn(-1.0, 1.0)
+        }
+    }
+    private data class Member<T>(val item: T, val vector: Prepared)
+
     suspend fun <T> cluster(
         items: List<T>,
         vector: (T) -> ByteArray,
@@ -104,11 +124,13 @@ object EmbeddingGrouping {
         progress: suspend (Int, Int) -> Unit = { _, _ -> }
     ): List<List<T>> {
         val index = EmbeddingIndex(items.size)
-        val groups = mutableListOf<MutableList<T>>()
+        val groups = mutableListOf<MutableList<Member<T>>>()
+        val vectors = HashMap<VectorKey, Prepared>()
         for ((position, item) in items.withIndex()) {
             check()
-            val v = vector(item)
-            val signature = index.signature(v, check)
+            val key = VectorKey(vector(item))
+            val prepared = vectors.getOrPut(key) { Prepared(key.bytes) }
+            val signature = index.signature(prepared.bytes, check)
             val candidates = index.candidates(signature, check)
             if (candidates.limited) onLimited(item)
             var best = -1
@@ -119,8 +141,8 @@ object EmbeddingGrouping {
                 var valid = true
                 for (member in groups[candidate]) {
                     check()
-                    val cosine = PhotoSimilarity.cosine(v, vector(member))
-                    if (!matches(item, member, cosine)) { valid = false; break }
+                    val cosine = prepared.cosine(member.vector)
+                    if (!matches(item, member.item, cosine)) { valid = false; break }
                     worst = minOf(worst, cosine)
                     if (worst < bestWorst) { valid = false; break }
                 }
@@ -133,10 +155,10 @@ object EmbeddingGrouping {
             }
             if (best < 0) {
                 index.add(signature, groups.size)
-                groups += mutableListOf(item)
-            } else groups[best] += item
+                groups += mutableListOf(Member(item, prepared))
+            } else groups[best] += Member(item, prepared)
             if (position % 16 == 15 || position == items.lastIndex) progress(position + 1, items.size)
         }
-        return groups
+        return groups.map { group -> group.map(Member<T>::item) }
     }
 }

@@ -146,7 +146,8 @@ class MediaBatchService : Service() {
                     val queue = database.allPending().filter { it.photoUri in ticket.uris }
                     val unchanged = ConsentBatch.isUnchanged(ticket.uris, ticket.trash, ticket.destination,
                         queue.map { ConsentRow(it.photoUri, it.target, it.destinationPath, it.operationState) })
-                    if (!unchanged || !ConsentBatch.isWithinLimit(queue.size)) {
+                    if (!unchanged || !ConsentBatch.sameSnapshots(ticket.fingerprints,
+                            queue.associate { it.photoUri to it.decisionFingerprint() })) {
                         message = "Pending selection changed during Android confirmation. Review it again."
                         receipt = receipt.copy(status = "interrupted")
                     } else {

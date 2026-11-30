@@ -38,7 +38,9 @@ data class PendingDecision(
     val operationState: String = "pending", // pending, in_flight, failed
     val errorMessage: String? = null,
     val queuedAt: Long = System.currentTimeMillis(),
-    val sourceGeneration: Long? = null // provider generation at the decision, if available
+    val sourceGeneration: Long? = null, // provider generation at the decision, if available
+    val sourceVersion: String? = null,
+    val sourceAddedGeneration: Long? = null
 )
 
 @Entity(tableName = "global_exclusions")

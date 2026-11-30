@@ -1,6 +1,7 @@
 package com.marios.swipephotocleaner.ui
 
 import android.net.Uri
+import androidx.compose.runtime.saveable.listSaver
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.data.PendingDecision
 import com.marios.swipephotocleaner.data.mediaKindForUri
@@ -13,7 +14,8 @@ data class ReviewFilter(
     val media: String = "all",
     val state: String = "all",
     val size: String = "all",
-    val days: Int = 0
+    val days: Int = 0,
+    val destination: String? = null
 ) {
     fun apply(rows: List<PendingDecision>, now: Long = System.currentTimeMillis()): List<PendingDecision> {
         val text = query.trim()
@@ -25,6 +27,7 @@ data class ReviewFilter(
             (text.isEmpty() || row.originalName.contains(text, true) ||
                 row.originalPath.contains(text, true) || row.destinationPath?.contains(text, true) == true) &&
                 (target == "all" || row.target == target) &&
+                (destination == null || row.target == "folder" && row.destinationPath == destination) &&
                 (media == "all" || kind == if (media == "photo") MediaKind.PHOTO else MediaKind.VIDEO) &&
                 (state == "all" || row.operationState == state) &&
                 (cutoff == null || date != null && date in cutoff..now) &&
@@ -36,5 +39,11 @@ data class ReviewFilter(
                     else -> true
                 }
         }
+    }
+    companion object {
+        val Saver = listSaver<ReviewFilter, Any>(
+            save = { listOf(it.query, it.target, it.media, it.state, it.size, it.days, it.destination.orEmpty()) },
+            restore = { ReviewFilter(it[0] as String, it[1] as String, it[2] as String,
+                it[3] as String, it[4] as String, it[5] as Int, (it[6] as String).takeIf(String::isNotEmpty)) })
     }
 }

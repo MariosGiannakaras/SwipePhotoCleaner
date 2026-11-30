@@ -283,7 +283,7 @@ interface OrganizerDao {
         (modeKey = :base OR substr(modeKey,1,length(:base)+1) = :base || ':')""")
     suspend fun lastReviewedAt(base: String): Long?
 
-    @Query("SELECT * FROM decision_events WHERE state = 'active' ORDER BY id DESC LIMIT 1")
+    @Query("SELECT * FROM decision_events WHERE state = 'active' ORDER BY id DESC")
     fun observeUndoEvent(): Flow<List<DecisionEvent>>
 
     @Query("""SELECT * FROM decision_events WHERE state = 'active' AND
@@ -294,6 +294,9 @@ interface OrganizerDao {
 
     @Query("SELECT * FROM decision_events WHERE state = 'active' ORDER BY id DESC LIMIT 1")
     suspend fun latestUndoEvent(): DecisionEvent?
+
+    @Query("SELECT * FROM decision_events WHERE state = 'active' AND id > :id ORDER BY id DESC")
+    suspend fun newerActiveEvents(id: Long): List<DecisionEvent>
 
     @Query("SELECT * FROM decision_events WHERE id = :id LIMIT 1")
     suspend fun eventFor(id: Long): DecisionEvent?
@@ -318,21 +321,28 @@ interface OrganizerDao {
         val uri = event.photoUri
         if (event.id != 0L || event.state != "active" || pendingFor(uri) != null) return false
         val existing = activeEventFor(uri)
-        if (existing != null && existing.identity == event.identity &&
-            existing.action in listOf("keep", "defer")) return false
+        val sameReview = existing?.takeIf { it.identity == event.identity &&
+            it.action in listOf("keep", "defer") }
+        // Keep expresses preservation, not completion of folder sorting.
+        // A new folder decision can temporarily supersede it, with exact Undo.
+        val priorKeep = sameReview?.takeIf { it.action == "keep" && event.action == "folder" &&
+            event.modeKey?.startsWith("pair:") == true &&
+            keptFor(uri)?.reviewedAt == it.createdAt }
+        if (sameReview != null && priorKeep == null) return false
         when (event.action) {
-            "keep", "defer" -> if (item != null || event.expectedQueue != null) return false
+            "keep", "defer", "remove" -> if (item != null || event.expectedQueue != null) return false
             "folder", "trash" -> if (item == null || item.photoUri != uri ||
                 item.target != event.action || item.operationState != "pending" ||
                 item.decisionFingerprint() != event.expectedQueue) return false
             else -> return false
         }
-        if (existing != null) closeEvent(existing.id, "invalid")
+        if (existing != null) closeEvent(existing.id, if (priorKeep != null) "superseded" else "invalid")
         removeKept(uri)
         if (event.action == "keep") markKept(KeepReview(uri, event.createdAt))
         if (item != null) savePending(item)
         event.expectedCursor()?.let { saveProgress(it) }
-        insertEvent(event)
+        val id = insertEvent(event)
+        if (priorKeep != null) savePredecessor(DecisionPredecessor(id, priorKeep.id, priorKeep.createdAt, null))
         return true
     }
 
@@ -394,6 +404,65 @@ interface OrganizerDao {
         return true
     }
 
+    /** Follow only exact superseded local history; never restore a Keep for a different media identity. */
+    suspend fun priorKeepForPending(uri: String): DecisionEvent? {
+        val current = activeEventFor(uri) ?: return null
+        if (current.action !in listOf("folder", "trash")) return null
+        var id = predecessorFor(current.id)?.priorEventId
+        while (id != null) {
+            val prior = eventFor(id) ?: return null
+            if (prior.state != "superseded" || prior.photoUri != uri || prior.identity != current.identity) return null
+            if (prior.action == "keep") return prior
+            id = predecessorFor(prior.id)?.priorEventId?.takeIf { it < prior.id }
+        }
+        return null
+    }
+
+    @Query("""UPDATE decision_events SET state = 'active', identity = :identity,
+        modeKey = NULL, previousCaptureMs = NULL, previousId = NULL, previousVolume = NULL,
+        expectedCaptureMs = NULL, expectedId = NULL, expectedVolume = NULL
+        WHERE id = :id AND state = 'superseded' AND action = 'keep'""")
+    suspend fun restoreKeepAfterMove(id: Long, identity: String)
+
+    @Query("SELECT * FROM decision_events WHERE state = 'processed' AND modeKey IS NOT NULL")
+    fun observeProcessedEvents(): Flow<List<DecisionEvent>>
+
+    @Query("UPDATE decision_events SET state = 'processed', modeKey = :scope WHERE id = :id AND state = 'active'")
+    suspend fun markProcessed(id: Long, scope: String?)
+
+    /** Verified provider result is a non-Undo event. Preserve scope attribution
+     * through local retargets, but never attribute a global Compare action to a new scope. */
+    suspend fun recordPhysicalCompletion(uri: String) {
+        val active = activeEventFor(uri) ?: return
+        if (active.action !in listOf("folder", "trash")) return
+        var scope = active.modeKey
+        var priorId = predecessorFor(active.id)?.priorEventId
+        while (scope == null && priorId != null) {
+            val prior = eventFor(priorId) ?: break
+            if (prior.photoUri != uri || prior.identity != active.identity || prior.state != "superseded") break
+            if (prior.action in listOf("folder", "trash")) scope = prior.modeKey
+            priorId = predecessorFor(prior.id)?.priorEventId?.takeIf { it < prior.id }
+        }
+        markProcessed(active.id, scope)
+    }
+
+    @Transaction
+    suspend fun completeVerifiedTrash(uri: String) {
+        recordPhysicalCompletion(uri)
+        removePending(listOf(uri))
+    }
+
+    @Transaction
+    suspend fun completeVerifiedMove(uri: String, movedIdentity: String?) {
+        val previous = priorKeepForPending(uri)
+        recordPhysicalCompletion(uri)
+        removePending(listOf(uri))
+        if (previous != null && movedIdentity != null) {
+            restoreKeepAfterMove(previous.id, movedIdentity)
+            markKept(KeepReview(uri, previous.createdAt))
+        }
+    }
+
     /** Re-review changes only local classification, never provider bytes. */
     @Transaction
     suspend fun revisitReview(uri: String, identity: String): Boolean {
@@ -410,9 +479,9 @@ interface OrganizerDao {
     }
 
     @Transaction
-    suspend fun undoRecorded(id: Long, verifiedIdentity: String?): LocalUndoResult {
+    suspend fun undoRecorded(id: Long, verifiedIdentity: String?, unavailableNewer: Set<Long> = emptySet()): LocalUndoResult {
         val event = eventFor(id) ?: return LocalUndoResult.STALE
-        if (event.state != "active" || latestUndoEvent()?.id != event.id ||
+        if (event.state != "active" || newerActiveEvents(id).any { it.id !in unavailableNewer } ||
             activeEventFor(event.photoUri)?.id != event.id) return LocalUndoResult.STALE
         val pending = pendingFor(event.photoUri)
         val kept = keptFor(event.photoUri)
@@ -420,7 +489,7 @@ interface OrganizerDao {
             "folder", "trash" -> pending != null && pending.operationState == "pending" &&
                 pending.decisionFingerprint() == event.expectedQueue && kept == null
             "keep" -> pending == null && kept?.reviewedAt == event.createdAt
-            "defer" -> pending == null && kept == null
+            "defer", "remove" -> pending == null && kept == null
             else -> false
         }
         if (!valid) {
@@ -533,7 +602,7 @@ interface OrganizerDao {
         OperationReceipt::class,
         DecisionPredecessor::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -550,7 +619,7 @@ abstract class AppDatabase : RoomDatabase() {
                 DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5,
                 DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7,
                 DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10,
-                DatabaseMigrations.MIGRATION_10_11).build().also { INSTANCE = it }
+                DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12).build().also { INSTANCE = it }
         }
     }
 }

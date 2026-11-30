@@ -139,7 +139,8 @@ class MediaPerformanceDeviceTest {
                 photoUri = large.toString(), destinationPath = destination, target = "folder",
                 originalPath = photo.path, sourceVolume = photo.volume,
                 originalName = photo.name, captureMs = photo.captureMs,
-                modifiedMs = photo.modifiedMs, sourceSize = photo.size
+                modifiedMs = photo.modifiedMs, sourceSize = photo.size, sourceGeneration = photo.generation,
+                sourceVersion = photo.databaseVersion, sourceAddedGeneration = photo.addedGeneration
             )
             db.dao().savePending(entry)
             val moveStart = SystemClock.elapsedRealtime()

@@ -60,4 +60,11 @@ class ConsentBatchTest {
     @Test fun emptyApprovalNeverExecutes() {
         assertFalse(ConsentBatch.isUnchanged(emptySet(), true, null, emptyList()))
     }
+    @Test fun consentCannotAuthorizeReplacedDecisionWithSameUriAndDestination() {
+        val approved = mapOf("content://media/one" to "a".repeat(64))
+        assertTrue(ConsentBatch.sameSnapshots(approved, approved.toMap()))
+        assertFalse(ConsentBatch.sameSnapshots(approved, mapOf("content://media/one" to "b".repeat(64))))
+        assertFalse(ConsentBatch.sameSnapshots(approved, emptyMap()))
+        assertFalse(ConsentBatch.sameSnapshots(emptyMap(), emptyMap()))
+    }
 }

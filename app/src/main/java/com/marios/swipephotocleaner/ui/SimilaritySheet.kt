@@ -220,7 +220,7 @@ internal fun SimilaritySheet(
                                     group.photos.sumOf { it.size.coerceAtLeast(0) }) +
                                     if (group.photos.any { it.size <= 0 }) " + unknown sizes" else "",
                                     style = MaterialTheme.typography.bodySmall)
-                                Text("Possible savings: " + Formatter.formatShortFileSize(context, group.potentialBytes) +
+                                Text("Potential reclaimable size: " + Formatter.formatShortFileSize(context, group.potentialBytes) +
                                     if (group.unknownSizes) " + unknown sizes" else "",
                                     style = MaterialTheme.typography.bodySmall)
                                 if (group.kind != SimilarityKind.EXACT && group.exactCopies > 0)

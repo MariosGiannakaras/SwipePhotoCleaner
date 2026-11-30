@@ -9,7 +9,7 @@ import java.util.Base64
 /** Positive source filters can only narrow the already eligible MediaStore catalog. */
 enum class SortRange(val label: String) {
     ALL("All time"), WEEK("Last 7 days"), MONTH("Last 30 days"), YEAR("Last 12 months"),
-    THIS_MONTH("This calendar month"), THIS_YEAR("This calendar year"), CUSTOM("Custom period"), SINCE_LAST("Since last review");
+    THIS_MONTH("This calendar month"), THIS_YEAR("This calendar year"), CUSTOM("Custom period"), SINCE_LAST("Added since last review");
 
     fun cutoff(now: Instant, zone: ZoneId): Long? = when (this) {
         ALL, CUSTOM, SINCE_LAST -> null
@@ -46,7 +46,7 @@ enum class SortOrder(val label: String) {
     }
 }
 
-/** An empty folder set means all eligible sources; a missing selected folder never widens it. */
+/** Explicit empty selection is distinct from all eligible sources; legacy empty sets retain All. */
 data class SortScope(
     val folders: Set<String> = emptySet(),
     val range: SortRange = SortRange.ALL,
@@ -54,14 +54,21 @@ data class SortScope(
     val order: SortOrder = SortOrder.NEWEST,
     val periodStart: Long? = null,
     val periodEnd: Long? = null,
-    val includeSubfolders: Boolean = false
+    val includeSubfolders: Boolean = false,
+    val noAlbumsSelected: Boolean = false
 ) {
     private val decodedFolders by lazy { folders.mapNotNull(::decodeFolderKey) }
     fun containsFolder(volume: String, path: String) =
-        folders.isEmpty() || folderKey(volume, path) in folders ||
-            (includeSubfolders && decodedFolders.any { it.first == volume && FolderRules.isWithin(path, it.second) })
+        !noAlbumsSelected && (folders.isEmpty() || folderKey(volume, path) in folders ||
+            (includeSubfolders && decodedFolders.any { it.first == volume && FolderRules.isWithin(path, it.second) }))
 
-    fun matchesTime(capture: Long?, modified: Long?, now: Instant, zone: ZoneId): Boolean {
+    fun matchesTime(capture: Long?, modified: Long?, now: Instant, zone: ZoneId, added: Long? = null): Boolean {
+        if (range == SortRange.SINCE_LAST) {
+            val baseline = periodStart ?: return false
+            // DATE_ADDED has second precision. Include the boundary second rather
+            // than losing a new import sharing the decision timestamp.
+            return added != null && added >= (baseline / 1000L) * 1000L && added <= now.toEpochMilli()
+        }
         val cutoff = if (range == SortRange.CUSTOM || range == SortRange.SINCE_LAST) periodStart
             else range.cutoff(now, zone)
         val end = if (range == SortRange.CUSTOM) minOf(periodEnd ?: now.toEpochMilli(), now.toEpochMilli())
@@ -69,16 +76,24 @@ data class SortScope(
         return matchesSortTime(capture, modified, cutoff, end)
     }
 
+    /** Ignore inactive date parameters, including stale values saved by older builds. */
+    fun normalized(): SortScope = copy(
+        periodStart = periodStart.takeIf { range == SortRange.CUSTOM || range == SortRange.SINCE_LAST },
+        periodEnd = periodEnd.takeIf { range == SortRange.CUSTOM }
+    )
+
     // The default retains pre-upgrade cursors. Other scopes have independent
     // Room cursors, so switching albums does not overwrite earlier progress.
     fun cursorKey(mode: String): String {
-        val legacy = order == SortOrder.NEWEST && periodStart == null && periodEnd == null && !includeSubfolders
+        val normalized = normalized()
+        if (normalized != this) return normalized.cursorKey(mode)
+        val legacy = !noAlbumsSelected && order == SortOrder.NEWEST && periodStart == null && periodEnd == null && !includeSubfolders
         if (legacy && folders.isEmpty() && range == SortRange.ALL && mediaType == MediaTypeFilter.PHOTOS) return mode
         // Preserve every previous photo-only scope key, including date/album
         // variants. Distinct prefixed keys isolate video and mixed cursors.
         val prefix = if (mediaType == MediaTypeFilter.PHOTOS) "" else "media:${mediaType.name}:"
-        val extra = if (legacy) "" else "order:${order.name}:start:$periodStart:end:$periodEnd:tree:$includeSubfolders:"
-        val input = extra + prefix + range.name + folders.sorted().joinToString("") { "${it.length}:$it" }
+        val extra = if (legacy) "" else "order:${order.name}:start:$periodStart:end:$periodEnd:tree:$includeSubfolders:" + if (noAlbumsSelected) "no-albums:" else ""
+        val input = extra + prefix + (if (range == SortRange.SINCE_LAST) "added:" else "") + range.name + folders.sorted().joinToString("") { "${it.length}:$it" }
         val hash = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
         return mode + ":scope:" + Base64.getUrlEncoder().withoutPadding().encodeToString(hash)
     }

@@ -26,6 +26,9 @@ import org.robolectric.shadows.ShadowContentResolver
 @Config(sdk = [35])
 class MediaCatalogRobolectricTest {
     private val provider = FakeGalleryProvider()
+    private var version = "synthetic-db-1"
+    private fun catalog(context: android.content.Context) = MediaCatalog(context, { version },
+        { setOf("external_primary", "0123-4567") })
 
     @Before fun register() {
         ShadowContentResolver.registerProviderInternal("media", provider)
@@ -54,7 +57,7 @@ class MediaCatalogRobolectricTest {
             photo(3L, 1730000001000L, 1720000000L),
             photo(4L, 0L, 1740000000L)
         )
-        val photos = MediaCatalog(RuntimeEnvironment.getApplication()).loadPhotos()
+        val photos = catalog(RuntimeEnvironment.getApplication()).loadPhotos()
         assertEquals(listOf(4L, 3L, 2L, 1L), photos.map { it.id })
         assertEquals(1740000000000L, photos.first().chronologicalMs)
         assertEquals("external_primary", photos.first().volume)
@@ -67,7 +70,7 @@ class MediaCatalogRobolectricTest {
             photo(13L, 1700000000000L, 1700000000L, "external_primary"),
             photo(15L, 1700000000100L, 1700000000L, "0123-4567")
         )
-        val photos = MediaCatalog(RuntimeEnvironment.getApplication()).loadPhotos()
+        val photos = catalog(RuntimeEnvironment.getApplication()).loadPhotos()
         assertEquals(2, photos.size)
         assertEquals("content://media/0123-4567/images/media/15", photos[0].uri.toString())
         assertEquals("content://media/external_primary/images/media/13", photos[1].uri.toString())
@@ -76,7 +79,7 @@ class MediaCatalogRobolectricTest {
     @Test fun tiedVolumeRowsHaveStableOrderIndependentOfProviderOrder() = runBlocking {
         val primary = photo(7L, 1700000000000L, 1700000000L, "external_primary")
         val removable = photo(7L, 1700000000000L, 1700000000L, "0123-4567")
-        val catalog = MediaCatalog(RuntimeEnvironment.getApplication())
+        val catalog = catalog(RuntimeEnvironment.getApplication())
         provider.photos = listOf(removable, primary)
         val first = catalog.loadPhotos().map { it.uri }
         provider.photos = listOf(primary, removable)
@@ -91,7 +94,7 @@ class MediaCatalogRobolectricTest {
         provider.photos = (1L..20_000L).map { id ->
             photo(id, 1700000000000L, 1700000000L)
         }
-        val photos = MediaCatalog(RuntimeEnvironment.getApplication()).loadPhotos()
+        val photos = catalog(RuntimeEnvironment.getApplication()).loadPhotos()
         assertEquals(20_000, photos.size)
         assertEquals((20_000L downTo 1L).toList(), photos.map { it.id })
         assertEquals(20_000, photos.map { it.uri }.toSet().size)
@@ -101,7 +104,7 @@ class MediaCatalogRobolectricTest {
     @Test fun cancelledScanClosesCursorWithoutReadingRemainingRows() = runBlocking {
         provider.photos = (1L..1_000L).map { photo(it, null, 1700000000L) }
         val scan = async(start = CoroutineStart.LAZY) {
-            MediaCatalog(RuntimeEnvironment.getApplication()).loadPhotos()
+            catalog(RuntimeEnvironment.getApplication()).loadPhotos()
         }
         provider.onRow = { position -> if (position == 99) scan.cancel() }
         scan.start()
@@ -117,11 +120,12 @@ class MediaCatalogRobolectricTest {
         val original = photo(77L, 1700000000000L, 1700000000L) + mapOf(
             MediaStore.MediaColumns.SIZE to 0L,
             MediaStore.MediaColumns.GENERATION_MODIFIED to 9L,
+            MediaStore.MediaColumns.GENERATION_ADDED to 2L,
             MediaStore.MediaColumns.IS_TRASHED to 0L,
             MediaStore.MediaColumns.IS_PENDING to 0L
         )
         provider.photos = listOf(original)
-        val catalog = MediaCatalog(context)
+        val catalog = catalog(context)
         val snapshot = catalog.loadPhotos().single()
         assertTrue(snapshot.sizeKnown)
         assertTrue(catalog.matchesCurrent(snapshot))
@@ -133,17 +137,22 @@ class MediaCatalogRobolectricTest {
         assertFalse(catalog.matchesCurrent(snapshot))
         provider.photos = listOf(original)
         assertTrue(catalog.matchesCurrent(snapshot))
+        version = "synthetic-db-2"
+        assertFalse(catalog.matchesCurrent(snapshot))
+        version = "synthetic-db-1"
+        provider.photos = listOf(original + (MediaStore.MediaColumns.GENERATION_ADDED to 3L))
+        assertFalse(catalog.matchesCurrent(snapshot))
     }
 
     @Test fun emptyButAccessibleGalleryIsNotAnError() = runBlocking {
         provider.photos = emptyList()
-        assertTrue(MediaCatalog(RuntimeEnvironment.getApplication()).loadPhotos().isEmpty())
+        assertTrue(catalog(RuntimeEnvironment.getApplication()).loadPhotos().isEmpty())
     }
 
     @Test fun nullProviderCursorMustNotSilentlyClearGallery() = runBlocking {
         provider.returnNull = true
         try {
-            MediaCatalog(RuntimeEnvironment.getApplication()).loadPhotos()
+            catalog(RuntimeEnvironment.getApplication()).loadPhotos()
             fail("A null provider cursor must throw")
         } catch (expected: IllegalStateException) {
             assertTrue(expected.message.orEmpty().contains("provider unavailable"))
@@ -156,7 +165,7 @@ class MediaCatalogRobolectricTest {
             MediaStore.MediaColumns.DISPLAY_NAME to "synthetic.mp4",
             MediaStore.Video.Media.DURATION to 2500L
         ))
-        val catalog = MediaCatalog(RuntimeEnvironment.getApplication())
+        val catalog = catalog(RuntimeEnvironment.getApplication())
         val video = catalog.loadVideos().single()
         val image = catalog.loadPhotos().single()
         assertEquals(MediaKind.VIDEO, video.kind)

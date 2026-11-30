@@ -15,6 +15,10 @@ object ConsentBatch {
     /** Only nonempty batches within Android's consent limit can be submitted. */
     fun isWithinLimit(count: Int): Boolean = count in 1..MAX_CONSENT_ITEMS
 
+    /** Bind consent to complete decision snapshots, not only URI/destination. */
+    fun sameSnapshots(approved: Map<String, String>, current: Map<String, String>): Boolean =
+        isWithinLimit(approved.size) && approved == current && approved.values.all { it.length == 64 }
+
     fun isUnchanged(
         approvedUris: Set<String>,
         forTrash: Boolean,

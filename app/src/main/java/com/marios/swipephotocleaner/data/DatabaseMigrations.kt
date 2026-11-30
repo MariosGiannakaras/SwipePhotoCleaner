@@ -83,4 +83,14 @@ object DatabaseMigrations {
             db.execSQL("ALTER TABLE decision_predecessors ADD COLUMN prior_sourceGeneration INTEGER")
         }
     }
+
+    val MIGRATION_11_12 = object : Migration(11, 12) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // Never invent a version for an old row: retain it for explicit review.
+            db.execSQL("ALTER TABLE pending_decisions ADD COLUMN sourceVersion TEXT")
+            db.execSQL("ALTER TABLE pending_decisions ADD COLUMN sourceAddedGeneration INTEGER")
+            db.execSQL("ALTER TABLE decision_predecessors ADD COLUMN prior_sourceVersion TEXT")
+            db.execSQL("ALTER TABLE decision_predecessors ADD COLUMN prior_sourceAddedGeneration INTEGER")
+        }
+    }
 }

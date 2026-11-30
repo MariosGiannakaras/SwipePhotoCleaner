@@ -84,7 +84,7 @@ class MediaOperationsRobolectricTest {
             photoUri = uri.toString(), destinationPath = "Pictures/Sorted/",
             target = "folder", originalPath = initialPath, sourceVolume = "external_primary",
             originalName = name, captureMs = null, modifiedMs = modifiedSecs * 1000L,
-            sourceSize = file.length()
+            sourceSize = file.length(), sourceVersion = "synthetic-db", sourceAddedGeneration = id
         )
     }
 
@@ -103,7 +103,7 @@ class MediaOperationsRobolectricTest {
             dao.retargetUnified(setOf(item.photoUri), "folder", "Pictures/Other/"))
         val retargeted = requireNotNull(dao.pendingFor(item.photoUri))
         assertEquals(item.sourceGeneration, retargeted.sourceGeneration)
-        val ops = MediaOperations(context, dao)
+        val ops = MediaOperations(context, dao, versionFor = { "synthetic-db" })
         val result = ops.executeAfterConsent(listOf(retargeted), false)
         assertEquals(0, result.completed)
         assertTrue(result.lastError.orEmpty().contains("generation changed"))
@@ -128,7 +128,7 @@ class MediaOperationsRobolectricTest {
         val item = photo(101)
         database.dao().savePending(item)
         val beforeBytes = provider.items.getValue(101).file.readBytes()
-        val result = MediaOperations(context, database.dao()).executeAfterConsent(listOf(item), false)
+        val result = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" }).executeAfterConsent(listOf(item), false)
         assertEquals("MediaStore move failed: ${result.lastError}", 1, result.completed)
         assertEquals(1, result.total)
         assertNull(result.lastError)
@@ -152,7 +152,7 @@ class MediaOperationsRobolectricTest {
         val item = photo(103)
         database.dao().savePending(item)
         provider.items.getValue(103).name = "externally_renamed.jpg"
-        val outcome = MediaOperations(context, database.dao())
+        val outcome = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" })
             .executeAfterConsent(listOf(item), false)
         assertEquals(0, outcome.completed)
         assertEquals(1, outcome.total)
@@ -166,7 +166,7 @@ class MediaOperationsRobolectricTest {
         val item = photo(104)
         database.dao().savePending(item)
         provider.items.getValue(104).modifiedSecs += 60L
-        val result = MediaOperations(context, database.dao())
+        val result = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" })
             .executeAfterConsent(listOf(item), false)
         assertEquals(0, result.completed)
         assertEquals("failed", database.dao().pendingFor(item.photoUri)?.operationState)
@@ -178,7 +178,7 @@ class MediaOperationsRobolectricTest {
         database.dao().savePending(item)
         val storedTimestamp = provider.items.getValue(120).modifiedSecs
         provider.items.getValue(120).file.appendBytes(byteArrayOf(1, 2, 3, 4))
-        val result = MediaOperations(context, database.dao())
+        val result = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" })
             .executeAfterConsent(listOf(item), false)
         assertEquals(0, result.completed)
         assertTrue(result.lastError.orEmpty().contains("size changed"))
@@ -193,7 +193,7 @@ class MediaOperationsRobolectricTest {
         database.dao().savePending(first)
         database.dao().savePending(second)
         provider.failUpdates.add(106)
-        val operations = MediaOperations(context, database.dao())
+        val operations = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" })
         val result = operations.executeAfterConsent(listOf(first, second), false)
         assertEquals("Partial batch failed before first move: ${result.lastError}", 1, result.completed)
         assertEquals(2, result.total)
@@ -213,7 +213,7 @@ class MediaOperationsRobolectricTest {
         val item = photo(107).copy(target = "trash", destinationPath = null)
         database.dao().savePending(item)
         provider.items.getValue(107).trashed = true // Simulate Android's approved trash request.
-        val result = MediaOperations(context, database.dao())
+        val result = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" })
             .executeAfterConsent(listOf(item), true)
         assertEquals(1, result.completed)
         assertNull(database.dao().pendingFor(item.photoUri))
@@ -227,7 +227,7 @@ class MediaOperationsRobolectricTest {
         val incoming = photo(109, "DCIM/Camera/", "reused.jpg")
         database.dao().savePending(incoming)
         val originalBytes = provider.items.getValue(108).file.readBytes()
-        val outcome = MediaOperations(context, database.dao())
+        val outcome = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" })
             .executeAfterConsent(listOf(incoming), false)
         assertEquals("Collision move failed: ${outcome.lastError}", 1, outcome.completed)
         assertEquals("reused.jpg", provider.items.getValue(108).name)
@@ -252,7 +252,7 @@ class MediaOperationsRobolectricTest {
             expectedName = "synthetic_130.jpg",
             expectedSha256 = hash
         ))
-        MediaOperations(context, database.dao()).reconcileInterrupted()
+        MediaOperations(context, database.dao(), versionFor = { "synthetic-db" }).reconcileInterrupted()
         assertNull(database.dao().pendingFor(item.photoUri))
         assertArrayEquals(existingBytes, photo.file.readBytes())
         assertEquals(0, provider.updateCount)
@@ -267,7 +267,7 @@ class MediaOperationsRobolectricTest {
             expectedName = expected,
             expectedSha256 = "unmatched-sha"
         ))
-        MediaOperations(context, database.dao()).reconcileInterrupted()
+        MediaOperations(context, database.dao(), versionFor = { "synthetic-db" }).reconcileInterrupted()
         val unresolved = database.dao().pendingFor(item.photoUri)
         assertEquals("in_flight", unresolved?.operationState)
         assertTrue(unresolved?.errorMessage.orEmpty().contains("cannot be verified"))
@@ -282,7 +282,7 @@ class MediaOperationsRobolectricTest {
             expectedSha256 = "unknown"
         ))
         provider.items.remove(132)
-        MediaOperations(context, database.dao()).reconcileInterrupted()
+        MediaOperations(context, database.dao(), versionFor = { "synthetic-db" }).reconcileInterrupted()
         val unresolved = database.dao().pendingFor(item.photoUri)
         assertEquals("in_flight", unresolved?.operationState)
         assertNotNull(unresolved?.errorMessage)
@@ -313,7 +313,7 @@ class MediaOperationsRobolectricTest {
                 .allowMainThreadQueries().build()
             try {
                 assertEquals(3, reopened.dao().allPending().size)
-                val outcome = MediaOperations(context, reopened.dao())
+                val outcome = MediaOperations(context, reopened.dao(), versionFor = { "synthetic-db" })
                     .executeAfterConsent(listOf(one, two), false)
                 assertEquals("Partial approval error: ${outcome.lastError}", 2, outcome.completed)
                 assertEquals(2, outcome.total)
@@ -342,7 +342,7 @@ class MediaOperationsRobolectricTest {
             expectedSha256 = "expected-fingerprint"
         ))
         provider.deniedQueries += 173L
-        val operations = MediaOperations(context, database.dao())
+        val operations = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" })
         operations.reconcileInterrupted()
         val blocked = database.dao().pendingFor(item.photoUri)
         assertEquals("in_flight", blocked?.operationState)
@@ -368,7 +368,7 @@ class MediaOperationsRobolectricTest {
         val item = photo(174)
         database.dao().savePending(item)
         provider.deniedQueries += 174L
-        val outcome = MediaOperations(context, database.dao())
+        val outcome = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" })
             .executeAfterConsent(listOf(item), false)
         assertEquals(0, outcome.completed)
         assertEquals(1, outcome.total)
@@ -399,7 +399,7 @@ class MediaOperationsRobolectricTest {
         assertLimitedReadPermission()
         // The synthetic provider deliberately keeps the source and occupant
         // readable: even a favorable query must not substitute for full access.
-        val outcome = MediaOperations(context, database.dao())
+        val outcome = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" })
             .executeAfterConsent(listOf(item), false)
         assertEquals(0, outcome.completed)
         assertTrue(outcome.lastError.orEmpty().contains("Full photo access is required"))
@@ -417,7 +417,7 @@ class MediaOperationsRobolectricTest {
         val source = provider.items.getValue(177)
         val original = source.file.readBytes()
         database.dao().savePending(item)
-        val operations = MediaOperations(context, database.dao()) {
+        val operations = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" }) {
             shadowOf(RuntimeEnvironment.getApplication()).apply {
                 grantPermissions(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
                 denyPermissions(Manifest.permission.READ_MEDIA_IMAGES)
@@ -437,7 +437,7 @@ class MediaOperationsRobolectricTest {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.READ_MEDIA_IMAGES)
         assertEquals(PackageManager.PERMISSION_GRANTED,
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES))
-        val retry = MediaOperations(context, database.dao()).executeAfterConsent(listOf(retained), false)
+        val retry = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" }).executeAfterConsent(listOf(retained), false)
         assertEquals("Explicit retry failed: ${retry.lastError}", 1, retry.completed)
         assertEquals(item.destinationPath, source.path)
         assertArrayEquals(original, source.file.readBytes())
@@ -453,7 +453,7 @@ class MediaOperationsRobolectricTest {
         val before = provider.items.getValue(900).file.readBytes()
         val occupantBytes = provider.items.getValue(901).file.readBytes()
         database.dao().savePending(item)
-        val moved = MediaOperations(context, database.dao()).executeAfterConsent(listOf(item), false)
+        val moved = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" }).executeAfterConsent(listOf(item), false)
         assertEquals(moved.lastError, 1, moved.completed)
         assertNull(database.dao().pendingFor(item.photoUri))
         assertEquals(item.destinationPath, provider.items.getValue(900).path)
@@ -467,7 +467,7 @@ class MediaOperationsRobolectricTest {
     @Test fun fullPhotoAccessDoesNotAuthorizeVideoMove() = runBlocking {
         val item = photo(902, name = "clip.mp4", kind = MediaKind.VIDEO)
         database.dao().savePending(item)
-        val refused = MediaOperations(context, database.dao()).executeAfterConsent(listOf(item), false)
+        val refused = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" }).executeAfterConsent(listOf(item), false)
         assertEquals(0, refused.completed)
         assertTrue(refused.lastError.orEmpty().contains("Full video access is required"))
         assertNotNull(database.dao().pendingFor(item.photoUri))
@@ -481,7 +481,7 @@ class MediaOperationsRobolectricTest {
         val source = provider.items.getValue(903)
         val before = source.file.readBytes()
         database.dao().savePending(item)
-        val interrupted = MediaOperations(context, database.dao()) {
+        val interrupted = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" }) {
             app.grantPermissions(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
             app.denyPermissions(Manifest.permission.READ_MEDIA_VIDEO)
         }.executeAfterConsent(listOf(item), false)
@@ -495,11 +495,24 @@ class MediaOperationsRobolectricTest {
         assertEquals(0, provider.updateCount)
         // Restoring full access and an explicit retry are required.
         app.grantPermissions(Manifest.permission.READ_MEDIA_VIDEO)
-        val retry = MediaOperations(context, database.dao()).executeAfterConsent(listOf(retained), false)
+        val retry = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" }).executeAfterConsent(listOf(retained), false)
         assertEquals(retry.lastError, 1, retry.completed)
         assertEquals(item.destinationPath, source.path)
         assertArrayEquals(before, source.file.readBytes())
         assertNull(database.dao().pendingFor(item.photoUri))
+    }
+
+    @Test fun databaseVersionChangeRejectsMoveAndTrashWithSameUriAndMetadata() = runBlocking {
+        val row = photo(191)
+        database.dao().savePending(row)
+        val ops = MediaOperations(context, database.dao(), versionFor = { "rebuilt-db" })
+        val result = ops.executeAfterConsent(listOf(row), false)
+        assertEquals(0, result.completed)
+        assertEquals(0, provider.updateCount)
+        assertNotNull(database.dao().pendingFor(row.photoUri))
+        val trash = row.copy(target = "trash", destinationPath = null)
+        database.dao().savePending(trash)
+        assertTrue(runCatching { ops.prepareTrashRequest(listOf(trash)) }.isFailure)
     }
 
     private data class FakePhoto(
@@ -572,6 +585,7 @@ class MediaOperationsRobolectricTest {
                         MediaStore.MediaColumns.SIZE to photo.file.length(),
                         MediaStore.MediaColumns.DATE_MODIFIED to photo.modifiedSecs,
                         MediaStore.MediaColumns.GENERATION_MODIFIED to photo.generation,
+                        MediaStore.MediaColumns.GENERATION_ADDED to photo.id,
                         MediaStore.MediaColumns.IS_PENDING to 0,
                         MediaStore.MediaColumns.IS_TRASHED to if (photo.trashed) 1 else 0
                     )

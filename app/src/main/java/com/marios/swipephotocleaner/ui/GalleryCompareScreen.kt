@@ -71,6 +71,7 @@ internal fun GalleryCompareScreen(
     var range by rememberSaveable { mutableStateOf(SortRange.ALL) }
     var savedFolders by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val folders = remember(savedFolders) { savedFolders.toSet() }
+    var noAlbumsSelected by rememberSaveable { mutableStateOf(false) }
     var showDates by remember { mutableStateOf(false) }
     var showAlbums by remember { mutableStateOf(false) }
     var comparing by rememberSaveable { mutableStateOf(false) }
@@ -82,11 +83,11 @@ internal fun GalleryCompareScreen(
     } }
     val validPicks = slots.filterNotNull()
     val albums = remember(photos) { sourceAlbums(photos, photos) }
-    val scopedPhotos = remember(photos, range, folders) {
+    val scopedPhotos = remember(photos, range, folders, noAlbumsSelected) {
         val now = Instant.now()
         val cutoff = range.cutoff(now, ZoneId.systemDefault())
         photos.filter {
-            (folders.isEmpty() || SortScope.folderKey(it.volume, it.path) in folders) &&
+            (!noAlbumsSelected && (folders.isEmpty() || SortScope.folderKey(it.volume, it.path) in folders)) &&
                 matchesSortTime(it.captureMs, it.modifiedMs, cutoff, now.toEpochMilli())
         }
     }
@@ -163,7 +164,7 @@ internal fun GalleryCompareScreen(
                     }
                 }
                 TextButton(onClick = { showAlbums = true }) {
-                    Text(if (folders.isEmpty()) "All albums" else "${folders.size} albums")
+                    Text(if (noAlbumsSelected) "No albums selected" else if (folders.isEmpty()) "All albums" else "${folders.size} albums")
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -263,8 +264,9 @@ internal fun GalleryCompareScreen(
             canSelect = { photo -> photo in validPicks || validPicks.size < 2 })
     }
     if (showAlbums) SourceAlbumSheet(albums, folders, photos.size, galleryReady,
-        onApply = { savedFolders = ArrayList(it); showAlbums = false }, onDismiss = { showAlbums = false },
+        noAlbumsSelected = noAlbumsSelected,
+        onApply = { keys, none -> savedFolders = ArrayList(keys); noAlbumsSelected = none; showAlbums = false }, onDismiss = { showAlbums = false },
         aliases = aliases)
     if (scanning && galleryReady) SimilaritySheet(scopedPhotos, onClose = { scanning = false },
-        isCurrent = isCurrent, wholeGallery = range == SortRange.ALL && folders.isEmpty(), actions = actions, session = session)
+        isCurrent = isCurrent, wholeGallery = range == SortRange.ALL && folders.isEmpty() && !noAlbumsSelected, actions = actions, session = session)
 }

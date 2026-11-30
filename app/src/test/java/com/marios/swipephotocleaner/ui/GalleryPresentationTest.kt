@@ -18,11 +18,12 @@ class GalleryPresentationTest {
     private val other = "Pictures/Other/"
     private fun photo(id: Long, path: String = other) = GalleryPhoto(
         id, Uri.parse("content://media/external_primary/images/media/$id"),
-        "external_primary", path, "$id.jpg", id, id, 100
+        "external_primary", path, "$id.jpg", id, id, 100, databaseVersion = "test-db", addedGeneration = id
     )
     private fun queued(photo: GalleryPhoto, path: String?, target: String = "folder") =
         PendingDecision(photo.uri.toString(), path, target, photo.path, photo.volume,
-            photo.name, photo.captureMs, photo.modifiedMs, sourceSize = photo.size, queuedAt = photo.id)
+            photo.name, photo.captureMs, photo.modifiedMs, sourceSize = photo.size, queuedAt = photo.id, sourceVersion = photo.databaseVersion,
+            sourceAddedGeneration = photo.addedGeneration)
 
     @Test fun progressLabelsAndDerivedDestinationNamesDoNotConflatePairsOrGroups() {
         val pair = com.marios.swipephotocleaner.data.FolderPair(leftPath = left, rightPath = right)
@@ -60,7 +61,7 @@ class GalleryPresentationTest {
         assertEquals(rightPhoto, covers(pending, gallery)[right])
         assertEquals(older, covers(pending.filterNot { it.photoUri == newer.uri.toString() }, gallery)[left])
         val changed = newer.copy(modifiedMs = 100L, size = 300L)
-        assertEquals(changed, covers(pending, gallery.map { if (it == newer) changed else it })[left])
+        assertEquals(older, covers(pending, gallery.map { if (it == newer) changed else it })[left])
         assertEquals(actual, covers(emptyList(), gallery)[left])
         assertNull(covers(emptyList(), gallery - actual)[left])
         assertNull(covers(pending, emptyList())[left])
@@ -76,7 +77,7 @@ class GalleryPresentationTest {
         assertEquals(listOf(first, third), reviewQueue(entries, left, false))
         assertEquals(listOf(second), reviewQueue(entries, right, false))
         assertEquals(listOf(trash), reviewQueue(entries, null, true))
-        assertEquals(entries, reviewQueue(entries, null, false))
+        assertEquals(listOf(first, third, second, trash), reviewQueue(entries, null, false))
         assertTrue(reviewQueue(entries, other, false).isEmpty())
     }
 
@@ -102,5 +103,28 @@ class GalleryPresentationTest {
             "content://other.provider/tree/primary%3APictures%2FScreenshots"), albums))
         assertNull(matchingTreeAlbum(Uri.parse(
             "content://com.android.externalstorage.documents/tree/primary%3APictures%2FScreenshots"), emptyList()))
+    }
+    @Test fun subtreeSourceCardsIncludeVirtualParentsAndVolumeSpecificCounts() {
+        val first = photo(1, "Pictures/Parent/Child/")
+        val second = photo(2, "Pictures/Parent/Other/")
+        val sd = first.copy(volume = "abcd-1234")
+        val albums = sourceAlbums(listOf(first, second, sd), listOf(first, second, sd), true)
+        val parent = albums.single { it.volume == first.volume && it.path == "Pictures/Parent/" }
+        assertEquals(2, parent.remaining)
+        assertEquals(first, parent.cover)
+        assertEquals(1, albums.single { it.volume == sd.volume && it.path == parent.path }.remaining)
+        assertEquals(parent, matchingTreeAlbum(Uri.parse(
+            "content://com.android.externalstorage.documents/tree/primary%3APictures%2FParent"), albums))
+        assertFalse(sourceAlbums(listOf(first, second), listOf(first, second)).any { it.path == parent.path })
+    }
+    @Test fun pendingPresentationRejectsReusedUriAndFiltersExactDestination() {
+        val media = photo(1)
+        val row = queued(media, left)
+        assertEquals(media, pendingPhoto(row, mapOf(row.photoUri to media)))
+        assertNull(pendingPhoto(row, mapOf(row.photoUri to media.copy(name = "replacement.jpg"))))
+        assertNull(pendingPhoto(row, emptyMap()))
+        val otherRow = queued(photo(2), right)
+        val trash = queued(photo(3), null, "trash")
+        assertEquals(listOf(row), ReviewFilter(destination = left).apply(listOf(row, otherRow, trash)))
     }
 }

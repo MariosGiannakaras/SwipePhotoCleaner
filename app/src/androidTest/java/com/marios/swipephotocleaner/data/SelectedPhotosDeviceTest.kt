@@ -150,7 +150,8 @@ class SelectedPhotosDeviceTest {
             originalName = photo.name,
             captureMs = photo.captureMs,
             modifiedMs = photo.modifiedMs,
-            sourceSize = photo.size
+            sourceSize = photo.size, sourceGeneration = photo.generation,
+                sourceVersion = photo.databaseVersion, sourceAddedGeneration = photo.addedGeneration
         )
         AppDatabase.get(context).dao().savePending(decision)
         assertTrue("Room/fixture markers must be durable across OS permission change",
@@ -259,7 +260,8 @@ class SelectedPhotosDeviceTest {
             originalName = photo.name,
             captureMs = photo.captureMs,
             modifiedMs = photo.modifiedMs,
-            sourceSize = photo.size
+            sourceSize = photo.size, sourceGeneration = photo.generation,
+                sourceVersion = photo.databaseVersion, sourceAddedGeneration = photo.addedGeneration
         )
         val digest = photoDigest(uri)
         dao.savePending(item)
@@ -481,7 +483,8 @@ class SelectedPhotosDeviceTest {
                     originalName = selected.name,
                     captureMs = selected.captureMs,
                     modifiedMs = selected.modifiedMs,
-                    sourceSize = selected.size
+                    sourceSize = selected.size, sourceGeneration = selected.generation,
+                sourceVersion = selected.databaseVersion, sourceAddedGeneration = selected.addedGeneration
                 )
                 val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
                 try {

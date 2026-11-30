@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.core.SortScope
+import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import java.util.Locale
 
@@ -41,14 +42,21 @@ internal data class SourceAlbum(
     val title: String get() = path.trimEnd('/').substringAfterLast('/')
 }
 
-/** One card per exact directory and volume, including albums with nothing left to sort. */
-internal fun sourceAlbums(visible: List<GalleryPhoto>, remaining: List<GalleryPhoto>): List<SourceAlbum> {
-    val counts = remaining.groupingBy { SortScope.folderKey(it.volume, it.path) }.eachCount()
-    val covers = linkedMapOf<String, GalleryPhoto>()
-    visible.forEach { photo -> covers.putIfAbsent(SortScope.folderKey(photo.volume, photo.path), photo) }
-    return covers.map { (key, cover) ->
-        SourceAlbum(key, cover.volume, cover.path, cover, counts[key] ?: 0)
-    }.sortedWith(compareBy({ it.title.lowercase(Locale.ROOT) }, { it.path }, { it.volume }))
+/** Exact albums by default; subtree mode includes virtual parents backed by accessible media. */
+internal fun sourceAlbums(visible: List<GalleryPhoto>, remaining: List<GalleryPhoto>,
+                          includeSubfolders: Boolean = false): List<SourceAlbum> {
+    fun paths(photo: GalleryPhoto) = if (includeSubfolders) FolderRules.ancestors(photo.path) else listOf(photo.path)
+    val counts = mutableMapOf<String, Int>()
+    remaining.forEach { photo -> paths(photo).forEach { path ->
+        val key = SortScope.folderKey(photo.volume, path)
+        counts[key] = (counts[key] ?: 0) + 1
+    } }
+    val albums = linkedMapOf<String, SourceAlbum>()
+    visible.forEach { photo -> paths(photo).forEach { path ->
+        val key = SortScope.folderKey(photo.volume, path)
+        albums.putIfAbsent(key, SourceAlbum(key, photo.volume, path, photo, counts[key] ?: 0))
+    } }
+    return albums.values.sortedWith(compareBy({ it.title.lowercase(Locale.ROOT) }, { it.path }, { it.volume }))
 }
 
 /** The system browser is only a way to select a local MediaStore directory.
@@ -79,16 +87,21 @@ internal fun SourceAlbumSheet(
     selected: Set<String>,
     total: Int,
     galleryReady: Boolean,
-    onApply: (Set<String>) -> Unit,
+    onApply: (Set<String>, Boolean) -> Unit,
     onDismiss: () -> Unit,
     galleryFailed: Boolean = false,
     onRetryGallery: () -> Unit = {},
     aliases: Map<String, String> = emptyMap(),
-    allLabel: String = "All photos"
+    allLabel: String = "All photos",
+    noAlbumsSelected: Boolean = false
 ) {
     var draftList by rememberSaveable { mutableStateOf(ArrayList(selected)) }
     val draft = draftList.toSet()
-    fun choose(keys: Set<String>) { draftList = ArrayList(keys) }
+    var draftAll by rememberSaveable { mutableStateOf(selected.isEmpty() && !noAlbumsSelected) }
+    fun choose(keys: Set<String>, all: Boolean = false) {
+        draftList = ArrayList(keys)
+        draftAll = all
+    }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
     val displayed = remember(albums, search, aliases) {
@@ -131,7 +144,7 @@ internal fun SourceAlbumSheet(
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Source albums", style = MaterialTheme.typography.titleLarge)
-                    Text(if (draft.isEmpty()) "All eligible albums" else "${draft.size} selected",
+                    Text(if (draftAll) "All eligible albums" else if (draft.isEmpty()) "No albums selected" else "${draft.size} selected",
                         style = MaterialTheme.typography.bodySmall)
                 }
                 TextButton(onClick = {
@@ -154,8 +167,8 @@ internal fun SourceAlbumSheet(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 item(key = "all") {
-                    SourceAlbumRow(allLabel, "$total remaining", null, draft.isEmpty(),
-                        "sourceAlbumAll") { choose(emptySet()) }
+                    SourceAlbumRow(allLabel, "$total remaining", null, draftAll,
+                        "sourceAlbumAll") { choose(emptySet(), all = true) }
                 }
                 items(displayed, key = { it.key }) { album ->
                     SourceAlbumRow(folderDisplayName(album.path, aliases), "${album.remaining} remaining", album.cover,
@@ -178,7 +191,7 @@ internal fun SourceAlbumSheet(
                 Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall)
             }
-            Button(onClick = { onApply(draft) }, enabled = galleryReady && pendingTree == null, modifier = Modifier.fillMaxWidth()
+            Button(onClick = { onApply(draft, !draftAll && draft.isEmpty()) }, enabled = galleryReady && pendingTree == null, modifier = Modifier.fillMaxWidth()
                 .padding(horizontal = 20.dp).testTag("applySourceAlbums")) { Text("Apply") }
         }
     }

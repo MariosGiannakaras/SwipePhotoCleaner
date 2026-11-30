@@ -26,7 +26,10 @@ data class GalleryPhoto(
     val generation: Long? = null,
     val kind: MediaKind = MediaKind.PHOTO,
     val durationMs: Long? = null,
-    val sizeKnown: Boolean = size > 0
+    val sizeKnown: Boolean = size > 0,
+    val addedMs: Long? = null,
+    val databaseVersion: String? = null,
+    val addedGeneration: Long? = null
 ) {
     val chronologicalMs: Long get() = captureMs ?: modifiedMs ?: 0L
 }
@@ -73,7 +76,13 @@ internal fun sortGallery(items: List<GalleryPhoto>): List<GalleryPhoto> =
     items.sortedWith(compareByDescending<GalleryPhoto> { it.chronologicalMs }
         .thenByDescending { it.id }.thenByDescending { it.volume })
 
-class MediaCatalog(private val context: Context) {
+/** Generation numbers are only comparable within one MediaStore database version. */
+internal fun mediaDatabaseVersion(context: Context, volume: String): String? =
+    runCatching { MediaStore.getVersion(context, volume).takeIf { it.isNotBlank() } }.getOrNull()
+
+class MediaCatalog(private val context: Context,
+                   private val versionFor: (String) -> String? = { mediaDatabaseVersion(context, it) },
+                   private val volumesFor: () -> Set<String> = { MediaStore.getExternalVolumeNames(context) }) {
     suspend fun loadPhotos(): List<GalleryPhoto> = load(MediaKind.PHOTO)
     suspend fun loadVideos(): List<GalleryPhoto> = load(MediaKind.VIDEO)
 
@@ -81,12 +90,13 @@ class MediaCatalog(private val context: Context) {
     suspend fun matchesCurrent(photo: GalleryPhoto): Boolean = withContext(Dispatchers.IO) {
         currentCoroutineContext().ensureActive()
         if (!photo.hasDecisionIdentity() || mediaReadAccess(context, photo.kind) == MediaAccess.DENIED ||
-            mediaKindForUri(photo.uri) != photo.kind) return@withContext false
+            mediaKindForUri(photo.uri) != photo.kind || versionFor(photo.volume) != photo.databaseVersion) return@withContext false
         val fields = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.VOLUME_NAME,
             MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DISPLAY_NAME,
             MediaStore.MediaColumns.DATE_TAKEN, MediaStore.MediaColumns.DATE_MODIFIED,
             MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.GENERATION_MODIFIED,
-            MediaStore.MediaColumns.IS_TRASHED, MediaStore.MediaColumns.IS_PENDING) +
+            MediaStore.MediaColumns.IS_TRASHED, MediaStore.MediaColumns.IS_PENDING,
+            MediaStore.MediaColumns.GENERATION_ADDED) +
             if (photo.kind == MediaKind.VIDEO) arrayOf(MediaStore.Video.Media.DURATION) else emptyArray()
         context.contentResolver.query(photo.uri, fields, null, null, null)?.use { cursor ->
             if (!cursor.moveToFirst()) return@use false
@@ -99,8 +109,9 @@ class MediaCatalog(private val context: Context) {
                 (value(6)?.let { it >= 0L } == true) == photo.sizeKnown &&
                 value(7)?.takeIf { it > 0L } == photo.generation &&
                 value(8) == 0L && value(9) == 0L &&
-                (photo.kind != MediaKind.VIDEO || value(10)?.takeIf { it > 0L } == photo.durationMs) &&
-                !cursor.moveToNext()
+                value(10)?.takeIf { it > 0L } == photo.addedGeneration &&
+                (photo.kind != MediaKind.VIDEO || value(11)?.takeIf { it > 0L } == photo.durationMs) &&
+                !cursor.moveToNext() && versionFor(photo.volume) == photo.databaseVersion
         } ?: false
     }
 
@@ -108,6 +119,7 @@ class MediaCatalog(private val context: Context) {
         val scanContext = currentCoroutineContext()
         scanContext.ensureActive()
         val result = mutableListOf<GalleryPhoto>()
+        val versions = volumesFor().associateWith(versionFor)
         val projection = arrayOf(
             MediaStore.Images.Media._ID,
             MediaStore.MediaColumns.VOLUME_NAME,
@@ -116,7 +128,9 @@ class MediaCatalog(private val context: Context) {
             MediaStore.Images.Media.DATE_TAKEN,
             MediaStore.MediaColumns.DATE_MODIFIED,
             MediaStore.MediaColumns.SIZE,
-            MediaStore.MediaColumns.GENERATION_MODIFIED
+            MediaStore.MediaColumns.GENERATION_MODIFIED,
+            MediaStore.MediaColumns.DATE_ADDED,
+            MediaStore.MediaColumns.GENERATION_ADDED
         ) + if (kind == MediaKind.VIDEO) arrayOf(MediaStore.Video.Media.DURATION) else emptyArray()
         val cursor = context.contentResolver.query(
             mediaCollection(kind, MediaStore.VOLUME_EXTERNAL),
@@ -135,11 +149,14 @@ class MediaCatalog(private val context: Context) {
             val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
             val generationCol = cursor.getColumnIndex(MediaStore.MediaColumns.GENERATION_MODIFIED)
             val durationCol = cursor.getColumnIndex(MediaStore.Video.Media.DURATION)
+            val addedCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
+            val addedGenerationCol = cursor.getColumnIndex(MediaStore.MediaColumns.GENERATION_ADDED)
             while (true) {
                 scanContext.ensureActive()
                 if (!cursor.moveToNext()) break
                 val id = cursor.getLong(idCol)
                 val volume = cursor.getString(volumeCol) ?: continue
+                val version = versions[volume]
                 val path = cursor.getString(folderCol) ?: continue
                 val name = cursor.getString(nameCol) ?: continue
                 val taken = if (cursor.isNull(takenCol)) null else cursor.getLong(takenCol).takeIf { it > 0L }
@@ -158,11 +175,18 @@ class MediaCatalog(private val context: Context) {
                     kind = kind,
                     durationMs = if (durationCol >= 0 && !cursor.isNull(durationCol))
                         cursor.getLong(durationCol).takeIf { it > 0L } else null,
-                    sizeKnown = !cursor.isNull(sizeCol) && cursor.getLong(sizeCol) >= 0L
+                    sizeKnown = !cursor.isNull(sizeCol) && cursor.getLong(sizeCol) >= 0L,
+                    addedMs = if (addedCol >= 0 && !cursor.isNull(addedCol))
+                        cursor.getLong(addedCol).takeIf { it > 0L }?.times(1000L) else null,
+                    databaseVersion = version,
+                    addedGeneration = if (addedGenerationCol >= 0 && !cursor.isNull(addedGenerationCol))
+                        cursor.getLong(addedGenerationCol).takeIf { it > 0L } else null
                 )
             }
         }
         scanContext.ensureActive()
+        val changed = versions.filter { (volume, version) -> versionFor(volume) != version }.keys
+        if (changed.isNotEmpty()) error("MediaStore database changed during gallery scan; refresh.")
         sortGallery(result)
     }
 }

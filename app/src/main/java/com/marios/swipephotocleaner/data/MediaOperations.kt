@@ -34,6 +34,7 @@ data class BatchOutcome(val completed: Int, val total: Int, val lastError: Strin
 class MediaOperations(
     private val context: Context,
     private val dao: OrganizerDao,
+    private val versionFor: (String) -> String? = { mediaDatabaseVersion(context, it) },
     // No-op in production. Android instrumentation may hold this exact
     // journal-durable/pre-provider boundary for an external process kill.
     private val beforeProviderUpdate: (() -> Unit)? = null
@@ -48,6 +49,10 @@ class MediaOperations(
         val size: Long?,
         val modifiedMs: Long?,
         val generation: Long?,
+        val version: String?,
+        val addedGeneration: Long?,
+        val captureMs: Long?,
+        val durationMs: Long?,
         val isTrashed: Boolean,
         val isPending: Boolean
     )
@@ -60,12 +65,16 @@ class MediaOperations(
             MediaStore.MediaColumns.SIZE,
             MediaStore.MediaColumns.DATE_MODIFIED,
             MediaStore.MediaColumns.GENERATION_MODIFIED,
+            MediaStore.MediaColumns.GENERATION_ADDED,
+            MediaStore.MediaColumns.DATE_TAKEN,
             MediaStore.MediaColumns.IS_TRASHED,
             MediaStore.MediaColumns.IS_PENDING
-        )
+        ) + if (mediaKindForUri(uri) == MediaKind.VIDEO) arrayOf(MediaStore.Video.Media.DURATION) else emptyArray()
         val args = Bundle().apply {
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
         }
+        val volume = uri.pathSegments.firstOrNull() ?: return null
+        val version = versionFor(volume)
         return resolver.query(uri, columns, args, null)?.use { c ->
             if (!c.moveToFirst()) return@use null
             Current(
@@ -82,11 +91,26 @@ class MediaOperations(
                 generation = c.getColumnIndexOrThrow(MediaStore.MediaColumns.GENERATION_MODIFIED).let { idx ->
                     if (c.isNull(idx)) null else c.getLong(idx).takeIf { it > 0L }
                 },
+                version = version.takeIf { it == versionFor(volume) },
+                addedGeneration = c.getColumnIndexOrThrow(MediaStore.MediaColumns.GENERATION_ADDED).let { idx ->
+                    if (c.isNull(idx)) null else c.getLong(idx).takeIf { it > 0L }
+                },
+                captureMs = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_TAKEN).let { idx ->
+                    if (c.isNull(idx)) null else c.getLong(idx).takeIf { it > 0 }
+                },
+                durationMs = c.getColumnIndex(MediaStore.Video.Media.DURATION).let { idx ->
+                    if (idx < 0 || c.isNull(idx)) null else c.getLong(idx).takeIf { it > 0 }
+                },
                 isTrashed = c.getInt(c.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_TRASHED)) == 1,
                 isPending = c.getInt(c.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_PENDING)) == 1
             )
         }
     }
+
+    private fun sameIdentity(entry: PendingDecision, current: Current?): Boolean =
+        current != null && !entry.sourceVersion.isNullOrBlank() &&
+            entry.sourceVersion == current.version && entry.sourceVolume == current.volume &&
+            entry.sourceAddedGeneration != null && entry.sourceAddedGeneration == current.addedGeneration
 
     /**
      * Validate the entire explicitly selected batch before creating the native
@@ -106,6 +130,7 @@ class MediaOperations(
                     check(mediaReadAccess(context, kind) != MediaAccess.DENIED) { "Media access has changed." }
                     val current = read(uri)
                         ?: error("Media unavailable: " + entry.originalName)
+                    check(sameIdentity(entry, current)) { "Media identity changed or is unverified. Remove and requeue before trashing." }
                     val reason = MediaSafety.rejectTrash(
                         QueuedMediaSource(entry.sourceVolume, entry.originalPath,
                             entry.originalName, entry.modifiedMs, entry.sourceSize, entry.sourceGeneration),
@@ -181,10 +206,20 @@ class MediaOperations(
 
     private suspend fun matchedMove(item: PendingDecision, now: Current?): Boolean {
         val expected = item.expectedName ?: return false
-        if (now == null || now.isTrashed || now.isPending || now.volume != item.sourceVolume ||
+        if (now == null || !sameIdentity(item, now) || now.isTrashed || now.isPending || now.volume != item.sourceVolume ||
             now.path != item.destinationPath || now.name != expected) return false
         val hash = item.expectedSha256 ?: return false
         return sha256(Uri.parse(item.photoUri)) == hash
+    }
+
+    private suspend fun completeMove(entry: PendingDecision, current: Current) {
+        val uri = Uri.parse(entry.photoUri)
+        val kind = mediaKindForUri(uri) ?: error("Invalid MediaStore row.")
+        val photo = GalleryPhoto(requireNotNull(uri.lastPathSegment?.toLongOrNull()), uri,
+            current.volume, current.path, current.name, current.captureMs, current.modifiedMs,
+            current.size ?: 0, current.generation, kind, current.durationMs, current.size != null,
+            databaseVersion = current.version, addedGeneration = current.addedGeneration)
+        dao.completeVerifiedMove(entry.photoUri, photo.takeIf { it.hasDecisionIdentity() }?.decisionIdentity())
     }
 
     /** Reconcile before a retry. Never infer success merely because a photo disappeared. */
@@ -197,12 +232,12 @@ class MediaOperations(
                 val current = read(Uri.parse(entry.photoUri))
                 if (shouldSkip(entry.photoUri)) return@forEach
                 when {
-                    entry.target == "trash" && current?.isTrashed == true && !current.isPending ->
-                        dao.removePending(listOf(entry.photoUri))
+                    entry.target == "trash" && current?.isTrashed == true && !current.isPending && sameIdentity(entry, current) ->
+                        dao.completeVerifiedTrash(entry.photoUri)
                     entry.target == "folder" && matchedMove(entry, current) ->
-                        dao.removePending(listOf(entry.photoUri))
+                        completeMove(entry, requireNotNull(current))
                     entry.operationState == "in_flight" && entry.target == "folder" &&
-                        current?.volume == entry.sourceVolume &&
+                        current?.volume == entry.sourceVolume && sameIdentity(entry, current) &&
                         !current.isPending && !current.isTrashed &&
                         current.path == entry.originalPath &&
                         current.name == entry.originalName &&
@@ -215,7 +250,7 @@ class MediaOperations(
                             errorMessage = "Prior move did not complete. Reconfirm to retry."
                         ))
                     entry.operationState == "in_flight" && entry.target == "trash" &&
-                        current != null && !current.isTrashed && !current.isPending ->
+                        current != null && !current.isTrashed && !current.isPending && sameIdentity(entry, current) ->
                         dao.savePending(entry.copy(
                             operationState = "pending",
                             errorMessage = "System trash was not completed. Reconfirm to retry."
@@ -254,8 +289,8 @@ class MediaOperations(
                         // The Android system performed the trash request before reporting success.
                         dao.savePending(entry.copy(operationState = "in_flight"))
                         val verifiedTrash = read(uri)
-                        if (verifiedTrash?.isTrashed == true && !verifiedTrash.isPending) {
-                            dao.removePending(listOf(entry.photoUri))
+                        if (verifiedTrash?.isTrashed == true && !verifiedTrash.isPending && sameIdentity(entry, verifiedTrash)) {
+                            dao.completeVerifiedTrash(entry.photoUri)
                             done++
                         } else {
                             error("System trash could not be verified.")
@@ -290,8 +325,9 @@ class MediaOperations(
         val label = if (kind == MediaKind.VIDEO) "Video" else "Photo"
         // Fail closed on uncertain interrupted changes: only reconciliation can clear in_flight.
         if (entry.operationState == "in_flight") {
-            if (matchedMove(entry, read(uri))) {
-                dao.removePending(listOf(entry.photoUri))
+            val current = read(uri)
+            if (matchedMove(entry, current)) {
+                completeMove(entry, requireNotNull(current))
                 return
             }
             error("Previous move is unverified; do not modify this photo.")
@@ -299,8 +335,9 @@ class MediaOperations(
         requireFullAccess(kind)
         val destination = entry.destinationPath ?: error("Destination missing.")
         val before = read(uri) ?: error("$label is unavailable or access has changed.")
+        check(sameIdentity(entry, before)) { "Media identity changed or is unverified. Remove and requeue before moving." }
         if (matchedMove(entry, before)) {
-            dao.removePending(listOf(entry.photoUri))
+            completeMove(entry, before)
             return
         }
         val rejection = MediaSafety.rejectMove(
@@ -370,11 +407,11 @@ class MediaOperations(
         val changed = resolver.update(uri, values, null, null)
         if (changed != 1) error("Android did not confirm a move.")
         val after = read(uri)
-        if (after == null || after.isTrashed || after.isPending || after.path != destination || after.name != chosen ||
+        if (after == null || !sameIdentity(entry, after) || after.isTrashed || after.isPending || after.path != destination || after.name != chosen ||
             after.volume != entry.sourceVolume || after.size != before.size ||
             sha256(uri) != hash) {
             error(if (kind == MediaKind.VIDEO) "Moved video could not be fully verified. Pending entry retained." else "Moved image could not be fully verified. Pending entry retained.")
         }
-        dao.removePending(listOf(entry.photoUri))
+        completeMove(entry, after)
     }
 }

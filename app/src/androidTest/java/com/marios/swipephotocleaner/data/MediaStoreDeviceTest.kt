@@ -116,7 +116,8 @@ class MediaStoreDeviceTest {
         fun decision(uri: Uri, path: String?, target: String): PendingDecision {
             val item = catalog.single { it.uri == uri }
             return PendingDecision(uri.toString(), path, target, item.path, item.volume, item.name,
-                item.captureMs, item.modifiedMs, sourceSize = item.size)
+                item.captureMs, item.modifiedMs, sourceSize = item.size, sourceGeneration = item.generation,
+                sourceVersion = item.databaseVersion, sourceAddedGeneration = item.addedGeneration)
         }
         val pending = decision(photo, pair.leftPath, "folder")
         val trash = decision(trashPhoto, null, "trash")
@@ -544,12 +545,22 @@ class MediaStoreDeviceTest {
 
     private fun decision(uri: Uri, to: String = destination): PendingDecision {
         val row = metadata(uri)
+        val identity = requireNotNull(resolver.query(uri, arrayOf(
+            MediaStore.MediaColumns.GENERATION_ADDED,
+            MediaStore.MediaColumns.GENERATION_MODIFIED,
+            MediaStore.MediaColumns.DATE_TAKEN), null, null, null)).use { cursor ->
+            check(cursor.moveToFirst())
+            Triple(cursor.getLong(0).takeIf { it > 0 }, cursor.getLong(1).takeIf { it > 0 },
+                cursor.getLong(2).takeIf { it > 0 })
+        }
         return PendingDecision(
             photoUri = uri.toString(),
             destinationPath = to, target = "folder",
             originalPath = row.path, sourceVolume = row.volume,
-            originalName = row.name, captureMs = null,
-            modifiedMs = row.modifiedMs, sourceSize = row.size
+            originalName = row.name, captureMs = identity.third,
+            modifiedMs = row.modifiedMs, sourceSize = row.size,
+            sourceGeneration = identity.second, sourceAddedGeneration = identity.first,
+            sourceVersion = mediaDatabaseVersion(context, row.volume)
         )
     }
 
@@ -3414,7 +3425,7 @@ class MediaStoreDeviceTest {
                 context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
             val vm = OrganizerViewModel(context.applicationContext as android.app.Application)
             val selected = rows.map { it.photoUri }.toSet()
-            assertNull(vm.prepareTrashConsent(selected))
+            assertNull(vm.prepareTrashConsent(selected, rows.associate { it.photoUri to it.decisionFingerprint() }))
             assertTrue(vm.message.value.orEmpty().contains("renamed"))
             rows.forEach { assertEquals(it, dao.pendingFor(it.photoUri)) }
             listOf(valid, stale).forEach {
@@ -3423,12 +3434,12 @@ class MediaStoreDeviceTest {
             }
             assertEquals(renamed, metadata(stale).name)
             assertEquals(1, resolver.delete(stale, null, null))
-            assertNull(vm.prepareTrashConsent(selected))
+            assertNull(vm.prepareTrashConsent(selected, rows.associate { it.photoUri to it.decisionFingerprint() }))
             assertTrue(vm.message.value.orEmpty().contains("remain pending"))
             rows.forEach { assertEquals(it, dao.pendingFor(it.photoUri)) }
             assertFalse(isTrashed(valid))
             assertEquals(hashes.getValue(valid), hash(valid))
-            val request = requireNotNull(vm.prepareTrashConsent(setOf(valid.toString())))
+            val request = requireNotNull(vm.prepareTrashConsent(setOf(valid.toString()), mapOf(rows.first().photoUri to rows.first().decisionFingerprint())))
             assertEquals(Activity.RESULT_CANCELED, confirmSystemDialog(request.intentSender, approve = false))
             assertFalse(isTrashed(valid))
             assertEquals(rows.first(), dao.pendingFor(valid.toString()))
@@ -3655,9 +3666,11 @@ class MediaStoreDeviceTest {
             assertEquals(pending, dao.pendingFor(photo.toString()))
             val vm = OrganizerViewModel(context.applicationContext as android.app.Application)
             val selected = setOf(photo.toString())
-            vm.executeApproved(selected, isTrash = false, approvedDestination = destination)
+            vm.executeApproved(selected, isTrash = false, approvedDestination = destination,
+                fingerprints = mapOf(pending.photoUri to pending.decisionFingerprint()))
             assertTrue("First callback must lock execution synchronously", vm.working.value)
-            vm.executeApproved(selected, isTrash = false, approvedDestination = destination)
+            vm.executeApproved(selected, isTrash = false, approvedDestination = destination,
+                fingerprints = mapOf(pending.photoUri to pending.decisionFingerprint()))
 
             val deadline = SystemClock.uptimeMillis() + 20_000L
             while (SystemClock.uptimeMillis() < deadline &&
@@ -3681,7 +3694,8 @@ class MediaStoreDeviceTest {
 
             // A late, third callback with the same old approval cannot
             // resurrect or execute a decision already removed by the first.
-            vm.executeApproved(selected, isTrash = false, approvedDestination = destination)
+            vm.executeApproved(selected, isTrash = false, approvedDestination = destination,
+                fingerprints = mapOf(pending.photoUri to pending.decisionFingerprint()))
             val lateDeadline = SystemClock.uptimeMillis() + 15_000L
             while (SystemClock.uptimeMillis() < lateDeadline && vm.working.value) {
                 SystemClock.sleep(100)
@@ -3751,7 +3765,8 @@ class MediaStoreDeviceTest {
             ).intentSender
             assertEquals("First actual Android write approval missing",
                 Activity.RESULT_OK, confirmSystemDialog(firstSender, approve = true))
-            vm.executeApproved(selectionFirst, isTrash = false, approvedDestination = firstPath)
+            vm.executeApproved(selectionFirst, isTrash = false, approvedDestination = firstPath,
+                fingerprints = mapOf(firstEntry.photoUri to firstEntry.decisionFingerprint()))
             assertTrue("First batch must lock before background execution", vm.working.value)
             awaitIdle(vm)
             assertNull("Only first queued row should be removed",
@@ -3773,7 +3788,8 @@ class MediaStoreDeviceTest {
             dao.savePending(updatedEntry)
             // Android's URI approval alone is insufficient: the earlier
             // user-facing destination confirmation no longer matches Room.
-            vm.executeApproved(selectionSecond, isTrash = false, approvedDestination = stalePath)
+            vm.executeApproved(selectionSecond, isTrash = false, approvedDestination = stalePath,
+                fingerprints = mapOf(secondEntry.photoUri to secondEntry.decisionFingerprint()))
             assertTrue("Stale callback must be processed as a rejection", vm.working.value)
             awaitIdle(vm)
             kotlinx.coroutines.withTimeout(5_000) {
@@ -3791,7 +3807,8 @@ class MediaStoreDeviceTest {
             ).intentSender
             assertEquals("Fresh Android approval after retarget missing",
                 Activity.RESULT_OK, confirmSystemDialog(freshSender, approve = true))
-            vm.executeApproved(selectionSecond, isTrash = false, approvedDestination = updatedPath)
+            vm.executeApproved(selectionSecond, isTrash = false, approvedDestination = updatedPath,
+                fingerprints = mapOf(updatedEntry.photoUri to updatedEntry.decisionFingerprint()))
             assertTrue("Second batch must lock before background execution", vm.working.value)
             awaitIdle(vm)
             assertNull(dao.pendingFor(secondPhoto.toString()))
@@ -3800,7 +3817,8 @@ class MediaStoreDeviceTest {
             assertEquals(hashes.getValue(secondPhoto), hash(secondPhoto))
 
             // Replaying first batch's old callback cannot repeat a move.
-            vm.executeApproved(selectionFirst, isTrash = false, approvedDestination = firstPath)
+            vm.executeApproved(selectionFirst, isTrash = false, approvedDestination = firstPath,
+                fingerprints = mapOf(firstEntry.photoUri to firstEntry.decisionFingerprint()))
             awaitIdle(vm)
             assertNull(dao.pendingFor(firstPhoto.toString()))
             assertEquals(firstPath, metadata(firstPhoto).path)

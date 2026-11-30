@@ -3,6 +3,7 @@ package com.marios.swipephotocleaner.ui
 import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.PendingDecision
+import com.marios.swipephotocleaner.data.matchesSource
 import java.util.Locale
 
 internal fun folderDisplayName(path: String, aliases: Map<String, String>): String =
@@ -12,13 +13,20 @@ internal fun folderDisplayName(path: String, aliases: Map<String, String>): Stri
 internal fun pairDisplayName(pair: com.marios.swipephotocleaner.data.FolderPair, aliases: Map<String, String>) =
     folderDisplayName(pair.leftPath, aliases) + " / " + folderDisplayName(pair.rightPath, aliases)
 
-/** Keep Review and its album in the exact same authoritative Room order. */
+/** Keep Review and its album in the same order; unified Review groups exact destinations. */
 internal fun reviewQueue(pending: List<PendingDecision>, path: String?, isTrash: Boolean) =
     pending.filter {
         if (isTrash) it.target == "trash"
         else if (path == null) true
         else it.target == "folder" && it.destinationPath == path
+    }.let { rows ->
+        if (path == null && !isTrash) rows.sortedWith(compareBy<PendingDecision>(
+            { it.target == "trash" }, { it.destinationPath.orEmpty() })) else rows
     }
+
+/** Do not use a URI alone to associate a queued decision with a visible image. */
+internal fun pendingPhoto(row: PendingDecision, photos: Map<String, GalleryPhoto>): GalleryPhoto? =
+    photos[row.photoUri]?.takeIf(row::matchesSource)
 
 /**
  * A Home preview represents the newest accessible pending decision first, then
@@ -41,7 +49,7 @@ internal fun destinationPreviews(
         if (dir in wanted) actualByDirectory.putIfAbsent(dir, photo)
     }
     return paths.associateWith { path ->
-        queuedByPath[path]?.asReversed()?.firstNotNullOfOrNull { photosByUri[it.photoUri] }
+        queuedByPath[path]?.asReversed()?.firstNotNullOfOrNull { pendingPhoto(it, photosByUri) }
             ?: actualByDirectory[directory(path)]?.takeIf { FolderRules.sameDirectory(it.path, path) }
     }
 }

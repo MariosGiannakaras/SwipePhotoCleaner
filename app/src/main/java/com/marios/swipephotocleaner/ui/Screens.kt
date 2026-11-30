@@ -26,6 +26,7 @@ import com.marios.swipephotocleaner.core.matchesSortTime
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -862,7 +863,12 @@ internal fun SortDeckScreen(
     // Browsing changes only the anchor; do not rebuild the deck on every frame.
     val localReviews by viewModel.localReviews.collectAsState()
     val undoEvents by viewModel.undoEvents.collectAsState()
-    val undoEvent = undoEvents?.firstOrNull()
+    val undoPhotos = remember(photos) { photos.associateBy { it.uri.toString() } }
+    val undoPending = remember(pending) { pending.associateBy { it.photoUri } }
+    val undoEvent = remember(undoEvents, undoPhotos, undoPending) { undoEvents?.firstOrNull { event ->
+        undoPhotos[event.photoUri]?.let(event::matches) == true &&
+            undoPending[event.photoUri]?.operationState != "in_flight"
+    } }
     val reviewByUri = remember(localReviews) { localReviews.orEmpty().associateBy { it.photoUri } }
     val comparisonActions = ComparisonActions(
         remember(pending) { pending.associateBy { it.photoUri } }, reviewByUri,
@@ -870,9 +876,9 @@ internal fun SortDeckScreen(
         { viewModel.isGalleryPhotoCurrent(it, permissionRevision) },
         { items, action, path, rows, reviews, done -> viewModel.comparisonAction(items, action, path, permissionRevision, rows, reviews, done) }, onReview
     )
-    val reviewedUris = remember(photos, reviewByUri) { photos.mapNotNull { photo ->
+    val reviewedUris = remember(photos, reviewByUri, pair) { photos.mapNotNull { photo ->
         val uri = photo.uri.toString()
-        uri.takeIf { reviewByUri[uri]?.matches(photo) == true }
+        uri.takeIf { reviewByUri[uri]?.let { it.matches(photo) && (pair == null || it.action != "keep") } == true }
     }.toSet() }
     val savedPendingUris = remember(pending) { pending.map { it.photoUri }.toSet() }
     LaunchedEffect(savedPendingUris, reviewedUris) {
@@ -889,7 +895,7 @@ internal fun SortDeckScreen(
         }
     }
     val datedSources = remember(visibleSources, scope, now) {
-        visibleSources.filter { scope.matchesTime(it.captureMs, it.modifiedMs, now, ZoneId.systemDefault()) }
+        visibleSources.filter { scope.matchesTime(it.captureMs, it.modifiedMs, now, ZoneId.systemDefault(), it.addedMs) }
     }
     val remaining = remember(datedSources, pendingUris, reviewedUris) {
         datedSources.filter {
@@ -900,10 +906,10 @@ internal fun SortDeckScreen(
     val groupPhotos = remember(activeGroup) { activeGroup?.photos?.toHashSet() }
     // A subtree toggle can leave the dated lists and selected folder keys
     // equal; its flag is independently part of both membership caches.
-    val scoped = remember(datedSources, scope.folders, scope.includeSubfolders, groupPhotos) {
+    val scoped = remember(datedSources, scope.folders, scope.includeSubfolders, scope.noAlbumsSelected, groupPhotos) {
         datedSources.filter { scope.containsFolder(it.volume, it.path) && (groupPhotos == null || it in groupPhotos) }
     }
-    val baseOptions = remember(remaining, scope.folders, scope.includeSubfolders) {
+    val baseOptions = remember(remaining, scope.folders, scope.includeSubfolders, scope.noAlbumsSelected) {
         remaining.filter { scope.containsFolder(it.volume, it.path) }
     }
     val similarityOptions = remember(baseOptions) { baseOptions.filter { it.kind == MediaKind.PHOTO } }
@@ -913,22 +919,32 @@ internal fun SortDeckScreen(
             compareByDescending<GalleryPhoto> { it.sortKey(scope.order).captureMs }
                 .thenByDescending { it.id }.thenByDescending { it.volume })
     }
-    val albums = remember(visibleSources, remaining) { sourceAlbums(visibleSources, remaining) }
-    val classifiedFraction = if (scoped.isEmpty()) 0f else
-        ((scoped.size - options.size).toFloat() / scoped.size).coerceIn(0f, 1f)
+    val albums = remember(visibleSources, remaining, scope.includeSubfolders) { sourceAlbums(visibleSources, remaining, scope.includeSubfolders) }
+    // Deferred media are not completed classifications. The bar explicitly
+    // describes current accessible scope, not past physical operation totals.
+    val deferredCount = scoped.count { photo ->
+        reviewByUri[photo.uri.toString()]?.let { it.action == "defer" && it.matches(photo) } == true
+    }
+    val processedEvents by viewModel.processedEvents.collectAsState()
+    val processedCount = processedEvents.orEmpty().count { it.modeKey == modeKey }
+    val currentClassified = (scoped.size - options.size - deferredCount).coerceAtLeast(0)
+    val totalWork = scoped.size.toLong() + processedCount
+    val classifiedFraction = if (totalWork == 0L) 0f else
+        ((currentClassified.toLong() + processedCount).toDouble() / totalWork).toFloat().coerceIn(0f, 1f)
     val knownBytes = remember(options) { options.sumOf { it.size.coerceAtLeast(0L) } }
     val unknownSizes = remember(options) { options.any { it.size <= 0L } }
     val context = LocalContext.current
-    val sourceLabel = when (scope.folders.size) {
+    val sourceLabel = if (scope.noAlbumsSelected) "No albums selected" else when (scope.folders.size) {
         0 -> scope.mediaType.allSourcesLabel
         1 -> albums.firstOrNull { it.key in scope.folders }?.let { folderDisplayName(it.path, aliases) } ?: "Unavailable album"
         else -> "${scope.folders.size} albums"
     }
     fun setScope(updated: SortScope) {
-        if (scopeReady && updated != scope && !isCommitting) {
+        val normalized = updated.normalized()
+        if (scopeReady && normalized != scope && !isCommitting) {
             isCommitting = true
-            viewModel.saveSortScope(baseMode, updated) { saved ->
-                if (saved) storedScope = updated
+            viewModel.saveSortScope(baseMode, normalized) { saved ->
+                if (saved) storedScope = normalized
                 isCommitting = false
             }
         }
@@ -1218,6 +1234,7 @@ internal fun SortDeckScreen(
                                 cursorLoaded && scopeGalleryReady -> when {
                                     options.isNotEmpty() -> "End of session · ${options.size} unclassified"
                                     activeGroup != null -> "No photos left in this group"
+                                    scope.noAlbumsSelected -> "No albums selected"
                                     scope.mediaType != MediaTypeFilter.PHOTOS ->
                                         if (scope.range != SortRange.ALL || scope.folders.isNotEmpty()) "No media match these filters" else "No media to sort"
                                     scope.range != SortRange.ALL || scope.folders.isNotEmpty() -> "No photos match these filters"
@@ -1275,7 +1292,7 @@ internal fun SortDeckScreen(
                 enabled = canUndo,
                 onClick = {
                     undoEvent?.let { event ->
-                        if (event.modeKey == modeKey) undo(event) else confirmUndo = event
+                        if (event.modeKey == modeKey && event == undoEvents?.firstOrNull()) undo(event) else confirmUndo = event
                     }
                 },
                 colors = IconButtonDefaults.iconButtonColors(
@@ -1322,7 +1339,7 @@ internal fun SortDeckScreen(
         LinearProgressIndicator(
             progress = { classifiedFraction },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
-                .height(3.dp).testTag("sortProgress"),
+                .height(3.dp).testTag("sortProgress").semantics { contentDescription = "Classified share including verified past operations for this scope" },
             color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
         )
     }
@@ -1352,22 +1369,25 @@ internal fun SortDeckScreen(
             Text("${scoped.size} in current scope")
             Text("${options.size} unclassified · ${scoped.count { it.uri.toString() in savedPendingUris }} pending")
             Text("${scoped.count { reviewByUri[it.uri.toString()]?.action == "keep" && it.uri.toString() in reviewedUris }} kept · ${scoped.count { reviewByUri[it.uri.toString()]?.action == "defer" && it.uri.toString() in reviewedUris }} deferred")
-            Text("Skipped media are still unclassified.")
+            Text("$processedCount previously verified operations linked to this scope.")
+            Text("Deferred and skipped media are not classified. Use Revisit kept or deferred media to resume. Current scope and verified historical work are separate counts.")
         } }, confirmButton = { TextButton(onClick = { showSummary = false; onReview(null, false) }) { Text("Review pending") } },
         dismissButton = { TextButton(onClick = { showSummary = false }) { Text("Done") } })
     confirmUndo?.let { event ->
         val photo = photos.firstOrNull { event.matches(it) }
         AlertDialog(onDismissRequest = { confirmUndo = null },
             title = { Text("Undo last local decision?") },
-            text = { Text("${photo?.name ?: "Media unavailable"} · ${event.action}. This does not reverse any completed file operation.") },
+            text = { Text("${photo?.name ?: "Media unavailable"} · ${event.action}. " +
+                (if (event != undoEvents?.firstOrNull()) "Newer unavailable decisions are retained. " else "") +
+                "This does not reverse any completed file operation.") },
             confirmButton = { TextButton(onClick = { confirmUndo = null; undo(event) }) { Text("Undo") } },
             dismissButton = { TextButton(onClick = { confirmUndo = null }) { Text("Cancel") } })
     }
     if (showReviewed) {
         val legacy = remember(kept, reviewByUri) { kept.map { it.photoUri }.toSet() - reviewByUri.keys }
-        val entries = remember(photos, reviewedUris, legacy, savedPendingUris) {
+        val entries = remember(photos, reviewByUri, legacy, savedPendingUris) {
             photos.filter { it.uri.toString() !in savedPendingUris &&
-                (it.uri.toString() in reviewedUris || it.uri.toString() in legacy) }
+                (reviewByUri[it.uri.toString()]?.matches(it) == true || it.uri.toString() in legacy) }
         }
         AlertDialog(onDismissRequest = { if (!isCommitting) showReviewed = false },
             title = { Text("Revisit local decisions") },
@@ -1423,7 +1443,8 @@ internal fun SortDeckScreen(
     if (showAlbums) SourceAlbumSheet(albums, scope.folders, remaining.size, scopeGalleryReady,
         galleryFailed = scopeGalleryFailed, onRetryGallery = onRetryGallery, aliases = aliases,
         allLabel = scope.mediaType.allSourcesLabel,
-        onApply = { folders -> setScope(scope.copy(folders = folders)); showAlbums = false },
+        noAlbumsSelected = scope.noAlbumsSelected,
+        onApply = { folders, none -> setScope(scope.copy(folders = folders, noAlbumsSelected = none)); showAlbums = false },
         onDismiss = { showAlbums = false })
     LaunchedEffect(current, scopeGalleryReady) {
         if (!scopeGalleryReady || playingVideo != current) playingVideo = null
@@ -1465,7 +1486,9 @@ fun ReviewScreen(
     onFilter: (ReviewFilter) -> Unit = {},
     onQueueTrash: (Set<String>) -> Unit = {},
     onKeep: (Set<String>) -> Unit = {},
-    canExecute: (PendingDecision) -> Boolean = { true }
+    canExecute: (PendingDecision) -> Boolean = { true },
+    onScrollChanged: (Int, Int) -> Unit = { _, _ -> },
+    onRetryVerification: () -> Unit = {}
 ) {
     val wholeQueue = remember(pending, isTrash, path) { reviewQueue(pending, path, isTrash) }
     val queue = visibleQueue ?: remember(wholeQueue, filter) { filter.apply(wholeQueue) }
@@ -1477,6 +1500,7 @@ fun ReviewScreen(
     var showFilters by remember { mutableStateOf(false) }
     var confirmTrashQueue by remember { mutableStateOf(false) }
     var confirmKeep by remember { mutableStateOf(false) }
+    var confirmRemove by remember { mutableStateOf<List<PendingDecision>?>(null) }
     val includesVideo = remember(queue) { queue.any { mediaKindForUri(Uri.parse(it.photoUri)) == MediaKind.VIDEO } }
     // Empty queues must render browse state immediately, even before the root's
     // asynchronous selection reconciliation effect has run.
@@ -1498,6 +1522,11 @@ fun ReviewScreen(
         initialFirstVisibleItemScrollOffset = initialScrollOffset
     )
 
+    val latestScroll by rememberUpdatedState(onScrollChanged)
+    LaunchedEffect(gridState) {
+        snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
+            .collect { (index, offset) -> latestScroll(index, offset) }
+    }
     var previousFilter by remember { mutableStateOf(filter) }
     LaunchedEffect(filter) {
         if (previousFilter != filter) {
@@ -1532,9 +1561,11 @@ fun ReviewScreen(
                 if (filter != ReviewFilter()) Text("${queue.size} of ${wholeQueue.size}",
                     style = MaterialTheme.typography.labelMedium)
                 if (showSelection) {
+                    if (selectedRows.map { it.target to it.destinationPath }.distinct().size > 1)
+                        Text("Use Filters to select one destination at a time.", style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("${selectedRows.size} selected", style = MaterialTheme.typography.labelMedium)
-                        Text(Formatter.formatShortFileSize(context, selectedBytes) +
+                        Text("Selected size: " + Formatter.formatShortFileSize(context, selectedBytes) +
                             if (selectedUnknown) " + unknown size" else "",
                             modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                     }
@@ -1580,7 +1611,7 @@ fun ReviewScreen(
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 items(queue, key = { it.photoUri }) { item ->
-                    val photo = photosByUri[item.photoUri]
+                    val photo = pendingPhoto(item, photosByUri)
                     val isSelected = item.photoUri in selected
                     Box(
                         Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp))
@@ -1643,6 +1674,17 @@ fun ReviewScreen(
                                     modifier = Modifier.size(16.dp).testTag("reviewSelectedBadge:${item.photoUri}"))
                             }
                         }
+                        if (allQueues) {
+                            val trash = item.target == "trash"
+                            Surface(Modifier.align(Alignment.BottomEnd).padding(3.dp),
+                                shape = RoundedCornerShape(5.dp),
+                                color = if (trash) MaterialTheme.colorScheme.errorContainer else Color.Black.copy(alpha = .78f),
+                                contentColor = if (trash) MaterialTheme.colorScheme.onErrorContainer else Color.White) {
+                                Text(if (trash) "Trash" else item.destinationPath?.let { folderDisplayName(it, aliases) } ?: "Folder unavailable",
+                                    Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
                         val stateLabel = when (item.operationState) {
                             "pending" -> null
                             "in_flight" -> "Awaiting verification"
@@ -1650,7 +1692,7 @@ fun ReviewScreen(
                             else -> "Check status"
                         }
                         if (stateLabel != null) {
-                            Text(stateLabel, Modifier.align(Alignment.BottomStart)
+                            Text(stateLabel, Modifier.align(if (allQueues) Alignment.TopStart else Alignment.BottomStart)
                                 .background(Color.Black.copy(alpha = 0.78f)).padding(3.dp),
                                 color = Color.White, style = MaterialTheme.typography.labelSmall)
                         }
@@ -1697,27 +1739,28 @@ fun ReviewScreen(
                                 enabled = !busy && selected.isNotEmpty())
                             DropdownMenuItem(text = { Text("Keep selected") },
                                 onClick = { overflow = false; confirmKeep = true },
-                                enabled = !busy && selectedRows.isNotEmpty() && selectedRows.all { photosByUri[it.photoUri] != null })
+                                enabled = !busy && selectedRows.isNotEmpty() && selectedRows.all { pendingPhoto(it, photosByUri) != null })
                             DropdownMenuItem(text = { Text("Remove from list") },
-                                onClick = { overflow = false; onRemove(selected) },
+                                onClick = { overflow = false; if (selectedRows.size > 1) confirmRemove = selectedRows else onRemove(selected) },
                                 enabled = !busy && selected.isNotEmpty())
                         }
                     }
                     val oneQueue = selectedRows.map { it.target to it.destinationPath }.distinct().size == 1
-                    val executeLabel = (if (isTrash || allQueues && selectedRows.all { it.target == "trash" })
-                        "Move to trash (" else "Move (") + selectedRows.size + ")"
+                    val executesTrash = isTrash || allQueues && selectedRows.isNotEmpty() && selectedRows.all { it.target == "trash" }
+                    val executeLabel = if (selectedRows.isNotEmpty() && !oneQueue) "Select one destination"
+                        else (if (executesTrash) "Move to trash (" else "Move (") + selectedRows.size + ")"
                     Button(enabled = !busy && selectedRows.isNotEmpty() && oneQueue && selectedRows.all(canExecute), onClick = { onExecute(selectedRows.map { it.photoUri }.toSet()) },
-                        colors = if (isTrash) ButtonDefaults.buttonColors(
+                        colors = if (executesTrash) ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError
                         ) else ButtonDefaults.buttonColors(),
                         modifier = Modifier.weight(1f)
                             // Keep the Material Button's normal merged semantics.
                             // Native accessibility may expose its Text as a child.
-                            .testTag("reviewExecute:${if (isTrash) "trash" else "move"}"),
+                            .testTag("reviewExecute:${if (executesTrash) "trash" else "move"}"),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                     ) {
-                        Icon(if (isTrash) Icons.Default.Delete else Icons.Default.Folder,
+                        Icon(if (executesTrash) Icons.Default.Delete else Icons.Default.Folder,
                             contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(executeLabel)
@@ -1725,6 +1768,13 @@ fun ReviewScreen(
                 }
             }
         }
+    }
+    confirmRemove?.let { rows ->
+        AlertDialog(onDismissRequest = { confirmRemove = null }, title = { Text("Remove ${rows.size} pending items?") },
+            text = { Text("These local decisions will be removed from the pending list. No files are changed.") },
+            confirmButton = { TextButton(enabled = !busy && rows.all { it in queue && it.photoUri in selected },
+                onClick = { confirmRemove = null; onRemove(rows.map { it.photoUri }.toSet()) }) { Text("Remove") } },
+            dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text("Cancel") } })
     }
     if (confirmKeep) AlertDialog(onDismissRequest = { confirmKeep = false },
         title = { Text("Keep selected media?") },
@@ -1752,7 +1802,20 @@ fun ReviewScreen(
                             RadioButton(current == key, onClick = { choose(key) }); Text(label)
                         } }
                     }
-                    if (allQueues) options("Queue", listOf("all" to "All", "folder" to "Folders", "trash" to "Trash"), draft.target) { draft = draft.copy(target = it) }
+                    if (allQueues) {
+                        options("Queue", listOf("all" to "All", "folder" to "Folders", "trash" to "Trash"), draft.target) {
+                            draft = draft.copy(target = it, destination = null)
+                        }
+                        if (draft.target != "trash") {
+                            val destinations = wholeQueue.mapNotNull { it.destinationPath }.distinct().sorted()
+                            val choices = listOf("" to "Any destination") + destinations.map {
+                                it to (folderDisplayName(it, aliases) + " · " + it)
+                            }
+                            options("Destination", choices, draft.destination.orEmpty()) {
+                                draft = draft.copy(destination = it.takeIf(String::isNotEmpty))
+                            }
+                        }
+                    }
                     options("Media", listOf("all" to "All media", "photo" to "Photos", "video" to "Videos"), draft.media) { draft = draft.copy(media = it) }
                     options("Status", listOf("all" to "All states", "pending" to "Pending", "failed" to "Needs attention", "in_flight" to "Awaiting verification"), draft.state) { draft = draft.copy(state = it) }
                     options("Size", listOf("all" to "Any size", "small" to "Under 1 MB", "medium" to "1–10 MB", "large" to "10 MB or more", "unknown" to "Unknown"), draft.size) { draft = draft.copy(size = it) }
@@ -1783,6 +1846,12 @@ fun ReviewScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showingErrors = false }) { Text("Close") }
+            },
+            dismissButton = {
+                if (problemEntries.any { it.operationState == "in_flight" })
+                    TextButton(enabled = !busy, onClick = { showingErrors = false; onRetryVerification() }) {
+                        Text("Retry verification")
+                    }
             }
         )
     }

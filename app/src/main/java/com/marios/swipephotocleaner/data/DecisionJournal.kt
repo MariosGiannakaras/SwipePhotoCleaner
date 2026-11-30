@@ -43,7 +43,8 @@ data class DecisionPredecessor(
 )
 
 fun PendingDecision.matchesSource(photo: GalleryPhoto): Boolean =
-    photoUri == photo.uri.toString() && sourceSize != null && photo.sizeKnown && sourceSize == photo.size &&
+    photoUri == photo.uri.toString() && sourceVersion != null && sourceVersion == photo.databaseVersion &&
+        sourceAddedGeneration != null && sourceAddedGeneration == photo.addedGeneration && sourceSize != null && photo.sizeKnown && sourceSize == photo.size &&
         (sourceGeneration == null || sourceGeneration == photo.generation) &&
         modifiedMs != null && modifiedMs == photo.modifiedMs && originalPath == photo.path &&
         originalName == photo.name && captureMs == photo.captureMs && sourceVolume == photo.volume
@@ -68,10 +69,11 @@ private fun fingerprint(vararg fields: Any?): String {
 }
 
 fun GalleryPhoto.decisionIdentity(): String = fingerprint(uri, id, volume, path, name, captureMs,
-    modifiedMs, size, generation, kind.name, durationMs)
+    modifiedMs, size, generation, kind.name, durationMs, databaseVersion, addedGeneration)
 
-fun GalleryPhoto.hasDecisionIdentity(): Boolean = generation?.let { it > 0 } == true ||
-    (sizeKnown && size > 0 && modifiedMs?.let { it > 0 } == true)
+fun GalleryPhoto.hasDecisionIdentity(): Boolean = !databaseVersion.isNullOrBlank() &&
+    addedGeneration?.let { it > 0 } == true && (generation?.let { it > 0 } == true ||
+        (sizeKnown && size > 0 && modifiedMs?.let { it > 0 } == true))
 
 fun PendingDecision.decisionFingerprint(): String {
     val original = arrayOf<Any?>(photoUri, destinationPath, target, originalPath, sourceVolume,
@@ -79,7 +81,9 @@ fun PendingDecision.decisionFingerprint(): String {
         expectedSha256, operationState, errorMessage, queuedAt)
     // Historical events and predecessor snapshots must retain their exact v10
     // fingerprint when the migration cannot supply a generation.
-    return if (sourceGeneration == null) fingerprint(*original)
+    return if (sourceVersion != null || sourceAddedGeneration != null)
+        fingerprint(*original, sourceGeneration, sourceVersion, sourceAddedGeneration)
+    else if (sourceGeneration == null) fingerprint(*original)
     else fingerprint(*original, sourceGeneration)
 }
 

@@ -734,7 +734,8 @@ class SimilarityDeviceTest {
         node("Inspect and choose local decisions")
         val aPhoto = inputs.single { it.uri == a }
         val pendingA = PendingDecision(a.toString(), null, "trash", aPhoto.path,
-            aPhoto.volume, aPhoto.name, aPhoto.captureMs, aPhoto.modifiedMs, sourceSize = aPhoto.size)
+            aPhoto.volume, aPhoto.name, aPhoto.captureMs, aPhoto.modifiedMs, sourceSize = aPhoto.size, sourceGeneration = aPhoto.generation,
+                sourceVersion = aPhoto.databaseVersion, sourceAddedGeneration = aPhoto.addedGeneration)
         val keptB = KeepReview(b.toString())
         val excluded = ExcludedFolder(directory)
         assertNull(dao.pendingFor(a.toString()))

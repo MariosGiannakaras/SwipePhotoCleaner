@@ -92,4 +92,23 @@ class EmbeddingIndexTest {
             fail("Expected cancellation")
         } catch (_: kotlinx.coroutines.CancellationException) { }
     }
+    @Test fun denseIdenticalEmbeddingsStillVerifyIndividualEvidence() = runBlocking {
+        val q = quantized(vector(Random(42)))
+        val inputs = (0 until 1000).toList()
+        var reads = 0
+        var comparisons = 0
+        val started = System.nanoTime()
+        val expectedCosine = PhotoSimilarity.cosine(q, q)
+        val groups = EmbeddingGrouping.cluster(inputs, { reads++; q.copyOf() }, { a, b, cosine ->
+            comparisons++
+            assertEquals(expectedCosine, cosine, 0.0)
+            // Different per-photo evidence must not be hidden by equal embeddings.
+            a % 2 == b % 2
+        })
+        assertEquals(inputs.size, reads)
+        assertEquals(2, groups.size)
+        assertEquals(inputs, groups.flatten().sorted())
+        assertTrue(groups.all { group -> group.all { it % 2 == group.first() % 2 } })
+        println("DENSE_REPEATED_EMBEDDINGS n=${inputs.size} pairs=$comparisons elapsedMs=${(System.nanoTime()-started)/1_000_000}")
+    }
 }

@@ -14,7 +14,7 @@ import java.util.UUID
 
 /** Process-local, one-shot authorization; never persisted or restarted. */
 internal object MediaBatchRuntime {
-    data class Ticket(val id: String, val uris: Set<String>, val trash: Boolean, val destination: String?)
+    data class Ticket(val id: String, val uris: Set<String>, val trash: Boolean, val destination: String?, val fingerprints: Map<String, String>)
     data class Result(val id: String, val message: String, val success: Boolean = false)
     val queueLock = Mutex()
     val busy = MutableStateFlow(false)
@@ -26,10 +26,11 @@ internal object MediaBatchRuntime {
     private var ticket: Ticket? = null
     private var activeId: String? = null
 
-    @Synchronized private fun reserve(uris: Set<String>, trash: Boolean, destination: String?): Ticket? {
-        if (!ConsentBatch.isWithinLimit(uris.size) || (trash != (destination == null)) ||
+    @Synchronized private fun reserve(uris: Set<String>, trash: Boolean, destination: String?, fingerprints: Map<String, String>): Ticket? {
+        if (!ConsentBatch.isWithinLimit(uris.size) || fingerprints.keys != uris ||
+            !ConsentBatch.sameSnapshots(fingerprints, fingerprints) || (trash != (destination == null)) ||
             !busy.compareAndSet(false, true)) return null
-        return Ticket(UUID.randomUUID().toString(), uris.toSet(), trash, destination).also {
+        return Ticket(UUID.randomUUID().toString(), uris.toSet(), trash, destination, fingerprints.toMap()).also {
             ticket = it
             activeId = it.id
         }
@@ -37,8 +38,8 @@ internal object MediaBatchRuntime {
 
     /** Called synchronously only after Activity.RESULT_OK. Transfer the exact
      * write grants using ClipData so finishing the Activity does not lose them. */
-    fun launch(context: Context, uris: Set<String>, trash: Boolean, destination: String?): String? {
-        val request = reserve(uris, trash, destination) ?: return null
+    fun launch(context: Context, uris: Set<String>, trash: Boolean, destination: String?, fingerprints: Map<String, String>): String? {
+        val request = reserve(uris, trash, destination, fingerprints) ?: return null
         try {
             val parsed = request.uris.map(Uri::parse)
             check(parsed.all { it.scheme == "content" && it.authority == "media" })

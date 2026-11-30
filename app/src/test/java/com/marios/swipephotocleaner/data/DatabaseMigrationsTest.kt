@@ -126,7 +126,7 @@ class DatabaseMigrationsTest {
             }
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
                 .addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
-                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5, DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7, DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10, DatabaseMigrations.MIGRATION_10_11)
+                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5, DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7, DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10, DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12)
                 .allowMainThreadQueries()
                 .build()
             try {
@@ -155,6 +155,8 @@ class DatabaseMigrationsTest {
                 assertEquals("legacy.jpg", original.originalName)
                 assertNull(original.sourceSize)
                 assertNull(original.sourceGeneration)
+                assertNull(original.sourceVersion)
+                assertNull(original.sourceAddedGeneration)
                 assertEquals(SortProgress("pair:9", 123L, 7L), migrated.dao().progressFor("pair:9"))
                 val updated = SortProgress("pair:9", 123L, 7L, "0123-4567")
                 migrated.dao().saveProgress(updated)
