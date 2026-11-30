@@ -7,6 +7,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: 9a94934f5099dba04ecdabce4a790fa1bc08a97e
 
+## Exact-source CI #166 dispatch — F166-01/02 pending verification (2026-12-01)
+
+[CI #166](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46536273897) API confirms IN_PROGRESS on `0d74bafafb16e4dd7a9a85a42adca234cb17eb52`, tree `f7efad3a2fb2825f43d42a2c4dd3aee8ad01c2ef`; all 11 changed blobs and full tree independently matched the local pre-CI staged source. Three active jobs connected 142262931597, extra 142262931388, recovery 142262930954. Strict expected inventories 194 JVM, 36+31 native, 69 Android signatures, 134 frames, nine recovery stages. Both source fixes remain open pending actual verification; prior #165 is exact evidence for prior source only. Audit release gate demonstrably fails closed. No Build APK dispatch.
+
 ## Independent chained follow-up — navigation, draft continuity and whole-app product logic (2026-12-01)
 
 Started with clean main/audit-verification `de7aa2737954020825a26c3c06a48e3637aa240e`, exact prior runtime source `9a94934f5099dba04ecdabce4a790fa1bc08a97e` and verified CI #165. Reconciled AGENTS/PLAN/current STATUS and prior findings; examined actual root route readiness, ViewModel authority, Room transactions, scope and comparison membership, pending filters/selection, permission and consent boundaries, provider recovery, configuration and folder editor. No repeat implementation of R1–R4, U1–U3 or formerly resolved 19+7 findings without new evidence. Two new coupled readiness defects are confirmed by the mounted/unmounted execution paths, fixed in source, **not yet closed by runtime evidence**.
