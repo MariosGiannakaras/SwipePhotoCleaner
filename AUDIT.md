@@ -7,6 +7,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: dcfe5582247de90b7c31b7731c5a41e057deb58a
 
+## 2026-11-30 — independent embedding retrieval and geometric registration (OPEN)
+
+Targeted 9/9 JVM PASS. Actual pinned MobileNet host benchmark (28 public source photos, 252 inputs) improved candidate recall from 210/1494 to 296/1494 correct same-scene pairs, with zero observed cross-scene matches among 30,132 negatives; four approximate-index misses, complete-link group output 207 same-scene pairs and no observed cross-scene pairs in 43 groups. This is a bounded host corpus, not Android throughput, strict-copy recall, or population precision. No extra model/dependency; all eligible cold photos now require embedding, so device cost must be measured. Quarter-turn/moderate crop fallback is conservative and tested; original-coordinate masks remain read-only. Strict JVM inventory 147; full Android compile/native/visual tests pending. See STATUS and source benchmarks. All three findings remain OPEN; no release or CI authorization.
+
 ## 2026-11-30 — scope clarification and partial compile evidence (OPEN)
 
 User explicitly excludes OCR and document recognition; photographs are the priority. Earlier OCR research is historical and superseded. No OCR implementation/model/dependency. Keep minimal image-visual verification, screenshot exact-byte safety, existing heatmap and storage. Android SDK + pinned AndroidX/MediaPipe compile-only slice of actual data sources/core succeeded with temporary identity/cache interfaces; full Gradle/Compose/Room and native/visual evidence still pending. Open findings and APK gates unchanged.

@@ -76,6 +76,18 @@ object PhotoSimilarity {
             ((aCenter != null && distance(aCenter, b.hash) <= 6) ||
                 (bCenter != null && distance(a.hash, bCenter) <= 6))
 
+    /** Exact cosine confirmation is independent of how a candidate was found.
+     * Existing perceptual evidence permits the calibrated .90 threshold;
+     * a purely embedding-retrieved pair requires stronger evidence, and
+     * different shapes/colors remain excluded. Never classifies a duplicate.
+     */
+    fun similarEvidence(a: VisualFingerprint, b: VisualFingerprint, captureA: Long?,
+                        captureB: Long?, aCenter: Long?, bCenter: Long?, cosine: Double): Boolean {
+        if (!a.textured || !b.textured || cosine < .90 || !compatible(a, b, 55)) return false
+        return similarCandidate(a, b, captureA, captureB) ||
+            centerCropCandidate(a, b, aCenter, bCenter) || cosine >= .92
+    }
+
     fun quantize(vector: FloatArray): ByteArray? {
         if (vector.isEmpty() || vector.any { !it.isFinite() }) return null
         val norm = sqrt(vector.sumOf { it.toDouble() * it })

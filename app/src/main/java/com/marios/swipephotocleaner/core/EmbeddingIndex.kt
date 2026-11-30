@@ -1,0 +1,142 @@
+package com.marios.swipephotocleaner.core
+
+/**
+ * Bounded angular locality-sensitive index for the already quantized embedding.
+ * It proposes candidates, never decides a match. Eight independent 16-bit
+ * random-projection tables, including the one-bit neighbours, avoid a full
+ * all-gallery vector comparison. The fixed seed makes repeated scans stable.
+ * Compact integer chains store one entry per group representative per table.
+ */
+class EmbeddingIndex(private val capacity: Int, private val limit: Int = 512) {
+    companion object {
+        private const val DIMENSIONS = 1024
+        private const val TABLES = 8
+        private const val BITS = 16
+        private const val SAMPLES = 64
+        private val projections = java.util.Random(0x535043L).let { rng ->
+            Array(TABLES * BITS) {
+                IntArray(SAMPLES) { (rng.nextInt(DIMENSIONS) shl 1) or rng.nextInt(2) }
+            }
+        }
+    }
+
+    init { require(capacity >= 0 && limit > 0) }
+    private val heads = Array(TABLES) { IntArray(1 shl BITS) { -1 } }
+    private val links = Array(TABLES) { IntArray(capacity) { -1 } }
+    private val added = BooleanArray(capacity)
+
+    data class Candidates(val ids: List<Int>, val limited: Boolean)
+
+    fun signature(vector: ByteArray, check: () -> Unit = {}): IntArray {
+        require(vector.size == DIMENSIONS)
+        return IntArray(TABLES) { table ->
+            check()
+            var key = 0
+            for (bit in 0 until BITS) {
+                var sum = 0
+                for (sample in projections[table * BITS + bit]) {
+                    val v = vector[sample ushr 1].toInt()
+                    sum += if (sample and 1 == 0) v else -v
+                }
+                if (sum >= 0) key = key or (1 shl bit)
+            }
+            key
+        }
+    }
+
+    fun add(signature: IntArray, id: Int) {
+        require(signature.size == TABLES && id in 0 until capacity && !added[id])
+        added[id] = true
+        for (table in 0 until TABLES) {
+            val key = signature[table]
+            require(key in heads[table].indices)
+            links[table][id] = heads[table][key]
+            heads[table][key] = id
+        }
+    }
+
+    fun candidates(signature: IntArray, check: () -> Unit = {}): Candidates {
+        require(signature.size == TABLES && signature.all { it in 0 until (1 shl BITS) })
+        val found = LinkedHashSet<Int>()
+        // Prefer exact signature buckets, then round-robin one-bit neighbors.
+        // A dense bucket must not consume the entire budget before other
+        // tables can contribute their candidates.
+        fun collect(probeCount: Int, key: (Int, Int) -> Int): Boolean {
+            val cursors = IntArray(TABLES * probeCount) { i ->
+                heads[i % TABLES][key(i % TABLES, i / TABLES)]
+            }
+            while (true) {
+                check()
+                var active = false
+                for (i in cursors.indices) {
+                    val id = cursors[i]
+                    if (id < 0) continue
+                    active = true
+                    cursors[i] = links[i % TABLES][id]
+                    if (id !in found) {
+                        if (found.size == limit) return false
+                        found += id
+                    }
+                }
+                if (!active) return true
+            }
+        }
+        val exact = collect(1) { table, _ -> signature[table] }
+        if (!exact) return Candidates(found.toList(), true)
+        val near = collect(BITS) { table, bit -> signature[table] xor (1 shl bit) }
+        return Candidates(found.toList(), !near)
+    }
+}
+
+/**
+ * Independent embedding retrieval with a complete-link evidence check.
+ * One representative is enough for candidate lookup (every accepted member
+ * must also match that representative). Candidate limits are reported to the
+ * caller, never passed off as a complete scan. No limit on the group size.
+ */
+object EmbeddingGrouping {
+    suspend fun <T> cluster(
+        items: List<T>,
+        vector: (T) -> ByteArray,
+        matches: (T, T, Double) -> Boolean,
+        check: () -> Unit = {},
+        onLimited: (T) -> Unit = {},
+        progress: suspend (Int, Int) -> Unit = { _, _ -> }
+    ): List<List<T>> {
+        val index = EmbeddingIndex(items.size)
+        val groups = mutableListOf<MutableList<T>>()
+        for ((position, item) in items.withIndex()) {
+            check()
+            val v = vector(item)
+            val signature = index.signature(v, check)
+            val candidates = index.candidates(signature, check)
+            if (candidates.limited) onLimited(item)
+            var best = -1
+            var bestWorst = Double.NEGATIVE_INFINITY
+            for (candidate in candidates.ids) {
+                check()
+                var worst = 1.0
+                var valid = true
+                for (member in groups[candidate]) {
+                    check()
+                    val cosine = PhotoSimilarity.cosine(v, vector(member))
+                    if (!matches(item, member, cosine)) { valid = false; break }
+                    worst = minOf(worst, cosine)
+                    if (worst < bestWorst) { valid = false; break }
+                }
+                if (valid && (worst > bestWorst || worst == bestWorst &&
+                        (best < 0 || groups[candidate].size > groups[best].size ||
+                            groups[candidate].size == groups[best].size && candidate < best))) {
+                    best = candidate
+                    bestWorst = worst
+                }
+            }
+            if (best < 0) {
+                index.add(signature, groups.size)
+                groups += mutableListOf(item)
+            } else groups[best] += item
+            if (position % 16 == 15 || position == items.lastIndex) progress(position + 1, items.size)
+        }
+        return groups
+    }
+}

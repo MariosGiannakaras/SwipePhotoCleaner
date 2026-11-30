@@ -196,7 +196,7 @@ internal fun SimilaritySheet(
                 }
                 if (current.skipped > 0) Text("${current.skipped} photos could not be fully checked.",
                     style = MaterialTheme.typography.bodySmall)
-                if (current.aiUnavailable) Text("AI unavailable. Exact and visual matches are still available.",
+                if (current.aiUnavailable) Text("AI unavailable for some photos. Exact, visual and cached matches may still be available.",
                     style = MaterialTheme.typography.bodySmall)
                 if (current.cacheUnavailable) Text("Scan cache unavailable; next scan may take longer.",
                     style = MaterialTheme.typography.bodySmall)

@@ -1,5 +1,10 @@
 # SwipePhotoCleaner
 
+### Current N06/N07 technical selection (2026-11-30)
+
+Reuse one pinned MobileNet V3 Small embedding and conservative angular LSH independent of perceptual hash; verify candidates by exact cosine and photo-compatibility gates, then complete-link groups. Keep SHA-256/existing pHash and local visual-copy verification as distinct evidence. Real pinned-model host corpus supports the selected retrieval path (210→296 correct candidate pairs, zero observed false pairs on that corpus); physical device cost and strict duplicate recall remain gates. Do not add an alternative model or OCR without an independently justified scope change. On-demand heatmap uses conservative translation/quarter-turn/moderate crop registration, luminance normalization and local structural/color residual, transparent outside reliable overlap; do not misrepresent failed alignment. No mutation of originals.
+
+
 ## Product decisions
 
 An English-language Android photo organizer for the user's Samsung / Android 17 setup. Folder names retain their actual spelling and language. The primary collection is the accessible, locally indexed gallery. Reflect limited access accurately. System dialogs can follow the device language. Use Kotlin, Jetpack Compose, Room for durable decisions and MediaStore for supported media operations.

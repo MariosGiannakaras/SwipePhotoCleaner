@@ -9,6 +9,7 @@ import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.imageembedder.ImageEmbedder
 import com.marios.swipephotocleaner.core.SimilarityGrouping
+import com.marios.swipephotocleaner.core.EmbeddingGrouping
 import com.marios.swipephotocleaner.core.PhotoQuality
 import com.marios.swipephotocleaner.core.PhotoSimilarity
 import com.marios.swipephotocleaner.core.SimilarityKind
@@ -240,20 +241,28 @@ class SimilarityScanner(private val context: Context) {
         }
         try {
             val eligible = remaining.filter { it.representative.visual?.textured == true && !it.screenshot }
-            progress(SimilarityProgress(SimilarityKind.SIMILAR.label, 0, eligible.size))
-            val clusters = SimilarityGrouping.cluster(eligible, 18,
-                hash = { it.representative.visual!!.hash }, matches = { first, second ->
+            // Do not gate inference by pHash: even distant hashes can describe
+            // near-identical camera shots. Sequential bounded decodes and the
+            // generation-keyed cache keep memory/IO predictable.
+            progress(SimilarityProgress("Analyzing photos", 0, eligible.size))
+            val embedded = ArrayList<Atom>(eligible.size)
+            for ((position, atom) in eligible.withIndex()) {
+                job.ensureActive()
+                if (vector(atom.representative) != null) embedded += atom
+                else skipped += atom.representative.photo.uri.toString()
+                if (position % 16 == 15 || position == eligible.lastIndex)
+                    progress(SimilarityProgress("Analyzing photos", position + 1, eligible.size))
+            }
+            progress(SimilarityProgress(SimilarityKind.SIMILAR.label, 0, embedded.size))
+            val clusters = EmbeddingGrouping.cluster(embedded,
+                vector = { it.representative.cached.vector!! },
+                matches = { first, second, cosine ->
                     val a = first.representative; val b = second.representative
-                    if (!PhotoSimilarity.similarCandidate(a.visual!!, b.visual!!,
-                            a.photo.captureMs, b.photo.captureMs) &&
-                        !PhotoSimilarity.centerCropCandidate(a.visual!!, b.visual!!, a.cached.centerHash, b.cached.centerHash)) false
-                    else {
-                        val av = vector(a); val bv = vector(b)
-                        av != null && bv != null && PhotoSimilarity.cosine(av, bv) >= 0.93
-                    }
+                    PhotoSimilarity.similarEvidence(a.visual!!, b.visual!!,
+                        a.photo.captureMs, b.photo.captureMs, a.cached.centerHash, b.cached.centerHash, cosine)
                 }, check = { job.ensureActive() },
-                progress = { done, total -> progress(SimilarityProgress(SimilarityKind.SIMILAR.label, done, total)) },
-                alternateHash = { it.representative.cached.centerHash })
+                onLimited = { atom -> skipped += atom.members.map { it.photo.uri.toString() } },
+                progress = { done, total -> progress(SimilarityProgress(SimilarityKind.SIMILAR.label, done, total)) })
             val used = mutableSetOf<Atom>()
             clusters.filter { it.size > 1 }.forEach { append(SimilarityKind.SIMILAR, it); used += it }
             remaining = remaining.filterNot { it in used }

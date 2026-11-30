@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import com.marios.swipephotocleaner.core.PhotoDifference
+import com.marios.swipephotocleaner.core.PhotoRegistration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -76,12 +77,24 @@ internal suspend fun readPairDifferences(context: Context, a: GalleryPhoto, b: G
     val first=differenceRaster(context,a,maxSide)
     job.ensureActive()
     val second=differenceRaster(context,b,maxSide)
-    val result=compareRasters(first,second,{ job.ensureActive() },true) ?: return@withContext null
+    val direct=compareRasters(first,second,{ job.ensureActive() },true)
+    val geometry=if (direct == null)
+        PhotoRegistration.compare(first.pixels,first.width,first.height,
+            second.pixels,second.width,second.height) { job.ensureActive() }
+    else null
+    if (direct == null && geometry == null) return@withContext null
     if (!catalog.matchesCurrent(a) || !catalog.matchesCurrent(b)) return@withContext null
     job.ensureActive()
-    val secondMask = Bitmap.createBitmap(result.second,first.width,first.height,Bitmap.Config.ARGB_8888)
-    val projected = Bitmap.createScaledBitmap(secondMask,second.width,second.height,false)
-    if (projected !== secondMask) secondMask.recycle()
-    PairDifferences(Bitmap.createBitmap(result.first,first.width,first.height,Bitmap.Config.ARGB_8888),
-        projected,result.overlap)
+    if (geometry != null) {
+        PairDifferences(Bitmap.createBitmap(geometry.first,first.width,first.height,Bitmap.Config.ARGB_8888),
+            Bitmap.createBitmap(geometry.second,second.width,second.height,Bitmap.Config.ARGB_8888),
+            geometry.overlap)
+    } else {
+        val result=requireNotNull(direct)
+        val secondMask = Bitmap.createBitmap(result.second,first.width,first.height,Bitmap.Config.ARGB_8888)
+        val projected = Bitmap.createScaledBitmap(secondMask,second.width,second.height,false)
+        if (projected !== secondMask) secondMask.recycle()
+        PairDifferences(Bitmap.createBitmap(result.first,first.width,first.height,Bitmap.Config.ARGB_8888),
+            projected,result.overlap)
+    }
 }
