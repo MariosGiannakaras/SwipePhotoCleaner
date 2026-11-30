@@ -1,13 +1,16 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: ae12745d7d849274426ef3efe2625726cd5f5b11
+AUDIT_STATUS: PENDING
+OPEN_BLOCKING_FINDINGS: 19
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+AUDITED_SOURCE_COMMIT: PENDING
 
-## Final pre-APK Phase 1–3 sign-off — 2026-11-30, v0.1.5
+## Reopened independent audit — 2026-11-30 (current)
+The user supplied 19 independently verifiable hypotheses for main `772afa45c915ccea4566e8a3e2b14ebd5eb849bc`. Reopen the gate: the earlier PASS below is historical, not a sign-off for the newly requested scope. Deployment is authorized only after implementation, exact-source integrated validation and independent reconciliation. No release APK now. The current work branch `audit-verification` carries the source checkpoint and detailed current finding dispositions; merge only after its applicable checks and causal review. Do not dispatch CI just because a partial checkpoint exists.
+
+## Historical final pre-APK Phase 1–3 sign-off — 2026-11-30, v0.1.5
 
 **PASS on exact source `ae12745d7d849274426ef3efe2625726cd5f5b11`; no known unresolved release-blocking source finding in the validated scope.** This supersedes PENDING/OPEN and historical next-step wording below; it does not erase the original failures. [Integrated CI #157](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46419347272) actually checked out that SHA in all three independent jobs and every job completed SUCCESS. The current main handoff `a037c6fa47e585005dc0f8c3a82c48f98cfbc3b8` differs from that source only in STATUS.md. No production, build, test or tool change after the run. The exact 98 host tests passed per lane (294 executions), 160/160 JVM and 34+30/64 connected methods with zero failure/error/skip/duplicate/missing/unexpected and intact strict source-derived inventories; all 9 recovery stages PASS. Retrieved each actual job log, not just workflow status, and matched all mandatory captured WebP identities to the committed capture inventories.
 

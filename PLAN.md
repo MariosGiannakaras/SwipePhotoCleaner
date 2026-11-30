@@ -1,6 +1,9 @@
 # SwipePhotoCleaner
 
-### Current release hold (2026-11-30)
+### Current independent pre-deploy audit (2026-11-30)
+The latest user instruction is to independently verify all 19 new audit hypotheses, implement evidence-backed fixes, validate all affected workflows and then proceed with normal deploy. This supersedes the previous authorization hold **only when the new Phase 1–3 gates pass**. The old CI #157 PASS is historical; do not build or publish a release on an open audit. Preserve the original product decision that Keep in Keep/Trash does not complete folder sorting; defer is not classified; distinguish local corrections from verified physical operations. No new screen, destructive automatic action, unrelated redesign, or source of truth based solely on audit proposals. Keep existing milestones and record actual validation.
+
+### Historical release hold (2026-11-30)
 
 User explicitly instructed ‘Κάνε τα πάντα μέχρι πριν την δημιουργία του apk’ on 2026-11-30. Validation-only hold lifted; finish Phases 1–3, including integrated CI with the previously approved ephemeral, non-distributed debug app/test/fixture inside the emulator. **Final APK hold remains: do not dispatch Build APK, package/sign/deliver/publish the release, or start Phase 4 until the user explicitly authorizes it.** Full validation and audit gates remain unchanged.
 
