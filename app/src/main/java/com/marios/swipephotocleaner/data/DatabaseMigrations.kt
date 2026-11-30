@@ -93,4 +93,12 @@ object DatabaseMigrations {
             db.execSQL("ALTER TABLE decision_predecessors ADD COLUMN prior_sourceAddedGeneration INTEGER")
         }
     }
+
+    val MIGRATION_12_13 = object : Migration(12, 13) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // Existing intentional events (including legacy in-place Keep)
+            // retain ID order. Do not infer chronology from wall-clock times.
+            db.execSQL("ALTER TABLE decision_events ADD COLUMN undoOrderId INTEGER")
+        }
+    }
 }

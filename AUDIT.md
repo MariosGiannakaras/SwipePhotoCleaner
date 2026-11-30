@@ -1,11 +1,22 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
+AUDIT_STATUS: PENDING
+OPEN_BLOCKING_FINDINGS: 4
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: 13528edd220afaf612d20d7537e2ce6eaef877b0
+
+## Follow-up regression audit (four hypotheses, baseline 8c0f8a0 / #162)
+
+Final APK remains held. Earlier seven and 19 findings remain reconciled on the exact historical #162/#161 evidence. Targeted review of the new delta:
+
+- R1 confirmed: fresh post-move Keep storage ID incorrectly wins latest/read/newer Undo queries despite retaining the original review timestamp. Actual SQLite query reproduction: intentional A id 1, B id 2, physical completion id 3, restored A id 4; old query chooses 4. Corrected with nullable original intentional `undoOrderId`, consistent effective-order queries and new-write guard, retaining new physical-boundary identity and no predecessor/cursor. Room 12→13 migration is additive (legacy NULL means ID; no timestamp inference). New SQLite probes choose B, reject newer-active bypass, then expose A; two focused Room/migration tests added (187 expected JVM). Prior physical boundary tests retained. Runtime not yet verified.
+- R2 confirmed: group suffix and order-specific hash in the history equality predicate omit successful work from the parent/equal-source history.
+- R3 confirmed: result membership intentionally remains stable, but Sort group affordance is keyed only to callback existence; verified eligible group can have fewer than two members without source identity changes.
+- R4 confirmed: observing sort_progress in the entire transactional decision projection reconstructs all pending/Keep/active/processed rows even for cursor-only updates. Actual query-count/SQLite measurement and correction pending.
+
+Latest code changes are scoped to these regressions. Phases 1–3 reopened pending consolidated exact-source CI after all corrections and local evidence; no new run or final APK.
 
 ## Follow-up audit reconciliation — CI #162 PASS, Phase 1–3 complete, final APK HELD (2026-11-30)
 

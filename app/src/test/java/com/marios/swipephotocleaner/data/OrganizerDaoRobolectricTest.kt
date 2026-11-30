@@ -628,6 +628,42 @@ class OrganizerDaoRobolectricTest {
         }
     }
 
+    @Test fun restoredKeepRetainsIntentionalUndoOrderAcrossRepeatedMovesAndClockChanges() = runBlocking {
+        val a = "chronology-a"
+        val b = "chronology-b"
+        // Wall-clock timestamps are explicitly not chronology.
+        assertTrue(dao.recordDecision(event(a, "keep").copy(createdAt = 200L), null))
+        val original = requireNotNull(dao.latestUndoEvent())
+        val bRow = pending(b)
+        assertTrue(dao.recordDecision(event(b, "folder", bRow).copy(createdAt = 100L), bRow))
+        val later = requireNotNull(dao.latestUndoEvent())
+        repeat(2) { iteration ->
+            val identity = if (iteration == 0) original.identity else "moved-0"
+            val aRow = pending(a)
+            assertTrue(dao.recordDecision(event(a, "folder", aRow, mode = "pair:${iteration + 1}", identity = identity), aRow))
+            dao.completeVerifiedMove(a, "moved-$iteration")
+            val restored = requireNotNull(dao.activeEventFor(a))
+            assertTrue(restored.id > later.id)
+            assertEquals(original.id, restored.undoOrderId)
+            assertEquals(original.createdAt, restored.createdAt)
+            assertNull(dao.predecessorFor(restored.id))
+            assertNull(restored.expectedCursor())
+            assertEquals(later, dao.latestUndoEvent())
+            assertEquals(listOf(later, restored), dao.decisionSnapshot().undoEvents)
+            assertEquals(listOf(later), dao.newerActiveEvents(restored.id))
+            assertTrue(dao.newerActiveEvents(later.id).isEmpty())
+            assertEquals(LocalUndoResult.STALE, dao.undoRecorded(restored.id, restored.identity))
+        }
+        assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoRecorded(later.id, later.identity))
+        assertNull(dao.pendingFor(b))
+        val restored = requireNotNull(dao.latestUndoEvent())
+        assertEquals(a, restored.photoUri)
+        assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoRecorded(restored.id, restored.identity))
+        assertNull(dao.keptFor(a))
+        assertNull(dao.pendingFor(a))
+        assertEquals(2, dao.decisionSnapshot().processedEvents.size)
+    }
+
     @Test fun legacyRestoredKeepCannotUndoAcrossPhysicalCompletion() = runBlocking {
         val uri = "legacy-boundary"
         val row = pending(uri)

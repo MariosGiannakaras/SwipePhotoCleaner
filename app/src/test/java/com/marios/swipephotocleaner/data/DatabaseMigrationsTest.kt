@@ -57,6 +57,41 @@ class DatabaseMigrationsTest {
         } finally { context.deleteDatabase(name) }
     }
 
+    @Test fun undoOrderMigrationPreservesLegacyEventIdentityAndChronology() {
+        val context = RuntimeEnvironment.getApplication()
+        val name = "undo-order-v12-test.db"
+        context.deleteDatabase(name)
+        try {
+            context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { db ->
+                db.execSQL("CREATE TABLE decision_events (id INTEGER PRIMARY KEY, identity TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+                db.execSQL("INSERT INTO decision_events VALUES (3, 'a', 200), (4, 'b', 100)")
+                db.version = 12
+            }
+            val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(name).callback(object : SupportSQLiteOpenHelper.Callback(13) {
+                    override fun onCreate(db: SupportSQLiteDatabase) = error("Unexpected fresh DB")
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                        DatabaseMigrations.MIGRATION_12_13.migrate(db)
+                    }
+                }).build()
+            val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
+            try {
+                helper.writableDatabase.query("SELECT id, identity, createdAt, undoOrderId FROM decision_events ORDER BY COALESCE(undoOrderId, id) DESC").use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals(4L, it.getLong(0))
+                    assertEquals("b", it.getString(1))
+                    assertEquals(100L, it.getLong(2))
+                    assertTrue(it.isNull(3))
+                    assertTrue(it.moveToNext())
+                    assertEquals(3L, it.getLong(0))
+                    assertEquals("a", it.getString(1))
+                    assertTrue(it.isNull(3))
+                    assertFalse(it.moveToNext())
+                }
+            } finally { helper.close() }
+        } finally { context.deleteDatabase(name) }
+    }
+
     @Test fun migrationAddsNullableSourceSizeWithoutChangingPendingRows() {
         val context = RuntimeEnvironment.getApplication()
         val name = "source-size-migration-probe.db"
@@ -126,7 +161,7 @@ class DatabaseMigrationsTest {
             }
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
                 .addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
-                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5, DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7, DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10, DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12)
+                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5, DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7, DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10, DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12, DatabaseMigrations.MIGRATION_12_13)
                 .allowMainThreadQueries()
                 .build()
             try {

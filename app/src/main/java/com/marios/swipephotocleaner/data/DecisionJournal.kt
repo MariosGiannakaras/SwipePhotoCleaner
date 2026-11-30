@@ -24,7 +24,9 @@ data class DecisionEvent(
     val expectedId: Long?,
     val expectedVolume: String?,
     val createdAt: Long,
-    val state: String = "active" // active, undone, invalid, revisited
+    val state: String = "active", // active, undone, invalid, revisited
+    // Only an automatic post-move Keep retains the original intentional order.
+    val undoOrderId: Long? = null
 ) {
     fun expectedCursor(): SortProgress? = if (modeKey != null && expectedCaptureMs != null && expectedId != null)
         SortProgress(modeKey, expectedCaptureMs, expectedId, expectedVolume) else null

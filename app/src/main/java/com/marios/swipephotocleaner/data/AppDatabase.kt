@@ -329,7 +329,7 @@ interface OrganizerDao {
         action IN ('keep','folder','trash') AND (modeKey = :base OR substr(modeKey,1,length(:base)+1) = :base || ':')""")
     suspend fun lastReviewedAt(base: String): Long?
 
-    @Query("SELECT * FROM decision_events WHERE state = 'active' ORDER BY id DESC")
+    @Query("SELECT * FROM decision_events WHERE state = 'active' ORDER BY COALESCE(undoOrderId, id) DESC, id DESC")
     fun observeUndoEvent(): Flow<List<DecisionEvent>>
 
     @Query("""SELECT * FROM decision_events WHERE state = 'active' AND
@@ -341,10 +341,13 @@ interface OrganizerDao {
     @Query("SELECT * FROM decision_events WHERE state = 'unresolved' ORDER BY id DESC")
     suspend fun unresolvedOperationEvents(): List<DecisionEvent>
 
-    @Query("SELECT * FROM decision_events WHERE state = 'active' ORDER BY id DESC LIMIT 1")
+    @Query("SELECT * FROM decision_events WHERE state = 'active' ORDER BY COALESCE(undoOrderId, id) DESC, id DESC LIMIT 1")
     suspend fun latestUndoEvent(): DecisionEvent?
 
-    @Query("SELECT * FROM decision_events WHERE state = 'active' AND id > :id ORDER BY id DESC")
+    @Query("""SELECT * FROM decision_events WHERE state = 'active' AND
+        (COALESCE(undoOrderId, id) > (SELECT COALESCE(undoOrderId, id) FROM decision_events WHERE id = :id) OR
+        (COALESCE(undoOrderId, id) = (SELECT COALESCE(undoOrderId, id) FROM decision_events WHERE id = :id) AND id > :id))
+        ORDER BY COALESCE(undoOrderId, id) DESC, id DESC""")
     suspend fun newerActiveEvents(id: Long): List<DecisionEvent>
 
     @Query("SELECT * FROM decision_events WHERE id = :id LIMIT 1")
@@ -368,7 +371,7 @@ interface OrganizerDao {
     @Transaction
     suspend fun recordDecision(event: DecisionEvent, item: PendingDecision?): Boolean {
         val uri = event.photoUri
-        if (event.id != 0L || event.state != "active" || pendingFor(uri) != null) return false
+        if (event.id != 0L || event.undoOrderId != null || event.state != "active" || pendingFor(uri) != null) return false
         if (event.modeKey != null && isProcessedInMode(uri, event.identity, baseSortMode(event.modeKey))) return false
         val existing = activeEventFor(uri)
         val sameReview = existing?.takeIf { it.identity == event.identity &&
@@ -501,7 +504,7 @@ interface OrganizerDao {
     @Query("SELECT * FROM keep_reviews")
     suspend fun readKept(): List<KeepReview>
 
-    @Query("SELECT * FROM decision_events WHERE state = 'active' ORDER BY id DESC")
+    @Query("SELECT * FROM decision_events WHERE state = 'active' ORDER BY COALESCE(undoOrderId, id) DESC, id DESC")
     suspend fun readActiveEvents(): List<DecisionEvent>
 
     @Query("SELECT * FROM decision_events WHERE state IN ('processed', 'processed_revisited') AND modeKey IS NOT NULL")
@@ -555,9 +558,11 @@ interface OrganizerDao {
         recordPhysicalCompletion(uri, movedIdentity)
         removePending(listOf(uri))
         if (previous != null && movedIdentity != null) {
-            // A new local Keep starts after the verified physical boundary.
-            // Preserve the original event and its predecessor as historical evidence.
+            // A fresh identity/event cuts the physical boundary, but automatic
+            // restoration is not a newer intentional user decision. Carry the
+            // original insertion order across repeated verified moves.
             insertEvent(previous.copy(id = 0, identity = movedIdentity, state = "active",
+                undoOrderId = previous.undoOrderId ?: previous.id,
                 previousCaptureMs = null, previousId = null, previousVolume = null,
                 expectedCaptureMs = null, expectedId = null, expectedVolume = null))
             markKept(KeepReview(uri, previous.createdAt))
@@ -713,7 +718,7 @@ interface OrganizerDao {
         OperationReceipt::class,
         DecisionPredecessor::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -730,7 +735,8 @@ abstract class AppDatabase : RoomDatabase() {
                 DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5,
                 DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7,
                 DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10,
-                DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12).build().also { INSTANCE = it }
+                DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12,
+                DatabaseMigrations.MIGRATION_12_13).build().also { INSTANCE = it }
         }
     }
 }
