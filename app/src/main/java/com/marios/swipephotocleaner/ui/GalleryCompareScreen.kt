@@ -1,5 +1,6 @@
 package com.marios.swipephotocleaner.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -112,9 +113,16 @@ internal fun GalleryCompareScreen(
         }
     }
 
+    // Own the whole gallery comparison route with one stable system-back
+    // callback. A nested comparison may be temporarily replaced by the
+    // loading/picker surface; the root callback must not drop its selection.
+    BackHandler {
+        if (comparing) comparing = false else onClose()
+    }
     if (galleryReady && comparing && validPicks.size == 2 && validPicks.all(isCurrent)) {
         SimilarityComparison(validPicks[0], listOf(validPicks[1]), isCurrent,
-            onClose = { comparing = false }, currentLabel = "A · first photo", actions = actions)
+            onClose = { comparing = false }, currentLabel = "A · first photo", actions = actions,
+            handleSystemBack = false)
         return
     }
 

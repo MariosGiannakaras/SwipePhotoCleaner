@@ -195,6 +195,7 @@ class SimilarityDeviceTest {
                 assertEquals(1, localResult.groups.size)
                 assertEquals(SimilarityKind.SIMILAR, localResult.groups.single().kind)
                 assertEquals(setOf(originalPhoto, editedPhoto), localResult.groups.single().photos.map { it.uri }.toSet())
+                verifyLocalizedDifferenceUi(instrumentation, originalPhoto, editedPhoto)
                 assertArrayEquals(visualPng, requireNotNull(resolver.openInputStream(originalPhoto)).use { it.readBytes() })
                 assertArrayEquals(editedPng, requireNotNull(resolver.openInputStream(editedPhoto)).use { it.readBytes() })
             } finally {
@@ -213,6 +214,110 @@ class SimilarityDeviceTest {
             owned.forEach { resolver.delete(it, null, null) }
             phase("fixture_cleanup_complete")
         }
+    }
+
+    /** Exercise the rendered overlay, not only the computed mask or its legend.
+     * The fixture has a 6x6 local edit at (100..105,100..105) of a 224px square. */
+    private suspend fun verifyLocalizedDifferenceUi(
+        instrumentation: android.app.Instrumentation, original: Uri, edited: Uri
+    ) {
+        val device = UiDevice.getInstance(instrumentation)
+        val dao = AppDatabase.get(instrumentation.targetContext).dao()
+        val queue = dao.allPending().toSet()
+        val keeps = listOf(original, edited).associateWith { dao.keptFor(it.toString()) }
+        fun node(label: String) = requireNotNull(device.wait(Until.findObject(By.text(label)), 20_000))
+        fun tagged(tag: String) = requireNotNull(device.wait(Until.findObject(By.res(tag)), 20_000))
+        fun capture(label: String) {
+            val dir = "/data/local/tmp/SwipePhotoCleanerM07"
+            device.executeShellCommand("mkdir -p $dir")
+            device.executeShellCommand("screencap -p $dir/$label.png")
+            assertTrue(device.executeShellCommand("ls -l $dir/$label.png").contains("$label.png"))
+        }
+        fun distance(a: Int, b: Int) = kotlin.math.abs(Color.red(a)-Color.red(b)) +
+            kotlin.math.abs(Color.green(a)-Color.green(b)) + kotlin.math.abs(Color.blue(a)-Color.blue(b))
+        // Use the actual fitted viewport and coherent stable rendered samples.
+        // Positions are known from the fixture, not inferred from mask output.
+        fun samples(tag: String): List<Int> {
+            val positions = listOf(102.5 to 102.5, 30.0 to 30.0, 54.0 to 169.0, 170.0 to 48.0)
+            var previous: List<Int>? = null
+            var stable = 0
+            val deadline = SystemClock.uptimeMillis() + 12_000
+            do {
+                try {
+                    val bounds = tagged(tag).visibleBounds
+                    val fitted = minOf(bounds.width(), bounds.height())
+                    val raw = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                    try {
+                        val image = if (raw.config == Bitmap.Config.HARDWARE)
+                            requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
+                        try {
+                            val colors = positions.map { (x, y) ->
+                                image.getPixel((bounds.centerX() + (x-112)*fitted/224).toInt(),
+                                    (bounds.centerY() + (y-112)*fitted/224).toInt())
+                            }
+                            if (fitted > 100 && colors.distinct().size >= 3) {
+                                stable = if (previous?.zip(colors)?.all { (a,b) -> distance(a,b) <= 5 } == true)
+                                    stable + 1 else 0
+                                if (stable >= 2) return colors
+                                previous = colors
+                            }
+                        } finally { if (image !== raw) image.recycle() }
+                    } finally { raw.recycle() }
+                } catch (_: StaleObjectException) { stable = 0 }
+                SystemClock.sleep(180)
+            } while (SystemClock.uptimeMillis() < deadline)
+            throw AssertionError("No stable decoded photographic samples for $tag")
+        }
+        fun verify(before: List<Int>, after: List<Int>) {
+            assertTrue("The local edit must be visibly highlighted on A", distance(before.first(),after.first()) >= 24)
+            assertTrue("Unchanged photographic pixels must remain uncolored",
+                before.drop(1).zip(after.drop(1)).all { (a,b) -> distance(a,b) <= 9 })
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            findVisibleListNode(device, "homeList", By.res("homeCompare"), "Home Compare photos").click()
+            node("Inspect and choose local decisions")
+            tagged("galleryCompareSearch").text = "local_"
+            tagged("galleryComparePhoto:$original").click()
+            node("A · local_original.png")
+            tagged("galleryComparePhoto:$edited").click()
+            node("B · local_edited.png")
+            requireNotNull(device.wait(Until.findObject(By.res("galleryCompareOpen").enabled(true)), 15_000)).click()
+            node("A · first photo")
+            requireNotNull(device.wait(Until.findObject(By.res("compareToggle").enabled(true)), 15_000))
+            val tag = "comparisonPhoto:$original"
+            val before = samples(tag)
+            val chip = "comparisonDifferences"
+            tagged(chip).click()
+            node("Yellow to red · increasing difference")
+            verify(before, samples(tag))
+            capture("similarity-difference-overlay-a")
+            tagged(chip).click()
+            node("Local decisions only")
+            assertTrue("Disabling Differences must restore every sampled pixel",
+                before.zip(samples(tag)).all { (a,b) -> distance(a,b) <= 9 })
+            node("Side by side").click()
+            val splitA = "comparisonSplit:A:$original"
+            val splitB = "comparisonSplit:B:$edited"
+            val beforeA = samples(splitA)
+            val beforeB = samples(splitB)
+            tagged(chip).click()
+            node("Yellow to red · increasing difference")
+            verify(beforeA, samples(splitA))
+            // B's edited patch is red already, so a red overlay need not
+            // increase its RGB distance. Both masks' alpha was checked above.
+            assertTrue("Unchanged reference pixels must remain uncolored",
+                beforeB.drop(1).zip(samples(splitB).drop(1)).all { (a,b) -> distance(a,b) <= 9 })
+            capture("similarity-difference-overlay-split")
+            tagged(chip).click()
+            node("Local decisions only")
+            assertTrue(device.pressBack())
+            node("Inspect and choose local decisions")
+            assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(true)), 8_000) == true)
+            assertTrue(device.pressBack())
+            node("SwipePhotoCleaner")
+        }
+        assertEquals(queue, dao.allPending().toSet())
+        for ((uri, keep) in keeps) assertEquals(keep, dao.keptFor(uri.toString()))
     }
 
     // Keep the instrumentation entry point and the two actual UI phases in
@@ -751,6 +856,9 @@ class SimilarityDeviceTest {
             assertEquals(a.toString(), correction.photoUri)
             assertEquals("keep", correction.action)
             node("Done").click()
+            assertTrue("Confirmation must close before further actions",
+                device.wait(Until.gone(By.text("Local decision saved")), 10_000) == true)
+            assertEquals(a, shownPhoto(listOf(a, b), "A · first photo"))
             // Undo of the local correction must restore the exact
             // pending row, without modifying any provider bytes.
             assertEquals(LocalUndoResult.CURSOR_UNCHANGED,
@@ -760,8 +868,14 @@ class SimilarityDeviceTest {
             assertEquals(keptB, dao.keptFor(b.toString()))
             phase("gallery_correction_undo_verified")
             dao.addExclusion(excluded)
-            device.pressBack()
-            node("Inspect and choose local decisions")
+            // Observe the decoded comparison after the modal disappears,
+            // then exercise real Android Back exactly once.
+            assertEquals(a, shownPhoto(listOf(a, b), "A · first photo"))
+            assertTrue(device.pressBack())
+            try { node("Inspect and choose local decisions") } catch (failure: Throwable) {
+                runCatching { capture("gallery-compare-back-diagnostic") }
+                throw failure
+            }
             assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(true)), 8_000) == true)
             // The separate whole-gallery scan also includes those
             // classified/excluded photos, but exposes no Sort group.

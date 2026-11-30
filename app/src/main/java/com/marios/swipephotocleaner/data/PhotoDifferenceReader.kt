@@ -65,7 +65,13 @@ internal suspend fun readPairDifferences(context: Context, a: GalleryPhoto, b: G
     val first=differenceRaster(context,a,maxSide)
     job.ensureActive()
     val second=differenceRaster(context,b,maxSide)
-    val direct=compareRasters(first,second,{ job.ensureActive() },true)
+    // Compare at the smaller available raster, not an upsampled low-detail
+    // source. This avoids manufacturing apparent differences from resizing
+    // artifacts and projects each result back into its own image coordinates.
+    val reversed=second.width*second.height < first.width*first.height
+    val directFirst=if (reversed) second else first
+    val directSecond=if (reversed) first else second
+    val direct=compareRasters(directFirst,directSecond,{ job.ensureActive() },true)
     val geometry=if (direct == null)
         PhotoRegistration.compare(first.pixels,first.width,first.height,
             second.pixels,second.width,second.height) { job.ensureActive() }
@@ -79,10 +85,20 @@ internal suspend fun readPairDifferences(context: Context, a: GalleryPhoto, b: G
             geometry.overlap)
     } else {
         val result=requireNotNull(direct)
-        val secondMask = Bitmap.createBitmap(result.second,first.width,first.height,Bitmap.Config.ARGB_8888)
-        val projected = Bitmap.createScaledBitmap(secondMask,second.width,second.height,false)
-        if (projected !== secondMask) secondMask.recycle()
-        PairDifferences(Bitmap.createBitmap(result.first,first.width,first.height,Bitmap.Config.ARGB_8888),
-            projected,result.overlap)
+        fun project(mask: IntArray, target: DifferenceRaster): Bitmap {
+            val bitmap=Bitmap.createBitmap(mask,directFirst.width,directFirst.height,Bitmap.Config.ARGB_8888)
+            return try {
+                Bitmap.createScaledBitmap(bitmap,target.width,target.height,false).also {
+                    if (it !== bitmap) bitmap.recycle()
+                }
+            } catch (failure: Throwable) {
+                bitmap.recycle()
+                throw failure
+            }
+        }
+        val firstMask=project(if (reversed) result.second else result.first,first)
+        val secondMask=try { project(if (reversed) result.first else result.second,second) }
+            catch (failure: Throwable) { firstMask.recycle(); throw failure }
+        PairDifferences(firstMask,secondMask,result.overlap)
     }
 }

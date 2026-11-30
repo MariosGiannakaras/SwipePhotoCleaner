@@ -45,6 +45,8 @@ android {
     buildFeatures { compose = true }
 }
 
+val protobufRuntimeVersion = "4.27.5"
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(composeBom)
@@ -64,7 +66,7 @@ dependencies {
     implementation("com.google.mediapipe:tasks-vision:1.1.0")
     constraints {
         // MediaPipe 1.1.0 resolves 4.26.1, vulnerable to CVE-2024-7254.
-        implementation("com.google.protobuf:protobuf-javalite:4.27.5") {
+        implementation("com.google.protobuf:protobuf-javalite:$protobufRuntimeVersion") {
             because("Minimum fixed 4.x runtime for GHSA-735f-pc8j-v9w8")
         }
     }
@@ -94,6 +96,20 @@ dependencies {
  * The Robolectric tests explicitly use API 35 (@Config), independently of
  * the app target; update this artifact when changing Robolectric or test SDK.
  */
+// Prefetch the security-pinned runtime before CI compilation. A transient
+// upstream artifact GET can then be retried without rerunning app/test tasks.
+val validationProtobufArtifact = configurations.create("validationProtobufArtifact") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+dependencies.add(validationProtobufArtifact.name,
+    "com.google.protobuf:protobuf-javalite:$protobufRuntimeVersion")
+tasks.register<Copy>("prepareValidationProtobuf") {
+    from(validationProtobufArtifact)
+    into(layout.buildDirectory.dir("validation-dependencies"))
+}
+
 val robolectricSdkArtifact = configurations.create("robolectricSdkArtifact") {
     isCanBeConsumed = false
     isCanBeResolved = true

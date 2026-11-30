@@ -13,18 +13,18 @@ URL = ("https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrum
 
 MOCK = r'''#!/usr/bin/env bash
 set -euo pipefail
-[[ "$*" == ':app:prepareRobolectricSdk --no-daemon --console=plain --stacktrace' ]]
+[[ "$*" == ":app:$TASK --no-daemon --console=plain --stacktrace" ]]
 printf 'gradle\n' >> "$TRACE"
 count="$(grep -c '^gradle$' "$TRACE")"
 if [[ "$count" -ge "${MOCK_SUCCEED_ON:-99}" ]]; then
     if [[ "${MOCK_MISSING:-0}" != 1 ]]; then
-        mkdir -p app/build/robolectric-sdks
-        printf 'mock artifact' > "app/build/robolectric-sdks/$ARTIFACT"
+        mkdir -p "$OUTPUT"
+        printf 'mock artifact' > "$OUTPUT/$ARTIFACT"
     fi
     exit 0
 fi
-printf "Execution failed for task '%s' (registered in build file 'app/build.gradle.kts').\n" "${MOCK_TASK:-:app:prepareRobolectricSdk}"
-printf " > Could not resolve all files for configuration ':app:robolectricSdkArtifact'.\n"
+printf "Execution failed for task '%s' (registered in build file 'app/build.gradle.kts').\n" "${MOCK_TASK:-:app:$TASK}"
+printf " > Could not resolve all files for configuration ':app:$CONFIGURATION'.\n"
 printf " > Could not GET '%s'. Received status code %s from server: Mock error\n" "${MOCK_URL:-$URL}" "${MOCK_HTTP:-429}"
 if [[ -n "${MOCK_EXTRA:-}" ]]; then echo "$MOCK_EXTRA"; fi
 exit "${MOCK_EXIT:-1}"
@@ -32,27 +32,35 @@ exit "${MOCK_EXIT:-1}"
 
 
 class PrepareSdkTests(unittest.TestCase):
-    def provision(self, **extra):
+    def provision(self, protobuf=False, **extra):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             (base / "tools").mkdir()
-            shutil.copy(ROOT / "tools/prepare-robolectric-sdk.sh", base / "tools")
+            script = "prepare-protobuf.sh" if protobuf else "prepare-robolectric-sdk.sh"
+            shutil.copy(ROOT / "tools" / script, base / "tools")
             bin_dir = base / "bin"
             bin_dir.mkdir()
             trace = base / "trace"
-            for name, script in (
+            for name, mock_script in (
                 ("gradle", MOCK),
                 ("sleep", '#!/usr/bin/env bash\nprintf "sleep %s\\n" "$1" >> "$TRACE"\n'),
             ):
                 path = bin_dir / name
-                path.write_text(script)
+                path.write_text(mock_script)
                 path.chmod(0o755)
+            artifact = "protobuf-javalite-4.27.5.jar" if protobuf else ARTIFACT
+            url = ("https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-javalite/"
+                   "4.27.5/protobuf-javalite-4.27.5.pom") if protobuf else URL
             env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}",
-                       TRACE=str(trace), ARTIFACT=ARTIFACT, URL=URL, **extra)
+                       TRACE=str(trace), ARTIFACT=artifact, URL=url,
+                       TASK="prepareValidationProtobuf" if protobuf else "prepareRobolectricSdk",
+                       CONFIGURATION="validationProtobufArtifact" if protobuf else "robolectricSdkArtifact",
+                       OUTPUT="app/build/validation-dependencies" if protobuf else "app/build/robolectric-sdks", **extra)
             result = subprocess.run(
-                ["bash", str(base / "tools/prepare-robolectric-sdk.sh")],
+                ["bash", str(base / "tools" / script)],
                 env=env, cwd=base, capture_output=True, text=True, timeout=10,
             )
+            assert trace.exists(), result.stdout + result.stderr
             return result, trace.read_text().splitlines()
 
     def test_cached_success_no_retry(self):
@@ -66,6 +74,16 @@ class PrepareSdkTests(unittest.TestCase):
                 result, calls = self.provision(MOCK_SUCCEED_ON="3", MOCK_HTTP=status)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(calls, ["gradle", "sleep 30", "gradle", "sleep 90", "gradle"])
+
+    def test_protobuf_pom_429_retries_only_download(self):
+        result, calls = self.provision(protobuf=True, MOCK_SUCCEED_ON="2")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(calls, ["gradle", "sleep 30", "gradle"])
+        for extra in (dict(MOCK_HTTP="404"), dict(MOCK_URL="https://repo.maven.apache.org/wrong.pom"),
+                      dict(MOCK_EXTRA="Checksum verification failed")):
+            result, calls = self.provision(protobuf=True, **extra)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(calls, ["gradle"])
 
     def test_exhaustion_is_failure(self):
         result, calls = self.provision()

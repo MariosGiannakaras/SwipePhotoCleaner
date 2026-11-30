@@ -2199,7 +2199,7 @@ class MediaStoreDeviceTest {
             InstrumentationRegistry.getInstrumentation().uiAutomation
                 .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
             ActivityScenario.launch(MainActivity::class.java).use {
-                val card = device.wait(Until.findObject(By.text(right)), 20_000)
+                val card = findHomeNode(device, By.text(right), "Expected Home destination")
                 assertNotNull("Result fixture destination unavailable on Home", card)
                 card!!.click()
                 assertNotNull(device.wait(Until.findObject(By.text("2 pending photos")), 12_000))
@@ -2272,7 +2272,7 @@ class MediaStoreDeviceTest {
             // Close a real Activity, not merely Compose navigation, so its
             // in-memory navigation state and UI are destroyed before relaunch.
             ActivityScenario.launch(MainActivity::class.java).use {
-                val oldCard = device.wait(Until.findObject(By.text(oldRight)), 20_000)
+                val oldCard = findHomeNode(device, By.text(oldRight), "Expected Home destination")
                 assertNotNull("Original pair destination missing from Home", oldCard)
                 oldCard!!.click()
                 assertNotNull("Queued photo not shown for original folder",
@@ -2290,7 +2290,7 @@ class MediaStoreDeviceTest {
             dao.savePair(pair.copy(id = pairId, rightPath = newRight))
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertNotNull("New pair destination missing after relaunch",
-                    device.wait(Until.findObject(By.text(newRight)), 20_000))
+                    findHomeNode(device, By.text(newRight), "Expected Home destination"))
                 findHomeNode(device, By.res("pendingFoldersHeader"), "Pending folders")
                 findHomeNode(device, By.res("pendingFolder:$oldRight"), "Old queued destination").click()
                 assertNotNull("Old destination Review did not open",
@@ -2336,11 +2336,7 @@ class MediaStoreDeviceTest {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                assertNotNull("Pair not visible before editor test",
-                    device.wait(Until.findObject(By.text(oldRight)), 20_000))
-                val edit = device.wait(Until.findObject(By.desc("Edit")), 12_000)
-                assertNotNull("Pair edit action missing", edit)
-                edit!!.click()
+                findHomeNode(device, By.res("pairEdit:$pairId"), "Exact pair edit action").click()
                 assertNotNull("Pair editor did not open",
                     device.wait(Until.findObject(By.text("Edit pair")), 12_000))
 
@@ -2389,7 +2385,7 @@ class MediaStoreDeviceTest {
                 save!!.click()
 
                 assertNotNull("New right destination not shown after UI save",
-                    device.wait(Until.findObject(By.text(newRight)), 16_000))
+                    findHomeNode(device, By.text(newRight), "Expected Home destination"))
                 findHomeNode(device, By.res("pendingFoldersHeader"), "Pending folders")
                 findHomeNode(device, By.res("pendingFolder:$oldRight"), "Old queued destination").click()
                 assertNotNull("Old Review lost queued photo after editor Save",
@@ -2404,7 +2400,7 @@ class MediaStoreDeviceTest {
 
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertNotNull("Edited destination missing after Activity relaunch",
-                    device.wait(Until.findObject(By.text(newRight)), 20_000))
+                    findHomeNode(device, By.text(newRight), "Expected Home destination"))
                 findHomeNode(device, By.res("pendingFolder:$oldRight"), "Old queued destination after relaunch").click()
                 assertNotNull("Old Review not restored on Activity relaunch",
                     device.wait(Until.findObject(By.text("1 pending photo")), 12_000))
@@ -2510,9 +2506,7 @@ class MediaStoreDeviceTest {
 
                 // The globally excluded ancestor must still be a legal target.
                 // Set it through the real pair editor, not directly in Room.
-                val edit = device.wait(Until.findObject(By.desc("Edit")), 12_000)
-                assertNotNull("Pair Edit button missing", edit)
-                edit!!.click()
+                findHomeNode(device, By.res("pairEdit:$pairId"), "Exact pair edit after Sort").click()
                 assertNotNull("Pair editor did not open",
                     device.wait(Until.findObject(By.text("Edit pair")), 12_000))
                 val inputs = device.wait(
@@ -4159,7 +4153,7 @@ class MediaStoreDeviceTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertNotNull("Drag pair missing in actual Home",
-                    device.wait(Until.findObject(By.text(pair.leftPath)), 20_000))
+                    findHomeNode(device, By.text(pair.leftPath), "Expected Home destination"))
                 val buttons = device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$")))
                 assertTrue("Missing sorting entry for drag pair", buttons.isNotEmpty())
                 buttons.first().click()
@@ -4265,7 +4259,7 @@ class MediaStoreDeviceTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertNotNull(
                     "Native-cancel pair did not render on Home",
-                    device.wait(Until.findObject(By.text(pair.leftPath)), 20_000)
+                    findHomeNode(device, By.text(pair.leftPath), "Expected Home destination")
                 )
                 val sortButtons = device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$")))
                 assertTrue("Native-cancel test missing sorting entry", sortButtons.isNotEmpty())
@@ -4362,9 +4356,22 @@ class MediaStoreDeviceTest {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                fun title(label: String) = requireNotNull(device.wait(Until.findObject(By.text(label)), 20_000))
                 val firstTitle = "First / pair"
                 val secondTitle = "Second / pair"
+                fun title(label: String) = requireNotNull(device.wait(Until.findObject(By.text(label)), 4_000))
+                fun showBothTitles(topTitle: String, bottomTitle: String) {
+                    findHomeNode(device, By.text(topTitle), "Upper pair title")
+                    repeat(8) {
+                        if (device.hasObject(By.text(topTitle)) && device.hasObject(By.text(bottomTitle))) return
+                        val bounds = requireNotNull(device.findObject(By.res("homeList"))).visibleBounds
+                        val mid=bounds.centerY()
+                        val travel=bounds.height()/6
+                        device.swipe(bounds.centerX(), mid+travel, bounds.centerX(), mid-travel, 18)
+                        SystemClock.sleep(300)
+                    }
+                    throw AssertionError("Both pair title rows must be visible for the physical drag")
+                }
+                showBothTitles(firstTitle, secondTitle)
                 val from = title(firstTitle).visibleBounds
                 val to = title(secondTitle).visibleBounds
                 assertTrue("Both fixture pairs should be visible before dragging", to.centerY() > from.centerY())
@@ -4393,6 +4400,7 @@ class MediaStoreDeviceTest {
                     SystemClock.uptimeMillis() < deadline) SystemClock.sleep(150)
                 assertEquals(listOf(secondId, firstId), dao.orderedPairIds().filter { it == firstId || it == secondId })
                 scenario.recreate()
+                showBothTitles(secondTitle, firstTitle)
                 assertTrue(title(secondTitle).visibleBounds.centerY() < title(firstTitle).visibleBounds.centerY())
                 assertEquals(first.leftPath, dao.pairFor(firstId)?.leftPath)
                 assertEquals(second.rightPath, dao.pairFor(secondId)?.rightPath)
@@ -4437,12 +4445,100 @@ class MediaStoreDeviceTest {
                     SystemClock.uptimeMillis() < reversedDeadline) SystemClock.sleep(150)
                 assertEquals(listOf(firstId, secondId), dao.orderedPairIds().filter { it == firstId || it == secondId })
                 scenario.recreate()
+                showBothTitles(firstTitle, secondTitle)
                 assertTrue(title(firstTitle).visibleBounds.centerY() < title(secondTitle).visibleBounds.centerY())
+                verifyPairEdgeScroll(scenario, device, firstId, token)
             }
         } finally {
             dao.deletePair(first.copy(id = firstId))
             listOf(first.leftPath, first.rightPath, second.leftPath, second.rightPath).forEach { dao.clearDestinationAlias(com.marios.swipephotocleaner.core.FolderRules.directoryKey(it)) }
             dao.deletePair(second.copy(id = secondId))
+        }
+    }
+
+    /** Real longer LazyColumn: keep the finger at the bottom edge until an
+     * initially offscreen pair is reached, then release and verify persistence.
+     * Aliases vary in length; no production test hooks or reorder DAO calls. */
+    private suspend fun verifyPairEdgeScroll(
+        scenario: ActivityScenario<MainActivity>, device: UiDevice, firstId: Long, token: Long
+    ) {
+        val dao = AppDatabase.get(context).dao()
+        val extra = mutableListOf<FolderPair>()
+        val queue = dao.allPending().toSet()
+        try {
+            for (i in 1..7) {
+                val pair = FolderPair(leftPath = "Pictures/DragEdge${token}_${i}L/",
+                    rightPath = "Pictures/DragEdge${token}_${i}R/", name = "Edge $i")
+                val alias = if (i % 2 == 0) "Long destination name ".repeat(4).trim() else "Edge $i"
+                val id = requireNotNull(dao.savePairAndAliases(pair, alias, "Right $i"))
+                extra += requireNotNull(dao.pairFor(id))
+            }
+            val baseline = dao.orderedPairIds()
+            val saved = baseline.associateWith { dao.pairFor(it) }
+            val aliases = dao.allAliases().toSet()
+            scenario.recreate()
+            val from = findVisibleListNode(device, "homeList", By.res("pairDragHandle:$firstId"),
+                "First pair before edge scroll").visibleBounds
+            val viewport = requireNotNull(device.findObject(By.res("homeList"))).visibleBounds
+            val x = from.exactCenterX()
+            val y = from.exactCenterY()
+            val edge = (viewport.bottom - 12).toFloat()
+            assertTrue("The start must be inside the list and above its bottom edge", y < edge-30)
+            val initiallyHidden = extra.drop(2).map { it.id }.filterNot {
+                device.hasObject(By.res("pairDragHandle:$it"))
+            }
+            assertTrue("Long test must include offscreen rows", initiallyHidden.isNotEmpty())
+            val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+            val downAt = SystemClock.uptimeMillis()
+            fun send(action: Int, atY: Float) {
+                val event = MotionEvent.obtain(downAt, SystemClock.uptimeMillis(), action, x, atY, 0)
+                try { event.source = InputDevice.SOURCE_TOUCHSCREEN; assertTrue(automation.injectInputEvent(event, true)) }
+                finally { event.recycle() }
+            }
+            send(MotionEvent.ACTION_DOWN, y)
+            var released = false
+            try {
+                for (step in 1..12) {
+                    send(MotionEvent.ACTION_MOVE, y+(edge-y)*step/12)
+                    SystemClock.sleep(40)
+                }
+                // Observe any previously offscreen fixture independently of
+                // the final order; the held finger should scroll, not commit.
+                val deadline = SystemClock.uptimeMillis()+12_000
+                while (initiallyHidden.none { device.hasObject(By.res("pairDragHandle:$it")) } &&
+                    SystemClock.uptimeMillis()<deadline) SystemClock.sleep(120)
+                assertTrue("A held edge drag must reveal an initially offscreen pair",
+                    initiallyHidden.any { device.hasObject(By.res("pairDragHandle:$it")) })
+                assertEquals("The draft must not persist while the finger is down", baseline, dao.orderedPairIds())
+                send(MotionEvent.ACTION_UP, edge)
+                released = true
+            } finally { if (!released) send(MotionEvent.ACTION_CANCEL, y) }
+            val deadline = SystemClock.uptimeMillis()+12_000
+            var after = dao.orderedPairIds()
+            while (after == baseline && SystemClock.uptimeMillis()<deadline) {
+                SystemClock.sleep(120); after = dao.orderedPairIds()
+            }
+            assertTrue("The dragged stable ID must cross at least two rows",
+                after.indexOf(firstId) >= baseline.indexOf(firstId)+2)
+            assertEquals(baseline.filterNot { it == firstId },after.filterNot { it == firstId })
+            scenario.recreate()
+            findVisibleListNode(device, "homeList", By.res("pairDragHandle:$firstId"), "Reordered offscreen pair")
+            assertEquals(after,dao.orderedPairIds())
+            for ((id, old) in saved) {
+                val current=requireNotNull(dao.pairFor(id))
+                assertEquals(old?.leftPath,current.leftPath)
+                assertEquals(old?.rightPath,current.rightPath)
+                assertEquals(old?.name,current.name)
+            }
+            assertEquals(aliases, dao.allAliases().toSet())
+            assertEquals(queue, dao.allPending().toSet())
+        } finally {
+            for (pair in extra) {
+                dao.deletePair(pair)
+                listOf(pair.leftPath,pair.rightPath).forEach {
+                    dao.clearDestinationAlias(com.marios.swipephotocleaner.core.FolderRules.directoryKey(it))
+                }
+            }
         }
     }
 
@@ -4462,7 +4558,7 @@ class MediaStoreDeviceTest {
                 ))
             }
             ActivityScenario.launch(MainActivity::class.java).use {
-                requireNotNull(device.wait(Until.findObject(By.text(pair.rightPath)), 20_000)).click()
+                requireNotNull(findHomeNode(device, By.text(pair.rightPath), "Expected Home destination")).click()
                 assertNotNull(device.wait(Until.findObject(By.text("6 pending photos")), 12_000))
                 // The Room count is published before the asynchronous catalog.
                 // Verify the six specific actionable tiles and actual decoded
@@ -4613,7 +4709,7 @@ class MediaStoreDeviceTest {
                 fun awaitText(label: String) = requireNotNull(device.wait(Until.findObject(By.text(label)), 20_000)) {
                     "Missing $label: " + foregroundSnapshot(device)
                 }
-                assertNotNull(device.wait(Until.findObject(By.text(pair.leftPath)), 20_000))
+                assertNotNull(findHomeNode(device, By.text(pair.leftPath), "Expected Home destination"))
                 device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$"))).first().click()
                 awaitText("All photos").click()
                 awaitText("Source albums")
@@ -4947,7 +5043,7 @@ class MediaStoreDeviceTest {
 
             stage("launch MainActivity")
             ActivityScenario.launch(MainActivity::class.java).use {
-                assertNotNull(device.wait(Until.findObject(By.text(pair.leftPath)), 20_000))
+                assertNotNull(findHomeNode(device, By.text(pair.leftPath), "Expected Home destination"))
                 val entries = device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$")))
                 assertEquals("Expected one folder pair sorting button", 1, entries.size)
                 stage("enter folder sort")
@@ -5084,7 +5180,7 @@ class MediaStoreDeviceTest {
             instrumentation.uiAutomation.grantRuntimePermission(
                 context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
             ActivityScenario.launch(MainActivity::class.java).use {
-                requireNotNull(device.wait(Until.findObject(By.text(pair.rightPath)), 20_000)).click()
+                requireNotNull(findHomeNode(device, By.text(pair.rightPath), "Expected Home destination")).click()
                 assertNotNull(device.wait(Until.findObject(By.text("30 pending photos")), 12_000))
                 val initial = awaitReviewGridFrame(device, shades)
                 val pitch = initial.rowStarts[2] - initial.rowStarts[1]
@@ -5310,9 +5406,7 @@ class MediaStoreDeviceTest {
         try {
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
-                val card = device.wait(
-                    Until.findObject(By.text(pair.rightPath)), 20000
-                )
+                val card = findHomeNode(device, By.text(pair.rightPath), "Expected Home Review destination")
                 assertNotNull("Review destination card missing from Home; " + foregroundSnapshot(device), card)
                 card!!.click()
                 assertNotNull("Queued item missing in Review",

@@ -70,6 +70,8 @@ jobs:
           set -euo pipefail
           gradle :app:processReleaseManifestForPackage --no-daemon --stacktrace
           python3 tools/verify-release-manifest.py --merged-dir app/build/intermediates --code 6 --version 0.1.5 --merger-report app/build/outputs/logs/manifest-merger-release-report.txt
+      - name: Provision security-pinned protobuf runtime (bounded transient download retry)
+        run: bash tools/prepare-protobuf.sh
       - name: Provision pinned Robolectric SDK (bounded transient download retry)
         run: bash tools/prepare-robolectric-sdk.sh
       - name: Build version 6 release candidate, temporary test APK, unit tests and lint
@@ -80,7 +82,7 @@ jobs:
           python3 tools/check-android-test-signatures.py
       - name: Verify release JVM evidence
         shell: bash
-        run: python3 tools/summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 159 --reports app/build/test-results/testDebugUnitTest --output "$RUNNER_TEMP/release-jvm-summary.txt"
+        run: python3 tools/summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 160 --reports app/build/test-results/testDebugUnitTest --output "$RUNNER_TEMP/release-jvm-summary.txt"
       - name: Validate unsigned release APK manifest before signing
         run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/release/app-release-unsigned.apk --code 6 --version 0.1.5
       - name: Sign candidate and instrumentation; verify prior distributed APK and pinned key

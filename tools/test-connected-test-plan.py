@@ -55,7 +55,7 @@ class ConnectedPlanTest(unittest.TestCase):
     def test_screen_partition(self):
         a, b = (set(screen_shard(self.screens, lane)) for lane in LANES)
         self.assertEqual(len(a), 69)
-        self.assertEqual(len(b), 52)
+        self.assertEqual(len(b), 54)
         self.assertFalse(a & b)
         self.assertEqual(a | b, set(self.screens))
         self.assertTrue({"sort-video-filter", "sort-video-preview", "sort-video-completed", "sort-all-media-filter"} <= a)

@@ -140,7 +140,7 @@ public final class SimilarityImageBenchmark {
         variants.forEach((k,v)->System.out.printf("VARIANT %s count=%d visual=%d candidate=%d proposed=%d%n",k,v[0],v[1],v[2],v[3]));
     }
     static void scale(Path dir, int count) throws Exception {
-        long start=System.nanoTime(), bytes=0, checksum=0;
+        long start=System.nanoTime(), bytes=0, expected=0;
         var r = new Random(11);
         for (int i=0;i<count;i++) {
             // Independent encoded files with varied color, shapes, dimensions.
@@ -151,14 +151,16 @@ public final class SimilarityImageBenchmark {
         }
         long created=System.nanoTime();
         for(int pass=0;pass<2;pass++) {
-            long t=System.nanoTime();
+            long t=System.nanoTime(), checksum=0;
             for(int i=0;i<count;i++) {
                 var item=read("scale", "file", false, dir.resolve("scale-"+i+".jpg"));
-                checksum^=item.fp.getHash();
+                checksum=Long.rotateLeft(checksum,7)^item.fp.getHash();
             }
-            System.out.printf("FILE_DECODE pass=%d count=%d bytes=%d ms=%d%n",pass+1,count,bytes,(System.nanoTime()-t)/1_000_000);
+            if(pass==0)expected=checksum;
+            else if(checksum!=expected)throw new AssertionError("First/repeat file fingerprints diverged");
+            System.out.printf("FILE_DECODE pass=%d count=%d bytes=%d ms=%d checksum=%016x%n",pass+1,count,bytes,(System.nanoTime()-t)/1_000_000,checksum);
         }
-        System.out.printf("FILE_GENERATE count=%d ms=%d checksum=%d%n",count,(created-start)/1_000_000,checksum);
+        System.out.printf("FILE_GENERATE count=%d ms=%d stableChecksum=%016x%n",count,(created-start)/1_000_000,expected);
     }
     public static void main(String[] args) throws Exception {
         Path dir=Files.createTempDirectory("spc-similarity-host-");

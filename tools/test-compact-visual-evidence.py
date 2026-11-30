@@ -142,7 +142,7 @@ class CompactVisualTest(unittest.TestCase):
                 runpy.run_path(str(script), run_name="__main__")
                 evidence = output.getvalue()
             self.assertIn("M07_PARTIAL_CAPTURE_MISSING=folder-picker-editor", evidence)
-            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/52", evidence)
+            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/54", evidence)
             for name in ("PAIR_EDITOR_NAVIGATION", "REVIEW_SELECT_ALL", "REVIEW_EXECUTE", "SIMILARITY_ZOOM_A", "SIMILARITY_ZOOM_B", "SIMILARITY_IDENTITY", "COMPARISON_CONFIRM", "REVIEW_CHECKED_TILES", "GALLERY_COMPARE_SPLIT"):
                 self.assertIn(f"M07_DIAGNOSTIC_{name}_WEBP_BASE64_END", evidence)
                 self.assertNotIn(f"M07_{name}_WEBP_BASE64_END", evidence)

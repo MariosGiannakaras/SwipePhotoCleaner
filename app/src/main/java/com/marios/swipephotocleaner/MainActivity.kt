@@ -319,7 +319,10 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     // A cancelled system gesture never changes routes or saves a decision.
     // Root Home is left to the system's own predictive-back animation.
     var backProgress by remember(route) { mutableFloatStateOf(0f) }
-    PredictiveBackHandler(route != "home") { events ->
+    // GalleryCompareScreen owns its internal picker/comparison back stack
+    // whenever it is rendered. Keep the root handler for the denied-access
+    // gate, where the child is intentionally absent.
+    PredictiveBackHandler(route != "home" && (route != "compare" || !anyMediaAccess)) { events ->
         try {
             events.collect { event ->
                 if (route != "editor" || !pairSaving) backProgress = event.progress.coerceIn(0f, 1f)

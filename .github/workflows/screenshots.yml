@@ -65,6 +65,8 @@ jobs:
           bash -n tools/run-m07-connected.sh
           bash -n tools/run-m07-emulator-lane.sh
           for script in tools/verify-m06-*.sh; do bash -n "$script" || exit; done
+      - name: Provision security-pinned protobuf runtime (bounded transient download retry)
+        run: bash tools/prepare-protobuf.sh
       - name: Provision pinned Robolectric SDK (bounded transient download retry)
         if: matrix.lane == 'connected'
         run: bash tools/prepare-robolectric-sdk.sh
@@ -82,7 +84,7 @@ jobs:
         id: jvm_summary
         if: always() && matrix.lane == 'connected'
         shell: bash
-        run: python3 tools/summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 159 --reports app/build/test-results/testDebugUnitTest
+        run: python3 tools/summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 160 --reports app/build/test-results/testDebugUnitTest
       # Step outputs in the next step's name are readable via the Jobs API
       # even when the full (PNG-heavy) job logs cannot be retrieved.
       - name: 'JVM evidence ${{ steps.jvm_summary.outputs.counts }}'

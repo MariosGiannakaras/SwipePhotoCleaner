@@ -48,6 +48,21 @@ class PhotoDifferenceTest {
         val r=requireNotNull(PhotoDifference.compare(a,b,w,h))
         assertTrue(r.first.all { it == 0 })
     }
+    @Test fun boundedExposureGainDoesNotHideLocalChangeOrRelaxStrictCopy() {
+        val a=photo()
+        val b=IntArray(a.size) { i ->
+            val v=((a[i] and 255)*1.15).toInt()
+            (255 shl 24) or (v shl 16) or (v shl 8) or v
+        }
+        val exposure=requireNotNull(PhotoDifference.compare(a,b,w,h))
+        assertTrue(exposure.first.all { it == 0 })
+        assertFalse(requireNotNull(PhotoDifference.compare(a,b,w,h,registration=false)).visuallyEquivalent)
+        for (y in 30..35) for (x in 30..35) b[y*w+x]=0xffff0000.toInt()
+        val edited=requireNotNull(PhotoDifference.compare(a,b,w,h))
+        assertTrue(edited.first[32*w+32] != 0)
+        assertEquals(0,edited.first[10*w+10])
+        assertTrue(edited.changedFraction < .03)
+    }
     @Test fun translatedInputProjectsMapsIntoEachImage() {
         val a=photo()
         val b=IntArray(a.size) { i ->
@@ -78,6 +93,32 @@ class PhotoDifferenceTest {
         val larger=requireNotNull(PhotoDifference.compare(original,shifted,width,height))
         assertTrue(larger.first[70*width+100]!=0)
         assertEquals(larger.first[70*width+100],larger.second[edit])
+        // Fractional translation after a bounded decode: suppress shared
+        // edge fringes without moving/erasing a separately edited region.
+        val fw=192; val fh=144
+        val fine=IntArray(fw*fh) { index ->
+            val x=index%fw; val y=index/fw
+            val v=(120+45*kotlin.math.sin(x*.23)+38*kotlin.math.cos(y*.27)+
+                24*kotlin.math.sin((x+y)*.38)+17*kotlin.math.cos((x-y)*.67)).toInt().coerceIn(0,255)
+            (255 shl 24) or (v shl 16) or (v shl 8) or v
+        }
+        val moved=IntArray(fine.size) { index ->
+            val x=index%fw-6.5; val y=index/fw-4.25
+            if (x<0 || y<0) 0xff444444.toInt() else {
+                val x0=x.toInt(); val y0=y.toInt()
+                val fx=x-x0; val fy=y-y0
+                fun v(xx:Int,yy:Int)=fine[yy*fw+xx] and 255
+                val q=kotlin.math.round(v(x0,y0)*(1-fx)*(1-fy)+v(x0+1,y0)*fx*(1-fy)+
+                    v(x0,y0+1)*(1-fx)*fy+v(x0+1,y0+1)*fx*fy).toInt()
+                (255 shl 24) or (q shl 16) or (q shl 8) or q
+            }
+        }
+        for(y in 60..65) for(x in 80..85) moved[y*fw+x]=0xffff0000.toInt()
+        val subpixel=requireNotNull(PhotoDifference.compare(fine,moved,fw,fh))
+        assertTrue(subpixel.meanResidual < 4.5)
+        assertTrue(subpixel.changedFraction < .03)
+        assertTrue(subpixel.first[57*fw+76]!=0)
+        assertEquals(0,subpixel.first[30*fw+30])
     }
     @Test fun jpegRecompressionDoesNotBecomeAColorChange() {
         val edgeSize=224

@@ -169,9 +169,10 @@ internal fun SimilarityComparison(
     isCurrent: (GalleryPhoto) -> Boolean,
     onClose: () -> Unit,
     currentLabel: String = "A · current",
-    actions: ComparisonActions? = null
+    actions: ComparisonActions? = null,
+    handleSystemBack: Boolean = true
 ) {
-    BackHandler(onBack = onClose)
+    BackHandler(enabled = handleSystemBack, onBack = onClose)
     var referenceIndex by remember(current, references) { mutableIntStateOf(0) }
     var held by remember(current, references, referenceIndex) { mutableStateOf(false) }
     var keyboardHeld by remember(current, references, referenceIndex) { mutableStateOf(false) }

@@ -73,7 +73,8 @@ def main():
         pairs = {"graf1": "graf", "graf3": "graf", "leuvenA": "leuven", "leuvenB": "leuven",
                  "aero1": "aero", "aero3": "aero", "aloeL": "aloe", "aloeR": "aloe",
                  "rubberwhale1": "rubberwhale", "rubberwhale2": "rubberwhale",
-                 "basketball1": "basketball", "basketball2": "basketball"}
+                 "basketball1": "basketball", "basketball2": "basketball",
+                 "motorcycle_left": "motorcycle", "motorcycle_right": "motorcycle"}
         label = pairs.get(path.stem, path.stem)
         original = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
         print(f"source {path.name} sha256={hashlib.sha256(path.read_bytes()).hexdigest()}")

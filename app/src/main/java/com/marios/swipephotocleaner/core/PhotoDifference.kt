@@ -28,13 +28,13 @@ object PhotoDifference {
         fun channel(pixel: Int, shift: Int) = (pixel ushr shift) and 255
         fun luma(pixel: Int) = (77 * channel(pixel, 16) + 150 * channel(pixel, 8) + 29 * channel(pixel, 0)) shr 8
         val al = IntArray(n) { luma(a[it]) }
-        val bl = IntArray(n) { luma(b[it]) }
+        var bl = IntArray(n) { luma(b[it]) }
         // Match image gradients, independent of global additive illumination.
         fun edges(p: IntArray): IntArray = IntArray(n) { i ->
             if (i % width == 0 || i < width) 0
             else abs(p[i] - p[i - 1]) + abs(p[i] - p[i - width])
         }
-        val ae = edges(al); val be = edges(bl)
+        val ae = edges(al); var be = edges(bl)
         val step = max(1, minOf(width, height) / 100)
         data class Fit(val dx: Int, val dy: Int, val error: Double, val texture: Double)
         fun fit(dx: Int, dy: Int): Fit {
@@ -82,9 +82,9 @@ object PhotoDifference {
         if ((best.dx != 0 || best.dy != 0) && fits.any {
                 abs(it.dx-best.dx)+abs(it.dy-best.dy) > 2 && it.error <= best.error+0.035
             }) return null
-        val left=max(0,-best.dx); val top=max(0,-best.dy)
-        val right=minOf(width,width-best.dx); val bottom=minOf(height,height-best.dy)
-        val overlap=(right-left).toDouble()*(bottom-top)/n
+        var left=max(0,-best.dx); var top=max(0,-best.dy)
+        var right=minOf(width,width-best.dx); var bottom=minOf(height,height-best.dy)
+        var overlap=(right-left).toDouble()*(bottom-top)/n
         if (overlap < 0.85) return null
         // Gradient magnitude alone can correlate unrelated textures. Require
         // actual luminance structure to coincide as well.
@@ -99,6 +99,62 @@ object PhotoDifference {
         }
         val variance=(saa-sa*sa/samples)*(sbb-sb*sb/samples)
         if (variance <= 0 || (sab-sa*sb/samples)/sqrt(variance) < (if (registration) .80 else .96)) return null
+        // An original pixel translation often becomes fractional after
+        // bounded source decoding. A global subpixel refinement may remove
+        // edge fringes, but cannot move an individual object. Refine only a
+        // nonzero, already reliable integer fit; demand a robust improvement
+        // before touching the raster. Strict-copy verification is unchanged.
+        var actualB=b
+        if (registration && (best.dx != 0 || best.dy != 0)) {
+            val offset=((sb-sa)/samples).coerceIn(-40.0,40.0)
+            fun interpolated(pixels: IntArray, x: Int, y: Int, fx: Double, fy: Double,
+                             value: (Int)->Int): Double {
+                val sx=(x+fx).coerceIn(0.0,width-1.0); val sy=(y+fy).coerceIn(0.0,height-1.0)
+                val x0=sx.toInt(); val y0=sy.toInt()
+                val x1=minOf(width-1,x0+1); val y1=minOf(height-1,y0+1)
+                val xr=sx-x0; val yr=sy-y0
+                val v0=value(pixels[y0*width+x0])*(1-xr)+value(pixels[y0*width+x1])*xr
+                val v1=value(pixels[y1*width+x0])*(1-xr)+value(pixels[y1*width+x1])*xr
+                return v0*(1-yr)+v1*yr
+            }
+            fun error(fx: Double, fy: Double): Double {
+                var sum=0.0; var count=0
+                for (y in top+1 until bottom-1 step step) {
+                    check()
+                    for (x in left+1 until right-1 step step) {
+                        val value=interpolated(bl,x+best.dx,y+best.dy,fx,fy){ it }
+                        sum+=abs(value-al[y*width+x]-offset).coerceAtMost(32.0)
+                        count++
+                    }
+                }
+                return if(count==0) Double.POSITIVE_INFINITY else sum/count
+            }
+            val baselineError=error(0.0,0.0)
+            var fx=0.0; var fy=0.0; var minError=baselineError
+            for (iy in -2..2) for (ix in -2..2) {
+                if(ix==0 && iy==0) continue
+                val x=ix*.25; val y=iy*.25
+                val e=error(x,y)
+                if(e<minError) { fx=x; fy=y; minError=e }
+            }
+            if (minError <= baselineError*.85 && baselineError-minError >= .75) {
+                actualB=IntArray(n) { i ->
+                    val x=i%width; val y=i/width
+                    if(x==0) check()
+                    fun adjusted(shift: Int) = interpolated(b,x,y,fx,fy){ channel(it,shift) }
+                        .roundToInt().coerceIn(0,255)
+                    (adjusted(24) shl 24) or (adjusted(16) shl 16) or (adjusted(8) shl 8) or adjusted(0)
+                }
+                bl=IntArray(n) { luma(actualB[it]) }; be=edges(bl)
+                // Pixels with incomplete interpolation support stay clear.
+                if(fx<0 && left+best.dx==0) left++
+                if(fx>0 && right+best.dx==width) right--
+                if(fy<0 && top+best.dy==0) top++
+                if(fy>0 && bottom+best.dy==height) bottom--
+                overlap=(right-left).toDouble()*(bottom-top)/n
+                if(overlap<.85) return null
+            }
+        }
         // Median luminance change, bounded; do not normalize chroma or local change.
         val histogram=IntArray(511)
         var count=0
@@ -112,6 +168,56 @@ object PhotoDifference {
         var cumulative=0
         val median=histogram.indexOfFirst { cumulative+=it; cumulative>= (count+1)/2 }-255
         val illumination=median.coerceIn(-40,40)
+        // Exposure can change multiplicatively, not only add a uniform offset.
+        // Estimate a single bounded achromatic gain from medians in luminance
+        // bins of unsaturated corresponding pixels. A local object edit cannot
+        // dominate the fit unless it occupies much of several tonal ranges.
+        // Keep strict visual-copy verification on its existing residual path.
+        var expected = a
+        var expectedLuma = al
+        var expectedEdges = ae
+        var residualOffset = illumination
+        if (registration) {
+            val bins = Array(16) { ArrayList<Int>() }
+            for (y in top until bottom step step) {
+                check()
+                for (x in left until right step step) {
+                    val i=y*width+x; val j=(y+best.dy)*width+x+best.dx
+                    if (channel(a[i],0) !in 8..245 || channel(a[i],8) !in 8..245 || channel(a[i],16) !in 8..245 ||
+                        channel(actualB[j],0) !in 8..245 || channel(actualB[j],8) !in 8..245 || channel(actualB[j],16) !in 8..245) continue
+                    // Store paired luminance, keeping the actual A level to
+                    // avoid the midpoint bias of broad, sparsely filled bins.
+                    bins[al[i]/16].add((al[i] shl 8) or bl[j])
+                }
+            }
+            val points=bins.filter { it.size >= 12 }.map { bin ->
+                val u=bin.map { it ushr 8 }.sorted()[bin.size/2]
+                val delta=bin.map { (it and 255)-(it ushr 8) }.sorted()[bin.size/2]
+                u.toDouble() to (u+delta).toDouble()
+            }
+            val slopes=points.flatMapIndexed { index, p ->
+                points.drop(index+1).filter { it.first-p.first >= 48 }.map { q ->
+                    (q.second-p.second)/(q.first-p.first)
+                }
+            }.sorted()
+            if (points.size >= 4 && slopes.isNotEmpty()) {
+                val gain=slopes[slopes.size/2]
+                val offsets=points.map { (x,y) -> y-gain*x }.sorted()
+                val offset=offsets[offsets.size/2]
+                val oldError=points.sumOf { (x,y) -> abs(y-x-illumination) }
+                val newError=points.sumOf { (x,y) -> abs(y-gain*x-offset) }
+                if (gain in .8..1.25 && abs(gain-1.0)>=.025 && abs(offset)<=40 &&
+                    newError + points.size < oldError*.8) {
+                    expected=IntArray(n) { i ->
+                        fun adjust(shift: Int) = (channel(a[i],shift)*gain+offset).roundToInt().coerceIn(0,255)
+                        (a[i] and 0xff000000.toInt()) or (adjust(16) shl 16) or (adjust(8) shl 8) or adjust(0)
+                    }
+                    expectedLuma=IntArray(n) { luma(expected[it]) }
+                    expectedEdges=edges(expectedLuma)
+                    residualOffset=0
+                }
+            }
+        }
         val raw=IntArray(n)
         var sum=0L
         for (y in top until bottom) {
@@ -125,15 +231,15 @@ object PhotoDifference {
                 for (yy in max(top,y-1)..minOf(bottom-1,y+1)) {
                     for (xx in max(left,x-1)..minOf(right-1,x+1)) {
                         val ai=yy*width+xx; val bi=(yy+best.dy)*width+xx+best.dx
-                        red += (channel(b[bi],16)-bl[bi])-(channel(a[ai],16)-al[ai])
-                        blue += (channel(b[bi],0)-bl[bi])-(channel(a[ai],0)-al[ai])
+                        red += (channel(actualB[bi],16)-bl[bi])-(channel(expected[ai],16)-expectedLuma[ai])
+                        blue += (channel(actualB[bi],0)-bl[bi])-(channel(expected[ai],0)-expectedLuma[ai])
                         window++
                     }
                 }
                 val chroma=max(abs(red),abs(blue)).toDouble()/window
-                val edge=abs(ae[i]-be[j])
-                raw[i]=maxOf(abs(bl[j]-al[i]-illumination), (chroma*0.8).roundToInt(),
-                    abs(channel(a[i],24)-channel(b[j],24)), (edge*0.55).roundToInt())
+                val edge=abs(expectedEdges[i]-be[j])
+                raw[i]=maxOf(abs(bl[j]-expectedLuma[i]-residualOffset), (chroma*0.8).roundToInt(),
+                    abs(channel(a[i],24)-channel(actualB[j],24)), (edge*0.55).roundToInt())
                 sum+=raw[i]
             }
         }
