@@ -8,7 +8,6 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.provider.MediaStore
 import androidx.activity.result.IntentSenderRequest
 import android.net.Uri
 import android.content.pm.PackageManager
@@ -704,7 +703,6 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             val entries = pending.filter { it.photoUri in chosen &&
                                 (if (confirmationTrash) it.target == "trash"
                                     else it.target == "folder" && it.destinationPath == confirmationPath) }
-                            if (!confirmationTrash) confirmation = null
                             if (entries.size != chosen.size || entries.isEmpty() || entries.toSet() != confirmationRows.toSet()) {
                                 confirmation = null
                                 vm.report("Selection changed. Review the pending list before retrying.")
@@ -721,11 +719,13 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                             } else if (!ConsentBatch.isWithinLimit(entries.size)) {
                                 confirmation = null
                                 vm.report("Android limits consent batches. Select up to 2000 $plural.")
-                            } else if (confirmationTrash) {
+                            } else {
+                                val trash = confirmationTrash
+                                val destination = confirmationPath
                                 preparingConsent = chosen
                                 vm.markConsentPending(chosen)
                                 consentScope.launch {
-                                    val request = vm.prepareTrashConsent(chosen, entries.associate { it.photoUri to it.decisionFingerprint() })
+                                    val request = vm.prepareConsent(chosen, trash, destination, entries.associate { it.photoUri to it.decisionFingerprint() })
                                     preparingConsent = emptySet()
                                     if (confirmation != chosen || request == null) {
                                         vm.clearConsentPending()
@@ -735,7 +735,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     confirmation = null
                                     if (entries.any {
                                         val kind = mediaKindForUri(Uri.parse(it.photoUri))
-                                        kind == null || mediaReadAccess(context, kind) == MediaAccess.DENIED
+                                        kind == null || (if (trash) mediaReadAccess(context, kind) == MediaAccess.DENIED
+                                            else mediaReadAccess(context, kind) != MediaAccess.FULL)
                                     }) {
                                         vm.clearConsentPending()
                                         vm.report("Media access changed. Selected items remain pending.")
@@ -745,8 +746,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                         approvedUris = entries.map { it.photoUri }
                                         approvedFingerprints = entries.map { it.decisionFingerprint() }
                                         vm.markConsentPending(approvedUris.toSet())
-                                        approvedTrash = true
-                                        approvedDestination = null
+                                        approvedTrash = trash
+                                        approvedDestination = destination
                                         systemConsent.launch(IntentSenderRequest.Builder(request.intentSender).build())
                                     } catch (error: Exception) {
                                         approvedUris = emptyList()
@@ -756,23 +757,6 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                         vm.report("Unable to request Android permission: " +
                                             (error.message ?: "unknown error"))
                                     }
-                                }
-                            } else {
-                                try {
-                                    val uris = entries.map { Uri.parse(it.photoUri) }
-                                    val request = MediaStore.createWriteRequest(context.contentResolver, uris)
-                                    approvedUris = entries.map { it.photoUri }
-                                        approvedFingerprints = entries.map { it.decisionFingerprint() }
-                                    vm.markConsentPending(approvedUris.toSet())
-                                    approvedTrash = false
-                                    approvedDestination = confirmationPath
-                                    systemConsent.launch(IntentSenderRequest.Builder(request.intentSender).build())
-                                } catch (error: Exception) {
-                                    approvedUris = emptyList()
-                                    approvedFingerprints = emptyList()
-                                    approvedDestination = null
-                                    vm.clearConsentPending()
-                                    vm.report("Unable to request Android permission: " + (error.message ?: "unknown error"))
                                 }
                             }
                         }

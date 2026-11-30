@@ -896,22 +896,25 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     suspend fun selectedPending(uris: Set<String>): List<PendingDecision> =
         pending.value.orEmpty().filter { it.photoUri in uris }
 
-    suspend fun prepareTrashConsent(uris: Set<String>, fingerprints: Map<String, String>): PendingIntent? {
+    suspend fun prepareTrashConsent(uris: Set<String>, fingerprints: Map<String, String>): PendingIntent? =
+        prepareConsent(uris, true, null, fingerprints)
+
+    suspend fun prepareConsent(uris: Set<String>, trash: Boolean, destination: String?, fingerprints: Map<String, String>): PendingIntent? {
         if (uris.isEmpty() || !_working.compareAndSet(false, true)) return null
         try {
             return queueLock.withLock {
                 val queue = dao.allPending().filter { it.photoUri in uris }
-                val unchanged = ConsentBatch.isUnchanged(uris, true, null,
+                val unchanged = ConsentBatch.isUnchanged(uris, trash, destination,
                     queue.map { ConsentRow(it.photoUri, it.target, it.destinationPath, it.operationState) })
                 if (!unchanged || !ConsentBatch.sameSnapshots(fingerprints, queue.associate { it.photoUri to it.decisionFingerprint() })) {
-                    error("Trash selection changed or exceeds the Android batch limit.")
+                    error("Selection changed or exceeds the Android batch limit.")
                 }
-                operations.prepareTrashRequest(queue)
+                operations.prepareConsentRequest(queue, trash, destination)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            _message.value = "Trash not requested; all selected photos remain pending. " +
+            _message.value = "Android consent not requested; all selected photos remain pending. " +
                 (error.message ?: "Photo access changed.") +
                 " Remove and requeue changed photos, or restore photo access before retrying."
             return null

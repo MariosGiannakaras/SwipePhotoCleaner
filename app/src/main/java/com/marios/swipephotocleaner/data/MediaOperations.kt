@@ -118,29 +118,36 @@ class MediaOperations(
      * MediaStore exposes no atomic metadata predicate for subsequent OS consent.
      */
     suspend fun prepareTrashRequest(queue: List<PendingDecision>): PendingIntent =
+        prepareConsentRequest(queue, true, null)
+
+    suspend fun prepareConsentRequest(queue: List<PendingDecision>, trash: Boolean, destination: String?): PendingIntent =
         operationLock.withLock {
             withContext(Dispatchers.IO) {
-                require(queue.isNotEmpty() && queue.all {
-                    it.target == "trash" && it.destinationPath == null &&
+                require(queue.isNotEmpty() && (trash == (destination == null)) && queue.all {
+                    it.target == (if (trash) "trash" else "folder") && it.destinationPath == destination &&
                         it.operationState != "in_flight"
-                }) { "Trash selection changed. Review it again." }
+                }) { "Selection changed. Review it again." }
                 for (entry in queue) {
                     val uri = Uri.parse(entry.photoUri)
                     val kind = mediaKindForUri(uri) ?: error("Invalid MediaStore row.")
-                    check(mediaReadAccess(context, kind) != MediaAccess.DENIED) { "Media access has changed." }
+                    if (trash) check(mediaReadAccess(context, kind) != MediaAccess.DENIED) { "Media access has changed." }
+                    else requireFullAccess(kind)
                     val current = read(uri)
                         ?: error("Media unavailable: " + entry.originalName)
-                    check(sameIdentity(entry, current)) { "Media identity changed or is unverified. Remove and requeue before trashing." }
-                    val reason = MediaSafety.rejectTrash(
-                        QueuedMediaSource(entry.sourceVolume, entry.originalPath,
-                            entry.originalName, entry.modifiedMs, entry.sourceSize, entry.sourceGeneration),
-                        ObservedMediaSource(current.volume, current.path, current.name,
-                            current.modifiedMs, current.isTrashed, current.size, current.isPending, current.generation)
-                    )
+                    check(sameIdentity(entry, current)) { "Media identity changed or is unverified. Remove and requeue before continuing." }
+                    val queued = QueuedMediaSource(entry.sourceVolume, entry.originalPath,
+                        entry.originalName, entry.modifiedMs, entry.sourceSize, entry.sourceGeneration)
+                    val observed = ObservedMediaSource(current.volume, current.path, current.name,
+                        current.modifiedMs, current.isTrashed, current.size, current.isPending, current.generation)
+                    val reason = if (trash) MediaSafety.rejectTrash(queued, observed)
+                        else MediaSafety.rejectMove(queued, observed, requireNotNull(destination))
                     if (reason != null) error(entry.originalName + ": " +
                         (if (kind == MediaKind.VIDEO) reason.replaceFirst("Photo", "Video") else reason))
                 }
-                MediaStore.createTrashRequest(resolver, queue.map { Uri.parse(it.photoUri) }, true)
+                val uris = queue.map { Uri.parse(it.photoUri) }
+                // Trash executes in the OS; a write request only grants access.
+                if (trash) MediaStore.createTrashRequest(resolver, uris, true)
+                else MediaStore.createWriteRequest(resolver, uris)
             }
         }
 

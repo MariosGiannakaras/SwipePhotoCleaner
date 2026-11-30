@@ -510,6 +510,7 @@ class MediaOperationsRobolectricTest {
         assertEquals(0, result.completed)
         assertEquals(0, provider.updateCount)
         assertNotNull(database.dao().pendingFor(row.photoUri))
+        assertTrue(runCatching { ops.prepareConsentRequest(listOf(row), false, row.destinationPath) }.isFailure)
         val trash = row.copy(target = "trash", destinationPath = null)
         database.dao().savePending(trash)
         assertTrue(runCatching { ops.prepareTrashRequest(listOf(trash)) }.isFailure)
