@@ -2,7 +2,11 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-**CURRENT — Independent repeat audit confirmed two new readiness/navigation defects (F166-01/02); source corrections and pre-CI host gates PASS, exact new runtime/visual/regression verification pending.** Prior #165 remains verified for its exact source. N03/N05 reopened; 5/8 currently verified, 2 pending revalidation, N08 final signed release held. Phase 1/4 — integrated validation of new source; final Build APK explicitly HELD. User action: None required for validation; new explicit authorization required only before final packaging.
+**CURRENT — Prospective invariant/failure-family audit completed in source; CI #166 partial failure, new exact-source verification pending.** #165 passed only for its prior exact source; #166 connected lanes passed, recovery failed. N03/N04/N05 reopened; 4/8 currently verified, 3 pending revalidation, N08 final signed release held. Phase 1/4 — integrated validation of new source; final Build APK explicitly HELD. User action: None required for validation; new explicit authorization required only before final packaging.
+
+### Prospective whole-workflow checkpoint — 2026-12-01
+
+Recovered terminal #166 on exact `0d74bafafb16e4dd7a9a85a42adca234cb17eb52`: 194/194 strict JVM, 36+31/67 connected, 69 compiled signatures, both connected lanes SUCCESS with all 127 frame records; ten decoded actual frames visually reviewed. All display/touch probes PASS; recovery boot/prepare PASS, first force-stop instrumentation reports `Process crashed.` before assertions, six later stages NOT_RUN and seven frames missing. No target app/test crash stack; unrelated UWB service crash does not establish cause. F166-01/02 named regressions PASS on #166; integrated new-source revalidation pending. P167-01 transient Compare state ownership, P167-02 lossless compact max-batch consent saved state, P167-03 fail-closed incomplete/ambiguous provider evidence at consent and mutation, P167-04 recovery failure diagnostics implemented. Added 24 composed DAO chains, 24 metadata fault combinations, 12 synthetic provider fault scenarios, exact digest round-trip and native state recreation/Parcel measurement regressions; no new product feature or relaxed assertion. Durable AGENTS.md failure-family pre-CI rule and causal matrix in AUDIT.md. Expected 197 JVM, 38+31 native, 71 compiled signatures, same 134 frames and nine recovery stages. All 12 host suites 106/106 PASS (including five force-stop harness, five connected inventory, 14 strict evidence cases); shell syntax, emulator shell preflight and diff check PASS. No local Android compiler/emulator; new Kotlin and native tests pending. First unfinished: commit/push, single new exact-source consolidated CI, then inspect terminal results including measured Parcel size and recovery evidence. 4/8 verified; no final APK. User action: None required.
 
 ### CI #166 dispatched — exact-source revalidation of F166-01/02 — 2026-12-01
 
@@ -349,14 +353,14 @@ The user requested analysis of all workflows and a durable next-iteration plan. 
 
 - [x] N01 Shared original-quality gallery viewer and comparison groundwork.
 - [x] N02 Durable decision model, multi-Undo, Keep review and defer/revisit.
-- [ ] N03 Explicit safe comparison/group actions, result/return context — F166-01 exact-source revalidation pending.
-- [x] N04 Unified pending review, filters, corrections, consent batches and targeted recovery.
+- [ ] N03 Explicit safe comparison/group actions, result/return context — F166-01/P167-01 exact-source revalidation pending.
+- [ ] N04 Unified pending review, filters, corrections, consent batches and targeted recovery — P167-02/03 and recovery exact-source revalidation pending.
 - [ ] N05 Sorting sessions/order/period, editor, recent folders (no favorites) — F166-02 exact-source revalidation pending.
 - [x] N06 Local similarity accuracy, grouping and large-gallery scale.
 - [x] N07 Video playback, history, settings/export and UI refinements, including the user-required general Home storage correction.
 - [ ] N08 Integrated audit, native/visual checks and verified signed release.
 
-**Current checklist disposition (2026-12-01):** #165 passed on prior exact source; new independent findings F166-01/02 reopen N03/N05 pending exact-source revalidation. 5/8 verified (N01/N02/N04/N06/N07), Phase 1 pending; N08/Phase 4 held before final Build APK. No final signed build, upgrade or delivery.
+**Current checklist disposition (2026-12-01):** #165 passed on prior exact source; #166 both connected lanes PASS, recovery FAILURE. F166-01/02 and P167-01–04 exact-source revalidation pending. N03/N04/N05 reopened; 4/8 verified (N01/N02/N06/N07), Phase 1 pending; N08/Phase 4 held before final Build APK. No final signed build, upgrade or delivery.
 
 ### Previous release checkpoint — 2026-11-29: signed v0.1.4 verified and delivered
 

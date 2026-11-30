@@ -43,7 +43,14 @@ elif args[:3] == ["shell", "am", "force-stop"]:
 elif args[:2] == ["logcat", "-d"]:
     if mode == "no-transport":
         sys.exit(1)
-    print("FAKE_CRASH_DIAGNOSTICS" if "crash" in args else "FAKE_RUNTIME_DIAGNOSTICS")
+    if "events" in args:
+        print("am_proc_died: com.marios.swipephotocleaner")
+    else:
+        print("FAKE_CRASH_DIAGNOSTICS" if "crash" in args else "FAKE_RUNTIME_DIAGNOSTICS")
+elif args[:4] == ["shell", "dumpsys", "activity", "exit-info"]:
+    if mode == "no-transport":
+        sys.exit(1)
+    print("FAKE_EXIT_INFO " + args[4])
 else:
     sys.exit(9)
 '''
@@ -77,7 +84,11 @@ class ForceStopHarnessTest(unittest.TestCase):
         self.assertIn("M06 force-stop failure diagnostics", output)
         self.assertEqual(sum("am instrument" in e for e in events), 1)
         self.assertFalse(any("am force-stop" in e for e in events))
-        self.assertEqual(sum(e.startswith("logcat -d") for e in events), 2)
+        self.assertEqual(sum(e.startswith("logcat -d") for e in events), 3)
+        self.assertEqual(sum(e.startswith("shell dumpsys activity exit-info") for e in events), 2)
+        runtime = next(e for e in events if "ActivityManager:I" in e)
+        self.assertNotIn("-t ", runtime)
+        self.assertIn("-b main -b system", runtime)
         self.assertNotIn("M06_FORCESTOP_RECOVERY_VERIFIED", output)
         return output
 
@@ -85,6 +96,8 @@ class ForceStopHarnessTest(unittest.TestCase):
         output = self.assert_stage_failure("crash-zero", 1)
         self.assertIn("FAKE_CRASH_DIAGNOSTICS", output)
         self.assertIn("FAKE_RUNTIME_DIAGNOSTICS", output)
+        self.assertIn("FAKE_EXIT_INFO com.marios.swipephotocleaner", output)
+        self.assertIn("am_proc_died: com.marios.swipephotocleaner", output)
 
     def test_nonzero_instrumentation_status_preserved(self):
         self.assert_stage_failure("crash-nonzero", 7)

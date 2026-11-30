@@ -88,6 +88,46 @@ class MediaOperationsRobolectricTest {
         )
     }
 
+    @Test fun incompleteOrAmbiguousProviderEvidenceRejectsMoveAtBothBoundaries() = runBlocking {
+        val dao = database.dao()
+        val ops = MediaOperations(context, dao, versionFor = { "synthetic-db" })
+        for ((index, field) in listOf("size", "modified", "pending", "trashed", "invalid-pending", "duplicate").withIndex()) {
+            for (knownGeneration in listOf(null, 1L)) {
+                val id = 290L + index * 2 + (if (knownGeneration == null) 0 else 1)
+                val row = photo(id).copy(sourceGeneration = knownGeneration)
+                val source = provider.items.getValue(id)
+                val bytes = source.file.readBytes()
+                dao.savePending(row)
+                source.omitSize = field == "size"
+                source.omitModified = field == "modified"
+                source.omitPending = field == "pending"
+                source.omitTrashed = field == "trashed"
+                source.invalidPending = field == "invalid-pending"
+                source.duplicateRow = field == "duplicate"
+                // The exact row incarnation and even known generation still
+                // match. Missing metadata is not evidence of unchanged bytes.
+                val error = runCatching { ops.prepareConsentRequest(listOf(row), false, row.destinationPath) }.exceptionOrNull()
+                val missingMetadata = field in listOf("size", "modified")
+                assertTrue(error?.message.orEmpty().contains(if (missingMetadata) "metadata is incomplete" else "Media unavailable"))
+                val trash = row.copy(target = "trash", destinationPath = null)
+                val trashError = runCatching { ops.prepareConsentRequest(listOf(trash), true, null) }.exceptionOrNull()
+                assertTrue(trashError?.message.orEmpty().contains(if (missingMetadata) "metadata is incomplete" else "Media unavailable"))
+                assertEquals(row, dao.pendingFor(row.photoUri))
+                val outcome = ops.executeAfterConsent(listOf(row), false)
+                assertEquals(0, outcome.completed)
+                assertTrue(outcome.lastError.orEmpty().contains(if (missingMetadata) "metadata is incomplete" else "unavailable"))
+                assertEquals(0, provider.updateCount)
+                assertEquals(row.originalPath, source.path)
+                assertEquals(row.originalName, source.name)
+                assertArrayEquals(bytes, source.file.readBytes())
+                val retained = requireNotNull(dao.pendingFor(row.photoUri))
+                assertEquals("failed", retained.operationState)
+                assertEquals(row.selectionFingerprint(), retained.selectionFingerprint())
+                assertNull(retained.expectedSha256)
+            }
+        }
+    }
+
     @Test fun changedGenerationRejectsMoveAndTrashBeforeProviderMutation() = runBlocking {
         val item = photo(190).copy(sourceGeneration = 1L)
         val source = provider.items.getValue(190)
@@ -561,7 +601,13 @@ class MediaOperationsRobolectricTest {
         val file: File,
         var trashed: Boolean = false,
         val kind: MediaKind = MediaKind.PHOTO,
-        var generation: Long = 1L
+        var generation: Long = 1L,
+        var omitSize: Boolean = false,
+        var omitModified: Boolean = false,
+        var omitPending: Boolean = false,
+        var omitTrashed: Boolean = false,
+        var invalidPending: Boolean = false,
+        var duplicateRow: Boolean = false
     )
 
     private class SyntheticMediaProvider : ContentProvider() {
@@ -619,14 +665,16 @@ class MediaOperationsRobolectricTest {
                         MediaStore.MediaColumns.VOLUME_NAME to photo.volume,
                         MediaStore.MediaColumns.RELATIVE_PATH to photo.path,
                         MediaStore.MediaColumns.DISPLAY_NAME to photo.name,
-                        MediaStore.MediaColumns.SIZE to photo.file.length(),
-                        MediaStore.MediaColumns.DATE_MODIFIED to photo.modifiedSecs,
+                        MediaStore.MediaColumns.SIZE to if (photo.omitSize) null else photo.file.length(),
+                        MediaStore.MediaColumns.DATE_MODIFIED to if (photo.omitModified) null else photo.modifiedSecs,
                         MediaStore.MediaColumns.GENERATION_MODIFIED to photo.generation,
                         MediaStore.MediaColumns.GENERATION_ADDED to photo.id,
-                        MediaStore.MediaColumns.IS_PENDING to 0,
-                        MediaStore.MediaColumns.IS_TRASHED to if (photo.trashed) 1 else 0
+                        MediaStore.MediaColumns.IS_PENDING to if (photo.omitPending) null else if (photo.invalidPending) 2 else 0,
+                        MediaStore.MediaColumns.IS_TRASHED to if (photo.omitTrashed) null else if (photo.trashed) 1 else 0
                     )
-                    addRow(columns.map { values[it] }.toTypedArray())
+                    val providerRow = columns.map { values[it] }.toTypedArray()
+                    addRow(providerRow)
+                    if (photo.duplicateRow) addRow(providerRow)
                 }
             }
         }

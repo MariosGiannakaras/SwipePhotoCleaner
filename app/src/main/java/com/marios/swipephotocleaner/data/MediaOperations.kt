@@ -77,7 +77,15 @@ class MediaOperations(
         val version = versionFor(volume)
         return resolver.query(uri, columns, args, null)?.use { c ->
             if (!c.moveToFirst()) return@use null
-            Current(
+            val trashedColumn = c.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_TRASHED)
+            val pendingColumn = c.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_PENDING)
+            // Cursor.getInt(null) returns zero; unknown publication/trash
+            // flags must not be interpreted as an available live source.
+            if (c.isNull(trashedColumn) || c.isNull(pendingColumn)) return@use null
+            val trashed = c.getInt(trashedColumn)
+            val pending = c.getInt(pendingColumn)
+            if (trashed !in 0..1 || pending !in 0..1) return@use null
+            val current = Current(
                 volume = c.getString(c.getColumnIndexOrThrow(MediaStore.MediaColumns.VOLUME_NAME)),
                 path = c.getString(c.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)),
                 name = c.getString(c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)),
@@ -101,9 +109,11 @@ class MediaOperations(
                 durationMs = c.getColumnIndex(MediaStore.Video.Media.DURATION).let { idx ->
                     if (idx < 0 || c.isNull(idx)) null else c.getLong(idx).takeIf { it > 0 }
                 },
-                isTrashed = c.getInt(c.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_TRASHED)) == 1,
-                isPending = c.getInt(c.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_PENDING)) == 1
+                isTrashed = trashed == 1,
+                isPending = pending == 1
             )
+            // A single-item URI query must identify precisely one row.
+            if (c.moveToNext()) null else current
         }
     }
 

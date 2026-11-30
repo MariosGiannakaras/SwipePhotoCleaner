@@ -822,6 +822,103 @@ class OrganizerDaoRobolectricTest {
         assertEquals("keep", dao.latestUndoEvent()?.action)
     }
 
+    /** Cross product, not isolated happy paths: the newer independent decision
+     * must remain newest, failed/in-flight rows must not invent an Undo, and
+     * physical completion permanently cuts off every pre-operation predecessor. */
+    @Test fun composedDecisionChainsPreserveInvariantsAcross24FailureAndCompletionScenarios() = runBlocking {
+        var scenario = 0
+        suspend fun undoLatest(uri: String, identity: String) {
+            val current = requireNotNull(dao.latestUndoEvent())
+            assertEquals(uri, current.photoUri)
+            val result = dao.undoRecorded(current.id, identity)
+            assertTrue(result in setOf(LocalUndoResult.CURSOR_UNCHANGED, LocalUndoResult.RESTORED))
+        }
+        suspend fun checkInvariant() {
+            val state = dao.decisionSnapshot()
+            val active = state.undoEvents.map { it.photoUri }
+            assertEquals(active.size, active.toSet().size)
+            assertTrue(state.pending.map { it.photoUri }.toSet().intersect(state.kept.map { it.photoUri }.toSet()).isEmpty())
+            assertTrue(state.undoEvents.all { it.state == "active" })
+            assertTrue(state.processedEvents.none { processed -> state.undoEvents.any { it.id == processed.id } })
+        }
+        for (priorKeep in listOf(false, true)) {
+            for (correction in listOf("none", "folder", "trash")) {
+                for (priorFailure in listOf(false, true)) {
+                    for (completed in listOf(false, true)) {
+                        val uri = "chain-" + scenario++
+                        val identity = "identity-$uri"
+                        val other = "$uri-newer"
+                        val original = pending(uri)
+                        if (priorKeep) assertTrue(dao.recordDecision(event(uri, "keep"), null))
+                        assertTrue(dao.recordDecision(event(uri, "folder", original, mode = "pair:1:scope:chain"), original))
+                        checkInvariant()
+                        val changed = when (correction) {
+                            "folder" -> original.copy(destinationPath = "Pictures/Other/")
+                            "trash" -> original.copy(target = "trash", destinationPath = null)
+                            else -> original
+                        }
+                        if (correction != "none") {
+                            assertTrue(dao.correctDecisionSet(listOf(event(uri, changed.target, changed)), listOf(changed),
+                                mapOf(uri to original), emptyMap()))
+                        }
+                        val current = if (priorFailure) changed.copy(operationState = "failed", errorMessage = "synthetic failure") else changed
+                        if (priorFailure) dao.savePending(current)
+                        if (completed) {
+                            dao.savePending(current.copy(operationState = "in_flight"))
+                            val locked = requireNotNull(dao.latestUndoEvent())
+                            assertEquals(uri, locked.photoUri)
+                            assertEquals(LocalUndoResult.UNAVAILABLE, dao.undoRecorded(locked.id, identity))
+                            assertNotNull(dao.pendingFor(uri))
+                        }
+                        checkInvariant()
+                        assertTrue(dao.recordDecision(event(other, "defer"), null))
+                        if (completed) {
+                            if (changed.target == "trash") dao.completeVerifiedTrash(uri)
+                            else dao.completeVerifiedMove(uri, "$identity-moved")
+                            assertNull(dao.pendingFor(uri))
+                        }
+                        checkInvariant()
+                        // The independent newer decision wins even after automatic Keep restoration.
+                        undoLatest(other, "identity-$other")
+                        if (completed) {
+                            if (priorKeep && changed.target == "folder") {
+                                assertEquals("keep", dao.activeEventFor(uri)?.action)
+                                assertEquals("$identity-moved", dao.activeEventFor(uri)?.identity)
+                                undoLatest(uri, "$identity-moved")
+                            }
+                            assertNull(dao.activeEventFor(uri))
+                            assertNull(dao.pendingFor(uri))
+                            assertNull(dao.keptFor(uri))
+                            val processed = dao.decisionSnapshot().processedEvents.single { it.photoUri == uri }
+                            assertEquals("pair:1:scope:chain", processed.modeKey)
+                        } else {
+                            val latest = requireNotNull(dao.latestUndoEvent())
+                            assertEquals(uri, latest.photoUri)
+                            assertEquals(LocalUndoResult.UNAVAILABLE, dao.undoRecorded(latest.id, "wrong-identity"))
+                            assertEquals(current, dao.pendingFor(uri))
+                            undoLatest(uri, identity)
+                            if (correction != "none") {
+                                assertEquals(original, dao.pendingFor(uri))
+                                undoLatest(uri, identity)
+                            }
+                            assertNull(dao.pendingFor(uri))
+                            if (priorKeep) {
+                                assertEquals("keep", dao.activeEventFor(uri)?.action)
+                                undoLatest(uri, identity)
+                            }
+                        }
+                        checkInvariant()
+                        assertNull(dao.activeEventFor(uri))
+                        assertNull(dao.activeEventFor(other))
+                        assertNull(dao.pendingFor(uri))
+                        assertNull(dao.keptFor(uri))
+                    }
+                }
+            }
+        }
+        assertEquals(24, scenario)
+    }
+
     @Test fun removalCorrectionCanRestoreExactPendingWithoutPhysicalOperation() = runBlocking {
         val row = pending("removed")
         assertTrue(dao.recordDecision(event(row.photoUri, "folder", row), row))

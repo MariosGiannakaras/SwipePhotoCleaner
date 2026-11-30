@@ -12,7 +12,16 @@ report_failure() {
   if (( result != 0 )); then
     echo "::group::M06 force-stop failure diagnostics (exit=$result)"
     timeout 15s adb logcat -d -b crash -t 120 || true
-    timeout 15s adb logcat -d -t 200 -s AndroidRuntime:E ActivityManager:W TestRunner:I '*:S' || true
+    # Filter by tags BEFORE taking the tail; the global tail in #166 was
+    # dominated by unrelated UWB vendor crashes and had no target process events.
+    timeout 15s adb logcat -d -b main -b system -s AndroidRuntime:E ActivityManager:I ActivityTaskManager:I Instrumentation:I TestRunner:I '*:S' | tail -n 180 || true
+    echo "M06_TARGET_EXIT_INFO_BEGIN"
+    timeout 15s adb shell dumpsys activity exit-info "$app" | head -n 100 || true
+    timeout 15s adb shell dumpsys activity exit-info "$app.test" | head -n 60 || true
+    echo "M06_TARGET_EXIT_INFO_END"
+    echo "M06_TARGET_PROCESS_EVENTS_BEGIN"
+    timeout 15s adb logcat -d -b events -v brief | grep -E 'am_(crash|kill|proc_died|anr|low_memory|proc_start)|lmk' | grep -F "$app" | tail -n 60 || true
+    echo "M06_TARGET_PROCESS_EVENTS_END"
     echo "::endgroup::"
   fi
   return "$result"

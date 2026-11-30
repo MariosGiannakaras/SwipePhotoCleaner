@@ -39,6 +39,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -70,6 +71,28 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
+    TransientCompareState { holder -> SwipePhotoCleanerContent(vm, holder) }
+}
+
+internal const val COMPARE_STATE_KEY = "compare"
+
+/** Compare selection belongs to one Activity session. Preserve it across
+ * in-app route changes, but never accumulate or restore abandoned sessions in
+ * the Activity Bundle. Other routes still use their original parent registry. */
+@Composable
+internal fun TransientCompareState(content: @Composable (SaveableStateHolder) -> Unit) {
+    val parentRegistry = LocalSaveableStateRegistry.current
+    CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+        val holder = rememberSaveableStateHolder()
+        CompositionLocalProvider(LocalSaveableStateRegistry provides parentRegistry) {
+            content(holder)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder: SaveableStateHolder) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     var appearance by remember { mutableStateOf(AppearancePreferences.read(context)) }
@@ -102,8 +125,8 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
     val videoAccess = remember(permissionRefresh) { mediaReadAccess(context, MediaKind.VIDEO) }
     val anyMediaAccess = access != MediaAccess.DENIED || videoAccess != MediaAccess.DENIED
     var approvedUris by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var approvedFingerprints by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var approvedSelectionKeys by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var approvedFingerprints by rememberSaveable { mutableStateOf(byteArrayOf()) }
+    var approvedSelectionKeys by rememberSaveable { mutableStateOf(byteArrayOf()) }
     var approvedTrash by rememberSaveable { mutableStateOf(false) }
     var approvedDestination by rememberSaveable { mutableStateOf<String?>(null) }
     // Restore the outstanding exact consent set before gallery reconciliation.
@@ -121,20 +144,29 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         // In a recreated process the ViewModel's selection is initially empty.
         // Restore just the explicitly submitted batch from saved consent state,
         // including on cancellation; the authoritative Review later prunes it.
-        if (approvedUris.size == approvedSelectionKeys.size) selectedKeys = selectedKeys + approvedUris.zip(approvedSelectionKeys)
+        val uris = approvedUris.toSet()
+        val exactUris = uris.size == approvedUris.size && ConsentBatch.isWithinLimit(uris.size)
+        val executionKeys = ConsentBatch.unpackFingerprints(approvedFingerprints, approvedUris.size)
+        val selectionKeys = ConsentBatch.unpackFingerprints(approvedSelectionKeys, approvedUris.size)
+        if (exactUris && selectionKeys != null) selectedKeys = selectedKeys + approvedUris.zip(selectionKeys)
+        val unmatchedApproval = response.resultCode == Activity.RESULT_OK && (!exactUris || executionKeys == null)
         if (response.resultCode == Activity.RESULT_OK) {
-            vm.executeApproved(approvedUris.toSet(), approvedTrash, approvedDestination,
-                approvedUris.zip(approvedFingerprints).toMap())
+            if (unmatchedApproval) vm.report("Android result could not be matched to the saved selection. Review pending items.")
+            else vm.executeApproved(uris, approvedTrash, approvedDestination,
+                approvedUris.zip(requireNotNull(executionKeys)).toMap())
         } else {
             vm.report(if (approvedUris.any { mediaKindForUri(Uri.parse(it)) == MediaKind.VIDEO })
                 "Android confirmation cancelled. Selected items remain pending."
                 else "Android confirmation cancelled. Selected photos remain pending.")
         }
         approvedUris = emptyList()
-        approvedFingerprints = emptyList()
-        approvedSelectionKeys = emptyList()
+        approvedFingerprints = byteArrayOf()
+        approvedSelectionKeys = byteArrayOf()
         approvedDestination = null
         vm.clearConsentPending()
+        // The OS may already have applied trash despite a lost saved payload.
+        // Reconcile visible media, never reconstruct an approval from the queue.
+        if (unmatchedApproval) renewPermissionRevision()
     }
     val requestAccess = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -268,13 +300,9 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
         }
     }
     var metadataMode by rememberSaveable { mutableStateOf(false) }
-    val compareStateHolder = rememberSaveableStateHolder()
     val editorStateHolder = rememberSaveableStateHolder()
     var editorGateExit by rememberSaveable { mutableStateOf<String?>(null) }
     val showAccessGate = !anyMediaAccess && (!metadataMode || route in setOf("sort", "compare", "preview"))
-    // Ordinary in-app navigation and media refresh retain the comparison;
-    // a newly created Activity starts a fresh comparison permission session.
-    val compareRouteSession = remember { permissionRefresh }
     val compareSession = remember { SimilaritySession() }
     val sortSimilarityRoute = remember { SortSimilarityRoute() }
     // Chrome follows the chosen theme; only the fitted image stage is neutral dark.
@@ -464,7 +492,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                         ::allowPhotoAccess, ::allowVideoAccess, ::renewPermissionRevision)
                                 }
                             )
-                            "compare" -> compareStateHolder.SaveableStateProvider("compare:$compareRouteSession") {
+                            "compare" -> compareStateHolder.SaveableStateProvider(COMPARE_STATE_KEY) {
                                 GalleryCompareScreen(
                                     aliases = aliases,
                                     photos = photoOnly,
@@ -808,16 +836,16 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     }
                                     try {
                                         approvedUris = entries.map { it.photoUri }
-                                        approvedFingerprints = entries.map { it.decisionFingerprint() }
-                                        approvedSelectionKeys = entries.map { it.selectionFingerprint() }
+                                        approvedFingerprints = ConsentBatch.packFingerprints(entries.map { it.decisionFingerprint() })
+                                        approvedSelectionKeys = ConsentBatch.packFingerprints(entries.map { it.selectionFingerprint() })
                                         vm.markConsentPending(approvedUris.toSet())
                                         approvedTrash = trash
                                         approvedDestination = destination
                                         systemConsent.launch(IntentSenderRequest.Builder(request.intentSender).build())
                                     } catch (error: Exception) {
                                         approvedUris = emptyList()
-                                        approvedFingerprints = emptyList()
-                                        approvedSelectionKeys = emptyList()
+                                        approvedFingerprints = byteArrayOf()
+                                        approvedSelectionKeys = byteArrayOf()
                                         approvedDestination = null
                                         vm.clearConsentPending()
                                         vm.report("Unable to request Android permission: " +

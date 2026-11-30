@@ -8,6 +8,37 @@ class ConsentBatchTest {
     private val two = ConsentRow("photo:2", "folder", "Pictures/Keep/", "failed")
     private val uris = setOf(one.photoUri, two.photoUri)
 
+    @Test fun compactConsentRoundTripsEveryDigestBitAndRejectsMismatchedCounts() {
+        val random = kotlin.random.Random(166)
+        val alphabet = "0123456789abcdef"
+        for (size in listOf(1, 2, 100, ConsentBatch.MAX_CONSENT_ITEMS)) {
+            val fingerprints = List(size) { buildString(64) {
+                repeat(64) { append(alphabet[random.nextInt(alphabet.length)]) }
+            } }
+            val packed = ConsentBatch.packFingerprints(fingerprints)
+            assertEquals(size * 32, packed.size)
+            assertEquals(fingerprints, ConsentBatch.unpackFingerprints(packed, size))
+            assertNull(ConsentBatch.unpackFingerprints(packed.copyOf(packed.size - 1), size))
+            assertNull(ConsentBatch.unpackFingerprints(packed.copyOf(packed.size + 1), size))
+            assertNull(ConsentBatch.unpackFingerprints(packed, size + 1))
+            val uris = List(size) { "content://media/external_primary/images/media/" + it }
+            val approved = uris.zip(fingerprints).toMap()
+            val restored = uris.zip(requireNotNull(ConsentBatch.unpackFingerprints(packed, size))).toMap()
+            assertTrue(ConsentBatch.sameSnapshots(approved, restored))
+            // A whole byte flip can never authorize a different durable row.
+            val modified = packed.copyOf()
+            modified[modified.lastIndex] = (modified.last().toInt() xor 1).toByte()
+            assertFalse(ConsentBatch.sameSnapshots(approved,
+                uris.zip(requireNotNull(ConsentBatch.unpackFingerprints(modified, size))).toMap()))
+        }
+        assertNull(ConsentBatch.unpackFingerprints(byteArrayOf(), 0))
+        assertNull(ConsentBatch.unpackFingerprints(byteArrayOf(), Int.MAX_VALUE))
+        for (invalid in listOf(emptyList(), listOf("x".repeat(64)), listOf("0".repeat(63)),
+            List(ConsentBatch.MAX_CONSENT_ITEMS + 1) { "0".repeat(64) })) {
+            assertTrue(runCatching { ConsentBatch.packFingerprints(invalid) }.isFailure)
+        }
+    }
+
     @Test fun identicalConsentCanProceedDespiteRowOrder() {
         assertTrue(ConsentBatch.isUnchanged(uris, false, "Pictures/Keep/", listOf(two, one)))
     }

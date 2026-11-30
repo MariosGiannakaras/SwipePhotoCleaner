@@ -15,6 +15,41 @@ object ConsentBatch {
     /** Only nonempty batches within Android's consent limit can be submitted. */
     fun isWithinLimit(count: Int): Boolean = count in 1..MAX_CONSENT_ITEMS
 
+    // Two SHA-256 digest lists with 2,000 entries would otherwise occupy
+    // 500 KiB just for UTF-16 digest characters (before URI/Bundle overhead).
+    // Store exact bytes, retaining the original ordering and every digest bit.
+    private const val DIGEST_BYTES = 32
+    private const val HEX = "0123456789abcdef"
+
+    fun packFingerprints(fingerprints: List<String>): ByteArray {
+        require(isWithinLimit(fingerprints.size))
+        val packed = ByteArray(fingerprints.size * DIGEST_BYTES)
+        fingerprints.forEachIndexed { index, digest ->
+            require(digest.length == DIGEST_BYTES * 2)
+            for (offset in 0 until DIGEST_BYTES) {
+                val high = HEX.indexOf(digest[offset * 2])
+                val low = HEX.indexOf(digest[offset * 2 + 1])
+                require(high >= 0 && low >= 0)
+                packed[index * DIGEST_BYTES + offset] = ((high shl 4) or low).toByte()
+            }
+        }
+        return packed
+    }
+
+    /** Reject truncated, oversized or count-mismatched restored payloads. */
+    fun unpackFingerprints(packed: ByteArray, count: Int): List<String>? {
+        if (!isWithinLimit(count) || packed.size != count * DIGEST_BYTES) return null
+        return List(count) { index ->
+            buildString(DIGEST_BYTES * 2) {
+                for (offset in 0 until DIGEST_BYTES) {
+                    val byte = packed[index * DIGEST_BYTES + offset].toInt() and 0xff
+                    append(HEX[byte ushr 4])
+                    append(HEX[byte and 15])
+                }
+            }
+        }
+    }
+
     /** Bind consent to complete decision snapshots, not only URI/destination. */
     fun sameSnapshots(approved: Map<String, String>, current: Map<String, String>): Boolean =
         isWithinLimit(approved.size) && approved == current && approved.values.all { it.length == 64 }

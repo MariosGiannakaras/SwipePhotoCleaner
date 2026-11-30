@@ -57,11 +57,15 @@ object MediaSafety {
         observed.path == destination -> "Photo already belongs to the destination."
         queued.generation != null && queued.generation != observed.generation ->
             "Photo generation changed since it was queued. Remove and requeue before moving."
-        queued.modifiedMs != null && observed.modifiedMs != null &&
-            queued.modifiedMs != observed.modifiedMs ->
+        // A current row incarnation is not proof of unchanged content.
+        // Match the complete source metadata required when queuing a move.
+        queued.modifiedMs == null || queued.modifiedMs <= 0L ||
+            observed.modifiedMs == null || observed.modifiedMs <= 0L ||
+            queued.size == null || queued.size <= 0L ||
+            observed.size == null || observed.size <= 0L -> "Photo metadata is incomplete."
+        queued.modifiedMs != observed.modifiedMs ->
             "Photo was modified since it was queued. Remove and requeue before moving."
-        queued.size != null && observed.size != null &&
-            queued.size != observed.size ->
+        queued.size != observed.size ->
             "Photo size changed since it was queued. Remove and requeue before moving."
         else -> null
     }

@@ -5,10 +5,10 @@ import org.junit.Test
 
 class MediaSafetyTest {
     private val queued = QueuedMediaSource(
-        "external_primary", "DCIM/Camera/", "synthetic.jpg", 1730000000000L
+        "external_primary", "DCIM/Camera/", "synthetic.jpg", 1730000000000L, size = 2048L
     )
     private val current = ObservedMediaSource(
-        "external_primary", "DCIM/Camera/", "synthetic.jpg", 1730000000000L, false
+        "external_primary", "DCIM/Camera/", "synthetic.jpg", 1730000000000L, false, size = 2048L
     )
     private val destination = "Pictures/Sorted/"
 
@@ -30,9 +30,20 @@ class MediaSafetyTest {
             current.copy(modifiedMs = 1730000001000L), destination))
     }
 
-    @Test fun unchangedMetadataWithMissingTimestampIsNotTreatedAsProofOfMutation() {
-        assertNull(MediaSafety.rejectMove(queued.copy(modifiedMs = null), current, destination))
-        assertNull(MediaSafety.rejectMove(queued, current.copy(modifiedMs = null), destination))
+    @Test fun incompleteMetadataNeverAuthorizesMoveEvenForSameIncarnation() {
+        for (invalid in listOf(null, 0L, -1L)) {
+            for (knownGeneration in listOf(null, 7L)) {
+                val expected = queued.copy(generation = knownGeneration)
+                val observed = current.copy(generation = knownGeneration)
+                for (pair in listOf(expected.copy(modifiedMs = invalid) to observed,
+                    expected to observed.copy(modifiedMs = invalid),
+                    expected.copy(size = invalid) to observed,
+                    expected to observed.copy(size = invalid))) {
+                    assertEquals("Photo metadata is incomplete.", MediaSafety.rejectMove(pair.first, pair.second, destination))
+                    assertEquals("Photo metadata is incomplete.", MediaSafety.rejectTrash(pair.first, pair.second))
+                }
+            }
+        }
     }
 
     @Test fun modifiedSizeWithUnchangedTimestampRequiresNewDecision() {
@@ -41,7 +52,7 @@ class MediaSafetyTest {
         assertTrue(MediaSafety.rejectMove(original, currentSize, destination)
             .orEmpty().contains("size changed"))
         assertNull(MediaSafety.rejectMove(original, current.copy(size = 2048L), destination))
-        assertNull(MediaSafety.rejectMove(queued, currentSize, destination))
+        assertNotNull(MediaSafety.rejectMove(queued.copy(size = null), currentSize, destination))
     }
 
     @Test fun trashRequiresCompleteUnchangedSourceEvidence() {
