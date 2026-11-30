@@ -858,7 +858,7 @@ internal fun SortDeckScreen(
     val reviewByUri = remember(localReviews) { localReviews.orEmpty().associateBy { it.photoUri } }
     val comparisonActions = ComparisonActions(
         remember(pending) { pending.associateBy { it.photoUri } }, reviewByUri,
-        exclusions, remember(photos) { photos.map { it.path }.distinct() }, photos, aliases,
+        remember(kept) { kept.associateBy { it.photoUri } }, exclusions, remember(photos) { photos.map { it.path }.distinct() }, photos, aliases,
         { viewModel.isGalleryPhotoCurrent(it, permissionRevision) },
         { items, action, path, rows, reviews, done -> viewModel.comparisonAction(items, action, path, permissionRevision, rows, reviews, done) }, onReview
     )

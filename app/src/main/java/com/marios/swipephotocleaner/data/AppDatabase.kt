@@ -376,7 +376,9 @@ interface OrganizerDao {
             val review = old?.takeIf { it.identity == event.identity && it.action in listOf("keep", "defer") &&
                 (it.action == "defer" || kept?.reviewedAt == it.createdAt) && pending == null }
             check(pending == expectedPending[uri] && pending?.operationState != "in_flight" &&
-                review == expectedReviews[uri]) { "Local decision changed" }
+                review == expectedReviews[uri] && (kept == null || review?.action == "keep")) {
+                "Local decision changed or Keep identity is unverified"
+            }
             // Restore old active event on Undo only if it represented the current exact local state.
             val validOld = old?.takeIf { it.identity == event.identity &&
                 (review == it || pending?.let { row -> row.decisionFingerprint() == it.expectedQueue } == true) }

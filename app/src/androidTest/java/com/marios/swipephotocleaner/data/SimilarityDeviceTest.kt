@@ -36,6 +36,8 @@ import java.io.ByteArrayOutputStream
 @RunWith(AndroidJUnit4::class)
 class SimilarityDeviceTest {
     @Test fun bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia() = runBlocking<Unit> {
+        fun phase(name: String) { android.util.Log.i("SPC_SIMILARITY", name) }
+        phase("begin")
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
@@ -120,6 +122,7 @@ class SimilarityDeviceTest {
                 assertEquals(1, resolver.delete(richUri, null, null))
                 owned.remove(richUri)
             }
+            phase("model_and_original_detail_verified")
             val png = encoded(Bitmap.CompressFormat.PNG, 100)
             val a = create("a.png", png, "image/png")
             val b = create("b.png", png, "image/png")
@@ -150,6 +153,7 @@ class SimilarityDeviceTest {
             assertEquals(inputs.sumOf { it.size }, usage.images.bytes)
             assertTrue(usage.videoAccess)
             assertNotNull(usage.videos)
+            phase("initial_scan_verified")
             val again = scanner.scan(inputs) {}
             assertEquals(result.groups.map { it.id }, again.groups.map { it.id })
             // Actual Compose route: top storage summary, on-demand sheet, and
@@ -505,6 +509,7 @@ class SimilarityDeviceTest {
                     assertFalse("Compare is scoped to a selected group", device.hasObject(By.res("sortCompare")))
                     assertEquals(normalProgress, dao.progressFor(normalMode))
                     assertEquals(beforeKept, inputs.associate { it.uri to dao.keptFor(it.uri.toString()) })
+                    phase("sort_similarity_verified")
                     // Independent gallery A/B is reachable from Home and does
                     // not inherit the current Sort scope, Keep or pending rules.
                     requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 8_000)).click()
@@ -594,6 +599,7 @@ class SimilarityDeviceTest {
                         } while (!splitRendered && SystemClock.uptimeMillis() < splitDeadline)
                         if (!splitRendered) runCatching { capture("gallery-compare-split-diagnostic") }
                         assertTrue("Both distinct side-by-side viewports must contain the decoded exact scene", splitRendered)
+                        phase("gallery_split_pixels_verified")
                         capture("gallery-compare-split")
                         node("Hold view").click()
                         node("A · first photo")
@@ -619,15 +625,19 @@ class SimilarityDeviceTest {
                         dao.removeExclusion(excluded)
                         node("A · Actions").click()
                         node("Pending trash · pending")
+                        node("Unavailable · old Keep; re-review in Sort")
                         val confirm = try {
                             awaitNativeAction(device, "confirmComparisonDecision", "Confirm 1", enabled = true)
                         } catch (failure: AssertionError) {
                             runCatching { capture("comparison-confirm-diagnostic") }
                             throw failure
                         }
+                        phase("gallery_correction_ready")
                         capture("gallery-compare-correction")
                         assertTrue("Comparison confirm did not receive physical input", device.click(confirm.first, confirm.second))
+                        phase("gallery_correction_input_completed")
                         node("Local decision saved")
+                        phase("gallery_correction_saved")
                         assertNull(dao.pendingFor(a.toString()))
                         assertNotNull(dao.keptFor(a.toString()))
                         val correction = requireNotNull(dao.latestUndoEvent())
@@ -640,14 +650,18 @@ class SimilarityDeviceTest {
                             dao.undoRecorded(correction.id, aPhoto.decisionIdentity()))
                         assertEquals(pendingA, dao.pendingFor(a.toString()))
                         assertNull(dao.keptFor(a.toString()))
+                        assertEquals(keptB, dao.keptFor(b.toString()))
+                        phase("gallery_correction_undo_verified")
                         dao.addExclusion(excluded)
                         device.pressBack()
                         node("Inspect and choose local decisions")
                         assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(true)), 8_000) == true)
                         // The separate whole-gallery scan also includes those
                         // classified/excluded photos, but exposes no Sort group.
+                        phase("whole_gallery_scan_start")
                         requireNotNull(device.wait(Until.findObject(By.res("galleryCompareSimilar")), 10_000)).click()
                         node("Possible matches only. Compare to inspect; nothing is sorted.")
+                        phase("whole_gallery_scan_results")
                         findVisibleListNode(device, "similarityResultsList",
                             By.res("similarityCompare:${exactGroup.id}"), "Exact result Compare A/B").click()
                         assertTrue(shownPhoto(listOf(a, b), "A · first photo") in listOf(a, b))
@@ -656,6 +670,7 @@ class SimilarityDeviceTest {
                         node("Done").click()
                         // A fresh permission revision on recreation drops the
                         // old selections rather than reusing decoded images.
+                        phase("gallery_recreate_start")
                         scenario.recreate()
                         node("Inspect and choose local decisions")
                         assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(false)), 15_000) == true)
@@ -665,6 +680,7 @@ class SimilarityDeviceTest {
                         assertEquals(pendingA, dao.pendingFor(a.toString()))
                         assertEquals(keptB, dao.keptFor(b.toString()))
                         assertTrue(excluded in dao.allExclusions())
+                        phase("gallery_recreate_and_state_verified")
                     } finally {
                         dao.removePending(listOf(a.toString()))
                         dao.removeKept(b.toString())
@@ -681,9 +697,11 @@ class SimilarityDeviceTest {
             for ((uri, original) in listOf(a to png, b to png, c to visualPng, d to jpeg, e to jpeg2)) {
                 assertArrayEquals(original, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
             }
+            phase("original_bytes_verified")
         } finally {
             bitmap.recycle()
             owned.forEach { resolver.delete(it, null, null) }
+            phase("fixture_cleanup_complete")
         }
     }
 }

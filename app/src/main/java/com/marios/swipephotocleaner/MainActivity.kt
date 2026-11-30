@@ -380,7 +380,7 @@ fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
                                     actions = ComparisonActions(
                                         pending.associateBy { it.photoUri },
                                         localReviewState.orEmpty().associateBy { it.photoUri },
-                                        exclusions.asFolderRules(), knownPaths, photos, aliases,
+                                        kept.associateBy { it.photoUri }, exclusions.asFolderRules(), knownPaths, photos, aliases,
                                         { vm.isGalleryPhotoCurrent(it, permissionRefresh) },
                                         { items, action, path, rows, reviews, done -> vm.comparisonAction(items, action, path, permissionRefresh, rows, reviews, done) },
                                         ::openReview

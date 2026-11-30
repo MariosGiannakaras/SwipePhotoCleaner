@@ -509,6 +509,20 @@ class OrganizerDaoRobolectricTest {
         assertNull(dao.keptFor(other.photoUri))
         assertNull(dao.activeEventFor(other.photoUri))
         assertEquals("in_flight", dao.pendingFor(row.photoUri)?.operationState)
+
+        // A legacy Keep has no exact media identity. Even an explicit
+        // comparison must not silently replace it or lose it during Undo.
+        val legacy = KeepReview("legacy-keep", 123L)
+        dao.markKept(legacy)
+        assertTrue(runCatching { dao.correctDecisionSet(listOf(other, event(legacy.photoUri, "keep")),
+            emptyList(), emptyMap(), emptyMap()) }.isFailure)
+        assertEquals(legacy, dao.keptFor(legacy.photoUri))
+        assertNull(dao.keptFor(other.photoUri))
+        assertNull(dao.activeEventFor(other.photoUri))
+        assertTrue(dao.revisitReview(legacy.photoUri, event(legacy.photoUri, "keep").identity))
+        assertTrue(dao.correctDecisionSet(listOf(event(legacy.photoUri, "keep")),
+            emptyList(), emptyMap(), emptyMap()))
+        assertNotNull(dao.activeEventFor(legacy.photoUri))
     }
 
     @Test fun comparisonCorrectionUndoRestoresExactKeptReviewWithoutCursorChange() = runBlocking {

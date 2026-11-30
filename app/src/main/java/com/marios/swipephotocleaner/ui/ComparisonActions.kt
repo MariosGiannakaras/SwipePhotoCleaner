@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.data.DecisionEvent
 import com.marios.swipephotocleaner.data.GalleryPhoto
+import com.marios.swipephotocleaner.data.KeepReview
 import com.marios.swipephotocleaner.data.PendingDecision
 import com.marios.swipephotocleaner.data.matches
 import com.marios.swipephotocleaner.data.matchesSource
@@ -27,6 +28,7 @@ import com.marios.swipephotocleaner.data.matchesSource
 internal data class ComparisonActions(
     val pending: Map<String, PendingDecision>,
     val reviews: Map<String, DecisionEvent>,
+    val kept: Map<String, KeepReview>,
     val exclusions: Map<String, Boolean>,
     val paths: List<String>,
     val allPhotos: List<GalleryPhoto>,
@@ -40,11 +42,17 @@ internal data class ComparisonActions(
         if (FolderRules.isExcluded(photo.path, exclusions)) return "Excluded source"
         val uri = photo.uri.toString()
         pending[uri]?.let {
-            return if (it.operationState == "in_flight" || !it.matchesSource(photo)) "Unavailable pending · ${it.operationState}"
+            return if (uri in kept) "Unavailable · conflicting local decisions"
+            else if (it.operationState == "in_flight" || !it.matchesSource(photo)) "Unavailable pending · ${it.operationState}"
             else if (it.target == "trash") "Pending trash · ${it.operationState}"
             else "Pending ${it.destinationPath} · ${it.operationState}"
         }
-        reviews[uri]?.takeIf { it.matches(photo) }?.let {
+        val review = reviews[uri]?.takeIf { it.matches(photo) }
+        if (uri in kept && (review?.action != "keep" || kept[uri]?.reviewedAt != review?.createdAt))
+            return "Unavailable · old Keep; re-review in Sort"
+        review?.let {
+            if (it.action == "keep" && kept[uri]?.reviewedAt != it.createdAt)
+                return "Unavailable · Keep changed; refresh"
             return if (it.action == "keep") "Kept" else "Deferred"
         }
         return "Not classified"
