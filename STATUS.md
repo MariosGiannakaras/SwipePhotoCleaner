@@ -2,7 +2,17 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-**CURRENT — Phase 4 authorized. Build APK #9 first attempt blocked by Maven HTTP 429 before packaging; exact same-source attempt 2 in progress.** N01–N07 verified (7/8), Phases 1–3 PASS, final release N08 pending. No signed v0.1.5 until actual build/install/upgrade and publication PASS. User action: None required.
+**CURRENT — v0.1.5 signed release verified and available.** N01–N08 complete (8/8), all four phases PASS. No remaining release blocker. User action: None required for project completion.
+
+### Final release completion — Build APK #9 attempt 2 PASS — 2026-12-01
+
+[Build APK #9](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46597178679), attempt 2 (job `142488646433`), exact source `1d46f588547c83688252755839f918fae8ff8363`: API confirms terminal SUCCESS; all job steps successful, including dependency provisioning (prior HTTP 429 resolved), audit gate, release compilation, JVM/lint, 67/67 release host cases, 197/197 strict JVM (zero failures/errors/skips, missing/unexpected/duplicate methods), 71 Android test signatures, 40 legacy fixture ABI references, merged/unsigned/signed release manifest and historical SHA-256/signing checks. CI #167's six-screen visual/runtime audit remains exact-source-equivalent (only AUDIT.md and STATUS.md changed before dispatch). Signed installation/launch and in-place upgrade of actual distributed v0.1.4 (code 5) over to v0.1.5 (code 6) PASS: saved pair, queued photo and original synthetic bytes preserved. GitHub release v0.1.5 published at 10:08:59 Athens time; tag points to exact build SHA. Independently downloaded both published files, verified SHA256SUMS.txt against API digest, then checked APK SHA-256 and exact byte size (122,352,586): PASS.
+
+- [Installable APK — SwipePhotoCleaner-0.1.5.apk](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.5/SwipePhotoCleaner-0.1.5.apk)
+- [Release and checksum](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.5)
+- APK SHA-256: `4e589e6562a1e86738f99baae82f644a2c2076526f7384a37685358e49c4dd2a`.
+
+**8/8 milestones, Phase 4/4 PASS;** all release gates closed. CI/emulator verification and independent download integrity are evidenced, not physical Samsung/real-gallery QA; no local Android SDK signing or installation claim. No further build dispatch or code change. To install an update, install over the existing version; do not uninstall or clear app data.
 
 ### Final release #9 — approved, upstream provisioning failure and bounded rerun — 2026-12-01
 
@@ -370,9 +380,9 @@ The user requested analysis of all workflows and a durable next-iteration plan. 
 - [x] N05 Sorting sessions/order/period, editor, recent folders (no favorites).
 - [x] N06 Local similarity accuracy, grouping and large-gallery scale.
 - [x] N07 Video playback, history, settings/export and UI refinements, including the user-required general Home storage correction.
-- [ ] N08 Integrated audit, native/visual checks and verified signed release.
+- [x] N08 Integrated audit, native/visual checks and verified signed release.
 
-**Current checklist disposition (2026-12-01):** exact #167 all three lanes PASS; F166-01/02 and P167-01–03 verified fixed, P167-04 recovery evidence closed. N01–N07 verified (7/8). Phases 1–3 PASS; N08/Phase 4 explicitly authorized, Build APK #9 attempt 2 in progress after upstream Maven 429 on attempt 1. No signed build, upgrade or delivery verified yet.
+**Current checklist disposition (2026-12-01):** exact #167 all three lanes PASS; F166-01/02 and P167-01–03 verified fixed, P167-04 recovery evidence closed. Build APK #9 attempt 2 PASS, signed install/upgrade verified, published APK independently downloaded and checksum/size verified. N01–N08 complete (8/8); Phases 1–4 PASS. No release blocker; v0.1.5 available via the release link above.
 
 ### Previous release checkpoint — 2026-11-29: signed v0.1.4 verified and delivered
 
