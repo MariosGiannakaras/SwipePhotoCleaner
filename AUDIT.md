@@ -7,6 +7,11 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: bfc3aa43b5ce66f26c593d8a990fd83824b59e45
 
+## R06 — corrected final-batch #170 in progress; HOLD (2026-12-01)
+
+Exact committed main `23ab9691cc4bea7514821342c8859077761df3c3` tree `2af556f0551693f4f68824a638619bfc5d160ba5` matches the locally verified closure tree. Local Gradle BUILD SUCCESSFUL 2m40s, strict JVM 202/202 PASS, 71/71 compiled method signatures, host 106/106 PASS, lint 0 errors/30 warnings. Generated index 198 paths, 197 analyzed records, 1,483 declarations, 25,519 call-like sites. One nonforce ci-emulator advance after the related fix gates; actual [#170](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46659645001) observed queued, ID 46659645001, matching exact head. Do not equate local static/compiled evidence with native PASS. First remaining action is fetch and reconcile actual run, complete R07 independent assessment; release gate HOLD. No signed build, no Samsung or personal-pair validation. Documentation-only closure changes no app/build/test input.
+
+
 ## R06 — R169-04 associated lifecycle boundaries corrected in source (2026-12-01)
 
 Prior published checkpoint `38e4d49602039fd0b748b5689c3c52bcef4f803b` has the verified matching local tree `1f5c574a81edff0e2d72478742f9b9599a5c593e`. Do not dispatch between closely related changes. The following source corrections close the confirmed route-loss mechanisms, not the native evidence gate.
