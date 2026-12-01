@@ -2,7 +2,11 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-**CURRENT — Prospective invariant/failure-family audit completed in source; CI #166 partial failure, exact-source CI #167 in progress.** #165 passed only for its prior exact source; #166 connected lanes passed, recovery failed. N03/N04/N05 reopened; 4/8 currently verified, 3 pending revalidation, N08 final signed release held. Phase 1/4 — integrated validation of new source; final Build APK explicitly HELD. User action: None required for validation; new explicit authorization required only before final packaging.
+**CURRENT — CI #167 all three lanes PASS; exact-source prospective audit closed.** All N01–N07 verified, 7/8 milestones; Phases 1–3 PASS, Phase 4/4 final signed APK build/install/upgrade/delivery explicitly HELD before Build APK. No new blocking findings. User action: None required for pre-build work; new explicit authorization needed for final packaging only.
+
+### Final pre-APK checkpoint — CI #167 PASS and independent audit closure — 2026-12-01
+
+Exact source `1bde559260f714ac04b07906d630e8b530c4c5ee`, tree `ed28bcd3e8e81948693a522522fe7f3b1be54808`, [CI #167](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46540405222) all three terminal SUCCESS. Complete actual logs retrieved (connected 142277278168, extra 142277278120, recovery 142277277674). 106/106 host cases per lane; 197/197 JVM; 38+31/69 connected; 9/9 independent recovery stages, 71 compiled Android signatures, 40-reference legacy upgrade fixture ABI, Room/compile/lint/merged release and actual ephemeral debug manifest/backup PASS. Report integrity and exact source-derived inventories PASS; zero missing/unexpected/duplicate/skipped/error/failure. All three real display/touch readiness probes PASS. All 134 actual WebP captures decoded and matched to exact lane IDs/lengths/dimensions; 14 labeled sheets visually reviewed, including seven prior missing recovery frames. F166-01/02 and P167-01–03 fixed/revalidated; P167-04 diagnostics verified and recovery evidence gap closed (original #166 crash cause unproven). Actual max-batch consent Bundle 840,116→408,108 bytes (51.42% reduction, exact SHA-256 data preserved); composed DAO 24-scenario chain, 24 metadata cases and 12 synthetic provider fault cases PASS. Original R1–R4, U1–U3 and earlier closed findings maintained; no new actionable blocker. AUDIT.md contains explicit dispositions, exact evidence, limits and PASS gate. Documentation-only closure; no app/build/test change or new validation dispatch. 7/8 milestones; Phases 1–3 PASS. First unfinished: final signed build, signed install/upgrade and delivery **only after new explicit authorization**. No real Samsung QA or signed candidate claimed; no final Build APK run. User action: None required for pre-build work.
 
 ### CI #167 dispatched — exact-source prospective audit validation — 2026-12-01
 
@@ -357,14 +361,14 @@ The user requested analysis of all workflows and a durable next-iteration plan. 
 
 - [x] N01 Shared original-quality gallery viewer and comparison groundwork.
 - [x] N02 Durable decision model, multi-Undo, Keep review and defer/revisit.
-- [ ] N03 Explicit safe comparison/group actions, result/return context — F166-01/P167-01 exact-source revalidation pending.
-- [ ] N04 Unified pending review, filters, corrections, consent batches and targeted recovery — P167-02/03 and recovery exact-source revalidation pending.
-- [ ] N05 Sorting sessions/order/period, editor, recent folders (no favorites) — F166-02 exact-source revalidation pending.
+- [x] N03 Explicit safe comparison/group actions, result/return context.
+- [x] N04 Unified pending review, filters, corrections, consent batches and targeted recovery.
+- [x] N05 Sorting sessions/order/period, editor, recent folders (no favorites).
 - [x] N06 Local similarity accuracy, grouping and large-gallery scale.
 - [x] N07 Video playback, history, settings/export and UI refinements, including the user-required general Home storage correction.
 - [ ] N08 Integrated audit, native/visual checks and verified signed release.
 
-**Current checklist disposition (2026-12-01):** #165 passed on prior exact source; #166 both connected lanes PASS, recovery FAILURE. F166-01/02 and P167-01–04 exact-source revalidation pending. N03/N04/N05 reopened; 4/8 verified (N01/N02/N06/N07), Phase 1 pending; N08/Phase 4 held before final Build APK. No final signed build, upgrade or delivery.
+**Current checklist disposition (2026-12-01):** exact #167 all three lanes PASS; F166-01/02 and P167-01–03 verified fixed, P167-04 recovery evidence closed. N01–N07 verified (7/8). Phases 1–3 PASS; N08/Phase 4 held before final Build APK. No final signed build, upgrade or delivery.
 
 ### Previous release checkpoint — 2026-11-29: signed v0.1.4 verified and delivered
 
