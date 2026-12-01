@@ -337,7 +337,7 @@ No indexed executable declarations/calls (resource, text or data file).
 
 ## F004 — `AGENTS.md`
 
-13,063 bytes; SHA-256 `0b2f9d399c1c1a8d8008bd75391aa0b662dfe52574097f432f1c94b739e1d443`.
+13,115 bytes; SHA-256 `347d880fdb815fcf8963693c20dd009d3c58a430d367a1fd0314b10b0022ab2a`.
 
 No indexed executable declarations/calls (resource, text or data file).
 
@@ -355,13 +355,13 @@ No indexed executable declarations/calls (resource, text or data file).
 
 ## F007 — `README.md`
 
-7,416 bytes; SHA-256 `6432e935dbb693acd074056b29134f2cc06fb9d95f16985255149d61b9665e0f`.
+7,416 bytes; SHA-256 `6244d2856f8c6441fc31f2b427d715825d9c35a3ddb63a48f8935027b9d541c0`.
 
 No indexed executable declarations/calls (resource, text or data file).
 
 ## F008 — `STATUS.md`
 
-602,089 bytes; SHA-256 `bae2c81387ddf6c83658b8a858f93f99e8819b6caf19ef13ca1df49f4884504e`.
+605,178 bytes; SHA-256 `1f12e44882cb521cdc726df09d701fc08e74d117169f5383fcf100a5f7c83951`.
 
 No indexed executable declarations/calls (resource, text or data file).
 

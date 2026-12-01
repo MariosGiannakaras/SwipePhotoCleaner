@@ -86,7 +86,7 @@ Use only synthetic disposable media for tests. Follow [AGENTS.md](AGENTS.md) for
 | [AUDIT.md](AUDIT.md) | Audit evidence and release gate |
 | [AGENTS.md](AGENTS.md) | Engineering, validation and delivery instructions |
 
-The current verified signed release is [v0.1.5](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.5) (versionCode 6). It passed integrated Android 17 emulator tests, visual review, independent audit and actual in-place signed v0.1.4 upgrade. See STATUS.md for evidence and remaining device-specific limitations.
+The current verified signed release is [v0.1.6](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.6) (versionCode 7). It passed integrated Android 17 emulator tests, visual review, independent audit and actual in-place signed v0.1.5 upgrade. See STATUS.md for evidence and remaining device-specific limitations.
 
 ## Signed releases (maintainer)
 
