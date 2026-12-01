@@ -215,20 +215,30 @@ internal fun GalleryCompareScreen(
                                 }
                             }) {
                             GalleryImage(photo.uri, Modifier.fillMaxSize(), 256, ContentScale.Crop, photo)
-                            Surface(Modifier.align(Alignment.TopEnd).padding(3.dp),
-                                color = if (index >= 0) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                shape = androidx.compose.foundation.shape.CircleShape) {
+                            Box(Modifier.align(Alignment.TopEnd).padding(2.dp)) {
                                 TextButton(onClick = { togglePick(photo) }, enabled = enabled,
                                     modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("galleryComparePhoto:${photo.uri}")
                                         .semantics { contentDescription = if (index >= 0)
                                             "Remove photo $slot: ${photo.name}" else "Select photo: ${photo.name}" },
-                                    contentPadding = PaddingValues(4.dp),
-                                    colors = ButtonDefaults.textButtonColors(
-                                        contentColor = if (index >= 0) MaterialTheme.colorScheme.onPrimary
-                                            else MaterialTheme.colorScheme.onSurface)) {
-                                    Text(if (index >= 0) slot else "+")
+                                    contentPadding = PaddingValues(4.dp)) {
+                                    Surface(Modifier.size(30.dp),
+                                        color = when {
+                                            !enabled -> MaterialTheme.colorScheme.surfaceContainerLow
+                                            index >= 0 -> MaterialTheme.colorScheme.primary
+                                            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                        },
+                                        contentColor = when {
+                                            !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                            index >= 0 -> MaterialTheme.colorScheme.onPrimary
+                                            else -> MaterialTheme.colorScheme.onSurface
+                                        },
+                                        shape = androidx.compose.foundation.shape.CircleShape) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(if (index >= 0) slot else "+",
+                                                style = MaterialTheme.typography.labelLarge)
+                                        }
+                                    }
                                 }
                             }
                         }

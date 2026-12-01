@@ -350,12 +350,13 @@ internal fun SimilarityComparison(
                 originalFailed -> "Original unavailable · retry photo"
                 !originalsReady -> "Loading original photos…"
                 difference.loading -> "Comparing…"
+                difference.failed -> "Unable to compare · switch Differences off and on to retry"
                 difference.maps == null -> "Reliable alignment unavailable"
                 difference.maps.overlap < .999 -> "Aligned area only · yellow to red"
                 else -> "Yellow to red · increasing difference"
             }, style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.weight(1f),
-                color = if (failedDecode) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                color = if (failedDecode || difference.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -444,7 +445,8 @@ internal fun SimilarityComparison(
 
 private enum class ComparisonOriginalStatus { LOADING, READY, FAILED }
 
-private data class DifferenceState(val maps: PairDifferences? = null, val loading: Boolean = false)
+private data class DifferenceState(val maps: PairDifferences? = null, val loading: Boolean = false,
+                                   val failed: Boolean = false)
 
 @Composable
 private fun rememberPairDifferences(a: GalleryPhoto, b: GalleryPhoto, enabled: Boolean, maxSide: Int): DifferenceState {
@@ -452,11 +454,11 @@ private fun rememberPairDifferences(a: GalleryPhoto, b: GalleryPhoto, enabled: B
     return key(a, b, enabled, maxSide) {
         val state by produceState(DifferenceState(loading = enabled)) {
             if (enabled) {
-                val maps = try { readPairDifferences(context.applicationContext, a, b, maxSide) }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) { null }
-                catch (_: OutOfMemoryError) { null }
-                value = DifferenceState(maps)
+                value = try {
+                    DifferenceState(readPairDifferences(context.applicationContext, a, b, maxSide))
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { DifferenceState(failed = true) }
+                catch (_: OutOfMemoryError) { DifferenceState(failed = true) }
             }
         }
         state

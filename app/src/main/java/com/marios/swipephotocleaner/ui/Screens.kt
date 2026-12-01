@@ -1207,15 +1207,19 @@ internal fun SortDeckScreen(
                     style = MaterialTheme.typography.bodySmall)
             }
             Box {
-                FilledTonalIconButton(enabled = !isCommitting, onClick = {
+                FilledTonalButton(enabled = !isCommitting, onClick = {
                     if (pendingTrash) onReview(null, true) else showQueues = true
-                }) {
-                    BadgedBox(badge = {
-                        if (pendingCount > 0) Badge { Text(pendingCount.toString()) }
-                    }) {
-                        Icon(if (pendingTrash) Icons.Default.Delete else Icons.Default.Folder,
-                            contentDescription = if (pendingTrash) "Pending trash ($pendingCount)"
-                                else "Pending folders ($pendingCount)", tint = MaterialTheme.colorScheme.onSurface)
+                }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        BadgedBox(badge = {
+                            if (pendingCount > 0) Badge { Text(pendingCount.toString()) }
+                        }) {
+                            Icon(if (pendingTrash) Icons.Default.Delete else Icons.Default.Folder,
+                                contentDescription = if (pendingTrash) "Pending trash ($pendingCount)"
+                                    else "Pending folders ($pendingCount)", tint = MaterialTheme.colorScheme.onSurface)
+                        }
+                        Text("Pending", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 DropdownMenu(expanded = showQueues, onDismissRequest = { showQueues = false }) {
@@ -1264,7 +1268,7 @@ internal fun SortDeckScreen(
             Box {
                 FilledTonalButton(enabled = !isCommitting && !scopeSaving && cursorLoaded,
                     onClick = { showTypes = true },
-                    modifier = Modifier.testTag("sortMediaTypeFilter")) {
+                    modifier = Modifier.widthIn(min = 100.dp).testTag("sortMediaTypeFilter")) {
                     Text(scope.mediaType.label, maxLines = 1)
                     Spacer(Modifier.width(4.dp)); Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
                 }
@@ -1322,7 +1326,15 @@ internal fun SortDeckScreen(
         if (scope.mediaType == MediaTypeFilter.VIDEOS && videoAccess == MediaAccess.LIMITED)
             Text("Only selected videos are visible.", Modifier.padding(horizontal = 12.dp),
                 style = MaterialTheme.typography.labelSmall)
-        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("← " + (pair?.leftPath?.let { folderDisplayName(it, aliases) } ?: "Trash"),
+                Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text((pair?.rightPath?.let { folderDisplayName(it, aliases) } ?: "Keep") + " →",
+                Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Box(Modifier.weight(1f).fillMaxWidth().background(PhotoStage)) {
             // A scope/permission switch cancels the old pointer and bitmap composition.
             key(modeKey, permissionRevision) {
