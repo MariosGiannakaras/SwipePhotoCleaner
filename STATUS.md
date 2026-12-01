@@ -2,7 +2,11 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
-**CURRENT — CI #167 all three lanes PASS; exact-source prospective audit closed.** All N01–N07 verified, 7/8 milestones; Phases 1–3 PASS, Phase 4/4 final signed APK build/install/upgrade/delivery explicitly HELD before Build APK. No new blocking findings. User action: None required for pre-build work; new explicit authorization needed for final packaging only.
+**CURRENT — Phase 4 authorized. Build APK #9 first attempt blocked by Maven HTTP 429 before packaging; exact same-source attempt 2 in progress.** N01–N07 verified (7/8), Phases 1–3 PASS, final release N08 pending. No signed v0.1.5 until actual build/install/upgrade and publication PASS. User action: None required.
+
+### Final release #9 — approved, upstream provisioning failure and bounded rerun — 2026-12-01
+
+[Build APK #9](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46597178679), attempt 1, build job `142469100776`, exact source `1d46f588547c83688252755839f918fae8ff8363` (only AUDIT.md and STATUS.md differ from audited `1bde559260f714ac04b07906d630e8b530c4c5ee`). User explicitly approved APK on 2026-12-01 and manually dispatched main. Actual logs: audit gate PASS, signing configuration PASS (no secrets exposed), 67/67 release host cases (6+13+9+14+17+8), pinned distributed v0.1.4 SHA-256 PASS, merged release manifest 0.1.5/code 6 PASS, protobuf provision PASS. Step 13 `prepareRobolectricSdk` failed exclusively on exact pinned Maven Central artifact GET HTTP 429 on all three attempts (30/90 s delays); bounded provision guard stopped. Release compilation/tests, signing, install/upgrade and publishing NOT_RUN; release v0.1.5 absent (API 404). No product/test failure or new app/source defect established. Rechecked actual source ancestry, audit gate and all 9/9 provisioning harness tests PASS locally. No build/test/dependency changes or weakened assertions. After elapsed cooldown one deliberate same-run failed-job rerun was dispatched via the GitHub connector, since previous failure was isolated to an idempotent dependency download before packaging, signing, mutation or testing. API confirmed run attempt 2 IN_PROGRESS on the same SHA. This is not a blind test retry or new release source; do not loop reruns if exhaustion recurs. First unfinished: collect attempt 2 terminal logs, verify release build, full strict JVM, actual signing, signed install/upgrade and exact release assets before closing N08. 7/8 milestones, Phase 4 active, Phases 1–3 remain verified. User action: None required.
 
 ### Final pre-APK checkpoint — CI #167 PASS and independent audit closure — 2026-12-01
 
@@ -368,7 +372,7 @@ The user requested analysis of all workflows and a durable next-iteration plan. 
 - [x] N07 Video playback, history, settings/export and UI refinements, including the user-required general Home storage correction.
 - [ ] N08 Integrated audit, native/visual checks and verified signed release.
 
-**Current checklist disposition (2026-12-01):** exact #167 all three lanes PASS; F166-01/02 and P167-01–03 verified fixed, P167-04 recovery evidence closed. N01–N07 verified (7/8). Phases 1–3 PASS; N08/Phase 4 held before final Build APK. No final signed build, upgrade or delivery.
+**Current checklist disposition (2026-12-01):** exact #167 all three lanes PASS; F166-01/02 and P167-01–03 verified fixed, P167-04 recovery evidence closed. N01–N07 verified (7/8). Phases 1–3 PASS; N08/Phase 4 explicitly authorized, Build APK #9 attempt 2 in progress after upstream Maven 429 on attempt 1. No signed build, upgrade or delivery verified yet.
 
 ### Previous release checkpoint — 2026-11-29: signed v0.1.4 verified and delivered
 

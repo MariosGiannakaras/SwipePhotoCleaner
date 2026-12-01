@@ -1,5 +1,9 @@
 # SwipePhotoCleaner
 
+## Final release authorization — 2026-12-01
+
+The user explicitly approved the final APK after exact-source CI #167 and Phase 1–3 audit PASS ("ΕΓΚΡΙΝΩ ΓΙΑ ΤΟ ΑΠΚ"). The historical final APK hold below is superseded for the audited v0.1.5 release only. Proceed with Phase 4 via the existing fail-closed Build APK workflow and verified signed install/upgrade/publish; never bypass the release gates. STATUS.md tracks actual results and remaining work.
+
 ## Follow-up review decisions (2026-11-30)
 
 - A verified physical operation ends reversible local predecessor history for that media. A restored Keep is a new local event with post-move identity and original review timestamp **and original intentional Undo order**; an automatic restoration never displaces a newer intentional local decision. Undo never reconstitutes a pre-move queue or cursor.
