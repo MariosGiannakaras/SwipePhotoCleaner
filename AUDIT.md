@@ -1,11 +1,21 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
+AUDIT_STATUS: PENDING
 OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: 23ab9691cc4bea7514821342c8859077761df3c3
+
+## R08 — release-input re-audit, host PASS, exact-source CI pending (2026-12-01)
+
+User removed separate approval for ordinary audited releases. Technical gate remains fail-closed. Previous #170 app evidence remains valid historically and no production Kotlin/Java or schema changed. New candidate v0.1.6/code 7 uses actual v0.1.5/code 6, schema 13 baseline (release target `1d46f588547c83688252755839f918fae8ff8363`). Actual distributed SHA256SUMS and release asset metadata agree: `4e589e6562a1e86738f99baae82f644a2c2076526f7384a37685358e49c4dd2a`; both download and signer pin exact hash. No v0.1.6 tag exists. Re-audited affected chains:
+
+- Version metadata → installed Settings via package manager → merged/debug/release manifests → signer candidate identity → candidate install assertion → tag/asset name. New cross-file host pin test. Prior actual backup policy code 6+ applies to both APKs; signer mock now exercises two binary backup verifications and fails closed at either one. Candidate hash remains real in host synthetic signer chain.
+- Actual baseline launch → empty schema 13 → raw platform-only transaction → pending, pair, exclusions, cursor and dual receipt records → committed fixture preferences and image digest → force-stop → signed install -r without uninstall/clear data → Room DAO full receipt equality and original photo identity/path/size/modified/hash. Schema 13 tables/columns and defaults inspected via unchanged Entities.kt and AppDatabase.kt, and dual receipt transaction verified in saveBatchReceiptWithDestination. Previous schema-7 migration fixture would omit operation history, so corrected explicitly instead of assuming a migration. Migration coverage remains in existing JVM tests. Real compiled ABI and actual in-place installation not yet executed for this candidate.
+- Deliberate ci-release push or manual main dispatch → audit gate exact PASS directives and unchanged app/build/test inputs → checkout SHA equals event and fetched remote main → signing secrets → pinned baseline and APK verification → Android 17 upgrade → checksum, tag and asset verification. Normal push/PR/schedule do not run release. Host cases cover wrong event/ref/SHA, absent or stale main, source changed after audited commit, duplicate directives, signer/manifest/hash failures, stage/verify/launch/transport failures. No gate bypass or human approval prompt.
+
+All 12 host suites 108/108 PASS (6 SDK, 4 audit, 12 compact visual, 5 connected plan, 8 display, 5 force-stop, 6 live-consent, 9 Robolectric, 18 manifest, 13 signer, 8 upgrade, 14 evidence summary); emulator shell preflight, Bash syntax, YAML trigger/ordering and git diff --check PASS. Pending exact-source integrated compile, JVM/lint, compiled ABI, connected/recovery and visual reconciliation before release dispatch; source inventory regenerated. No signed APK created. The older PASS directive's source below remains historical until new evidence; PENDING directives prevent packaging.
 
 ## R06/R07 — exact-source #170 complete, Phase 1–3 app audit PASS; new APK HELD (2026-12-01)
 

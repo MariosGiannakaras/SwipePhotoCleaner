@@ -1,15 +1,8 @@
 # SwipePhotoCleaner
 
-## Post-v0.1.5 correction-cycle release boundary — 2026-12-01
+## Standing release authorization — 2026-12-01 (latest)
 
-Current app source exact CI #170 and independent Phase 1–3 audit passed.
-The previous signed APK authorization was for already-released v0.1.5 only.
-Keep the next signed APK held. Before any new release prepare consistent
-next version (proposed 0.1.6/versionCode 7), all build/manifest/asset and
-release verification metadata and the actual distributed v0.1.5 pinned
-upgrade baseline. Re-audit changed inputs and obtain explicit authorization
-before signing or publication; never reuse an existing release tag.
-
+User explicitly removed the separate APK approval ("Βγάλε την έγκριση προχώρα κανονικά"). This supersedes historical human release holds below, until an explicit new hold. The next candidate is v0.1.6/versionCode 7, with the actual distributed v0.1.5/versionCode 6 baseline. Keep Phase 1–3 audit and signed install/upgrade/publish gates unchanged. Deliberately advance `ci-release` nonforce to the exact current audited main only after changed-input revalidation and independent sign-off; ordinary main pushes, PRs and schedules never publish. Manual dispatch on main is a fallback. Do not reuse a release tag, replace the signing identity, or remove Android consent. No separate approval is needed.
 
 ## 2026-12-01 — interaction and background continuity
 
@@ -237,6 +230,6 @@ These phases are sequential release gates. Complete approved implementation and 
    - **Evidence and regression:** read code, tests, runtime logs, screenshots and screen recordings; add/execute targeted tests for actual uncovered risks; perform an adversarial second pass after fixes. Document every finding with severity, impact, reproduction, cause, file, fix, validation and remaining risk in `AUDIT.md`. Record the audited source commit and check all required scenarios; rerun impacted scenarios and regression checks.
    
    **Exit:** a genuine `AUDIT.md` containing evidence and an explicit `AUDIT_STATUS: PASS`, source SHA, zero blocking/critical/high/actionable-medium findings, verified runtime and visuals, and clean relevant regressions. Do not sign off unknown essential behavior. If the code/build inputs subsequently change, re-audit and re-sign the changed revision. `Build APK` must reject missing/stale audit evidence through `tools/check-audit-gate.sh`.
-4. **Phase 4/4 — Build, install-test and deliver APK.** Only after Phase 3 PASS, manually dispatch Build APK for the audited revision. Preserve a stable application ID and signing identity, increment release version code, verify signing, install and launch. For updates, test installing over the prior distributed version with saved pairs and pending decisions. Deliver the installable APK with version, commit and validation evidence; the user is not responsible for intermediate QA. **Exit:** the verified, installable APK is delivered.
+4. **Phase 4/4 — Build, install-test and deliver APK.** Only after Phase 3 PASS, deliberately advance ci-release to the current audited main (manual main dispatch remains a fallback). Preserve a stable application ID and signing identity, increment release version code, verify signing, install and launch. For updates, test installing over the prior distributed version with saved pairs and pending decisions. Deliver the installable APK with version, commit and validation evidence; the user is not responsible for intermediate QA. **Exit:** the verified, installable APK is delivered.
 
 **Progress reporting:** `STATUS.md` contains the immutable-for-this-scope 12-milestone checklist and phase evidence. Each chat reports `X/12`, the active phase and its blockers, and explicit user steps only when truly necessary. A milestone represents its stated evidence and not an estimated completion percentage.

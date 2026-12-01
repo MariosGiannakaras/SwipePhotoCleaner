@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fail-closed release gate tests using only disposable local Git repositories."""
 from pathlib import Path
+import os
 import subprocess
 import tempfile
 import unittest
@@ -44,6 +45,32 @@ class AuditGateTest(unittest.TestCase):
     def test_exact_pass_and_document_only_change(self):
         self.result(self.pass_text, 0)
         self.result(self.pass_text + "Historical notes\n", 0)
+
+    def test_release_ref_must_match_current_main_and_intent(self):
+        self.result(self.pass_text, 0)
+        head = self.git("rev-parse", "HEAD").strip()
+        self.git("update-ref", "refs/remotes/origin/main", head)
+        for event, ref, sha, expected in (
+            ("push", "refs/heads/ci-release", head, 0),
+            ("workflow_dispatch", "refs/heads/main", head, 0),
+            ("push", "refs/heads/main", head, 1),
+            ("workflow_dispatch", "refs/heads/ci-release", head, 1),
+            ("pull_request", "refs/heads/ci-release", head, 1),
+            ("push", "refs/heads/ci-release", self.source, 1),
+            ("push", "refs/heads/ci-release", "", 1),
+        ):
+            with self.subTest(event=event, ref=ref, sha=sha):
+                self.release_ref(event, ref, sha, expected)
+        self.git("update-ref", "refs/remotes/origin/main", self.source)
+        self.release_ref("push", "refs/heads/ci-release", head, 1)
+        self.git("update-ref", "-d", "refs/remotes/origin/main")
+        self.release_ref("push", "refs/heads/ci-release", head, 1)
+
+    def release_ref(self, event, ref, sha, expected):
+        env = dict(os.environ, GITHUB_EVENT_NAME=event, GITHUB_REF=ref, GITHUB_SHA=sha)
+        result = subprocess.run(["bash", str(SCRIPT), "--release-ref"], cwd=self.root,
+                                env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
 
     def test_pending_or_duplicate_directive_never_passes(self):
         self.result(self.pass_text.replace("AUDIT_STATUS: PASS", "AUDIT_STATUS: PENDING"), 1)

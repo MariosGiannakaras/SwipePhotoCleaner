@@ -206,6 +206,41 @@ class ManifestTest(unittest.TestCase):
                     self.assertIsNotNone(pin, check)
                     self.assertEqual(pin.groups(), expected, check)
 
+    def test_candidate_and_prior_release_chain_pins_agree(self):
+        gradle = (ROOT / "app/build.gradle.kts").read_text()
+        code = int(re.search(r'^\s*versionCode\s*=\s*(\d+)\s*$', gradle, re.M)[1])
+        version = re.search(r'^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle, re.M)[1]
+        signer = (ROOT / "tools/sign-release-apks.sh").read_text()
+        workflow = (ROOT / ".github/workflows/build-apk.yml").read_text()
+        upgrade = (ROOT / "tools/verify-release-upgrade.sh").read_text()
+        stages = ROOT / "app/src/androidTest/java/com/marios/swipephotocleaner/data"
+        stage = (stages / "ReleaseUpgradeLegacyStageTest.java").read_text()
+        verify = (stages / "ReleaseUpgradeDeviceTest.kt").read_text()
+        release_pins = re.findall(r'assert_release "\$out/SwipePhotoCleaner-([^"]+)\.apk" (\d+) ([^\s]+)', signer)
+        self.assertEqual(len(release_pins), 2)
+        baseline, candidate = release_pins
+        prior, prior_code, prior_label = baseline
+        self.assertEqual(prior, prior_label)
+        self.assertEqual(int(prior_code) + 1, code)
+        self.assertNotEqual(prior, version)
+        self.assertEqual(candidate, (version, str(code), version))
+        self.assertIn(f"gh release download v{prior}", workflow)
+        self.assertIn(f"gh release create v{version} SwipePhotoCleaner-{version}.apk", workflow)
+        self.assertIn(f'adb install "$dir/SwipePhotoCleaner-{prior}.apk"', upgrade)
+        self.assertIn(f'adb install -r "$dir/SwipePhotoCleaner-{version}.apk"', upgrade)
+        pin = rf"([a-f0-9]{{64}})  SwipePhotoCleaner-{re.escape(prior)}\.apk"
+        hashes = [re.findall(pin, source) for source in (workflow, signer)]
+        self.assertEqual(len(hashes[0]), 1)
+        self.assertEqual(hashes[0], hashes[1])
+        stage_marker = re.search(r'RELEASE_UPGRADE_STAGE_PASS version=\d+ schema=\d+ fixture=committed', stage)[0]
+        self.assertIn(f"version={prior_code} ", stage_marker)
+        self.assertIn(stage_marker, upgrade)
+        self.assertIn(f"assertEquals({prior_code}L, context", stage)
+        verify_marker = f"RELEASE_UPGRADE_VERIFY_PASS version={code} fixture=preserved"
+        self.assertIn(verify_marker, verify)
+        self.assertIn(verify_marker, upgrade)
+        self.assertIn(f"assertEquals({code}L, context", verify)
+
     def test_source_has_explicit_forbidden_removals(self):
         source = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
         for permission in guard.FORBIDDEN:

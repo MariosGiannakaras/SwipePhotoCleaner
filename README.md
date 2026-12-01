@@ -86,11 +86,11 @@ Use only synthetic disposable media for tests. Follow [AGENTS.md](AGENTS.md) for
 | [AUDIT.md](AUDIT.md) | Audit evidence and release gate |
 | [AGENTS.md](AGENTS.md) | Engineering, validation and delivery instructions |
 
-The current verified signed release is [v0.1.4](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.4) (versionCode 5). It passed the integrated Android 17 emulator tests, visual review, independent audit and actual in-place signed v0.1.3 upgrade. See STATUS.md for evidence and remaining device-specific limitations.
+The current verified signed release is [v0.1.5](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.5) (versionCode 6). It passed integrated Android 17 emulator tests, visual review, independent audit and actual in-place signed v0.1.4 upgrade. See STATUS.md for evidence and remaining device-specific limitations.
 
 ## Signed releases (maintainer)
 
-Only after the current audited-source gate is green, manually run **Build APK** on `main`. Never replace the existing signing key with a debug key.
+Only after the current audited-source gate is green, deliberately fast-forward `ci-release` to the exact audited `main` (manual **Build APK** dispatch on `main` remains a fallback). Never replace the existing signing key with a debug key.
 
 One-time signing setup (already completed for distributed v0.1.1) on the repository owner's Windows computer (JDK/keytool and GitHub CLI required): sign in with `gh auth login`, then run the committed `tools/setup-release-signing.ps1`. It creates or reuses the password-protected PKCS12 key in `$HOME/SwipePhotoCleaner-signing/release.p12`, provisions three private Actions secrets without printing them, and refuses to overwrite an existing signing configuration. Preserve a private backup of the keystore and password; **do not send either in chat or commit them**. The three secret names are `SPC_RELEASE_KEYSTORE_B64`, `SPC_RELEASE_KEYSTORE_PASSWORD`, `SPC_RELEASE_CERT_SHA256`. No passwords or private key bytes are committed. If setup is partial, inspect before any retry; never regenerate a signing identity just because a build failed.
 

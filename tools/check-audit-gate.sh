@@ -38,4 +38,20 @@ if ! git diff --quiet "$refs" HEAD -- \
   fail "App/build/test inputs have changed since audit; re-audit and update AUDITED_SOURCE_COMMIT."
 fi
 
+# On the runner, only a deliberate release advance or manual dispatch
+# of the current main checkout is eligible. A stale release branch can
+# never authorize a different commit, even if its own audit once passed.
+if [[ "${1:-}" == "--release-ref" ]]; then
+  case "${GITHUB_EVENT_NAME:-}:${GITHUB_REF:-}" in
+    workflow_dispatch:refs/heads/main|push:refs/heads/ci-release) ;;
+    *) fail "Release requires deliberate ci-release push or manual main dispatch." ;;
+  esac
+  head="$(git rev-parse HEAD)"
+  main="$(git rev-parse --verify refs/remotes/origin/main)" || fail "Current remote main is missing."
+  [[ "$head" == "${GITHUB_SHA:-}" && "$head" == "$main" ]] ||
+    fail "Release checkout must match event SHA and fetched current main."
+elif [[ "$#" -ne 0 ]]; then
+  fail "Unexpected gate arguments."
+fi
+
 printf 'AUDIT GATE PASSED for audited source %s\n' "$refs"
