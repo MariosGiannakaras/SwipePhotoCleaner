@@ -46,6 +46,9 @@ internal class SimilaritySession {
     var comparing by mutableStateOf<SimilarityGroup?>(null)
     val comparisonView = ComparisonViewState()
     val directComparisonView = ComparisonViewState()
+    var preview by mutableStateOf<Pair<SimilarityGroup, GalleryPhoto>?>(null)
+    val previewSession = GalleryPreviewSession()
+    fun closePreview() { preview = null; previewSession.clear() }
     fun resultFor(photos: List<GalleryPhoto>): SimilarityResult? {
         val result = cached ?: return null
         val current = photos.toHashSet()
@@ -55,7 +58,7 @@ internal class SimilaritySession {
         input = photos.toHashSet(); cached = result
     }
     fun closeComparison() { comparing = null; comparisonView.clear() }
-    fun clear() { input = emptySet(); cached = null; category = null; index = 0; offset = 0; closeComparison() }
+    fun clear() { input = emptySet(); cached = null; category = null; index = 0; offset = 0; closeComparison(); closePreview() }
 }
 
 /** Lives with the root sorting route while Review temporarily replaces the deck. */
@@ -110,7 +113,7 @@ internal fun SimilaritySheet(
     var comparing by interaction::comparing
     val available = remember(photos) { photos.toHashSet() }
     var actionGroup by remember { mutableStateOf<SimilarityGroup?>(null) }
-    var preview by remember { mutableStateOf<Pair<SimilarityGroup, GalleryPhoto>?>(null) }
+    var preview by interaction::preview
     // Backgrounding pauses analysis without dismissing the user's route.
     // On resume the root still renews and revalidates the MediaStore snapshot;
     // exact cached results/selection are reusable only for the same input.
@@ -150,10 +153,10 @@ internal fun SimilaritySheet(
     preview?.let { (group, opened) ->
         if (opened in available) {
             GalleryPhotoPreview(remember(group, available) { group.photos.filter { it in available } }, opened,
-                isCurrent, onClose = { preview = null })
+                isCurrent, onClose = { interaction.closePreview() }, session = interaction.previewSession)
             return
         }
-        LaunchedEffect(opened) { preview = null }
+        LaunchedEffect(opened) { interaction.closePreview() }
     }
     if (actions != null) actionGroup?.let { group ->
         if (group.photos.all { it in available }) {

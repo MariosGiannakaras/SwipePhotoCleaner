@@ -52,13 +52,24 @@ private data class PhotoProbe(
     val mimeType: String? = null
 )
 
+/** UI-only state owned by the exact authorized preview route; no media handles. */
+internal class VideoPreviewSession {
+    var position by mutableFloatStateOf(0f)
+    var muted by mutableStateOf(false)
+    var completed by mutableStateOf(false)
+}
+internal class PhotoInfoSession {
+    var playVideo by mutableStateOf(false)
+    var video by mutableStateOf(VideoPreviewSession())
+}
+
 /** Read-only details for the exact visible media record; no write access. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PhotoInfoSheet(photo: GalleryPhoto, onClose: () -> Unit) {
+internal fun PhotoInfoSheet(photo: GalleryPhoto, session: PhotoInfoSession = remember(photo) { PhotoInfoSession() }, onClose: () -> Unit) {
     val context = LocalContext.current
     val isVideo = photo.kind == MediaKind.VIDEO
-    var playVideo by remember(photo) { mutableStateOf(false) }
+    var playVideo by session::playVideo
     var viewerError by remember(photo) { mutableStateOf(false) }
     val probe by key(photo) {
         produceState(initialValue = PhotoProbe()) {
@@ -160,7 +171,7 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, onClose: () -> Unit) {
             }
         }
     }
-    if (playVideo) VideoPlaybackDialog(photo) { playVideo = false }
+    if (playVideo) VideoPlaybackDialog(photo, session.video) { playVideo = false; session.video = VideoPreviewSession() }
 }
 
 internal fun durationLabel(ms: Long): String {
@@ -189,24 +200,27 @@ private fun openExternalViewer(context: android.content.Context, photo: GalleryP
 /** Full-size, read-only video playback with explicit playback and seeking. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun VideoPlaybackDialog(photo: GalleryPhoto, onClose: () -> Unit) {
+internal fun VideoPlaybackDialog(photo: GalleryPhoto, session: VideoPreviewSession = remember(photo) { VideoPreviewSession() }, onClose: () -> Unit) {
     val context = LocalContext.current
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     var player by remember(photo) { mutableStateOf<VideoView?>(null) }
     var engine by remember(photo) { mutableStateOf<MediaPlayer?>(null) }
     var ready by remember(photo) { mutableStateOf(false) }
     var playing by remember(photo) { mutableStateOf(false) }
-    var completed by remember(photo) { mutableStateOf(false) }
+    var completed by session::completed
     var failed by remember(photo) { mutableStateOf(false) }
     var externalFailed by remember(photo) { mutableStateOf(false) }
-    var muted by remember(photo) { mutableStateOf(false) }
+    var muted by session::muted
     var duration by remember(photo) { mutableIntStateOf(0) }
-    var position by remember(photo) { mutableFloatStateOf(0f) }
+    var position by session::position
     var seeking by remember(photo) { mutableStateOf(false) }
     var retry by remember(photo) { mutableIntStateOf(0) }
-    val active = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) &&
-        mediaReadAccess(context, MediaKind.VIDEO) != MediaAccess.DENIED
-    LaunchedEffect(active) { if (!active) onClose() }
+    val resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    val allowed = mediaReadAccess(context, MediaKind.VIDEO) != MediaAccess.DENIED
+    val active = resumed && allowed
+    // Release the player on background, but retain the read-only route and
+    // last position. Never automatically resume playback or bypass access.
+    LaunchedEffect(resumed, allowed) { if (resumed && !allowed) onClose() }
     LaunchedEffect(ready, active, player, seeking) {
         if (ready && active && !seeking) while (true) {
             val view = player ?: break
@@ -239,7 +253,11 @@ internal fun VideoPlaybackDialog(photo: GalleryPhoto, onClose: () -> Unit) {
                                         media.setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f)
                                         // Request the first frame while paused rather than
                                         // leaving a black SurfaceView until Play is tapped.
-                                        if (duration > 0) seekTo(1)
+                                        if (duration > 0) {
+                                            val restore = if (completed) duration - 1
+                                                else position.toInt().coerceIn(0, duration - 1)
+                                            seekTo(restore.coerceAtLeast(1).coerceAtMost(duration - 1))
+                                        }
                                         ready = true
                                     }.onFailure { failed = true; ready = false; playing = false }
                                 }
@@ -257,7 +275,17 @@ internal fun VideoPlaybackDialog(photo: GalleryPhoto, onClose: () -> Unit) {
                         }
                     }, modifier = Modifier.fillMaxSize(), onReset = null,
                         onRelease = { view ->
-                            if (player === view) { engine = null; player = null }
+                            if (player === view) {
+                                if (ready && !completed && !seeking) {
+                                    runCatching { view.currentPosition }.getOrNull()?.let { last ->
+                                        // A detached VideoView can report zero after its surface
+                                        // has been torn down; retain the last observed position.
+                                        if (last > 0 || position == 0f)
+                                            position = last.toFloat().coerceIn(0f, duration.toFloat().coerceAtLeast(0f))
+                                    }
+                                }
+                                engine = null; player = null; ready = false; playing = false; seeking = false
+                            }
                             runCatching { view.stopPlayback() }
                         },
                         update = {})

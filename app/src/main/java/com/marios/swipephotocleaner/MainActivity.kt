@@ -725,6 +725,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     openedIndex = previewIndex,
                                     aliases = aliases,
                                     busy = reviewBusy,
+                                    galleryReady = galleryCurrent,
                                     showDecisionContext = reviewPath == null && !reviewTrash,
                                     onBack = ::back,
                                     onCorrection = { row, action, path ->

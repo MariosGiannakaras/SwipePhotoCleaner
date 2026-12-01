@@ -961,8 +961,10 @@ internal fun SortDeckScreen(
     var showReviewed by remember { mutableStateOf(false) }
     var showProcessed by remember { mutableStateOf(false) }
     var confirmUndo by remember { mutableStateOf<DecisionEvent?>(null) }
-    var infoPhoto by remember(modeKey, permissionRevision) { mutableStateOf<GalleryPhoto?>(null) }
-    var playingVideo by remember(modeKey, permissionRevision) { mutableStateOf<GalleryPhoto?>(null) }
+    var infoPhoto by remember(modeKey) { mutableStateOf<GalleryPhoto?>(null) }
+    var playingVideo by remember(modeKey) { mutableStateOf<GalleryPhoto?>(null) }
+    val infoSession = remember(modeKey, infoPhoto) { PhotoInfoSession() }
+    val videoSession = remember(modeKey, playingVideo) { VideoPreviewSession() }
     var now by remember(scope.range, permissionRevision) { mutableStateOf(Instant.now()) }
     LaunchedEffect(scope.range, permissionRevision) {
         while (scope.range != SortRange.ALL) {
@@ -1653,7 +1655,7 @@ internal fun SortDeckScreen(
             activeGroup = if (eligibleGroup == group.photos) group else group.copy(photos = eligibleGroup)
             showSimilarity = false
         } else viewModel.report("At least two currently eligible photos are required to sort a group.")
-    }, sortEligible = similarityEligible, onClose = { showSimilarity = false; similaritySession.closeComparison() },
+    }, sortEligible = similarityEligible, onClose = { showSimilarity = false; similaritySession.closeComparison(); similaritySession.closePreview() },
         isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }, actions = comparisonActions, session = similaritySession)
     if (showAlbums) SourceAlbumSheet(albums, scope.folders, remaining.size, scopeGalleryReady,
         galleryFailed = scopeGalleryFailed, onRetryGallery = onRetryGallery, aliases = aliases,
@@ -1661,14 +1663,18 @@ internal fun SortDeckScreen(
         noAlbumsSelected = scope.noAlbumsSelected,
         onApply = { folders, none -> setScope(scope.copy(folders = folders, noAlbumsSelected = none)); showAlbums = false },
         onDismiss = { showAlbums = false })
-    LaunchedEffect(current, scopeGalleryReady) {
-        if (!scopeGalleryReady || playingVideo != current) playingVideo = null
+    // Temporary permission refresh must not discard the exact read-only route.
+    // Once the authoritative cursor/snapshot resolves, close obsolete identities.
+    val previewReady = scopeGalleryReady && scopeReady && cursorLoaded && !scopeSaving
+    LaunchedEffect(current, previewReady, scopeAccessDenied) {
+        if (scopeAccessDenied || previewReady && playingVideo != current) playingVideo = null
+        if (scopeAccessDenied || previewReady && infoPhoto != current) infoPhoto = null
     }
-    playingVideo?.takeIf { scopeGalleryReady && it == current }?.let { video ->
-        VideoPlaybackDialog(video) { playingVideo = null }
+    playingVideo?.takeIf { previewReady && it == current && viewModel.isGalleryPhotoCurrent(it, permissionRevision) }?.let { video ->
+        VideoPlaybackDialog(video, videoSession) { playingVideo = null }
     }
-    infoPhoto?.takeIf { scopeGalleryReady && it == current }?.let { photo ->
-        PhotoInfoSheet(photo, onClose = { infoPhoto = null })
+    infoPhoto?.takeIf { previewReady && it == current && viewModel.isGalleryPhotoCurrent(it, permissionRevision) }?.let { photo ->
+        PhotoInfoSheet(photo, infoSession, onClose = { infoPhoto = null })
     }
 }
 

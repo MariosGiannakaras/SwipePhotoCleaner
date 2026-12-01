@@ -50,6 +50,7 @@ fun AlbumPreviewScreen(
     openedIndex: Int = 0,
     aliases: Map<String, String> = emptyMap(),
     busy: Boolean = false,
+    galleryReady: Boolean = true,
     showDecisionContext: Boolean = true,
     onCorrection: ((PendingDecision, String, String?) -> Unit)? = null
 ) {
@@ -67,10 +68,13 @@ fun AlbumPreviewScreen(
     var folderRow by remember(queue, photosByUri) { mutableStateOf<PendingDecision?>(null) }
     var infoPhoto by remember { mutableStateOf<GalleryPhoto?>(null) }
     var playingVideo by remember { mutableStateOf<GalleryPhoto?>(null) }
-    LaunchedEffect(photosByUri, uris) {
+    val infoSession = remember(infoPhoto) { PhotoInfoSession() }
+    val videoSession = remember(playingVideo) { VideoPreviewSession() }
+    LaunchedEffect(photosByUri, uris, galleryReady) {
         val current = infoPhoto
         if (current != null &&
-            (photosByUri[current.uri.toString()] != current || current.uri.toString() !in uris)) infoPhoto = null
+            (galleryReady && photosByUri[current.uri.toString()] != current ||
+                current.uri.toString() !in uris)) infoPhoto = null
     }
     Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.testTag("albumPreview")) {
         if (uris.isEmpty()) {
@@ -103,14 +107,14 @@ fun AlbumPreviewScreen(
                     if (onCorrection != null && currentRow != null && photosByUri[currentUri] != null && !currentRow.operationLocked) {
                         var menu by remember(currentRow, busy) { mutableStateOf(false) }
                         Box {
-                            IconButton(enabled = !busy && !pager.isScrollInProgress, onClick = { menu = true },
+                            IconButton(enabled = galleryReady && !busy && !pager.isScrollInProgress, onClick = { menu = true },
                                 modifier = Modifier.size(48.dp).testTag("previewEdit").semantics {
                                     contentDescription = "Edit pending decision"
                                 }) { Icon(Icons.Default.Edit, contentDescription = null) }
                             DropdownMenu(menu, onDismissRequest = { menu = false }) {
                                 listOf("keep" to "Keep", "trash" to "Queue trash", "folder" to "Change folder",
                                     "remove" to "Remove from list").filter { (key, _) -> key != "trash" || currentRow.target != "trash" }.forEach { (key, label) ->
-                                    DropdownMenuItem(text = { Text(label) }, enabled = !busy && !pager.isScrollInProgress,
+                                    DropdownMenuItem(text = { Text(label) }, enabled = galleryReady && !busy && !pager.isScrollInProgress,
                                         onClick = {
                                             menu = false
                                             latestOnPageChanged(currentRow.photoUri, pager.currentPage)
@@ -160,7 +164,10 @@ fun AlbumPreviewScreen(
                     }
                 }
                 val currentVideo = photosByUri[currentUri]?.takeIf { it.kind == MediaKind.VIDEO }
-                LaunchedEffect(currentVideo) { if (playingVideo != currentVideo) playingVideo = null }
+                LaunchedEffect(currentVideo, currentUri, galleryReady) {
+                    if (playingVideo?.uri?.toString() != currentUri ||
+                        galleryReady && playingVideo != currentVideo) playingVideo = null
+                }
                 if (currentVideo != null) TextButton(onClick = { playingVideo = currentVideo },
                     modifier = Modifier.align(Alignment.CenterHorizontally)) {
                     Text("Play video" + (currentVideo.durationMs?.let { " · " + durationLabel(it) } ?: ""))
@@ -183,7 +190,7 @@ fun AlbumPreviewScreen(
     correction?.let { edit ->
         val row = edit.row
         val issue = previewCorrectionIssue(row, edit.action, edit.path)
-        val valid = !busy && issue == null && photosByUri[row.photoUri] != null &&
+        val valid = galleryReady && !busy && issue == null && photosByUri[row.photoUri] != null &&
             rowsByUri[row.photoUri] == row && !row.operationLocked
         AlertDialog(onDismissRequest = { correction = null }, title = { Text("Change local decision?") },
             modifier = Modifier.semantics { testTagsAsResourceId = true },
@@ -200,11 +207,11 @@ fun AlbumPreviewScreen(
             }) { Text("Confirm") } },
             dismissButton = { TextButton(onClick = { correction = null }) { Text("Cancel") } })
     }
-    playingVideo?.takeIf { photosByUri[it.uri.toString()] == it && it.uri.toString() in uris }?.let { video ->
-        VideoPlaybackDialog(video) { playingVideo = null }
+    playingVideo?.takeIf { galleryReady && photosByUri[it.uri.toString()] == it && it.uri.toString() in uris }?.let { video ->
+        VideoPlaybackDialog(video, videoSession) { playingVideo = null }
     }
-    infoPhoto?.takeIf { photosByUri[it.uri.toString()] == it && it.uri.toString() in uris }?.let { photo ->
-        PhotoInfoSheet(photo, onClose = { infoPhoto = null })
+    infoPhoto?.takeIf { galleryReady && photosByUri[it.uri.toString()] == it && it.uri.toString() in uris }?.let { photo ->
+        PhotoInfoSheet(photo, infoSession, onClose = { infoPhoto = null })
     }
 }
 

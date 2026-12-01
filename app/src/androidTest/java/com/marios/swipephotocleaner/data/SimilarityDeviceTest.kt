@@ -878,6 +878,11 @@ class SimilarityDeviceTest {
             // Opening the actual photo viewer must not classify or select it.
             requireNotNull(device.wait(Until.findObject(By.res("galleryComparePreview:$a")), 15_000)).click()
             requireNotNull(device.wait(Until.findObject(By.res("galleryPhotoPreview")), 15_000))
+            node(aPhoto.name)
+            scenario.moveToState(Lifecycle.State.CREATED)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            requireNotNull(device.wait(Until.findObject(By.res("galleryPhotoPreview")), 30_000))
+            node(aPhoto.name)
             val infoAction = awaitNativeAction(device, "galleryPreviewInfo", "Photo information", enabled = true, minTargetDp = 48)
             assertTrue(device.click(infoAction.first, infoAction.second))
             node("Photo information")

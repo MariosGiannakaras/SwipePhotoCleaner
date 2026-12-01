@@ -26,6 +26,13 @@ import com.marios.swipephotocleaner.data.GalleryPhoto
 
 /** Transient gallery-style viewer; a tap opens an image without a decision.
  * The exact filtered context is captured by the caller, never silently widened. */
+/** Retains only exact preview identities across a temporary snapshot refresh. */
+internal class GalleryPreviewSession {
+    var current: GalleryPhoto? = null
+    var info by mutableStateOf<GalleryPhoto?>(null)
+    fun clear() { current = null; info = null }
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun GalleryPhotoPreview(
@@ -33,12 +40,14 @@ internal fun GalleryPhotoPreview(
     isCurrent: (GalleryPhoto) -> Boolean,
     onClose: () -> Unit,
     onSelect: ((GalleryPhoto) -> Unit)? = null,
-    canSelect: (GalleryPhoto) -> Boolean = { true }
+    canSelect: (GalleryPhoto) -> Boolean = { true },
+    session: GalleryPreviewSession = remember(opened) { GalleryPreviewSession() }
 ) {
     val available = remember(photos, opened) { photos.toList() }
-    val initial = available.indexOf(opened)
-    if (initial < 0 || !isCurrent(opened)) {
-        LaunchedEffect(opened) { onClose() }
+    val restored = session.current ?: opened
+    val initial = available.indexOf(restored)
+    if (initial < 0 || !isCurrent(restored)) {
+        LaunchedEffect(restored) { onClose() }
         return
     }
     Dialog(onDismissRequest = onClose,
@@ -46,11 +55,12 @@ internal fun GalleryPhotoPreview(
         OrganizerFullscreenDialogBars()
         val pager = rememberPagerState(initialPage = initial) { available.size }
         var zoomed by remember { mutableStateOf<GalleryPhoto?>(null) }
-        var info by remember { mutableStateOf<GalleryPhoto?>(null) }
+        var info by session::info
         val current = available.getOrNull(pager.currentPage)
         if (current == null || !isCurrent(current)) {
             LaunchedEffect(current) { onClose() }
         } else {
+            SideEffect { session.current = current }
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 .safeDrawingPadding().semantics { testTagsAsResourceId = true }.testTag("galleryPhotoPreview")) {
                 Header(current.name, onBack = onClose, subtitle = "${pager.currentPage + 1}/${available.size}")

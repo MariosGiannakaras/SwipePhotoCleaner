@@ -68,6 +68,7 @@ internal fun GalleryCompareScreen(
     fun keyFor(photo: GalleryPhoto) = photo.uri.toString() + ":" + photo.decisionIdentity()
     var preview by remember { mutableStateOf<GalleryPhoto?>(null) }
     var previewItems by remember { mutableStateOf(emptyList<GalleryPhoto>()) }
+    val previewSession = remember(preview) { GalleryPreviewSession() }
     var range by rememberSaveable { mutableStateOf(SortRange.ALL) }
     var savedFolders by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val folders = remember(savedFolders) { savedFolders.toSet() }
@@ -271,15 +272,15 @@ internal fun GalleryCompareScreen(
             }
         }
     }
-    preview?.let { opened ->
+    preview?.takeIf { galleryReady }?.let { opened ->
         GalleryPhotoPreview(previewItems, opened, isCurrent, onClose = { preview = null },
             onSelect = { photo -> togglePick(photo); preview = null },
-            canSelect = { photo -> photo in validPicks || validPicks.size < 2 })
+            canSelect = { photo -> photo in validPicks || validPicks.size < 2 }, session = previewSession)
     }
     if (showAlbums) SourceAlbumSheet(albums, folders, photos.size, galleryReady,
         noAlbumsSelected = noAlbumsSelected,
         onApply = { keys, none -> savedFolders = ArrayList(keys); noAlbumsSelected = none; showAlbums = false }, onDismiss = { showAlbums = false },
         aliases = aliases)
-    if (scanning && galleryReady) SimilaritySheet(scopedPhotos, onClose = { scanning = false; session?.closeComparison() },
+    if (scanning && galleryReady) SimilaritySheet(scopedPhotos, onClose = { scanning = false; session?.closeComparison(); session?.closePreview() },
         isCurrent = isCurrent, wholeGallery = range == SortRange.ALL && folders.isEmpty() && !noAlbumsSelected, actions = actions, session = session)
 }
