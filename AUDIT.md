@@ -7,6 +7,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: 23ab9691cc4bea7514821342c8859077761df3c3
 
+## Exact-source candidate revalidation dispatched (2026-12-01)
+
+Current candidate source `25259fb101265ee02c7e27220847dd09061ef9b1`, tree `67cf61b1aab88a3c3efae08fcefdd0b72edd28c3`, exact local host-preflight tree match. [CI #171](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46667991444) API IN_PROGRESS; no terminal results yet. Verified actual mechanical gate blocks PENDING. No release branch dispatch or signed APK. Await exact-source evidence before final sign-off.
+
 ## R08 — release-input re-audit, host PASS, exact-source CI pending (2026-12-01)
 
 User removed separate approval for ordinary audited releases. Technical gate remains fail-closed. Previous #170 app evidence remains valid historically and no production Kotlin/Java or schema changed. New candidate v0.1.6/code 7 uses actual v0.1.5/code 6, schema 13 baseline (release target `1d46f588547c83688252755839f918fae8ff8363`). Actual distributed SHA256SUMS and release asset metadata agree: `4e589e6562a1e86738f99baae82f644a2c2076526f7384a37685358e49c4dd2a`; both download and signer pin exact hash. No v0.1.6 tag exists. Re-audited affected chains:
