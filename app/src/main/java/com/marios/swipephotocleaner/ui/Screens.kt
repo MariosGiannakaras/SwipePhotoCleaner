@@ -70,6 +70,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Folder
@@ -119,6 +121,22 @@ import com.marios.swipephotocleaner.data.matchesSource
 import com.marios.swipephotocleaner.data.PendingDecision
 import com.marios.swipephotocleaner.data.SimilarityGroup
 
+/** Shared navigation affordance: a real Material action, mirrored for RTL.
+ * Stable accessibility identity and a full 48dp target even on narrow screens. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun NavigateBackButton(onClick: () -> Unit, modifier: Modifier = Modifier,
+                                onDarkSurface: Boolean = false) {
+    IconButton(onClick = onClick, modifier = modifier.size(48.dp)
+        .testTag("navigateBack").semantics {
+            testTagsAsResourceId = true
+            contentDescription = "Back"
+        }) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null,
+            tint = if (onDarkSurface) Color.White else MaterialTheme.colorScheme.onSurface)
+    }
+}
+
 @Composable
 fun Header(
     title: String,
@@ -132,10 +150,7 @@ fun Header(
         Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (onBack != null) TextButton(onClick = onBack) {
-            // Material3 primary purple has insufficient contrast on black Preview.
-            Text("Back", color = if (onDarkSurface) Color.White else Color.Unspecified)
-        }
+        if (onBack != null) NavigateBackButton(onBack, onDarkSurface = onDarkSurface)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -538,7 +553,11 @@ fun PairEditorScreen(
                 val oldLeft = left; left = right; right = oldLeft
                 val oldDraft = leftDraft; leftDraft = rightDraft; rightDraft = oldDraft
                 val oldFlag = showLeft; showLeft = showRight; showRight = oldFlag
-            }) { Text("Swap left and right") }
+            }) {
+                Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Swap left and right")
+            }
             if (l != null && r != null && !sameDestination &&
                 (FolderRules.isWithin(l, r) || FolderRules.isWithin(r, l))) Text(
                 "Destinations overlap as parent and child. Check which source folders are visible.",
@@ -1777,8 +1796,16 @@ fun ReviewScreen(
                     }
                 }
             }
-            TextButton(onClick = { showFilters = true }, modifier = Modifier.testTag("reviewFilters")) {
-                Text(if (filter == ReviewFilter()) "Filters" else "Filters on")
+            val filtersActive = filter != ReviewFilter()
+            IconButton(onClick = { showFilters = true },
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = if (filtersActive) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                    contentColor = if (filtersActive) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface),
+                modifier = Modifier.size(48.dp).testTag("reviewFilters").semantics {
+                    contentDescription = "Filters"
+                    stateDescription = if (filtersActive) "Filters on" else "No filters applied"
+                }) {
+                Icon(Icons.Default.FilterList, contentDescription = null)
             }
         }
         BatchStatusStrip(batchReceipt, onDismissBatchReceipt)

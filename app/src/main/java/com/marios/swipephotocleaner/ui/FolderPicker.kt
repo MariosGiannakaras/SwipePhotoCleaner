@@ -102,7 +102,7 @@ fun FolderPicker(
             .safeDrawingPadding().imePadding().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onClose) { Text("Back") }
+                NavigateBackButton(onClose)
                 Text("Choose folder", style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f))
                 TextButton(onClick = {

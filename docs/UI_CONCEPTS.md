@@ -1,5 +1,19 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-01 — approved interaction refinements
+
+Prefer familiar, consistent icons where self-explanatory: RTL-aware Back arrow,
+pencil Edit, filter, Info, Play/Pause and volume; pair ambiguous/unfamiliar
+actions with a label. All icon-only controls keep meaningful accessibility
+names, state where applicable, at least 48 dp touch targets and visible
+feedback in both themes. Retain clear words for safety-critical confirmation,
+actual Move/Trash, undo/destructive choices and errors. The visual state may
+not be the only indication of active filters. Check actual native input and
+result, not just names or screenshots. Backgrounding should pause and retain
+the valid working route/selection without replaying gestures, mutations or
+consent and without bypassing fresh media permission/identity validation.
+
+
 ## 2026-12-01 — approved post-v0.1.5 Home V2 and correction batch
 
 The latest video audit and approved second Home mockup supersede the former

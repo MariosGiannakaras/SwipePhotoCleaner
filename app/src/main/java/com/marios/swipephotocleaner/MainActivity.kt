@@ -28,6 +28,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -90,7 +93,7 @@ internal fun TransientCompareState(content: @Composable (SaveableStateHolder) ->
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder: SaveableStateHolder) {
     val context = LocalContext.current
@@ -797,6 +800,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
             val plural = if (includesVideo) "items" else "photos"
             AlertDialog(
                 onDismissRequest = { if (!working) confirmation = null },
+                modifier = Modifier.semantics { testTagsAsResourceId = true },
                 title = { Text(if (confirmationTrash) "Move to system trash?" else "Move $plural?") },
                 text = {
                     Text((if (chosen.size == 1) "1 selected $singular. "
@@ -809,6 +813,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                 confirmButton = {
                     TextButton(
                         enabled = roomReady && !reviewBusy && approvedUris.isEmpty(),
+                        modifier = Modifier.testTag("reviewConfirmContinue"),
                         onClick = {
                             val entries = pending.filter { it.photoUri in chosen &&
                                 (if (confirmationTrash) it.target == "trash"
@@ -875,7 +880,8 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                     ) { Text("Continue") }
                 },
                 dismissButton = {
-                    TextButton(enabled = !working, onClick = { confirmation = null }) { Text("Cancel") }
+                    TextButton(enabled = !working, modifier = Modifier.testTag("reviewConfirmCancel"),
+                        onClick = { confirmation = null }) { Text("Cancel") }
                 }
             )
         }
@@ -921,7 +927,7 @@ internal fun ResolvedPairRoute(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(if (authoritative) "This folder pair no longer exists." else "Loading folder pair…")
-            TextButton(onClick = onBack) { Text("Back") }
+            NavigateBackButton(onBack)
         }
     }
 }

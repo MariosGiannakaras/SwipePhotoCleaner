@@ -14,6 +14,7 @@ import android.view.InputDevice
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.core.app.ActivityScenario
+import androidx.lifecycle.Lifecycle
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
@@ -633,6 +634,17 @@ class SimilarityDeviceTest {
                 }
                 node("A · first photo")
                 assertEquals(resultA, shownPhoto(listOf(a, b), "A · first photo"))
+                // A real Activity stop/start (without destruction) must not
+                // close the inspected result or reset the A/B anchor.
+                scenario.moveToState(Lifecycle.State.CREATED)
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                node("A · first photo")
+                assertEquals(resultA, shownPhoto(listOf(a, b), "A · first photo"))
+                holdReference {
+                    node("B · reference 1/1")
+                    assertNotEquals(resultA, shownPhoto(listOf(a, b), "B · reference 1/1"))
+                }
+                phase("result_comparison_resumed")
                 // A local decision changes sorting eligibility, not the scanned
                 // photo's identity. Its success dialog and Review handoff must
                 // survive that very change, and Back restores the comparison.
@@ -652,7 +664,7 @@ class SimilarityDeviceTest {
                 assertEquals(resultA, shownPhoto(listOf(a, b), "A · first photo"))
                 // The exact result is still inspectable, but only one photo
                 // is eligible for Sort. No source change or rescan occurred.
-                node("Back").click()
+                clickNavigateBack(device)
                 node("Possible matches only. Compare before sorting.")
                 findVisibleListNode(device, "similarityResultsList",
                     By.text("1 eligible to sort · at least 2 required"), "Retained group eligibility")
@@ -670,7 +682,7 @@ class SimilarityDeviceTest {
                 node("Not classified")
                 node("Cancel").click()
                 assertNull(dao.pendingFor(resultA.toString()))
-                node("Back").click()
+                clickNavigateBack(device)
                 node("Possible matches only. Compare before sorting.")
                 assertEquals(beforeExact, dao.progressFor(exactMode))
                 findVisibleListNode(device, "similarityResultsList",
@@ -812,7 +824,7 @@ class SimilarityDeviceTest {
                 node("A · Actions").click()
                 node("Not classified")
                 node("Cancel").click()
-                node("Back").click()
+                clickNavigateBack(device)
                 requireNotNull(device.wait(Until.findObject(By.textStartsWith("Visual duplicates · 3 remaining")), 15_000))
                 assertEquals(beforeVisual, dao.progressFor(visualMode))
                 clearSortingGroup()
@@ -866,8 +878,12 @@ class SimilarityDeviceTest {
             // Opening the actual photo viewer must not classify or select it.
             requireNotNull(device.wait(Until.findObject(By.res("galleryComparePreview:$a")), 15_000)).click()
             requireNotNull(device.wait(Until.findObject(By.res("galleryPhotoPreview")), 15_000))
+            val infoAction = awaitNativeAction(device, "galleryPreviewInfo", "Photo information", enabled = true, minTargetDp = 48)
+            assertTrue(device.click(infoAction.first, infoAction.second))
             node("Photo information")
-            device.pressBack()
+            node("Done").click()
+            assertTrue(device.wait(Until.gone(By.text("Photo information")), 8_000) == true)
+            clickNavigateBack(device)
             node("0/2 selected · ${inputs.size} photos")
             val aNode = requireNotNull(device.wait(Until.findObject(By.res("galleryComparePhoto:$a")), 15_000))
             aNode.click()
@@ -1017,7 +1033,7 @@ class SimilarityDeviceTest {
             findVisibleListNode(device, "similarityResultsList",
                 By.res("similarityCompare:${exactGroup.id}"), "Exact result Compare A/B").click()
             assertTrue(shownPhoto(listOf(a, b), "A · first photo") in listOf(a, b))
-            node("Back").click()
+            clickNavigateBack(device)
             assertFalse(device.hasObject(By.text("Sort group")))
             node("Done").click()
             // A fresh permission revision on recreation drops the

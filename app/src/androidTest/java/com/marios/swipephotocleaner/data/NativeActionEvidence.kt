@@ -10,7 +10,8 @@ import androidx.test.uiautomator.UiDevice
  * not an unrelated or separately enabled text node from the active window. */
 internal fun awaitNativeAction(
     device: UiDevice, tag: String, label: String, enabled: Boolean,
-    timeoutMs: Long = 15_000L, stableForMs: Long = 0L
+    timeoutMs: Long = 15_000L, stableForMs: Long = 0L,
+    expectedState: String? = null, minTargetDp: Int? = null
 ): Pair<Int, Int> {
     val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
     val deadline = SystemClock.uptimeMillis() + timeoutMs
@@ -53,12 +54,17 @@ internal fun awaitNativeAction(
                 }
                 return false
             }
+            val minPixels = minTargetDp?.let {
+                (it * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density).toInt() - 1
+            } ?: 0
             val hasLabel = node.text?.toString() == label ||
                 node.contentDescription?.toString() == label || containsAssociatedLabel(node)
             diagnostic = "text=${node.text}, desc=${node.contentDescription}, " +
-                "enabled=${node.isEnabled}, clickable=${node.isClickable}, " +
+                "enabled=${node.isEnabled}, clickable=${node.isClickable}, state=${node.stateDescription}, " +
                 "visible=${node.isVisibleToUser}, bounds=$bounds; children=$children"
             if (hasLabel && node.isEnabled == enabled &&
+                (expectedState == null || node.stateDescription?.toString() == expectedState) &&
+                bounds.width() >= minPixels && bounds.height() >= minPixels &&
                 (!enabled || node.isClickable) && node.isVisibleToUser &&
                 !bounds.isEmpty && bounds.left >= 0 && bounds.top >= 0 &&
                 bounds.right <= device.displayWidth && bounds.bottom <= device.displayHeight) {
@@ -91,4 +97,10 @@ internal fun awaitNativeAction(
         SystemClock.sleep(150)
     } while (SystemClock.uptimeMillis() < deadline)
     throw AssertionError("Expected actual $tag with label $label enabled=$enabled; $diagnostic")
+}
+
+/** Verify the actual icon action, not the former visual text or Android Back. */
+internal fun clickNavigateBack(device: UiDevice) {
+    val (x, y) = awaitNativeAction(device, "navigateBack", "Back", enabled = true, stableForMs = 300L, minTargetDp = 48)
+    org.junit.Assert.assertTrue("Back icon did not receive physical input", device.click(x, y))
 }

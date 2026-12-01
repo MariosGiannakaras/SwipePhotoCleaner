@@ -5,6 +5,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -89,7 +94,7 @@ fun AlbumPreviewScreen(
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onBack, modifier = Modifier.width(64.dp)) { Text("Back") }
+                    NavigateBackButton(onBack)
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
                         path?.let { Text(it, style = MaterialTheme.typography.bodySmall,
@@ -98,7 +103,10 @@ fun AlbumPreviewScreen(
                     if (onCorrection != null && currentRow != null && photosByUri[currentUri] != null && !currentRow.operationLocked) {
                         var menu by remember(currentRow, busy) { mutableStateOf(false) }
                         Box {
-                            TextButton(enabled = !busy && !pager.isScrollInProgress, onClick = { menu = true }, modifier = Modifier.testTag("previewEdit")) { Text("Edit") }
+                            IconButton(enabled = !busy && !pager.isScrollInProgress, onClick = { menu = true },
+                                modifier = Modifier.size(48.dp).testTag("previewEdit").semantics {
+                                    contentDescription = "Edit pending decision"
+                                }) { Icon(Icons.Default.Edit, contentDescription = null) }
                             DropdownMenu(menu, onDismissRequest = { menu = false }) {
                                 listOf("keep" to "Keep", "trash" to "Queue trash", "folder" to "Change folder",
                                     "remove" to "Remove from list").filter { (key, _) -> key != "trash" || currentRow.target != "trash" }.forEach { (key, label) ->
@@ -112,7 +120,7 @@ fun AlbumPreviewScreen(
                                 }
                             }
                         }
-                    } else Spacer(Modifier.width(64.dp))
+                    } else Spacer(Modifier.width(48.dp))
                 }
                 currentRow?.takeIf { showDecisionContext || it.operationState != "pending" }?.let { row ->
                     val status = when {

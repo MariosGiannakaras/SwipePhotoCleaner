@@ -23,6 +23,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -271,7 +277,9 @@ internal fun VideoPlaybackDialog(photo: GalleryPhoto, onClose: () -> Unit) {
                     })
                 Text("${durationLabel(position.toLong())} / ${durationLabel(duration.toLong())}")
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(enabled = ready, modifier = Modifier.testTag("videoPlayPause"), onClick = {
+                    IconButton(enabled = ready, modifier = Modifier.size(48.dp).testTag("videoPlayPause").semantics {
+                        contentDescription = if (playing) "Pause" else "Play"
+                    }, onClick = {
                         runCatching {
                             player?.let {
                                 if (it.isPlaying) it.pause()
@@ -283,13 +291,16 @@ internal fun VideoPlaybackDialog(photo: GalleryPhoto, onClose: () -> Unit) {
                                 playing = it.isPlaying
                             }
                         }.onFailure { failed = true; ready = false; playing = false }
-                    }) { Text(if (playing) "Pause" else "Play") }
-                    TextButton(enabled = ready, onClick = {
+                    }) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null) }
+                    IconButton(enabled = ready, modifier = Modifier.size(48.dp).testTag("videoMute").semantics {
+                        contentDescription = if (muted) "Unmute" else "Mute"
+                    }, onClick = {
                         muted = !muted
                         val volume = if (muted) 0f else 1f
                         runCatching { engine?.setVolume(volume, volume) }
                             .onFailure { failed = true; ready = false; playing = false }
-                    }) { Text(if (muted) "Unmute" else "Mute") }
+                    }) { Icon(if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = null) }
                     if (failed) TextButton(onClick = {
                         ready = false; failed = false; completed = false; playing = false
                         position = 0f; duration = 0; retry++

@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -119,7 +120,7 @@ class RestoredPairRouteDeviceTest {
 
         compose.onNodeWithText("Loading folder pair…").assertExists()
         compose.onAllNodesWithText("Null mode").assertCountEquals(0)
-        compose.onNodeWithText("Back").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.runOnIdle {
             assertEquals(1, backCount)
             loaded.value = FolderPair(43, "Pictures/OtherLeft/", "Pictures/OtherRight/")
@@ -143,7 +144,7 @@ class RestoredPairRouteDeviceTest {
         }
         compose.onNodeWithText("This folder pair no longer exists.").assertExists()
         compose.onAllNodesWithText("Null mode").assertCountEquals(0)
-        compose.onNodeWithText("Back").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.runOnIdle { assertEquals(2, backCount) }
 
         compose.runOnIdle {

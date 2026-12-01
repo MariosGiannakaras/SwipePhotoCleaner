@@ -194,7 +194,7 @@ class MediaStoreDeviceTest {
                     node(By.res("folderPickerSearch"))
                     assertThemedPhotoStatusBar(scenario, "Full-screen folder picker $suffix")
                     captureVisualEvidence("appearance-folder-picker-$suffix")
-                    device.pressBack()
+                    clickNavigateBack(device)
                     awaitDismissed(By.res("folderPickerSearch"), By.res("pairEditorSave"))
                     backHome()
 
@@ -1937,7 +1937,10 @@ class MediaStoreDeviceTest {
                 // Applying a changed filter clears selection and restricts Select
                 // all and Execute to its exact visible URI set.
                 fun editFilters() {
-                    requireNotNull(device.wait(Until.findObject(By.res("reviewFilters").enabled(true)), 8_000)).click()
+                    awaitNativeAction(device, "reviewFilters", "Filters", enabled = true, stableForMs = 300,
+                        expectedState = "No filters applied", minTargetDp = 48).let {
+                        assertTrue(device.click(it.first, it.second))
+                    }
                     requireNotNull(device.wait(Until.findObject(By.res("reviewSearch")), 8_000)).text = "m07_checker_"
                 }
                 editFilters()
@@ -1958,12 +1961,17 @@ class MediaStoreDeviceTest {
                 assertEquals("Filtered grid must expose only the matching photo",
                     setOf(patterned.toString()), reviewTiles(device).keys)
                 awaitReviewExecute(device, isTrash = false, count = 1)
-                requireNotNull(device.wait(Until.findObject(By.res("reviewFilters").enabled(true)), 8_000)).click()
+                awaitNativeAction(device, "reviewFilters", "Filters", enabled = true, stableForMs = 300,
+                    expectedState = "Filters on", minTargetDp = 48).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
                 requireNotNull(device.wait(Until.findObject(By.text("Reset filters")), 8_000)).click()
                 val reset = awaitNativeAction(device, "reviewApplyFilters", "Apply", enabled = true)
                 assertTrue(device.click(reset.first, reset.second))
                 requireNotNull(device.wait(Until.findObject(By.text("7 pending photos")), 8_000))
                 requireNotNull(device.wait(Until.findObject(By.text("0 selected")), 8_000))
+                awaitNativeAction(device, "reviewFilters", "Filters", enabled = true,
+                    expectedState = "No filters applied", minTargetDp = 48)
                 awaitReviewCheckedTiles(device, photos.associate { it.toString() to false }, verifyPixels = true)
                 awaitReviewExecute(device, isTrash = false, count = 0)
 
@@ -1995,17 +2003,29 @@ class MediaStoreDeviceTest {
                     awaitReviewCheckedTiles(device, photos.associate { it.toString() to true }, verifyPixels = true)
                     awaitReviewSelectAllState(device, true)
                     awaitDecodedContrastTiles(device, expectedSolidTiles, patterned.toString())
-                    val (moveX, moveY) = awaitReviewExecute(device, isTrash = false, count = 7)
-                    captureVisualEvidence("review-compact-selected")
-                    assertTrue("Compact Move button did not receive physical input", device.click(moveX, moveY))
-                    assertNotNull(device.wait(Until.findObject(By.text("Move photos?")), 8_000))
-                    assertNotNull(device.wait(Until.findObject(By.text("Continue").enabled(true)), 8_000))
-                    assertNotNull("Compact confirmation did not name the seven photos and actual destination",
-                        device.wait(Until.findObject(By.textContains("7 selected photos. Move to: $rightPath.")), 8_000))
-                    captureVisualEvidence("review-compact-confirmation")
-                    requireNotNull(device.wait(Until.findObject(By.text("Cancel")), 8_000)).click()
-                    assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
                     awaitReviewExecute(device, isTrash = false, count = 7)
+                    captureVisualEvidence("review-compact-selected")
+                    try {
+                        // Screenshot capture waits for idle and sleeps; do not
+                        // inject at coordinates selected before that wait.
+                        val (moveX, moveY) = awaitNativeAction(device, "reviewExecute:move", "Move (7)",
+                            enabled = true, stableForMs = 300)
+                        println("M07_COMPACT_MOVE_INPUT x=$moveX y=$moveY display=${device.displayWidth}x${device.displayHeight}")
+                        assertTrue("Compact Move button did not receive physical input", device.click(moveX, moveY))
+                        assertNotNull("Compact Move tap did not open its app confirmation",
+                            device.wait(Until.findObject(By.text("Move photos?")), 8_000))
+                        awaitNativeAction(device, "reviewConfirmContinue", "Continue", enabled = true)
+                        assertNotNull("Compact confirmation did not name the seven photos and actual destination",
+                            device.wait(Until.findObject(By.textContains("7 selected photos. Move to: $rightPath.")), 8_000))
+                        captureVisualEvidence("review-compact-confirmation")
+                        val cancel = awaitNativeAction(device, "reviewConfirmCancel", "Cancel", enabled = true, stableForMs = 300)
+                        assertTrue("Compact Cancel must receive real touch", device.click(cancel.first, cancel.second))
+                        assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
+                        awaitReviewExecute(device, isTrash = false, count = 7)
+                    } catch (failure: AssertionError) {
+                        runCatching { captureVisualEvidence("review-compact-confirmation-diagnostic", awaitIdle = false) }
+                        throw AssertionError(failure.message + "; " + foregroundSnapshot(device), failure)
+                    }
                 }
 
                 // Expanded window: retain selection affordances and use four
@@ -2126,14 +2146,14 @@ class MediaStoreDeviceTest {
                             if (portraitAspect) aspect in 0.28..0.40 else aspect in 3.5..4.5)
                     } finally { file.delete() }
                     captureVisualEvidence(label)
-                    click("Back")
+                    clickNavigateBack(device)
                     expect("1 pending photo")
                 }
 
                 findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Left Review destination").click()
                 expect("1 pending photo")
                 preview("preview-portrait", true)
-                click("Back")
+                clickNavigateBack(device)
                 expect("SwipePhotoCleaner")
                 findHomeNode(device, By.res("folderPreview:${pair.rightPath}"), "Right Review destination").click()
                 expect("1 pending photo")
@@ -2160,7 +2180,7 @@ class MediaStoreDeviceTest {
                 assertEquals(pair.leftPath, dao.pendingFor(panorama.toString())?.destinationPath)
                 assertEquals(pair.leftPath, dao.pendingFor(portrait.toString())?.destinationPath)
                 captureVisualEvidence("review-reassigned-empty")
-                click("Back")
+                clickNavigateBack(device)
                 expect("SwipePhotoCleaner")
                 findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Left Review destination").click()
                 expect("2 pending photos")
@@ -2260,7 +2280,9 @@ class MediaStoreDeviceTest {
                 scenario.recreate()
                 text("2/3")
                 text(current)
-                node(By.res("previewEdit").enabled(true)).click()
+                awaitNativeAction(device, "previewEdit", "Edit pending decision", enabled = true, minTargetDp = 48).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
                 text("Remove from list").click()
                 text("Current: $current")
                 text("New: Remove from list (restore any previous Keep)")
@@ -2268,7 +2290,9 @@ class MediaStoreDeviceTest {
                 text("Cancel").click()
                 text("2/3")
                 assertEquals(right, dao.pendingFor(middle.toString()))
-                node(By.res("previewEdit").enabled(true)).click()
+                awaitNativeAction(device, "previewEdit", "Edit pending decision", enabled = true, minTargetDp = 48).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
                 text("Remove from list").click()
                 val confirm = node(By.res("previewCorrectionConfirm").enabled(true))
                 assertTrue(confirm.visibleBounds.width() > 0 && confirm.visibleBounds.height() > 0)
@@ -2283,7 +2307,9 @@ class MediaStoreDeviceTest {
                 scenario.recreate()
                 text("2/2")
                 text("Pending trash")
-                node(By.res("previewEdit").enabled(true)).click()
+                awaitNativeAction(device, "previewEdit", "Edit pending decision", enabled = true, minTargetDp = 48).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
                 text("Remove from list")
                 assertFalse("Already-trash photo must not offer Queue trash", device.hasObject(By.text("Queue trash")))
                 text("Remove from list").click()
@@ -2295,7 +2321,9 @@ class MediaStoreDeviceTest {
                 assertNull(dao.pendingFor(last.toString()))
                 // A journal update while a local correction is confirmed must
                 // invalidate that exact snapshot, never retarget the new row.
-                node(By.res("previewEdit").enabled(true)).click()
+                awaitNativeAction(device, "previewEdit", "Edit pending decision", enabled = true, minTargetDp = 48).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
                 text("Queue trash").click()
                 text("New: Queue for trash")
                 val locked = left.copy(operationState = "in_flight")
@@ -2304,7 +2332,7 @@ class MediaStoreDeviceTest {
                 assertTrue(device.wait(Until.gone(By.res("previewCorrectionConfirm")), 12_000))
                 assertTrue(device.wait(Until.gone(By.res("previewEdit").enabled(true)), 12_000))
                 assertEquals(locked, dao.pendingFor(first.toString()))
-                text("Back").click()
+                clickNavigateBack(device)
                 text("1 pending photo")
                 node(By.res("reviewTile:$first"))
                 photos.forEach {
@@ -2704,9 +2732,7 @@ class MediaStoreDeviceTest {
                         nestedSource, left, initialRight, false, false, listOf(excludedRoot)
                     ))
 
-                val back = device.wait(Until.findObject(By.text("Back")), 12_000)
-                assertNotNull("Settings Back action missing", back)
-                back!!.click()
+                clickNavigateBack(device)
                 findHomeNode(device, By.res("pairSort:$pairId").enabled(true), "Pair sorting entry").click()
                 assertNotNull("Allowed photo not rendered in Sort",
                     device.wait(Until.findObject(By.desc("Photo")), 16_000))
@@ -2869,7 +2895,7 @@ class MediaStoreDeviceTest {
                 exclusionAction(restored, include = true, click = true)
                 waitForRule(restored, false)
                 exclusionAction(restored, include = false)
-                label("Back").click()
+                clickNavigateBack(device)
                 findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Included subtree pair")
                 findHomeNode(device, By.res("pairSort:$id").enabled(true), "Included subtree sorting entry").click()
                 assertNotNull("Both photos from the included subtree must be sortable",
@@ -5039,9 +5065,12 @@ class MediaStoreDeviceTest {
                 captureVisualEvidence("sort-video-filter")
                 play.click()
                 awaitText("Video preview")
-                requireNotNull(device.wait(Until.findObject(By.text("Mute").enabled(true)), 20_000)).click()
-                awaitText("Unmute").click()
-                awaitNativeAction(device, "videoPlayPause", "Play", enabled = true)
+                val muteAction = awaitNativeAction(device, "videoMute", "Mute", enabled = true, minTargetDp = 48)
+                assertTrue(device.click(muteAction.first, muteAction.second))
+                val unmuteAction = awaitNativeAction(device, "videoMute", "Unmute", enabled = true, minTargetDp = 48)
+                assertTrue(device.click(unmuteAction.first, unmuteAction.second))
+                awaitNativeAction(device, "videoMute", "Mute", enabled = true, minTargetDp = 48)
+                awaitNativeAction(device, "videoPlayPause", "Play", enabled = true, minTargetDp = 48)
                 // The pinned synthetic MP4 is one second of blue H.264. A
                 // prepared decoder/control is not evidence of a visible frame.
                 val frameDeadline = SystemClock.uptimeMillis() + 8_000
@@ -5063,12 +5092,12 @@ class MediaStoreDeviceTest {
                 if (!visibleBlue) runCatching { captureVisualEvidence("video-frame-diagnostic", awaitIdle = false) }
                 assertTrue("Prepared video must show its actual blue first frame", visibleBlue)
                 captureVisualEvidence("sort-video-preview")
-                val playback = awaitNativeAction(device, "videoPlayPause", "Play", enabled = true)
+                val playback = awaitNativeAction(device, "videoPlayPause", "Play", enabled = true, minTargetDp = 48)
                 assertTrue("Play must receive real touch", device.click(playback.first, playback.second))
                 awaitText("0:01 / 0:01")
-                awaitNativeAction(device, "videoPlayPause", "Play", enabled = true)
+                awaitNativeAction(device, "videoPlayPause", "Play", enabled = true, minTargetDp = 48)
                 captureVisualEvidence("sort-video-completed")
-                awaitText("Back").click()
+                clickNavigateBack(device)
                 assertNotNull(device.wait(Until.findObject(By.desc("Video thumbnail")), 12_000))
                 // Real horizontal swipe queues the exact video, then Undo
                 // restores it without changing any provider metadata or bytes.
@@ -5482,7 +5511,7 @@ class MediaStoreDeviceTest {
                 assertNotNull("Tap must open Preview before testing offset restoration",
                     device.wait(Until.findObject(By.res("albumPreview")), 12_000))
                 assertNotNull(device.wait(Until.findObject(By.desc("Photo")), 12_000))
-                requireNotNull(device.wait(Until.findObject(By.text("Back")), 8_000)).click()
+                clickNavigateBack(device)
                 assertNotNull(device.wait(Until.findObject(By.text("30 pending photos")), 12_000))
                 // Require the exact same raw pixels and viewport coordinates,
                 // including partial rows. Bounded wait permits fresh bitmap
@@ -5620,7 +5649,7 @@ class MediaStoreDeviceTest {
                 awaitColor("album previous", Color.BLUE, ::pagePoint)
                 pageSwipe(left = false)
                 node("1/2")
-                node("Back").click()
+                clickNavigateBack(device)
                 node("2 pending photos")
                 node("Select")
                 entries.forEach { assertEquals(it, dao.pendingFor(it.photoUri)) }
@@ -5628,7 +5657,7 @@ class MediaStoreDeviceTest {
                     assertEquals(original[it], metadata(it))
                     assertEquals(fingerprints[it], hash(it))
                 }
-                node("Back").click()
+                clickNavigateBack(device)
                 // Observe live Room-driven cover changes without restarting.
                 dao.removePending(listOf(entries[1].photoUri))
                 awaitColor("left cover after removal", Color.BLUE) { coverPoint(pair.leftPath) }
@@ -5715,30 +5744,34 @@ class MediaStoreDeviceTest {
                 captureVisualEvidence("preview-zoom")
                 // Accessibility can still expose Back when the scaled image has
                 // painted over it. Check actual header pixels and tap the button.
-                val backButton = requireNotNull(device.wait(Until.findObject(By.text("Back")), 8_000))
-                val backBounds = backButton.visibleBounds
+                awaitNativeAction(device, "navigateBack", "Back", enabled = true, stableForMs = 300)
+                val backBounds = requireNotNull(device.wait(Until.findObject(By.res("navigateBack")), 8_000)).visibleBounds
                 val zoomScreenshot = File(context.cacheDir, "m07-preview-header.png")
                 try {
                     assertTrue(device.takeScreenshot(zoomScreenshot))
                     val bitmap = requireNotNull(BitmapFactory.decodeFile(zoomScreenshot.absolutePath))
                     try {
                         var white = 0
+                        var ink = 0
                         var blue = 0
                         for (y in backBounds.top until backBounds.bottom step 2) {
                             for (x in backBounds.left until backBounds.right step 2) {
                                 val pixel = bitmap.getPixel(x, y)
                                 if (Color.red(pixel) > 210 && Color.green(pixel) > 210 &&
                                     Color.blue(pixel) > 210) white++
+                                if (Color.red(pixel) < 140 && Color.green(pixel) < 140 &&
+                                    Color.blue(pixel) < 140) ink++
                                 if (Color.blue(pixel) > 180 && Color.red(pixel) < 60 &&
                                     Color.green(pixel) < 60) blue++
                             }
                         }
-                        assertTrue("Zoomed Back must retain visible white text; white=$white", white > 8)
+                        assertTrue("Zoomed Back must retain its visible clear surface; white=$white", white > 8)
+                        assertTrue("Zoomed Back must retain visible icon ink; ink=$ink", ink > 8)
                         assertEquals("Zoomed image must not paint over Back", 0, blue)
-                        println("M07_PREVIEW_HEADER white=$white blue=$blue")
+                        println("M07_PREVIEW_HEADER white=$white ink=$ink blue=$blue")
                     } finally { bitmap.recycle() }
                 } finally { zoomScreenshot.delete() }
-                backButton.click()
+                clickNavigateBack(device)
                 assertNotNull("Back from preview did not restore Review",
                     device.wait(Until.findObject(By.text("1 pending photo")), 10000))
                 captureVisualEvidence("preview-return")

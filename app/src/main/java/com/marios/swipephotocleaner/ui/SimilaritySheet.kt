@@ -26,8 +26,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import com.marios.swipephotocleaner.core.SimilarityKind
 import com.marios.swipephotocleaner.data.*
 import kotlinx.coroutines.CancellationException
@@ -91,8 +91,8 @@ internal fun SimilaritySheet(
     session: SimilaritySession? = null
 ) {
     val context = LocalContext.current
-    val owner = LocalLifecycleOwner.current
-    val close by rememberUpdatedState(onClose)
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val foreground = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
     var attempt by remember { mutableIntStateOf(0) }
     var progress by remember(photos, attempt) { mutableStateOf(SimilarityProgress("Checking photos", 0, photos.size)) }
     var result by remember(photos, attempt) { mutableStateOf(session?.resultFor(photos)) }
@@ -111,15 +111,11 @@ internal fun SimilaritySheet(
     val available = remember(photos) { photos.toHashSet() }
     var actionGroup by remember { mutableStateOf<SimilarityGroup?>(null) }
     var preview by remember { mutableStateOf<Pair<SimilarityGroup, GalleryPhoto>?>(null) }
-    // Foreground-only analysis: closing or backgrounding cancels this scan.
-    // Persisted fingerprints let a subsequent scan reuse verified work.
-    DisposableEffect(owner) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) close() }
-        owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer) }
-    }
-    LaunchedEffect(photos, attempt) {
-        if (result != null) return@LaunchedEffect
+    // Backgrounding pauses analysis without dismissing the user's route.
+    // On resume the root still renews and revalidates the MediaStore snapshot;
+    // exact cached results/selection are reusable only for the same input.
+    LaunchedEffect(photos, attempt, foreground) {
+        if (!foreground || result != null || failed) return@LaunchedEffect
         try {
             val scanned = SimilarityScanner(context.applicationContext).scan(photos) {
                 withContext(Dispatchers.Main.immediate) { progress = it }

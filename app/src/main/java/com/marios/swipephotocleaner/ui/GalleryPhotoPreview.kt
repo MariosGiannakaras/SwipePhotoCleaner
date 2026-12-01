@@ -4,6 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,7 +71,10 @@ internal fun GalleryPhotoPreview(
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { info = current }) { Text("Photo information") }
+                    IconButton(onClick = { info = current },
+                        modifier = Modifier.size(48.dp).testTag("galleryPreviewInfo").semantics {
+                            contentDescription = "Photo information"
+                        }) { Icon(Icons.Default.Info, contentDescription = null) }
                     if (onSelect != null) TextButton(enabled = canSelect(current), onClick = {
                         if (isCurrent(current) && canSelect(current)) onSelect(current)
                     }) { Text("Select for A/B") }

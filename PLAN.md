@@ -1,5 +1,18 @@
 # SwipePhotoCleaner
 
+## 2026-12-01 — interaction and background continuity
+
+Use recognizable icons in place of Back and other familiar auxiliary actions
+where clear, keeping visible text for consequential decisions/confirmation and
+ambiguous actions. Provide accessible action names/state, RTL-safe navigation,
+minimum 48 dp target, contrast and feedback; verify actual input → state →
+visible/persisted result and unchanged error/data-safety handling. Background
+must pause rather than abandon the current valid working route, with exact
+media identity and renewed permission checks on resume. Never replay a
+gesture, local decision, media operation or consent automatically. Preserve
+work state only while its authoritative membership remains valid.
+
+
 ## Final release authorization — 2026-12-01
 
 The user explicitly approved the final APK after exact-source CI #167 and Phase 1–3 audit PASS ("ΕΓΚΡΙΝΩ ΓΙΑ ΤΟ ΑΠΚ"). The historical final APK hold below is superseded for the audited v0.1.5 release only. Proceed with Phase 4 via the existing fail-closed Build APK workflow and verified signed install/upgrade/publish; never bypass the release gates. STATUS.md tracks actual results and remaining work.
