@@ -124,15 +124,14 @@ class SimilarityScanner(private val context: Context) {
                                     val x = bitmap.width * 9 / 100; val y = bitmap.height * 9 / 100
                                     val centerHash = if (full.textured && !item.screenshot && x > 0 && y > 0) {
                                         val center = Bitmap.createBitmap(bitmap, x, y, bitmap.width - 2*x, bitmap.height - 2*y)
-                                        val crop = Bitmap.createScaledBitmap(center, 32, 32, true)
                                         try {
-                                            crop.getPixels(pixels, 0, 32, 0, 0, 32, 32)
-                                            PhotoSimilarity.fingerprint(pixels, bitmap.width, bitmap.height)
-                                                .takeIf { it.textured }?.hash
-                                        } finally {
-                                            if (crop !== center) crop.recycle()
-                                            if (center !== bitmap) center.recycle()
-                                        }
+                                            val crop = Bitmap.createScaledBitmap(center, 32, 32, true)
+                                            try {
+                                                crop.getPixels(pixels, 0, 32, 0, 0, 32, 32)
+                                                PhotoSimilarity.fingerprint(pixels, bitmap.width, bitmap.height)
+                                                    .takeIf { it.textured }?.hash
+                                            } finally { if (crop !== center) crop.recycle() }
+                                        } finally { if (center !== bitmap) center.recycle() }
                                     } else null
                                     Triple(full, measured, centerHash)
                                 } finally { if (scaled !== bitmap) scaled.recycle() }
@@ -259,23 +258,43 @@ class SimilarityScanner(private val context: Context) {
                     progress(SimilarityProgress("Analyzing photos", position + 1, eligible.size))
             }
             progress(SimilarityProgress(SimilarityKind.SIMILAR.label, 0, embedded.size))
+            // Bounded independent pixel confirmation. Never infer a
+            // duplicate or relax the generic semantic-only threshold.
+            val smallScope = embedded.size <= 64
+            var burstChecks = 0
             val clusters = EmbeddingGrouping.cluster(embedded,
                 vector = { it.representative.cached.vector!! },
                 matches = { first, second, cosine ->
                     val a = first.representative; val b = second.representative
-                    PhotoSimilarity.similarEvidence(a.visual!!, b.visual!!,
-                        a.photo.captureMs, b.photo.captureMs, a.cached.centerHash, b.cached.centerHash, cosine)
+                    val av = a.visual!!; val bv = b.visual!!
+                    if (PhotoSimilarity.similarEvidence(av, bv,
+                        a.photo.captureMs, b.photo.captureMs, a.cached.centerHash, b.cached.centerHash, cosine)) true
+                    else if (!smallScope || !PhotoSimilarity.burstCandidate(av,bv,a.photo.captureMs,b.photo.captureMs,cosine)) false
+                    else if (burstChecks >= 256) {
+                        skipped += first.members.map { it.photo.uri.toString() }
+                        skipped += second.members.map { it.photo.uri.toString() }
+                        false
+                    } else {
+                        burstChecks++
+                        val ar = raster(a); val br = raster(b)
+                        ar != null && br != null &&
+                            compareRasters(ar,br,{ job.ensureActive() },true)?.let {
+                                it.distributedSceneAgreement && it.changedFraction <= .40
+                            } == true
+                    }
                 }, check = { job.ensureActive() },
                 onLimited = { atom -> skipped += atom.members.map { it.photo.uri.toString() } },
                 progress = { done, total -> progress(SimilarityProgress(SimilarityKind.SIMILAR.label, done, total)) },
                 evidenceKey = { atom -> atom.representative.let {
-                    // All non-vector inputs to PhotoSimilarity.similarEvidence.
-                    Triple(it.visual, it.photo.captureMs, it.cached.centerHash)
+                    // Pixel confirmation is identity-specific; equal hashes
+                    // and embeddings no longer prove equivalent witnesses.
+                    if (smallScope) it.photo.uri.toString()
+                    else Triple(it.visual, it.photo.captureMs, it.cached.centerHash)
                 } })
             val used = mutableSetOf<Atom>()
             clusters.filter { it.size > 1 }.forEach { append(SimilarityKind.SIMILAR, it); used += it }
             remaining = remaining.filterNot { it in used }
-        } finally { embedder?.close() }
+        } finally { rasters.clear(); embedder?.close() }
         remaining.filter { it.members.size > 1 }.forEach { append(SimilarityKind.EXACT, listOf(it)) }
         // Never publish fingerprints from a changed database generation or
         // currently inaccessible/changed members. Non-matching items are irrelevant.

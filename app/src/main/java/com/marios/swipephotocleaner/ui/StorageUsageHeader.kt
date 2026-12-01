@@ -69,20 +69,28 @@ internal fun StorageUsageHeader(
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("Device storage", style = MaterialTheme.typography.titleSmall)
             val disk = current.disk
-            Text(if (disk != null) format(disk.used) + " used of " + format(disk.total)
+            Text(if (disk != null) format(disk.available) + " free"
                 else if (current.diskLoading) "Checking storage…" else "Device storage unavailable",
-                style = MaterialTheme.typography.titleMedium)
-            Text(if (disk != null) format(disk.available) + " free · Primary storage"
+                style = MaterialTheme.typography.headlineSmall)
+            Text(if (disk != null) format(disk.used) + " used of " + format(disk.total) + " · Primary storage"
                 else "Primary storage", style = MaterialTheme.typography.labelMedium)
             val segments = disk?.let { media?.segments(it) }
+            var detailed by remember { mutableStateOf(false) }
             if (disk != null) {
-                val parts = segments ?: listOf(0L, 0L, 0L, disk.used, disk.available)
-                StorageBar(parts, disk.total, categoryColors)
-            } else Canvas(Modifier.fillMaxWidth().height(8.dp)) { drawRect(categoryColors[4]) }
-            Text(when {
-                disk != null && media != null && segments == null -> "Category totals exceed measured usage"
-                else -> "Primary: known media · unclassified · free"
-            }, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                LinearProgressIndicator(progress = { (disk.used.toDouble() / disk.total).coerceIn(0.0, 1.0).toFloat() },
+                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                    color = colors.onSurfaceVariant, trackColor = colors.surfaceContainerHighest)
+                TextButton(onClick = { detailed = !detailed }) {
+                    Text(if (detailed) "Hide primary breakdown" else "Primary storage breakdown")
+                }
+                if (detailed) {
+                    val parts = segments ?: listOf(0L, 0L, 0L, disk.used, disk.available)
+                    StorageBar(parts, disk.total, categoryColors)
+                    Text(if (segments == null && media != null) "Category totals exceed measured usage"
+                        else "Primary: known media · unclassified · free",
+                        style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                }
+            }
             // Always reserve the same small progress slot; no artificial scan time.
             Box(Modifier.fillMaxWidth().height(4.dp)) {
                 if (scanning) LinearProgressIndicator(Modifier.fillMaxSize().testTag("storageScanning"))
@@ -101,7 +109,7 @@ internal fun StorageUsageHeader(
                         (if (access == MediaAccess.LIMITED) " (selected only)" else "")
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Canvas(Modifier.size(8.dp)) { drawCircle(color) }
+                    if (detailed) Canvas(Modifier.size(8.dp)) { drawCircle(color) }
                     Text(line, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     if (showAction && (access != MediaAccess.FULL || failed)) {
                         TextButton(onClick = if (failed && access != MediaAccess.DENIED) onRetry else grant) {

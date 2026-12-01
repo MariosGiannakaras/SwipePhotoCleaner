@@ -16,6 +16,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.Compare
+import androidx.compose.material.icons.filled.Swipe
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -165,7 +167,9 @@ fun HomeScreen(
     onCompare: () -> Unit = {},
     progressKeys: Set<String> = emptySet(),
     aliases: Map<String, String> = emptyMap(),
-    storageHeader: @Composable () -> Unit = {}
+    storageHeader: @Composable () -> Unit = {},
+    onReviewAll: () -> Unit = { onReview(null, false) },
+    onReviewMoves: () -> Unit = { onReview(null, false) }
 ) {
     val actionablePending = remember(pending) { pending.filterNot { it.archivedUnresolved } }
     val archivedCount = pending.size - actionablePending.size
@@ -185,38 +189,66 @@ fun HomeScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(key = "storage-usage") { storageHeader() }
             item(key = "whole-gallery-modes") {
-                val trashCount = actionablePending.count { it.target == "trash" }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val compact = maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.25f
+                    val compact = maxWidth >= 300.dp && LocalDensity.current.fontScale <= 1.25f
                     if (compact) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            KeepTrashMode(Modifier.weight(1.25f), trashCount,
-                                sortActionLabel("keep-trash", progressKeys), { onSort(null) }, { onReview(null, true) })
-                            CompareMode(Modifier.weight(1f), onCompare)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            HomeMode(Modifier.weight(1f), "Keep / Trash", "Sort with swipes",
+                                Icons.Default.Swipe, "homeKeepTrash", { onSort(null) })
+                            HomeMode(Modifier.weight(1f), "Compare A/B", "Compare photo details",
+                                Icons.Default.Compare, "homeCompare", onCompare)
                         }
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            KeepTrashMode(Modifier.fillMaxWidth(), trashCount,
-                                sortActionLabel("keep-trash", progressKeys), { onSort(null) }, { onReview(null, true) })
-                            CompareMode(Modifier.fillMaxWidth(), onCompare)
+                            HomeMode(Modifier.fillMaxWidth(), "Keep / Trash", "Sort with swipes",
+                                Icons.Default.Swipe, "homeKeepTrash", { onSort(null) })
+                            HomeMode(Modifier.fillMaxWidth(), "Compare A/B", "Compare photo details",
+                                Icons.Default.Compare, "homeCompare", onCompare)
                         }
                     }
                 }
             }
             item(key = "all-pending") {
-                FilledTonalButton(onClick = { onReview(null, false) }, modifier = Modifier.fillMaxWidth().testTag("homeAllPending")) {
-                    Text("All pending (${actionablePending.size})")
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${actionablePending.size} pending items", Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            TextButton(onClick = onReviewAll, modifier = Modifier.testTag("homeAllPending")) {
+                                Text("Review all")
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        val trashCount = actionablePending.count { it.target == "trash" }
+                        val moveCount = actionablePending.count { it.target == "folder" }
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            if (maxWidth >= 260.dp && LocalDensity.current.fontScale <= 1.25f) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    HomeQueue("Trash", trashCount, true, Modifier.weight(1f),
+                                        "homePendingTrash") { onReview(null, true) }
+                                    HomeQueue("Move", moveCount, false, Modifier.weight(1f),
+                                        "homePendingMoves", onReviewMoves)
+                                }
+                            } else Column {
+                                HomeQueue("Trash", trashCount, true, Modifier.fillMaxWidth(),
+                                    "homePendingTrash") { onReview(null, true) }
+                                HomeQueue("Move", moveCount, false, Modifier.fillMaxWidth(),
+                                    "homePendingMoves", onReviewMoves)
+                            }
+                        }
+                        if (archivedCount > 0) Text("$archivedCount archived unresolved · open Review all to inspect",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                 }
-                if (archivedCount > 0) Text("$archivedCount archived unresolved · open All pending to inspect",
-                    style = MaterialTheme.typography.bodySmall)
             }
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Folder pairs", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    FilledTonalIconButton(onClick = onCreate, modifier = Modifier.testTag("homeNewPair")) {
-                        Icon(Icons.Default.Add, contentDescription = "New pair")
+                    TextButton(onClick = onCreate, modifier = Modifier.testTag("homeNewPair")) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("New pair")
                     }
                 }
             }
@@ -245,9 +277,35 @@ fun HomeScreen(
                     .testTag("pairCard:${pair.id}"),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!pair.name.isNullOrBlank()) {
+                            Text(pairDisplayName(pair, aliases), Modifier.fillMaxWidth()
+                                .onGloballyPositioned { reorder.setTitle(pair.id, it) },
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        }
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            if (maxWidth >= 292.dp && LocalDensity.current.fontScale <= 1.2f) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    DestinationCard(pair.leftPath, folderDisplayName(pair.leftPath, aliases), "Left swipe",
+                                        pendingCounts[pair.leftPath] ?: 0, previews[pair.leftPath], Modifier.weight(1f), true
+                                    ) { onReview(pair.leftPath, false) }
+                                    DestinationCard(pair.rightPath, folderDisplayName(pair.rightPath, aliases), "Right swipe",
+                                        pendingCounts[pair.rightPath] ?: 0, previews[pair.rightPath], Modifier.weight(1f), true
+                                    ) { onReview(pair.rightPath, false) }
+                                }
+                            } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DestinationCard(pair.leftPath, folderDisplayName(pair.leftPath, aliases), "Left swipe",
+                                    pendingCounts[pair.leftPath] ?: 0, previews[pair.leftPath], Modifier.fillMaxWidth(), false
+                                ) { onReview(pair.leftPath, false) }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                DestinationCard(pair.rightPath, folderDisplayName(pair.rightPath, aliases), "Right swipe",
+                                    pendingCounts[pair.rightPath] ?: 0, previews[pair.rightPath], Modifier.fillMaxWidth(), false
+                                ) { onReview(pair.rightPath, false) }
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             val gripActive = dragged || reorder.pressedId == pair.id
                             Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp))
                                 .background(if (gripActive) MaterialTheme.colorScheme.primaryContainer
@@ -266,30 +324,18 @@ fun HomeScreen(
                                     tint = if (gripActive) MaterialTheme.colorScheme.onPrimaryContainer
                                         else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
                             }
-                            Text(pairDisplayName(pair, aliases), Modifier.weight(1f)
-                                .onGloballyPositioned { reorder.setTitle(pair.id, it) },
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            val sortPress = remember { MutableInteractionSource() }
+                            FilledTonalButton(onClick = { onSort(pair.id) }, modifier = Modifier.weight(1f)
+                                .testTag("pairSort:${pair.id}").organizerPressScale(sortPress), interactionSource = sortPress,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
+                                Text(sortActionLabel("pair:${pair.id}", progressKeys),
+                                    style = MaterialTheme.typography.labelLarge)
+                            }
                             IconButton(onClick = { onEdit(pair.id) },
                                 modifier = Modifier.size(48.dp).testTag("pairEdit:${pair.id}")) {
                                 Icon(Icons.Default.Edit, contentDescription = "Edit")
                             }
-                            val sortPress = remember { MutableInteractionSource() }
-                            Button(onClick = { onSort(pair.id) }, modifier = Modifier.testTag("pairSort:${pair.id}")
-                                .organizerPressScale(sortPress), interactionSource = sortPress,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-                                Text(sortActionLabel("pair:${pair.id}", progressKeys),
-                                    style = MaterialTheme.typography.labelMedium)
-                            }
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        DestinationCard(pair.leftPath, folderDisplayName(pair.leftPath, aliases), "Left swipe",
-                            pendingCounts[pair.leftPath] ?: 0, previews[pair.leftPath], Modifier.fillMaxWidth()
-                        ) { onReview(pair.leftPath, false) }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        DestinationCard(pair.rightPath, folderDisplayName(pair.rightPath, aliases), "Right swipe",
-                            pendingCounts[pair.rightPath] ?: 0, previews[pair.rightPath], Modifier.fillMaxWidth()
-                        ) { onReview(pair.rightPath, false) }
                     }
                 }
             }
@@ -317,44 +363,38 @@ fun HomeScreen(
                     }
                 }
             }
+            item(key = "storage-usage") { storageHeader() }
         }
     }
 }
 
 @Composable
-private fun KeepTrashMode(modifier: Modifier, count: Int, sortLabel: String,
-    onSort: () -> Unit, onPending: () -> Unit) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).organizerClickable(label = sortLabel, role = Role.Button, onClick = onSort)
-                .testTag("homeKeepTrash").padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                Text("Keep / Trash", style = MaterialTheme.typography.titleSmall)
-            }
-            Surface(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(12.dp)).organizerClickable(label = "Review pending trash", role = Role.Button, onClick = onPending)
-                .semantics { contentDescription = "Pending trash ($count)" }
-                .testTag("homePendingTrash"), shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer) {
-                Box(Modifier.padding(8.dp), contentAlignment = Alignment.Center) {
-                    Text("$count pending", style = MaterialTheme.typography.labelMedium)
-                }
-            }
+private fun HomeMode(modifier: Modifier, title: String, subtitle: String,
+                     icon: androidx.compose.ui.graphics.vector.ImageVector, tag: String, onClick: () -> Unit) {
+    OutlinedCard(modifier.heightIn(min = 104.dp).clip(RoundedCornerShape(14.dp))
+        .organizerClickable(role = Role.Button, scaleOnTouch = true, onClick = onClick).testTag(tag),
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
 @Composable
-private fun CompareMode(modifier: Modifier, onCompare: () -> Unit) {
-    Card(modifier.heightIn(min = 108.dp).clip(RoundedCornerShape(14.dp)).organizerClickable(role = Role.Button, scaleOnTouch = true, onClick = onCompare).testTag("homeCompare"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 108.dp).padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Default.Collections, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Text("Compare A/B", style = MaterialTheme.typography.titleSmall)
-        }
+private fun HomeQueue(label: String, count: Int, trash: Boolean, modifier: Modifier,
+                      tag: String, onClick: () -> Unit) {
+    Row(modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+        .organizerClickable(role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = if (trash) "Pending trash ($count)" else "Pending moves ($count)" }
+        .testTag(tag).padding(horizontal = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        val color = if (trash && count > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+        Icon(if (trash) Icons.Default.Delete else Icons.Default.Folder, contentDescription = null, tint = color)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        Text(count.toString(), color = color, style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -371,25 +411,49 @@ private fun PendingBadge(count: Int) {
 @Composable
 private fun DestinationCard(
     path: String, name: String, direction: String, count: Int, preview: GalleryPhoto?,
-    modifier: Modifier, onClick: () -> Unit
+    modifier: Modifier, compact: Boolean, onClick: () -> Unit
 ) {
-    Row(modifier.heightIn(min = 58.dp).clip(RoundedCornerShape(10.dp)).organizerClickable(label = "Review $direction destination", role = Role.Button, onClick = onClick)
-        .testTag("folderPreview:$path"), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(if (direction == "Left swipe") Icons.AutoMirrored.Filled.ArrowBack else Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = direction, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-        val thumbnail = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).testTag("folderCover:$path")
-        if (preview != null) {
-            GalleryImage(preview.uri, thumbnail, 300, ContentScale.Crop, preview) {
-                FolderCoverPlaceholder(Modifier.fillMaxSize())
+    Column(modifier.clip(RoundedCornerShape(10.dp))
+        .organizerClickable(label = "Review $direction destination: $path", role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = "$direction · $name · $path · $count pending" }
+        .testTag("folderPreview:$path"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            val left = direction == "Left swipe"
+            val thumbnail = Modifier.size(if (compact) 36.dp else 48.dp)
+                .clip(RoundedCornerShape(8.dp)).testTag("folderCover:$path")
+            @Composable fun cover() {
+                if (preview != null) GalleryImage(preview.uri, thumbnail, 300, ContentScale.Crop, preview) {
+                    FolderCoverPlaceholder(Modifier.fillMaxSize())
+                } else FolderCoverPlaceholder(thumbnail)
             }
-        } else FolderCoverPlaceholder(thumbnail)
-        Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.titleSmall)
-            Text(path, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            @Composable fun arrow() {
+                Icon(if (left) Icons.AutoMirrored.Filled.ArrowBack else Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = direction, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+            }
+            if (left || !compact) { arrow(); cover() }
+            Column(Modifier.weight(1f), horizontalAlignment = if (!left && compact) Alignment.End else Alignment.Start) {
+                Text(name, style = MaterialTheme.typography.titleSmall,
+                    textAlign = if (!left && compact) TextAlign.End else TextAlign.Start)
+                // Never truncate identity in accessibility; compact visual context
+                // remains distinct when aliases or different volumes share a name.
+                Text(if (compact) path.trimEnd('/').substringBeforeLast('/', "Storage root") else path,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    textAlign = if (!left && compact) TextAlign.End else TextAlign.Start,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (!left && compact) { cover(); arrow() }
         }
-        PendingBadge(count)
+        Surface(Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("$count pending", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+        }
     }
 }
 
@@ -624,6 +688,18 @@ fun SettingsScreen(
     history: List<OperationReceipt> = emptyList(),
     onImportConfiguration: (OrganizerConfig, (ConfigImportResult?) -> Unit) -> Unit = { _, done -> done(null) }
 ) {
+    val context = LocalContext.current
+    val installedVersion = remember(context.applicationContext) {
+        try {
+            @Suppress("DEPRECATION")
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            InstalledVersion(info.versionName ?: "Unavailable", info.longVersionCode.toString())
+        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+            InstalledVersion("Unavailable", "Unavailable")
+        } catch (_: SecurityException) {
+            InstalledVersion("Unavailable", "Unavailable")
+        }
+    }
     var showPicker by rememberSaveable { mutableStateOf(false) }
     var showConfig by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
@@ -645,16 +721,6 @@ fun SettingsScreen(
         LazyColumn(Modifier.fillMaxSize().testTag("settingsList"), contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(enabled = configuration != null, onClick = { showConfig = true }, modifier = Modifier.weight(1f)) {
-                        Text("Export / import")
-                    }
-                    FilledTonalButton(onClick = { showHistory = true }, modifier = Modifier.weight(1f)) {
-                        Text("Operation history")
-                    }
-                }
-            }
-            item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Excluded folders", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     TextButton(onClick = { showPicker = true }) {
@@ -662,8 +728,6 @@ fun SettingsScreen(
                         Spacer(Modifier.width(4.dp)); Text("Add folder")
                     }
                 }
-                Text("+ Exclude · × Include", style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("Excluded folders hide their photos and subfolders. Destinations remain available.",
                     style = MaterialTheme.typography.bodySmall)
             }
@@ -685,14 +749,12 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     val action = if (hidden) "Include" else "Exclude"
-                    IconButton(
+                    TextButton(
                         onClick = { onSetExcluded(row.path, !hidden) },
-                        modifier = Modifier.testTag("exclusionToggle:$action:${row.path}")
-                            .semantics { contentDescription = "$action ${row.path}" }
-                    ) {
-                        Icon(if (hidden) Icons.Default.Close else Icons.Default.Add,
-                            contentDescription = null)
-                    }
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("exclusionToggle:$action:${row.path}")
+                            .semantics { contentDescription = "$action ${row.path}" },
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) { Text(action) }
                 }
             }
             item {
@@ -753,6 +815,31 @@ fun SettingsScreen(
                                 Appearance.entries.forEach { choiceContent(it, Modifier.fillMaxWidth()) }
                             }
                         }
+                    }
+                }
+            }
+            item {
+                Spacer(Modifier.height(12.dp))
+                Text("Backup and history", style = MaterialTheme.typography.titleLarge)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(enabled = configuration != null, onClick = { showConfig = true }, modifier = Modifier.weight(1f)) {
+                        Text("Export / import")
+                    }
+                    FilledTonalButton(onClick = { showHistory = true }, modifier = Modifier.weight(1f)) {
+                        Text("Operation history")
+                    }
+                }
+            }
+            item {
+                Spacer(Modifier.height(12.dp))
+                Text("About", style = MaterialTheme.typography.titleLarge)
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Version ${installedVersion.name}", Modifier.testTag("appVersion"),
+                            style = MaterialTheme.typography.bodyMedium)
+                        Text("Build ${installedVersion.build}", Modifier.testTag("appBuild"),
+                            style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -1065,7 +1152,7 @@ internal fun SortDeckScreen(
         }
     }
     val pendingCount = queues.sumOf { it.second }
-    val canUndo = undoEvent != null && !isCommitting
+    val canUndo = undoEvent != null && undoBelongsToMode(undoEvent.modeKey, baseMode) && !isCommitting
     fun undo(event: DecisionEvent) {
         isCommitting = true
         viewModel.undoLast(event, permissionRevision) { result ->
@@ -1364,6 +1451,11 @@ internal fun SortDeckScreen(
                     Icon(Icons.Default.MoreVert, contentDescription = "Local decisions")
                 }
                 DropdownMenu(showDecisionMenu, onDismissRequest = { showDecisionMenu = false }) {
+                    if (undoEvent != null && !undoBelongsToMode(undoEvent.modeKey, baseMode)) {
+                        DropdownMenuItem(text = { Text("Undo previous workflow decision") },
+                            enabled = !isCommitting,
+                            onClick = { showDecisionMenu = false; confirmUndo = undoEvent })
+                    }
                     DropdownMenuItem(text = { Text("Order · ${scope.order.label}") },
                         onClick = { showDecisionMenu = false; showOrder = true })
                     DropdownMenuItem(text = { Text(if (scope.includeSubfolders) "Use exact albums" else "Include selected albums’ subfolders") },
@@ -1428,10 +1520,12 @@ internal fun SortDeckScreen(
         val photo = photos.firstOrNull { event.matches(it) }
         AlertDialog(onDismissRequest = { confirmUndo = null },
             title = { Text("Undo last local decision?") },
-            text = { Text("${photo?.name ?: "Media unavailable"} · ${event.action}. " +
+            text = { Text("${undoWorkflowLabel(event.modeKey, baseMode, pair?.let { pairDisplayName(it, aliases) })} · " +
+                "${photo?.name ?: "Media unavailable"} · ${event.action}. " +
                 (if (event != undoEvents.firstOrNull()) "Newer unavailable decisions are retained. " else "") +
                 "This does not reverse any completed file operation.") },
-            confirmButton = { TextButton(onClick = { confirmUndo = null; undo(event) }) { Text("Undo") } },
+            confirmButton = { TextButton(enabled = !isCommitting && event == undoEvent,
+                onClick = { confirmUndo = null; undo(event) }) { Text("Undo") } },
             dismissButton = { TextButton(onClick = { confirmUndo = null }) { Text("Cancel") } })
     }
     if (showReviewed) {
@@ -1633,7 +1727,11 @@ fun ReviewScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 Header(if (isTrash) "Pending trash" else
-                    (path?.let { folderDisplayName(it, aliases) } ?: "All pending"), onBack, subtitle = path)
+                    (path?.let { folderDisplayName(it, aliases) } ?: when (filter.target) {
+                        "folder" -> "Pending moves"
+                        "trash" -> "Pending trash"
+                        else -> "All pending"
+                    }), onBack, subtitle = path)
             }
             TextButton(
                 onClick = onToggleMode,
@@ -1853,9 +1951,10 @@ fun ReviewScreen(
                         }
                     }
                     val oneQueue = selectedRows.map { it.target to it.destinationPath }.distinct().size == 1
-                    val executesTrash = isTrash || allQueues && selectedRows.isNotEmpty() && selectedRows.all { it.target == "trash" }
-                    val executeLabel = if (selectedRows.isNotEmpty() && !oneQueue) "Select one destination"
-                        else (if (executesTrash) "Move to trash (" else "Move (") + selectedRows.size + ")"
+                    val action = reviewExecutionPresentation(isTrash, allQueues,
+                        selectedRows.map { it.target }, queue.map { it.target }, oneQueue)
+                    val executesTrash = action.trash
+                    val executeLabel = action.label
                     Button(enabled = !busy && selectedRows.isNotEmpty() && oneQueue && !selectedBlocked, onClick = { onExecute(selectedRows.map { it.photoUri }.toSet()) },
                         colors = if (executesTrash) ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
@@ -2043,7 +2142,7 @@ private fun BatchStatusStrip(receipt: BatchReceipt?, onDismiss: (String) -> Unit
                 color = color, style = MaterialTheme.typography.titleSmall)
             Text(when (receipt.status) {
                 "interrupted" -> "Last recorded: ${receipt.verified} of ${receipt.total} verified. Review remaining photos before retrying."
-                "completed" -> "${receipt.verified} of ${receipt.total} verified · ${receipt.total - receipt.verified} need review"
+                "completed" -> "${receipt.verified} of ${receipt.total} selected verified · ${receipt.total - receipt.verified} in this batch need review"
                 else -> "${receipt.processed}/${receipt.total} checked · ${receipt.verified} verified"
             }, style = MaterialTheme.typography.bodySmall)
             if (receipt.status == "running" && receipt.total > 0) LinearProgressIndicator(

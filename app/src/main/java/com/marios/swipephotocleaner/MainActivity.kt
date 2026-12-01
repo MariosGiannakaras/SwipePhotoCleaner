@@ -373,6 +373,17 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
         }
         route = "review"
     }
+    fun openHomePending(target: String) {
+        openReview(null, false)
+        val requested = ReviewFilter(target = target)
+        if (reviewFilter != requested) {
+            reviewFilter = requested
+            selectedKeys = emptyMap()
+            selectionMode = false
+            reviewScroll = 0
+            reviewScrollOffset = 0
+        }
+    }
     fun enterEditor(id: Long) {
         editorStateHolder.removeState(PAIR_EDITOR_DRAFT_KEY)
         editorGateExit = null
@@ -434,7 +445,11 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        Text("Gallery access", style = MaterialTheme.typography.headlineSmall)
+                        Spacer(Modifier.height(8.dp))
                         Text("Photo or video access is required to browse your accessible gallery.")
+                        Text("You can manage saved pending items without granting access.",
+                            style = MaterialTheme.typography.bodyMedium)
                         Spacer(Modifier.height(16.dp))
                         Button(onClick = { requestAccess.launch(permissions) }) {
                             Text("Grant photo access")
@@ -479,6 +494,8 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onEdit = ::enterEditor,
                                 onSort = { pairId = it ?: -1; route = "sort" },
                                 onReview = ::openReview,
+                                onReviewAll = { openHomePending("all") },
+                                onReviewMoves = { openHomePending("folder") },
                                 onReorder = vm::reorderPairs,
                                 onSettings = { route = "settings" },
                                 onCompare = { route = "compare" },
@@ -607,8 +624,9 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onArchiveUnresolved = vm::archiveUnresolvedOperations,
                                 selectionMode = selectionMode, selected = selected,
                                 busy = reviewBusy,
-                                batchReceipt = batchReceipt?.takeIf { reviewPath == null && !reviewTrash || reviewTrash && it.isTrash ||
-                                    !reviewTrash && !it.isTrash && currentOperation?.destinationPath == reviewPath },
+                                batchReceipt = batchReceipt?.takeIf { reviewPath == null && !reviewTrash &&
+                                    (reviewFilter.target == "all" || (reviewFilter.target == "trash") == it.isTrash) || reviewTrash && it.isTrash ||
+                                    reviewPath != null && !reviewTrash && !it.isTrash && currentOperation?.destinationPath == reviewPath },
                                 onDismissBatchReceipt = vm::dismissBatchReceipt,
                                 initialScroll = reviewScroll,
                                 initialScrollOffset = reviewScrollOffset,

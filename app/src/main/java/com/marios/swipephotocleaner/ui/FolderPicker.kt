@@ -144,7 +144,7 @@ fun FolderPicker(
                             Text(if (!exclusions || row.depth > 0 && query.isBlank())
                                 folderDisplayName(path, aliases) else if (FolderRules.directoryKey(path) in aliases) folderDisplayName(path, aliases) else path,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (!exclusions || FolderRules.directoryKey(path) in aliases) Text(path, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            if (!exclusions || row.depth > 0 || FolderRules.directoryKey(path) in aliases) Text(path, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodySmall)
                             if (!exclusions && path in recent) Text("Recent", style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary)

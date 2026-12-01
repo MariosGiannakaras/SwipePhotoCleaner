@@ -2235,7 +2235,14 @@ class MediaStoreDeviceTest {
                     } while (SystemClock.uptimeMillis() < deadline)
                     fail("Wrong decoded preview photo: expected $expected, saw $actual")
                 }
+                findHomeNode(device, By.res("homePendingMoves"), "Pending moves").click()
+                text("Pending moves")
+                node(By.res("reviewTile:$first"))
+                node(By.res("reviewTile:$middle"))
+                assertFalse("Move shortcut must not include trash", device.hasObject(By.res("reviewTile:$last")))
+                device.pressBack()
                 findHomeNode(device, By.res("homeAllPending"), "All pending").click()
+                text("All pending")
                 node(By.res("reviewFilters").enabled(true)).click()
                 node(By.res("reviewSearch")).text = "preview_flow_$token"
                 text("Apply").click()
@@ -2393,7 +2400,7 @@ class MediaStoreDeviceTest {
                 assertTrue("System write approval must still be present", approve.isEnabled)
                 val previousBatch = dao.lastBatchReceipt()?.batchId
                 approve.click()
-                val result = By.textStartsWith("Completed 1 of 2. 1 remain pending.")
+                val result = By.textStartsWith("Completed 1 of 2 selected. 1 of this batch remain pending.")
                 // Collect diagnostics only if the actual wait fails. Eager
                 // accessibility snapshots during the dialog-to-review transition
                 // can throw before the wait is ever executed.
@@ -5957,6 +5964,12 @@ class MediaStoreDeviceTest {
             findVisibleListNode(device, "settingsList", By.text("Operation history"), "Operation history").click()
             assertNotNull(device.wait(Until.findObject(By.text("Operation history")), 8_000))
             requireNotNull(device.wait(Until.findObject(By.text("Done")), 8_000)).click()
+            @Suppress("DEPRECATION")
+            val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+            val versionNode = findVisibleListNode(device, "settingsList", By.res("appVersion"), "Installed version")
+            assertEquals("Version ${packageInfo.versionName}", versionNode.text)
+            val buildNode = findVisibleListNode(device, "settingsList", By.res("appBuild"), "Installed build")
+            assertEquals("Build ${packageInfo.longVersionCode}", buildNode.text)
             findVisibleListNode(device, "settingsList", By.text("Manage access"), "Manage access").click()
             val deadline = SystemClock.uptimeMillis() + 12000
             var openedPackage: String? = null

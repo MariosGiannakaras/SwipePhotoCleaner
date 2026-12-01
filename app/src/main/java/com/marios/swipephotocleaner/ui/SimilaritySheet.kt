@@ -131,6 +131,7 @@ internal fun SimilaritySheet(
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { failed = true }
         catch (_: LinkageError) { failed = true }
+        catch (_: OutOfMemoryError) { failed = true }
     }
     // Keep the result/cached scan alive while comparing. Returning does not
     // trigger a second scan or mutate the active sorting group's cursor.

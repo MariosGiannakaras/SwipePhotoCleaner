@@ -7,6 +7,16 @@ import java.util.Random
 import kotlin.math.*
 
 class EmbeddingIndexTest {
+    @Test fun smallScopeComparesEveryRepresentativeEvenWhenLshOmitsIt() = runBlocking {
+        val first = ByteArray(1024) { 3 }
+        val second = ByteArray(1024) { -3 }
+        var comparisons = 0
+        val groups = EmbeddingGrouping.cluster(listOf(first,second), { it },
+            { _,_,_ -> comparisons++; false })
+        assertEquals(1, comparisons)
+        assertEquals(2, groups.size)
+    }
+
     private fun vector(random: Random): FloatArray = FloatArray(1024) { random.nextGaussian().toFloat() }
     private fun quantized(v: FloatArray) = requireNotNull(PhotoSimilarity.quantize(v))
 

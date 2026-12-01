@@ -11,7 +11,8 @@ import kotlin.math.sqrt
 object PhotoDifference {
     data class Result(val first: IntArray, val second: IntArray, val overlap: Double,
                       val changedFraction: Double, val meanResidual: Double,
-                      val strongLocalPatch: Boolean = false, val illuminationShift: Int = 0) {
+                      val strongLocalPatch: Boolean = false, val illuminationShift: Int = 0,
+                      val distributedSceneAgreement: Boolean = false) {
         /** Conservative interim threshold; representative camera/receipt tests still required. */
         val visuallyEquivalent: Boolean get() = !strongLocalPatch && abs(illuminationShift) <= 5 &&
             changedFraction <= .06 && meanResidual <= 5.0
@@ -77,8 +78,53 @@ object PhotoDifference {
                     for (dx in max(-radiusX,seed.dx-stride)..minOf(radiusX,seed.dx+stride)) evaluate(dx,dy)
         }
         val best = fits.minWith(compareBy<Fit> { it.error }.thenBy { abs(it.dx)+abs(it.dy) })
+        // A changed foreground can dominate the global edge error even when
+        // the surrounding scene provides a reliable geometric anchor. In the
+        // heatmap path only, accept a fixed global translation if textured
+        // tiles independently agree across most of the view. Never relax the
+        // strict visual-copy path or warp individual objects.
+        fun distributedAgreement(dx: Int, dy: Int): Boolean {
+            val left = max(0, -dx); val right = minOf(width, width - dx)
+            val top = max(0, -dy); val bottom = minOf(height, height - dy)
+            if ((right - left) * (bottom - top).toDouble() / n < .85) return false
+            var accepted = 0
+            val quadrants = mutableSetOf<Int>()
+            val offsets = mutableListOf<Double>()
+            for (ty in 0..3) for (tx in 0..3) {
+                val x0 = left + (right-left)*tx/4; val x1 = left + (right-left)*(tx+1)/4
+                val y0 = top + (bottom-top)*ty/4; val y1 = top + (bottom-top)*(ty+1)/4
+                var count = 0
+                var sa = 0.0; var sb = 0.0; var aa = 0.0; var bb = 0.0; var ab = 0.0
+                var colorError = 0.0
+                for (y in y0 until y1 step step) {
+                    check()
+                    for (x in x0 until x1 step step) {
+                        val i = y*width+x; val j = (y+dy)*width+x+dx
+                        val u = al[i].toDouble(); val v = bl[j].toDouble()
+                        sa += u; sb += v; aa += u*u; bb += v*v; ab += u*v; count++
+                        val d = v-u
+                        colorError += (abs(channel(b[j],16)-channel(a[i],16)-d) +
+                            abs(channel(b[j],8)-channel(a[i],8)-d) +
+                            abs(channel(b[j],0)-channel(a[i],0)-d))/3
+                    }
+                }
+                if (count < 16) continue
+                val va = aa-sa*sa/count; val vb = bb-sb*sb/count
+                val covariance = ab-sa*sb/count
+                val offset = (sb-sa)/count
+                val residual = sqrt(max(0.0, (va+vb-2*covariance)/count))
+                if (va/count >= 100 && vb/count >= 100 && covariance/sqrt(va*vb) >= .92 &&
+                    residual <= 14 && abs(offset) <= 35 && colorError/count <= 10) {
+                    accepted++; quadrants += (ty/2)*2+tx/2; offsets += offset
+                }
+            }
+            if (accepted < 10 || quadrants.size < 3) return false
+            val median = offsets.sorted()[offsets.size/2]
+            return offsets.count { abs(it-median) <= 12 } >= 10
+        }
         // Reject unrelated/flat/ambiguous registrations instead of coloring the whole photograph.
-        if (best.texture < 3.0 || best.error > (if (registration) .35 else .75)) return null
+        val agreement = registration && distributedAgreement(best.dx, best.dy)
+        if (best.texture < 3.0 || best.error > (if (registration) .35 else .75) && !agreement) return null
         if ((best.dx != 0 || best.dy != 0) && fits.any {
                 abs(it.dx-best.dx)+abs(it.dy-best.dy) > 2 && it.error <= best.error+0.035
             }) return null
@@ -98,7 +144,8 @@ object PhotoDifference {
             }
         }
         val variance=(saa-sa*sa/samples)*(sbb-sb*sb/samples)
-        if (variance <= 0 || (sab-sa*sb/samples)/sqrt(variance) < (if (registration) .80 else .96)) return null
+        if ((variance <= 0 || (sab-sa*sb/samples)/sqrt(variance) < (if (registration) .80 else .96)) &&
+            !agreement) return null
         // An original pixel translation often becomes fractional after
         // bounded source decoding. A global subpixel refinement may remove
         // edge fringes, but cannot move an individual object. Refine only a
@@ -270,6 +317,6 @@ object PhotoDifference {
                 changed++
             }
         }
-        return Result(first,second,overlap,changed.toDouble()/count,sum.toDouble()/count,strongPatch,median)
+        return Result(first,second,overlap,changed.toDouble()/count,sum.toDouble()/count,strongPatch,median, agreement)
     }
 }

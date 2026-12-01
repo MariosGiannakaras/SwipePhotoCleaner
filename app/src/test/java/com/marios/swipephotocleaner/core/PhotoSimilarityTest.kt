@@ -5,6 +5,18 @@ import org.junit.Test
 import kotlin.random.Random
 
 class PhotoSimilarityTest {
+    @Test fun burstCandidateNeedsRealTimeCompatibleTextureAndIndependentConfirmation() {
+        val a = VisualFingerprint(0L, 90, 110, 120, 1.33, true)
+        val b = a.copy(hash = (1L shl 20)-1)
+        assertTrue(PhotoSimilarity.burstCandidate(a,b,1000L,2000L,.85))
+        assertFalse(PhotoSimilarity.similarEvidence(a,b,1000L,2000L,null,null,.85))
+        assertFalse(PhotoSimilarity.burstCandidate(a,b,null,2000L,.85))
+        assertFalse(PhotoSimilarity.burstCandidate(a,b,1000L,100000L,.85))
+        assertFalse(PhotoSimilarity.burstCandidate(a,b.copy(aspect=2.0),1000L,2000L,.85))
+        assertFalse(PhotoSimilarity.burstCandidate(a,b.copy(textured=false),1000L,2000L,.85))
+        assertFalse(PhotoSimilarity.burstCandidate(a,b,1000L,2000L,Double.NaN))
+    }
+
     @Test fun radiusIndexMatchesBruteForceIncludingDifferentPrefixes() {
         val hashes = (0..1000).map { Random(it).nextLong() } + listOf(0L, Long.MIN_VALUE, 128L, 0L)
         val index = HammingIndex<Int>()

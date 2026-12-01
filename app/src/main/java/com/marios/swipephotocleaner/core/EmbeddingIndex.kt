@@ -134,7 +134,7 @@ object EmbeddingGrouping {
     suspend fun <T> cluster(
         items: List<T>,
         vector: (T) -> ByteArray,
-        matches: (T, T, Double) -> Boolean,
+        matches: suspend (T, T, Double) -> Boolean,
         check: () -> Unit = {},
         onLimited: (T) -> Unit = {},
         progress: suspend (Int, Int) -> Unit = { _, _ -> },
@@ -151,7 +151,13 @@ object EmbeddingGrouping {
             val signature = prepared.signature ?: index.signature(prepared.bytes, check).also {
                 prepared.signature = it
             }
-            val candidates = index.candidates(signature, check)
+            // Small album/scope scans have a strict finite upper bound.
+            // Approximate LSH can omit even high-cosine pairs; exhaustive
+            // group representatives remove that failure mode without changing
+            // the complete-link predicate or large-gallery resource bound.
+            val candidates = if (items.size <= 64)
+                EmbeddingIndex.Candidates(groups.indices.toList(), false)
+            else index.candidates(signature, check)
             if (candidates.limited) onLimited(item)
             var best = -1
             var bestWorst = Double.NEGATIVE_INFINITY

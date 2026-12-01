@@ -1,11 +1,49 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
+AUDIT_STATUS: HOLD
+OPEN_BLOCKING_FINDINGS: PENDING_REVALIDATION
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: 1bde559260f714ac04b07906d630e8b530c4c5ee
+
+## R06 local verification and exceptional resource paths
+
+Kotlin 2.4.21 standalone compilation of production core plus WorkflowPresentation, all corresponding JVM classes, JUnitCore: **88 tests, zero failures**. Existing nested/dense clustering, strict-copy and registration regressions pass; all five new tests ran, not merely inventoried. All four Java benchmark callers compiled with actual JDK 17. Pinned OpenCV subset hashes matched; 8 source images × 9 variants. Baseline and current production heatmap algorithms on identical AWT inputs: same counts and alpha fractions; local-edit 8/8 localized, unrelated 0/7 accepted, brightness/JPEG/shift/quarter-turn 8/8, crop 6/8, small45 7/8, rotate4 0/8. Existing rotation/crop/low-quality resize limitations remain, no broad threshold weakening or claim of matching user's inaccessible original pair. Host decode differs from Android ImageDecoder. Audit of decoder allocation paths identified two additional leak boundaries (rescale after source allocation; center crop after center allocation); nested finally blocks retain correct cleanup even on allocation failure, and scanner OOM presents failed/retry state rather than uncaught crash. A/B empty/populated slot height stabilized. Actual Gradle invocation initially failed due unreachable default Java proxy, then SDK package metadata/license; both corrected using permitted proxy, official checksum-matched SDK and toolchain. Exact full Android compile/JVM/lint still in progress; not yet evidence. Release gate HOLD.
+
+## R05 source inventory and causal audit coverage — NOT release sign-off
+
+Reproducible all-tracked-path inventory: [CODE_CONNECTIONS.md](docs/CODE_CONNECTIONS.md), generator `tools/code_inventory.py`. Name-only candidate targets, overload resolution, callbacks/lambdas, implicit calls, generated Room/Compose and runtime behavior are not certified. Resource hashes and file inventory are recorded (generated report itself listed but cannot hash itself). This supplements rather than replaces the earlier whole-app audit.
+
+| Flow / ownership boundary | Review disposition and remaining evidence |
+|---|---|
+| Permission/access → MediaCatalog.matchesCurrent → ViewModel gallery snapshot → UI | Original revision/cancellation and access gates unchanged; Settings and Home still distinguish denied/limited/failed/unknown; actual revocation/restoration pending emulator. |
+| Home → per-path / trash / filtered move Review → selection fingerprint | Correct filter ownership and reset on changed shortcut, no hidden selection; old/archived and shared destinations retained. New native regression checks move-only then All. Real UI touch/scroll bounds pending. |
+| Sort → event and cursor → undo → DAO | First eligible global event remains sole candidate; quick Undo restricted to base mode; explicit cross-workflow dialog and stale-event guard; ViewModel/DAO lock, currentness, newer event and fingerprint verification untouched. JVM policy test added; runtime order/rollback across scopes pending. |
+| Review/Compare correction → exact selected items → local journal | Changed labels/entry routes do not change row authority or consent. Existing oneQueue, selection, operationLocked and isCurrent checks remain. |
+| Review → Android consent → MediaBatchService → MediaOperations → durable receipts/recovery | No changes to consent fingerprints, provider mutation, retry or journal. New receipt wording scoped to selected batch; targeted native assertion updated. Existing permission, interruption, partial result and restart suites required. |
+| Pair/alias configuration → DAO → Home and picker | No schema, alias normalization or path identity change. Default pair card removes duplicate combined title, named legacy record retains derived title; stable drag/edit/sort tags. Native reorder, exclusion and exact path coverage required. |
+| Storage reader → disk and all-volume measured data → Home | Primary measured summary distinct from all-volume category detail. Existing access/read failure handling and detailed accounting retained. Actual render pending. |
+| Similarity scan → cache/atoms/index → group and Compare → alignment/overlay | Bounded small-scope exact lookup and additional independent scene evidence; large-scope behavior retained; conservative original coordinate masks. Actual corpus sensitivity/specificity, cancellation, memory/performance and heatmap screenshots pending. |
+| Workflows → exact 202 JVM test inventory → strict report → release audit gate | Caught stale count in both workflows and harness, fixed every literal; all 106 host cases PASS. Mechanical release gate intentionally rejects HOLD; APK dispatch forbidden pending consolidated runtime and independent visual audit. |
+
+No Android SDK, Gradle or Kotlin compiler available in this environment. No claim that all 202 JVM tests or any Android test ran. Previous v0.1.5 signed release validation stays historical. Current changes not signed, distributed, or visually confirmed. User's specific source photo pair unavailable as original media; video observations do not constitute a model benchmark. Main publication denied, no circumventing default branch protection; local commits preserve implementation for validation.
+
+## R04 similarity and difference boundary review
+
+SimilarityScanner → eligibility and generation-keyed cache → exact-size SHA-256 atoms → strict visual-copy verification → embedding complete-link grouping. Exhaustive representative retrieval only for <=64 embedded atoms; fallback needs real capture interval <=60s, cosine >=.82, compatible shape/color/hash, then actual decoded pair agreement on >=10/16 textured tiles across >=3 quadrants and <=.40 changed fraction. Bounded 256 expensive confirmations per small scope, reports skipped when exhausted. Large scans retain existing generic predicates/index/witness dedup. Small scope witness evidence is URI-specific (actual pixels are not interchangeable with hash/vector identity). Exact/visual classification unchanged. Final identity and gallery-version revalidation retained. PhotoDifference → global translation candidates → distributed agreement only for difference registration → unchanged ambiguity/overlap and RGB/local residual projection → original-coordinate bitmaps → currentness/generation checks and existing overlay lifecycle. Strict-copy path cannot use the new distributed fallback. Fixed exceptional bitmap cleanup in alternate geometry path. Rechecked benchmark suspend-call ABI and strict JVM inventory 202 source methods, 69 connected + 2 recovery signatures unchanged. 106/106 host harnesses passed; actual Kotlin compile, model/corpus performance and Android gesture/render not run. Cause of user's specific result remains unproven without those original test inputs. Release gate HOLD.
+
+## R03 screen polish — source and boundary review
+
+Access gate → unchanged requestAccess/allowVideoAccess/metadataMode. Settings → unchanged ViewModel exclusion mutation with exact path, dialog backup/history callbacks, dynamic installed version. Folder picker → unchanged choose(path), only display nested path. GalleryCompareScreen → unchanged pickKeys/validPicks/isCurrent and Compare/preview actions, stable A/B labels. Confirm native selectors remain and add installed version/build check. No local Android compile or render.
+
+## R02 Home V2 chained audit — source implementation (2026-12-01)
+
+HomeScreen → MainActivity.openHomePending → ReviewFilter.apply → selectionCandidates → selected exact fingerprints → original consent/execute path. New shortcut cannot change files and does not broaden hidden selection; Review all resets prior move preset; receipt filtered to target. Per-path review uses the existing exact path; shared paths counted once globally; unresolved and old destinations retained. Home pair reorder remains stable-ID based and same handle semantics; legacy derived title retained for existing named pair records; default cards avoid duplicate title. Narrow/large font uses stacked modes/destinations. Gallery previews use prior identity-verification function. Primary storage measured disk totals separate from all-volume category totals; detailed previous breakdown stays available; denial/failure/unknown states and grant/retry actions retained. Native regression route updated and storage scroll target updated for the intentional layout change. 17/17 targeted host harness cases PASS, no Android compute/render evidence. Actual geometry, scroll restoration, touch, and accessibility must be verified in R06/R07.
+
+## New video-audit correction cycle — R01 (2026-12-01)
+
+Historical release sign-off below is preserved; current gate held. Source tracing: SortDeckScreen chooses eligible event → quick Undo gates same base mode → cross-workflow menu confirms explicit event → ViewModel.undoLast → DAO unchanged transactional LIFO/fingerprint checks. Stale confirmation disabled when eligibility changes. ReviewScreen derives labels only from visible/selected targets; original oneQueue, selectedBlocked, busy and onExecute(selected URIs) checks unchanged. MediaBatchService completion message and receipt refer to exact batch; original partial state handling and provider calls unchanged. SettingsScreen reads own installed PackageInfo; NameNotFound/Security failure reports unavailable. Added two focused JVM tests. Host inventory (5) and audit-gate tests (3) pass; diff check clean. Android compilation, JVM execution, screenshots and runtime remain pending consolidated validation. No storage, schema, permission, signing, or physical-operation changes in this checkpoint.
 
 ## Phase 4 completion — Build APK #9 attempt 2 verified signed release (2026-12-01)
 

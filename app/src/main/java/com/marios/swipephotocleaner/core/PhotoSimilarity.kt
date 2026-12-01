@@ -83,10 +83,21 @@ object PhotoSimilarity {
      */
     fun similarEvidence(a: VisualFingerprint, b: VisualFingerprint, captureA: Long?,
                         captureB: Long?, aCenter: Long?, bCenter: Long?, cosine: Double): Boolean {
-        if (!a.textured || !b.textured || cosine < .90 || !compatible(a, b, 55)) return false
+        if (!a.textured || !b.textured || !cosine.isFinite() || cosine < .90 || !compatible(a, b, 55)) return false
         return similarCandidate(a, b, captureA, captureB) ||
             centerCropCandidate(a, b, aCenter, bCenter) || cosine >= .92
     }
+
+    /** Additional camera-burst candidates must still have a real capture
+     * interval, compatible content and independent distributed scene evidence.
+     * This is not a match by itself, and never classifies a visual duplicate. */
+    fun burstCandidate(a: VisualFingerprint, b: VisualFingerprint, captureA: Long?,
+                       captureB: Long?, cosine: Double): Boolean =
+        cosine.isFinite() && cosine >= .82 && a.textured && b.textured &&
+            captureA != null && captureB != null && captureA > 0 && captureB > 0 &&
+            abs(captureA.toDouble()-captureB.toDouble()) <= 60_000 &&
+            abs(a.aspect/b.aspect-1) <= .015 && compatible(a, b, 55) &&
+            distance(a.hash,b.hash) <= 24
 
     fun quantize(vector: FloatArray): ByteArray? {
         if (vector.isEmpty() || vector.any { !it.isFinite() }) return null

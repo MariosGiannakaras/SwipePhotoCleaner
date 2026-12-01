@@ -407,7 +407,7 @@ class SimilarityDeviceTest {
         }
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                node("Device storage")
+                findVisibleListNode(device, "homeList", By.res("storageUsage"), "Device storage")
                 requireNotNull(device.wait(Until.findObject(By.textStartsWith("Photos:")), 30_000))
                 requireNotNull(device.wait(Until.findObject(By.textStartsWith("Videos:")), 30_000))
                 capture("home-storage")

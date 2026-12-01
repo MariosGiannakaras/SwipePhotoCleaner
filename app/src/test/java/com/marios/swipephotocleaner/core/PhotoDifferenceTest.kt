@@ -120,6 +120,28 @@ class PhotoDifferenceTest {
         assertTrue(subpixel.first[57*fw+76]!=0)
         assertEquals(0,subpixel.first[30*fw+30])
     }
+    @Test fun changedForegroundRetainsIndependentSpatialEvidenceAndLocalizedMasks() {
+        val width = 128; val height = 128
+        val random = kotlin.random.Random(91)
+        val first = IntArray(width*height) {
+            val value = random.nextInt(25,231)
+            (255 shl 24) or (value shl 16) or (value shl 8) or value
+        }
+        val second = first.copyOf()
+        for (y in 32 until 96) for (x in 32 until 96) {
+            val value = random.nextInt(25,231)
+            second[y*width+x] = (255 shl 24) or (value shl 16) or (value shl 8) or value
+        }
+        val result = requireNotNull(PhotoDifference.compare(first,second,width,height))
+        assertTrue(result.distributedSceneAgreement)
+        assertTrue(result.changedFraction > .08)
+        assertEquals(0, result.first[10*width+10])
+        assertTrue(result.first.sliceArray((45*width+45)..(45*width+65)).any { it != 0 })
+        assertTrue(PhotoDifference.compare(first,second,width,height,registration=false)?.distributedSceneAgreement != true)
+        val unrelated = IntArray(first.size) { random.nextInt() or 0xff000000.toInt() }
+        assertNull(PhotoDifference.compare(first,unrelated,width,height))
+    }
+
     @Test fun jpegRecompressionDoesNotBecomeAColorChange() {
         val edgeSize=224
         val a=IntArray(edgeSize*edgeSize) { i ->

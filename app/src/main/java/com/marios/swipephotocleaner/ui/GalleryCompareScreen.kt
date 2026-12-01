@@ -235,17 +235,16 @@ internal fun GalleryCompareScreen(
                     }
                 }
             }
-            if (validPicks.isNotEmpty()) {
-                slots.forEachIndexed { index, photo ->
-                    if (photo != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        val label = if (index == 0) "A" else "B"
-                        Text("$label · ${photo.name}", Modifier.weight(1f),
-                            color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        TextButton(onClick = { pickKeys = ArrayList(pickKeys).also { it[index] = null } }) {
-                            Text("Replace $label")
-                        }
-                    }
+            slots.forEachIndexed { index, photo ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val label = if (index == 0) "A" else "B"
+                    Text("$label · ${photo?.name ?: "Not selected"}", Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (photo != null) TextButton(onClick = { pickKeys = ArrayList(pickKeys).also { it[index] = null } }) {
+                        Text("Replace $label")
+                    } else Text("Select from gallery", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall)
                 }
             }
             Button(onClick = {

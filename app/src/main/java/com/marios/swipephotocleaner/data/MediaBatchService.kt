@@ -162,8 +162,8 @@ class MediaBatchService : Service() {
                                     lastUpdate = SystemClock.elapsedRealtime()
                                 }
                             }
-                        message = "Completed ${outcome.completed} of ${outcome.total}. " +
-                            "${outcome.total - outcome.completed} remain pending." +
+                        message = "Completed ${outcome.completed} of ${outcome.total} selected. " +
+                            "${outcome.total - outcome.completed} of this batch remain pending." +
                             (outcome.lastError?.let { " $it" } ?: "")
                         receipt = receipt.copy(status = "completed")
                     }

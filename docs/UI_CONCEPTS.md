@@ -1,5 +1,31 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-01 — approved post-v0.1.5 Home V2 and correction batch
+
+The latest video audit and approved second Home mockup supersede the former
+Home ordering: equal Keep/Trash and Compare A/B direct entry cards; a single
+pending summary with Review all, distinct Trash and Move shortcuts; named
+folder destinations side by side where space permits, stacked otherwise,
+with original thumbnails, exact accessible paths, separate pending counts,
+persistent reorder and edit controls and a clear Start/Continue action.
+Show device storage after folder pairs. Use neutral measured primary usage
+in the summary, keep its detailed existing breakdown available, distinguish
+all-volume indexed-media totals and access/failure/unknown states.
+Preserve existing alias identities and legacy pair name data. No personal
+gallery screenshots are committed. The V2 preview is design intent, not
+evidence of an actual Android render.
+
+Version and build come from installed PackageInfo in Settings. Main access,
+exclusion, appearance settings precede backup/history; explicit Include and
+Exclude actions and stable A/B selection slots. Quick Undo remains within
+current Sort workflow, while explicit confirmed Undo of the previous eligible
+global event retains transactional chronology. Pending completion counts
+describe only the selected batch. No change to physical move/trash authority.
+
+The same-scene retrieval and Difference correction requires new exact-source
+runtime/corpus and visual verification before release. No claim that the
+recorded private camera pair has already passed.
+
 **Visual source of truth:** [indexed original/revised design boards](design-references/README.md). All final visual variants approved; follow latest written corrections over superseded graphics.
 
 Source: nine images from the user's `SwipePhotoCleaner_Approved_UI.zip`. These are visual directions, not pixel-identical layouts, data sources, screenshots of working code, or instructions to remove needed controls. This document records a screen-by-screen inspection of every provided image (including both states in #08). All labels, counts, thumbnails, times and status-bar values in the images are illustrative; the app continues to use the actual accessible MediaStore catalog and Android system UI. No sample photos or concept screenshot binary is needed in the runtime.

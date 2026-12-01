@@ -72,9 +72,9 @@ public class SimilarityEmbeddingBenchmark {
         var eligible=samples.stream().filter(s->s.fp.getTextured()).toList();
         var groups=kotlinx.coroutines.BuildersKt.runBlocking(kotlin.coroutines.EmptyCoroutineContext.INSTANCE,
             (scope, continuation)->EmbeddingGrouping.INSTANCE.cluster(eligible,
-                s->s.vector,(a,b,c)->PhotoSimilarity.INSTANCE.similarEvidence(a.fp,b.fp,null,null,a.center,b.center,c),
+                s->s.vector,(a,b,c,cont)->PhotoSimilarity.INSTANCE.similarEvidence(a.fp,b.fp,null,null,a.center,b.center,c),
                 ()->kotlin.Unit.INSTANCE,s->kotlin.Unit.INSTANCE,(done,total,cont)->kotlin.Unit.INSTANCE,
-                continuation));
+                null,continuation));
         int groupTP=0,groupFP=0,groupCount=0;
         for(var group:(List<List<Sample>>)groups){
             if(group.size()>1)groupCount++;

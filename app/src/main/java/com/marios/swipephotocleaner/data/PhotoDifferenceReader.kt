@@ -44,9 +44,11 @@ internal fun compareRasters(a: DifferenceRaster, b: DifferenceRaster, check: () 
     if (abs(a.width.toDouble()/a.height / (b.width.toDouble()/b.height)-1) > 0.015) return null
     val second = if (a.width == b.width && a.height == b.height) b.pixels else {
         val src=Bitmap.createBitmap(b.pixels,b.width,b.height,Bitmap.Config.ARGB_8888)
-        val scaled=Bitmap.createScaledBitmap(src,a.width,a.height,true)
-        try { IntArray(a.width*a.height).also { scaled.getPixels(it,0,a.width,0,0,a.width,a.height) } }
-        finally { if (scaled !== src) scaled.recycle(); src.recycle() }
+        try {
+            val scaled=Bitmap.createScaledBitmap(src,a.width,a.height,true)
+            try { IntArray(a.width*a.height).also { scaled.getPixels(it,0,a.width,0,0,a.width,a.height) } }
+            finally { if (scaled !== src) scaled.recycle() }
+        } finally { src.recycle() }
     }
     return PhotoDifference.compare(a.pixels,second,a.width,a.height,check,registration)
 }
@@ -80,9 +82,14 @@ internal suspend fun readPairDifferences(context: Context, a: GalleryPhoto, b: G
     if (!catalog.matchesCurrent(a) || !catalog.matchesCurrent(b)) return@withContext null
     job.ensureActive()
     if (geometry != null) {
-        PairDifferences(Bitmap.createBitmap(geometry.first,first.width,first.height,Bitmap.Config.ARGB_8888),
-            Bitmap.createBitmap(geometry.second,second.width,second.height,Bitmap.Config.ARGB_8888),
-            geometry.overlap)
+        val firstMask = Bitmap.createBitmap(geometry.first,first.width,first.height,Bitmap.Config.ARGB_8888)
+        val secondMask = try {
+            Bitmap.createBitmap(geometry.second,second.width,second.height,Bitmap.Config.ARGB_8888)
+        } catch (failure: Throwable) {
+            firstMask.recycle()
+            throw failure
+        }
+        PairDifferences(firstMask, secondMask, geometry.overlap)
     } else {
         val result=requireNotNull(direct)
         fun project(mask: IntArray, target: DifferenceRaster): Bitmap {
