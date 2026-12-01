@@ -5,7 +5,11 @@ OPEN_BLOCKING_FINDINGS: PENDING_REVALIDATION
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
-AUDITED_SOURCE_COMMIT: 1a48727955e9733127000d942079afdc515b5689
+AUDITED_SOURCE_COMMIT: a0c730b0a8e939c21361f94a0ec776aaea6e4b62
+
+## R06 authorized consolidated native validation in progress — HOLD (2026-12-01)
+
+The user authorized publication and the one consolidated emulator validation. Review branch exact tree `5b92d7148a28b691ae908415a3d388106c41d83c` verified; main and ci-emulator advanced by nonforce fast-forward to `a0c730b0a8e939c21361f94a0ec776aaea6e4b62`, with expected prior heads checked. [Screenshots #168](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46632836110) observed in_progress and head SHA exactly matched; three jobs for connected, connected-extra and recovery. No runtime, visual or regression result has yet been inferred. Record actual completed run evidence before changing any HOLD marker. The previous locally tested source SHA was a local-only commit; its final closure tree matches this published review tree, and the documentation-only closure does not alter application, build or test inputs. Do not rerun without diagnosis; retain exact artifacts and independently reconcile native, visual, failure and causal/state evidence. This documentation checkpoint changes no tested inputs. No signed build, release or distribution authorized.
 
 ## R06 final local exact-source validation — HOLD retained (2026-12-01)
 
