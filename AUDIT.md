@@ -1,11 +1,19 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PENDING
+AUDIT_STATUS: PASS
 OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: PENDING
-VISUAL_EVIDENCE: PENDING
-REGRESSION_EVIDENCE: PENDING
-AUDITED_SOURCE_COMMIT: 23ab9691cc4bea7514821342c8859077761df3c3
+RUNTIME_EVIDENCE: VERIFIED
+VISUAL_EVIDENCE: VERIFIED
+REGRESSION_EVIDENCE: VERIFIED
+AUDITED_SOURCE_COMMIT: 25259fb101265ee02c7e27220847dd09061ef9b1
+
+## R08 — exact-source revalidation #171 completed and independent Phase 3 sign-off (2026-12-01)
+
+[Run #171](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46667991444), attempt 1, GitHub API terminal SUCCESS on exact candidate `25259fb101265ee02c7e27220847dd09061ef9b1`, tree `67cf61b1aab88a3c3efae08fcefdd0b72edd28c3`. Current main `32a548d10d4ef3376466dda73175b095905859ff` differs only in AUDIT.md, STATUS.md and generated CODE_CONNECTIONS.md. All three decoded job logs directly reconciled: [connected](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46667991444/job/142715117453), [connected-extra](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46667991444/job/142715118130), [recovery](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46667991444/job/142715118176). Host 108/108 (12 suites), JVM 202/202, Android 38/38 + 31/31; all three executed strict inventories have exact named-test validation, zero missing/unexpected/duplicates/failures/errors/skipped. Compile/lint step PASS; 71 compiled AndroidJUnit signatures, platform-only legacy fixture ABI PASS (40 referenced classes), actual merged release and debug binary manifest version 0.1.6/code 7, no wrong identity accepted. Recovery nine of nine stages including real one-of-two selected access and live consent revocation; A05/A09/A10 and A11 limited/boundary PASS, all three display input probes PASS. A05 decoded 49/49 rows, scans 294/116/149 ms, thumbnail passes 2207/421 ms, 1,228,800 bytes, preview 350 ms/1,396,736 bytes; measured verified move 1889 ms and original JPEG SHA256 332 ms, PSS 103522→102586 KiB. UWB vendor service SIGABRT in connected/extra logs explicitly attributed to missing virtual /dev/uwb0, not this app; no application fatal exception in retrieved logs, all required runtime assertions and completed screenshots PASS.
+
+**Visual reconciliation:** 134/134 uniquely named compact WebP frames decoded, exact lane inventories 73 + 54 + 7, paired begin/end, base64, byte counts, format and dimensions all verified independently. Every frame examined in 12 contact sheets. Light/dark Settings visibly display Version 0.1.6 and Build 7; independent recovery settings matches. Home, pair and exclusion edit/select, sort, video, preview/info, compact and expanded Review with all seven selected, permission dialogs, long labels, empty/error states, real consent, drag and settled/return states examined. A/B Hold, split and localized Difference show actual highlight on both surfaces with legend; comparison controls do not obscure photo. No new actionable visual finding. Debug build screens are evidence, not release artifact. Prior #170 complete behavioral audit remains valid (no production app behavior or schema changes); new #171 reconciles metadata, build, release guards and fixture compile/ABI with all feature regressions. Real signed upgrade fixture execution remains Phase 4, not inferred from ABI.
+
+**Fresh release preflight:** v0.1.5 release API is non-draft/non-prerelease, target `1d46f588547c83688252755839f918fae8ff8363`, APK asset 816409738 digest matches independently downloaded SHA256SUMS.txt `4e589e6562a1e86738f99baae82f644a2c2076526f7384a37685358e49c4dd2a`; no v0.1.6 tag or ci-release branch observed. Gate sign-off for exact tested inputs, Phase 1–3 PASS, no open blocking finding. Proceed with deliberate ci-release advance on exact audited current main and mandatory signed upgrade, checksum, asset/tag verification. User's standing authorization supersedes historical human holds. No signed APK yet. Existing limitations (physical Samsung/One UI, private gallery, transient non-A/B zoom refresh, minor singular-count copy, nonexhaustive device/accessibility and real photo corpus) remain explicitly nonblocking for audited scope.
 
 ## Exact-source candidate revalidation dispatched (2026-12-01)
 
