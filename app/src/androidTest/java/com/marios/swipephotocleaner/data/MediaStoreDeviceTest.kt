@@ -372,6 +372,11 @@ class MediaStoreDeviceTest {
                 node(By.res("pairEditorSave").enabled(true)).click()
                 node(By.res("homeList"))
                 unchangedMedia()
+                // A custom name must not hide the destination's real identity
+                // in the compact Home layout. The same shared path remains
+                // actionable and readable after alias changes.
+                findHomeNode(device, By.res("folderPreview:$shared"), "Exact aliased destination")
+                findHomeNode(device, By.text(shared), "Visible real path of renamed destination")
                 edit(secondId)
                 assertEquals(alias, node(By.res("pairEditorLeftName")).text)
                 device.pressBack()
@@ -1886,7 +1891,7 @@ class MediaStoreDeviceTest {
                     throw failure
                 }
 
-                awaitStableHomeControl(device, By.text(rightPath), "Synthetic destination").click()
+                awaitStableHomeControl(device, By.res("folderPreview:$rightPath"), "Synthetic destination").click()
                 assertNotNull("Seven queued synthetic media missing in Review",
                     device.wait(Until.findObject(By.text("7 pending photos")), 12_000))
                 awaitDecodedContrastTiles(device, expectedSolidTiles, patterned.toString())
@@ -1981,7 +1986,7 @@ class MediaStoreDeviceTest {
                 assertEquals("Compact emulator width was not applied", compactWidth, device.displayWidth)
                 assertTrue("Compact viewport must be narrower", compactWidth < originalWidth)
                 ActivityScenario.launch(MainActivity::class.java).use {
-                    awaitStableHomeControl(device, By.text(rightPath), "Synthetic destination").click()
+                    awaitStableHomeControl(device, By.res("folderPreview:$rightPath"), "Synthetic destination").click()
                     assertNotNull(device.wait(Until.findObject(By.text("7 pending photos")), 12_000))
                     requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
                     awaitReviewExecute(device, isTrash = false, count = 0)
@@ -2014,7 +2019,7 @@ class MediaStoreDeviceTest {
                     SystemClock.uptimeMillis() < expandedDeadline) SystemClock.sleep(250)
                 assertEquals("Expanded viewport was not applied", expandedWidth, device.displayWidth)
                 ActivityScenario.launch(MainActivity::class.java).use {
-                    awaitStableHomeControl(device, By.text(rightPath), "Synthetic destination").click()
+                    awaitStableHomeControl(device, By.res("folderPreview:$rightPath"), "Synthetic destination").click()
                     assertNotNull(device.wait(Until.findObject(By.text("7 pending photos")), 12_000))
                     requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
                     awaitReviewExecute(device, isTrash = false, count = 0)
@@ -2125,12 +2130,12 @@ class MediaStoreDeviceTest {
                     expect("1 pending photo")
                 }
 
-                click(pair.leftPath)
+                findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Left Review destination").click()
                 expect("1 pending photo")
                 preview("preview-portrait", true)
                 click("Back")
                 expect("SwipePhotoCleaner")
-                click(pair.rightPath)
+                findHomeNode(device, By.res("folderPreview:${pair.rightPath}"), "Right Review destination").click()
                 expect("1 pending photo")
                 preview("preview-panorama", false)
                 click("Select")
@@ -2157,7 +2162,7 @@ class MediaStoreDeviceTest {
                 captureVisualEvidence("review-reassigned-empty")
                 click("Back")
                 expect("SwipePhotoCleaner")
-                click(pair.leftPath)
+                findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Left Review destination").click()
                 expect("2 pending photos")
                 click("Select")
                 requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
@@ -2481,7 +2486,7 @@ class MediaStoreDeviceTest {
             // Close a real Activity, not merely Compose navigation, so its
             // in-memory navigation state and UI are destroyed before relaunch.
             ActivityScenario.launch(MainActivity::class.java).use {
-                val oldCard = findHomeNode(device, By.text(oldRight), "Expected Home destination")
+                val oldCard = findHomeNode(device, By.res("folderPreview:$oldRight"), "Expected Home destination")
                 assertNotNull("Original pair destination missing from Home", oldCard)
                 oldCard!!.click()
                 assertNotNull("Queued photo not shown for original folder",
@@ -2499,7 +2504,7 @@ class MediaStoreDeviceTest {
             dao.savePair(pair.copy(id = pairId, rightPath = newRight))
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertNotNull("New pair destination missing after relaunch",
-                    findHomeNode(device, By.text(newRight), "Expected Home destination"))
+                    findHomeNode(device, By.res("folderPreview:$newRight"), "Expected Home destination"))
                 findHomeNode(device, By.res("pendingFoldersHeader"), "Pending folders")
                 findHomeNode(device, By.res("pendingFolder:$oldRight"), "Old queued destination").click()
                 assertNotNull("Old destination Review did not open",
@@ -2702,11 +2707,7 @@ class MediaStoreDeviceTest {
                 val back = device.wait(Until.findObject(By.text("Back")), 12_000)
                 assertNotNull("Settings Back action missing", back)
                 back!!.click()
-                val sort = device.wait(
-                    Until.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$"))), 12_000
-                )
-                assertTrue("Pair sorting entry missing", !sort.isNullOrEmpty())
-                sort.first().click()
+                findHomeNode(device, By.res("pairSort:$pairId").enabled(true), "Pair sorting entry").click()
                 assertNotNull("Allowed photo not rendered in Sort",
                     device.wait(Until.findObject(By.desc("Photo")), 16_000))
                 // The accessibility Photo node may precede its decoded bitmap.
@@ -2744,14 +2745,8 @@ class MediaStoreDeviceTest {
                 assertNotNull("Save pair action missing", save)
                 save!!.click()
                 assertNotNull("Excluded folder was not accepted as a destination",
-                    device.wait(Until.findObject(By.text(excludedRoot)), 16_000))
-
-                val sorting = device.wait(
-                    Until.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$"))), 12_000
-                )
-                assertTrue("No sorting entry after editing destination",
-                    !sorting.isNullOrEmpty())
-                sorting.first().click()
+                    findHomeNode(device, By.res("folderPreview:$excludedRoot"), "Exact excluded destination"))
+                findHomeNode(device, By.res("pairSort:$pairId").enabled(true), "Edited pair sorting entry").click()
                 assertNotNull("Allowed photo unavailable after changing target",
                     device.wait(Until.findObject(By.desc("Photo")), 16_000))
                 awaitBlueSyntheticPhotoVisible("excluded-target")
@@ -2830,12 +2825,14 @@ class MediaStoreDeviceTest {
         fun desc(label: String) = requireNotNull(device.wait(Until.findObject(By.desc(label)), 12_000)) {
             "Missing $label: " + foregroundSnapshot(device)
         }
-        fun exclusionAction(path: String, include: Boolean): UiObject2 {
+        fun exclusionAction(path: String, include: Boolean, click: Boolean = false) {
             val action = if (include) "Include" else "Exclude"
-            return requireNotNull(device.wait(Until.findObject(
-                By.res("exclusionToggle:$action:$path").desc("$action $path")), 12_000)) {
-                "Missing $action $path: " + foregroundSnapshot(device)
+            val tag = "exclusionToggle:$path"
+            findVisibleListNode(device, "settingsList", By.res(tag), "$action $path") {
+                foregroundSnapshot(device)
             }
+            val (x, y) = awaitNativeAction(device, tag, action, enabled = true, stableForMs = 300L)
+            if (click) assertTrue("Cannot inject $action for $path", device.click(x, y))
         }
         fun label(text: String) = requireNotNull(device.wait(Until.findObject(By.text(text)), 12_000)) {
             "Missing $text: " + foregroundSnapshot(device)
@@ -2857,7 +2854,7 @@ class MediaStoreDeviceTest {
                 captureVisualEvidence("exclusion-picker-tree")
                 requireNotNull(device.findObject(By.res("folderPickerPath:$root"))).click()
                 waitForRule(root, true)
-                exclusionAction(restored, include = true).click()
+                exclusionAction(restored, include = true, click = true)
                 waitForRule(restored, false)
                 exclusionAction(restored, include = false)
                 assertTrue(FolderRules.isExcluded(root, dao.allExclusions().asFolderRules()))
@@ -2867,14 +2864,14 @@ class MediaStoreDeviceTest {
                 assertFalse(FolderRules.isExcluded(restored + "Future/", dao.allExclusions().asFolderRules()))
                 captureVisualEvidence("settings-exclusion-tree")
                 scenario.recreate()
-                exclusionAction(restored, include = false).click()
+                exclusionAction(restored, include = false, click = true)
                 waitForRule(restored, true)
-                exclusionAction(restored, include = true).click()
+                exclusionAction(restored, include = true, click = true)
                 waitForRule(restored, false)
                 exclusionAction(restored, include = false)
                 label("Back").click()
-                label(pair.leftPath)
-                device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$"))).first().click()
+                findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Included subtree pair")
+                findHomeNode(device, By.res("pairSort:$id").enabled(true), "Included subtree sorting entry").click()
                 assertNotNull("Both photos from the included subtree must be sortable",
                     device.wait(Until.findObject(By.textStartsWith("${baseline.size + 2} remaining ·")), 20_000))
                 desc("Close sorting").click()
@@ -2885,7 +2882,7 @@ class MediaStoreDeviceTest {
                         "${baseline.count { it.uri.toString() !in keptUris } + 2} remaining ·")), 20_000))
                 desc("Close sorting").click()
                 desc("Settings").click()
-                exclusionAction(root, include = true).click()
+                exclusionAction(root, include = true, click = true)
                 waitForRule(root, false)
                 assertTrue("Removing the parent must clear its now-redundant overrides",
                     dao.allExclusions().none { FolderRules.isWithin(it.path, root) })
@@ -3730,7 +3727,7 @@ class MediaStoreDeviceTest {
             }
             val activity = ActivityScenario.launch(MainActivity::class.java)
             scenario = activity
-            awaitStableHomeControl(device, By.text(target), "Background batch destination").click()
+            awaitStableHomeControl(device, By.res("folderPreview:$target"), "Background batch destination").click()
             requireNotNull(device.wait(Until.findObject(By.text("Select")), 12_000)).click()
             requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 12_000)).click()
             clickReviewExecute(device, isTrash = false, count = photos.size)
@@ -4382,10 +4379,8 @@ class MediaStoreDeviceTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertNotNull("Drag pair missing in actual Home",
-                    findHomeNode(device, By.text(pair.leftPath), "Expected Home destination"))
-                val buttons = device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$")))
-                assertTrue("Missing sorting entry for drag pair", buttons.isNotEmpty())
-                buttons.first().click()
+                    findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Expected Home destination"))
+                findHomeNode(device, By.res("pairSort:$pairId").enabled(true), "Drag pair sorting entry").click()
                 assertNotNull("Synthetic photo not rendered in Sort",
                     device.wait(Until.findObject(By.desc("Photo")), 16_000))
                 awaitBlueSyntheticPhotoVisible("drag-rest")
@@ -4488,11 +4483,9 @@ class MediaStoreDeviceTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertNotNull(
                     "Native-cancel pair did not render on Home",
-                    findHomeNode(device, By.text(pair.leftPath), "Expected Home destination")
+                    findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Expected Home destination")
                 )
-                val sortButtons = device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$")))
-                assertTrue("Native-cancel test missing sorting entry", sortButtons.isNotEmpty())
-                sortButtons.first().click()
+                findHomeNode(device, By.res("pairSort:$pairId").enabled(true), "Native-cancel sorting entry").click()
                 assertNotNull(
                     "Synthetic photo not rendered before ACTION_CANCEL",
                     device.wait(Until.findObject(By.desc("Photo")), 16_000)
@@ -4787,7 +4780,7 @@ class MediaStoreDeviceTest {
                 ))
             }
             ActivityScenario.launch(MainActivity::class.java).use {
-                requireNotNull(findHomeNode(device, By.text(pair.rightPath), "Expected Home destination")).click()
+                requireNotNull(findHomeNode(device, By.res("folderPreview:${pair.rightPath}"), "Expected Home destination")).click()
                 assertNotNull(device.wait(Until.findObject(By.text("6 pending photos")), 12_000))
                 // The Room count is published before the asynchronous catalog.
                 // Verify the six specific actionable tiles and actual decoded
@@ -4938,8 +4931,8 @@ class MediaStoreDeviceTest {
                 fun awaitText(label: String) = requireNotNull(device.wait(Until.findObject(By.text(label)), 20_000)) {
                     "Missing $label: " + foregroundSnapshot(device)
                 }
-                assertNotNull(findHomeNode(device, By.text(pair.leftPath), "Expected Home destination"))
-                device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$"))).first().click()
+                assertNotNull(findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Expected Home destination"))
+                findHomeNode(device, By.res("pairSort:$id").enabled(true), "Scoped sorting entry").click()
                 awaitText("All photos").click()
                 awaitText("Source albums")
                 awaitText(album).click()
@@ -5194,9 +5187,7 @@ class MediaStoreDeviceTest {
                 assertNotNull(findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Left destination"))
                 assertNotNull(findHomeNode(device, By.res("folderPreview:${pair.rightPath}"), "Right destination"))
                 captureVisualEvidence("home-populated")
-                val buttons = device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$")))
-                assertTrue("Expected sorting entry for the pair", buttons.isNotEmpty())
-                buttons.first().click()
+                findHomeNode(device, By.res("pairSort:$id").enabled(true), "Exact pair sorting entry").click()
                 SystemClock.sleep(1700)
                 captureVisualEvidence("sort-photo")
                 assertBlueSyntheticPhotoVisible("sort")
@@ -5316,11 +5307,9 @@ class MediaStoreDeviceTest {
 
             stage("launch MainActivity")
             ActivityScenario.launch(MainActivity::class.java).use {
-                assertNotNull(findHomeNode(device, By.text(pair.leftPath), "Expected Home destination"))
-                val entries = device.findObjects(By.text(Pattern.compile("^(Start|Continue) sorting$")))
-                assertEquals("Expected one folder pair sorting button", 1, entries.size)
+                assertNotNull(findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Expected Home destination"))
                 stage("enter folder sort")
-                entries.first().click()
+                findHomeNode(device, By.res("pairSort:$pairId").enabled(true), "Gesture pair sorting entry").click()
                 awaitShade(0, "pair start")
                 // Representative short one-handed gesture on a tall viewport.
                 val compactTravel = device.displayWidth * .26f / device.displayHeight
@@ -5453,7 +5442,7 @@ class MediaStoreDeviceTest {
             instrumentation.uiAutomation.grantRuntimePermission(
                 context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
             ActivityScenario.launch(MainActivity::class.java).use {
-                requireNotNull(findHomeNode(device, By.text(pair.rightPath), "Expected Home destination")).click()
+                requireNotNull(findHomeNode(device, By.res("folderPreview:${pair.rightPath}"), "Expected Home destination")).click()
                 assertNotNull(device.wait(Until.findObject(By.text("30 pending photos")), 12_000))
                 val initial = awaitReviewGridFrame(device, shades)
                 val pitch = initial.rowStarts[2] - initial.rowStarts[1]
@@ -5564,15 +5553,16 @@ class MediaStoreDeviceTest {
                     // same exact path within a bounded interval, then preserve
                     // all original pixel and empty-cover assertions.
                     val deadline = SystemClock.uptimeMillis() + 8_000L
-                    findHomeNode(device, By.res("folderPreview:$path"), path)
+                    findHomeNode(device, By.res("folderCover:$path"), "Exact visible cover for $path")
                     do {
                         try {
                             val card = device.findObject(By.res("folderPreview:$path"))
                             val rect = card?.visibleBounds
                             val thumb = device.findObject(By.res("folderCover:$path"))?.visibleBounds
                             if (rect != null && !rect.isEmpty) {
-                                return if (thumb != null && !thumb.isEmpty) thumb.centerX() to thumb.centerY()
-                                else (rect.left + (56 * context.resources.displayMetrics.density).toInt()) to rect.centerY()
+                                if (thumb != null && !thumb.isEmpty && rect.contains(thumb)) {
+                                    return thumb.centerX() to thumb.centerY()
+                                }
                             }
                         } catch (_: StaleObjectException) {
                             // Retry the same URI/path; never substitute another cover.
@@ -5594,7 +5584,7 @@ class MediaStoreDeviceTest {
                 awaitColor("left cover", Color.RED) { coverPoint(pair.leftPath) }
                 awaitColor("right cover", Color.GREEN) { coverPoint(pair.rightPath) }
                 captureVisualEvidence("home-live-covers")
-                node(pair.leftPath).click()
+                findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Left album destination").click()
                 node("2 pending photos")
                 assertNotNull(device.wait(Until.findObject(By.desc("Photo")), 12_000))
                 // Wait for the intended first (blue) tile rather than trusting a
@@ -5679,7 +5669,7 @@ class MediaStoreDeviceTest {
         try {
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
-                val card = findHomeNode(device, By.text(pair.rightPath), "Expected Home Review destination")
+                val card = findHomeNode(device, By.res("folderPreview:${pair.rightPath}"), "Expected Home Review destination")
                 assertNotNull("Review destination card missing from Home; " + foregroundSnapshot(device), card)
                 card!!.click()
                 assertNotNull("Queued item missing in Review",
@@ -5820,15 +5810,15 @@ class MediaStoreDeviceTest {
             .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
-                assertNotNull("Long folder pair missing from Home",
-                    device.wait(Until.findObject(By.text(path)), 20_000))
+                findHomeNode(device, By.res("folderPreview:$path"), "Exact long folder destination")
+                val longTitle = findHomeNode(device, By.text(longName), "Visible long folder name")
                 // Accessibility can lead the rendered frame on the software renderer.
                 // Check the exact persisted screenshot for text in both the Home
                 // header and the destination path, excluding system bars.
                 val homeTitle = device.wait(Until.findObject(By.text("SwipePhotoCleaner")), 8_000)
                     ?: error("Home header missing")
                 val titleBounds = homeTitle.visibleBounds
-                val pathBounds = device.findObject(By.text(path)).visibleBounds
+                val pathBounds = longTitle.visibleBounds
                 val screenshotPath = "/data/local/tmp/SwipePhotoCleanerM07/home-long-name.png"
                 val deadline = SystemClock.uptimeMillis() + 12_000
                 var visibleText = false
@@ -5858,8 +5848,8 @@ class MediaStoreDeviceTest {
                     }
                     if (!visibleText) SystemClock.sleep(150)
                 } while (!visibleText && SystemClock.uptimeMillis() < deadline)
-                assertTrue("Persisted long-name Home PNG missing visible header or path text", visibleText)
-                device.findObject(By.text(path)).click()
+                assertTrue("Persisted long-name Home PNG missing visible header or folder-name text", visibleText)
+                findHomeNode(device, By.res("folderPreview:$path"), "Exact long folder destination").click()
                 assertNotNull("Long destination Review not opened",
                     device.wait(Until.findObject(By.text("1 pending photo")), 12_000))
                 assertNotNull("Review title should use the exact leaf name",

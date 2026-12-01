@@ -408,8 +408,12 @@ class SimilarityDeviceTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 findVisibleListNode(device, "homeList", By.res("storageUsage"), "Device storage")
-                requireNotNull(device.wait(Until.findObject(By.textStartsWith("Photos:")), 30_000))
-                requireNotNull(device.wait(Until.findObject(By.textStartsWith("Videos:")), 30_000))
+                // Storage moved to the bottom; seeing the card's upper edge
+                // does not imply that its actual lower labels are visible.
+                findVisibleListNode(device, "homeList", By.textStartsWith("Videos:"), "Indexed video storage")
+                findVisibleListNode(device, "homeList", By.textStartsWith("Photos:"), "Indexed photo storage")
+                assertNotNull("Video storage is missing from the settled storage card",
+                    device.findObject(By.textStartsWith("Videos:")))
                 capture("home-storage")
                 findVisibleListNode(device, "homeList", By.res("pairSort:$pairId"), "Similarity validation pair").click()
                 openSimilarityResults()

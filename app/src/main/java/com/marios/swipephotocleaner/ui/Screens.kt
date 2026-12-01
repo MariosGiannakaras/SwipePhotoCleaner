@@ -438,7 +438,8 @@ private fun DestinationCard(
                     textAlign = if (!left && compact) TextAlign.End else TextAlign.Start)
                 // Never truncate identity in accessibility; compact visual context
                 // remains distinct when aliases or different volumes share a name.
-                Text(if (compact) path.trimEnd('/').substringBeforeLast('/', "Storage root") else path,
+                Text(if (compact && name == path.trimEnd('/').substringAfterLast('/'))
+                    path.trimEnd('/').substringBeforeLast('/', "Storage root") else path,
                     style = MaterialTheme.typography.labelSmall,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                     textAlign = if (!left && compact) TextAlign.End else TextAlign.Start,
@@ -751,7 +752,7 @@ fun SettingsScreen(
                     val action = if (hidden) "Include" else "Exclude"
                     TextButton(
                         onClick = { onSetExcluded(row.path, !hidden) },
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("exclusionToggle:$action:${row.path}")
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("exclusionToggle:${row.path}")
                             .semantics { contentDescription = "$action ${row.path}" },
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) { Text(action) }
