@@ -5,7 +5,11 @@ OPEN_BLOCKING_FINDINGS: PENDING_REVALIDATION
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
-AUDITED_SOURCE_COMMIT: a0c730b0a8e939c21361f94a0ec776aaea6e4b62
+AUDITED_SOURCE_COMMIT: bfc3aa43b5ce66f26c593d8a990fd83824b59e45
+
+## R06 — Corrected exact-source native batch #169 in progress — HOLD (2026-12-01)
+
+[Run #169](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/46644799965) ID 46644799965 triggered by one nonforce fast-forward to main source `bfc3aa43b5ce66f26c593d8a990fd83824b59e45` (verified Git tree `33f5d1e3eb7ae0095393e14046814ae568fc4c17`). The completed #168 failure evidence and all related corrections remain recorded below; no blind or individual failed-stage retries. Exact-source local tests and audit gate evidence recorded before dispatch. Current run observed in progress, no runtime or visual certification inferred. Fetch actual report identities, stage outcomes, original media/provider/permission evidence and all compact visual frames; do not sign off before independent review. Documentation-only handoff does not change compiled inputs. No signed APK or release.
 
 ## R06 — Corrected exact source locally verified; native gate HOLD (2026-12-01)
 

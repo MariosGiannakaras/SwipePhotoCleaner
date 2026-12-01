@@ -342,7 +342,7 @@ No indexed executable declarations/calls (resource, text or data file).
 
 ## F005 — `AUDIT.md`
 
-651,818 bytes; SHA-256 `09bcfc1253a86420414fe438cc4e44cf890a9d05fac6f0c927d6daefcad1f5a5`.
+652,712 bytes; SHA-256 `5c15beb5ec77d781346748480d5814d6595df59fcfd268dc6718de9381c0f7e6`.
 
 No indexed executable declarations/calls (resource, text or data file).
 
@@ -360,7 +360,7 @@ No indexed executable declarations/calls (resource, text or data file).
 
 ## F008 — `STATUS.md`
 
-591,242 bytes; SHA-256 `e3d670f2f1b8e2c4a35d43adb403e1b2958c6323d9d034af7f256ba22750e062`.
+592,243 bytes; SHA-256 `38b6d0b01bbe94a3ecb7d49b0594c8787d3561ec7af9b367ec5de1a1b09ae65b`.
 
 No indexed executable declarations/calls (resource, text or data file).
 
