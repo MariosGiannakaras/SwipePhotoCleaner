@@ -1210,7 +1210,8 @@ internal fun SortDeckScreen(
             Box {
                 FilledTonalButton(enabled = !isCommitting, onClick = {
                     if (pendingTrash) onReview(null, true) else showQueues = true
-                }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+                }, modifier = Modifier.testTag("sortPending"),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         BadgedBox(badge = {
                             if (pendingCount > 0) Badge { Text(pendingCount.toString()) }

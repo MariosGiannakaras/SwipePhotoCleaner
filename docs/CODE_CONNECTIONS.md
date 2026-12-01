@@ -342,7 +342,7 @@ No indexed executable declarations/calls (resource, text or data file).
 
 ## F005 — `AUDIT.md`
 
-650,142 bytes; SHA-256 `4ddf4d7b368a9b768c46ee532eb1e5e9df0651bf849e9cb5befa2b4941a619cf`.
+651,818 bytes; SHA-256 `09bcfc1253a86420414fe438cc4e44cf890a9d05fac6f0c927d6daefcad1f5a5`.
 
 No indexed executable declarations/calls (resource, text or data file).
 
@@ -360,7 +360,7 @@ No indexed executable declarations/calls (resource, text or data file).
 
 ## F008 — `STATUS.md`
 
-590,034 bytes; SHA-256 `50c8a948409db40fc1a3186fcc25273df2541b67cf8e6fdf6bd6125426e44c51`.
+591,242 bytes; SHA-256 `e3d670f2f1b8e2c4a35d43adb403e1b2958c6323d9d034af7f256ba22750e062`.
 
 No indexed executable declarations/calls (resource, text or data file).
 
@@ -513,77 +513,77 @@ Declarations: `MediaPerformanceDeviceTest` (29); `boundedProviderScanThumbnailAn
 
 ## F011 — `app/src/androidTest/java/com/marios/swipephotocleaner/data/MediaStoreDeviceTest.kt`
 
-358,116 bytes; SHA-256 `347077db77823a15c06a4c1ce19a31058d080cfad80e9e4d80449b0e39366538`.
+358,502 bytes; SHA-256 `e9a2db5b2b9587dbb6c2f2477410a8e62736446e5ca7b84b43b88b403be583f3`.
 
 Imports: `android.content.ContentResolver`; `android.content.ContentValues`; `android.content.Context`; `android.content.Intent`; `android.app.Activity`; `android.Manifest`; `android.os.SystemClock`; `android.util.Log`; `android.view.WindowInsets`; `android.view.InputDevice`; `android.view.MotionEvent`; `android.view.accessibility.AccessibilityNodeInfo`; `java.util.concurrent.atomic.AtomicInteger`; `android.os.Bundle`; `android.content.IntentSender`; `android.graphics.Bitmap`; `android.graphics.BitmapFactory`; `android.graphics.Color`; `android.graphics.Rect`; `java.nio.ByteBuffer`; `java.util.regex.Pattern`; `kotlin.math.roundToInt`; `androidx.exifinterface.media.ExifInterface`; `android.net.Uri`; `android.provider.MediaStore`; `androidx.room.Room`; `androidx.test.ext.junit.runners.AndroidJUnit4`; `com.marios.swipephotocleaner.MainActivity`; `com.marios.swipephotocleaner.core.FolderRules`; `com.marios.swipephotocleaner.core.SortScope`; `com.marios.swipephotocleaner.ui.OrganizerViewModel`; `com.marios.swipephotocleaner.ui.Appearance`; `com.marios.swipephotocleaner.ui.AppearancePreferences`; `androidx.test.core.app.ActivityScenario`; `androidx.test.uiautomator.By`; `androidx.test.uiautomator.BySelector`; `androidx.test.uiautomator.Direction`; `androidx.test.uiautomator.UiObject2`; `androidx.test.uiautomator.UiDevice`; `androidx.test.uiautomator.StaleObjectException`; `androidx.test.uiautomator.Until`; `com.marios.swipephotocleaner.testsupport.ConsentProbeActivity`; `androidx.test.platform.app.InstrumentationRegistry`; `kotlinx.coroutines.runBlocking`; `kotlinx.coroutines.flow.first`; `org.junit.After`; `org.junit.Assert.*`; `org.junit.Before`; `org.junit.Test`; `org.junit.runner.RunWith`; `java.io.File`; `java.security.MessageDigest`; `java.util.concurrent.TimeUnit`
 
-Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422); `actualHomeAndReviewKeepTwoPairsAndTrashQueuesSeparatedAfterRelaunch` (1212); `actualReviewPreviewSelectionAndCancelledBatchKeepsOriginalImage` (5653); `appearancePersistsAcrossRecreationWithoutChangingOrganizerState` (101); `approvedForeignBatchContinuesAfterActivityClosesAndReportsNotification` (3702); `approvedSubsetAfterReopeningDiskQueueLeavesThirdPhotoPending` (2902); `approvedSystemTrashConsentUsesSystemTrashNotPermanentDeletion` (3672); `approvedSystemWriteConsentAllowsActualMediaProviderMove` (3687); `assertBlueSyntheticPhotoVisible` (4243); `assertDraggedLabelIsVisiblyOnScreen` (4303); `assertNoDecisions` (5301); `assertOrganizerUnchanged` (167); `awaitBlueSyntheticPhotoVisible` (4275); `awaitColor` (5539); `awaitCursor` (5288); `awaitDecodedContrastTiles` (1502); `awaitDismissed` (143); `awaitExpandedContrastGrid` (1584); `awaitExpandedSelectedUris` (1557); `awaitIdle` (3952); `awaitNotification` (4108); `awaitNotificationShade` (4205); `awaitPhotoColor` (2225); `awaitReviewCheckedTiles` (1376); `awaitReviewExecute` (1732); `awaitReviewGridFrame` (1478); `awaitReviewSelectAllState` (1663); `awaitRowInShade` (4122); `awaitShade` (5258); `awaitStableHomeControl` (3507); `awaitText` (4931); `backHome` (139); `beforeProviderPrefs` (3359); `blueSpan` (5691); `bytes` (519); `cancelledSystemTrashConsentKeepsPhotoAndQueueUntouched` (3659); `cancelledSystemWriteConsentLeavesOriginalLocationAndDecision` (4072); `captureDate` (2933); `captureNotificationEvidence` (4091); `captureVisualEvidence` (4224); `cleanup` (90); `click` (2086); `clickReviewExecute` (1745); `clickReviewSelectAll` (1727); `closeColor` (1345); `collapseShade` (4147); `colorAt` (5526); `confirmSystemDialog` (3557); `coverPoint` (5550); `create` (445); `createWithCaptureExif` (478); `cursor` (5251); `decision` (116,551); `desc` (2825); `dragAndCancel` (4395); `edit` (344); `editFilters` (1939); `editedPairKeepsOldPendingDestinationAfterActivityRelaunch` (2463); `exclusionAction` (2828); `expandedQuickSettings` (4116); `expect` (2091); `externalRenameAtDurableBoundaryRejectsMoveWithoutChangingSourceBytes` (3110); `externalRenameBeforeExecutionIsRejectedWithoutChangingLocation` (3094); `externallyDeletedSourceRemainsUnresolvedWithoutMovingOtherFiles` (3200); `externallyMovedSourceIsRejectedWithoutDamagingOtherImages` (3173); `findHomeNode` (3498); `foregroundSnapshot` (3541); `foreignOwnerTwoOfThreeWriteConsentMovesOnlyApprovedSubset` (641); `handleDrag` (4633); `hasDarkText` (5832); `hash` (522); `heldChoice` (5345); `inject` (4397,4498,4604,4824,5351); `inspect` (1680); `interruptedDrag` (4512); `interruptedJournalReconcilesOnlyIntactSourceAndKeepsRenamedUnverified` (993); `interruptedMoveIsReconciledUsingActualProviderAndSha256` (3457); `isTrashed` (3605); `label` (2837); `longPressPairReorderPersistsNamesAndStableIdentifiers` (4565); `longPressReviewDragSelectsRangeAndSkipsUnverifiedRows` (4767); `managePhotoAccessOpensAndroidAppSettingsEvenWhenPermissionAlreadyGranted` (5937); `matches` (1446,5535); `metadata` (531); `modernMediaFormatsDecodeAndMoveWithoutReencoding` (868); `nativeAndroidActionCancelDuringHorizontalDragNeverQueues` (4466); `near` (1508,1588); `nestedSourceCanQueueAndRetargetToParentWithoutChangingOriginal` (5983); `newPermissionRevisionClearsStaleGalleryButPreservesQueuedDecisions` (6044); `newlyOccupiedDestinationAtDurableBoundaryPreservesBothImagesAndAllowsRetry` (3138); `node` (136,341,2221,5523); `notificationShadeVisible` (4194); `openJournal` (1043); `openLocalDecisions` (4946); `openSettings` (163); `openSourceAlbums` (4974); `pagePoint` (5574); `pageSwipe` (5575); `pairEditorUiPreservesQueuedOldDestinationAcrossRestart` (2533); `pendingAlbumPagesAndLiveFolderCoversStayReadOnlyAndCurrent` (5503); `phase` (5457); `phaseTwoPickerExclusionsAndHighContrastMultiSelectScreens` (1750); `phaseTwoRealPartialMoveResultRetainsFailedSelection` (2320); `phaseTwoReviewMenuAndAspectRatioPreviewsPreserveOriginals` (2065); `phaseTwoVerticalDiagonalAndKeepTrashGesturesPreserveMedia` (5227); `prepare` (72); `preview` (2095); `readExif` (3046); `realActivitySwipeQueuesThenUndoRestoresExactlyOnePhoto` (5170); `realHomeHeaderIsBelowAndroidStatusBarInset` (5913); `realMediaProviderMovesOwnedJpegWithoutRewritingBytes` (919); `realProviderCollisionPreservesExistingImageAndRenamesOnlyIncoming` (933); `realProviderExifCollisionUsesOriginalWallClockAndNumberedSuffix` (951); `realProviderPartialBatchKeepsStalePhotoPending` (4049); `realReviewLongDestinationAndActionableErrorAreReadable` (5790); `realSortHorizontalDragShowsDestinationAndCancelDoesNotQueue` (4365); `remove` (348); `renameOwned` (2351); `reopenedDiskJournalSeparatesMovedRetryableAndUnsafeSources` (1030); `repeatedApprovedWriteResultCannotMoveTheSamePhotoTwice` (3858); `retarget` (6018); `reviewGridFrame` (1431); `reviewSelectionGlyph` (1335); `reviewTiles` (1329); `samples` (1521); `scrolledReviewReturnsToExactGridOffsetAfterPreview` (5417); `select` (157); `selectBoth` (2358); `selectMediaType` (5027); `send` (4641,4715); `sequentialSystemWriteBatchesRejectStaleDestinationWithoutMovingOtherPhotos` (3929); `settingsExclusionFiltersNestedPhotosButStillAllowsTargetFolder` (2644); `settingsTreeCanIncludeAndReexcludeOneSubtreeWithoutMutatingMedia` (2790); `settleEditorInput` (425); `shadeSnapshot` (4155); `sharedAliasAndRemovePairPreservePendingMediaAcrossRelaunch` (316); `showBothTitles` (4584); `showReview` (1241); `sortingSourceAlbumAndTimeFilterPersistWithoutMediaMutations` (4870); `stage` (5228); `stageForceStopJournal` (3249); `stageKillBeforeProviderUpdate` (3362); `stageThreePhotoRestartQueue` (2997); `swipe` (5295); `systemApproval` (2392); `systemTrashedSyntheticPhotoCanBeRestoredWithBytesUnchanged` (3223); `text` (2224); `texts` (3544); `thirdPartyOwnedMediaRequiresSystemWriteConsentAndPreservesBytes` (572); `thirdPartyOwnedSystemTrashApprovalAndRestorePreservesOriginal` (801); `thirdPartyOwnedSystemTrashCancelPreservesOriginalAndQueue` (738); `tiles` (4788); `title` (4583); `trashPreflightRejectsEntireBatchAfterExternalRenameAndMissingSource` (3617); `twoFolderPairsAndKeepTrashShareOneQueueWithoutCrossModeDuplicates` (1133); `unchangedMedia` (356); `unifiedPreviewCorrectionRetainsNeighborAndExactDecision` (2205); `verifyForceStopJournal` (3289); `verifyKillBeforeProviderUpdate` (3392); `verifyPairEdgeScroll` (4684); `verifyThreePhotoRestartQueue` (3037); `visibleNotification` (4105); `visibleText` (4097); `waitForRule` (2817); `writeRequest` (5130)
+Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422); `actualHomeAndReviewKeepTwoPairsAndTrashQueuesSeparatedAfterRelaunch` (1212); `actualReviewPreviewSelectionAndCancelledBatchKeepsOriginalImage` (5658); `appearancePersistsAcrossRecreationWithoutChangingOrganizerState` (101); `approvedForeignBatchContinuesAfterActivityClosesAndReportsNotification` (3702); `approvedSubsetAfterReopeningDiskQueueLeavesThirdPhotoPending` (2902); `approvedSystemTrashConsentUsesSystemTrashNotPermanentDeletion` (3672); `approvedSystemWriteConsentAllowsActualMediaProviderMove` (3687); `assertBlueSyntheticPhotoVisible` (4243); `assertDraggedLabelIsVisiblyOnScreen` (4303); `assertNoDecisions` (5306); `assertOrganizerUnchanged` (167); `awaitBlueSyntheticPhotoVisible` (4275); `awaitColor` (5544); `awaitCursor` (5293); `awaitDecodedContrastTiles` (1502); `awaitDismissed` (143); `awaitExpandedContrastGrid` (1584); `awaitExpandedSelectedUris` (1557); `awaitIdle` (3952); `awaitNotification` (4108); `awaitNotificationShade` (4205); `awaitPhotoColor` (2225); `awaitReviewCheckedTiles` (1376); `awaitReviewExecute` (1732); `awaitReviewGridFrame` (1478); `awaitReviewSelectAllState` (1663); `awaitRowInShade` (4122); `awaitShade` (5263); `awaitStableHomeControl` (3507); `awaitText` (4931); `backHome` (139); `beforeProviderPrefs` (3359); `blueSpan` (5696); `bytes` (519); `cancelledSystemTrashConsentKeepsPhotoAndQueueUntouched` (3659); `cancelledSystemWriteConsentLeavesOriginalLocationAndDecision` (4072); `captureDate` (2933); `captureNotificationEvidence` (4091); `captureVisualEvidence` (4224); `cleanup` (90); `click` (2086); `clickReviewExecute` (1745); `clickReviewSelectAll` (1727); `closeColor` (1345); `collapseShade` (4147); `colorAt` (5531); `confirmSystemDialog` (3557); `coverPoint` (5555); `create` (445); `createWithCaptureExif` (478); `cursor` (5256); `decision` (116,551); `desc` (2825); `dragAndCancel` (4395); `edit` (344); `editFilters` (1939); `editedPairKeepsOldPendingDestinationAfterActivityRelaunch` (2463); `exclusionAction` (2828); `expandedQuickSettings` (4116); `expect` (2091); `externalRenameAtDurableBoundaryRejectsMoveWithoutChangingSourceBytes` (3110); `externalRenameBeforeExecutionIsRejectedWithoutChangingLocation` (3094); `externallyDeletedSourceRemainsUnresolvedWithoutMovingOtherFiles` (3200); `externallyMovedSourceIsRejectedWithoutDamagingOtherImages` (3173); `findHomeNode` (3498); `foregroundSnapshot` (3541); `foreignOwnerTwoOfThreeWriteConsentMovesOnlyApprovedSubset` (641); `handleDrag` (4633); `hasDarkText` (5837); `hash` (522); `heldChoice` (5350); `inject` (4397,4498,4604,4824,5356); `inspect` (1680); `interruptedDrag` (4512); `interruptedJournalReconcilesOnlyIntactSourceAndKeepsRenamedUnverified` (993); `interruptedMoveIsReconciledUsingActualProviderAndSha256` (3457); `isTrashed` (3605); `label` (2837); `longPressPairReorderPersistsNamesAndStableIdentifiers` (4565); `longPressReviewDragSelectsRangeAndSkipsUnverifiedRows` (4767); `managePhotoAccessOpensAndroidAppSettingsEvenWhenPermissionAlreadyGranted` (5942); `matches` (1446,5540); `metadata` (531); `modernMediaFormatsDecodeAndMoveWithoutReencoding` (868); `nativeAndroidActionCancelDuringHorizontalDragNeverQueues` (4466); `near` (1508,1588); `nestedSourceCanQueueAndRetargetToParentWithoutChangingOriginal` (5988); `newPermissionRevisionClearsStaleGalleryButPreservesQueuedDecisions` (6049); `newlyOccupiedDestinationAtDurableBoundaryPreservesBothImagesAndAllowsRetry` (3138); `node` (136,341,2221,5528); `notificationShadeVisible` (4194); `openJournal` (1043); `openLocalDecisions` (4946); `openSettings` (163); `openSourceAlbums` (4974); `pagePoint` (5579); `pageSwipe` (5580); `pairEditorUiPreservesQueuedOldDestinationAcrossRestart` (2533); `pendingAlbumPagesAndLiveFolderCoversStayReadOnlyAndCurrent` (5508); `phase` (5462); `phaseTwoPickerExclusionsAndHighContrastMultiSelectScreens` (1750); `phaseTwoRealPartialMoveResultRetainsFailedSelection` (2320); `phaseTwoReviewMenuAndAspectRatioPreviewsPreserveOriginals` (2065); `phaseTwoVerticalDiagonalAndKeepTrashGesturesPreserveMedia` (5232); `prepare` (72); `preview` (2095); `readExif` (3046); `realActivitySwipeQueuesThenUndoRestoresExactlyOnePhoto` (5175); `realHomeHeaderIsBelowAndroidStatusBarInset` (5918); `realMediaProviderMovesOwnedJpegWithoutRewritingBytes` (919); `realProviderCollisionPreservesExistingImageAndRenamesOnlyIncoming` (933); `realProviderExifCollisionUsesOriginalWallClockAndNumberedSuffix` (951); `realProviderPartialBatchKeepsStalePhotoPending` (4049); `realReviewLongDestinationAndActionableErrorAreReadable` (5795); `realSortHorizontalDragShowsDestinationAndCancelDoesNotQueue` (4365); `remove` (348); `renameOwned` (2351); `reopenedDiskJournalSeparatesMovedRetryableAndUnsafeSources` (1030); `repeatedApprovedWriteResultCannotMoveTheSamePhotoTwice` (3858); `retarget` (6023); `reviewGridFrame` (1431); `reviewSelectionGlyph` (1335); `reviewTiles` (1329); `samples` (1521); `scrolledReviewReturnsToExactGridOffsetAfterPreview` (5422); `select` (157); `selectBoth` (2358); `selectMediaType` (5032); `send` (4641,4715); `sequentialSystemWriteBatchesRejectStaleDestinationWithoutMovingOtherPhotos` (3929); `settingsExclusionFiltersNestedPhotosButStillAllowsTargetFolder` (2644); `settingsTreeCanIncludeAndReexcludeOneSubtreeWithoutMutatingMedia` (2790); `settleEditorInput` (425); `shadeSnapshot` (4155); `sharedAliasAndRemovePairPreservePendingMediaAcrossRelaunch` (316); `showBothTitles` (4584); `showReview` (1241); `sortingSourceAlbumAndTimeFilterPersistWithoutMediaMutations` (4870); `stage` (5233); `stageForceStopJournal` (3249); `stageKillBeforeProviderUpdate` (3362); `stageThreePhotoRestartQueue` (2997); `swipe` (5300); `systemApproval` (2392); `systemTrashedSyntheticPhotoCanBeRestoredWithBytesUnchanged` (3223); `text` (2224); `texts` (3544); `thirdPartyOwnedMediaRequiresSystemWriteConsentAndPreservesBytes` (572); `thirdPartyOwnedSystemTrashApprovalAndRestorePreservesOriginal` (801); `thirdPartyOwnedSystemTrashCancelPreservesOriginalAndQueue` (738); `tiles` (4788); `title` (4583); `trashPreflightRejectsEntireBatchAfterExternalRenameAndMissingSource` (3617); `twoFolderPairsAndKeepTrashShareOneQueueWithoutCrossModeDuplicates` (1133); `unchangedMedia` (356); `unifiedPreviewCorrectionRetainsNeighborAndExactDecision` (2205); `verifyForceStopJournal` (3289); `verifyKillBeforeProviderUpdate` (3392); `verifyPairEdgeScroll` (4684); `verifyThreePhotoRestartQueue` (3037); `visibleNotification` (4105); `visibleText` (4097); `waitForRule` (2817); `writeRequest` (5135)
 
 | Call-like token | Lines | Internal name candidates |
 |---|---|---|
 | `::captureDate` | 2937, 2983 | F011 |
-| `::hash` | 662, 968, 1039, 1139, 1232, 1796, 2072, 2212, 2800, 2943, 3257, 3625, 3710, 3944, 5517 | F011, F014, F015 |
-| `::metadata` | 661, 1040, 1231, 1797, 2071, 2211, 2801, 2942, 5516 | F011, F014 |
-| `::pagePoint` | 5605, 5609, 5615 | F011 |
-| `ActivityScenario.launch` | 181, 368, 1301, 1809, 1988, 2021, 2085, 2220, 2368, 2388, 2488, 2505, 2552, 2620, 2677, 2841, 3309, 3564, 3728, 3835, 3867, 3959, 4380, 4483, 4580, 4782, 4930, 5184, 5309, 5444, 5522, 5670, 5812, 5917, 5943 | F044, F198 |
+| `::hash` | 662, 968, 1039, 1139, 1232, 1796, 2072, 2212, 2800, 2943, 3257, 3625, 3710, 3944, 5522 | F011, F014, F015 |
+| `::metadata` | 661, 1040, 1231, 1797, 2071, 2211, 2801, 2942, 5521 | F011, F014 |
+| `::pagePoint` | 5610, 5614, 5620 | F011 |
+| `ActivityScenario.launch` | 181, 368, 1301, 1809, 1988, 2021, 2085, 2220, 2368, 2388, 2488, 2505, 2552, 2620, 2677, 2841, 3309, 3564, 3728, 3835, 3867, 3959, 4380, 4483, 4580, 4782, 4930, 5189, 5314, 5449, 5527, 5675, 5817, 5922, 5948 | F044, F198 |
 | `AndroidJUnit4::class` | 62 | External/unresolved |
 | `AppDatabase::class` | 86, 1044, 2947, 2956 | External/unresolved |
 | `AppearancePreferences.read` | 103, 161, 168 | F047, F054, F064, F065, F152 |
 | `AppearancePreferences.write` | 309 | F052, F064 |
-| `AssertionError` | 1494, 1724, 1741, 2413, 3538, 3571, 4288, 4594, 4818, 5572 | External/unresolved |
-| `AtomicInteger` | 5921 | External/unresolved |
+| `AssertionError` | 1494, 1724, 1741, 2413, 3538, 3571, 4288, 4594, 4818, 5577 | External/unresolved |
+| `AtomicInteger` | 5926 | External/unresolved |
 | `BatchReceipt` | 3371 | F043 |
 | `Bitmap.createBitmap` | 459, 483, 873, 1777 | External/unresolved |
-| `BitmapFactory.decodeFile` | 2104, 4250, 4309, 5695, 5718 | External/unresolved |
-| `BitmapFactory.decodeStream` | 5830 | External/unresolved |
-| `Boolean` | 3605, 4108, 4122, 4205, 5832 | External/unresolved |
+| `BitmapFactory.decodeFile` | 2104, 4250, 4309, 5700, 5723 | External/unresolved |
+| `BitmapFactory.decodeStream` | 5835 | External/unresolved |
+| `Boolean` | 3605, 4108, 4122, 4205, 5837 | External/unresolved |
 | `Bundle` | 3606 | External/unresolved |
 | `By.clazz` | 2156, 2560, 2728, 3545 | External/unresolved |
-| `By.desc` | 164, 204, 210, 228, 235, 250, 251, 1255, 1259, 1812, 2096, 2142, 2144, 2154, 2168, 2170, 2179, 2191, 2192, 2362, 2516, 2627, 2678, 2712, 2718, 2751, 2825, 3732, 3838, 4385, 4388, 4457, 4491, 4547, 4948, 5021, 5067, 5085, 5100, 5207, 5332, 5479, 5589, 5595, 5637, 5681, 5705, 5743, 5945 | F011 |
+| `By.desc` | 164, 204, 210, 228, 235, 250, 251, 1255, 1259, 1812, 2096, 2142, 2144, 2154, 2168, 2170, 2179, 2191, 2192, 2362, 2516, 2627, 2678, 2712, 2718, 2751, 2825, 3732, 3838, 4385, 4388, 4457, 4491, 4547, 4948, 5072, 5090, 5105, 5212, 5337, 5484, 5594, 5600, 5642, 5686, 5710, 5748, 5950 | F011 |
 | `By.descContains` | 4098, 4119 | External/unresolved |
 | `By.pkg` | 4156, 4197 | External/unresolved |
-| `By.res` | 141, 158, 165, 187, 190, 193, 194, 198, 201, 203, 207, 208, 209, 218, 222, 225, 227, 233, 237, 242, 243, 252, 254, 255, 257, 258, 260, 262, 263, 267, 271, 277, 292, 345, 349, 370, 372, 373, 378, 381, 383, 392, 393, 398, 399, 401, 403, 405, 406, 409, 1244, 1245, 1330, 1432, 1562, 1570, 1594, 1838, 1843, 1844, 1846, 1852, 1856, 1858, 1859, 1866, 1871, 1872, 1878, 1882, 1884, 1888, 1894, 1919, 1940, 1941, 1961, 1989, 2022, 2097, 2133, 2138, 2165, 2187, 2243, 2245, 2246, 2247, 2249, 2251, 2252, 2255, 2263, 2271, 2273, 2286, 2291, 2298, 2304, 2305, 2309, 2359, 2372, 2392, 2434, 2489, 2507, 2508, 2509, 2553, 2569, 2571, 2575, 2576, 2578, 2582, 2587, 2589, 2592, 2593, 2597, 2607, 2608, 2609, 2622, 2623, 2688, 2689, 2692, 2710, 2724, 2733, 2734, 2738, 2740, 2742, 2744, 2748, 2749, 2831, 2845, 2848, 2850, 2855, 2873, 2874, 2879, 3508, 3516, 3522, 3568, 3587, 3730, 3735, 4136, 4195, 4382, 4383, 4486, 4488, 4588, 4635, 4702, 4704, 4710, 4730, 4733, 4747, 4783, 4934, 4935, 4976, 5019, 5028, 5044, 5082, 5113, 5185, 5187, 5188, 5190, 5310, 5312, 5335, 5445, 5478, 5556, 5559, 5561, 5587, 5672, 5686, 5813, 5852, 5959, 5961 | External/unresolved |
-| `By.text` | 191, 202, 214, 217, 218, 226, 238, 242, 244, 245, 249, 264, 346, 352, 379, 387, 402, 407, 408, 1243, 1246, 1249, 1253, 1258, 1263, 1265, 1271, 1811, 1816, 1818, 1821, 1825, 1829, 1832, 1842, 1862, 1868, 1875, 1880, 1896, 1899, 1905, 1913, 1921, 1926, 1944, 1945, 1951, 1952, 1953, 1956, 1962, 1965, 1966, 1990, 1991, 1994, 2001, 2002, 2006, 2007, 2023, 2024, 2027, 2087, 2093, 2190, 2224, 2288, 2360, 2361, 2363, 2370, 2391, 2393, 2426, 2427, 2428, 2430, 2493, 2495, 2511, 2514, 2555, 2580, 2611, 2625, 2682, 2683, 2687, 2707, 2726, 2837, 3569, 3570, 3588, 3589, 3731, 3734, 3736, 3837, 4429, 4447, 4529, 4543, 4583, 4585, 4587, 4784, 4837, 4850, 4853, 4854, 4931, 4993, 5009, 5037, 5331, 5333, 5368, 5446, 5452, 5455, 5464, 5480, 5481, 5489, 5523, 5676, 5678, 5713, 5738, 5740, 5752, 5757, 5759, 5775, 5814, 5818, 5854, 5856, 5858, 5861, 5862, 5866, 5868, 5875, 5879, 5880, 5881, 5882, 5883, 5887, 5888, 5897, 5898, 5899, 5900, 5901, 5919, 5948, 5949, 5950, 5951, 5953, 5954, 5955, 5956, 5963 | F011 |
+| `By.res` | 141, 158, 165, 187, 190, 193, 194, 198, 201, 203, 207, 208, 209, 218, 222, 225, 227, 233, 237, 242, 243, 252, 254, 255, 257, 258, 260, 262, 263, 267, 271, 277, 292, 345, 349, 370, 372, 373, 378, 381, 383, 392, 393, 398, 399, 401, 403, 405, 406, 409, 1244, 1245, 1330, 1432, 1562, 1570, 1594, 1838, 1843, 1844, 1846, 1852, 1856, 1858, 1859, 1866, 1871, 1872, 1878, 1882, 1884, 1888, 1894, 1919, 1940, 1941, 1961, 1989, 2022, 2097, 2133, 2138, 2165, 2187, 2243, 2245, 2246, 2247, 2249, 2251, 2252, 2255, 2263, 2271, 2273, 2286, 2291, 2298, 2304, 2305, 2309, 2359, 2372, 2392, 2434, 2489, 2507, 2508, 2509, 2553, 2569, 2571, 2575, 2576, 2578, 2582, 2587, 2589, 2592, 2593, 2597, 2607, 2608, 2609, 2622, 2623, 2688, 2689, 2692, 2710, 2724, 2733, 2734, 2738, 2740, 2742, 2744, 2748, 2749, 2831, 2845, 2848, 2850, 2855, 2873, 2874, 2879, 3508, 3516, 3522, 3568, 3587, 3730, 3735, 4136, 4195, 4382, 4383, 4486, 4488, 4588, 4635, 4702, 4704, 4710, 4730, 4733, 4747, 4783, 4934, 4935, 4976, 5019, 5033, 5049, 5087, 5118, 5190, 5192, 5193, 5195, 5315, 5317, 5340, 5450, 5483, 5561, 5564, 5566, 5592, 5677, 5691, 5818, 5857, 5964, 5966 | External/unresolved |
+| `By.text` | 191, 202, 214, 217, 218, 226, 238, 242, 244, 245, 249, 264, 346, 352, 379, 387, 402, 407, 408, 1243, 1246, 1249, 1253, 1258, 1263, 1265, 1271, 1811, 1816, 1818, 1821, 1825, 1829, 1832, 1842, 1862, 1868, 1875, 1880, 1896, 1899, 1905, 1913, 1921, 1926, 1944, 1945, 1951, 1952, 1953, 1956, 1962, 1965, 1966, 1990, 1991, 1994, 2001, 2002, 2006, 2007, 2023, 2024, 2027, 2087, 2093, 2190, 2224, 2288, 2360, 2361, 2363, 2370, 2391, 2393, 2426, 2427, 2428, 2430, 2493, 2495, 2511, 2514, 2555, 2580, 2611, 2625, 2682, 2683, 2687, 2707, 2726, 2837, 3569, 3570, 3588, 3589, 3731, 3734, 3736, 3837, 4429, 4447, 4529, 4543, 4583, 4585, 4587, 4784, 4837, 4850, 4853, 4854, 4931, 4993, 5009, 5042, 5336, 5338, 5373, 5451, 5457, 5460, 5469, 5485, 5486, 5494, 5528, 5681, 5683, 5718, 5743, 5745, 5757, 5762, 5764, 5780, 5819, 5823, 5859, 5861, 5863, 5866, 5867, 5871, 5873, 5880, 5884, 5885, 5886, 5887, 5888, 5892, 5893, 5902, 5903, 5904, 5905, 5906, 5924, 5953, 5954, 5955, 5956, 5958, 5959, 5960, 5961, 5968 | F011 |
 | `By.textContains` | 2004, 4097, 4120 | External/unresolved |
-| `By.textStartsWith` | 234, 353, 354, 2408, 2876, 2881, 4942, 4953, 4962, 4966, 4983, 4986, 4997, 5000, 5017, 5032, 5033, 5091, 5101, 5108, 5110, 5115 | External/unresolved |
+| `By.textStartsWith` | 234, 353, 354, 2408, 2876, 2881, 4942, 4953, 4962, 4966, 4983, 4986, 4997, 5000, 5017, 5037, 5038, 5096, 5106, 5113, 5115, 5120 | External/unresolved |
 | `ByteBuffer.allocate` | 1464 | External/unresolved |
-| `Color.blue` | 1348, 1449, 1511, 1591, 2113, 2238, 4258, 4329, 4347, 4806, 5053, 5276, 5538, 5699, 5726, 5727, 5840 | External/unresolved |
-| `Color.green` | 1347, 1448, 1510, 1590, 2114, 2237, 4259, 4328, 4346, 4807, 5053, 5275, 5537, 5699, 5725, 5728, 5839 | F017 |
-| `Color.red` | 1346, 1447, 1509, 1589, 2113, 2236, 4259, 4327, 4345, 4806, 5053, 5274, 5536, 5699, 5725, 5727, 5839 | External/unresolved |
-| `Color.rgb` | 5428 | External/unresolved |
+| `Color.blue` | 1348, 1449, 1511, 1591, 2113, 2238, 4258, 4329, 4347, 4806, 5058, 5281, 5543, 5704, 5731, 5732, 5845 | External/unresolved |
+| `Color.green` | 1347, 1448, 1510, 1590, 2114, 2237, 4259, 4328, 4346, 4807, 5058, 5280, 5542, 5704, 5730, 5733, 5844 | F017 |
+| `Color.red` | 1346, 1447, 1509, 1589, 2113, 2236, 4259, 4327, 4345, 4806, 5058, 5279, 5541, 5704, 5730, 5732, 5844 | External/unresolved |
+| `Color.rgb` | 5433 | External/unresolved |
 | `ConsentProbeActivity.results.clear` | 3559 | F071, F076 |
 | `ConsentProbeActivity.results.poll` | 3586, 3594 | External/unresolved |
 | `ConsentProbeActivity::class` | 3563 | External/unresolved |
-| `ContentValues` | 451, 468, 499, 510, 890, 898, 1008, 1064, 1068, 1768, 1791, 2352, 3099, 3119, 3182, 3265, 3269, 3481, 3629, 4057, 6077, 6098 | External/unresolved |
+| `ContentValues` | 451, 468, 499, 510, 890, 898, 1008, 1064, 1068, 1768, 1791, 2352, 3099, 3119, 3182, 3265, 3269, 3481, 3629, 4057, 6082, 6103 | External/unresolved |
 | `ExcludedFolder` | 1801, 2784 | F043 |
 | `ExifInterface` | 492, 983, 2935, 3048 | External/unresolved |
-| `File` | 2098, 4245, 4305, 5692, 5715 | External/unresolved |
+| `File` | 2098, 4245, 4305, 5697, 5720 | External/unresolved |
 | `File.createTempFile` | 481 | External/unresolved |
-| `FolderPair` | 110, 326, 327, 1140, 1144, 1220, 1223, 1799, 2073, 2332, 2472, 2543, 2658, 2803, 3713, 4369, 4470, 4567, 4569, 4692, 4769, 4889, 5173, 5242, 5419, 5509, 5657, 5796, 5992, 6053 | F043 |
+| `FolderPair` | 110, 326, 327, 1140, 1144, 1220, 1223, 1799, 2073, 2332, 2472, 2543, 2658, 2803, 3713, 4369, 4470, 4567, 4569, 4692, 4769, 4889, 5178, 5247, 5424, 5514, 5662, 5801, 5997, 6058 | F043 |
 | `FolderRules.directoryKey` | 339 | F030 |
 | `FolderRules.isExcluded` | 2820, 2823, 2860, 2861, 2862, 2863, 2864 | F030 |
-| `FolderRules.isVisibleSource` | 2672, 2703, 2814, 6005, 6006 | F030 |
+| `FolderRules.isVisibleSource` | 2672, 2703, 2814, 6010, 6011 | F030 |
 | `FolderRules.isWithin` | 2813, 2888 | F030 |
 | `InstrumentationRegistry.getArguments` | 2905, 3458, 3468 | External/unresolved |
-| `InstrumentationRegistry.getInstrumentation` | 75, 76, 79, 83, 98, 135, 340, 582, 649, 745, 809, 1240, 1297, 1392, 1434, 1515, 1605, 1674, 1803, 1807, 2079, 2083, 2217, 2229, 2324, 2336, 2482, 2484, 2548, 2550, 2661, 2805, 3558, 3632, 3715, 3869, 3967, 4226, 4244, 4291, 4304, 4376, 4378, 4477, 4577, 4578, 4713, 4774, 4775, 4880, 4892, 5047, 5180, 5181, 5245, 5246, 5438, 5518, 5666, 5668, 5808, 5809, 5828, 5914, 5916, 5938, 5997, 6060 | External/unresolved |
-| `Int` | 3557, 5457, 5526, 5691 | External/unresolved |
+| `InstrumentationRegistry.getInstrumentation` | 75, 76, 79, 83, 98, 135, 340, 582, 649, 745, 809, 1240, 1297, 1392, 1434, 1515, 1605, 1674, 1803, 1807, 2079, 2083, 2217, 2229, 2324, 2336, 2482, 2484, 2548, 2550, 2661, 2805, 3558, 3632, 3715, 3869, 3967, 4226, 4244, 4291, 4304, 4376, 4378, 4477, 4577, 4578, 4713, 4774, 4775, 4880, 4892, 5052, 5185, 5186, 5250, 5251, 5443, 5523, 5671, 5673, 5813, 5814, 5833, 5919, 5921, 5943, 6002, 6065 | External/unresolved |
+| `Int` | 3557, 5462, 5531, 5696 | External/unresolved |
 | `IntArray` | 1463 | External/unresolved |
 | `Intent` | 3563 | External/unresolved |
-| `KeepReview` | 1160, 1170, 1281, 6095 | F043 |
-| `List` | 5427 | External/unresolved |
-| `Log.i` | 3384, 5228 | External/unresolved |
-| `MainActivity::class` | 181, 368, 1301, 1809, 1988, 2021, 2085, 2220, 2368, 2388, 2488, 2505, 2552, 2620, 2677, 2841, 3309, 3728, 3835, 3867, 3959, 4380, 4483, 4580, 4782, 4930, 5184, 5309, 5444, 5522, 5670, 5812, 5917, 5943 | External/unresolved |
+| `KeepReview` | 1160, 1170, 1281, 6100 | F043 |
+| `List` | 5432 | External/unresolved |
+| `Log.i` | 3384, 5233 | External/unresolved |
+| `MainActivity::class` | 181, 368, 1301, 1809, 1988, 2021, 2085, 2220, 2368, 2388, 2488, 2505, 2552, 2620, 2677, 2841, 3309, 3728, 3835, 3867, 3959, 4380, 4483, 4580, 4782, 4930, 5189, 5314, 5449, 5527, 5675, 5817, 5922, 5948 | External/unresolved |
 | `MediaBatchRuntime.queueLock.lock` | 3741 | External/unresolved |
 | `MediaBatchRuntime.queueLock.unlock` | 3778 | External/unresolved |
-| `MediaCatalog` | 114, 901, 2665, 2806, 4897, 5249 | F046 |
-| `MediaOperations` | 619, 693, 765, 836, 910, 924, 941, 972, 1014, 1077, 1191, 2375, 2960, 3070, 3102, 3117, 3145, 3163, 3187, 3210, 3233, 3381, 3437, 3489, 3679, 3694, 4060, 5129, 6032 | F047 |
+| `MediaCatalog` | 114, 901, 2665, 2806, 4897, 5254 | F046 |
+| `MediaOperations` | 619, 693, 765, 836, 910, 924, 941, 972, 1014, 1077, 1191, 2375, 2960, 3070, 3102, 3117, 3145, 3163, 3187, 3210, 3233, 3381, 3437, 3489, 3679, 3694, 4060, 5134, 6037 | F047 |
 | `MediaStore.Images.Media.getContentUri` | 450, 498, 889, 1767 | External/unresolved |
-| `MediaStore.createTrashRequest` | 829, 846, 3230, 3238, 3664, 3676, 5154 | External/unresolved |
-| `MediaStore.createWriteRequest` | 603, 614, 679, 3433, 3692, 3871, 3971, 3990, 4013, 4077, 5130 | External/unresolved |
+| `MediaStore.createTrashRequest` | 829, 846, 3230, 3238, 3664, 3676, 5159 | External/unresolved |
+| `MediaStore.createWriteRequest` | 603, 614, 679, 3433, 3692, 3871, 3971, 3990, 4013, 4077, 5135 | External/unresolved |
 | `MessageDigest.getInstance` | 523, 1462 | External/unresolved |
 | `Meta` | 531, 541 | F011 |
-| `MotionEvent.obtain` | 4398, 4499, 4605, 4642, 4716, 4825, 5352 | External/unresolved |
-| `OrganizerViewModel` | 3634, 3875, 3969, 5995, 6051 | F065 |
+| `MotionEvent.obtain` | 4398, 4499, 4605, 4642, 4716, 4825, 5357 | External/unresolved |
+| `OrganizerViewModel` | 3634, 3875, 3969, 6000, 6056 | F065 |
 | `Pattern.compile` | 1330, 4993 | External/unresolved |
 | `PendingDecision` | 116, 118, 551, 561 | F043 |
 | `Rect` | 1340, 1603, 1619, 1705, 3525 | F034 |
@@ -592,37 +592,37 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `Room.databaseBuilder` | 1043, 2947, 2956 | External/unresolved |
 | `Room.inMemoryDatabaseBuilder` | 86 | External/unresolved |
 | `RunWith` | 62 | External/unresolved |
-| `SortProgress` | 330, 331, 1153, 1154, 1160, 1169, 1173, 1178, 1182, 1275, 1278, 1281, 1286, 1290, 1294, 1295, 1296, 5251, 5253, 6150 | F043 |
+| `SortProgress` | 330, 331, 1153, 1154, 1160, 1169, 1173, 1178, 1182, 1275, 1278, 1281, 1286, 1290, 1294, 1295, 1296, 5256, 5258, 6155 | F043 |
 | `SortScope` | 133 | F037 |
 | `SortScope.folderKey` | 131 | F037 |
 | `String` | 3541 | External/unresolved |
-| `Suppress` | 5957 | External/unresolved |
+| `Suppress` | 5962 | External/unresolved |
 | `System.currentTimeMillis` | 4926 | External/unresolved |
-| `System.nanoTime` | 104, 317, 652, 1217, 1753, 2066, 2206, 2321, 2469, 2539, 2647, 2791, 3005, 3252, 3365, 3618, 3703, 3861, 3934, 4566, 4768, 4871, 5230, 5418, 5504, 5984, 6045, 6046, 6052 | External/unresolved |
-| `SystemClock.sleep` | 298, 440, 1416, 1492, 1552, 1658, 1721, 1985, 2019, 2047, 2123, 2239, 2698, 2763, 2821, 3318, 3385, 3404, 3536, 3748, 3795, 3847, 3886, 3909, 3955, 4112, 4153, 4213, 4228, 4285, 4421, 4433, 4442, 4520, 4540, 4592, 4612, 4615, 4622, 4653, 4660, 4667, 4725, 4731, 4741, 4816, 4836, 4843, 4904, 4915, 5056, 5076, 5088, 5191, 5203, 5214, 5284, 5291, 5363, 5546, 5570, 5601, 5641, 5708, 5849, 5972 | External/unresolved |
-| `SystemClock.uptimeMillis` | 289, 299, 429, 441, 1380, 1417, 1481, 1493, 1505, 1553, 1585, 1659, 1675, 1722, 1983, 1985, 2017, 2019, 2045, 2047, 2099, 2124, 2226, 2240, 2695, 2696, 2760, 2762, 2818, 2819, 3310, 3311, 3399, 3401, 3511, 3514, 3523, 3744, 3745, 3789, 3791, 3845, 3846, 3883, 3884, 3907, 3908, 3953, 3954, 4109, 4113, 4206, 4214, 4276, 4284, 4287, 4396, 4399, 4500, 4515, 4603, 4605, 4620, 4622, 4640, 4642, 4665, 4667, 4714, 4716, 4729, 4731, 4738, 4740, 4789, 4817, 4823, 4825, 4898, 4900, 4912, 4913, 5042, 5057, 5074, 5075, 5086, 5087, 5200, 5202, 5211, 5213, 5261, 5285, 5289, 5291, 5350, 5352, 5540, 5547, 5555, 5571, 5592, 5594, 5631, 5642, 5823, 5850, 5964, 5966, 6020, 6022 | External/unresolved |
+| `System.nanoTime` | 104, 317, 652, 1217, 1753, 2066, 2206, 2321, 2469, 2539, 2647, 2791, 3005, 3252, 3365, 3618, 3703, 3861, 3934, 4566, 4768, 4871, 5235, 5423, 5509, 5989, 6050, 6051, 6057 | External/unresolved |
+| `SystemClock.sleep` | 298, 440, 1416, 1492, 1552, 1658, 1721, 1985, 2019, 2047, 2123, 2239, 2698, 2763, 2821, 3318, 3385, 3404, 3536, 3748, 3795, 3847, 3886, 3909, 3955, 4112, 4153, 4213, 4228, 4285, 4421, 4433, 4442, 4520, 4540, 4592, 4612, 4615, 4622, 4653, 4660, 4667, 4725, 4731, 4741, 4816, 4836, 4843, 4904, 4915, 5061, 5081, 5093, 5196, 5208, 5219, 5289, 5296, 5368, 5551, 5575, 5606, 5646, 5713, 5854, 5977 | External/unresolved |
+| `SystemClock.uptimeMillis` | 289, 299, 429, 441, 1380, 1417, 1481, 1493, 1505, 1553, 1585, 1659, 1675, 1722, 1983, 1985, 2017, 2019, 2045, 2047, 2099, 2124, 2226, 2240, 2695, 2696, 2760, 2762, 2818, 2819, 3310, 3311, 3399, 3401, 3511, 3514, 3523, 3744, 3745, 3789, 3791, 3845, 3846, 3883, 3884, 3907, 3908, 3953, 3954, 4109, 4113, 4206, 4214, 4276, 4284, 4287, 4396, 4399, 4500, 4515, 4603, 4605, 4620, 4622, 4640, 4642, 4665, 4667, 4714, 4716, 4729, 4731, 4738, 4740, 4789, 4817, 4823, 4825, 4898, 4900, 4912, 4913, 5047, 5062, 5079, 5080, 5091, 5092, 5205, 5207, 5216, 5218, 5266, 5290, 5294, 5296, 5355, 5357, 5545, 5552, 5560, 5576, 5597, 5599, 5636, 5647, 5828, 5855, 5969, 5971, 6025, 6027 | External/unresolved |
 | `Triple` | 558, 877, 880, 883 | External/unresolved |
-| `UiDevice.getInstance` | 75, 98, 135, 340, 1240, 1803, 2079, 2217, 2336, 2484, 2550, 2675, 2805, 3558, 3715, 4226, 4244, 4291, 4304, 4378, 4481, 4578, 4775, 4892, 5180, 5246, 5439, 5519, 5668, 5808, 5916, 5942 | External/unresolved |
+| `UiDevice.getInstance` | 75, 98, 135, 340, 1240, 1803, 2079, 2217, 2336, 2484, 2550, 2675, 2805, 3558, 3715, 4226, 4244, 4291, 4304, 4378, 4481, 4578, 4775, 4892, 5185, 5251, 5444, 5524, 5673, 5813, 5921, 5947 | External/unresolved |
 | `UiObject2` | 3498, 3507 | External/unresolved |
-| `Until.findObject` | 136, 341, 1243, 1249, 1253, 1258, 1259, 1263, 1265, 1271, 1811, 1812, 1816, 1818, 1821, 1825, 1832, 1838, 1846, 1852, 1856, 1858, 1859, 1862, 1871, 1872, 1875, 1882, 1884, 1896, 1899, 1905, 1913, 1919, 1921, 1926, 1940, 1941, 1944, 1945, 1951, 1952, 1953, 1956, 1961, 1962, 1965, 1966, 1990, 1991, 1994, 2001, 2002, 2004, 2006, 2007, 2023, 2024, 2027, 2087, 2093, 2096, 2097, 2142, 2144, 2154, 2156, 2168, 2170, 2179, 2221, 2360, 2361, 2362, 2363, 2370, 2372, 2391, 2392, 2393, 2412, 2426, 2427, 2428, 2430, 2434, 2493, 2495, 2511, 2513, 2516, 2555, 2571, 2580, 2589, 2597, 2611, 2625, 2627, 2678, 2682, 2683, 2687, 2688, 2689, 2692, 2707, 2712, 2718, 2726, 2734, 2744, 2751, 2825, 2837, 2845, 2848, 2850, 2876, 2881, 3568, 3569, 3570, 3731, 3732, 3734, 3735, 3736, 3837, 3838, 4385, 4388, 4491, 4583, 4634, 4784, 4837, 4850, 4853, 4931, 4942, 4947, 4953, 4962, 4966, 4975, 4983, 4986, 4993, 4997, 5000, 5009, 5017, 5021, 5028, 5032, 5033, 5037, 5044, 5067, 5082, 5085, 5091, 5100, 5101, 5108, 5110, 5115, 5207, 5332, 5333, 5446, 5452, 5455, 5464, 5478, 5479, 5480, 5481, 5489, 5523, 5589, 5676, 5678, 5681, 5686, 5705, 5713, 5738, 5740, 5743, 5752, 5757, 5759, 5775, 5818, 5854, 5856, 5858, 5861, 5862, 5866, 5868, 5875, 5879, 5880, 5881, 5882, 5883, 5887, 5888, 5897, 5898, 5899, 5900, 5901, 5919, 5945, 5949, 5950, 5951, 5953, 5955, 5956 | External/unresolved |
+| `Until.findObject` | 136, 341, 1243, 1249, 1253, 1258, 1259, 1263, 1265, 1271, 1811, 1812, 1816, 1818, 1821, 1825, 1832, 1838, 1846, 1852, 1856, 1858, 1859, 1862, 1871, 1872, 1875, 1882, 1884, 1896, 1899, 1905, 1913, 1919, 1921, 1926, 1940, 1941, 1944, 1945, 1951, 1952, 1953, 1956, 1961, 1962, 1965, 1966, 1990, 1991, 1994, 2001, 2002, 2004, 2006, 2007, 2023, 2024, 2027, 2087, 2093, 2096, 2097, 2142, 2144, 2154, 2156, 2168, 2170, 2179, 2221, 2360, 2361, 2362, 2363, 2370, 2372, 2391, 2392, 2393, 2412, 2426, 2427, 2428, 2430, 2434, 2493, 2495, 2511, 2513, 2516, 2555, 2571, 2580, 2589, 2597, 2611, 2625, 2627, 2678, 2682, 2683, 2687, 2688, 2689, 2692, 2707, 2712, 2718, 2726, 2734, 2744, 2751, 2825, 2837, 2845, 2848, 2850, 2876, 2881, 3568, 3569, 3570, 3731, 3732, 3734, 3735, 3736, 3837, 3838, 4385, 4388, 4491, 4583, 4634, 4784, 4837, 4850, 4853, 4931, 4942, 4947, 4953, 4962, 4966, 4975, 4983, 4986, 4993, 4997, 5000, 5009, 5017, 5033, 5037, 5038, 5042, 5049, 5072, 5087, 5090, 5096, 5105, 5106, 5113, 5115, 5120, 5212, 5337, 5338, 5451, 5457, 5460, 5469, 5483, 5484, 5485, 5486, 5494, 5528, 5594, 5681, 5683, 5686, 5691, 5710, 5718, 5743, 5745, 5748, 5757, 5762, 5764, 5780, 5823, 5859, 5861, 5863, 5866, 5867, 5871, 5873, 5880, 5884, 5885, 5886, 5887, 5888, 5892, 5893, 5902, 5903, 5904, 5905, 5906, 5924, 5950, 5954, 5955, 5956, 5958, 5960, 5961 | External/unresolved |
 | `Until.findObjects` | 2560, 2728 | External/unresolved |
-| `Until.gone` | 146, 150, 1829, 1842, 1844, 1866, 1868, 1878, 1880, 1888, 2304, 2305, 3508, 4447, 4543, 5331 | External/unresolved |
-| `Until.hasObject` | 1255, 2186, 2569, 2575, 2578, 2587, 2592, 2733, 2738, 2740, 4429, 4529, 5019, 5113, 5368, 5637 | External/unresolved |
+| `Until.gone` | 146, 150, 1829, 1842, 1844, 1866, 1868, 1878, 1880, 1888, 2304, 2305, 3508, 4447, 4543, 5336 | External/unresolved |
+| `Until.hasObject` | 1255, 2186, 2569, 2575, 2578, 2587, 2592, 2733, 2738, 2740, 4429, 4529, 5019, 5118, 5373, 5642 | External/unresolved |
 | `Uri` | 448, 480 | External/unresolved |
 | `Uri.parse` | 576, 587, 646, 658, 742, 750, 806, 814, 2323, 2328, 3040, 3291, 3292, 3293, 3394, 3705, 3707, 4883, 4885 | External/unresolved |
 | `WindowInsets.Type.ime` | 427, 434 | External/unresolved |
-| `WindowInsets.Type.statusBars` | 5924 | External/unresolved |
+| `WindowInsets.Type.statusBars` | 5929 | External/unresolved |
 | `a.toString` | 177, 357, 414 | External/unresolved |
-| `accepted.await` | 6015 | External/unresolved |
-| `accepted.complete` | 6014 | External/unresolved |
-| `acceptedBrowse.await` | 6149 | External/unresolved |
-| `acceptedBrowse.complete` | 6147 | External/unresolved |
+| `accepted.await` | 6020 | External/unresolved |
+| `accepted.complete` | 6019 | External/unresolved |
+| `acceptedBrowse.await` | 6154 | External/unresolved |
+| `acceptedBrowse.complete` | 6152 | External/unresolved |
 | `activity.ask` | 3566 | F023 |
 | `activity.close` | 3772 | F100 |
 | `activity.window.insetsController?.hide` | 427 | External/unresolved |
 | `after.filterNot` | 4745 | External/unresolved |
 | `after.indexOf` | 4744 | External/unresolved |
-| `after.photos.single` | 6143 | External/unresolved |
+| `after.photos.single` | 6148 | External/unresolved |
 | `all.any` | 2808 | External/unresolved |
 | `all.filter` | 2812 | External/unresolved |
 | `allPending` | 675, 690, 720, 990, 1057, 1078, 1094, 1100, 1114, 1187, 1198, 2959, 2965 | F040 |
@@ -630,93 +630,93 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `allowMainThreadQueries` | 87, 1045, 2948, 2957 | External/unresolved |
 | `altered.toString` | 1020 | External/unresolved |
 | `android.app.NotificationManager::class` | 3737 | External/unresolved |
-| `android.os.ParcelFileDescriptor.AutoCloseInputStream` | 5827 | External/unresolved |
+| `android.os.ParcelFileDescriptor.AutoCloseInputStream` | 5832 | External/unresolved |
 | `android.util.Base64.decode` | 870 | F048, F052 |
 | `android.util.Size` | 904 | External/unresolved |
-| `any` | 2701, 2775, 4098, 4099, 4196, 4197, 5903 | External/unresolved |
-| `apply` | 451, 468, 492, 499, 510, 890, 898, 1008, 1064, 1068, 1768, 1791, 2352, 3099, 3119, 3182, 3265, 3269, 3481, 3606, 3629, 4057, 6077, 6098 | F069, F073 |
+| `any` | 2701, 2775, 4098, 4099, 4196, 4197, 5908 | External/unresolved |
+| `apply` | 451, 468, 492, 499, 510, 890, 898, 1008, 1064, 1068, 1768, 1791, 2352, 3099, 3119, 3182, 3265, 3269, 3481, 3606, 3629, 4057, 6082, 6103 | F069, F073 |
 | `approve.click` | 2407, 3743 | F011 |
-| `archived.copy` | 5894 | External/unresolved |
-| `arrayOf` | 532, 553, 590, 665, 753, 817, 2339, 3610, 3721, 4919, 5410, 5413 | External/unresolved |
+| `archived.copy` | 5899 | External/unresolved |
+| `arrayOf` | 532, 553, 590, 665, 753, 817, 2339, 3610, 3721, 4919, 5415, 5418 | External/unresolved |
 | `asFolderRules` | 2809, 2820, 2823, 2860, 2861, 2862, 2863, 2864 | F043 |
-| `assertArrayEquals` | 914, 929, 944, 948, 2972, 3667, 3697, 4080, 5766, 5779 | External/unresolved |
-| `assertBlueSyntheticPhotoVisible` | 4280, 4448, 5193, 5688 | F011 |
+| `assertArrayEquals` | 914, 929, 944, 948, 2972, 3667, 3697, 4080, 5771, 5784 | External/unresolved |
+| `assertBlueSyntheticPhotoVisible` | 4280, 4448, 5198, 5693 | F011 |
 | `assertDraggedLabelIsVisiblyOnScreen` | 4431 | F011 |
-| `assertEquals` | 115, 161, 168, 169, 170, 171, 172, 174, 175, 357, 358, 359, 360, 361, 363, 364, 381, 388, 389, 595, 606, 608, 609, 610, 617, 621, 625, 626, 627, 628, 636, 660, 671, 675, 682, 685, 687, 689, 695, 697, 702, 703, 705, 706, 712, 714, 718, 732, 759, 773, 774, 778, 784, 786, 788, 796, 822, 832, 838, 849, 852, 854, 863, 898, 902, 903, 911, 912, 913, 925, 928, 930, 942, 943, 945, 964, 965, 966, 967, 974, 976, 977, 978, 979, 980, 985, 987, 1008, 1016, 1021, 1024, 1025, 1026, 1027, 1057, 1064, 1068, 1071, 1072, 1073, 1078, 1084, 1091, 1094, 1099, 1102, 1103, 1105, 1111, 1113, 1118, 1119, 1120, 1121, 1123, 1125, 1162, 1163, 1184, 1185, 1186, 1187, 1193, 1195, 1196, 1197, 1198, 1200, 1201, 1202, 1203, 1204, 1207, 1292, 1294, 1295, 1296, 1305, 1308, 1315, 1316, 1318, 1404, 1791, 1958, 1986, 2020, 2048, 2050, 2052, 2054, 2153, 2160, 2161, 2177, 2178, 2195, 2196, 2270, 2280, 2281, 2306, 2311, 2312, 2343, 2352, 2355, 2356, 2377, 2378, 2379, 2380, 2397, 2398, 2399, 2421, 2422, 2423, 2425, 2437, 2438, 2439, 2440, 2441, 2442, 2443, 2444, 2458, 2498, 2518, 2520, 2522, 2524, 2604, 2605, 2615, 2616, 2617, 2629, 2631, 2633, 2635, 2765, 2771, 2776, 2778, 2779, 2780, 2822, 2893, 2894, 2937, 2959, 2962, 2963, 2964, 2969, 2970, 2971, 2974, 2976, 2978, 2981, 3016, 3058, 3062, 3063, 3064, 3065, 3066, 3067, 3073, 3074, 3075, 3079, 3080, 3081, 3082, 3083, 3084, 3099, 3103, 3105, 3106, 3107, 3125, 3127, 3128, 3129, 3131, 3151, 3153, 3154, 3155, 3156, 3157, 3159, 3164, 3165, 3167, 3168, 3169, 3182, 3185, 3189, 3190, 3193, 3194, 3195, 3196, 3197, 3209, 3212, 3213, 3217, 3219, 3220, 3231, 3235, 3239, 3241, 3242, 3265, 3269, 3323, 3327, 3333, 3335, 3336, 3337, 3338, 3339, 3340, 3341, 3408, 3409, 3410, 3414, 3423, 3424, 3425, 3426, 3427, 3428, 3436, 3438, 3440, 3444, 3445, 3446, 3447, 3484, 3491, 3492, 3629, 3638, 3641, 3643, 3644, 3647, 3649, 3651, 3653, 3665, 3668, 3677, 3680, 3693, 3695, 3696, 3725, 3759, 3761, 3767, 3769, 3786, 3787, 3788, 3801, 3807, 3816, 3817, 3872, 3874, 3891, 3893, 3894, 3901, 3917, 3918, 3919, 3920, 3964, 3974, 3982, 3983, 3984, 3985, 3986, 3987, 3988, 3993, 4006, 4007, 4008, 4009, 4016, 4023, 4024, 4025, 4032, 4033, 4034, 4035, 4037, 4038, 4039, 4057, 4062, 4063, 4065, 4066, 4067, 4068, 4078, 4079, 4081, 4451, 4452, 4550, 4552, 4623, 4627, 4628, 4629, 4661, 4668, 4734, 4745, 4748, 4751, 4752, 4753, 4755, 4756, 4821, 4861, 4907, 4909, 4923, 5077, 5090, 5098, 5102, 5121, 5131, 5132, 5133, 5134, 5135, 5137, 5138, 5139, 5144, 5147, 5148, 5151, 5153, 5156, 5157, 5166, 5218, 5250, 5292, 5391, 5396, 5398, 5399, 5488, 5491, 5493, 5494, 5621, 5623, 5624, 5732, 5754, 5763, 5765, 5777, 5778, 5870, 5871, 5872, 5885, 5889, 5890, 5891, 5904, 5905, 5960, 5962, 5974, 6016, 6025, 6029, 6030, 6034, 6035, 6036, 6077, 6087, 6098, 6105, 6106, 6114, 6128, 6130, 6134, 6150, 6171 | External/unresolved |
-| `assertFalse` | 764, 775, 782, 827, 851, 1156, 1159, 1180, 1205, 2190, 2191, 2192, 2247, 2288, 2424, 2702, 2772, 2863, 2864, 2999, 3240, 3251, 3364, 3640, 3648, 3652, 3666, 3804, 3888, 3911, 3957, 4854, 5146, 5155, 6006, 6010, 6084, 6104, 6113, 6118, 6121, 6145, 6161, 6166 | External/unresolved |
-| `assertNoDecisions` | 5330, 5343 | F011 |
-| `assertNotEquals` | 946, 2420, 3166, 3828, 5469, 5473, 6112 | External/unresolved |
-| `assertNotNull` | 577, 647, 743, 771, 807, 1022, 1092, 1104, 1171, 1175, 1199, 1242, 1248, 1252, 1263, 1270, 1293, 1403, 1810, 1813, 1815, 1817, 1822, 1824, 1831, 1855, 1862, 1875, 1895, 1900, 1904, 1912, 1920, 1926, 1990, 1994, 2001, 2002, 2003, 2007, 2023, 2027, 2092, 2097, 2360, 2363, 2370, 2372, 2426, 2427, 2428, 2434, 2490, 2492, 2494, 2506, 2510, 2512, 2515, 2554, 2562, 2564, 2579, 2588, 2598, 2606, 2610, 2621, 2624, 2626, 2679, 2681, 2684, 2686, 2690, 2693, 2708, 2711, 2719, 2725, 2731, 2745, 2747, 2750, 2847, 2875, 2880, 3135, 3214, 3218, 4381, 4384, 4484, 4489, 4784, 4837, 4850, 4852, 4860, 4924, 4934, 4942, 4952, 4961, 4965, 4983, 4985, 4992, 4997, 5002, 5009, 5017, 5032, 5067, 5108, 5110, 5115, 5186, 5187, 5188, 5205, 5208, 5310, 5333, 5385, 5446, 5452, 5454, 5463, 5477, 5479, 5481, 5489, 5589, 5673, 5675, 5677, 5683, 5685, 5737, 5741, 5744, 5751, 5756, 5760, 5774, 5853, 5855, 5857, 5860, 5863, 5865, 5867, 5879, 5883, 5888, 5898, 5901, 5920, 5946, 5949, 5950, 5951, 5955 | External/unresolved |
-| `assertNull` | 177, 178, 394, 395, 411, 623, 624, 698, 709, 840, 841, 915, 926, 927, 975, 1017, 1018, 1080, 1085, 1086, 1112, 1164, 1165, 1194, 2194, 2279, 2295, 2436, 2716, 2767, 2891, 2892, 3132, 3133, 3160, 3161, 3170, 3236, 3320, 3418, 3420, 3441, 3442, 3490, 3636, 3645, 3682, 3698, 3815, 3889, 3915, 3980, 4022, 4031, 4064, 4449, 4548, 5089, 5097, 5119, 5120, 5140, 5152, 5216, 5303, 5304, 5386, 5392, 5394, 5395, 5902, 6011, 6037, 6085, 6086, 6123, 6124, 6125, 6152, 6153, 6158, 6168, 6169, 6170 | External/unresolved |
+| `assertEquals` | 115, 161, 168, 169, 170, 171, 172, 174, 175, 357, 358, 359, 360, 361, 363, 364, 381, 388, 389, 595, 606, 608, 609, 610, 617, 621, 625, 626, 627, 628, 636, 660, 671, 675, 682, 685, 687, 689, 695, 697, 702, 703, 705, 706, 712, 714, 718, 732, 759, 773, 774, 778, 784, 786, 788, 796, 822, 832, 838, 849, 852, 854, 863, 898, 902, 903, 911, 912, 913, 925, 928, 930, 942, 943, 945, 964, 965, 966, 967, 974, 976, 977, 978, 979, 980, 985, 987, 1008, 1016, 1021, 1024, 1025, 1026, 1027, 1057, 1064, 1068, 1071, 1072, 1073, 1078, 1084, 1091, 1094, 1099, 1102, 1103, 1105, 1111, 1113, 1118, 1119, 1120, 1121, 1123, 1125, 1162, 1163, 1184, 1185, 1186, 1187, 1193, 1195, 1196, 1197, 1198, 1200, 1201, 1202, 1203, 1204, 1207, 1292, 1294, 1295, 1296, 1305, 1308, 1315, 1316, 1318, 1404, 1791, 1958, 1986, 2020, 2048, 2050, 2052, 2054, 2153, 2160, 2161, 2177, 2178, 2195, 2196, 2270, 2280, 2281, 2306, 2311, 2312, 2343, 2352, 2355, 2356, 2377, 2378, 2379, 2380, 2397, 2398, 2399, 2421, 2422, 2423, 2425, 2437, 2438, 2439, 2440, 2441, 2442, 2443, 2444, 2458, 2498, 2518, 2520, 2522, 2524, 2604, 2605, 2615, 2616, 2617, 2629, 2631, 2633, 2635, 2765, 2771, 2776, 2778, 2779, 2780, 2822, 2893, 2894, 2937, 2959, 2962, 2963, 2964, 2969, 2970, 2971, 2974, 2976, 2978, 2981, 3016, 3058, 3062, 3063, 3064, 3065, 3066, 3067, 3073, 3074, 3075, 3079, 3080, 3081, 3082, 3083, 3084, 3099, 3103, 3105, 3106, 3107, 3125, 3127, 3128, 3129, 3131, 3151, 3153, 3154, 3155, 3156, 3157, 3159, 3164, 3165, 3167, 3168, 3169, 3182, 3185, 3189, 3190, 3193, 3194, 3195, 3196, 3197, 3209, 3212, 3213, 3217, 3219, 3220, 3231, 3235, 3239, 3241, 3242, 3265, 3269, 3323, 3327, 3333, 3335, 3336, 3337, 3338, 3339, 3340, 3341, 3408, 3409, 3410, 3414, 3423, 3424, 3425, 3426, 3427, 3428, 3436, 3438, 3440, 3444, 3445, 3446, 3447, 3484, 3491, 3492, 3629, 3638, 3641, 3643, 3644, 3647, 3649, 3651, 3653, 3665, 3668, 3677, 3680, 3693, 3695, 3696, 3725, 3759, 3761, 3767, 3769, 3786, 3787, 3788, 3801, 3807, 3816, 3817, 3872, 3874, 3891, 3893, 3894, 3901, 3917, 3918, 3919, 3920, 3964, 3974, 3982, 3983, 3984, 3985, 3986, 3987, 3988, 3993, 4006, 4007, 4008, 4009, 4016, 4023, 4024, 4025, 4032, 4033, 4034, 4035, 4037, 4038, 4039, 4057, 4062, 4063, 4065, 4066, 4067, 4068, 4078, 4079, 4081, 4451, 4452, 4550, 4552, 4623, 4627, 4628, 4629, 4661, 4668, 4734, 4745, 4748, 4751, 4752, 4753, 4755, 4756, 4821, 4861, 4907, 4909, 4923, 5082, 5095, 5103, 5107, 5126, 5136, 5137, 5138, 5139, 5140, 5142, 5143, 5144, 5149, 5152, 5153, 5156, 5158, 5161, 5162, 5171, 5223, 5255, 5297, 5396, 5401, 5403, 5404, 5493, 5496, 5498, 5499, 5626, 5628, 5629, 5737, 5759, 5768, 5770, 5782, 5783, 5875, 5876, 5877, 5890, 5894, 5895, 5896, 5909, 5910, 5965, 5967, 5979, 6021, 6030, 6034, 6035, 6039, 6040, 6041, 6082, 6092, 6103, 6110, 6111, 6119, 6133, 6135, 6139, 6155, 6176 | External/unresolved |
+| `assertFalse` | 764, 775, 782, 827, 851, 1156, 1159, 1180, 1205, 2190, 2191, 2192, 2247, 2288, 2424, 2702, 2772, 2863, 2864, 2999, 3240, 3251, 3364, 3640, 3648, 3652, 3666, 3804, 3888, 3911, 3957, 4854, 5151, 5160, 6011, 6015, 6089, 6109, 6118, 6123, 6126, 6150, 6166, 6171 | External/unresolved |
+| `assertNoDecisions` | 5335, 5348 | F011 |
+| `assertNotEquals` | 946, 2420, 3166, 3828, 5474, 5478, 6117 | External/unresolved |
+| `assertNotNull` | 577, 647, 743, 771, 807, 1022, 1092, 1104, 1171, 1175, 1199, 1242, 1248, 1252, 1263, 1270, 1293, 1403, 1810, 1813, 1815, 1817, 1822, 1824, 1831, 1855, 1862, 1875, 1895, 1900, 1904, 1912, 1920, 1926, 1990, 1994, 2001, 2002, 2003, 2007, 2023, 2027, 2092, 2097, 2360, 2363, 2370, 2372, 2426, 2427, 2428, 2434, 2490, 2492, 2494, 2506, 2510, 2512, 2515, 2554, 2562, 2564, 2579, 2588, 2598, 2606, 2610, 2621, 2624, 2626, 2679, 2681, 2684, 2686, 2690, 2693, 2708, 2711, 2719, 2725, 2731, 2745, 2747, 2750, 2847, 2875, 2880, 3135, 3214, 3218, 4381, 4384, 4484, 4489, 4784, 4837, 4850, 4852, 4860, 4924, 4934, 4942, 4952, 4961, 4965, 4983, 4985, 4992, 4997, 5002, 5009, 5017, 5037, 5072, 5113, 5115, 5120, 5191, 5192, 5193, 5210, 5213, 5315, 5338, 5390, 5451, 5457, 5459, 5468, 5482, 5484, 5486, 5494, 5594, 5678, 5680, 5682, 5688, 5690, 5742, 5746, 5749, 5756, 5761, 5765, 5779, 5858, 5860, 5862, 5865, 5868, 5870, 5872, 5884, 5888, 5893, 5903, 5906, 5925, 5951, 5954, 5955, 5956, 5960 | External/unresolved |
+| `assertNull` | 177, 178, 394, 395, 411, 623, 624, 698, 709, 840, 841, 915, 926, 927, 975, 1017, 1018, 1080, 1085, 1086, 1112, 1164, 1165, 1194, 2194, 2279, 2295, 2436, 2716, 2767, 2891, 2892, 3132, 3133, 3160, 3161, 3170, 3236, 3320, 3418, 3420, 3441, 3442, 3490, 3636, 3645, 3682, 3698, 3815, 3889, 3915, 3980, 4022, 4031, 4064, 4449, 4548, 5094, 5102, 5124, 5125, 5145, 5157, 5221, 5308, 5309, 5391, 5397, 5399, 5400, 5907, 6016, 6042, 6090, 6091, 6128, 6129, 6130, 6157, 6158, 6163, 6173, 6174, 6175 | External/unresolved |
 | `assertOrganizerUnchanged` | 272, 278, 302 | F011 |
 | `assertThemedPhotoStatusBar` | 195, 215, 239, 246, 301, 4939, 5010 | F013 |
-| `assertTrue` | 132, 145, 149, 212, 284, 300, 772, 834, 843, 906, 947, 990, 1019, 1023, 1087, 1093, 1155, 1170, 1174, 1179, 1254, 1274, 1277, 1280, 1285, 1288, 1400, 1571, 1729, 1747, 1786, 1828, 1841, 1865, 1867, 1877, 1879, 1887, 1950, 1964, 1987, 2000, 2103, 2125, 2189, 2274, 2304, 2305, 2373, 2396, 2405, 2568, 2574, 2577, 2586, 2591, 2667, 2669, 2671, 2700, 2732, 2737, 2739, 2741, 2755, 2774, 2808, 2835, 2860, 2861, 2862, 2887, 3104, 3124, 3126, 3152, 3191, 3232, 3272, 3324, 3329, 3372, 3416, 3579, 3637, 3646, 3678, 3683, 3749, 3756, 3762, 3774, 3797, 3825, 3833, 3879, 3978, 4001, 4020, 4149, 4177, 4182, 4233, 4248, 4255, 4307, 4313, 4332, 4351, 4403, 4428, 4446, 4456, 4504, 4527, 4541, 4546, 4599, 4606, 4626, 4645, 4663, 4671, 4708, 4712, 4717, 4732, 4743, 4828, 4925, 4927, 5005, 5018, 5045, 5059, 5062, 5073, 5112, 5150, 5196, 5296, 5331, 5355, 5367, 5449, 5467, 5472, 5475, 5476, 5579, 5643, 5694, 5709, 5717, 5731, 5851, 5886, 5903, 5926, 5927, 6005, 6015, 6071, 6080, 6101, 6129, 6135, 6144, 6148, 6157 | External/unresolved |
+| `assertTrue` | 132, 145, 149, 212, 284, 300, 772, 834, 843, 906, 947, 990, 1019, 1023, 1087, 1093, 1155, 1170, 1174, 1179, 1254, 1274, 1277, 1280, 1285, 1288, 1400, 1571, 1729, 1747, 1786, 1828, 1841, 1865, 1867, 1877, 1879, 1887, 1950, 1964, 1987, 2000, 2103, 2125, 2189, 2274, 2304, 2305, 2373, 2396, 2405, 2568, 2574, 2577, 2586, 2591, 2667, 2669, 2671, 2700, 2732, 2737, 2739, 2741, 2755, 2774, 2808, 2835, 2860, 2861, 2862, 2887, 3104, 3124, 3126, 3152, 3191, 3232, 3272, 3324, 3329, 3372, 3416, 3579, 3637, 3646, 3678, 3683, 3749, 3756, 3762, 3774, 3797, 3825, 3833, 3879, 3978, 4001, 4020, 4149, 4177, 4182, 4233, 4248, 4255, 4307, 4313, 4332, 4351, 4403, 4428, 4446, 4456, 4504, 4527, 4541, 4546, 4599, 4606, 4626, 4645, 4663, 4671, 4708, 4712, 4717, 4732, 4743, 4828, 4925, 4927, 5005, 5018, 5026, 5050, 5064, 5067, 5078, 5117, 5155, 5201, 5301, 5336, 5360, 5372, 5454, 5472, 5477, 5480, 5481, 5584, 5648, 5699, 5714, 5722, 5736, 5856, 5891, 5908, 5931, 5932, 6010, 6020, 6076, 6085, 6106, 6134, 6140, 6149, 6153, 6162 | External/unresolved |
 | `associateBy` | 1330 | External/unresolved |
 | `associateWith` | 336, 337, 968, 1139, 1231, 2797, 2942, 2943, 3625, 3944 | External/unresolved |
-| `automation.grantRuntimePermission` | 4377, 5248 | External/unresolved |
-| `automation.injectInputEvent` | 4404, 4606, 4645, 4717, 4828, 5355 | External/unresolved |
-| `automation.takeScreenshot` | 4799, 5266 | External/unresolved |
+| `automation.grantRuntimePermission` | 4377, 5253 | External/unresolved |
+| `automation.injectInputEvent` | 4404, 4606, 4645, 4717, 4828, 5360 | External/unresolved |
+| `automation.takeScreenshot` | 4799, 5271 | External/unresolved |
 | `available.any` | 2668 | External/unresolved |
 | `available.indexOfFirst` | 2670 | External/unresolved |
 | `awaitBlueSyntheticPhotoVisible` | 2715, 2752, 4386, 4493, 4545 | F011 |
-| `awaitColor` | 5584, 5585, 5605, 5609, 5615, 5629, 5644 | F011 |
-| `awaitCursor` | 5318, 5322, 5328, 5339, 5342, 5384, 5390 | F011 |
+| `awaitColor` | 5589, 5590, 5610, 5614, 5620, 5634, 5649 | F011 |
+| `awaitCursor` | 5323, 5327, 5333, 5344, 5347, 5389, 5395 | F011 |
 | `awaitDecodedContrastTiles` | 1897, 1933, 1997 | F011 |
 | `awaitDismissed` | 198, 218, 222, 242, 249, 267 | F011 |
 | `awaitExpandedContrastGrid` | 2034 | F011 |
 | `awaitExpandedSelectedUris` | 2028 | F011 |
 | `awaitIdle` | 3979, 4002, 4021, 4030 | F011 |
-| `awaitNativeAction` | 1738, 1949, 1963, 2834, 5039, 5061, 5064 | F012 |
+| `awaitNativeAction` | 1738, 1949, 1963, 2834, 5024, 5044, 5066, 5069 | F012 |
 | `awaitNotification` | 4125, 4130, 4141 | F011 |
 | `awaitNotificationShade` | 3834, 4150 | F011 |
 | `awaitPhotoColor` | 2259, 2278, 2294 | F011 |
 | `awaitReviewCheckedTiles` | 1567, 1908, 1914, 1922, 1930, 1946, 1957, 1967, 1995, 4856 | F011 |
-| `awaitReviewExecute` | 205, 229, 1260, 1266, 1746, 1902, 1910, 1917, 1924, 1934, 1954, 1960, 1968, 1992, 1998, 2008, 2025, 2030, 2371, 2433, 5746, 5753, 5762, 5776 | F011 |
-| `awaitReviewGridFrame` | 5447, 5456, 5465, 5471, 5486 | F011 |
+| `awaitReviewExecute` | 205, 229, 1260, 1266, 1746, 1902, 1910, 1917, 1924, 1934, 1954, 1960, 1968, 1992, 1998, 2008, 2025, 2030, 2371, 2433, 5751, 5758, 5767, 5781 | F011 |
+| `awaitReviewGridFrame` | 5452, 5461, 5470, 5476, 5491 | F011 |
 | `awaitReviewSelectAllState` | 1728, 1916, 1932, 1996, 2029 | F011 |
 | `awaitRowInShade` | 4170, 4173 | F011 |
-| `awaitShade` | 5313, 5317, 5321, 5327, 5336, 5338, 5341, 5383, 5389 | F011 |
+| `awaitShade` | 5318, 5322, 5326, 5332, 5341, 5343, 5346, 5388, 5394 | F011 |
 | `awaitStableHomeControl` | 1843, 1894, 1989, 2022, 2359, 2607, 2622, 3730 | F011 |
-| `awaitText` | 4936, 4937, 4938, 4941, 4951, 4955, 4956, 4957, 4958, 4960, 4964, 4968, 4969, 4970, 4971, 4977, 4980, 4981, 4982, 4987, 4989, 4990, 4991, 4995, 4996, 4998, 4999, 5006, 5007, 5012, 5013, 5015, 5016, 5022, 5023, 5025, 5026, 5029, 5036, 5038, 5063, 5066, 5078, 5079, 5081, 5084, 5093, 5094, 5095, 5096, 5105, 5106, 5107, 5116, 5117 | F011 |
-| `b.centerX` | 5598 | External/unresolved |
-| `b.centerY` | 5598 | External/unresolved |
+| `awaitText` | 4936, 4937, 4938, 4941, 4951, 4955, 4956, 4957, 4958, 4960, 4964, 4968, 4969, 4970, 4971, 4977, 4980, 4981, 4982, 4987, 4989, 4990, 4991, 4995, 4996, 4998, 4999, 5006, 5007, 5012, 5013, 5015, 5016, 5027, 5028, 5030, 5031, 5034, 5041, 5043, 5068, 5071, 5083, 5084, 5086, 5089, 5098, 5099, 5100, 5101, 5110, 5111, 5112, 5121, 5122 | F011 |
+| `b.centerX` | 5603 | External/unresolved |
+| `b.centerY` | 5603 | External/unresolved |
 | `b.toString` | 178, 358, 414 | External/unresolved |
-| `backButton.click` | 5736 | F011 |
+| `backButton.click` | 5741 | F011 |
 | `backHome` | 186, 199, 223, 231, 268 | F011 |
 | `baseline.associateWith` | 4699 | External/unresolved |
 | `baseline.filterNot` | 4745 | External/unresolved |
 | `baseline.indexOf` | 4744 | External/unresolved |
-| `before.bounds.centerX` | 5476 | External/unresolved |
+| `before.bounds.centerX` | 5481 | External/unresolved |
 | `before.first` | 4822 | External/unresolved |
-| `before.photos.single` | 6070 | External/unresolved |
+| `before.photos.single` | 6075 | External/unresolved |
 | `beforeProviderPrefs` | 3363, 3393 | F011 |
 | `bitmap.compress` | 463, 487, 878, 881, 1786 | External/unresolved |
 | `bitmap.eraseColor` | 461, 485, 875 | External/unresolved |
-| `bitmap.getPixel` | 1360, 1452, 1530, 1631, 2112, 2233, 4805, 5052, 5273, 5531, 5698, 5724, 5838 | External/unresolved |
+| `bitmap.getPixel` | 1360, 1452, 1530, 1631, 2112, 2233, 4805, 5057, 5278, 5536, 5703, 5729, 5843 | External/unresolved |
 | `bitmap.getPixels` | 1467 | External/unresolved |
-| `bitmap.recycle` | 466, 490, 885, 1408, 1474, 1546, 1648, 1789, 2121, 2234, 4809, 5054, 5280, 5532, 5701, 5734, 5847 | External/unresolved |
+| `bitmap.recycle` | 466, 490, 885, 1408, 1474, 1546, 1648, 1789, 2121, 2234, 4809, 5059, 5285, 5537, 5706, 5739, 5852 | External/unresolved |
 | `bitmap.setPixel` | 1781 | External/unresolved |
 | `blocked.errorMessage.isNullOrEmpty` | 3332 | External/unresolved |
 | `blocked.errorMessage.orEmpty` | 1023, 1093 | External/unresolved |
-| `blueSpan` | 5704, 5709 | F011 |
+| `blueSpan` | 5709, 5714 | F011 |
 | `bounds.all` | 4797, 4804 | External/unresolved |
-| `bounds.bottom.coerceAtMost` | 5835 | External/unresolved |
+| `bounds.bottom.coerceAtMost` | 5840 | External/unresolved |
 | `bounds.centerX` | 1571, 1572, 1707, 3521, 4591 | External/unresolved |
 | `bounds.centerY` | 1707, 3521, 4102, 4201, 4589 | External/unresolved |
 | `bounds.height` | 1352, 1364, 1433, 1572, 1573, 3520, 4101, 4200, 4590 | External/unresolved |
-| `bounds.left.coerceAtLeast` | 5836 | External/unresolved |
-| `bounds.right.coerceAtMost` | 5837 | External/unresolved |
-| `bounds.top.coerceAtLeast` | 5834 | External/unresolved |
+| `bounds.left.coerceAtLeast` | 5841 | External/unresolved |
+| `bounds.right.coerceAtMost` | 5842 | External/unresolved |
+| `bounds.top.coerceAtLeast` | 5839 | External/unresolved |
 | `bounds.width` | 1352, 1363, 1433, 1442, 1463, 3520, 4101, 4200 | External/unresolved |
 | `build` | 87, 1045, 2948, 2957 | External/unresolved |
 | `button.click` | 3581 | F011 |
-| `bytes` | 523, 914, 921, 929, 937, 938, 944, 948, 2941, 2972, 3663, 3667, 3691, 3697, 4076, 4080, 5655, 5766, 5779 | F011 |
+| `bytes` | 523, 914, 921, 929, 937, 938, 944, 948, 2941, 2972, 3663, 3667, 3691, 3697, 4076, 4080, 5660, 5771, 5784 | F011 |
 | `c.getString` | 593 | External/unresolved |
 | `c.moveToFirst` | 592 | External/unresolved |
 | `captureNotificationEvidence` | 3775, 3811 | F011 |
-| `captureVisualEvidence` | 153, 185, 188, 192, 196, 206, 211, 216, 230, 236, 240, 247, 261, 265, 386, 400, 1257, 1261, 1264, 1267, 1418, 1723, 1740, 1819, 1826, 1863, 1890, 1898, 1935, 1948, 1999, 2005, 2035, 2037, 2128, 2147, 2150, 2162, 2188, 2267, 2282, 2429, 2435, 2570, 2581, 2743, 2854, 2865, 3577, 4181, 4185, 4430, 4443, 4630, 4855, 4940, 5001, 5011, 5034, 5058, 5060, 5065, 5080, 5099, 5111, 5189, 5192, 5209, 5319, 5323, 5329, 5372, 5387, 5393, 5470, 5485, 5487, 5586, 5606, 5610, 5645, 5679, 5687, 5710, 5739, 5747, 5758, 5826, 5859, 5869, 5952 | F011 |
-| `captured.copy` | 5270 | External/unresolved |
-| `captured.recycle` | 5282 | External/unresolved |
+| `captureVisualEvidence` | 153, 185, 188, 192, 196, 206, 211, 216, 230, 236, 240, 247, 261, 265, 386, 400, 1257, 1261, 1264, 1267, 1418, 1723, 1740, 1819, 1826, 1863, 1890, 1898, 1935, 1948, 1999, 2005, 2035, 2037, 2128, 2147, 2150, 2162, 2188, 2267, 2282, 2429, 2435, 2570, 2581, 2743, 2854, 2865, 3577, 4181, 4185, 4430, 4443, 4630, 4855, 4940, 5001, 5011, 5039, 5063, 5065, 5070, 5085, 5104, 5116, 5194, 5197, 5214, 5324, 5328, 5334, 5377, 5392, 5398, 5475, 5490, 5492, 5591, 5611, 5615, 5650, 5684, 5692, 5715, 5744, 5752, 5763, 5831, 5864, 5874, 5957 | F011 |
+| `captured.copy` | 5275 | External/unresolved |
+| `captured.recycle` | 5287 | External/unresolved |
 | `catalog.loadPhotos` | 2666, 2807, 4899, 4905 | F046 |
 | `catalog.loadVideos` | 4911, 4916 | F046 |
 | `catalog.single` | 117 | External/unresolved |
@@ -725,35 +725,35 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `checked` | 2740 | External/unresolved |
 | `checker.count` | 1540, 1541 | External/unresolved |
 | `child.recycle` | 1713 | External/unresolved |
-| `cleaned.getInt` | 637, 797, 864, 5166 | External/unresolved |
+| `cleaned.getInt` | 637, 797, 864, 5171 | External/unresolved |
 | `cleanup.getInt` | 733 | External/unresolved |
 | `clear` | 3090, 3349, 3453 | F071, F076 |
-| `click` | 159, 164, 190, 193, 201, 203, 204, 207, 208, 217, 225, 227, 228, 233, 237, 243, 251, 254, 257, 258, 262, 345, 351, 372, 387, 392, 401, 406, 1247, 1258, 1259, 1265, 1814, 1823, 1843, 1858, 1871, 1894, 1901, 1919, 1940, 1944, 1961, 1962, 1989, 1991, 2006, 2022, 2024, 2089, 2096, 2129, 2133, 2136, 2138, 2141, 2142, 2144, 2148, 2151, 2154, 2155, 2158, 2163, 2165, 2167, 2168, 2170, 2171, 2174, 2179, 2180, 2182, 2243, 2249, 2251, 2253, 2255, 2263, 2264, 2268, 2271, 2272, 2286, 2289, 2291, 2298, 2299, 2307, 2359, 2361, 2362, 2391, 2430, 2491, 2509, 2553, 2599, 2609, 2623, 2680, 2685, 2688, 2694, 2709, 2710, 2720, 2724, 2746, 2749, 2842, 2843, 2855, 2872, 2874, 2877, 2879, 2883, 2884, 3730, 3731, 3732, 3734, 3838, 4383, 4488, 4783, 4935, 4936, 4938, 4941, 4948, 4951, 4955, 4958, 4964, 4968, 4971, 4976, 4980, 4982, 4989, 4991, 4995, 4996, 4998, 4999, 5012, 5021, 5022, 5028, 5029, 5037, 5038, 5066, 5081, 5085, 5093, 5100, 5190, 5210, 5312, 5332, 5335, 5445, 5480, 5587, 5603, 5618, 5626, 5674, 5684, 5742, 5745, 5761, 5852, 5864, 5875, 5880, 5881, 5882, 5887, 5897, 5899, 5900, 5947, 5948, 5953, 5954, 5956, 5963 | F011 |
-| `clickReviewExecute` | 1262, 2390, 3733, 5755 | F011 |
+| `click` | 159, 164, 190, 193, 201, 203, 204, 207, 208, 217, 225, 227, 228, 233, 237, 243, 251, 254, 257, 258, 262, 345, 351, 372, 387, 392, 401, 406, 1247, 1258, 1259, 1265, 1814, 1823, 1843, 1858, 1871, 1894, 1901, 1919, 1940, 1944, 1961, 1962, 1989, 1991, 2006, 2022, 2024, 2089, 2096, 2129, 2133, 2136, 2138, 2141, 2142, 2144, 2148, 2151, 2154, 2155, 2158, 2163, 2165, 2167, 2168, 2170, 2171, 2174, 2179, 2180, 2182, 2243, 2249, 2251, 2253, 2255, 2263, 2264, 2268, 2271, 2272, 2286, 2289, 2291, 2298, 2299, 2307, 2359, 2361, 2362, 2391, 2430, 2491, 2509, 2553, 2599, 2609, 2623, 2680, 2685, 2688, 2694, 2709, 2710, 2720, 2724, 2746, 2749, 2842, 2843, 2855, 2872, 2874, 2877, 2879, 2883, 2884, 3730, 3731, 3732, 3734, 3838, 4383, 4488, 4783, 4935, 4936, 4938, 4941, 4948, 4951, 4955, 4958, 4964, 4968, 4971, 4976, 4980, 4982, 4989, 4991, 4995, 4996, 4998, 4999, 5012, 5027, 5033, 5034, 5042, 5043, 5071, 5086, 5090, 5098, 5105, 5195, 5215, 5317, 5337, 5340, 5450, 5485, 5592, 5608, 5623, 5631, 5679, 5689, 5747, 5750, 5766, 5857, 5869, 5880, 5885, 5886, 5887, 5892, 5902, 5904, 5905, 5952, 5953, 5958, 5959, 5961, 5968 | F011 |
+| `clickReviewExecute` | 1262, 2390, 3733, 5760 | F011 |
 | `clickReviewSelectAll` | 1903, 1911, 1925, 1955, 1993, 2026 | F011 |
 | `closeColor` | 1361, 1368 | F011 |
 | `coerceAtLeast` | 4339 | External/unresolved |
 | `collapseShade` | 4167, 4171 | F011 |
-| `colorAt` | 5544, 5598, 5635 | F011 |
+| `colorAt` | 5549, 5603, 5640 | F011 |
 | `columns.all` | 1451 | External/unresolved |
 | `com.marios.swipephotocleaner.core.FolderRules.directoryKey` | 4676, 4761 | F030 |
-| `commit` | 132, 310, 3090, 3279, 3349, 3378, 3453, 5161 | F179 |
+| `commit` | 132, 310, 3090, 3279, 3349, 3378, 3453, 5166 | F179 |
 | `compareBy` | 4796 | External/unresolved |
 | `confirm.click` | 2275 | F011 |
 | `confirm.visibleBounds.height` | 2274 | External/unresolved |
 | `confirm.visibleBounds.width` | 2274 | External/unresolved |
-| `confirmSystemDialog` | 607, 618, 683, 780, 833, 850, 3231, 3239, 3436, 3651, 3665, 3677, 3693, 3873, 3975, 3994, 4017, 4078, 5131, 5135, 5144, 5148, 5153 | F011 |
+| `confirmSystemDialog` | 607, 618, 683, 780, 833, 850, 3231, 3239, 3436, 3651, 3665, 3677, 3693, 3873, 3975, 3994, 4017, 4078, 5136, 5140, 5149, 5153, 5158 | F011 |
 | `contains` | 772, 1019, 1023, 1088, 1093, 3104, 3126, 3152, 3192, 3325, 3403, 3417, 3637, 3646, 3897, 3913, 4004 | F065 |
-| `context.contentResolver.update` | 6077, 6098 | F040, F068, F100, F101, F144 |
+| `context.contentResolver.update` | 6082, 6103 | F040, F068, F100, F101, F144 |
 | `context.deleteDatabase` | 1042, 1129, 2945, 2987 | External/unresolved |
-| `context.getSharedPreferences` | 129, 2998, 3038, 3250, 3290, 3360, 5102, 5159 | External/unresolved |
+| `context.getSharedPreferences` | 129, 2998, 3038, 3250, 3290, 3360, 5107, 5164 | External/unresolved |
 | `context.getSystemService` | 3737 | External/unresolved |
-| `context.packageManager.getPackageInfo` | 5958 | External/unresolved |
+| `context.packageManager.getPackageInfo` | 5963 | External/unresolved |
 | `context.packageManager.resolveContentProvider` | 580, 648, 744, 808 | External/unresolved |
-| `copy` | 762, 825, 996, 1001, 1177, 1289, 2216, 3227, 3622, 3661, 3674, 4575, 4576, 4778, 5142, 5434, 5514, 5664, 5802 | External/unresolved |
-| `count` | 675, 1292, 1309, 1318, 2050, 2521, 2630, 3016, 3059, 3334, 3429, 3447, 3920, 3965, 5697 | External/unresolved |
-| `coverPoint` | 5584, 5585, 5629, 5634, 5644 | F011 |
-| `create` | 106, 107, 108, 109, 321, 322, 920, 935, 936, 954, 994, 995, 1035, 1036, 1037, 1136, 1137, 1138, 1227, 1228, 1229, 1230, 1762, 2067, 2068, 2207, 2208, 2209, 2330, 2466, 2536, 2652, 2653, 2798, 3095, 3111, 3140, 3146, 3174, 3175, 3201, 3202, 3224, 3253, 3254, 3255, 3365, 3478, 3619, 3620, 3660, 3673, 3688, 3861, 3938, 3939, 3940, 4050, 4051, 4073, 4366, 4467, 4772, 4874, 4878, 4879, 5171, 5233, 5431, 5507, 5654, 5791, 5988, 6045, 6046 | F010, F011, F018 |
+| `copy` | 762, 825, 996, 1001, 1177, 1289, 2216, 3227, 3622, 3661, 3674, 4575, 4576, 4778, 5147, 5439, 5519, 5669, 5807 | External/unresolved |
+| `count` | 675, 1292, 1309, 1318, 2050, 2521, 2630, 3016, 3059, 3334, 3429, 3447, 3920, 3965, 5702 | External/unresolved |
+| `coverPoint` | 5589, 5590, 5634, 5639, 5649 | F011 |
+| `create` | 106, 107, 108, 109, 321, 322, 920, 935, 936, 954, 994, 995, 1035, 1036, 1037, 1136, 1137, 1138, 1227, 1228, 1229, 1230, 1762, 2067, 2068, 2207, 2208, 2209, 2330, 2466, 2536, 2652, 2653, 2798, 3095, 3111, 3140, 3146, 3174, 3175, 3201, 3202, 3224, 3253, 3254, 3255, 3365, 3478, 3619, 3620, 3660, 3673, 3688, 3861, 3938, 3939, 3940, 4050, 4051, 4073, 4366, 4467, 4772, 4874, 4878, 4879, 5176, 5238, 5436, 5512, 5659, 5796, 5993, 6050, 6051 | F010, F011, F018 |
 | `createWithCaptureExif` | 955, 961, 2923, 2926, 2929, 3007, 4875 | F011 |
 | `created.any` | 676, 691, 721 | External/unresolved |
 | `created.associateWith` | 661, 662 | External/unresolved |
@@ -764,14 +764,14 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `created.take` | 680 | External/unresolved |
 | `created.toSet` | 660 | External/unresolved |
 | `createdVideo.getString` | 4885 | External/unresolved |
-| `cursor` | 5255, 5256, 5290, 5292, 5396 | F011 |
+| `cursor` | 5260, 5261, 5295, 5297, 5401 | F011 |
 | `cursor.getInt` | 3613 | External/unresolved |
 | `cursor.getLong` | 545, 546, 558, 559 | External/unresolved |
 | `cursor.getString` | 542, 543, 544, 669, 757, 820, 4921 | External/unresolved |
 | `cursor.isNull` | 546 | External/unresolved |
 | `cursor.moveToFirst` | 540, 557, 668, 756, 819, 3612, 4920 | External/unresolved |
 | `cursorKey` | 133 | F037 |
-| `dao` | 102, 325, 1233, 1798, 2077, 2213, 2333, 2478, 2544, 2659, 2802, 3012, 3045, 3258, 3298, 3368, 3397, 3624, 3711, 3865, 3948, 4368, 4469, 4571, 4687, 4770, 4888, 5172, 5423, 5510, 5656, 5793, 5991, 6048 | F040 |
+| `dao` | 102, 325, 1233, 1798, 2077, 2213, 2333, 2478, 2544, 2659, 2802, 3012, 3045, 3258, 3298, 3368, 3397, 3624, 3711, 3865, 3948, 4368, 4469, 4571, 4687, 4770, 4888, 5177, 5428, 5515, 5661, 5798, 5996, 6053 | F040 |
 | `dao.addExclusion` | 1805 | F040 |
 | `dao.allAliases` | 4700, 4755 | F040 |
 | `dao.allExclusions` | 2809, 2820, 2823, 2860, 2861, 2862, 2863, 2864, 2888 | F040 |
@@ -779,58 +779,58 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `dao.clearBatchReceipt` | 2453, 3451, 3851, 3925, 4045 | F040 |
 | `dao.clearDestinationAlias` | 419, 4676, 4761 | F040 |
 | `dao.clearPairProgress` | 417, 418 | F040 |
-| `dao.deletePair` | 312, 415, 416, 1322, 1323, 2061, 2201, 2457, 2529, 2640, 2786, 2898, 3850, 4462, 4561, 4675, 4677, 4759, 4866, 5163, 5222, 5408, 5498, 5649, 5786, 5909, 6040 | F040 |
+| `dao.deletePair` | 312, 415, 416, 1322, 1323, 2061, 2201, 2457, 2529, 2640, 2786, 2898, 3850, 4462, 4561, 4675, 4677, 4759, 4866, 5168, 5227, 5413, 5503, 5654, 5791, 5914, 6045 | F040 |
 | `dao.keepAndAdvance` | 1280 | F040 |
-| `dao.keptFor` | 1293, 1307, 2892, 5120, 5304, 5385, 5392, 5395 | F040 |
+| `dao.keptFor` | 1293, 1307, 2892, 5125, 5309, 5390, 5397, 5400 | F040 |
 | `dao.lastBatchReceipt` | 2406, 2450, 3407, 3712, 3901, 3925, 4045 | F040 |
 | `dao.observeBatchReceipt` | 2416, 3781, 3839 | F040 |
 | `dao.observeDestinationAliases` | 361 | F040 |
 | `dao.observeExclusions` | 2697, 2701, 2775 | F040 |
 | `dao.observeKept` | 2811 | F040 |
-| `dao.observePairs` | 2602, 2614, 2770, 2785, 6040 | F040 |
+| `dao.observePairs` | 2602, 2614, 2770, 2785, 6045 | F040 |
 | `dao.operationFor` | 2425, 2452 | F040 |
 | `dao.orderedPairIds` | 4621, 4623, 4662, 4666, 4668, 4698, 4734, 4739, 4741, 4748 | F040 |
 | `dao.pairFor` | 113, 169, 328, 329, 359, 388, 394, 411, 4575, 4576, 4627, 4628, 4629, 4696, 4699, 4750 | F040 |
-| `dao.pendingFor` | 170, 171, 177, 178, 357, 358, 2153, 2160, 2161, 2177, 2178, 2194, 2270, 2279, 2280, 2281, 2295, 2306, 2377, 2378, 2398, 2436, 2437, 2438, 2499, 2519, 2605, 2618, 2632, 2717, 2761, 2766, 2768, 2891, 3054, 3312, 3313, 3314, 3321, 3322, 3326, 3400, 3405, 3443, 3638, 3647, 3653, 3815, 3874, 3885, 3890, 3916, 3981, 3985, 3986, 4006, 4009, 4022, 4031, 4036, 4450, 4549, 4860, 5075, 5077, 5087, 5089, 5097, 5119, 5201, 5206, 5212, 5217, 5303, 5386, 5391, 5394, 5491, 5621, 5754, 5764, 5777, 5870, 5884, 5902, 6011, 6016, 6021, 6025, 6033, 6037 | F040 |
-| `dao.progressFor` | 134, 172, 360, 389, 395, 1294, 1295, 1296, 5241, 5290, 5292, 5396 | F040 |
+| `dao.pendingFor` | 170, 171, 177, 178, 357, 358, 2153, 2160, 2161, 2177, 2178, 2194, 2270, 2279, 2280, 2281, 2295, 2306, 2377, 2378, 2398, 2436, 2437, 2438, 2499, 2519, 2605, 2618, 2632, 2717, 2761, 2766, 2768, 2891, 3054, 3312, 3313, 3314, 3321, 3322, 3326, 3400, 3405, 3443, 3638, 3647, 3653, 3815, 3874, 3885, 3890, 3916, 3981, 3985, 3986, 4006, 4009, 4022, 4031, 4036, 4450, 4549, 4860, 5080, 5082, 5092, 5094, 5102, 5124, 5206, 5211, 5217, 5222, 5308, 5391, 5396, 5399, 5496, 5626, 5759, 5769, 5782, 5875, 5889, 5907, 6016, 6021, 6026, 6030, 6038, 6042 | F040 |
+| `dao.progressFor` | 134, 172, 360, 389, 395, 1294, 1295, 1296, 5246, 5295, 5297, 5401 | F040 |
 | `dao.queueAndAdvance` | 1274, 1277, 1285, 1288 | F040 |
 | `dao.removeExclusion` | 2060, 2784 | F040 |
-| `dao.removeKept` | 1321, 5407 | F040 |
-| `dao.removePending` | 311, 414, 1320, 2059, 2200, 2316, 2456, 2528, 2639, 2783, 3032, 3088, 3345, 3450, 3655, 3849, 3924, 4044, 4461, 4560, 4865, 5162, 5223, 5406, 5497, 5628, 5630, 5648, 5785, 5908, 6039 | F040 |
-| `dao.removeSelected` | 5889 | F040 |
+| `dao.removeKept` | 1321, 5412 | F040 |
+| `dao.removePending` | 311, 414, 1320, 2059, 2200, 2316, 2456, 2528, 2639, 2783, 3032, 3088, 3345, 3450, 3655, 3849, 3924, 4044, 4461, 4560, 4865, 5167, 5228, 5411, 5502, 5633, 5635, 5653, 5790, 5913, 6044 | F040 |
+| `dao.removeSelected` | 5894 | F040 |
 | `dao.saveBatchReceipt` | 3371 | F040 |
-| `dao.savePair` | 112, 326, 327, 1234, 1235, 1800, 2078, 2334, 2479, 2504, 2545, 2660, 2804, 3714, 4375, 4476, 4575, 4576, 4771, 4890, 5179, 5243, 5424, 5511, 5663, 5800, 5992 | F040, F065 |
+| `dao.savePair` | 112, 326, 327, 1234, 1235, 1800, 2078, 2334, 2479, 2504, 2545, 2660, 2804, 3714, 4375, 4476, 4575, 4576, 4771, 4890, 5184, 5248, 5429, 5516, 5668, 5805, 5997 | F040, F065 |
 | `dao.savePairAndAliases` | 4572, 4573, 4695 | F040 |
-| `dao.savePending` | 124, 125, 334, 335, 1806, 2081, 2082, 2219, 2302, 2349, 2350, 2386, 2481, 2547, 3015, 3261, 3370, 3627, 3726, 3866, 3961, 3962, 3963, 3996, 4778, 5441, 5521, 5665, 5770, 5807, 5878, 5894 | F040 |
-| `dao.saveProgress` | 332, 333, 5255, 5256, 5411 | F040, F065 |
+| `dao.savePending` | 124, 125, 334, 335, 1806, 2081, 2082, 2219, 2302, 2349, 2350, 2386, 2481, 2547, 3015, 3261, 3370, 3627, 3726, 3866, 3961, 3962, 3963, 3996, 4778, 5446, 5526, 5670, 5775, 5812, 5883, 5899 | F040 |
+| `dao.saveProgress` | 332, 333, 5260, 5261, 5416 | F040, F065 |
 | `dao.setFolderExcluded` | 2897 | F040, F065 |
-| `dao.unresolvedOperationEvents` | 5903 | F040 |
-| `database.dao` | 5239 | F040 |
-| `database.openHelper.writableDatabase.execSQL` | 5409, 5412 | External/unresolved |
+| `dao.unresolvedOperationEvents` | 5908 | F040 |
+| `database.dao` | 5244 | F040 |
+| `database.openHelper.writableDatabase.execSQL` | 5414, 5417 | External/unresolved |
 | `dates.mapIndexed` | 3006 | External/unresolved |
 | `db.close` | 91 | F100 |
-| `db.dao` | 600, 608, 619, 624, 632, 674, 675, 690, 693, 710, 715, 720, 725, 763, 765, 773, 789, 792, 826, 836, 842, 858, 909, 910, 915, 923, 924, 927, 940, 941, 970, 972, 990, 1006, 1007, 1014, 1015, 1020, 1148, 1149, 1155, 1156, 1159, 1162, 1163, 1164, 1165, 1170, 1171, 1174, 1175, 1179, 1180, 1184, 1185, 1186, 1187, 1191, 1194, 1196, 1197, 1198, 1199, 1200, 1201, 1202, 3097, 3102, 3107, 3115, 3117, 3130, 3135, 3143, 3145, 3158, 3163, 3170, 3179, 3187, 3193, 3205, 3210, 3216, 3228, 3233, 3236, 3485, 3489, 3490, 3662, 3668, 3675, 3679, 3682, 3690, 3694, 3698, 4054, 4055, 4060, 4064, 4065, 4075, 4081, 5128, 5129, 5134, 5140, 5143, 5147, 5152, 5164 | F040 |
-| `decision` | 122, 123, 323, 324, 599, 673, 762, 825, 908, 922, 939, 969, 996, 1001, 1050, 1152, 1172, 1177, 1275, 1278, 1286, 1289, 1806, 2081, 2082, 2214, 2215, 2216, 2347, 2348, 2385, 2480, 2546, 2938, 2939, 2940, 3015, 3096, 3112, 3141, 3178, 3204, 3227, 3260, 3369, 3479, 3622, 3661, 3674, 3689, 3726, 3864, 3945, 3946, 3947, 4052, 4053, 4074, 4778, 5127, 5142, 5434, 5513, 5664, 5802, 6047 | F011 |
+| `db.dao` | 600, 608, 619, 624, 632, 674, 675, 690, 693, 710, 715, 720, 725, 763, 765, 773, 789, 792, 826, 836, 842, 858, 909, 910, 915, 923, 924, 927, 940, 941, 970, 972, 990, 1006, 1007, 1014, 1015, 1020, 1148, 1149, 1155, 1156, 1159, 1162, 1163, 1164, 1165, 1170, 1171, 1174, 1175, 1179, 1180, 1184, 1185, 1186, 1187, 1191, 1194, 1196, 1197, 1198, 1199, 1200, 1201, 1202, 3097, 3102, 3107, 3115, 3117, 3130, 3135, 3143, 3145, 3158, 3163, 3170, 3179, 3187, 3193, 3205, 3210, 3216, 3228, 3233, 3236, 3485, 3489, 3490, 3662, 3668, 3675, 3679, 3682, 3690, 3694, 3698, 4054, 4055, 4060, 4064, 4065, 4075, 4081, 5133, 5134, 5139, 5145, 5148, 5152, 5157, 5169 | F040 |
+| `decision` | 122, 123, 323, 324, 599, 673, 762, 825, 908, 922, 939, 969, 996, 1001, 1050, 1152, 1172, 1177, 1275, 1278, 1286, 1289, 1806, 2081, 2082, 2214, 2215, 2216, 2347, 2348, 2385, 2480, 2546, 2938, 2939, 2940, 3015, 3096, 3112, 3141, 3178, 3204, 3227, 3260, 3369, 3479, 3622, 3661, 3674, 3689, 3726, 3864, 3945, 3946, 3947, 4052, 4053, 4074, 4778, 5132, 5147, 5439, 5518, 5669, 5807, 6052 | F011 |
 | `decision.copy` | 768, 769 | External/unresolved |
 | `decisionFingerprint` | 3650 | F042 |
 | `decisions.forEach` | 674 | External/unresolved |
 | `decisions.take` | 694 | External/unresolved |
 | `decisions.toSet` | 690 | External/unresolved |
-| `decoded.firstOrNull` | 5596 | External/unresolved |
+| `decoded.firstOrNull` | 5601 | External/unresolved |
 | `desc` | 2842, 2877, 2883, 2884 | F011 |
-| `device.click` | 1729, 1747, 1950, 1964, 2000, 2835, 5062, 5476 | F011 |
+| `device.click` | 1729, 1747, 1950, 1964, 2000, 2835, 5026, 5067, 5481 | F011 |
 | `device.displayWidth.toFloat` | 4392, 4495 | External/unresolved |
-| `device.executeShellCommand` | 282, 288, 305, 1974, 1982, 2016, 2042, 3813, 3822, 3842, 4148, 4172, 4187, 4230, 4231, 4232, 5453, 5462 | External/unresolved |
-| `device.findObject` | 1432, 1570, 1594, 2855, 3516, 3517, 3587, 3588, 3589, 4136, 4588, 4704, 5559, 5561 | External/unresolved |
-| `device.findObjects` | 1330, 3545, 4099, 4156, 4195, 4197, 5595 | External/unresolved |
+| `device.executeShellCommand` | 282, 288, 305, 1974, 1982, 2016, 2042, 3813, 3822, 3842, 4148, 4172, 4187, 4230, 4231, 4232, 5458, 5467 | External/unresolved |
+| `device.findObject` | 1432, 1570, 1594, 2855, 3516, 3517, 3587, 3588, 3589, 4136, 4588, 4704, 5564, 5566 | External/unresolved |
+| `device.findObjects` | 1330, 3545, 4099, 4156, 4195, 4197, 5600 | External/unresolved |
 | `device.hasObject` | 2190, 2191, 2192, 2247, 2288, 2576, 2742, 3522, 4119, 4120, 4457, 4547, 4587, 4710, 4730, 4733, 4854 | External/unresolved |
 | `device.openNotification` | 4168 | External/unresolved |
-| `device.pressBack` | 140, 197, 221, 241, 248, 266, 382, 404, 1269, 1827, 1830, 1864, 1876, 1883, 2248, 4129, 5024, 5083, 5976 | External/unresolved |
+| `device.pressBack` | 140, 197, 221, 241, 248, 266, 382, 404, 1269, 1827, 1830, 1864, 1876, 1883, 2248, 4129, 5029, 5088, 5981 | External/unresolved |
 | `device.pressHome` | 3773 | External/unresolved |
-| `device.swipe` | 212, 1571, 2756, 4591, 5005, 5073, 5196, 5296, 5579 | F011 |
-| `device.takeScreenshot` | 2103, 4249, 4308, 5694, 5717 | External/unresolved |
-| `device.wait` | 136, 146, 150, 341, 1243, 1249, 1253, 1255, 1258, 1259, 1263, 1265, 1271, 1810, 1812, 1816, 1818, 1821, 1825, 1829, 1832, 1838, 1842, 1844, 1846, 1851, 1856, 1857, 1859, 1862, 1866, 1868, 1870, 1872, 1875, 1878, 1880, 1882, 1884, 1888, 1896, 1899, 1905, 1913, 1918, 1921, 1926, 1940, 1941, 1944, 1945, 1951, 1952, 1953, 1956, 1961, 1962, 1965, 1966, 1990, 1991, 1994, 2001, 2002, 2004, 2006, 2007, 2023, 2024, 2027, 2087, 2093, 2096, 2097, 2142, 2144, 2154, 2156, 2168, 2170, 2179, 2186, 2221, 2304, 2305, 2360, 2361, 2362, 2363, 2370, 2372, 2391, 2392, 2393, 2412, 2426, 2427, 2428, 2430, 2434, 2493, 2495, 2511, 2513, 2516, 2555, 2559, 2568, 2571, 2574, 2577, 2580, 2586, 2589, 2591, 2597, 2611, 2625, 2627, 2678, 2682, 2683, 2687, 2688, 2689, 2692, 2707, 2712, 2718, 2726, 2727, 2732, 2734, 2737, 2739, 2744, 2751, 2825, 2837, 2845, 2847, 2849, 2876, 2881, 3508, 3568, 3569, 3570, 3731, 3732, 3734, 3735, 3736, 3837, 3838, 4385, 4387, 4429, 4447, 4491, 4529, 4543, 4583, 4634, 4784, 4837, 4850, 4853, 4931, 4942, 4947, 4953, 4962, 4966, 4975, 4983, 4986, 4993, 4997, 5000, 5009, 5017, 5018, 5021, 5028, 5032, 5033, 5037, 5044, 5067, 5082, 5085, 5091, 5100, 5101, 5108, 5110, 5113, 5115, 5207, 5331, 5332, 5333, 5368, 5446, 5452, 5455, 5464, 5478, 5479, 5480, 5481, 5489, 5523, 5589, 5637, 5676, 5678, 5680, 5686, 5705, 5713, 5738, 5740, 5743, 5752, 5757, 5759, 5775, 5818, 5854, 5856, 5858, 5861, 5862, 5866, 5868, 5875, 5879, 5880, 5881, 5882, 5883, 5887, 5888, 5897, 5898, 5899, 5900, 5901, 5919, 5945, 5949, 5950, 5951, 5953, 5955, 5956 | External/unresolved |
-| `device.waitForIdle` | 148, 160, 437, 1574, 1869, 1881, 4227, 4247, 5707 | External/unresolved |
+| `device.swipe` | 212, 1571, 2756, 4591, 5005, 5078, 5201, 5301, 5584 | F011 |
+| `device.takeScreenshot` | 2103, 4249, 4308, 5699, 5722 | External/unresolved |
+| `device.wait` | 136, 146, 150, 341, 1243, 1249, 1253, 1255, 1258, 1259, 1263, 1265, 1271, 1810, 1812, 1816, 1818, 1821, 1825, 1829, 1832, 1838, 1842, 1844, 1846, 1851, 1856, 1857, 1859, 1862, 1866, 1868, 1870, 1872, 1875, 1878, 1880, 1882, 1884, 1888, 1896, 1899, 1905, 1913, 1918, 1921, 1926, 1940, 1941, 1944, 1945, 1951, 1952, 1953, 1956, 1961, 1962, 1965, 1966, 1990, 1991, 1994, 2001, 2002, 2004, 2006, 2007, 2023, 2024, 2027, 2087, 2093, 2096, 2097, 2142, 2144, 2154, 2156, 2168, 2170, 2179, 2186, 2221, 2304, 2305, 2360, 2361, 2362, 2363, 2370, 2372, 2391, 2392, 2393, 2412, 2426, 2427, 2428, 2430, 2434, 2493, 2495, 2511, 2513, 2516, 2555, 2559, 2568, 2571, 2574, 2577, 2580, 2586, 2589, 2591, 2597, 2611, 2625, 2627, 2678, 2682, 2683, 2687, 2688, 2689, 2692, 2707, 2712, 2718, 2726, 2727, 2732, 2734, 2737, 2739, 2744, 2751, 2825, 2837, 2845, 2847, 2849, 2876, 2881, 3508, 3568, 3569, 3570, 3731, 3732, 3734, 3735, 3736, 3837, 3838, 4385, 4387, 4429, 4447, 4491, 4529, 4543, 4583, 4634, 4784, 4837, 4850, 4853, 4931, 4942, 4947, 4953, 4962, 4966, 4975, 4983, 4986, 4993, 4997, 5000, 5009, 5017, 5018, 5033, 5037, 5038, 5042, 5049, 5072, 5087, 5090, 5096, 5105, 5106, 5113, 5115, 5118, 5120, 5212, 5336, 5337, 5338, 5373, 5451, 5457, 5460, 5469, 5483, 5484, 5485, 5486, 5494, 5528, 5594, 5642, 5681, 5683, 5685, 5691, 5710, 5718, 5743, 5745, 5748, 5757, 5762, 5764, 5780, 5823, 5859, 5861, 5863, 5866, 5867, 5871, 5873, 5880, 5884, 5885, 5886, 5887, 5888, 5892, 5893, 5902, 5903, 5904, 5905, 5906, 5924, 5950, 5954, 5955, 5956, 5958, 5960, 5961 | External/unresolved |
+| `device.waitForIdle` | 148, 160, 437, 1574, 1869, 1881, 4227, 4247, 5712 | External/unresolved |
 | `digest` | 523 | F010 |
 | `digest.digest` | 1472 | F010 |
 | `digest.update` | 1470 | F040, F068, F100, F101, F144 |
@@ -838,46 +838,46 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `disk.dao` | 2950, 2951, 2952 | F040 |
 | `distinct` | 4158 | External/unresolved |
 | `dragAndCancel` | 4454, 4455 | F011 |
-| `edit` | 369, 380, 384, 5159 | F011 |
+| `edit` | 369, 380, 384, 5164 | F011 |
 | `edit.commit` | 3027 | F179 |
 | `edit.putLong` | 3023, 3024 | External/unresolved |
 | `edit.putString` | 3020, 3021, 3022, 3025 | External/unresolved |
 | `editFilters` | 1943, 1947 | F011 |
-| `emptyList` | 1522, 1525, 1632, 2673, 6005 | External/unresolved |
-| `enabled` | 243, 260, 262, 263, 372, 392, 1843, 1852, 1856, 1858, 1871, 1940, 1961, 2002, 2187, 2251, 2263, 2271, 2273, 2286, 2291, 2298, 2305, 2569, 2578, 2592, 2597, 2692, 2710, 2733, 2740, 2742, 2744, 2749, 2874, 4383, 4488, 4935, 4948, 4976, 5019, 5028, 5037, 5085, 5100, 5113, 5190, 5207, 5312 | External/unresolved |
-| `entries.forEach` | 970, 5441, 5491, 5521, 5621 | External/unresolved |
+| `emptyList` | 1522, 1525, 1632, 2673, 6010 | External/unresolved |
+| `enabled` | 243, 260, 262, 263, 372, 392, 1843, 1852, 1856, 1858, 1871, 1940, 1961, 2002, 2187, 2251, 2263, 2271, 2273, 2286, 2291, 2298, 2305, 2569, 2578, 2592, 2597, 2692, 2710, 2733, 2740, 2742, 2744, 2749, 2874, 4383, 4488, 4935, 4948, 4976, 5019, 5033, 5042, 5090, 5105, 5118, 5195, 5212, 5317 | External/unresolved |
+| `entries.forEach` | 970, 5446, 5496, 5526, 5626 | External/unresolved |
 | `entry.copy` | 1051, 3261, 3485 | External/unresolved |
-| `error` | 3386, 5819 | F033 |
-| `event.recycle` | 4406, 4509, 4607, 4646, 4718, 4829, 5356 | External/unresolved |
+| `error` | 3386, 5824 | F033 |
+| `event.recycle` | 4406, 4509, 4607, 4646, 4718, 4829, 5361 | External/unresolved |
 | `exceptionOrNull` | 770 | External/unresolved |
 | `exclusionAction` | 2857, 2859, 2867, 2869, 2871, 2885 | F011 |
-| `executeAfterConsent` | 620, 694, 837, 910, 924, 941, 973, 1192, 2961, 3070, 3102, 3163, 3188, 3211, 3234, 3437, 3679, 3694, 4061, 6032 | F047 |
-| `executeShellCommand` | 5829 | External/unresolved |
+| `executeAfterConsent` | 620, 694, 837, 910, 924, 941, 973, 1192, 2961, 3070, 3102, 3163, 3188, 3211, 3234, 3437, 3679, 3694, 4061, 6037 | F047 |
+| `executeShellCommand` | 5834 | External/unresolved |
 | `expandedQuickSettings` | 4126, 4134 | F011 |
 | `expect` | 2130, 2134, 2137, 2139, 2143, 2145, 2146, 2149, 2152, 2159, 2164, 2166, 2169, 2172, 2175, 2176, 2181, 2183 | F011 |
 | `expected.filter` | 1386 | External/unresolved |
 | `expected.map` | 4795 | External/unresolved |
-| `expectedShade.getValue` | 5260 | External/unresolved |
+| `expectedShade.getValue` | 5265 | External/unresolved |
 | `extra.drop` | 4709 | External/unresolved |
-| `fail` | 442, 1419, 1554, 1660, 1845, 2241, 3389, 3509, 4173, 5286, 5548 | F158, F198 |
+| `fail` | 442, 1419, 1554, 1660, 1845, 2241, 3389, 3509, 4173, 5291, 5553 | F158, F198 |
 | `failure.message.orEmpty` | 1414 | External/unresolved |
 | `fields.orEmpty` | 2563, 2566 | External/unresolved |
-| `file.delete` | 2127, 5702 | F100, F101, F144 |
-| `filter` | 114, 691, 720, 1596, 3076, 4040, 4621, 4623, 4662, 4666, 4668, 5249 | External/unresolved |
+| `file.delete` | 2127, 5707 | F100, F101, F144 |
+| `filter` | 114, 691, 720, 1596, 3076, 4040, 4621, 4623, 4662, 4666, 4668, 5254 | External/unresolved |
 | `filterNot` | 4709 | External/unresolved |
 | `finalNotification.extras.getBoolean` | 3805 | External/unresolved |
 | `find` | 1975 | External/unresolved |
-| `findHomeNode` | 187, 190, 201, 225, 233, 254, 345, 378, 379, 399, 401, 406, 1247, 2133, 2138, 2165, 2243, 2249, 2489, 2507, 2508, 2509, 2553, 2608, 2609, 2623, 2710, 2724, 2748, 2749, 2873, 2874, 2879, 3510, 4382, 4383, 4486, 4488, 4585, 4783, 4934, 4935, 5185, 5187, 5188, 5190, 5310, 5312, 5335, 5445, 5556, 5587, 5672, 5813, 5814, 5852 | F011 |
-| `findVisibleListNode` | 158, 349, 1562, 2582, 2593, 2831, 3499, 4702, 4747, 5948, 5954, 5959, 5961, 5963 | F016 |
+| `findHomeNode` | 187, 190, 201, 225, 233, 254, 345, 378, 379, 399, 401, 406, 1247, 2133, 2138, 2165, 2243, 2249, 2489, 2507, 2508, 2509, 2553, 2608, 2609, 2623, 2710, 2724, 2748, 2749, 2873, 2874, 2879, 3510, 4382, 4383, 4486, 4488, 4585, 4783, 4934, 4935, 5190, 5192, 5193, 5195, 5315, 5317, 5340, 5450, 5561, 5592, 5677, 5818, 5819, 5857 | F011 |
+| `findVisibleListNode` | 158, 349, 1562, 2582, 2593, 2831, 3499, 4702, 4747, 5953, 5959, 5964, 5966, 5968 | F016 |
 | `fingerprints.getValue` | 2055 | External/unresolved |
-| `first` | 361, 2416, 2602, 2614, 2697, 2701, 2770, 2775, 2785, 2811, 3781, 3839, 6040 | External/unresolved |
+| `first` | 361, 2416, 2602, 2614, 2697, 2701, 2770, 2775, 2785, 2811, 3781, 3839, 6045 | External/unresolved |
 | `first.centerX` | 4831 | External/unresolved |
 | `first.centerY` | 4832 | External/unresolved |
 | `first.copy` | 4675 | External/unresolved |
 | `first.take` | 1603 | External/unresolved |
 | `first.toString` | 2280, 2306 | External/unresolved |
 | `firstEntry.decisionFingerprint` | 3977, 4029 | F042 |
-| `firstOrNull` | 901, 2563, 2730, 2785, 3800, 4911, 4916, 6040 | External/unresolved |
+| `firstOrNull` | 901, 2563, 2730, 2785, 3800, 4911, 4916, 6045 | External/unresolved |
 | `firstPair.copy` | 1322 | External/unresolved |
 | `firstPath.trimEnd` | 1302 | External/unresolved |
 | `firstPhoto.toString` | 3949, 3981, 4031 | External/unresolved |
@@ -889,8 +889,8 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `fixturesByPath.values.forEach` | 2890 | External/unresolved |
 | `flatMap` | 1528, 1620 | External/unresolved |
 | `forEach` | 2219, 3346, 3639, 4676, 4760 | External/unresolved |
-| `foreground.isNullOrBlank` | 5968 | External/unresolved |
-| `foregroundSnapshot` | 159, 350, 1563, 1725, 1741, 1839, 1845, 1847, 1853, 1860, 1873, 1885, 2222, 2394, 2413, 2583, 2594, 2826, 2832, 2838, 2851, 3499, 3538, 3574, 3598, 4291, 4389, 4932, 5002, 5186, 5673, 5920, 5946 | F011 |
+| `foreground.isNullOrBlank` | 5973 | External/unresolved |
+| `foregroundSnapshot` | 159, 350, 1563, 1725, 1741, 1839, 1845, 1847, 1853, 1860, 1873, 1885, 2222, 2394, 2413, 2583, 2594, 2826, 2832, 2838, 2851, 3499, 3538, 3574, 3598, 4291, 4389, 4932, 5002, 5191, 5678, 5925, 5951 | F011 |
 | `format` | 524, 1472 | F079 |
 | `from.centerX` | 4600 | External/unresolved |
 | `from.centerY` | 4599, 4601, 4602 | External/unresolved |
@@ -898,20 +898,20 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `from.exactCenterY` | 4706 | External/unresolved |
 | `getAttribute` | 983, 2935, 3048 | External/unresolved |
 | `getCharSequence` | 3803 | External/unresolved |
-| `getInsets` | 5924 | External/unresolved |
+| `getInsets` | 5929 | External/unresolved |
 | `getInt` | 2459 | External/unresolved |
 | `getOrDefault` | 4160 | External/unresolved |
-| `getString` | 2329, 2905, 3458, 3468, 3707, 5103 | External/unresolved |
-| `grantRuntimePermission` | 583, 650, 746, 810, 1298, 1808, 2084, 2325, 2483, 2549, 3870, 3968, 5182, 5667, 5810, 5915, 6061 | External/unresolved |
+| `getString` | 2329, 2905, 3458, 3468, 3707, 5108 | External/unresolved |
+| `grantRuntimePermission` | 583, 650, 746, 810, 1298, 1808, 2084, 2325, 2483, 2549, 3870, 3968, 5187, 5672, 5815, 5920, 6066 | External/unresolved |
 | `handle.exactCenterX` | 4637 | External/unresolved |
 | `handle.exactCenterY` | 4638 | External/unresolved |
 | `handleDrag` | 4659, 4664 | F011 |
-| `hasDarkText` | 5845 | F011 |
-| `hash` | 127, 175, 336, 363, 598, 610, 628, 687, 707, 761, 774, 787, 824, 855, 988, 999, 1004, 1011, 1012, 1026, 1027, 1124, 1208, 1316, 2055, 2196, 2312, 2345, 2346, 2356, 2443, 2444, 2467, 2525, 2538, 2636, 2654, 2655, 2778, 2780, 2893, 2975, 3021, 3066, 3083, 3113, 3129, 3142, 3150, 3155, 3167, 3169, 3176, 3177, 3195, 3197, 3203, 3220, 3225, 3242, 3339, 3340, 3341, 3367, 3427, 3446, 3480, 3492, 3641, 3649, 3817, 3863, 3893, 3919, 3984, 4008, 4025, 4034, 4038, 4367, 4452, 4468, 4553, 4773, 4861, 4887, 5090, 5098, 5121, 5133, 5139, 5157, 5236, 5398, 5436, 5493, 5624, 5792, 5872, 5891, 5905, 5990, 6030, 6036, 6076, 6087, 6106 | F011, F014, F015 |
+| `hasDarkText` | 5850 | F011 |
+| `hash` | 127, 175, 336, 363, 598, 610, 628, 687, 707, 761, 774, 787, 824, 855, 988, 999, 1004, 1011, 1012, 1026, 1027, 1124, 1208, 1316, 2055, 2196, 2312, 2345, 2346, 2356, 2443, 2444, 2467, 2525, 2538, 2636, 2654, 2655, 2778, 2780, 2893, 2975, 3021, 3066, 3083, 3113, 3129, 3142, 3150, 3155, 3167, 3169, 3176, 3177, 3195, 3197, 3203, 3220, 3225, 3242, 3339, 3340, 3341, 3367, 3427, 3446, 3480, 3492, 3641, 3649, 3817, 3863, 3893, 3919, 3984, 4008, 4025, 4034, 4038, 4367, 4452, 4468, 4553, 4773, 4861, 4887, 5095, 5103, 5126, 5138, 5144, 5162, 5241, 5403, 5441, 5498, 5629, 5797, 5877, 5896, 5910, 5995, 6035, 6041, 6081, 6092, 6111 | F011, F014, F015 |
 | `hashes.getValue` | 1054, 1123, 1316, 3263, 3276, 3277, 3278, 3641, 3649, 3984, 4008, 4025, 4034, 4038 | External/unresolved |
 | `hashesBefore.getValue` | 687, 707 | External/unresolved |
 | `height` | 1602 | External/unresolved |
-| `heldChoice` | 5382, 5388 | F011 |
+| `heldChoice` | 5387, 5393 | F011 |
 | `hidden.toString` | 2717, 2768, 2783 | External/unresolved |
 | `homeLabel.endsWith` | 1244 | External/unresolved |
 | `homeLabel.startsWith` | 1245 | External/unresolved |
@@ -920,38 +920,38 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `image.recycle` | 4262, 4358 | External/unresolved |
 | `imageFile.delete` | 4265, 4361 | F100, F101, F144 |
 | `images.associate` | 4856 | External/unresolved |
-| `images.associateWith` | 4773, 4887, 5236, 5237, 5436, 5437, 5516, 5517 | External/unresolved |
+| `images.associateWith` | 4773, 4887, 5241, 5242, 5441, 5442, 5521, 5522 | External/unresolved |
 | `images.filterIndexed` | 4851 | External/unresolved |
-| `images.forEach` | 4859, 5118, 5302, 5397, 5407, 5492, 5622 | External/unresolved |
+| `images.forEach` | 4859, 5123, 5307, 5402, 5412, 5497, 5627 | External/unresolved |
 | `images.forEachIndexed` | 4777 | External/unresolved |
-| `images.map` | 4790, 4865, 5406, 5497, 5648 | External/unresolved |
-| `images.mapIndexed` | 5433, 5512 | External/unresolved |
-| `images.zip` | 5235 | External/unresolved |
-| `index.toLong` | 4779, 5434, 5514 | External/unresolved |
+| `images.map` | 4790, 4865, 5411, 5502, 5653 | External/unresolved |
+| `images.mapIndexed` | 5438, 5517 | External/unresolved |
+| `images.zip` | 5240 | External/unresolved |
+| `index.toLong` | 4779, 5439, 5519 | External/unresolved |
 | `indexed.firstOrNull` | 4908, 4910, 4928 | External/unresolved |
 | `indexed.none` | 4901, 4902, 4903 | External/unresolved |
-| `initial.bounds.centerX` | 5450 | External/unresolved |
-| `initial.bounds.height` | 5451 | External/unresolved |
+| `initial.bounds.centerX` | 5455 | External/unresolved |
+| `initial.bounds.height` | 5456 | External/unresolved |
 | `initial.close` | 1059 | F100 |
 | `initial.dao` | 1051, 1057 | F040 |
 | `initiallyHidden.any` | 4733 | External/unresolved |
 | `initiallyHidden.isNotEmpty` | 4712 | External/unresolved |
 | `initiallyHidden.none` | 4730 | External/unresolved |
-| `inject` | 4417, 4422, 4434, 4436, 4440, 4517, 4521, 4533, 4537, 4609, 4614, 4617, 4619, 4833, 4841, 4845, 4848, 5359, 5364, 5374, 5375, 5378 | F011 |
+| `inject` | 4417, 4422, 4434, 4436, 4440, 4517, 4521, 4533, 4537, 4609, 4614, 4617, 4619, 4833, 4841, 4845, 4848, 5364, 5369, 5379, 5380, 5383 | F011 |
 | `input.copyTo` | 508 | External/unresolved |
 | `inputs.orEmpty` | 2730 | External/unresolved |
 | `inspect` | 1712, 1719 | F011, F012, F018, F196 |
 | `inspected.selectionFingerprint` | 2438 | F042 |
-| `instrumentation.uiAutomation.grantRuntimePermission` | 2662, 4478, 5442, 5939 | External/unresolved |
+| `instrumentation.uiAutomation.grantRuntimePermission` | 2662, 4478, 5447, 5944 | External/unresolved |
 | `instrumentation.uiAutomation.injectInputEvent` | 4506 | External/unresolved |
-| `instrumentation.uiAutomation.takeScreenshot` | 5527 | External/unresolved |
+| `instrumentation.uiAutomation.takeScreenshot` | 5532 | External/unresolved |
 | `intArrayOf` | 4343 | External/unresolved |
 | `interruptedDrag` | 4555, 4556 | F011 |
 | `ints.clear` | 1468 | F071, F076 |
 | `ints.put` | 1469 | External/unresolved |
 | `isEmpty` | 990 | External/unresolved |
 | `isNullOrBlank` | 4199 | External/unresolved |
-| `isTrashed` | 764, 775, 783, 827, 834, 844, 851, 1205, 3232, 3240, 3640, 3648, 3652, 3666, 3678, 3683, 5146, 5150, 5155 | F011 |
+| `isTrashed` | 764, 775, 783, 827, 834, 844, 851, 1205, 3232, 3240, 3640, 3648, 3652, 3666, 3678, 3683, 5151, 5155, 5160 | F011 |
 | `isVisible` | 434 | External/unresolved |
 | `it.centerX` | 4805 | External/unresolved |
 | `it.centerY` | 4805 | External/unresolved |
@@ -962,11 +962,11 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `it.isNotBlank` | 4157 | External/unresolved |
 | `it.moveToFirst` | 2340, 3722 | External/unresolved |
 | `it.orEmpty` | 3897, 3913, 4004 | External/unresolved |
-| `it.photos.any` | 6003 | External/unresolved |
+| `it.photos.any` | 6008 | External/unresolved |
 | `it.readBytes` | 520 | External/unresolved |
 | `it.resourceName.orEmpty` | 1331 | External/unresolved |
 | `it.toByteArray` | 878, 881 | External/unresolved |
-| `it.toString` | 676, 691, 721, 725, 1239, 1795, 1802, 1908, 1914, 1923, 1930, 1946, 1967, 1995, 2028, 2070, 2316, 3013, 3044, 3299, 3709, 3815, 3951, 4790, 4857, 4865, 5119, 5120, 5303, 5304, 5406, 5407, 5497, 5648 | External/unresolved |
+| `it.toString` | 676, 691, 721, 725, 1239, 1795, 1802, 1908, 1914, 1923, 1930, 1946, 1967, 1995, 2028, 2070, 2316, 3013, 3044, 3299, 3709, 3815, 3951, 4790, 4857, 4865, 5124, 5125, 5308, 5309, 5411, 5412, 5502, 5653 | External/unresolved |
 | `it.uri.toString` | 2815 | External/unresolved |
 | `it.visibleBounds.height` | 4196 | External/unresolved |
 | `it.width` | 1596, 1598, 1599, 4797, 4798 | External/unresolved |
@@ -977,10 +977,10 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `keepAndAdvance` | 1159, 1170 | F040 |
 | `keptFor` | 1171, 1175, 1199 | F040 |
 | `keptPhoto.toString` | 1170, 1171, 1175, 1196, 1199 | External/unresolved |
-| `kotlin.math.abs` | 1346, 1347, 1348, 1401, 1447, 1448, 1449, 1509, 1510, 1511, 1523, 1589, 1590, 1591, 1599, 2236, 2237, 2238, 4798, 5274, 5275, 5276, 5458, 5536, 5537, 5538 | External/unresolved |
-| `kotlinx.coroutines.CompletableDeferred` | 6007, 6012, 6081, 6102, 6115, 6119, 6146, 6159, 6163 | External/unresolved |
-| `kotlinx.coroutines.delay` | 6023, 6133 | External/unresolved |
-| `kotlinx.coroutines.withTimeout` | 2415, 2601, 3780, 3839, 3896, 3900, 3912, 4003, 6002, 6010, 6015, 6064, 6084, 6091, 6104, 6118, 6122, 6138, 6149, 6162, 6167 | External/unresolved |
+| `kotlin.math.abs` | 1346, 1347, 1348, 1401, 1447, 1448, 1449, 1509, 1510, 1511, 1523, 1589, 1590, 1591, 1599, 2236, 2237, 2238, 4798, 5279, 5280, 5281, 5463, 5541, 5542, 5543 | External/unresolved |
+| `kotlinx.coroutines.CompletableDeferred` | 6012, 6017, 6086, 6107, 6120, 6124, 6151, 6164, 6168 | External/unresolved |
+| `kotlinx.coroutines.delay` | 6028, 6138 | External/unresolved |
+| `kotlinx.coroutines.withTimeout` | 2415, 2601, 3780, 3839, 3896, 3900, 3912, 4003, 6007, 6015, 6020, 6069, 6089, 6096, 6109, 6123, 6127, 6143, 6154, 6167, 6172 | External/unresolved |
 | `label` | 2843, 2844, 2872, 2878 | F011 |
 | `label.matches` | 4225 | F011, F042, F065 |
 | `last` | 4838 | External/unresolved |
@@ -988,22 +988,22 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `last.centerY` | 4842, 4845 | External/unresolved |
 | `last.toString` | 2281, 2295 | External/unresolved |
 | `left.copy` | 2301 | External/unresolved |
-| `let` | 1712, 1719, 2450, 3586, 3925, 4045, 6040 | External/unresolved |
-| `listOf` | 114, 126, 183, 287, 311, 336, 337, 362, 414, 604, 615, 620, 632, 768, 770, 777, 792, 830, 837, 847, 858, 876, 910, 924, 941, 968, 969, 981, 1038, 1101, 1110, 1139, 1192, 1231, 1239, 1350, 1757, 2069, 2210, 2219, 2335, 2375, 2528, 2639, 2704, 2783, 2797, 2918, 2932, 2942, 2943, 2961, 3000, 3009, 3102, 3123, 3148, 3163, 3188, 3211, 3230, 3234, 3238, 3256, 3299, 3346, 3388, 3434, 3437, 3450, 3549, 3621, 3625, 3639, 3664, 3676, 3679, 3692, 3694, 3820, 3871, 3924, 3944, 3951, 3972, 3991, 4014, 4061, 4077, 4097, 4461, 4560, 4621, 4623, 4661, 4666, 4668, 4676, 4760, 4886, 5130, 5136, 5145, 5149, 5151, 5154, 5162, 5164, 5223, 5231, 5505, 5628, 5630, 5785, 5908, 6006, 6033, 6039, 6175 | External/unresolved |
+| `let` | 1712, 1719, 2450, 3586, 3925, 4045, 6045 | External/unresolved |
+| `listOf` | 114, 126, 183, 287, 311, 336, 337, 362, 414, 604, 615, 620, 632, 768, 770, 777, 792, 830, 837, 847, 858, 876, 910, 924, 941, 968, 969, 981, 1038, 1101, 1110, 1139, 1192, 1231, 1239, 1350, 1757, 2069, 2210, 2219, 2335, 2375, 2528, 2639, 2704, 2783, 2797, 2918, 2932, 2942, 2943, 2961, 3000, 3009, 3102, 3123, 3148, 3163, 3188, 3211, 3230, 3234, 3238, 3256, 3299, 3346, 3388, 3434, 3437, 3450, 3549, 3621, 3625, 3639, 3664, 3676, 3679, 3692, 3694, 3820, 3871, 3924, 3944, 3951, 3972, 3991, 4014, 4061, 4077, 4097, 4461, 4560, 4621, 4623, 4661, 4666, 4668, 4676, 4760, 4886, 5135, 5141, 5150, 5154, 5156, 5159, 5167, 5169, 5228, 5236, 5510, 5633, 5635, 5790, 5913, 6011, 6038, 6044, 6180 | External/unresolved |
 | `listing.contains` | 4234 | F065 |
-| `loadPhotos` | 114, 901, 5249 | F046 |
+| `loadPhotos` | 114, 901, 5254 | F046 |
 | `map` | 722, 1100, 1114, 1239, 1442, 1529, 1603, 1621, 1795, 2566, 2810, 2811, 2965, 3039, 3076, 3299, 3545, 3621, 3706, 3821, 3951, 4040, 4709, 4772 | External/unresolved |
 | `mapNotNull` | 4157 | External/unresolved |
 | `mapOf` | 1567, 1957, 3650, 3878, 3881, 3906, 3977, 4000, 4019, 4029 | External/unresolved |
 | `matched.sorted` | 1645 | External/unresolved |
-| `matches` | 1453, 5545, 5598, 5636 | F011, F042, F065 |
+| `matches` | 1453, 5550, 5603, 5641 | F011, F042, F065 |
 | `maxOf` | 2115, 2116 | External/unresolved |
 | `mediaDatabaseVersion` | 568 | F046 |
 | `meta.getValue` | 1125 | External/unresolved |
-| `metadata` | 128, 174, 337, 364, 552, 597, 609, 625, 626, 627, 686, 700, 760, 785, 823, 853, 912, 913, 928, 930, 943, 945, 946, 947, 964, 965, 966, 967, 976, 977, 978, 979, 980, 998, 1003, 1024, 1025, 1071, 1072, 1073, 1118, 1119, 1120, 1121, 1126, 1195, 1203, 1204, 1315, 2053, 2195, 2311, 2344, 2355, 2379, 2380, 2397, 2399, 2439, 2440, 2441, 2442, 2468, 2523, 2537, 2634, 2656, 2657, 2777, 2779, 2894, 2969, 2970, 2971, 2977, 2979, 3019, 3061, 3078, 3105, 3106, 3127, 3128, 3153, 3154, 3156, 3157, 3165, 3166, 3168, 3185, 3194, 3196, 3219, 3226, 3241, 3335, 3336, 3337, 3338, 3366, 3422, 3444, 3445, 3491, 3643, 3696, 3816, 3862, 3892, 3895, 3917, 3918, 3941, 3942, 3943, 3982, 3983, 3987, 3988, 4007, 4023, 4024, 4032, 4033, 4037, 4066, 4067, 4068, 4079, 4451, 4551, 5126, 5132, 5138, 5141, 5156, 5218, 5237, 5399, 5437, 5494, 5623, 5765, 5778, 5871, 5890, 5904, 5989, 6029, 6035 | F011, F014 |
+| `metadata` | 128, 174, 337, 364, 552, 597, 609, 625, 626, 627, 686, 700, 760, 785, 823, 853, 912, 913, 928, 930, 943, 945, 946, 947, 964, 965, 966, 967, 976, 977, 978, 979, 980, 998, 1003, 1024, 1025, 1071, 1072, 1073, 1118, 1119, 1120, 1121, 1126, 1195, 1203, 1204, 1315, 2053, 2195, 2311, 2344, 2355, 2379, 2380, 2397, 2399, 2439, 2440, 2441, 2442, 2468, 2523, 2537, 2634, 2656, 2657, 2777, 2779, 2894, 2969, 2970, 2971, 2977, 2979, 3019, 3061, 3078, 3105, 3106, 3127, 3128, 3153, 3154, 3156, 3157, 3165, 3166, 3168, 3185, 3194, 3196, 3219, 3226, 3241, 3335, 3336, 3337, 3338, 3366, 3422, 3444, 3445, 3491, 3643, 3696, 3816, 3862, 3892, 3895, 3917, 3918, 3941, 3942, 3943, 3982, 3983, 3987, 3988, 4007, 4023, 4024, 4032, 4033, 4037, 4066, 4067, 4068, 4079, 4451, 4551, 5131, 5137, 5143, 5146, 5161, 5223, 5242, 5404, 5442, 5499, 5628, 5770, 5783, 5876, 5895, 5909, 5994, 6034, 6040 | F011, F014 |
 | `metadataBefore.getValue` | 686, 701 | External/unresolved |
 | `middle.toString` | 2270, 2279 | External/unresolved |
-| `minOf` | 2115, 2116, 5459 | External/unresolved |
+| `minOf` | 2115, 2116, 5464 | External/unresolved |
 | `mismatched.isEmpty` | 1390 | External/unresolved |
 | `missing.isEmpty` | 1390 | External/unresolved |
 | `moved.toString` | 1081, 3273, 3314, 3321 | External/unresolved |
@@ -1012,7 +1012,7 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `name.removeSuffix` | 953 | External/unresolved |
 | `nativeStyle.progressSegments.sumOf` | 3760 | External/unresolved |
 | `near` | 1537, 1540, 1541, 1636, 1639, 1640 | F011 |
-| `node` | 141, 147, 151, 164, 165, 191, 193, 194, 202, 203, 204, 207, 208, 209, 210, 214, 217, 226, 227, 228, 234, 235, 237, 238, 243, 244, 245, 251, 252, 255, 257, 258, 260, 262, 263, 264, 271, 277, 292, 346, 352, 353, 354, 370, 372, 373, 381, 383, 387, 392, 393, 398, 402, 403, 405, 407, 408, 409, 2224, 2245, 2246, 2251, 2252, 2255, 2263, 2271, 2273, 2286, 2291, 2298, 2309, 5588, 5604, 5608, 5612, 5614, 5617, 5618, 5619, 5620, 5626 | F011, F018 |
+| `node` | 141, 147, 151, 164, 165, 191, 193, 194, 202, 203, 204, 207, 208, 209, 210, 214, 217, 226, 227, 228, 234, 235, 237, 238, 243, 244, 245, 251, 252, 255, 257, 258, 260, 262, 263, 264, 271, 277, 292, 346, 352, 353, 354, 370, 372, 373, 381, 383, 387, 392, 393, 398, 402, 403, 405, 407, 408, 409, 2224, 2245, 2246, 2251, 2252, 2255, 2263, 2271, 2273, 2286, 2291, 2298, 2309, 5593, 5609, 5613, 5617, 5619, 5622, 5623, 5624, 5625, 5631 | F011, F018 |
 | `node.getBoundsInScreen` | 1706 | External/unresolved |
 | `node.getChild` | 1711 | External/unresolved |
 | `node.refresh` | 1686 | External/unresolved |
@@ -1032,11 +1032,11 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `ongoing.notification.extras.getBoolean` | 3763 | External/unresolved |
 | `ongoing.notification.extras.getInt` | 3768, 3769 | External/unresolved |
 | `openJournal` | 1047, 1075 | F011 |
-| `openLocalDecisions` | 4950, 4954, 4963, 4967, 5092 | F011 |
+| `openLocalDecisions` | 4950, 4954, 4963, 4967, 5097 | F011 |
 | `openSettings` | 182, 273 | F011 |
 | `openSourceAlbums` | 4979, 4988, 4994 | F011 |
-| `operations.executeAfterConsent` | 1101, 1110, 3388, 5136, 5151 | F047 |
-| `operations.prepareTrashRequest` | 770, 777, 5145, 5149 | F047 |
+| `operations.executeAfterConsent` | 1101, 1110, 3388, 5141, 5156 | F047 |
+| `operations.prepareTrashRequest` | 770, 777, 5150, 5154 | F047 |
 | `operations.reconcileInterrupted` | 1079, 1098 | F047 |
 | `ops.executeAfterConsent` | 3123, 3148 | F047 |
 | `ops.reconcileInterrupted` | 3134 | F047 |
@@ -1046,8 +1046,8 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `originals.keys.associateWith` | 1232 | External/unresolved |
 | `packed.array` | 1470 | External/unresolved |
 | `packed.asIntBuffer` | 1465 | External/unresolved |
-| `pageSwipe` | 5607, 5611, 5613, 5616 | F011 |
-| `pair.copy` | 2061, 2201, 2457, 2504, 2529, 2640, 2898, 3850, 4462, 4561, 4866, 5163, 5222, 5408, 5498, 5649, 5786, 5909 | External/unresolved |
+| `pageSwipe` | 5612, 5616, 5618, 5621 | F011 |
+| `pair.copy` | 2061, 2201, 2457, 2504, 2529, 2640, 2898, 3850, 4462, 4561, 4866, 5168, 5227, 5413, 5503, 5654, 5791, 5914 | External/unresolved |
 | `palette.any` | 1453 | External/unresolved |
 | `palettes.any` | 1353 | External/unresolved |
 | `panorama.toString` | 2153, 2160, 2178 | External/unresolved |
@@ -1056,34 +1056,34 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `pending.errorMessage.orEmpty` | 3403 | External/unresolved |
 | `pending.take` | 3071 | External/unresolved |
 | `pendingCount.toString` | 1251 | External/unresolved |
-| `pendingEntry.copy` | 5770 | External/unresolved |
-| `pendingFor` | 608, 624, 710, 715, 773, 789, 842, 915, 927, 1015, 1020, 1081, 1083, 1090, 1106, 1112, 1162, 1194, 1196, 1197, 3107, 3130, 3135, 3158, 3170, 3193, 3216, 3236, 3490, 3668, 3682, 3698, 4064, 4065, 4081, 5134, 5140, 5147, 5152 | F040 |
-| `persistentDao.clearPairProgress` | 6174 | F040 |
-| `persistentDao.deletePair` | 6173 | F040 |
-| `persistentDao.keptFor` | 6105, 6123, 6153, 6170 | F040 |
-| `persistentDao.markKept` | 6096 | F040 |
-| `persistentDao.pairFor` | 6057 | F040 |
-| `persistentDao.pendingFor` | 6085, 6124, 6130, 6152, 6169, 6171 | F040 |
-| `persistentDao.progressFor` | 6086, 6125, 6151, 6158, 6168 | F040 |
-| `persistentDao.removeKept` | 6107, 6176 | F040 |
-| `persistentDao.removePairIfUnchanged` | 6157 | F040 |
-| `persistentDao.removePending` | 6175 | F040 |
-| `persistentDao.savePair` | 6053 | F040, F065 |
-| `persistentDao.savePending` | 6049 | F040 |
-| `phase` | 5461, 5468, 5472 | F011, F018, F192, F193, F198 |
+| `pendingEntry.copy` | 5775 | External/unresolved |
+| `pendingFor` | 608, 624, 710, 715, 773, 789, 842, 915, 927, 1015, 1020, 1081, 1083, 1090, 1106, 1112, 1162, 1194, 1196, 1197, 3107, 3130, 3135, 3158, 3170, 3193, 3216, 3236, 3490, 3668, 3682, 3698, 4064, 4065, 4081, 5139, 5145, 5152, 5157 | F040 |
+| `persistentDao.clearPairProgress` | 6179 | F040 |
+| `persistentDao.deletePair` | 6178 | F040 |
+| `persistentDao.keptFor` | 6110, 6128, 6158, 6175 | F040 |
+| `persistentDao.markKept` | 6101 | F040 |
+| `persistentDao.pairFor` | 6062 | F040 |
+| `persistentDao.pendingFor` | 6090, 6129, 6135, 6157, 6174, 6176 | F040 |
+| `persistentDao.progressFor` | 6091, 6130, 6156, 6163, 6173 | F040 |
+| `persistentDao.removeKept` | 6112, 6181 | F040 |
+| `persistentDao.removePairIfUnchanged` | 6162 | F040 |
+| `persistentDao.removePending` | 6180 | F040 |
+| `persistentDao.savePair` | 6058 | F040, F065 |
+| `persistentDao.savePending` | 6054 | F040 |
+| `phase` | 5466, 5473, 5477 | F011, F018, F192, F193, F198 |
 | `photo.toString` | 170, 311, 608, 624, 632, 634, 773, 789, 792, 794, 842, 858, 861, 2499, 2519, 2521, 2528, 2605, 2618, 2630, 2632, 2639, 3020, 3193, 3216, 3236, 3853, 3874, 3876, 3885, 3890, 3916, 3920, 3924 | External/unresolved |
-| `photoNode.pinchOpen` | 5706 | External/unresolved |
+| `photoNode.pinchOpen` | 5711 | External/unresolved |
 | `photos.associate` | 1908, 1914, 1923, 1930, 1946, 1967, 1995 | External/unresolved |
 | `photos.associateWith` | 1039, 1040, 1796, 1797, 2071, 2072, 2211, 2212, 3710 | External/unresolved |
 | `photos.first` | 1923 | External/unresolved |
 | `photos.forEach` | 1049, 1806, 2051, 2193, 2310, 3015, 3089, 3719, 3814, 3852 | External/unresolved |
 | `photos.forEachIndexed` | 3018, 3060, 3077 | External/unresolved |
 | `photos.map` | 1802, 2028, 2070, 2316, 3013, 3044, 3053, 3709 | External/unresolved |
-| `photos.single` | 6004, 6094 | External/unresolved |
+| `photos.single` | 6009, 6099 | External/unresolved |
 | `photos.take` | 1795 | External/unresolved |
 | `pixels.count` | 1537 | External/unresolved |
-| `play.click` | 5035 | F011 |
-| `point` | 5543 | External/unresolved |
+| `play.click` | 5040 | F011 |
+| `point` | 5548 | External/unresolved |
 | `points.all` | 1630 | External/unresolved |
 | `points.map` | 1631 | External/unresolved |
 | `portrait.toString` | 2161, 2177 | External/unresolved |
@@ -1094,48 +1094,48 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `prepareConsentRequest` | 2375 | F047 |
 | `pressHome` | 75, 98 | External/unresolved |
 | `preview` | 2135, 2140 | F011 |
-| `println` | 723, 790, 856, 1311, 2057, 2526, 2637, 2781, 2985, 3030, 3086, 3286, 3308, 3342, 3448, 3591, 3669, 3684, 3699, 3921, 4041, 4069, 4082, 4458, 4557, 5219, 5402, 5733, 5780 | External/unresolved |
+| `println` | 723, 790, 856, 1311, 2057, 2526, 2637, 2781, 2985, 3030, 3086, 3286, 3308, 3342, 3448, 3591, 3669, 3684, 3699, 3921, 4041, 4069, 4082, 4458, 4557, 5224, 5407, 5738, 5785 | External/unresolved |
 | `progressFor` | 1163, 1164, 1165, 1184, 1185, 1186, 1200, 1201, 1202 | F040 |
-| `put` | 452, 453, 454, 455, 469, 500, 501, 502, 503, 511, 891, 892, 893, 894, 899, 1009, 1065, 1069, 1769, 1771, 1772, 1773, 1792, 2353, 3100, 3120, 3183, 3266, 3270, 3482, 3630, 4058, 6078, 6099 | External/unresolved |
+| `put` | 452, 453, 454, 455, 469, 500, 501, 502, 503, 511, 891, 892, 893, 894, 899, 1009, 1065, 1069, 1769, 1771, 1772, 1773, 1792, 2353, 3100, 3120, 3183, 3266, 3270, 3482, 3630, 4058, 6083, 6104 | External/unresolved |
 | `putInt` | 3607 | External/unresolved |
 | `putLong` | 3377, 3378 | External/unresolved |
 | `putString` | 3273, 3274, 3275, 3276, 3277, 3278, 3279, 3373, 3374, 3375, 3376 | External/unresolved |
 | `putStringSet` | 132 | External/unresolved |
 | `queueAndAdvance` | 1155, 1156, 1174, 1179, 1180 | F040 |
-| `queued.copy` | 1157, 5876 | External/unresolved |
+| `queued.copy` | 1157, 5881 | External/unresolved |
 | `queuedPhoto.toString` | 1160, 1162, 1194 | External/unresolved |
-| `raw.copy` | 1396, 1437, 1519, 1609, 2232, 4802, 5050, 5530 | External/unresolved |
-| `raw.recycle` | 1409, 1475, 1547, 1649, 2235, 4810, 5055, 5533 | External/unresolved |
+| `raw.copy` | 1396, 1437, 1519, 1609, 2232, 4802, 5055, 5535 | External/unresolved |
+| `raw.recycle` | 1409, 1475, 1547, 1649, 2235, 4810, 5060, 5538 | External/unresolved |
 | `readExif` | 3067, 3084 | F011 |
 | `receiptId?.let` | 3851 | External/unresolved |
 | `receipts.any` | 2417 | External/unresolved |
 | `reconcileInterrupted` | 1014, 3489 | F047 |
 | `recoverBuilder` | 3755 | External/unresolved |
 | `recoveryActivity?.close` | 3344 | F100 |
-| `rect.contains` | 5563 | F065 |
+| `rect.contains` | 5568 | F065 |
 | `rect.height` | 1623, 1629 | External/unresolved |
 | `rect.width` | 1622, 1628 | External/unresolved |
 | `rects.forEach` | 1614 | External/unresolved |
 | `refusal?.message.orEmpty` | 772 | External/unresolved |
-| `rejected.await` | 6010, 6118 | External/unresolved |
-| `rejected.complete` | 6009, 6117 | External/unresolved |
-| `rejectedBrowse.await` | 6122 | External/unresolved |
-| `rejectedBrowse.complete` | 6120 | External/unresolved |
-| `remove` | 310, 385, 391, 5160, 5161 | F011 |
-| `removePending` | 632, 725, 792, 858, 5164 | F040 |
+| `rejected.await` | 6015, 6123 | External/unresolved |
+| `rejected.complete` | 6014, 6122 | External/unresolved |
+| `rejectedBrowse.await` | 6127 | External/unresolved |
+| `rejectedBrowse.complete` | 6125 | External/unresolved |
+| `remove` | 310, 385, 391, 5165, 5166 | F011 |
+| `removePending` | 632, 725, 792, 858, 5169 | F040 |
 | `removePrefix` | 1331 | External/unresolved |
-| `removedBrowse.await` | 6162 | External/unresolved |
-| `removedBrowse.complete` | 6160 | External/unresolved |
-| `removedDecision.await` | 6167 | External/unresolved |
-| `removedDecision.complete` | 6165 | External/unresolved |
+| `removedBrowse.await` | 6167 | External/unresolved |
+| `removedBrowse.complete` | 6165 | External/unresolved |
+| `removedDecision.await` | 6172 | External/unresolved |
+| `removedDecision.complete` | 6170 | External/unresolved |
 | `renameOwned` | 2367, 2403 | F011 |
 | `renamed.toString` | 1090, 1099, 1106, 1113 | External/unresolved |
 | `reopened.close` | 1116, 2967, 3840 | F100 |
 | `reopened.dao` | 1077, 1078, 1081, 1083, 1090, 1094, 1100, 1106, 1112, 1114, 2959, 2960, 2965 | F040 |
 | `repeat` | 654, 1300, 4135, 4586, 4694 | External/unresolved |
 | `require` | 4225 | External/unresolved |
-| `requireNotNull` | 113, 136, 328, 329, 341, 449, 497, 520, 539, 553, 584, 587, 589, 633, 655, 658, 664, 729, 747, 750, 752, 793, 811, 814, 816, 860, 888, 897, 901, 1015, 1020, 1083, 1090, 1258, 1259, 1265, 1392, 1396, 1399, 1434, 1437, 1515, 1519, 1570, 1605, 1609, 1766, 1785, 1838, 1846, 1851, 1857, 1859, 1870, 1872, 1882, 1884, 1918, 1940, 1941, 1944, 1945, 1951, 1952, 1953, 1956, 1961, 1962, 1965, 1966, 1991, 2006, 2024, 2087, 2096, 2104, 2142, 2144, 2154, 2156, 2168, 2170, 2179, 2221, 2229, 2232, 2328, 2338, 2361, 2362, 2391, 2393, 2430, 2459, 2571, 2688, 2734, 2825, 2837, 2845, 2849, 2855, 2934, 3040, 3047, 3054, 3130, 3149, 3158, 3216, 3291, 3292, 3293, 3294, 3295, 3296, 3297, 3322, 3326, 3394, 3407, 3411, 3594, 3609, 3650, 3707, 3720, 3731, 3732, 3734, 3736, 3737, 3750, 3799, 3837, 3838, 3853, 4250, 4309, 4387, 4572, 4573, 4575, 4576, 4583, 4588, 4634, 4695, 4696, 4704, 4750, 4783, 4799, 4802, 4884, 4885, 4918, 4931, 4947, 4975, 5021, 5028, 5033, 5037, 5044, 5047, 5050, 5082, 5085, 5091, 5100, 5101, 5165, 5332, 5445, 5480, 5523, 5527, 5530, 5603, 5695, 5705, 5713, 5718, 5830, 5875, 5880, 5881, 5882, 5884, 5887, 5897, 5899, 5900, 5953, 5956, 6033, 6057 | External/unresolved |
-| `resolver.call` | 584, 634, 655, 729, 747, 793, 811, 860, 2329, 2459, 3707, 3853, 4884, 5165 | F144 |
+| `requireNotNull` | 113, 136, 328, 329, 341, 449, 497, 520, 539, 553, 584, 587, 589, 633, 655, 658, 664, 729, 747, 750, 752, 793, 811, 814, 816, 860, 888, 897, 901, 1015, 1020, 1083, 1090, 1258, 1259, 1265, 1392, 1396, 1399, 1434, 1437, 1515, 1519, 1570, 1605, 1609, 1766, 1785, 1838, 1846, 1851, 1857, 1859, 1870, 1872, 1882, 1884, 1918, 1940, 1941, 1944, 1945, 1951, 1952, 1953, 1956, 1961, 1962, 1965, 1966, 1991, 2006, 2024, 2087, 2096, 2104, 2142, 2144, 2154, 2156, 2168, 2170, 2179, 2221, 2229, 2232, 2328, 2338, 2361, 2362, 2391, 2393, 2430, 2459, 2571, 2688, 2734, 2825, 2837, 2845, 2849, 2855, 2934, 3040, 3047, 3054, 3130, 3149, 3158, 3216, 3291, 3292, 3293, 3294, 3295, 3296, 3297, 3322, 3326, 3394, 3407, 3411, 3594, 3609, 3650, 3707, 3720, 3731, 3732, 3734, 3736, 3737, 3750, 3799, 3837, 3838, 3853, 4250, 4309, 4387, 4572, 4573, 4575, 4576, 4583, 4588, 4634, 4695, 4696, 4704, 4750, 4783, 4799, 4802, 4884, 4885, 4918, 4931, 4947, 4975, 5033, 5038, 5042, 5049, 5052, 5055, 5087, 5090, 5096, 5105, 5106, 5170, 5337, 5450, 5485, 5528, 5532, 5535, 5608, 5700, 5710, 5718, 5723, 5835, 5880, 5885, 5886, 5887, 5889, 5892, 5902, 5904, 5905, 5958, 5961, 6038, 6062 | External/unresolved |
+| `resolver.call` | 584, 634, 655, 729, 747, 793, 811, 860, 2329, 2459, 3707, 3853, 4884, 5170 | F144 |
 | `resolver.delete` | 94, 3089, 3209, 3347, 3452, 3644 | F100, F101, F144 |
 | `resolver.getType` | 903 | F100, F101, F144 |
 | `resolver.insert` | 449, 497, 888, 1766 | F100, F101, F144 |
@@ -1146,15 +1146,15 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `resolver.update` | 468, 510, 898, 1008, 1064, 1068, 1791, 2352, 3099, 3119, 3182, 3265, 3269, 3481, 3629, 4057 | F040, F068, F100, F101, F144 |
 | `result.getString` | 658 | External/unresolved |
 | `result.lastError.orEmpty` | 3104, 3126, 3152, 3192 | External/unresolved |
-| `retarget` | 6027, 6028 | F011, F068 |
+| `retarget` | 6032, 6033 | F011, F068 |
 | `retry.errorMessage.orEmpty` | 3325 | External/unresolved |
 | `retryable.errorMessage.orEmpty` | 1019 | External/unresolved |
 | `reviewGridFrame` | 1485 | F011 |
 | `reviewSelectionGlyph` | 1402, 1633 | F011 |
 | `reviewTiles` | 1384, 1514, 1560, 1595, 1959, 4793 | F011 |
 | `reviewedKeep.toString` | 1281, 1293, 1306, 1307, 1321 | External/unresolved |
-| `revisit.await` | 6104 | External/unresolved |
-| `revisit.complete` | 6103 | External/unresolved |
+| `revisit.await` | 6109 | External/unresolved |
+| `revisit.complete` | 6108 | External/unresolved |
 | `root.recycle` | 1720 | External/unresolved |
 | `roundToInt` | 1337, 1338, 1339, 1443 | External/unresolved |
 | `row.errorMessage.orEmpty` | 3417 | External/unresolved |
@@ -1163,18 +1163,18 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `rows.first` | 3650, 3653 | External/unresolved |
 | `rows.forEach` | 3627, 3638, 3647 | External/unresolved |
 | `rows.map` | 3635, 3655 | External/unresolved |
-| `runBlocking` | 572, 641, 738, 801, 919, 933, 951, 993, 1030, 1133, 1213, 1750, 2065, 2205, 2320, 2463, 2533, 2644, 2790, 2902, 3094, 3110, 3138, 3173, 3200, 3223, 3457, 3617, 3659, 3672, 3687, 3858, 3930, 4049, 4072, 4365, 4466, 4565, 4767, 4870, 5170, 5227, 5417, 5503, 5653, 5790, 5983, 6044 | External/unresolved |
-| `runCatching` | 94, 153, 770, 1418, 1723, 1740, 1890, 2037, 2374, 3089, 3344, 3347, 3452, 3842, 3843, 4155, 4185, 4187, 5058 | External/unresolved |
+| `runBlocking` | 572, 641, 738, 801, 919, 933, 951, 993, 1030, 1133, 1213, 1750, 2065, 2205, 2320, 2463, 2533, 2644, 2790, 2902, 3094, 3110, 3138, 3173, 3200, 3223, 3457, 3617, 3659, 3672, 3687, 3858, 3930, 4049, 4072, 4365, 4466, 4565, 4767, 4870, 5175, 5232, 5422, 5508, 5658, 5795, 5988, 6049 | External/unresolved |
+| `runCatching` | 94, 153, 770, 1418, 1723, 1740, 1890, 2037, 2374, 3089, 3344, 3347, 3452, 3842, 3843, 4155, 4185, 4187, 5063 | External/unresolved |
 | `safe.errorMessage.orEmpty` | 1088 | External/unresolved |
 | `samples` | 1536, 1539 | F011, F018 |
 | `samples.count` | 1636, 1639, 1640 | External/unresolved |
 | `samples.isNotEmpty` | 1633 | External/unresolved |
 | `saveAttributes` | 495 | External/unresolved |
 | `savePair` | 1148, 1149 | F040, F065 |
-| `savePending` | 600, 674, 763, 826, 909, 923, 940, 970, 1006, 1007, 1051, 2950, 2951, 2952, 3097, 3115, 3143, 3179, 3205, 3228, 3485, 3662, 3675, 3690, 4054, 4055, 4075, 5128, 5143 | F040 |
-| `scenario.close` | 3601, 5782, 5933, 5978 | F100 |
-| `scenario.onActivity` | 293, 426, 432, 3566, 5922 | External/unresolved |
-| `scenario.recreate` | 270, 276, 397, 2260, 2283, 2866, 4624, 4669, 4701, 4746, 4959, 4984, 5014, 5104, 5750 | External/unresolved |
+| `savePending` | 600, 674, 763, 826, 909, 923, 940, 970, 1006, 1007, 1051, 2950, 2951, 2952, 3097, 3115, 3143, 3179, 3205, 3228, 3485, 3662, 3675, 3690, 4054, 4055, 4075, 5133, 5148 | F040 |
+| `scenario.close` | 3601, 5787, 5938, 5983 | F100 |
+| `scenario.onActivity` | 293, 426, 432, 3566, 5927 | External/unresolved |
+| `scenario.recreate` | 270, 276, 397, 2260, 2283, 2866, 4624, 4669, 4701, 4746, 4959, 4984, 5014, 5109, 5755 | External/unresolved |
 | `scenario?.close` | 3843 | F100 |
 | `scopePrefs.edit` | 132, 310 | F011 |
 | `scratch.delete` | 515 | F100, F101, F144 |
@@ -1191,53 +1191,53 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `secondPhoto.toString` | 3950, 3985, 4006, 4022 | External/unresolved |
 | `select` | 184, 275 | F011 |
 | `selectBoth` | 2369, 2389 | F011 |
-| `selectMediaType` | 5031, 5109, 5114 | F011 |
+| `selectMediaType` | 5036, 5114, 5119 | F011 |
 | `selectionFingerprint` | 2438 | F042 |
 | `send` | 4648, 4652, 4655, 4657, 4720, 4724, 4735, 4737 | F011 |
 | `setAttribute` | 493, 494 | External/unresolved |
-| `setOf` | 132, 133, 285, 719, 1099, 1113, 1959, 2964, 3075, 3650, 3876, 3949, 3950, 4039, 5889, 6019 | External/unresolved |
+| `setOf` | 132, 133, 285, 719, 1099, 1113, 1959, 2964, 3075, 3650, 3876, 3949, 3950, 4039, 5894, 6024 | External/unresolved |
 | `setText` | 2572, 2584, 2595, 2691, 2735 | External/unresolved |
 | `settleEditorInput` | 256, 259, 371, 2573, 2585, 2596, 2736 | F011 |
 | `sha.matches` | 3825 | F011, F042, F065 |
 | `shadeSnapshot` | 4174 | F011 |
 | `shades.firstOrNull` | 1635 | External/unresolved |
-| `shades.mapIndexed` | 1761, 5232, 5430, 5506 | External/unresolved |
+| `shades.mapIndexed` | 1761, 5237, 5435, 5511 | External/unresolved |
 | `shades.sorted` | 1645 | External/unresolved |
 | `showBothTitles` | 4596, 4625, 4670 | F011 |
 | `showReview` | 1302, 1303, 1304 | F011 |
 | `single` | 361, 2419, 2603, 2614, 2770, 3783 | External/unresolved |
-| `snapshot.photos.any` | 6067, 6093, 6140 | External/unresolved |
+| `snapshot.photos.any` | 6072, 6098, 6145 | External/unresolved |
 | `solidTiles.filter` | 1535 | External/unresolved |
 | `sortedBy` | 1599 | External/unresolved |
 | `sortedWith` | 4796 | External/unresolved |
-| `stage` | 5229, 5259, 5277, 5293, 5308, 5311, 5334, 5346, 5369, 5401, 5405 | F011 |
+| `stage` | 5234, 5264, 5282, 5298, 5313, 5316, 5339, 5351, 5374, 5406, 5410 | F011 |
 | `stage.height` | 4314, 4321, 4322 | External/unresolved |
 | `stage.width` | 4314, 4317, 4318, 4339 | External/unresolved |
-| `stageBounds.centerX` | 5052 | External/unresolved |
-| `stageBounds.centerY` | 5052 | External/unresolved |
-| `stageBounds.height` | 5045 | External/unresolved |
-| `stageBounds.width` | 5045 | External/unresolved |
+| `stageBounds.centerX` | 5057 | External/unresolved |
+| `stageBounds.centerY` | 5057 | External/unresolved |
+| `stageBounds.height` | 5050 | External/unresolved |
+| `stageBounds.width` | 5050 | External/unresolved |
 | `stageForceStopJournal` | 3470 | F011 |
 | `stageKillBeforeProviderUpdate` | 3460 | F011 |
 | `stageThreePhotoRestartQueue` | 2907 | F011 |
 | `stale.toString` | 2335, 2378, 2398, 2437, 2438 | External/unresolved |
-| `staleDecision.await` | 6084 | External/unresolved |
-| `staleDecision.complete` | 6083 | External/unresolved |
+| `staleDecision.await` | 6089 | External/unresolved |
+| `staleDecision.complete` | 6088 | External/unresolved |
 | `still.toString` | 3274, 3312, 3322 | External/unresolved |
 | `stillVisible.click` | 3592 | F011 |
 | `substringAfter` | 283 | External/unresolved |
 | `substringAfterLast` | 1302, 1303, 2495, 2514 | External/unresolved |
 | `substringBefore` | 3824 | External/unresolved |
 | `summary.contains` | 3794, 3798 | F065 |
-| `swipe` | 5316, 5320, 5326, 5337, 5340 | F011 |
+| `swipe` | 5321, 5325, 5331, 5342, 5345 | F011 |
 | `systemApproval` | 2396, 2404 | F011 |
 | `take` | 3545, 4158 | External/unresolved |
 | `takeIf` | 558, 559, 4157 | External/unresolved |
 | `target.exactCenterY` | 4639 | External/unresolved |
 | `text` | 2244, 2250, 2253, 2254, 2256, 2258, 2261, 2262, 2264, 2265, 2266, 2268, 2269, 2272, 2276, 2277, 2284, 2285, 2287, 2289, 2290, 2292, 2293, 2299, 2300, 2303, 2307, 2308, 2575, 2576, 2587, 2590, 2738, 2848 | F011 |
 | `texts` | 3550, 3551 | F011 |
-| `thumb.centerX` | 5564 | External/unresolved |
-| `thumb.centerY` | 5564 | External/unresolved |
+| `thumb.centerX` | 5569 | External/unresolved |
+| `thumb.centerY` | 5569 | External/unresolved |
 | `thumbnail.recycle` | 907 | External/unresolved |
 | `tile.height` | 1401, 1523, 1531 | External/unresolved |
 | `tile.width` | 1400, 1401, 1523, 1530 | External/unresolved |
@@ -1250,36 +1250,36 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `toDouble` | 2120 | External/unresolved |
 | `toEpochMilli` | 4896 | External/unresolved |
 | `toFloat` | 4600, 4601, 4602, 4707, 4831, 4832, 4845 | External/unresolved |
-| `toInt` | 1350, 1351, 1979, 1980, 2014, 2015, 2757, 2758, 4317, 4318, 4321, 4322, 4339, 5070, 5071, 5197, 5198, 5297, 5298, 5576, 5577 | External/unresolved |
-| `toMap` | 1795, 5235 | External/unresolved |
+| `toInt` | 1350, 1351, 1979, 1980, 2014, 2015, 2757, 2758, 4317, 4318, 4321, 4322, 4339, 5075, 5076, 5202, 5203, 5302, 5303, 5581, 5582 | External/unresolved |
+| `toMap` | 1795, 5240 | External/unresolved |
 | `toMutableList` | 1763 | External/unresolved |
 | `toSet` | 691, 722, 1100, 1114, 2028, 2810, 2811, 2965, 3076, 3635, 3709, 4040, 4689, 4700, 4755, 4756, 4790 | External/unresolved |
 | `toString` | 719, 3793, 3803 | External/unresolved |
 | `trashPhoto.toString` | 171, 311, 1197 | External/unresolved |
 | `trashQueued.copy` | 1181 | External/unresolved |
 | `trim` | 282, 283, 3824, 4694 | F051 |
-| `uiAutomation.grantRuntimePermission` | 79, 83, 3632, 4880, 5997 | External/unresolved |
-| `uiAutomation.takeScreenshot` | 1393, 1434, 1516, 1606, 2229, 5047 | External/unresolved |
+| `uiAutomation.grantRuntimePermission` | 79, 83, 3632, 4880, 6002 | External/unresolved |
+| `uiAutomation.takeScreenshot` | 1393, 1434, 1516, 1606, 2229, 5052 | External/unresolved |
 | `unchangedMedia` | 374, 390, 396, 410 | F011 |
 | `undecoded.isEmpty` | 1543 | External/unresolved |
-| `unqueuedUri.toString` | 6085, 6095, 6105, 6107, 6123, 6124, 6152, 6153, 6169, 6170, 6175, 6176 | External/unresolved |
+| `unqueuedUri.toString` | 6090, 6100, 6110, 6112, 6128, 6129, 6157, 6158, 6174, 6175, 6180, 6181 | External/unresolved |
 | `unsafe.toString` | 3275, 3313, 3326 | External/unresolved |
 | `unsafeRow.errorMessage.isNullOrEmpty` | 3317 | External/unresolved |
 | `untouched.toString` | 1015, 1083, 1099, 1112 | External/unresolved |
 | `untouchedPhoto.toString` | 3986, 4009, 4036, 4039 | External/unresolved |
 | `updatedEntry.decisionFingerprint` | 4019 | F042 |
-| `uri.toString` | 118, 562, 710, 715, 730, 915, 927, 2194, 2891, 2892, 3054, 3107, 3130, 3135, 3158, 3170, 3373, 3400, 3405, 3429, 3443, 3447, 3450, 3490, 3668, 3682, 3698, 4081, 4450, 4461, 4549, 4560, 4860, 5201, 5206, 5212, 5217, 5223, 5385, 5386, 5391, 5392, 5394, 5395, 5754, 5764, 5777, 5785, 5870, 5884, 5889, 5902, 5903, 5908, 6011, 6016, 6019, 6021, 6025, 6033, 6037, 6039, 6130, 6171, 6175 | External/unresolved |
+| `uri.toString` | 118, 562, 710, 715, 730, 915, 927, 2194, 2891, 2892, 3054, 3107, 3130, 3135, 3158, 3170, 3373, 3400, 3405, 3429, 3443, 3447, 3450, 3490, 3668, 3682, 3698, 4081, 4450, 4461, 4549, 4560, 4860, 5206, 5211, 5217, 5222, 5228, 5390, 5391, 5396, 5397, 5399, 5400, 5759, 5769, 5782, 5790, 5875, 5889, 5894, 5907, 5908, 5913, 6016, 6021, 6024, 6026, 6030, 6038, 6042, 6044, 6135, 6176, 6180 | External/unresolved |
 | `uris.associateWith` | 3257 | External/unresolved |
 | `uris.forEach` | 3259 | External/unresolved |
-| `use` | 181, 368, 462, 486, 507, 508, 520, 539, 556, 591, 667, 755, 818, 877, 880, 897, 982, 1301, 1785, 1809, 1988, 2021, 2085, 2220, 2339, 2368, 2388, 2488, 2505, 2552, 2620, 2677, 2841, 2934, 3047, 3611, 3721, 4380, 4483, 4580, 4782, 4919, 4930, 5184, 5309, 5444, 5522, 5812, 5830 | External/unresolved |
-| `val` | 1728, 1746, 1998, 2834, 5543, 5634 | External/unresolved |
+| `use` | 181, 368, 462, 486, 507, 508, 520, 539, 556, 591, 667, 755, 818, 877, 880, 897, 982, 1301, 1785, 1809, 1988, 2021, 2085, 2220, 2339, 2368, 2388, 2488, 2505, 2552, 2620, 2677, 2841, 2934, 3047, 3611, 3721, 4380, 4483, 4580, 4782, 4919, 4930, 5189, 5314, 5449, 5527, 5817, 5835 | External/unresolved |
+| `val` | 1728, 1746, 1998, 2834, 5024, 5548, 5639 | External/unresolved |
 | `valid.toString` | 2335, 2377, 2436, 2459, 3650, 3653, 4064 | External/unresolved |
 | `values.map` | 1595 | External/unresolved |
 | `verifyForceStopJournal` | 3474 | F011 |
 | `verifyKillBeforeProviderUpdate` | 3464 | F011 |
 | `verifyPairEdgeScroll` | 4672 | F011 |
 | `verifyThreePhotoRestartQueue` | 2911 | F011 |
-| `video.toString` | 5075, 5077, 5087, 5089, 5097, 5134, 5140, 5147, 5152, 5162, 5164, 5165 | External/unresolved |
+| `video.toString` | 5080, 5082, 5092, 5094, 5102, 5139, 5145, 5152, 5157, 5167, 5169, 5170 | External/unresolved |
 | `viewport.contains` | 3521 | F065 |
 | `visible.contains` | 1630 | F065 |
 | `visible.height` | 1629 | External/unresolved |
@@ -1290,25 +1290,25 @@ Declarations: `MediaStoreDeviceTest` (63); `Meta` (526); `ReviewGridFrame` (1422
 | `visibleBounds.centerY` | 4626, 4663, 4671 | External/unresolved |
 | `visibleNotification` | 4111, 4165, 4178, 4183 | F011 |
 | `visibleText` | 4106 | F011 |
-| `vm.changeDestinations` | 6019 | F065 |
-| `vm.decide` | 6008, 6013, 6082, 6116, 6164 | F065 |
+| `vm.changeDestinations` | 6024 | F065 |
+| `vm.decide` | 6013, 6018, 6087, 6121, 6169 | F065 |
 | `vm.executeApproved` | 3877, 3880, 3905, 3976, 3999, 4018, 4028 | F065 |
-| `vm.gallerySnapshot.first` | 6003, 6065, 6092, 6139 | External/unresolved |
-| `vm.gallerySnapshot.value.photos.isEmpty` | 6129, 6135 | External/unresolved |
-| `vm.invalidatePhotos` | 6127 | F065 |
-| `vm.isGalleryPhotoCurrent` | 6071, 6080, 6101, 6113, 6144, 6145 | F065 |
+| `vm.gallerySnapshot.first` | 6008, 6070, 6097, 6144 | External/unresolved |
+| `vm.gallerySnapshot.value.photos.isEmpty` | 6134, 6140 | External/unresolved |
+| `vm.invalidatePhotos` | 6132 | F065 |
+| `vm.isGalleryPhotoCurrent` | 6076, 6085, 6106, 6118, 6149, 6150 | F065 |
 | `vm.message.first` | 3913, 4004 | External/unresolved |
 | `vm.message.value.orEmpty` | 3637, 3646 | External/unresolved |
-| `vm.nextPermissionRevision` | 6000, 6062, 6111 | F065 |
+| `vm.nextPermissionRevision` | 6005, 6067, 6116 | F065 |
 | `vm.prepareTrashConsent` | 3636, 3645, 3650 | F065 |
-| `vm.refreshPhotos` | 6001, 6063, 6132, 6137 | F065 |
-| `vm.revisit` | 6103 | F065 |
-| `vm.saveProgress` | 6120, 6147, 6160 | F040, F065 |
+| `vm.refreshPhotos` | 6006, 6068, 6137, 6142 | F065 |
+| `vm.revisit` | 6108 | F065 |
+| `vm.saveProgress` | 6125, 6152, 6165 | F040, F065 |
 | `vm.successMessage.first` | 3897, 3900 | External/unresolved |
 | `waitForRule` | 2856, 2858, 2868, 2870, 2886 | F011 |
-| `writeRequest` | 5131, 5135 | F011 |
+| `writeRequest` | 5136, 5140 | F011 |
 | `zip` | 1795 | External/unresolved |
-| `zoomScreenshot.delete` | 5735 | F100, F101, F144 |
+| `zoomScreenshot.delete` | 5740 | F100, F101, F144 |
 
 ## F012 — `app/src/androidTest/java/com/marios/swipephotocleaner/data/NativeActionEvidence.kt`
 
@@ -5792,454 +5792,454 @@ Declarations: `applyAt` (80); `indexAt` (36); `reviewGridColumnCount` (19); `rev
 
 ## F075 — `app/src/main/java/com/marios/swipephotocleaner/ui/Screens.kt`
 
-135,475 bytes; SHA-256 `8bf58b13ef867b6889fc5200fe073c9ee514c939fac8cb502f99f7c95a37a5bc`.
+135,539 bytes; SHA-256 `5597353f2a39151adc4e517b0b18acd5f2fc9f94e19f2dfe32a965b55866212a`.
 
 Imports: `com.marios.swipephotocleaner.data.operationLocked`; `com.marios.swipephotocleaner.data.archivedUnresolved`; `android.net.Uri`; `androidx.compose.ui.text.style.TextAlign`; `android.text.format.Formatter`; `androidx.compose.runtime.saveable.rememberSaveable`; `androidx.compose.ui.draw.clip`; `androidx.compose.ui.platform.LocalContext`; `androidx.compose.ui.platform.LocalFocusManager`; `androidx.compose.ui.platform.LocalSoftwareKeyboardController`; `androidx.compose.ui.platform.LocalWindowInfo`; `androidx.compose.foundation.shape.RoundedCornerShape`; `androidx.compose.material.icons.filled.Delete`; `androidx.compose.material.icons.filled.Edit`; `androidx.compose.material.icons.filled.DragIndicator`; `androidx.compose.material.icons.filled.Collections`; `androidx.compose.material.icons.filled.Compare`; `androidx.compose.material.icons.filled.Swipe`; `androidx.compose.material.icons.filled.DateRange`; `androidx.compose.material.icons.filled.KeyboardArrowDown`; `androidx.compose.material.icons.automirrored.filled.ArrowBack`; `androidx.compose.material.icons.automirrored.filled.ArrowForward`; `androidx.compose.ui.platform.LocalDensity`; `com.marios.swipephotocleaner.core.SortScope`; `com.marios.swipephotocleaner.core.SortWorkProgress`; `com.marios.swipephotocleaner.core.baseSortMode`; `com.marios.swipephotocleaner.core.historicalOutsideScope`; `com.marios.swipephotocleaner.core.matchesHistoryScope`; `com.marios.swipephotocleaner.core.SortRange`; `com.marios.swipephotocleaner.core.MediaKind`; `com.marios.swipephotocleaner.core.MediaTypeFilter`; `com.marios.swipephotocleaner.core.matchesSortTime`; `java.time.Instant`; `java.time.ZoneId`; `kotlinx.coroutines.delay`; `kotlinx.coroutines.flow.collect`; `androidx.compose.foundation.ExperimentalFoundationApi`; `androidx.compose.foundation.background`; `androidx.compose.foundation.combinedClickable`; `androidx.compose.foundation.clickable`; `androidx.compose.foundation.selection.selectable`; `androidx.compose.foundation.selection.selectableGroup`; `androidx.compose.ui.semantics.Role`; `androidx.compose.foundation.layout.*`; `androidx.compose.foundation.lazy.LazyColumn`; `androidx.compose.foundation.lazy.rememberLazyListState`; `androidx.compose.foundation.border`; `androidx.compose.ui.graphics.graphicsLayer`; `androidx.compose.ui.layout.onGloballyPositioned`; `androidx.compose.animation.core.tween`; `androidx.compose.foundation.interaction.MutableInteractionSource`; `androidx.compose.ui.semantics.CustomAccessibilityAction`; `androidx.compose.ui.semantics.customActions`; `androidx.compose.ui.semantics.contentDescription`; `androidx.compose.ui.semantics.onClick`; `androidx.compose.ui.semantics.onLongClick`; `androidx.compose.ui.semantics.selected`; `androidx.compose.ui.semantics.stateDescription`; `androidx.compose.ui.semantics.error`; `androidx.compose.ui.zIndex`; `androidx.compose.foundation.lazy.items`; `androidx.compose.foundation.lazy.grid.GridCells`; `androidx.compose.foundation.lazy.grid.LazyVerticalGrid`; `androidx.compose.foundation.lazy.grid.items`; `androidx.compose.foundation.lazy.grid.rememberLazyGridState`; `androidx.compose.foundation.rememberScrollState`; `androidx.compose.foundation.verticalScroll`; `androidx.compose.material.icons.Icons`; `androidx.compose.foundation.shape.CircleShape`; `androidx.compose.material.icons.filled.Check`; `androidx.compose.material.icons.filled.Close`; `androidx.compose.material.icons.filled.Settings`; `androidx.compose.material.icons.filled.Folder`; `androidx.compose.material.icons.filled.MoreVert`; `androidx.compose.material.icons.automirrored.filled.Undo`; `androidx.compose.material3.*`; `androidx.compose.runtime.*`; `androidx.compose.ui.Alignment`; `androidx.compose.ui.Modifier`; `androidx.compose.ui.ExperimentalComposeUiApi`; `androidx.compose.ui.platform.testTag`; `androidx.compose.ui.semantics.semantics`; `androidx.compose.ui.semantics.testTagsAsResourceId`; `androidx.compose.ui.graphics.Color`; `androidx.compose.ui.layout.ContentScale`; `androidx.compose.ui.text.style.TextOverflow`; `androidx.compose.ui.text.SpanStyle`; `androidx.compose.ui.text.buildAnnotatedString`; `androidx.compose.ui.text.withStyle`; `androidx.compose.ui.text.font.FontWeight`; `androidx.compose.ui.unit.dp`; `androidx.compose.ui.state.ToggleableState`; `com.marios.swipephotocleaner.core.FolderRules`; `com.marios.swipephotocleaner.core.SortCursor`; `com.marios.swipephotocleaner.core.SortKey`; `com.marios.swipephotocleaner.core.SortOrder`; `com.marios.swipephotocleaner.data.sortKey`; `androidx.activity.compose.BackHandler`; `com.marios.swipephotocleaner.data.BatchReceipt`; `com.marios.swipephotocleaner.data.OperationReceipt`; `com.marios.swipephotocleaner.data.OrganizerConfig`; `com.marios.swipephotocleaner.data.ConfigImportResult`; `com.marios.swipephotocleaner.data.ExcludedFolder`; `com.marios.swipephotocleaner.data.asFolderRules`; `androidx.compose.material.icons.filled.Add`; `com.marios.swipephotocleaner.data.FolderPair`; `com.marios.swipephotocleaner.data.GalleryPhoto`; `com.marios.swipephotocleaner.data.MediaAccess`; `com.marios.swipephotocleaner.data.mediaKindForUri`; `com.marios.swipephotocleaner.data.KeepReview`; `com.marios.swipephotocleaner.data.LocalUndoResult`; `com.marios.swipephotocleaner.data.DecisionEvent`; `com.marios.swipephotocleaner.data.matches`; `com.marios.swipephotocleaner.data.hasDecisionIdentity`; `com.marios.swipephotocleaner.data.decisionIdentity`; `com.marios.swipephotocleaner.data.matchesSource`; `com.marios.swipephotocleaner.data.PendingDecision`; `com.marios.swipephotocleaner.data.SimilarityGroup`
 
-Declarations: `BatchStatusStrip` (2137); `DestinationCard` (412); `FolderCoverPlaceholder` (462); `Header` (123); `HomeMode` (372); `HomeQueue` (387); `HomeScreen` (155); `PairDestinationEditor` (629); `PairEditorScreen` (471); `PendingBadge` (402); `ReviewScreen` (1657); `SettingsScreen` (675); `SortDeckScreen` (876); `arrow` (431); `choose` (1121); `closeEditor` (514); `cover` (426); `deferCurrent` (1169); `openPicker` (496); `options` (2026); `previousDecisions` (1998); `rememberPhoto` (1104); `setScope` (1065); `stillSelected` (2002); `undo` (1157); `updatePath` (501)
+Declarations: `BatchStatusStrip` (2138); `DestinationCard` (412); `FolderCoverPlaceholder` (462); `Header` (123); `HomeMode` (372); `HomeQueue` (387); `HomeScreen` (155); `PairDestinationEditor` (629); `PairEditorScreen` (471); `PendingBadge` (402); `ReviewScreen` (1658); `SettingsScreen` (675); `SortDeckScreen` (876); `arrow` (431); `choose` (1121); `closeEditor` (514); `cover` (426); `deferCurrent` (1169); `openPicker` (496); `options` (2027); `previousDecisions` (1999); `rememberPhoto` (1104); `setScope` (1065); `stillSelected` (2003); `undo` (1157); `updatePath` (501)
 
 | Call-like token | Lines | Internal name candidates |
 |---|---|---|
 | `::baseSortMode` | 992 | F037 |
 | `::closeEditor` | 531 | F075 |
-| `AlertDialog` | 589, 599, 851, 1500, 1511, 1521, 1534, 1550, 1591, 1992, 2004, 2010, 2018, 2062, 2091, 2101 | External/unresolved |
+| `AlertDialog` | 589, 599, 851, 1501, 1512, 1522, 1535, 1551, 1592, 1993, 2005, 2011, 2019, 2063, 2092, 2102 | External/unresolved |
 | `Appearance.entries.forEach` | 812, 816 | External/unresolved |
-| `Arrangement.spacedBy` | 190, 196, 203, 214, 227, 280, 289, 297, 308, 354, 377, 393, 420, 421, 535, 605, 636, 637, 651, 723, 766, 811, 815, 825, 839, 1331, 1522, 1771, 1827, 1828, 1922, 2141 | External/unresolved |
+| `Arrangement.spacedBy` | 190, 196, 203, 214, 227, 280, 289, 297, 308, 354, 377, 393, 420, 421, 535, 605, 636, 637, 651, 723, 766, 811, 815, 825, 839, 1332, 1523, 1772, 1828, 1829, 1923, 2142 | External/unresolved |
 | `BackHandler` | 517 | External/unresolved |
-| `Badge` | 1216 | External/unresolved |
-| `BadgedBox` | 1215 | External/unresolved |
-| `BatchStatusStrip` | 185, 1783 | F075 |
+| `Badge` | 1217 | External/unresolved |
+| `BadgedBox` | 1216 | External/unresolved |
+| `BatchStatusStrip` | 185, 1784 | F075 |
 | `Boolean` | 1104, 1121 | External/unresolved |
-| `Box` | 310, 463, 1210, 1241, 1269, 1339, 1462, 1741, 1806, 1833, 1874, 1878, 1882, 1946 | External/unresolved |
+| `Box` | 310, 463, 1210, 1242, 1270, 1340, 1463, 1742, 1807, 1834, 1875, 1879, 1883, 1947 | External/unresolved |
 | `BoxWithConstraints` | 193, 225, 287, 786 | External/unresolved |
-| `Button` | 577, 1971 | External/unresolved |
-| `ButtonDefaults.buttonColors` | 1972, 1975 | External/unresolved |
-| `ButtonDefaults.textButtonColors` | 566, 620, 1293 | External/unresolved |
+| `Button` | 577, 1972 | External/unresolved |
+| `ButtonDefaults.buttonColors` | 1973, 1976 | External/unresolved |
+| `ButtonDefaults.textButtonColors` | 566, 620, 1294 | External/unresolved |
 | `Card` | 213, 261, 350, 635, 765, 784, 837 | External/unresolved |
 | `CardDefaults.cardColors` | 213, 278, 352, 635, 765, 784, 837 | External/unresolved |
 | `CardDefaults.outlinedCardColors` | 376 | External/unresolved |
-| `Color.Black.copy` | 1859, 1885, 1898, 1914 | External/unresolved |
-| `Column` | 139, 183, 203, 214, 233, 280, 297, 356, 377, 404, 416, 436, 530, 532, 605, 636, 642, 720, 742, 766, 815, 839, 857, 1186, 1193, 1214, 1229, 1361, 1501, 1512, 1522, 1559, 1739, 1762, 1866, 2021, 2066, 2078, 2105, 2141 | External/unresolved |
+| `Color.Black.copy` | 1860, 1886, 1899, 1915 | External/unresolved |
+| `Column` | 139, 183, 203, 214, 233, 280, 297, 356, 377, 404, 416, 436, 530, 532, 605, 636, 642, 720, 742, 766, 815, 839, 857, 1186, 1193, 1215, 1230, 1362, 1502, 1513, 1523, 1560, 1740, 1763, 1867, 2022, 2067, 2079, 2106, 2142 | External/unresolved |
 | `ComparisonActions` | 977 | F056 |
 | `Composable` | 170, 788 | External/unresolved |
 | `ConfigTransferDialog` | 849 | F057 |
 | `CustomAccessibilityAction` | 273, 274, 319, 320 | External/unresolved |
 | `DestinationCard` | 290, 293, 298, 302 | F075 |
-| `DropdownMenu` | 1226, 1249, 1276, 1466, 1951 | External/unresolved |
-| `DropdownMenuItem` | 1228, 1251, 1278, 1468, 1472, 1474, 1476, 1481, 1483, 1486, 1488, 1952, 1955, 1958, 1961 | External/unresolved |
-| `ExperimentalComposeUiApi::class` | 153, 469, 673, 874, 1655 | External/unresolved |
-| `ExperimentalFoundationApi::class` | 1655 | External/unresolved |
+| `DropdownMenu` | 1227, 1250, 1277, 1467, 1952 | External/unresolved |
+| `DropdownMenuItem` | 1229, 1252, 1279, 1469, 1473, 1475, 1477, 1482, 1484, 1487, 1489, 1953, 1956, 1959, 1962 | External/unresolved |
+| `ExperimentalComposeUiApi::class` | 153, 469, 673, 874, 1656 | External/unresolved |
+| `ExperimentalFoundationApi::class` | 1656 | External/unresolved |
 | `ExperimentalLayoutApi::class` | 874 | External/unresolved |
-| `FilledTonalButton` | 328, 826, 829, 1211, 1242, 1270, 1300, 1454 | External/unresolved |
-| `FilledTonalIconButton` | 1190, 1947 | External/unresolved |
-| `FlowRow` | 1239 | External/unresolved |
+| `FilledTonalButton` | 328, 826, 829, 1211, 1243, 1271, 1301, 1455 | External/unresolved |
+| `FilledTonalIconButton` | 1190, 1948 | External/unresolved |
+| `FlowRow` | 1240 | External/unresolved |
 | `FolderCoverPlaceholder` | 428, 429 | F075 |
-| `FolderPicker` | 594, 868, 2129 | F058 |
+| `FolderPicker` | 594, 868, 2130 | F058 |
 | `FolderRules.ancestors` | 717 | F030 |
 | `FolderRules.directoryKey` | 735, 737, 745, 746 | F030 |
 | `FolderRules.directoryTree` | 709 | F030 |
 | `FolderRules.isExcluded` | 663, 716, 717, 736, 1005 | F030 |
 | `FolderRules.isVisibleSource` | 1006 | F030 |
 | `FolderRules.isWithin` | 543 | F030 |
-| `FolderRules.normalize` | 503, 506, 518, 519, 2123 | F030 |
+| `FolderRules.normalize` | 503, 506, 518, 519, 2124 | F030 |
 | `FolderRules.sameDirectory` | 520, 1129 | F030 |
 | `FolderRules::directoryKey` | 503, 506, 718 | F030 |
 | `FolderTreeIndent` | 739 | F059 |
 | `FolderTreeThumbnail` | 652, 740 | F059 |
-| `Formatter.formatShortFileSize` | 1204, 1425, 1773 | External/unresolved |
-| `GalleryImage` | 427, 1558, 1599, 1856 | F071 |
-| `GridCells.Fixed` | 1811 | External/unresolved |
+| `Formatter.formatShortFileSize` | 1204, 1426, 1774 | External/unresolved |
+| `GalleryImage` | 427, 1559, 1600, 1857 | F071 |
+| `GridCells.Fixed` | 1812 | External/unresolved |
 | `HashSet` | 1049 | External/unresolved |
-| `Header` | 184, 531, 721, 1742 | F075 |
+| `Header` | 184, 531, 721, 1743 | F075 |
 | `HomeMode` | 197, 199, 204, 206 | F075 |
 | `HomeQueue` | 228, 230, 234, 236 | F075 |
 | `HorizontalDivider` | 222, 301, 307, 662, 772, 864 | External/unresolved |
-| `Icon` | 148, 249, 323, 336, 355, 378, 395, 432, 455, 464, 567, 602, 659, 728, 803, 1191, 1218, 1245, 1247, 1253, 1274, 1280, 1307, 1452, 1457, 1460, 1464, 1889, 1949, 1982, 2111, 2167 | External/unresolved |
-| `IconButton` | 147, 334, 657, 1438, 1463, 2166 | External/unresolved |
-| `IconButtonDefaults.iconButtonColors` | 1445 | External/unresolved |
+| `Icon` | 148, 249, 323, 336, 355, 378, 395, 432, 455, 464, 567, 602, 659, 728, 803, 1191, 1219, 1246, 1248, 1254, 1275, 1281, 1308, 1453, 1458, 1461, 1465, 1890, 1950, 1983, 2112, 2168 | External/unresolved |
+| `IconButton` | 147, 334, 657, 1439, 1464, 2167 | External/unresolved |
+| `IconButtonDefaults.iconButtonColors` | 1446 | External/unresolved |
 | `InstalledVersion` | 697, 699, 701 | F080 |
 | `Instant.now` | 947, 951 | F153 |
-| `LaunchedEffect` | 918, 948, 960, 999, 1101, 1644, 1727, 1732 | External/unresolved |
+| `LaunchedEffect` | 918, 948, 960, 999, 1101, 1645, 1728, 1733 | External/unresolved |
 | `LazyColumn` | 186, 722 | External/unresolved |
-| `LazyVerticalGrid` | 1810 | External/unresolved |
-| `LinearProgressIndicator` | 1493, 2161 | External/unresolved |
-| `LocalWindowInfo.current.containerSize.width.toDp` | 1812 | External/unresolved |
-| `MaterialTheme.colorScheme.onSurface.copy` | 1295, 1449 | External/unresolved |
-| `MaterialTheme.colorScheme.primary.copy` | 1875 | External/unresolved |
-| `MediaTypeFilter.entries.forEach` | 1277 | External/unresolved |
-| `Modifier.align` | 565, 1361, 1858, 1866, 1883, 1896, 1913 | External/unresolved |
-| `Modifier.aspectRatio` | 1834 | External/unresolved |
+| `LazyVerticalGrid` | 1811 | External/unresolved |
+| `LinearProgressIndicator` | 1494, 2162 | External/unresolved |
+| `LocalWindowInfo.current.containerSize.width.toDp` | 1813 | External/unresolved |
+| `MaterialTheme.colorScheme.onSurface.copy` | 1296, 1450 | External/unresolved |
+| `MaterialTheme.colorScheme.primary.copy` | 1876 | External/unresolved |
+| `MediaTypeFilter.entries.forEach` | 1278 | External/unresolved |
+| `Modifier.align` | 565, 1362, 1859, 1867, 1884, 1897, 1914 | External/unresolved |
+| `Modifier.aspectRatio` | 1835 | External/unresolved |
 | `Modifier.border` | 269 | External/unresolved |
-| `Modifier.fillMaxSize` | 187, 428, 530, 720, 722, 1186, 1357, 1739, 1806, 1856 | External/unresolved |
-| `Modifier.fillMaxWidth` | 132, 193, 196, 204, 206, 214, 225, 234, 236, 246, 261, 282, 287, 299, 303, 350, 353, 377, 421, 450, 572, 585, 636, 646, 725, 738, 766, 784, 786, 811, 815, 816, 825, 837, 857, 1188, 1239, 1314, 1320, 1330, 1436, 1495, 1557, 1598, 1740, 1760, 1771, 1786, 1788, 1797, 1921, 2024, 2139, 2163 | External/unresolved |
-| `Modifier.height` | 762, 764, 781, 783, 823, 835, 2070 | External/unresolved |
-| `Modifier.heightIn` | 755, 854, 1554, 1595, 2021, 2066 | External/unresolved |
-| `Modifier.matchParentSize` | 1874, 1878 | External/unresolved |
-| `Modifier.organizerEntrance` | 2154 | F063 |
-| `Modifier.padding` | 145, 280, 404, 452, 639, 799, 839, 1328, 1423, 1426, 1862, 1901 | External/unresolved |
-| `Modifier.semantics` | 183, 600, 2019 | External/unresolved |
-| `Modifier.size` | 249, 310, 325, 335, 424, 433, 455, 465, 728, 803, 1245, 1307, 1451, 1457, 1558, 1599, 1891, 1983, 2111 | External/unresolved |
-| `Modifier.testTag` | 218, 248, 347, 621, 658, 667, 840, 842, 1244, 1297, 1304, 1752, 1779, 1936, 1948, 2052 | External/unresolved |
+| `Modifier.fillMaxSize` | 187, 428, 530, 720, 722, 1186, 1358, 1740, 1807, 1857 | External/unresolved |
+| `Modifier.fillMaxWidth` | 132, 193, 196, 204, 206, 214, 225, 234, 236, 246, 261, 282, 287, 299, 303, 350, 353, 377, 421, 450, 572, 585, 636, 646, 725, 738, 766, 784, 786, 811, 815, 816, 825, 837, 857, 1188, 1240, 1315, 1321, 1331, 1437, 1496, 1558, 1599, 1741, 1761, 1772, 1787, 1789, 1798, 1922, 2025, 2140, 2164 | External/unresolved |
+| `Modifier.height` | 762, 764, 781, 783, 823, 835, 2071 | External/unresolved |
+| `Modifier.heightIn` | 755, 854, 1555, 1596, 2022, 2067 | External/unresolved |
+| `Modifier.matchParentSize` | 1875, 1879 | External/unresolved |
+| `Modifier.organizerEntrance` | 2155 | F063 |
+| `Modifier.padding` | 145, 280, 404, 452, 639, 799, 839, 1329, 1424, 1427, 1863, 1902 | External/unresolved |
+| `Modifier.semantics` | 183, 600, 2020 | External/unresolved |
+| `Modifier.size` | 249, 310, 325, 335, 424, 433, 455, 465, 728, 803, 1246, 1308, 1452, 1458, 1559, 1600, 1892, 1984, 2112 | External/unresolved |
+| `Modifier.testTag` | 218, 248, 347, 621, 658, 667, 840, 842, 1213, 1245, 1298, 1305, 1753, 1780, 1937, 1949, 2053 | External/unresolved |
 | `Modifier.verticalScroll` | 605 | External/unresolved |
-| `Modifier.weight` | 139, 197, 199, 216, 228, 230, 247, 291, 294, 328, 356, 396, 436, 454, 533, 642, 653, 665, 726, 742, 812, 826, 829, 1193, 1317, 1323, 1333, 1336, 1339, 1456, 1459, 1559, 1600, 1741, 1762, 1775, 1791, 1800, 1815, 1976, 2141 | External/unresolved |
-| `Modifier.width` | 250, 567, 729, 741, 804, 1246, 1247, 1274, 1308, 1453, 1458, 1984, 2112 | External/unresolved |
-| `Modifier.widthIn` | 1272 | External/unresolved |
+| `Modifier.weight` | 139, 197, 199, 216, 228, 230, 247, 291, 294, 328, 356, 396, 436, 454, 533, 642, 653, 665, 726, 742, 812, 826, 829, 1193, 1318, 1324, 1334, 1337, 1340, 1457, 1460, 1560, 1601, 1742, 1763, 1776, 1792, 1801, 1816, 1977, 2142 | External/unresolved |
+| `Modifier.width` | 250, 567, 729, 741, 804, 1247, 1248, 1275, 1309, 1454, 1459, 1985, 2113 | External/unresolved |
+| `Modifier.widthIn` | 1273 | External/unresolved |
 | `MutableInteractionSource` | 327, 576 | External/unresolved |
-| `OptIn` | 153, 469, 673, 874, 1655 | External/unresolved |
+| `OptIn` | 153, 469, 673, 874, 1656 | External/unresolved |
 | `OutlinedCard` | 374 | External/unresolved |
-| `OutlinedTextField` | 643, 653, 1513, 1514, 2022, 2108 | External/unresolved |
-| `PaddingValues` | 189, 330, 722, 757, 1213, 1826, 1980 | External/unresolved |
+| `OutlinedTextField` | 643, 653, 1514, 1515, 2023, 2109 | External/unresolved |
+| `PaddingValues` | 189, 330, 722, 757, 1214, 1827, 1981 | External/unresolved |
 | `PairDestinationEditor` | 546, 550 | F075 |
 | `PendingBadge` | 361 | F075 |
-| `PhotoInfoSheet` | 1651 | F070 |
-| `RadioButton` | 1503, 2029 | External/unresolved |
-| `ReviewFilter` | 1679, 1766, 1780, 1792, 2025 | F073 |
-| `RoundedCornerShape` | 270, 310, 350, 374, 389, 403, 416, 425, 450, 794, 1423, 1834, 1859, 1876, 1879, 1897 | External/unresolved |
-| `Row` | 131, 196, 215, 227, 246, 289, 308, 353, 389, 421, 452, 637, 651, 664, 725, 738, 799, 811, 825, 1188, 1314, 1320, 1330, 1422, 1436, 1502, 1557, 1598, 1740, 1760, 1771, 1788, 1797, 1921, 2028, 2139 | External/unresolved |
+| `PhotoInfoSheet` | 1652 | F070 |
+| `RadioButton` | 1504, 2030 | External/unresolved |
+| `ReviewFilter` | 1680, 1767, 1781, 1793, 2026 | F073 |
+| `RoundedCornerShape` | 270, 310, 350, 374, 389, 403, 416, 425, 450, 794, 1424, 1835, 1860, 1877, 1880, 1898 | External/unresolved |
+| `Row` | 131, 196, 215, 227, 246, 289, 308, 353, 389, 421, 452, 637, 651, 664, 725, 738, 799, 811, 825, 1188, 1315, 1321, 1331, 1423, 1437, 1503, 1558, 1599, 1741, 1761, 1772, 1789, 1798, 1922, 2029, 2140 | External/unresolved |
 | `SimilarityComparison` | 1093 | F071 |
-| `SimilaritySheet` | 1626 | F076 |
+| `SimilaritySheet` | 1627 | F076 |
 | `SortCursor.nextIndex` | 1076 | F030 |
 | `SortKey` | 1163 | F030 |
-| `SortOrder.entries.forEach` | 1501 | External/unresolved |
-| `SortRange.entries.forEach` | 1250 | External/unresolved |
+| `SortOrder.entries.forEach` | 1502 | External/unresolved |
+| `SortRange.entries.forEach` | 1251 | External/unresolved |
 | `SortScope` | 903 | F037 |
 | `SortSimilarityRoute` | 896 | F076 |
 | `SortWorkProgress` | 1055 | F037 |
-| `SourceAlbumSheet` | 1638 | F078 |
-| `Spacer` | 250, 567, 729, 741, 762, 764, 781, 783, 804, 823, 835, 1246, 1247, 1274, 1308, 1453, 1458, 1984, 2070, 2112 | External/unresolved |
-| `String::isNotEmpty` | 2042 | External/unresolved |
+| `SourceAlbumSheet` | 1639 | F078 |
+| `Spacer` | 250, 567, 729, 741, 762, 764, 781, 783, 804, 823, 835, 1247, 1248, 1275, 1309, 1454, 1459, 1985, 2071, 2113 | External/unresolved |
+| `String::isNotEmpty` | 2043 | External/unresolved |
 | `Suppress` | 695 | External/unresolved |
-| `Surface` | 403, 450, 638, 790, 1423, 1857, 1896, 1920 | External/unresolved |
-| `SwipePhoto` | 1342 | F071 |
+| `Surface` | 403, 450, 638, 790, 1424, 1858, 1897, 1921 | External/unresolved |
+| `SwipePhoto` | 1343 | F071 |
 | `Switch` | 666 | External/unresolved |
-| `Text` | 137, 140, 142, 145, 216, 219, 240, 247, 251, 256, 282, 331, 347, 357, 358, 379, 380, 396, 397, 405, 406, 437, 441, 454, 541, 543, 554, 567, 572, 587, 590, 591, 592, 593, 603, 606, 608, 609, 610, 611, 621, 623, 639, 645, 647, 656, 665, 726, 729, 732, 743, 745, 746, 758, 763, 767, 769, 771, 773, 774, 776, 782, 806, 824, 827, 830, 836, 840, 842, 851, 853, 858, 860, 861, 867, 1194, 1197, 1216, 1222, 1230, 1231, 1246, 1251, 1273, 1278, 1298, 1310, 1316, 1318, 1322, 1324, 1328, 1332, 1335, 1363, 1372, 1381, 1384, 1386, 1388, 1393, 1396, 1400, 1403, 1407, 1409, 1411, 1425, 1432, 1459, 1468, 1472, 1474, 1476, 1481, 1483, 1486, 1488, 1500, 1504, 1506, 1511, 1513, 1514, 1518, 1519, 1521, 1523, 1524, 1525, 1526, 1527, 1528, 1529, 1530, 1531, 1535, 1536, 1541, 1542, 1551, 1553, 1560, 1561, 1579, 1584, 1592, 1594, 1600, 1613, 1618, 1754, 1763, 1766, 1770, 1772, 1773, 1780, 1784, 1790, 1793, 1799, 1802, 1807, 1861, 1867, 1869, 1900, 1913, 1952, 1955, 1958, 1961, 1985, 1992, 1993, 1995, 1996, 2005, 2006, 2008, 2009, 2011, 2012, 2014, 2015, 2018, 2023, 2025, 2027, 2029, 2055, 2057, 2064, 2068, 2069, 2075, 2080, 2085, 2092, 2093, 2097, 2098, 2103, 2106, 2109, 2113, 2124, 2126, 2148, 2156 | External/unresolved |
-| `TextButton` | 135, 218, 248, 537, 556, 592, 593, 616, 623, 727, 753, 771, 776, 867, 1287, 1318, 1324, 1378, 1384, 1386, 1388, 1391, 1395, 1398, 1402, 1406, 1408, 1410, 1430, 1506, 1516, 1519, 1530, 1531, 1540, 1542, 1564, 1584, 1602, 1618, 1749, 1779, 1792, 1802, 1994, 1996, 2007, 2009, 2013, 2015, 2025, 2052, 2057, 2075, 2079, 2082, 2096, 2098, 2110, 2118, 2126 | External/unresolved |
-| `TriStateCheckbox` | 1928 | External/unresolved |
-| `Uri.parse` | 1700 | External/unresolved |
-| `VideoPlaybackDialog` | 1648 | F070 |
-| `ZoneId.systemDefault` | 1013, 1508 | External/unresolved |
+| `Text` | 137, 140, 142, 145, 216, 219, 240, 247, 251, 256, 282, 331, 347, 357, 358, 379, 380, 396, 397, 405, 406, 437, 441, 454, 541, 543, 554, 567, 572, 587, 590, 591, 592, 593, 603, 606, 608, 609, 610, 611, 621, 623, 639, 645, 647, 656, 665, 726, 729, 732, 743, 745, 746, 758, 763, 767, 769, 771, 773, 774, 776, 782, 806, 824, 827, 830, 836, 840, 842, 851, 853, 858, 860, 861, 867, 1194, 1197, 1217, 1223, 1231, 1232, 1247, 1252, 1274, 1279, 1299, 1311, 1317, 1319, 1323, 1325, 1329, 1333, 1336, 1364, 1373, 1382, 1385, 1387, 1389, 1394, 1397, 1401, 1404, 1408, 1410, 1412, 1426, 1433, 1460, 1469, 1473, 1475, 1477, 1482, 1484, 1487, 1489, 1501, 1505, 1507, 1512, 1514, 1515, 1519, 1520, 1522, 1524, 1525, 1526, 1527, 1528, 1529, 1530, 1531, 1532, 1536, 1537, 1542, 1543, 1552, 1554, 1561, 1562, 1580, 1585, 1593, 1595, 1601, 1614, 1619, 1755, 1764, 1767, 1771, 1773, 1774, 1781, 1785, 1791, 1794, 1800, 1803, 1808, 1862, 1868, 1870, 1901, 1914, 1953, 1956, 1959, 1962, 1986, 1993, 1994, 1996, 1997, 2006, 2007, 2009, 2010, 2012, 2013, 2015, 2016, 2019, 2024, 2026, 2028, 2030, 2056, 2058, 2065, 2069, 2070, 2076, 2081, 2086, 2093, 2094, 2098, 2099, 2104, 2107, 2110, 2114, 2125, 2127, 2149, 2157 | External/unresolved |
+| `TextButton` | 135, 218, 248, 537, 556, 592, 593, 616, 623, 727, 753, 771, 776, 867, 1288, 1319, 1325, 1379, 1385, 1387, 1389, 1392, 1396, 1399, 1403, 1407, 1409, 1411, 1431, 1507, 1517, 1520, 1531, 1532, 1541, 1543, 1565, 1585, 1603, 1619, 1750, 1780, 1793, 1803, 1995, 1997, 2008, 2010, 2014, 2016, 2026, 2053, 2058, 2076, 2080, 2083, 2097, 2099, 2111, 2119, 2127 | External/unresolved |
+| `TriStateCheckbox` | 1929 | External/unresolved |
+| `Uri.parse` | 1701 | External/unresolved |
+| `VideoPlaybackDialog` | 1649 | F070 |
+| `ZoneId.systemDefault` | 1013, 1509 | External/unresolved |
 | `accessDescription.lines` | 768 | External/unresolved |
 | `actionablePending.count` | 223, 224 | External/unresolved |
 | `actionablePending.filter` | 179 | External/unresolved |
 | `activeGroup?.let` | 930, 1203 | External/unresolved |
 | `activeGroup?.photos?.toHashSet` | 1021 | External/unresolved |
 | `albums.firstOrNull` | 1062 | External/unresolved |
-| `androidx.compose.foundation.lazy.LazyColumn` | 854, 1554, 1595 | External/unresolved |
+| `androidx.compose.foundation.lazy.LazyColumn` | 854, 1555, 1596 | External/unresolved |
 | `animateItem` | 262 | External/unresolved |
 | `any` | 996 | External/unresolved |
 | `arrow` | 435, 448 | F075 |
-| `atStartOfDay` | 1509, 1510 | External/unresolved |
-| `background` | 311, 1186, 1339, 1835, 1875, 1884, 1914 | External/unresolved |
+| `atStartOfDay` | 1510, 1511 | External/unresolved |
+| `background` | 311, 1186, 1340, 1836, 1876, 1885, 1915 | External/unresolved |
 | `baseOptions.filter` | 1030, 1033 | External/unresolved |
-| `border` | 1876, 1878, 1886 | External/unresolved |
-| `canExecute` | 1711 | External/unresolved |
+| `border` | 1877, 1879, 1887 | External/unresolved |
+| `canExecute` | 1712 | External/unresolved |
 | `choiceContent` | 812, 816 | External/unresolved |
-| `choose` | 1347, 1348, 2029 | F058, F075, F078 |
-| `clip` | 310, 350, 374, 389, 425, 1834 | External/unresolved |
+| `choose` | 1348, 1349, 2030 | F058, F075, F078 |
+| `clip` | 310, 350, 374, 389, 425, 1835 | External/unresolved |
 | `closeEditor` | 517 | F075 |
-| `coerceAtLeast` | 1694 | External/unresolved |
-| `coerceIn` | 2162 | External/unresolved |
-| `collect` | 1729 | F029 |
-| `confirmArchive?.let` | 2090 | External/unresolved |
-| `confirmKeep?.let` | 2004 | External/unresolved |
+| `coerceAtLeast` | 1695 | External/unresolved |
+| `coerceIn` | 2163 | External/unresolved |
+| `collect` | 1730 | F029 |
+| `confirmArchive?.let` | 2091 | External/unresolved |
+| `confirmKeep?.let` | 2005 | External/unresolved |
 | `confirmRemoval?.let` | 598 | External/unresolved |
-| `confirmRemove?.let` | 1991 | External/unresolved |
-| `confirmTrashQueue?.let` | 2010 | External/unresolved |
-| `confirmUndo?.let` | 1532 | External/unresolved |
+| `confirmRemove?.let` | 1992 | External/unresolved |
+| `confirmTrashQueue?.let` | 2011 | External/unresolved |
+| `confirmUndo?.let` | 1533 | External/unresolved |
 | `context.packageManager.getPackageInfo` | 696 | External/unresolved |
 | `count.toString` | 397, 405 | External/unresolved |
 | `cover` | 435, 448 | F075 |
-| `current?.let` | 1421, 1479 | External/unresolved |
-| `current?.takeIf` | 1290 | External/unresolved |
-| `datedSources.filter` | 1016, 1025, 1623 | External/unresolved |
-| `deferCurrent` | 1485 | F075 |
+| `current?.let` | 1422, 1480 | External/unresolved |
+| `current?.takeIf` | 1291 | External/unresolved |
+| `datedSources.filter` | 1016, 1025, 1624 | External/unresolved |
+| `deferCurrent` | 1486 | F075 |
 | `delay` | 950 | External/unresolved |
 | `destinationPreviews` | 177, 528 | F062 |
-| `destinations.map` | 2038 | External/unresolved |
-| `distinct` | 345, 979, 1769, 1966, 2001, 2037, 2129 | External/unresolved |
+| `destinations.map` | 2039 | External/unresolved |
+| `distinct` | 345, 979, 1770, 1967, 2002, 2038, 2130 | External/unresolved |
 | `done` | 690 | External/unresolved |
-| `draft.copy` | 2022, 2034, 2042, 2046, 2047, 2048, 2049 | External/unresolved |
-| `draft.days.toString` | 2049 | External/unresolved |
-| `draft.destination.orEmpty` | 2041 | External/unresolved |
+| `draft.copy` | 2023, 2035, 2043, 2047, 2048, 2049, 2050 | External/unresolved |
+| `draft.days.toString` | 2050 | External/unresolved |
+| `draft.destination.orEmpty` | 2042 | External/unresolved |
 | `dropLast` | 717 | External/unresolved |
-| `durationLabel` | 1432, 1861 | F070 |
-| `eachCount` | 179, 2000 | External/unresolved |
-| `emptyList` | 480, 689, 897, 898, 899, 1715 | External/unresolved |
-| `emptyMap` | 169, 479, 687, 895, 1678 | External/unresolved |
+| `durationLabel` | 1433, 1862 | F070 |
+| `eachCount` | 179, 2001 | External/unresolved |
+| `emptyList` | 480, 689, 897, 898, 899, 1716 | External/unresolved |
+| `emptyMap` | 169, 479, 687, 895, 1679 | External/unresolved |
 | `emptySet` | 168 | External/unresolved |
-| `entries.isEmpty` | 1553, 1594 | External/unresolved |
-| `entries.take` | 2000 | External/unresolved |
+| `entries.isEmpty` | 1554, 1595 | External/unresolved |
+| `entries.take` | 2001 | External/unresolved |
 | `error` | 655 | F033 |
-| `event.matches` | 1533 | F011, F042, F065 |
+| `event.matches` | 1534 | F011, F042, F065 |
 | `event.previousCursor` | 1163 | F042 |
 | `event::matches` | 973 | F011, F042, F065 |
 | `exclusions.asFolderRules` | 707 | F043 |
 | `exclusions.filter` | 710 | External/unresolved |
 | `exclusions.map` | 709 | External/unresolved |
-| `fillMaxWidth` | 533, 1339 | External/unresolved |
+| `fillMaxWidth` | 533, 1340 | External/unresolved |
 | `filter` | 345, 717, 1051 | External/unresolved |
-| `filter.apply` | 1690 | F069, F073 |
+| `filter.apply` | 1691 | F069, F073 |
 | `focusManager.clearFocus` | 497, 558, 580 | External/unresolved |
 | `fold` | 964 | External/unresolved |
-| `folderDisplayName` | 290, 293, 298, 302, 357, 643, 743, 1062, 1332, 1335, 1345, 1346, 1743, 1900, 2039 | F062 |
+| `folderDisplayName` | 290, 293, 298, 302, 357, 643, 743, 1062, 1333, 1336, 1346, 1347, 1744, 1901, 2040 | F062 |
 | `folderTreeSummaries` | 712 | F059 |
 | `forEach` | 768 | External/unresolved |
 | `format` | 861 | F079 |
-| `getOrNull` | 1509, 1510 | External/unresolved |
+| `getOrNull` | 1510, 1511 | External/unresolved |
 | `graphicsLayer` | 266 | External/unresolved |
-| `gridState.scrollToItem` | 1735 | External/unresolved |
-| `group.copy` | 1633 | External/unresolved |
-| `group.photos.filter` | 1629 | External/unresolved |
+| `gridState.scrollToItem` | 1736 | External/unresolved |
+| `group.copy` | 1634 | External/unresolved |
+| `group.photos.filter` | 1630 | External/unresolved |
 | `groupBy` | 993 | External/unresolved |
-| `groupState.closeComparison` | 1101, 1303 | F060, F076 |
+| `groupState.closeComparison` | 1101, 1304 | F060, F076 |
 | `groupState::activeGroup` | 925 | External/unresolved |
 | `groupState::closeComparison` | 1096 | F060, F076 |
 | `groupState::comparison` | 1083 | External/unresolved |
 | `groupState::scanPhotos` | 928 | External/unresolved |
 | `groupState::showSimilarity` | 926 | External/unresolved |
 | `groupingBy` | 179 | External/unresolved |
-| `height` | 1496, 2163 | External/unresolved |
+| `height` | 1497, 2164 | External/unresolved |
 | `heightIn` | 132, 450 | External/unresolved |
 | `historicalOutsideScope` | 1053 | F037 |
 | `history.isEmpty` | 853 | External/unresolved |
 | `imePadding` | 530 | External/unresolved |
 | `info.longVersionCode.toString` | 697 | External/unresolved |
-| `infoPhoto?.takeIf` | 1650 | External/unresolved |
+| `infoPhoto?.takeIf` | 1651 | External/unresolved |
 | `it.decisionIdentity` | 1052 | F042 |
-| `it.errorMessage.isNullOrBlank` | 1718 | External/unresolved |
+| `it.errorMessage.isNullOrBlank` | 1719 | External/unresolved |
 | `it.hasDecisionIdentity` | 1051 | F042 |
 | `it.matches` | 985, 996 | F011, F042, F065 |
 | `it.modeKey?.let` | 992 | External/unresolved |
 | `it.size.coerceAtLeast` | 1057 | External/unresolved |
 | `it.sortKey` | 1035, 1075, 1133, 1173 | F046 |
-| `it.takeIf` | 2042 | External/unresolved |
-| `it.toInt` | 2049 | External/unresolved |
-| `it.uri.toString` | 970, 1017, 1051, 1052, 1547, 1548, 1709 | External/unresolved |
+| `it.takeIf` | 2043 | External/unresolved |
+| `it.toInt` | 2050 | External/unresolved |
+| `it.uri.toString` | 970, 1017, 1051, 1052, 1548, 1549, 1710 | External/unresolved |
 | `item` | 192, 212, 245, 255, 347, 366, 724, 761, 780, 822, 834 | External/unresolved |
-| `item.destinationPath?.let` | 1900 | External/unresolved |
+| `item.destinationPath?.let` | 1901 | External/unresolved |
 | `item.sortKey` | 1111 | F046 |
-| `items` | 258, 349, 735, 855, 1555, 1596, 1830 | External/unresolved |
+| `items` | 258, 349, 735, 855, 1556, 1597, 1831 | External/unresolved |
 | `items.sortedWith` | 1034 | External/unresolved |
 | `java.text.DateFormat.getDateTimeInstance` | 861 | External/unresolved |
-| `java.time.LocalDate.parse` | 1509, 1510 | External/unresolved |
+| `java.time.LocalDate.parse` | 1510, 1511 | External/unresolved |
 | `java.util.Date` | 861 | External/unresolved |
-| `joinToString` | 2000 | External/unresolved |
+| `joinToString` | 2001 | External/unresolved |
 | `kept.associateBy` | 979 | External/unresolved |
-| `kept.map` | 1545 | External/unresolved |
-| `key` | 1341 | External/unresolved |
+| `kept.map` | 1546 | External/unresolved |
+| `key` | 1342 | External/unresolved |
 | `keyboard?.hide` | 498, 559, 581 | External/unresolved |
 | `l?.let` | 548 | External/unresolved |
-| `latestScroll` | 1729 | External/unresolved |
+| `latestScroll` | 1730 | External/unresolved |
 | `left.isNotBlank` | 521 | External/unresolved |
-| `let` | 503, 506, 571, 973, 985, 1062, 1163, 1291, 1647, 1650 | External/unresolved |
-| `listOf` | 176, 272, 318, 1150, 1151, 2033, 2038, 2046, 2047, 2048, 2049 | External/unresolved |
+| `let` | 503, 506, 571, 973, 985, 1062, 1163, 1292, 1648, 1651 | External/unresolved |
+| `listOf` | 176, 272, 318, 1150, 1151, 2034, 2039, 2047, 2048, 2049, 2050 | External/unresolved |
 | `listOfNotNull` | 528 | External/unresolved |
 | `localReviews.associateBy` | 976 | External/unresolved |
-| `map` | 710, 718, 1052, 1151, 1706 | External/unresolved |
+| `map` | 710, 718, 1052, 1151, 1707 | External/unresolved |
 | `mapNotNull` | 344 | External/unresolved |
-| `matches` | 1548 | F011, F042, F065 |
+| `matches` | 1549 | F011, F042, F065 |
 | `matchesHistoryScope` | 989 | F037 |
-| `mediaKindForUri` | 1700 | F046 |
+| `mediaKindForUri` | 1701 | F046 |
 | `modifier.background` | 463 | External/unresolved |
 | `modifier.clip` | 416 | External/unresolved |
 | `modifier.heightIn` | 374, 389, 790 | External/unresolved |
 | `mutableIntStateOf` | 492, 493, 957 | External/unresolved |
-| `mutableStateOf` | 484, 485, 486, 487, 488, 489, 490, 491, 510, 704, 705, 706, 902, 932, 933, 934, 935, 936, 937, 938, 939, 940, 941, 942, 943, 944, 945, 946, 947, 954, 955, 956, 958, 959, 1696, 1704, 1712, 1713, 1714, 1716, 1717, 1731, 2017 | External/unresolved |
-| `next?.let` | 1133, 1173, 1349 | External/unresolved |
+| `mutableStateOf` | 484, 485, 486, 487, 488, 489, 490, 491, 510, 704, 705, 706, 902, 932, 933, 934, 935, 936, 937, 938, 939, 940, 941, 942, 943, 944, 945, 946, 947, 954, 955, 956, 958, 959, 1697, 1705, 1713, 1714, 1715, 1717, 1718, 1732, 2018 | External/unresolved |
+| `next?.let` | 1133, 1173, 1350 | External/unresolved |
 | `normalized?.let` | 643 | External/unresolved |
 | `oldPaths.isNotEmpty` | 346 | External/unresolved |
 | `onAppearanceChange` | 792 | External/unresolved |
-| `onArchiveUnresolved` | 2097 | External/unresolved |
+| `onArchiveUnresolved` | 2098 | External/unresolved |
 | `onBack` | 515, 592 | External/unresolved |
-| `onChangeDestination` | 2120 | External/unresolved |
-| `onClick` | 1843 | External/unresolved |
-| `onDismiss` | 2166 | External/unresolved |
+| `onChangeDestination` | 2121 | External/unresolved |
+| `onClick` | 1844 | External/unresolved |
+| `onDismiss` | 2167 | External/unresolved |
 | `onEdit` | 334 | External/unresolved |
-| `onExecute` | 1971 | External/unresolved |
-| `onFilter` | 1792, 2053 | External/unresolved |
+| `onExecute` | 1972 | External/unresolved |
+| `onFilter` | 1793, 2054 | External/unresolved |
 | `onGloballyPositioned` | 283, 313 | External/unresolved |
-| `onKeep` | 2008 | External/unresolved |
-| `onLongClick` | 1849 | External/unresolved |
-| `onPreview` | 1819, 1845 | External/unresolved |
-| `onQueueTrash` | 2014 | External/unresolved |
-| `onRemove` | 618, 1962, 1995 | External/unresolved |
-| `onRetryVerification` | 2079 | External/unresolved |
-| `onReview` | 171, 172, 229, 235, 292, 295, 300, 304, 350, 1212, 1234, 1407, 1530 | External/unresolved |
+| `onKeep` | 2009 | External/unresolved |
+| `onLongClick` | 1850 | External/unresolved |
+| `onPreview` | 1820, 1846 | External/unresolved |
+| `onQueueTrash` | 2015 | External/unresolved |
+| `onRemove` | 618, 1963, 1996 | External/unresolved |
+| `onRetryVerification` | 2080 | External/unresolved |
+| `onReview` | 171, 172, 229, 235, 292, 295, 300, 304, 350, 1212, 1235, 1408, 1531 | External/unresolved |
 | `onSave` | 582 | External/unresolved |
 | `onSetExcluded` | 754, 869 | External/unresolved |
 | `onSort` | 198, 205, 328 | External/unresolved |
-| `onToggle` | 1818, 1844, 1850 | External/unresolved |
+| `onToggle` | 1819, 1845, 1851 | External/unresolved |
 | `openPicker` | 547, 551 | F075 |
-| `options` | 2033, 2041, 2046, 2047, 2048, 2049 | F075 |
+| `options` | 2034, 2042, 2047, 2048, 2049, 2050 | F075 |
 | `options.any` | 1058 | External/unresolved |
-| `options.first` | 1392 | External/unresolved |
+| `options.first` | 1393 | External/unresolved |
 | `options.getOrNull` | 1078, 1079, 1080 | External/unresolved |
 | `options.map` | 1075 | External/unresolved |
 | `options.sumOf` | 1057 | External/unresolved |
 | `orEmpty` | 643 | External/unresolved |
 | `organizerClickable` | 350, 375, 390, 417 | F063 |
 | `organizerPressScale` | 329, 586 | F063 |
-| `padding` | 132, 214, 353, 377, 392, 534, 572, 585, 636, 766, 786, 857, 1188, 1239, 1314, 1320, 1330, 1361, 1436, 1495, 1557, 1559, 1598, 1600, 1760, 1786, 1788, 1797, 1858, 1866, 1883, 1896, 1914, 1921, 2139 | External/unresolved |
+| `padding` | 132, 214, 353, 377, 392, 534, 572, 585, 636, 766, 786, 857, 1188, 1240, 1315, 1321, 1331, 1362, 1437, 1496, 1558, 1560, 1599, 1601, 1761, 1787, 1789, 1798, 1859, 1867, 1884, 1897, 1915, 1922, 2140 | External/unresolved |
 | `pair.name.isNullOrBlank` | 281 | External/unresolved |
 | `pair?.leftPath.orEmpty` | 511 | External/unresolved |
-| `pair?.leftPath?.let` | 1332, 1345 | External/unresolved |
+| `pair?.leftPath?.let` | 1333, 1346 | External/unresolved |
 | `pair?.rightPath.orEmpty` | 511 | External/unresolved |
-| `pair?.rightPath?.let` | 1335, 1346 | External/unresolved |
+| `pair?.rightPath?.let` | 1336, 1347 | External/unresolved |
 | `pairDisplayName` | 282, 1194 | F062 |
 | `pairReorderGestures` | 187 | F068 |
 | `pairs.flatMap` | 176 | External/unresolved |
 | `pairs.isEmpty` | 255 | External/unresolved |
 | `path.trimEnd` | 441, 442 | External/unresolved |
-| `path?.let` | 1743 | External/unresolved |
+| `path?.let` | 1744 | External/unresolved |
 | `pending.associateBy` | 971, 978, 1041 | External/unresolved |
 | `pending.count` | 560, 561, 1150, 1152 | External/unresolved |
 | `pending.filter` | 343 | External/unresolved |
 | `pending.filterNot` | 174 | External/unresolved |
 | `pending.map` | 998 | External/unresolved |
-| `pendingCount.toString` | 1216 | External/unresolved |
-| `pendingPhoto` | 1710, 1831 | F062 |
-| `photo.durationMs?.let` | 1432, 1861 | External/unresolved |
-| `photo.sortKey` | 1141, 1573, 1608 | F046 |
-| `photo.uri.toString` | 984, 996, 1135, 1140, 1175, 1179, 1561, 1568, 1588 | External/unresolved |
+| `pendingCount.toString` | 1217 | External/unresolved |
+| `pendingPhoto` | 1711, 1832 | F062 |
+| `photo.durationMs?.let` | 1433, 1862 | External/unresolved |
+| `photo.sortKey` | 1141, 1574, 1609 | F046 |
+| `photo.uri.toString` | 984, 996, 1135, 1140, 1175, 1179, 1562, 1569, 1589 | External/unresolved |
 | `photos.any` | 713 | External/unresolved |
-| `photos.associateBy` | 970, 1709 | External/unresolved |
-| `photos.filter` | 1004, 1547 | External/unresolved |
-| `photos.firstOrNull` | 1533 | External/unresolved |
-| `photos.map` | 979, 2129 | External/unresolved |
+| `photos.associateBy` | 970, 1710 | External/unresolved |
+| `photos.filter` | 1004, 1548 | External/unresolved |
+| `photos.firstOrNull` | 1534 | External/unresolved |
+| `photos.map` | 979, 2130 | External/unresolved |
 | `photos.mapNotNull` | 983, 995 | External/unresolved |
 | `pickerFor.orEmpty` | 595 | External/unresolved |
-| `playingVideo?.takeIf` | 1647 | External/unresolved |
-| `plusDays` | 1510 | External/unresolved |
-| `presentation.detail?.let` | 1371 | External/unresolved |
-| `previous?.let` | 1350 | External/unresolved |
-| `previousDecisions` | 2006, 2012, 2106 | F075 |
-| `problemEntries.any` | 2078 | External/unresolved |
-| `problemEntries.filter` | 2084 | External/unresolved |
-| `problemEntries.forEach` | 2067 | External/unresolved |
-| `problemEntries.isNotEmpty` | 1796 | External/unresolved |
+| `playingVideo?.takeIf` | 1648 | External/unresolved |
+| `plusDays` | 1511 | External/unresolved |
+| `presentation.detail?.let` | 1372 | External/unresolved |
+| `previous?.let` | 1351 | External/unresolved |
+| `previousDecisions` | 2007, 2013, 2107 | F075 |
+| `problemEntries.any` | 2079 | External/unresolved |
+| `problemEntries.filter` | 2085 | External/unresolved |
+| `problemEntries.forEach` | 2068 | External/unresolved |
+| `problemEntries.isNotEmpty` | 1797 | External/unresolved |
 | `processedEvents.filter` | 989, 992 | External/unresolved |
 | `processedForScope.map` | 1048 | External/unresolved |
 | `processedForScope.mapTo` | 1049 | External/unresolved |
-| `queue.any` | 1700 | External/unresolved |
-| `queue.filter` | 1693, 1706, 1718 | External/unresolved |
-| `queue.isEmpty` | 1805 | External/unresolved |
-| `queue.isNotEmpty` | 1703, 1735 | External/unresolved |
-| `queue.map` | 1816, 1968 | External/unresolved |
-| `queues.forEach` | 1227 | External/unresolved |
+| `queue.any` | 1701 | External/unresolved |
+| `queue.filter` | 1694, 1707, 1719 | External/unresolved |
+| `queue.isEmpty` | 1806 | External/unresolved |
+| `queue.isNotEmpty` | 1704, 1736 | External/unresolved |
+| `queue.map` | 1817, 1969 | External/unresolved |
+| `queues.forEach` | 1228 | External/unresolved |
 | `queues.sumOf` | 1155 | External/unresolved |
 | `r?.let` | 552 | External/unresolved |
-| `receipt.processed.toFloat` | 2162 | External/unresolved |
+| `receipt.processed.toFloat` | 2163 | External/unresolved |
 | `remaining.filter` | 1028 | External/unresolved |
-| `remember` | 174, 176, 177, 178, 327, 491, 492, 493, 527, 576, 693, 707, 708, 712, 713, 714, 902, 922, 929, 933, 934, 935, 938, 939, 940, 941, 942, 943, 944, 945, 946, 947, 954, 955, 956, 957, 958, 959, 970, 971, 972, 976, 978, 979, 983, 987, 988, 991, 995, 998, 1002, 1003, 1012, 1015, 1021, 1024, 1027, 1030, 1031, 1032, 1038, 1041, 1047, 1057, 1058, 1075, 1076, 1088, 1089, 1149, 1545, 1546, 1587, 1622, 1689, 1690, 1693, 1696, 1697, 1698, 1699, 1700, 1704, 1705, 1709, 1712, 1713, 1714, 1715, 1717, 1718, 1720, 1731, 2017 | External/unresolved |
-| `rememberLazyGridState` | 1721 | External/unresolved |
+| `remember` | 174, 176, 177, 178, 327, 491, 492, 493, 527, 576, 693, 707, 708, 712, 713, 714, 902, 922, 929, 933, 934, 935, 938, 939, 940, 941, 942, 943, 944, 945, 946, 947, 954, 955, 956, 957, 958, 959, 970, 971, 972, 976, 978, 979, 983, 987, 988, 991, 995, 998, 1002, 1003, 1012, 1015, 1021, 1024, 1027, 1030, 1031, 1032, 1038, 1041, 1047, 1057, 1058, 1075, 1076, 1088, 1089, 1149, 1546, 1547, 1588, 1623, 1690, 1691, 1694, 1697, 1698, 1699, 1700, 1701, 1705, 1706, 1710, 1713, 1714, 1715, 1716, 1718, 1719, 1721, 1732, 2018 | External/unresolved |
+| `rememberLazyGridState` | 1722 | External/unresolved |
 | `rememberLazyListState` | 181 | External/unresolved |
 | `rememberPairReorder` | 182 | F068 |
-| `rememberPhoto` | 1349, 1350, 1392, 1479 | F075 |
-| `rememberSaveable` | 484, 485, 486, 487, 488, 489, 490, 510, 704, 705, 706, 932, 936, 937, 1716 | External/unresolved |
-| `rememberScrollState` | 534, 605, 1361, 2021, 2066 | External/unresolved |
+| `rememberPhoto` | 1350, 1351, 1393, 1480 | F075 |
+| `rememberSaveable` | 484, 485, 486, 487, 488, 489, 490, 510, 704, 705, 706, 932, 936, 937, 1717 | External/unresolved |
+| `rememberScrollState` | 534, 605, 1362, 2022, 2067 | External/unresolved |
 | `rememberSortScopeCounts` | 1042 | F077 |
-| `rememberUpdatedState` | 1726 | External/unresolved |
+| `rememberUpdatedState` | 1727 | External/unresolved |
 | `reorder.moveBy` | 273, 274, 319, 320 | F068 |
 | `reorder.setHandle` | 313 | F068 |
 | `reorder.setTitle` | 283 | F068 |
 | `reorder.translation` | 267 | F068 |
 | `requested.second.filter` | 1090 | External/unresolved |
-| `reviewExecutionPresentation` | 1967 | F080 |
-| `reviewGridColumnCount` | 1811 | F074 |
-| `reviewGridGestures` | 1815 | F074 |
-| `reviewQueue` | 1689 | F062 |
+| `reviewExecutionPresentation` | 1968 | F080 |
+| `reviewGridColumnCount` | 1812 | F074 |
+| `reviewGridGestures` | 1816 | F074 |
+| `reviewQueue` | 1690 | F062 |
 | `right.isNotBlank` | 523 | External/unresolved |
 | `row.path.trimEnd` | 743 | External/unresolved |
-| `rows.all` | 1994, 2003, 2096 | External/unresolved |
-| `rows.groupingBy` | 1999 | External/unresolved |
-| `rows.isNotEmpty` | 2003 | External/unresolved |
-| `rows.map` | 2001 | External/unresolved |
-| `rows.toSet` | 2003 | External/unresolved |
+| `rows.all` | 1995, 2004, 2097 | External/unresolved |
+| `rows.groupingBy` | 2000 | External/unresolved |
+| `rows.isNotEmpty` | 2004 | External/unresolved |
+| `rows.map` | 2002 | External/unresolved |
+| `rows.toSet` | 2004 | External/unresolved |
 | `rules.keys.flatMap` | 715 | External/unresolved |
-| `runCatching` | 1509, 1510 | External/unresolved |
+| `runCatching` | 1510, 1511 | External/unresolved |
 | `safeDrawingPadding` | 1186 | External/unresolved |
-| `scanPhotos.filter` | 1624 | External/unresolved |
-| `scope.containsFolder` | 1025, 1028, 1570, 1623 | F037 |
-| `scope.copy` | 1261, 1263, 1282, 1399, 1475, 1503, 1517, 1642 | External/unresolved |
+| `scanPhotos.filter` | 1625 | External/unresolved |
+| `scope.containsFolder` | 1025, 1028, 1571, 1624 | F037 |
+| `scope.copy` | 1262, 1264, 1283, 1400, 1476, 1504, 1518, 1643 | External/unresolved |
 | `scope.cursorKey` | 923, 930 | F037 |
-| `scope.folders.isNotEmpty` | 1402 | External/unresolved |
+| `scope.folders.isNotEmpty` | 1403 | External/unresolved |
 | `scope.historyCursorKeys` | 987 | F037 |
 | `scope.matchesTime` | 1013 | F037 |
 | `scope.mediaType.includes` | 1005 | F037 |
 | `scoped.asSequence` | 1050 | External/unresolved |
-| `scoped.filter` | 1588 | External/unresolved |
+| `scoped.filter` | 1589 | External/unresolved |
 | `scoped.toHashSet` | 1088 | External/unresolved |
 | `selectable` | 791 | External/unresolved |
 | `selectableGroup` | 786 | External/unresolved |
-| `selectableUris.isNotEmpty` | 1708, 1751, 1935 | External/unresolved |
-| `selected.any` | 1924 | External/unresolved |
-| `selected.containsAll` | 1708 | External/unresolved |
-| `selected.isNotEmpty` | 1963 | External/unresolved |
-| `selectedRows.all` | 1710 | External/unresolved |
-| `selectedRows.any` | 1695, 1711 | External/unresolved |
-| `selectedRows.isNotEmpty` | 1710, 1971 | External/unresolved |
-| `selectedRows.map` | 1769, 1966, 1968, 1971 | External/unresolved |
-| `selectedRows.sumOf` | 1694 | External/unresolved |
-| `selectedRows.toSet` | 2003 | External/unresolved |
-| `semantics` | 271, 315, 391, 418, 530, 621, 655, 720, 756, 1187, 1496, 1739, 1837, 1936 | External/unresolved |
+| `selectableUris.isNotEmpty` | 1709, 1752, 1936 | External/unresolved |
+| `selected.any` | 1925 | External/unresolved |
+| `selected.containsAll` | 1709 | External/unresolved |
+| `selected.isNotEmpty` | 1964 | External/unresolved |
+| `selectedRows.all` | 1711 | External/unresolved |
+| `selectedRows.any` | 1696, 1712 | External/unresolved |
+| `selectedRows.isNotEmpty` | 1711, 1972 | External/unresolved |
+| `selectedRows.map` | 1770, 1967, 1969, 1972 | External/unresolved |
+| `selectedRows.sumOf` | 1695 | External/unresolved |
+| `selectedRows.toSet` | 2004 | External/unresolved |
+| `semantics` | 271, 315, 391, 418, 530, 621, 655, 720, 756, 1187, 1497, 1740, 1838, 1937 | External/unresolved |
 | `setOf` | 958 | External/unresolved |
-| `setScope` | 1261, 1263, 1282, 1399, 1475, 1503, 1517, 1642 | F075 |
+| `setScope` | 1262, 1264, 1283, 1400, 1476, 1504, 1518, 1643 | F075 |
 | `similarityOptions.toHashSet` | 1031 | External/unresolved |
 | `similarityRoute.stateFor` | 923 | F076 |
-| `similaritySession.closeComparison` | 1636 | F060, F076 |
-| `size` | 1883 | External/unresolved |
-| `snapshotFlow` | 1728 | External/unresolved |
+| `similaritySession.closeComparison` | 1637 | F060, F076 |
+| `size` | 1884 | External/unresolved |
+| `snapshotFlow` | 1729 | External/unresolved |
 | `sortActionLabel` | 331 | F062 |
-| `sortEmptyPresentation` | 1359 | F077 |
-| `sorted` | 2037 | External/unresolved |
+| `sortEmptyPresentation` | 1360 | F077 |
+| `sorted` | 2038 | External/unresolved |
 | `sourceAlbums` | 1038 | F078 |
-| `stillSelected` | 2007, 2013, 2123 | F075 |
+| `stillSelected` | 2008, 2014, 2124 | F075 |
 | `storageHeader` | 366 | External/unresolved |
 | `substringAfterLast` | 441, 743 | External/unresolved |
 | `substringBeforeLast` | 442 | External/unresolved |
 | `subtitle?.let` | 142 | External/unresolved |
 | `takeIf` | 996 | External/unresolved |
-| `testTag` | 187, 277, 314, 329, 335, 351, 375, 392, 419, 425, 533, 565, 573, 585, 646, 654, 722, 755, 793, 1272, 1456, 1496, 1786, 1815, 1836, 1891, 1979, 2024 | External/unresolved |
+| `testTag` | 187, 277, 314, 329, 335, 351, 375, 392, 419, 425, 533, 565, 573, 585, 646, 654, 722, 755, 793, 1273, 1457, 1497, 1787, 1816, 1837, 1892, 1980, 2025 | External/unresolved |
 | `then` | 269 | External/unresolved |
 | `thenByDescending` | 1036 | External/unresolved |
-| `to` | 2039 | External/unresolved |
-| `toEpochMilli` | 1509, 1510 | External/unresolved |
-| `toHashSet` | 1623 | External/unresolved |
-| `toInstant` | 1509, 1510 | External/unresolved |
-| `toSet` | 176, 528, 718, 986, 997, 998, 1052, 1545, 1706, 1971 | External/unresolved |
+| `to` | 2040 | External/unresolved |
+| `toEpochMilli` | 1510, 1511 | External/unresolved |
+| `toHashSet` | 1624 | External/unresolved |
+| `toInstant` | 1510, 1511 | External/unresolved |
+| `toSet` | 176, 528, 718, 986, 997, 998, 1052, 1546, 1707, 1972 | External/unresolved |
 | `tween` | 264 | External/unresolved |
-| `undo` | 1442, 1541 | F075 |
-| `undoBelongsToMode` | 1156, 1467 | F080 |
-| `undoEvent?.let` | 1441 | External/unresolved |
-| `undoEvents.firstOrNull` | 972, 1442, 1538 | External/unresolved |
+| `undo` | 1443, 1542 | F075 |
+| `undoBelongsToMode` | 1156, 1468 | F080 |
+| `undoEvent?.let` | 1442 | External/unresolved |
+| `undoEvents.firstOrNull` | 972, 1443, 1539 | External/unresolved |
 | `updatePath` | 547, 551, 595 | F075 |
 | `updated.normalized` | 1066 | F037 |
 | `uri.takeIf` | 985 | External/unresolved |
-| `uri.toString` | 1555, 1596 | External/unresolved |
+| `uri.toString` | 1556, 1597 | External/unresolved |
 | `val` | 1043 | External/unresolved |
 | `validReferences.isNotEmpty` | 1092 | External/unresolved |
-| `value.toInt` | 1812 | External/unresolved |
-| `values.forEach` | 2028 | External/unresolved |
-| `verticalScroll` | 534, 1361, 2021, 2066 | External/unresolved |
+| `value.toInt` | 1813 | External/unresolved |
+| `values.forEach` | 2029 | External/unresolved |
+| `verticalScroll` | 534, 1362, 2022, 2067 | External/unresolved |
 | `viewModel.comparisonAction` | 981 | F065 |
 | `viewModel.decide` | 1138 | F065 |
 | `viewModel.defer` | 1177 | F065 |
-| `viewModel.isGalleryPhotoCurrent` | 980, 1095, 1106, 1124, 1290, 1354, 1431, 1630, 1637 | F065 |
+| `viewModel.isGalleryPhotoCurrent` | 980, 1095, 1106, 1124, 1291, 1355, 1432, 1631, 1638 | F065 |
 | `viewModel.progress` | 964 | F065 |
-| `viewModel.readLastReview` | 1259 | F065 |
-| `viewModel.report` | 1107, 1125, 1130, 1260, 1635 | F065, F187, F189 |
-| `viewModel.revisit` | 1566 | F065 |
-| `viewModel.revisitProcessed` | 1604 | F040, F065 |
-| `viewModel.saveProgress` | 1114, 1572, 1607 | F040, F065 |
+| `viewModel.readLastReview` | 1260 | F065 |
+| `viewModel.report` | 1107, 1125, 1130, 1261, 1636 | F065, F187, F189 |
+| `viewModel.revisit` | 1567 | F065 |
+| `viewModel.revisitProcessed` | 1605 | F040, F065 |
+| `viewModel.saveProgress` | 1114, 1573, 1608 | F040, F065 |
 | `viewModel.saveSortScope` | 1069 | F065 |
 | `viewModel.scopeRevision.collectAsState` | 915 | External/unresolved |
 | `viewModel.scopeSavingModes.collectAsState` | 916 | External/unresolved |
-| `viewModel.sortScope` | 902, 919, 1379 | F065 |
+| `viewModel.sortScope` | 902, 919, 1380 | F065 |
 | `viewModel.undoLast` | 1159 | F065 |
 | `visibleSources.filter` | 1013 | External/unresolved |
-| `wholeQueue.count` | 1719 | External/unresolved |
-| `wholeQueue.isNotEmpty` | 1807 | External/unresolved |
-| `wholeQueue.mapNotNull` | 2037 | External/unresolved |
+| `wholeQueue.count` | 1720 | External/unresolved |
+| `wholeQueue.isNotEmpty` | 1808 | External/unresolved |
+| `wholeQueue.mapNotNull` | 2038 | External/unresolved |
 | `zIndex` | 265 | External/unresolved |
 
 ## F076 — `app/src/main/java/com/marios/swipephotocleaner/ui/SimilaritySheet.kt`

@@ -5018,7 +5018,12 @@ class MediaStoreDeviceTest {
                 assertTrue("One eligible photo must disable Find similar", device.wait(
                     Until.hasObject(By.res("sortSimilarPhotos").enabled(false)), 8_000) == true)
                 // A corner queue entry reuses Review and returns to the filtered Sort.
-                requireNotNull(device.wait(Until.findObject(By.desc("Pending folders (0)")), 12_000)).click()
+                // The icon description can be a child of the text-labeled
+                // Pending button. Verify the count on the actual action,
+                // then inject on stable button geometry, not an icon node.
+                val (pendingX, pendingY) = awaitNativeAction(
+                    device, "sortPending", "Pending folders (0)", enabled = true, stableForMs = 300L)
+                assertTrue("Cannot open the exact Sort pending control", device.click(pendingX, pendingY))
                 awaitText("ScopeLeft$token (0)").click()
                 awaitText("No pending photos")
                 device.pressBack()
