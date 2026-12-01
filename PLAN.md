@@ -1,5 +1,16 @@
 # SwipePhotoCleaner
 
+## Post-v0.1.5 correction-cycle release boundary — 2026-12-01
+
+Current app source exact CI #170 and independent Phase 1–3 audit passed.
+The previous signed APK authorization was for already-released v0.1.5 only.
+Keep the next signed APK held. Before any new release prepare consistent
+next version (proposed 0.1.6/versionCode 7), all build/manifest/asset and
+release verification metadata and the actual distributed v0.1.5 pinned
+upgrade baseline. Re-audit changed inputs and obtain explicit authorization
+before signing or publication; never reuse an existing release tag.
+
+
 ## 2026-12-01 — interaction and background continuity
 
 Use recognizable icons in place of Back and other familiar auxiliary actions
