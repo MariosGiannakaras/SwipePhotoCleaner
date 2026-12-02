@@ -180,7 +180,9 @@ class SelectedPhotosDeviceTest {
             assertNotNull("App must show denied-access prompt and preserve durable queue: " +
                 foreground(), device.wait(Until.findObject(By.text("Grant photo access")), 20_000))
             requireNotNull(device.wait(Until.findObject(By.text("Manage pending and settings")), 8_000)).click()
-            findVisibleListNode(device, "homeList", By.res("homeAllPending"), "Metadata-only pending").click()
+            val (reviewX, reviewY) = awaitNativeAction(device, "homeAllPending", "Review all pending",
+                enabled = true, minTargetDp = 48)
+            assertTrue(device.click(reviewX, reviewY))
             assertNotNull(device.wait(Until.findObject(By.text("All pending")), 12_000))
             requireNotNull(device.wait(Until.findObject(By.res("reviewSelectionToggle")), 8_000)).click()
             requireNotNull(device.wait(Until.findObject(By.res("reviewSelectAll")), 8_000)).click()

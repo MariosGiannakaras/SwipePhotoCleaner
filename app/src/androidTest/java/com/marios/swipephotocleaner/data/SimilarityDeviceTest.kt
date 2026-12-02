@@ -194,6 +194,18 @@ class SimilarityDeviceTest {
             bitmap.eraseColor(Color.rgb(128, 128, 128))
             val flatPng = encoded(Bitmap.CompressFormat.PNG, 100)
             val flatPhoto = create("local_flat.png", flatPng, "image/png")
+            val scenePixels = registrationScene()
+            val sceneEdited = registrationForeground(scenePixels, 192, 144, 2.0, -1.0, .025, 1.018)
+            fun sceneBytes(pixels: IntArray): ByteArray {
+                val image = Bitmap.createBitmap(pixels, 192, 144, Bitmap.Config.ARGB_8888)
+                return try { ByteArrayOutputStream().also {
+                    assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }.toByteArray() } finally { image.recycle() }
+            }
+            val sceneABytes = sceneBytes(scenePixels)
+            val sceneBBytes = sceneBytes(sceneEdited)
+            val sceneA = create("local_scene_a.png", sceneABytes, "image/png")
+            val sceneB = create("local_scene_b.png", sceneBBytes, "image/png")
             try {
                 val pairPhotos = MediaCatalog(context).loadPhotos().filter { it.uri in listOf(originalPhoto, editedPhoto) }
                 assertEquals(2, pairPhotos.size)
@@ -203,12 +215,29 @@ class SimilarityDeviceTest {
                 assertEquals(setOf(originalPhoto, editedPhoto), localResult.groups.single().photos.map { it.uri }.toSet())
                 val flat = MediaCatalog(context).loadPhotos().single { it.uri == flatPhoto }
                 assertNull(readPairDifferences(context, pairPhotos.single { it.uri == originalPhoto }, flat, 384))
-                verifyLocalizedDifferenceUi(instrumentation, originalPhoto, editedPhoto, flatPhoto)
+                val scenePhotos = MediaCatalog(context).loadPhotos().filter { it.uri == sceneA || it.uri == sceneB }
+                val firstScene = scenePhotos.single { it.uri == sceneA }
+                val secondScene = scenePhotos.single { it.uri == sceneB }
+                val rasterA = differenceRaster(context, firstScene, 384)
+                val rasterB = differenceRaster(context, secondScene, 384)
+                assertNull("Fixture must exercise geometric fallback rather than direct translation",
+                    compareRasters(rasterA, rasterB, {}, true))
+                val registered = requireNotNull(readPairDifferences(context, firstScene, secondScene, 384))
+                try {
+                    assertTrue(registered.overlap in .75..0.998)
+                    assertTrue(registered.hasChanges)
+                    assertTrue(Color.alpha(registered.first.getPixel(96, 72)) > 0)
+                    assertTrue(Color.alpha(registered.second.getPixel(98, 71)) > 0)
+                    assertEquals(0, Color.alpha(registered.first.getPixel(0, 0)))
+                } finally { registered.first.recycle(); registered.second.recycle() }
+                verifyLocalizedDifferenceUi(instrumentation, originalPhoto, editedPhoto, flatPhoto, sceneA, sceneB)
+                assertArrayEquals(sceneABytes, requireNotNull(resolver.openInputStream(sceneA)).use { it.readBytes() })
+                assertArrayEquals(sceneBBytes, requireNotNull(resolver.openInputStream(sceneB)).use { it.readBytes() })
                 assertArrayEquals(flatPng, requireNotNull(resolver.openInputStream(flatPhoto)).use { it.readBytes() })
                 assertArrayEquals(visualPng, requireNotNull(resolver.openInputStream(originalPhoto)).use { it.readBytes() })
                 assertArrayEquals(editedPng, requireNotNull(resolver.openInputStream(editedPhoto)).use { it.readBytes() })
             } finally {
-                for (u in listOf(originalPhoto, editedPhoto, flatPhoto)) {
+                for (u in listOf(originalPhoto, editedPhoto, flatPhoto, sceneA, sceneB)) {
                     assertEquals(1, resolver.delete(u, null, null)); owned.remove(u)
                 }
             }
@@ -225,15 +254,59 @@ class SimilarityDeviceTest {
         }
     }
 
+    // Deterministic nonprivate camera-scene fixture used to exercise the actual
+    // original decode → failed direct fit → geometry → projected mask route.
+    private fun registrationScene(w: Int = 192, h: Int = 144, seed: Int = 17): IntArray {
+        fun noise(x:Int,y:Int):Int {
+            var v=(x.toLong()*73856093L xor y.toLong()*19349663L xor
+                seed.toLong()*83492791L) and 0x7fffffffL
+            v=((v xor (v shr 13))*1274126177L) and 0x7fffffffL
+            return 30+(v and 191L).toInt()
+        }
+        fun gray(v:Int) = (255 shl 24) or (v shl 16) or (v shl 8) or v
+        return IntArray(w*h) { i ->
+            val x=i%w; val y=i/w; val gx=x/4; val gy=y/4
+            val fx=(x%4)/4.0; val fy=(y%4)/4.0
+            val value=((noise(gx,gy)*(1-fx)+noise(gx+1,gy)*fx)*(1-fy)+
+                (noise(gx,gy+1)*(1-fx)+noise(gx+1,gy+1)*fx)*fy)
+            val anchor=kotlin.math.abs((x+.5)%(w/6.0)-w/12.0)<11 &&
+                kotlin.math.abs((y+.5)%(h/6.0)-h/12.0)<9
+            val central=x>w*.29 && x<w*.71 && y>h*.29 && y<h*.71
+            gray(if (central) 45+(x*2+y*3)%130 else if (anchor) kotlin.math.round(value).toInt() else 215)
+        }
+    }
+
+    private fun registrationForeground(a:IntArray,w:Int,h:Int,dx:Double,dy:Double,
+                                angle:Double=0.0,scale:Double=1.0):IntArray {
+        val c=kotlin.math.cos(angle)*scale; val s=kotlin.math.sin(angle)*scale
+        val cx=(w-1)/2.0; val cy=(h-1)/2.0
+        fun sample(x:Double,y:Double):Int {
+            if (x<0 || y<0 || x>w-1 || y>h-1) return 215
+            val x0=x.toInt(); val y0=y.toInt(); val x1=minOf(w-1,x0+1); val y1=minOf(h-1,y0+1)
+            val fx=x-x0; val fy=y-y0
+            fun v(u:Int,v:Int)=a[v*w+u] and 255
+            return kotlin.math.round((v(x0,y0)*(1-fx)+v(x1,y0)*fx)*(1-fy)+
+                (v(x0,y1)*(1-fx)+v(x1,y1)*fx)*fy).toInt().coerceIn(0,255)
+        }
+        return IntArray(w*h){ i ->
+            val x=i%w;val y=i/w;val u=x-cx-dx;val v=y-cy-dy
+            val ax=(c*u+s*v)/(scale*scale)+cx;val ay=(-s*u+c*v)/(scale*scale)+cy
+            val changed=x>w*.29+dx && x<w*.71+dx && y>h*.29+dy && y<h*.71+dy
+            val gray=if (changed) 180+(x*3)%35 else sample(ax,ay)
+            (255 shl 24) or (gray shl 16) or (gray shl 8) or gray
+        }
+    }
+
     /** Exercise the rendered overlay, not only the computed mask or its legend.
      * The fixture has a 6x6 local edit at (100..105,100..105) of a 224px square. */
     private suspend fun verifyLocalizedDifferenceUi(
-        instrumentation: android.app.Instrumentation, original: Uri, edited: Uri, unrelated: Uri
+        instrumentation: android.app.Instrumentation, original: Uri, edited: Uri, unrelated: Uri,
+        sceneA: Uri, sceneB: Uri
     ) {
         val device = UiDevice.getInstance(instrumentation)
         val dao = AppDatabase.get(instrumentation.targetContext).dao()
         val queue = dao.allPending().toSet()
-        val keeps = listOf(original, edited, unrelated).associateWith { dao.keptFor(it.toString()) }
+        val keeps = listOf(original, edited, unrelated, sceneA, sceneB).associateWith { dao.keptFor(it.toString()) }
         fun node(label: String) = requireNotNull(device.wait(Until.findObject(By.text(label)), 20_000))
         fun tagged(tag: String) = requireNotNull(device.wait(Until.findObject(By.res(tag)), 20_000))
         fun capture(label: String) {
@@ -329,6 +402,44 @@ class SimilarityDeviceTest {
             tagged(chip).click()
             node("Reliable alignment unavailable")
             assertFalse("A rejected alignment must not present an active overlay", tagged(chip).isSelected)
+            tagged(chip).click()
+            node("Local decisions only")
+            backTo(device, "Inspect and choose local decisions", "similarity-heatmap-back-diagnostic") { capture(it) }
+            node("Clear").click()
+            tagged("galleryComparePhoto:$sceneA").click()
+            tagged("galleryComparePhoto:$sceneB").click()
+            requireNotNull(device.wait(Until.findObject(By.res("galleryCompareOpen").enabled(true)), 15_000)).click()
+            node("A · first photo")
+            val sceneTag = "comparisonPhoto:$sceneA"
+            fun centerPixel(): Int {
+                val bounds = tagged(sceneTag).visibleBounds
+                val raw = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                try {
+                    val image = if (raw.config == Bitmap.Config.HARDWARE)
+                        requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
+                    try { return image.getPixel(bounds.centerX(), bounds.centerY()) }
+                    finally { if (image !== raw) image.recycle() }
+                } finally { raw.recycle() }
+            }
+            val deadline = SystemClock.uptimeMillis() + 15_000
+            var beforeCenter = centerPixel()
+            while ((Color.red(beforeCenter) !in 40..110 ||
+                    kotlin.math.abs(Color.red(beforeCenter)-Color.blue(beforeCenter)) > 8) &&
+                SystemClock.uptimeMillis() < deadline) {
+                SystemClock.sleep(180); beforeCenter = centerPixel()
+            }
+            assertTrue("Expected original gray foreground", Color.red(beforeCenter) in 40..110 &&
+                kotlin.math.abs(Color.red(beforeCenter)-Color.blue(beforeCenter)) <= 8)
+            tagged(chip).click()
+            node("Aligned area only · yellow to red")
+            assertTrue("Verified geometry must activate the overlay", tagged(chip).isSelected)
+            val paintDeadline = SystemClock.uptimeMillis() + 8_000
+            var afterCenter = centerPixel()
+            while (distance(beforeCenter, afterCenter) < 24 && SystemClock.uptimeMillis() < paintDeadline) {
+                SystemClock.sleep(180); afterCenter = centerPixel()
+            }
+            assertTrue("Registered edit must be visibly highlighted", distance(beforeCenter, afterCenter) >= 24 &&
+                Color.red(afterCenter) > Color.blue(afterCenter))
             tagged(chip).click()
             node("Local decisions only")
             backTo(device, "Inspect and choose local decisions", "similarity-heatmap-back-diagnostic") { capture(it) }
