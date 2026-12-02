@@ -137,6 +137,14 @@ class PrepareSdkTests(unittest.TestCase):
                 else:
                     self.assertIn("cache-read-only: ${{ matrix.lane != 'connected' }}", workflow)
                     self.assertIn("if: matrix.lane == 'connected'\n        run: bash tools/prepare-robolectric-sdk.sh", workflow)
+                    # The exact SDK remains mandatory for JVM execution, but its
+                    # upstream availability must not conceal Kotlin/lint/ABI evidence.
+                    for token in (":app:compileDebugKotlin", ":app:compileDebugUnitTestKotlin",
+                                  ":app:compileDebugAndroidTestKotlin", ":app:lintDebug",
+                                  ":app:processReleaseManifestForPackage",
+                                  "run: python3 tools/check-android-test-signatures.py"):
+                        self.assertLess(workflow.index(token), provision, token)
+                    self.assertIn("if: matrix.lane == 'connected'\n        run: gradle :app:testDebugUnitTest", workflow)
 
 
 if __name__ == "__main__":

@@ -67,12 +67,11 @@ jobs:
           for script in tools/verify-m06-*.sh; do bash -n "$script" || exit; done
       - name: Provision security-pinned protobuf runtime (bounded transient download retry)
         run: bash tools/prepare-protobuf.sh
-      - name: Provision pinned Robolectric SDK (bounded transient download retry)
+      # Source compilation and lint do not need the Robolectric runtime SDK.
+      # Keep their evidence independently visible if Maven Central is unavailable.
+      - name: Compile app, unit and instrumented Kotlin and lint (no APK)
         if: matrix.lane == 'connected'
-        run: bash tools/prepare-robolectric-sdk.sh
-      - name: Compile app and instrumented Kotlin, run unit tests and lint (no APK)
-        if: matrix.lane == 'connected'
-        run: gradle :app:prepareDebugSimilarityModel :m06fixture:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest :app:lintDebug :app:processReleaseManifestForPackage --no-daemon --stacktrace
+        run: gradle :app:prepareDebugSimilarityModel :m06fixture:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugUnitTestKotlin :app:compileDebugAndroidTestKotlin :app:lintDebug :app:processReleaseManifestForPackage --no-daemon --stacktrace
       - name: Verify final merged release manifest (no APK)
         if: matrix.lane == 'connected'
         run: |
@@ -80,6 +79,12 @@ jobs:
       - name: Check compiled AndroidJUnit4 test method signatures
         if: matrix.lane == 'connected'
         run: python3 tools/check-android-test-signatures.py
+      - name: Provision pinned Robolectric SDK (bounded transient download retry)
+        if: matrix.lane == 'connected'
+        run: bash tools/prepare-robolectric-sdk.sh
+      - name: Run JVM unit tests (no APK)
+        if: matrix.lane == 'connected'
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
       - name: Summarize JUnit counts and failure causes
         id: jvm_summary
         if: always() && matrix.lane == 'connected'

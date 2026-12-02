@@ -2261,7 +2261,7 @@ class MediaStoreDeviceTest {
                     fail("Wrong decoded preview photo: expected $expected, saw $actual")
                 }
                 assertFalse("Home must not repeat all destination counts in an aggregate Pending card",
-                    device.hasObject(By.textMatches("[0-9]+ pending items")))
+                    device.hasObject(By.text(Pattern.compile("^[0-9]+ pending items$"))))
                 findHomeNode(device, By.res("homePendingMoves"), "Pending moves").click()
                 text("Pending moves")
                 node(By.res("reviewTile:$first"))
