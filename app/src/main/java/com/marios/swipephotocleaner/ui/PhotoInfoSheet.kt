@@ -41,6 +41,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.data.GalleryPhoto
+import com.marios.swipephotocleaner.data.isSvgMedia
+import com.marios.swipephotocleaner.data.readSvg
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
@@ -49,7 +51,8 @@ import java.util.Date
 private data class PhotoProbe(
     val loading: Boolean = true,
     val dimensions: IntSize? = null,
-    val mimeType: String? = null
+    val mimeType: String? = null,
+    val vector: Boolean = false
 )
 
 /** UI-only state owned by the exact authorized preview route; no media handles. */
@@ -74,6 +77,10 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, session: PhotoInfoSession = rem
     val probe by key(photo) {
         produceState(initialValue = PhotoProbe()) {
             value = withContext(Dispatchers.IO) {
+                val mime = runCatching {
+                    context.contentResolver.getType(photo.uri)?.takeIf { it.isNotBlank() }
+                }.getOrNull()
+                val vector = !isVideo && isSvgMedia(context.contentResolver, photo.uri, photo.name)
                 val size = runCatching {
                     if (isVideo) {
                         val retriever = MediaMetadataRetriever()
@@ -83,6 +90,9 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, session: PhotoInfoSession = rem
                             val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
                             if (width != null && height != null && width > 0 && height > 0) IntSize(width, height) else null
                         } finally { retriever.release() }
+                    } else if (vector) {
+                        val document = readSvg(context.contentResolver, photo.uri)
+                        IntSize(document.width, document.height)
                     } else {
                         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         context.contentResolver.openInputStream(photo.uri)?.use {
@@ -92,10 +102,7 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, session: PhotoInfoSession = rem
                             IntSize(options.outWidth, options.outHeight) else null
                     }
                 }.getOrNull()
-                val mime = runCatching {
-                    context.contentResolver.getType(photo.uri)?.takeIf { it.isNotBlank() }
-                }.getOrNull()
-                PhotoProbe(loading = false, dimensions = size, mimeType = mime)
+                PhotoProbe(loading = false, dimensions = size, mimeType = mime, vector = vector)
             }
         }
     }
@@ -107,7 +114,8 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, session: PhotoInfoSession = rem
         "Storage volume" to photo.volume,
         "File size" to (if (photo.size > 0) Formatter.formatFileSize(context, photo.size) else "Unknown"),
         (if (isVideo) "Video resolution" else "Image resolution") to (if (probe.loading) "Loading…" else
-            probe.dimensions?.let { "${it.width} × ${it.height} px" } ?: "Unavailable"),
+            probe.dimensions?.let { if (probe.vector) "Vector · ${it.width} × ${it.height}" else "${it.width} × ${it.height} px" }
+                ?: if (probe.vector) "Vector" else "Unavailable"),
         "Format" to (if (probe.loading) "Loading…" else probe.mimeType ?: "Unknown"),
         "Captured" to date(photo.captureMs),
         "Modified" to date(photo.modifiedMs)
@@ -186,7 +194,10 @@ private fun openExternalViewer(context: android.content.Context, photo: GalleryP
     if (mediaReadAccess(context, photo.kind) == MediaAccess.DENIED) return false
     return runCatching {
         val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(photo.uri, if (photo.kind == MediaKind.VIDEO) "video/*" else "image/*")
+            val fallback = if (photo.kind == MediaKind.VIDEO) "video/*" else "image/*"
+            val exact = runCatching { context.contentResolver.getType(photo.uri) }.getOrNull()
+                ?.takeIf { it.startsWith(fallback.substringBefore('*'), true) }
+            setDataAndType(photo.uri, exact ?: fallback)
             clipData = ClipData.newRawUri("Selected media", photo.uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }

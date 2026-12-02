@@ -1,0 +1,7 @@
+AndroidSVG 1.4 (com.caverock:androidsvg-aar:1.4)
+Project and source: https://github.com/BigBadaboom/androidsvg
+Author: Paul LeBeau / CaveRock
+Licensed under the Apache License, Version 2.0.
+https://www.apache.org/licenses/LICENSE-2.0
+The complete Apache License 2.0 text is bundled in assets/LICENSE-MobileNet-V3.txt.
+Original library is distributed unmodified; preview validation is implemented in this app.

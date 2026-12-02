@@ -2,7 +2,6 @@ package com.marios.swipephotocleaner.data
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
 import android.provider.MediaStore
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
@@ -16,7 +15,6 @@ import com.marios.swipephotocleaner.core.SimilarityKind
 import com.marios.swipephotocleaner.core.VisualFingerprint
 import kotlinx.coroutines.*
 import java.security.MessageDigest
-import kotlin.math.roundToInt
 
 data class SimilarityGroup(val kind: SimilarityKind, val photos: List<GalleryPhoto>,
     val quality: Map<String, PhotoQuality> = emptyMap(), val exactSets: List<Set<String>> = emptyList()) {
@@ -343,17 +341,7 @@ class SimilarityScanner(private val context: Context) {
     }
 
     private fun decode(photo: GalleryPhoto, dimensions: (Int, Int) -> Unit = { _, _ -> }): Bitmap {
-        val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, photo.uri)) { decoder, info, _ ->
-            val width = info.size.width
-            val height = info.size.height
-            require(width > 0 && height > 0)
-            dimensions(width, height)
-            val ratio = minOf(1.0, 224.0 / maxOf(width, height))
-            decoder.setTargetSize((width * ratio).roundToInt().coerceAtLeast(1),
-                (height * ratio).roundToInt().coerceAtLeast(1))
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            decoder.setTargetColorSpace(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB))
-        }
+        val bitmap = decodeStillPreview(context.contentResolver, photo.uri, photo.name, 224, dimensions)
         if (bitmap.config == Bitmap.Config.ARGB_8888) return bitmap
         return try { requireNotNull(bitmap.copy(Bitmap.Config.ARGB_8888, false)) }
         finally { bitmap.recycle() }

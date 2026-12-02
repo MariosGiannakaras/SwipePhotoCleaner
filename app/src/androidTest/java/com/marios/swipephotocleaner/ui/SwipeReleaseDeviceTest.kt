@@ -412,6 +412,51 @@ class SwipeReleaseDeviceTest {
         awaitFrame("Changed same-URI photo decoded without old pixels", decoded = true, expectYellow = true)
         swipeDevice(.2f, .5f, .8f, .5f)
         compose.runOnIdle { assertEquals(1, accepted) }
+
+        // A genuine vector row must be visible to the same full-size swipe
+        // deck, not simply indexed by MediaStore with an unavailable preview.
+        val vectorBytes = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 1120"><rect width="640" height="1120" fill="#ffff00"/></svg>""".toByteArray()
+        val vectorUri = requireNotNull(resolver.insert(
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+            ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "identity-vector.svg")
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/svg+xml")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/SwipePhotoCleanerIdentity/")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }))
+        ownedFixtures += vectorUri
+        requireNotNull(resolver.openOutputStream(vectorUri, "w")).use { it.write(vectorBytes) }
+        assertEquals(1, resolver.update(vectorUri, ContentValues().apply {
+            put(MediaStore.MediaColumns.IS_PENDING, 0)
+        }, null, null))
+        val vector = runBlocking {
+            val catalog = MediaCatalog(instrumentation.targetContext)
+            withTimeout(15_000L) {
+                var item = catalog.loadPhotos().singleOrNull { it.uri == vectorUri }
+                while (item == null || item.size != vectorBytes.size.toLong()) {
+                    delay(200)
+                    item = catalog.loadPhotos().singleOrNull { it.uri == vectorUri }
+                }
+                requireNotNull(item)
+            }
+        }
+        compose.runOnIdle { current.value = vector }
+        awaitFrame("SVG source decoded as full-size card", decoded = true, expectYellow = true)
+        val directory = "/data/local/tmp/SwipePhotoCleanerM07"
+        device.executeShellCommand("mkdir -p $directory")
+        device.executeShellCommand("screencap -p $directory/sort-svg-preview.png")
+        val evidence = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("cat $directory/sort-svg-preview.png")
+        ).use { requireNotNull(BitmapFactory.decodeStream(it)) }
+        try {
+            val center = evidence.getPixel(evidence.width / 2, evidence.height / 2)
+            assertTrue("Exact captured SVG card must contain rendered yellow", android.graphics.Color.red(center) > 180 &&
+                android.graphics.Color.green(center) > 180 && android.graphics.Color.blue(center) < 80)
+        } finally { evidence.recycle() }
+        swipeDevice(.2f, .5f, .8f, .5f)
+        compose.runOnIdle { assertEquals(2, accepted) }
+        assertTrue(requireNotNull(resolver.openInputStream(vectorUri)).use { it.readBytes() }.contentEquals(vectorBytes))
+
     }
 
     /**

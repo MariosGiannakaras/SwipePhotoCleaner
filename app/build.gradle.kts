@@ -63,6 +63,8 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
+    // Static offline vector rendering; inputs are bounded and screened before parsing.
+    implementation("com.caverock:androidsvg-aar:1.4")
     implementation("com.google.mediapipe:tasks-vision:1.1.0")
     constraints {
         // MediaPipe 1.1.0 resolves 4.26.1, vulnerable to CVE-2024-7254.

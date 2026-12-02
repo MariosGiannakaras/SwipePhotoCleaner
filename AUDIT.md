@@ -1,11 +1,19 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
 AUDIT_STATUS: PENDING
-OPEN_BLOCKING_FINDINGS: 3
+OPEN_BLOCKING_FINDINGS: 4
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: f9139b78756814ed33d4fa133f022c03db30815b
+
+## D09 approved media-preview expansion (2026-12-03)
+
+User authorized support for SVG and as many image/video formats as practical without unnecessary complexity. D09 is OPEN until actual compile/native/runtime/visual evidence; denominator 4, prior D06–D08 remain open. No promise of every file/codec: catalog inclusion is independent of valid decoder, DRM/device-supported profiles, corruption and platform permissions; unsupported stays unavailable with existing external viewer, not a fake preview or blind decision. Original bytes, URI identity, cursor, journal, consent, lossless provider move/trash and release migration are unchanged.
+
+Changed-scope trace: normal MediaStore thumbnail is still fast path; two-slot cancellable fallback queue for only failures or known vectors. Still preview uses bounded Android ImageDecoder with oriented sRGB raster; video representative native scaled frame (no full-size frame allocation, native playback unchanged). SVG/SVGZ extension or MIME recognized; one pinned Maven Central com.caverock:androidsvg-aar:1.4 (official https://bigbadaboom.github.io/androidsvg/ ; Apache-2.0 notice included). No network, external resolver, WebView, all-files access, third-party codecs or conversion. Read URI stream only; raw and inflation budgets 8 MiB each, ≤64 level depth/30k nodes/128 use nodes, 1024 refs/150k referenced-node bound, local refs validated with cycle/depth checks, no DTD declaration/entity expansion, external href/CSS import/style-sheet denied, scripts/foreign/animation/filter/pattern/marker unsupported conservatively. Embedded raster only bounded supported base64 types, total ≤4.19M source pixels and 8 images. Output ≤4.19M pixels, logical vector grid for zoom, native resolver paths retained; vector renderer OOM/stack/parse errors fail safe. Cancellation checked on IO read/parse and before publish, original crop slots retain limits, no permanent extra cache schema. Renderer is best effort static subset, not a complete SVG standard implementation; arbitrary third-party parser risk not proven absent. Inheritance and stale identity checks unchanged. Compare/Similarity share raster decoder, existing raster algorithm/cache key semantics remain, previously undecodable vectors can now produce valid raster fingerprints; exact byte identity remains separate and visual suggestions never auto-move/trash. External viewer uses exact matching MIME if provider reports it (read grant only). Photo info shows vector nominal dimensions, not fictional native resolution.
+
+Tests: existing modernMediaFormatsDecodeAndMoveWithoutReencoding extends PNG/WebP/AVIF actual native provider fixtures with real static SVG, bounded R/G/B pixels and aspect, detail and difference bitmap checks, nominal dimension, exact provider move/filename/original bytes, unsafe XML script/entity/foreign/external/recursive/deep/duplicate/large checks, gzip valid and inflated-budget rejection. Existing identity-deck test requires real SVG row, full-size screenshot pixel color, accepted swipe and unchanged file bytes; sort-svg-preview mandatory in extra shard. Existing time-filter test validates bounded real foreign-owned video fallback. Expected 206 JVM/38+31 native/9 recovery; visual 140 (77+56+7). Source/harness validation 26/26 host (5/13/8) plus Python compile/Bash syntax PASS; no local Kotlin/Android compiler. #180 previous exact source does not cover D09; must finish and reconcile before next combined CI. No physical Samsung verification or actual user's private SVG file provided, no new APK. 
 
 ## D08 implementation and D06 terminal #179 root-cause follow-up (2026-12-03)
 

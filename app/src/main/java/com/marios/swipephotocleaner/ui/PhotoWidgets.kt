@@ -76,6 +76,14 @@ import com.marios.swipephotocleaner.core.swipeCardExitDistance
 import com.marios.swipephotocleaner.core.SWIPE_CARD_MAX_TILT_DEGREES
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.data.GalleryPhoto
+import com.marios.swipephotocleaner.data.decodeStillPreview
+import com.marios.swipephotocleaner.data.decodeVideoPreview
+import com.marios.swipephotocleaner.data.isSvgName
+import com.marios.swipephotocleaner.data.mediaKindForUri
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import com.marios.swipephotocleaner.data.PairDifferences
 import com.marios.swipephotocleaner.data.readPairDifferences
 import kotlinx.coroutines.Dispatchers
@@ -106,6 +114,9 @@ fun GalleryImage(
 // URI equality alone does not establish unchanged image content.
 private data class GalleryBitmapState(val bitmap: Bitmap? = null, val loading: Boolean = true)
 
+// Only fallback work shares this bounded pool; provider thumbnails retain their fast path.
+private val previewFallbackSlots = Semaphore(2)
+
 @Composable
 private fun rememberGalleryBitmap(uri: Uri, thumbnailPx: Int, photoRevision: GalleryPhoto?): GalleryBitmapState {
     val context = LocalContext.current
@@ -114,23 +125,43 @@ private fun rememberGalleryBitmap(uri: Uri, thumbnailPx: Int, photoRevision: Gal
             val bitmap = withContext(Dispatchers.IO) {
                 // A rapid swipe/scroll or permission-key change cancels the old
                 // provider decode rather than leaving unused reads queued.
-                suspendCancellableCoroutine<Bitmap?> { continuation ->
-                    val signal = CancellationSignal()
-                    continuation.invokeOnCancellation { runCatching { signal.cancel() } }
-                    try {
-                        if (continuation.isActive) {
-                            val thumbnail = context.contentResolver.loadThumbnail(
-                                uri, Size(thumbnailPx, thumbnailPx), signal
-                            )
-                            if (continuation.isActive) continuation.resume(thumbnail)
+                val kind = photoRevision?.kind ?: mediaKindForUri(uri) ?: MediaKind.PHOTO
+                val name = photoRevision?.name
+                val provider = if (kind == MediaKind.PHOTO && isSvgName(name)) null
+                    else suspendCancellableCoroutine<Bitmap?> { continuation ->
+                        val signal = CancellationSignal()
+                        continuation.invokeOnCancellation { runCatching { signal.cancel() } }
+                        try {
+                            if (continuation.isActive) {
+                                val thumbnail = context.contentResolver.loadThumbnail(
+                                    uri, Size(thumbnailPx, thumbnailPx), signal
+                                )
+                                if (continuation.isActive) continuation.resume(thumbnail)
+                                else thumbnail.recycle()
+                            }
+                        } catch (cancelled: CancellationException) {
+                            continuation.cancel(cancelled)
+                        } catch (_: Exception) {
+                            if (continuation.isActive) continuation.resume(null)
+                        } catch (_: OutOfMemoryError) {
+                            if (continuation.isActive) continuation.resume(null)
                         }
-                    } catch (cancelled: CancellationException) {
-                        continuation.cancel(cancelled)
-                    } catch (_: Exception) {
-                        if (continuation.isActive) continuation.resume(null)
-                    } catch (_: OutOfMemoryError) {
-                        if (continuation.isActive) continuation.resume(null)
                     }
+                provider ?: previewFallbackSlots.withPermit {
+                    val job = currentCoroutineContext()
+                    job.ensureActive()
+                    if (com.marios.swipephotocleaner.data.mediaReadAccess(context, kind) ==
+                        com.marios.swipephotocleaner.data.MediaAccess.DENIED) return@withPermit null
+                    try {
+                        val frame = if (kind == MediaKind.VIDEO) decodeVideoPreview(context, uri, thumbnailPx)
+                            else decodeStillPreview(context.contentResolver, uri, name, thumbnailPx,
+                                checkActive = { job.ensureActive() })
+                        try { job.ensureActive(); frame }
+                        catch (cancelled: CancellationException) { frame?.recycle(); throw cancelled }
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { null }
+                    catch (_: OutOfMemoryError) { null }
+                    catch (_: StackOverflowError) { null }
                 }
             }
             value = GalleryBitmapState(bitmap, loading = false)
@@ -161,7 +192,7 @@ private fun GalleryBitmap(
                     modifier = Modifier.size(24.dp),
                     color = Color.White.copy(alpha = 0.75f), strokeWidth = 2.dp
                 )
-            } else Text("Image unavailable", color = Color.White)
+            } else Text(if (kind == MediaKind.VIDEO) "Video preview unavailable" else "Image unavailable", color = Color.White)
         }
     }
 }

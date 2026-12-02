@@ -2,8 +2,6 @@ package com.marios.swipephotocleaner.data
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.ColorSpace
-import android.graphics.ImageDecoder
 import com.marios.swipephotocleaner.core.PhotoDifference
 import com.marios.swipephotocleaner.core.PhotoRegistration
 import com.marios.swipephotocleaner.core.VisualCopy
@@ -12,7 +10,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 internal data class DifferenceRaster(val width: Int, val height: Int, val pixels: IntArray,
                                      val sourceWidth: Int = width, val sourceHeight: Int = height)
@@ -22,15 +19,8 @@ internal data class PairDifferences(val first: Bitmap, val second: Bitmap, val o
 /** Read original, orientation-correct sRGB pixels at a bounded resolution. */
 internal fun differenceRaster(context: Context, photo: GalleryPhoto, maxSide: Int): DifferenceRaster {
     var sourceWidth=0; var sourceHeight=0
-    val image = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, photo.uri)) { decoder, info, _ ->
-        val w = info.size.width; val h = info.size.height
-        require(w > 0 && h > 0)
-        sourceWidth=w; sourceHeight=h
-        val ratio = minOf(1.0, maxSide.toDouble() / maxOf(w,h))
-        decoder.setTargetSize((w*ratio).roundToInt().coerceAtLeast(1), (h*ratio).roundToInt().coerceAtLeast(1))
-        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
-    }
+    val image = decodeStillPreview(context.contentResolver, photo.uri, photo.name, maxSide,
+        dimensions = { w, h -> sourceWidth = w; sourceHeight = h })
     return try {
         val w=image.width; val h=image.height
         require(w in 8..maxSide && h in 8..maxSide)

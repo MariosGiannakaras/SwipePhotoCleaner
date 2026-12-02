@@ -880,7 +880,9 @@ class MediaStoreDeviceTest {
                 Triple("webp", "image/webp", java.io.ByteArrayOutputStream().use {
                     check(bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSLESS, 100, it)); it.toByteArray()
                 }),
-                Triple("avif", "image/avif", avif)
+                Triple("avif", "image/avif", avif),
+                Triple("svg", "image/svg+xml",
+                    """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48"><defs><linearGradient id="blue"><stop offset="0" stop-color="#0000ff"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="64" height="48" fill="url(#blue)"/></svg>""".toByteArray())
             )
         } finally { bitmap.recycle() }
         for ((extension, mime, original) in encoded) {
@@ -901,10 +903,37 @@ class MediaStoreDeviceTest {
             val catalogPhoto = requireNotNull(MediaCatalog(context).loadPhotos().firstOrNull { it.uri == uri })
             assertEquals(name, catalogPhoto.name)
             assertEquals(mime, resolver.getType(uri))
-            val thumbnail = resolver.loadThumbnail(uri, android.util.Size(128, 128), null)
+            if (extension != "svg") {
+                val thumbnail = resolver.loadThumbnail(uri, android.util.Size(128, 128), null)
+                try {
+                    assertTrue("Actual platform $mime thumbnail", thumbnail.width > 0 && thumbnail.height > 0)
+                } finally { thumbnail.recycle() }
+            }
+            // Exercise the new bounded decoder directly, independent of whether
+            // this provider happened to supply its own thumbnail.
+            val rendered = decodeStillPreview(resolver, uri, catalogPhoto.name, 128)
             try {
-                assertTrue("Actual platform $mime thumbnail", thumbnail.width > 0 && thumbnail.height > 0)
-            } finally { thumbnail.recycle() }
+                assertTrue("Bounded decoded $mime", rendered.width in 1..128 && rendered.height in 1..128)
+                if (extension == "svg") {
+                    assertEquals(128, rendered.width)
+                    assertEquals(96, rendered.height)
+                    assertEquals(Color.BLUE, rendered.getPixel(64, 48))
+                    val document = readSvg(resolver, uri)
+                    assertEquals(64, document.width)
+                    assertEquals(48, document.height)
+                    val originalFrame = requireNotNull(com.marios.swipephotocleaner.ui.decodeOriginal(
+                        resolver, catalogPhoto, androidx.compose.ui.unit.IntSize(160, 120),
+                        3f, androidx.compose.ui.geometry.Offset.Zero, true))
+                    try {
+                        assertTrue(originalFrame.bitmap.width.toLong() * originalFrame.bitmap.height <=
+                            com.marios.swipephotocleaner.core.PhotoDecodeGeometry.MAX_OUTPUT_PIXELS)
+                        assertEquals(Color.BLUE, originalFrame.bitmap.getPixel(
+                            originalFrame.bitmap.width / 2, originalFrame.bitmap.height / 2))
+                    } finally { originalFrame.bitmap.recycle() }
+                    val difference = differenceRaster(context, catalogPhoto, 128)
+                    assertEquals(Color.BLUE, difference.pixels[difference.pixels.size / 2])
+                }
+            } finally { rendered.recycle() }
             val entry = decision(uri)
             db.dao().savePending(entry)
             val outcome = MediaOperations(context, db.dao()).executeAfterConsent(listOf(entry), false)
@@ -914,6 +943,37 @@ class MediaStoreDeviceTest {
             assertArrayEquals("Original $mime bytes must not change", original, bytes(uri))
             assertNull(db.dao().pendingFor(uri.toString()))
         }
+        // Reject untrusted active/external/recursive SVG before the static renderer.
+        val header = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 64 48">"""
+        val good = "$header<rect width='64' height='48' fill='blue'/></svg>"
+        validateSvgBytes(good.toByteArray())
+        validateSvgBytes((header + "<!--" + "x".repeat(1_300_000) + "--><rect width='64' height='48'/></svg>").toByteArray())
+        for (bad in listOf(
+            "<!DOCTYPE svg [<!ENTITY x 'unsafe'>]>$header<text>&x;</text></svg>",
+            "$header<script>bad()</script></svg>",
+            "$header<image xlink:href='https://example.invalid/a.png' width='64' height='48'/></svg>",
+            "$header<g id='cycle'><use xlink:href='#cycle'/></g></svg>",
+            "$header<rect width='64' height='48' fill='url(https://example.invalid/paint)'/></svg>",
+            "$header<foreignObject width='64' height='48'/></svg>",
+            "$header<rect id='duplicate'/><rect id='duplicate'/></svg>",
+            "<?xml-stylesheet href='https://example.invalid/style.css'?>$good",
+            header + "<g>".repeat(70) + "</g>".repeat(70) + "</svg>"
+        )) assertTrue("Unsafe SVG must be rejected", runCatching { validateSvgBytes(bad.toByteArray()) }.isFailure)
+        assertTrue(isSvgName("MARK.SVGZ"))
+        assertTrue(isSvgMime("image/svg+xml; charset=utf-8"))
+        assertTrue(runCatching { validateSvgBytes(ByteArray(SVG_MAX_BYTES + 1)) }.isFailure)
+        // The compressed form is bounded after inflation and uses the same parser.
+        val compressed = java.io.File.createTempFile("vector", ".svgz", context.cacheDir)
+        try {
+            java.util.zip.GZIPOutputStream(compressed.outputStream()).use { it.write(good.toByteArray()) }
+            val decoded = decodeStillPreview(resolver, Uri.fromFile(compressed), compressed.name, 128)
+            try { assertEquals(Color.BLUE, decoded.getPixel(decoded.width / 2, decoded.height / 2)) }
+            finally { decoded.recycle() }
+            java.util.zip.GZIPOutputStream(compressed.outputStream()).use { output ->
+                repeat(SVG_MAX_BYTES / 16384 + 1) { output.write(ByteArray(16384)) }
+            }
+            assertTrue("Inflated SVG budget", runCatching { readSvg(resolver, Uri.fromFile(compressed)) }.isFailure)
+        } finally { compressed.delete() }
     }
 
     @Test fun realMediaProviderMovesOwnedJpegWithoutRewritingBytes() = runBlocking {
@@ -5050,6 +5110,10 @@ class MediaStoreDeviceTest {
                 SystemClock.sleep(120)
                 indexedVideo = catalog.loadVideos().firstOrNull { it.uri == video }
             }
+            val fallbackFrame = requireNotNull(decodeVideoPreview(context, video, 128))
+            try {
+                assertTrue("Bounded native video fallback", fallbackFrame.width in 1..128 && fallbackFrame.height in 1..128)
+            } finally { fallbackFrame.recycle() }
             val owner = requireNotNull(resolver.query(video,
                 arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME), null, null, null)).use { cursor ->
                 check(cursor.moveToFirst())

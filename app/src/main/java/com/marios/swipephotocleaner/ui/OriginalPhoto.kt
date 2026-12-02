@@ -22,6 +22,10 @@ import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.core.PhotoDecodeGeometry
 import com.marios.swipephotocleaner.core.PhotoDecodeRegion
 import com.marios.swipephotocleaner.data.GalleryPhoto
+import com.marios.swipephotocleaner.data.isSvgMedia
+import com.marios.swipephotocleaner.data.isSvgName
+import com.marios.swipephotocleaner.data.readSvg
+import kotlinx.coroutines.currentCoroutineContext
 import com.marios.swipephotocleaner.data.MediaAccess
 import com.marios.swipephotocleaner.data.mediaReadAccess
 import kotlinx.coroutines.CancellationException
@@ -51,10 +55,26 @@ internal suspend fun decodeOriginal(
     decodeSlots.withPermit {
         ensureActive()
         try {
+            val check = currentCoroutineContext()
+            fun vectorFrame(): OriginalFrame? {
+                val doc = readSvg(resolver, photo.uri) { check.ensureActive() }
+                val (sourceWidth, sourceHeight) = doc.logicalSize
+                val request = PhotoDecodeGeometry.region(sourceWidth, sourceHeight,
+                    viewport.width, viewport.height, zoom, pan.x, pan.y, detail) ?: return null
+                val bitmap = doc.render(request.targetWidth, request.targetHeight, request)
+                try {
+                    check.ensureActive()
+                    return OriginalFrame(bitmap, request, sourceWidth, sourceHeight)
+                } catch (cancelled: CancellationException) {
+                    bitmap.recycle()
+                    throw cancelled
+                }
+            }
+            if (isSvgName(photo.name)) return@withPermit vectorFrame()
             var region: PhotoDecodeRegion? = null
             var sourceWidth = 0
             var sourceHeight = 0
-            val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, photo.uri)) { decoder, info, _ ->
+            val bitmap = try { ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, photo.uri)) { decoder, info, _ ->
                 // ImageDecoder applies encoded orientation; geometry follows the oriented size.
                 sourceWidth = info.size.width
                 sourceHeight = info.size.height
@@ -64,6 +84,10 @@ internal suspend fun decodeOriginal(
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 decoder.setTargetSize(request.targetWidth, request.targetHeight)
                 decoder.setCrop(Rect(request.left, request.top, request.right, request.bottom))
+            } } catch (failure: Exception) {
+                if (failure is CancellationException || failure is SecurityException ||
+                    !isSvgMedia(resolver, photo.uri, photo.name)) throw failure
+                return@withPermit vectorFrame()
             }
             val request = requireNotNull(region)
             if (bitmap.width != request.width || bitmap.height != request.height ||
@@ -82,6 +106,7 @@ internal suspend fun decodeOriginal(
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { null }
         catch (_: OutOfMemoryError) { null }
+        catch (_: StackOverflowError) { null }
     }
 }
 
