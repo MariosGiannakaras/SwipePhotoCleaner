@@ -75,15 +75,16 @@ internal fun StorageUsageHeader(
     @Composable
     fun diskSummary(modifier: Modifier) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("Device storage", style = MaterialTheme.typography.titleSmall)
+            Text("Device storage", Modifier.testTag("storageDiskTitle"), style = MaterialTheme.typography.titleSmall)
             Text(if (disk != null) format(disk.available) + " free"
                 else if (current.diskLoading) "Checking storage…" else "Device storage unavailable",
-                style = MaterialTheme.typography.titleMedium)
+                Modifier.testTag("storageDiskFree"), style = MaterialTheme.typography.titleMedium)
             Text(if (disk != null) format(disk.used) + " used of " + format(disk.total)
-                else "Primary storage", style = MaterialTheme.typography.labelSmall,
+                else "Primary storage", Modifier.testTag("storageDiskUsed"), style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant)
             if (disk != null) {
-                Text("Primary storage", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text("Primary storage", Modifier.testTag("storagePrimaryLabel"),
+                    style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 LinearProgressIndicator(progress = { (disk.used.toDouble() / disk.total).coerceIn(0.0, 1.0).toFloat() },
                     modifier = Modifier.fillMaxWidth().height(4.dp),
                     color = colors.onSurfaceVariant, trackColor = colors.surfaceContainerHighest)
@@ -92,7 +93,8 @@ internal fun StorageUsageHeader(
     }
     @Composable
     fun mediaLine(label: String, usage: MediaUsage?, access: MediaAccess, failed: Boolean,
-                  color: Color, grant: () -> Unit, showAction: Boolean = true) {
+                  color: Color, grant: () -> Unit, showAction: Boolean = true,
+                  lineModifier: Modifier = Modifier) {
         val line = when {
             access == MediaAccess.DENIED -> "$label: access not granted"
             failed -> "$label: unavailable"
@@ -103,7 +105,7 @@ internal fun StorageUsageHeader(
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (detailed) Canvas(Modifier.size(8.dp)) { drawCircle(color) }
-            Text(line, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            Text(line, Modifier.weight(1f).then(lineModifier), style = MaterialTheme.typography.bodySmall)
             if (showAction && (access != MediaAccess.FULL || failed)) {
                 TextButton(onClick = if (failed && access != MediaAccess.DENIED) onRetry else grant) {
                     Text(if (access == MediaAccess.DENIED) "Allow" else if (failed) "Retry" else "Manage")
@@ -114,10 +116,13 @@ internal fun StorageUsageHeader(
     @Composable
     fun mediaSummary(modifier: Modifier) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("Indexed media · all volumes", style = MaterialTheme.typography.labelSmall,
+            Text("Indexed media · all volumes", Modifier.testTag("storageIndexedTitle"),
+                style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant)
-            mediaLine("Photos", media?.all?.images, photoAccess, photoFailed, categoryColors[0], onGrantPhoto)
-            mediaLine("Videos", media?.all?.videos, videoAccess, videoFailed, categoryColors[1], onGrantVideo)
+            mediaLine("Photos", media?.all?.images, photoAccess, photoFailed, categoryColors[0], onGrantPhoto,
+                lineModifier = Modifier.testTag("storagePhotoLine"))
+            mediaLine("Videos", media?.all?.videos, videoAccess, videoFailed, categoryColors[1], onGrantVideo,
+                lineModifier = Modifier.testTag("storageVideoLine"))
             if (photoAccess == MediaAccess.LIMITED)
                 Text("Limited photo access — only selected photos are visible.",
                     style = MaterialTheme.typography.labelSmall, color = colors.error)
@@ -147,12 +152,16 @@ internal fun StorageUsageHeader(
                         detailsToggle()
                     }
                 } else {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        diskSummary(Modifier.weight(1f))
-                        detailsToggle()
+                    // BoxWithConstraints, like Box, overlays its direct children.
+                    // Stack full-width access/retry and large-text rows explicitly.
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            diskSummary(Modifier.weight(1f))
+                            detailsToggle()
+                        }
+                        HorizontalDivider(color = colors.outlineVariant)
+                        mediaSummary(Modifier.fillMaxWidth())
                     }
-                    HorizontalDivider(color = colors.outlineVariant)
-                    mediaSummary(Modifier.fillMaxWidth())
                 }
             }
             // Reserve a thin slot so scan completion does not shift adjacent tap targets.

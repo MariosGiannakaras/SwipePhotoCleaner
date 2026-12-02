@@ -5,6 +5,7 @@ A fixed sleep previously captured the OS splash icon rather than the application
 No personal media is used; all generated screenshots remain on the ephemeral runner.
 """
 import argparse
+import re
 from pathlib import Path
 import subprocess
 import time
@@ -27,16 +28,21 @@ def adb(*arguments: str, timeout: float = 15) -> subprocess.CompletedProcess:
     )
 
 
-def hierarchy() -> str:
+def hierarchy_root() -> ET.Element | None:
     result = adb("shell", "uiautomator", "dump", "/sdcard/swipe-m06-window.xml", timeout=18)
     if result.returncode != 0:
-        return ""
+        return None
     result = adb("exec-out", "cat", "/sdcard/swipe-m06-window.xml", timeout=8)
     if result.returncode != 0:
-        return ""
+        return None
     try:
-        root = ET.fromstring(result.stdout.decode("utf-8", errors="replace"))
+        return ET.fromstring(result.stdout.decode("utf-8", errors="replace"))
     except ET.ParseError:
+        return None
+
+
+def hierarchy_text(root: ET.Element | None) -> str:
+    if root is None:
         return ""
     return " ".join(
         node.get(field, "")
@@ -45,10 +51,60 @@ def hierarchy() -> str:
     )
 
 
+def hierarchy() -> str:
+    return hierarchy_text(hierarchy_root())
+
+
 def screen_visible(state: str, visible: str) -> bool:
-    return all(marker in visible for marker in MARKERS[state]) and not any(
+    return (all(marker in visible for marker in MARKERS[state]) and not any(
         dialog in visible for dialog in BLOCKING_DIALOGS
-    )
+    ) and (state != "FULL" or MARKERS["LIMITED"][0] not in visible))
+
+
+def require_stacked_storage(root: ET.Element, state: str) -> None:
+    """Check actual native leaf text + geometry in the recovery access states.
+
+    Only photos receive FULL access in the FULL stage; videos remain selected
+    only. Both states must use the full-width, vertically stacked layout.
+    A matching text-only hierarchy can otherwise accept overlapping labels.
+    """
+    required = ("storageUsage", "storageDiskTitle", "storageDiskFree", "storageDiskUsed",
+                "storagePrimaryLabel", "storageIndexedTitle", "storagePhotoLine", "storageVideoLine")
+    nodes = {}
+    for tag in required:
+        matches = [node for node in root.iter() if node.get("resource-id") == tag]
+        if len(matches) != 1:
+            raise AssertionError(f"Storage {state}: expected one {tag}, found {len(matches)}")
+        nodes[tag] = matches[0]
+    def bounds(tag):
+        raw = nodes[tag].get("bounds", "")
+        match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", raw)
+        if not match:
+            raise AssertionError(f"Storage {state}: invalid {tag} bounds {raw}")
+        r = tuple(map(int, match.groups()))
+        if r[0] >= r[2] or r[1] >= r[3]:
+            raise AssertionError(f"Storage {state}: empty {tag} bounds {raw}")
+        return r
+    rects = {tag: bounds(tag) for tag in required}
+    texts = {tag: nodes[tag].get("text", "") for tag in required if tag != "storageUsage"}
+    photos, videos = texts["storagePhotoLine"], texts["storageVideoLine"]
+    if not (texts["storageDiskTitle"] == "Device storage" and
+            texts["storageDiskFree"].endswith(" free") and " used of " in texts["storageDiskUsed"] and
+            texts["storagePrimaryLabel"] == "Primary storage" and
+            texts["storageIndexedTitle"] == "Indexed media · all volumes" and
+            photos.startswith("Photos: ") and videos.startswith("Videos: ") and
+            (" (selected only)" in photos) == (state == "LIMITED") and
+            " (selected only)" in videos):
+        raise AssertionError(f"Storage {state}: wrong native labels {texts}")
+    card = rects["storageUsage"]
+    for tag in required[1:]:
+        left, top, right, bottom = rects[tag]
+        if not (card[0] <= left < right <= card[2] and card[1] <= top < bottom <= card[3]):
+            raise AssertionError(f"Storage {state}: {tag} lies outside the visible card: {rects}")
+    for earlier, later in zip(required[1:], required[2:]):
+        if rects[earlier][3] > rects[later][1]:
+            raise AssertionError(f"Storage {state}: {earlier} overlaps or is below {later}: {rects}")
+    print(f"M06_STORAGE_LAYOUT_PASS state={state} stacked labels={len(texts)} bounds={rects}", flush=True)
 
 
 def capture(state: str, target: Path) -> None:
@@ -64,10 +120,15 @@ def capture(state: str, target: Path) -> None:
             time.sleep(1.8)
             # UI hierarchy may update before the compositor has completed its
             # first full frame; require the identity to survive a second dump.
-            stable = hierarchy()
+            stable_root = hierarchy_root()
+            stable = hierarchy_text(stable_root)
             if not screen_visible(state, stable):
                 time.sleep(1.0)
                 continue
+            if state in ("LIMITED", "FULL"):
+                if stable_root is None:
+                    raise AssertionError(f"Storage {state}: missing stable hierarchy")
+                require_stacked_storage(stable_root, state)
             shot = adb("exec-out", "screencap", "-p", timeout=12)
             if shot.returncode != 0 or not shot.stdout.startswith(PNG_SIGNATURE):
                 raise RuntimeError(f"Android {state} screenshot capture failed")

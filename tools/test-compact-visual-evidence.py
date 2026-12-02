@@ -221,6 +221,55 @@ class CompactVisualTest(unittest.TestCase):
             for dialog in common["BLOCKING_DIALOGS"]:
                 self.assertFalse(ready(state, " ".join(required) + " " + dialog))
 
+    def test_recovery_storage_requires_disjoint_stable_native_labels(self):
+        import xml.etree.ElementTree as ET
+        common = runpy.run_path(str(Path(__file__).with_name("capture-m06-screen.py")))
+        verify = common["require_stacked_storage"]
+        ready = common["screen_visible"]
+        limited = common["MARKERS"]["LIMITED"][0]
+        self.assertFalse(ready("FULL", "Folder pairs Keep / Trash " + limited))
+        for state in ("LIMITED", "FULL"):
+            with self.subTest(state=state):
+                root = ET.Element("hierarchy")
+                card = ET.SubElement(root, "node", {"resource-id": "storageUsage", "bounds": "[10,20][390,720]"})
+                labels = (
+                    ("storageDiskTitle", "Device storage"),
+                    ("storageDiskFree", "4.5 GB free"),
+                    ("storageDiskUsed", "1.7 GB used of 6.2 GB"),
+                    ("storagePrimaryLabel", "Primary storage"),
+                    ("storageIndexedTitle", "Indexed media · all volumes"),
+                    ("storagePhotoLine", "Photos: 0 · 0 B" + (" (selected only)" if state == "LIMITED" else "")),
+                    ("storageVideoLine", "Videos: 0 · 0 B (selected only)"),
+                )
+                for i, (tag, label) in enumerate(labels):
+                    ET.SubElement(card, "node", {"resource-id": tag,
+                        "text": label, "bounds": f"[20,{30 + 70*i}][320,{62 + 70*i}]"})
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    verify(root, state)
+                self.assertIn(f"M06_STORAGE_LAYOUT_PASS state={state}", output.getvalue())
+                # Reproduce the observed overlay: semantic identities unchanged
+                # but the indexed column is drawn at the disk column's origin.
+                indexed = card[4]
+                old = indexed.get("bounds")
+                indexed.set("bounds", card[0].get("bounds"))
+                with self.assertRaisesRegex(AssertionError, "overlaps or is below"):
+                    verify(root, state)
+                indexed.set("bounds", old)
+                # Same text but outside the card or duplicate identity cannot pass.
+                indexed.set("bounds", "[0,310][320,342]")
+                with self.assertRaisesRegex(AssertionError, "outside the visible card"):
+                    verify(root, state)
+                indexed.set("bounds", old)
+                duplicate = ET.SubElement(card, "node", dict(indexed.attrib))
+                with self.assertRaisesRegex(AssertionError, "expected one storageIndexedTitle"):
+                    verify(root, state)
+                card.remove(duplicate)
+                with self.assertRaisesRegex(AssertionError, "wrong native labels"):
+                    verify(root, "FULL" if state == "LIMITED" else "LIMITED")
+                card.remove(indexed)
+                with self.assertRaisesRegex(AssertionError, "expected one storageIndexedTitle"):
+                    verify(root, state)
+
     def test_excessive_source_dimensions_rejected(self):
         with self.assertRaises(ValueError):
             encode_frame(png(Image.new("RGB", (3000, 3000))), focused=True)

@@ -499,6 +499,44 @@ class SimilarityDeviceTest {
         }
     }
 
+    private fun verifyCompactStorageGeometry() {
+        val diskTags = listOf("storageDiskTitle", "storageDiskFree", "storageDiskUsed", "storagePrimaryLabel")
+        val mediaTags = listOf("storageIndexedTitle", "storagePhotoLine", "storageVideoLine")
+        val tags = (diskTags + mediaTags + "storageUsage").toSet()
+        val deadline = SystemClock.uptimeMillis() + 15_000L
+        var previous: Map<String, NativeNodeSnapshot>? = null
+        var last: Map<String, NativeNodeSnapshot> = emptyMap()
+        do {
+            last = freshNativeNodes(tags)
+            val photo = last["storagePhotoLine"]?.text
+            val video = last["storageVideoLine"]?.text
+            val loaded = last.keys == tags &&
+                last["storageDiskFree"]?.text?.endsWith(" free") == true &&
+                last["storageDiskUsed"]?.text?.contains(" used of ") == true &&
+                photo?.startsWith("Photos: ") == true && video?.startsWith("Videos: ") == true &&
+                photo?.contains("checking") == false && video?.contains("checking") == false
+            if (loaded && last == previous) {
+                val card = last.getValue("storageUsage").bounds
+                val disk = diskTags.map { last.getValue(it).bounds }
+                val media = mediaTags.map { last.getValue(it).bounds }
+                assertEquals("Device storage", last.getValue("storageDiskTitle").text)
+                assertEquals("Primary storage", last.getValue("storagePrimaryLabel").text)
+                assertEquals("Indexed media · all volumes", last.getValue("storageIndexedTitle").text)
+                assertTrue("Storage text must fit within its actual card: $last",
+                    (disk + media).all { card.contains(it) })
+                assertTrue("Disk and indexed labels must be separately stacked in the compact columns: $last",
+                    disk.zipWithNext().all { (a, b) -> a.bottom <= b.top } &&
+                    media.zipWithNext().all { (a, b) -> a.bottom <= b.top })
+                assertTrue("Full-access compact summaries must not overlap: $last",
+                    disk.maxOf { it.right } <= media.minOf { it.left })
+                return
+            }
+            previous = if (loaded) last else null
+            SystemClock.sleep(150)
+        } while (SystemClock.uptimeMillis() < deadline)
+        throw AssertionError("Compact storage did not expose stable, decoded native labels: $last")
+    }
+
     // Keep the instrumentation entry point and the two actual UI phases in
     // separate coroutine methods: the JVM limits each method to 64 KiB.
     private suspend fun verifyComparisonUi(
@@ -570,12 +608,9 @@ class SimilarityDeviceTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 findVisibleListNode(device, "homeList", By.res("storageUsage"), "Device storage")
-                // Storage moved to the bottom; seeing the card's upper edge
-                // does not imply that its actual lower labels are visible.
-                findVisibleListNode(device, "homeList", By.textStartsWith("Videos:"), "Indexed video storage")
-                findVisibleListNode(device, "homeList", By.textStartsWith("Photos:"), "Indexed photo storage")
-                assertNotNull("Video storage is missing from the settled storage card",
-                    device.findObject(By.textStartsWith("Videos:")))
+                // Both media permissions are FULL in this test. The compact
+                // disk and indexed summaries must occupy distinct columns.
+                verifyCompactStorageGeometry()
                 capture("home-storage")
                 findVisibleListNode(device, "homeList", By.res("pairSort:$pairId"), "Similarity validation pair").click()
                 openSimilarityResults()
