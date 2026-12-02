@@ -51,6 +51,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -712,7 +714,22 @@ fun SwipePhoto(
     }
     val offsetY = (if (dragAxis == SwipeAxis.VERTICAL) boundedVertical(dragY, cardHeightPx) else 0f) + releaseY.value
 
-    Box(modifier.background(PhotoStage).clipToBounds()) {
+    var viewportTop by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val safeTop = WindowInsets.statusBars.getTop(density).toFloat()
+    // The trailing upper corner rises as the card turns. Keep its title clear
+    // of system UI even when a caller supplies a full-screen viewport.
+    val risePx = cardWidthPx * .5f * kotlin.math.sin(
+        Math.toRadians(SWIPE_CARD_MAX_TILT_DEGREES.toDouble())).toFloat()
+    val titleTop = with(density) {
+        val overlap = (safeTop - viewportTop).coerceAtLeast(0f)
+        val base = if (overlap > 0f) maxOf(24.dp.toPx() + overlap, cardHeightPx * .10f)
+            else 24.dp.toPx()
+        (base + risePx).toDp()
+    }
+    Box(modifier.background(PhotoStage).clipToBounds().onGloballyPositioned {
+        viewportTop = it.positionInWindow().y
+    }) {
         // Keep this deck mounted when the last decision changes photo to null.
         // The empty state may appear behind the outgoing card, never replace it mid-flight.
         if (photo == null) emptyContent()
@@ -962,7 +979,7 @@ fun SwipePhoto(
                         ),
                         textAlign = if (isRight) TextAlign.Left else TextAlign.Right,
                         modifier = Modifier.align(corner)
-                            .padding(top = 24.dp, start = 16.dp, end = 16.dp)
+                            .padding(top = titleTop, start = 16.dp, end = 16.dp)
                             .widthIn(max = minOf(280.dp, maxWidth))
                             .graphicsLayer { alpha = choiceAlpha }
                             .testTag("sortChoice:${foreground.uri}"),

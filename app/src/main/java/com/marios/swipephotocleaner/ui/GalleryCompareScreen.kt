@@ -35,7 +35,8 @@ import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.core.SortRange
 import com.marios.swipephotocleaner.core.SortScope
-import com.marios.swipephotocleaner.core.matchesSortTime
+import com.marios.swipephotocleaner.core.calendarRange
+import com.marios.swipephotocleaner.core.dateFilterLabel
 import java.time.Instant
 import java.time.ZoneId
 
@@ -70,6 +71,10 @@ internal fun GalleryCompareScreen(
     var previewItems by remember { mutableStateOf(emptyList<GalleryPhoto>()) }
     val previewSession = remember(preview) { GalleryPreviewSession() }
     var range by rememberSaveable { mutableStateOf(SortRange.ALL) }
+    var periodStart by rememberSaveable { mutableStateOf<Long?>(null) }
+    var periodEnd by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showCustomPeriod by rememberSaveable { mutableStateOf(false) }
+    val dateScope = remember(range, periodStart, periodEnd) { SortScope(range = range, periodStart = periodStart, periodEnd = periodEnd) }
     var savedFolders by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val folders = remember(savedFolders) { savedFolders.toSet() }
     var noAlbumsSelected by rememberSaveable { mutableStateOf(false) }
@@ -84,12 +89,12 @@ internal fun GalleryCompareScreen(
     } }
     val validPicks = slots.filterNotNull()
     val albums = remember(photos) { sourceAlbums(photos, photos) }
-    val scopedPhotos = remember(photos, range, folders, noAlbumsSelected) {
+    val scopedPhotos = remember(photos, dateScope, folders, noAlbumsSelected) {
         val now = Instant.now()
-        val cutoff = range.cutoff(now, ZoneId.systemDefault())
+        val zone = ZoneId.systemDefault()
         photos.filter {
             (!noAlbumsSelected && (folders.isEmpty() || SortScope.folderKey(it.volume, it.path) in folders)) &&
-                matchesSortTime(it.captureMs, it.modifiedMs, cutoff, now.toEpochMilli())
+                dateScope.matchesTime(it.captureMs, it.modifiedMs, now, zone)
         }
     }
     val visible = remember(scopedPhotos, search, aliases) {
@@ -161,10 +166,14 @@ internal fun GalleryCompareScreen(
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box {
-                    TextButton(onClick = { showDates = true }) { Text(range.label) }
+                    TextButton(onClick = { showDates = true }) { Text(dateScope.dateFilterLabel(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 190.dp)) }
                     DropdownMenu(showDates, onDismissRequest = { showDates = false }) {
-                        SortRange.entries.filter { it != SortRange.CUSTOM && it != SortRange.SINCE_LAST }.forEach { item ->
-                            DropdownMenuItem(text = { Text(item.label) }, onClick = { range = item; showDates = false })
+                        SortRange.entries.filter { it != SortRange.SINCE_LAST }.forEach { item ->
+                            DropdownMenuItem(text = { Text(item.label) }, onClick = {
+                                showDates = false
+                                if (item == SortRange.CUSTOM) showCustomPeriod = true
+                                else { range = item; periodStart = null; periodEnd = null }
+                            })
                         }
                     }
                 }
@@ -294,6 +303,16 @@ internal fun GalleryCompareScreen(
         GalleryPhotoPreview(previewItems, opened, isCurrent, onClose = { preview = null },
             onSelect = { photo -> togglePick(photo); preview = null },
             canSelect = { photo -> photo in validPicks || validPicks.size < 2 }, session = previewSession)
+    }
+    if (showCustomPeriod) {
+        val zone = ZoneId.systemDefault()
+        CalendarRangeDialog(initial = dateScope.calendarRange(zone), zone = zone,
+            onDismiss = { showCustomPeriod = false },
+            onApply = { chosen ->
+                val (start, end) = chosen.bounds(zone)
+                periodStart = start; periodEnd = end; range = SortRange.CUSTOM
+                showCustomPeriod = false
+            })
     }
     if (showAlbums) SourceAlbumSheet(albums, folders, photos.size, galleryReady,
         noAlbumsSelected = noAlbumsSelected,

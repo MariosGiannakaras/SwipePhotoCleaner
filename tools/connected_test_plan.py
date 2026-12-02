@@ -141,7 +141,7 @@ def test_shard(expected, lane):
 def screen_shard(screen_ids, lane):
     if lane not in LANES:
         raise ValueError(f"Unknown connected lane: {lane}")
-    if len(screen_ids) != 130 or len(set(screen_ids)) != 130 or not EXTRA_SCREEN_IDS <= set(screen_ids):
+    if len(screen_ids) != 132 or len(set(screen_ids)) != 132 or not EXTRA_SCREEN_IDS <= set(screen_ids):
         raise ValueError("Unexpected connected screenshot inventory")
     return tuple(key for key in screen_ids if (key in EXTRA_SCREEN_IDS) == (lane == "connected-extra"))
 

@@ -24,6 +24,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.ui.platform.LocalDensity
+import com.marios.swipephotocleaner.core.calendarRange
+import com.marios.swipephotocleaner.core.dateFilterLabel
 import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.core.SortWorkProgress
 import com.marios.swipephotocleaner.core.baseSortMode
@@ -1062,9 +1064,7 @@ internal fun SortDeckScreen(
     var showAlbums by rememberSaveable(baseMode) { mutableStateOf(false) }
     var showDates by remember { mutableStateOf(false) }
     var showOrder by remember { mutableStateOf(false) }
-    var showCustomPeriod by remember { mutableStateOf(false) }
-    var customStart by rememberSaveable { mutableStateOf("") }
-    var customEnd by rememberSaveable { mutableStateOf("") }
+    var showCustomPeriod by rememberSaveable { mutableStateOf(false) }
     var showSummary by remember { mutableStateOf(false) }
     var showTypes by remember { mutableStateOf(false) }
     var showQueues by remember { mutableStateOf(false) }
@@ -1373,7 +1373,7 @@ internal fun SortDeckScreen(
                     onClick = { showDates = true },
                     modifier = Modifier.testTag("sortTimeFilter"),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
-                    Text(scope.range.label)
+                    Text(scope.dateFilterLabel(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
                     Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
                 DropdownMenu(expanded = showDates, onDismissRequest = { showDates = false }) {
@@ -1640,17 +1640,13 @@ internal fun SortDeckScreen(
         } } }, confirmButton = { TextButton(onClick = { showOrder = false }) { Text("Cancel") } })
     if (showCustomPeriod) {
         val zone = ZoneId.systemDefault()
-        val start = runCatching { java.time.LocalDate.parse(customStart).atStartOfDay(zone).toInstant().toEpochMilli() }.getOrNull()
-        val end = runCatching { java.time.LocalDate.parse(customEnd).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1 }.getOrNull()
-        AlertDialog(onDismissRequest = { showCustomPeriod = false }, title = { Text("Custom capture period") },
-            text = { Column {
-                OutlinedTextField(customStart, { customStart = it }, label = { Text("From (YYYY-MM-DD)") }, singleLine = true)
-                OutlinedTextField(customEnd, { customEnd = it }, label = { Text("To (YYYY-MM-DD)") }, singleLine = true)
-            } },
-            confirmButton = { TextButton(enabled = start != null && end != null && start <= end, onClick = {
-                showCustomPeriod = false; setScope(scope.copy(range = SortRange.CUSTOM, periodStart = start, periodEnd = end))
-            }) { Text("Apply") } },
-            dismissButton = { TextButton(onClick = { showCustomPeriod = false }) { Text("Cancel") } })
+        CalendarRangeDialog(initial = scope.calendarRange(zone), zone = zone,
+            onDismiss = { showCustomPeriod = false },
+            onApply = { chosen ->
+                val (start, end) = chosen.bounds(zone)
+                showCustomPeriod = false
+                setScope(scope.copy(range = SortRange.CUSTOM, periodStart = start, periodEnd = end))
+            })
     }
     if (showSummary) AlertDialog(onDismissRequest = { showSummary = false }, title = { Text("Sort session summary") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

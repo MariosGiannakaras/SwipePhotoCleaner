@@ -2,6 +2,10 @@ package com.marios.swipephotocleaner.core
 
 import java.security.MessageDigest
 import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Base64
@@ -9,7 +13,7 @@ import java.util.Base64
 /** Positive source filters can only narrow the already eligible MediaStore catalog. */
 enum class SortRange(val label: String) {
     ALL("All time"), WEEK("Last 7 days"), MONTH("Last 30 days"), YEAR("Last 12 months"),
-    THIS_MONTH("This calendar month"), THIS_YEAR("This calendar year"), CUSTOM("Custom period"), SINCE_LAST("Added since last review");
+    THIS_MONTH("This calendar month"), THIS_YEAR("This calendar year"), CUSTOM("Custom dates"), SINCE_LAST("Added since last review");
 
     fun cutoff(now: Instant, zone: ZoneId): Long? = when (this) {
         ALL, CUSTOM, SINCE_LAST -> null
@@ -20,6 +24,39 @@ enum class SortRange(val label: String) {
         THIS_YEAR -> now.atZone(zone).toLocalDate().withDayOfYear(1).atStartOfDay(zone).toInstant().toEpochMilli()
     }
 }
+
+/** Civil dates are converted at both local midnights, including DST changes. */
+data class CalendarRange(val start: LocalDate, val end: LocalDate) {
+    init { require(!end.isBefore(start)) }
+    fun bounds(zone: ZoneId): Pair<Long, Long> =
+        start.atStartOfDay(zone).toInstant().toEpochMilli() to
+            (end.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1)
+    fun label(): String {
+        val full = DateTimeFormatter.ofPattern("d MMM uuuu", Locale.ENGLISH)
+        val month = YearMonth.from(start)
+        return when {
+            start == month.atDay(1) && end == month.atEndOfMonth() ->
+                start.format(DateTimeFormatter.ofPattern("MMM uuuu", Locale.ENGLISH))
+            start == end -> start.format(full)
+            YearMonth.from(end) == month -> "${start.dayOfMonth}–${end.format(full)}"
+            else -> "${start.format(full)} – ${end.format(full)}"
+        }
+    }
+    companion object {
+        fun month(month: YearMonth) = CalendarRange(month.atDay(1), month.atEndOfMonth())
+        fun fromBounds(start: Long?, end: Long?, zone: ZoneId): CalendarRange? {
+            if (start == null || end == null || start > end) return null
+            return runCatching { CalendarRange(Instant.ofEpochMilli(start).atZone(zone).toLocalDate(),
+                Instant.ofEpochMilli(end).atZone(zone).toLocalDate()) }.getOrNull()
+        }
+    }
+}
+
+fun SortScope.calendarRange(zone: ZoneId = ZoneId.systemDefault()): CalendarRange? =
+    if (range == SortRange.CUSTOM) CalendarRange.fromBounds(periodStart, periodEnd, zone) else null
+
+fun SortScope.dateFilterLabel(zone: ZoneId = ZoneId.systemDefault()): String =
+    calendarRange(zone)?.label() ?: range.label
 
 /** The media kind is independent of date and album filters. */
 enum class MediaKind { PHOTO, VIDEO }

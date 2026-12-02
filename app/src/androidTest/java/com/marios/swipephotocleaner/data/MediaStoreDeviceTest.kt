@@ -5130,7 +5130,47 @@ class MediaStoreDeviceTest {
                 awaitText(album).click()
                 awaitText("Apply").click()
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
+                // Use the fixture's indexed civil day to verify the real calendar,
+                // inclusive membership, persistence, filter chip, and unchanged media.
+                val zone = java.time.ZoneId.systemDefault()
+                val recentRow = indexed.first { it.uri == recent }
+                val recentDate = java.time.Instant.ofEpochMilli(
+                    requireNotNull(recentRow.captureMs?.takeIf { it > 0 } ?: recentRow.modifiedMs)
+                ).atZone(zone).toLocalDate()
+                val month = java.time.YearMonth.from(recentDate)
+                val monthLabel = com.marios.swipephotocleaner.core.CalendarRange.month(month).label()
+                fun dateAction(tag: String) {
+                    requireNotNull(device.wait(Until.findObject(By.res(tag).enabled(true)), 12_000)) {
+                        "Missing calendar action: $tag"
+                    }.click()
+                }
                 awaitText("All time").click()
+                awaitText("Custom dates").click()
+                dateAction("dateMonthMode")
+                dateAction("dateChooseMonth:${month.monthValue}")
+                awaitText(monthLabel)
+                captureVisualEvidence("date-month-picker")
+                dateAction("dateRangeApply")
+                awaitText(monthLabel)
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000))
+                dateAction("sortTimeFilter")
+                awaitText("Custom dates").click()
+                dateAction("dateRangeMode")
+                dateAction("dateCell:$recentDate")
+                val earlier = recentDate.minusDays(1).takeIf { it.month == recentDate.month }
+                val from = earlier ?: recentDate
+                if (earlier != null) dateAction("dateCell:$earlier")
+                val label = com.marios.swipephotocleaner.core.CalendarRange(from, recentDate).label()
+                awaitText(label)
+                captureVisualEvidence("date-range-picker")
+                dateAction("dateRangeApply")
+                awaitText(label)
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000))
+                scenario.recreate()
+                awaitText(label)
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000))
+                images.forEach { assertEquals(original[it], hash(it)) }
+                dateAction("sortTimeFilter")
                 awaitText("Last 7 days").click()
                 val filtered = device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000)
                 captureVisualEvidence("sort-time-filter")

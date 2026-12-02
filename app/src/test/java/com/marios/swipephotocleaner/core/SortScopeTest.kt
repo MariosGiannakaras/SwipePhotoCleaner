@@ -93,6 +93,28 @@ class SortScopeTest {
         assertTrue(custom.matchesTime(2000, null, now, zone))
         assertFalse(custom.matchesTime(2001, null, now, zone))
         assertNotEquals(custom.cursorKey("keep-trash"), custom.copy(periodEnd = 3000).cursorKey("keep-trash"))
+        val leap = CalendarRange.month(java.time.YearMonth.of(2024, 2))
+        val (first, last) = leap.bounds(zone)
+        assertEquals(29L * 24 * 60 * 60 * 1000, last - first + 1)
+        assertEquals("Feb 2024", leap.label())
+        val scope = custom.copy(periodStart = first, periodEnd = last)
+        assertTrue(scope.matchesTime(first, null, now, zone))
+        assertTrue(scope.matchesTime(null, last, now, zone))
+        assertFalse(scope.matchesTime(last + 1, null, now, zone))
+        assertFalse(scope.matchesTime(first - 1, null, now, zone))
+        assertEquals(leap, scope.calendarRange(zone))
+        assertEquals("Feb 2024", scope.dateFilterLabel(zone))
+        val athens = java.time.ZoneId.of("Europe/Athens")
+        for ((date, hours) in listOf("2026-03-29" to 23L, "2026-10-25" to 25L)) {
+            val day = java.time.LocalDate.parse(date)
+            val one = CalendarRange(day, day)
+            val (a, b) = one.bounds(athens)
+            assertEquals(hours * 60 * 60 * 1000, b - a + 1)
+            assertEquals(one, CalendarRange.fromBounds(a, b, athens))
+        }
+        assertEquals("2–20 Mar 2025", CalendarRange(java.time.LocalDate.parse("2025-03-02"),
+            java.time.LocalDate.parse("2025-03-20")).label())
+
     }
     @Test fun explicitlyEmptyAlbumsDoNotMatchOrReuseAllCursor() {
         val all = SortScope()
