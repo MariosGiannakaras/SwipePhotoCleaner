@@ -31,6 +31,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -179,7 +181,7 @@ internal class ComparisonViewState {
  * Decode only the current photo and one reference, at the same fit viewport;
  * switching between ready bitmaps does not start another provider read.
  */
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun SimilarityComparison(
     current: GalleryPhoto,
@@ -218,6 +220,7 @@ internal fun SimilarityComparison(
     var actionSelection by remember(current, reference) { mutableStateOf<Set<String>?>(null) }
     var retry by remember(current, reference) { mutableIntStateOf(0) }
     var infoPhoto by remember(current, reference) { mutableStateOf<GalleryPhoto?>(null) }
+    var showInfoMenu by remember(current, reference) { mutableStateOf(false) }
     val firstThumb = rememberGalleryBitmap(current.uri, 1024, current)
     val secondThumb = rememberGalleryBitmap(reference.uri, 1024, reference)
     val singleViewport = if (sideBySide) IntSize.Zero else viewport
@@ -259,13 +262,28 @@ internal fun SimilarityComparison(
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
         .semantics { testTagsAsResourceId = true }
         .testTag("similarityComparison")) {
-        Header("Compare photos", onBack = onClose, onDarkSurface = false)
-        Text(if (showingReference) "B · reference ${referenceIndex + 1}/${references.size}"
-            else currentLabel, Modifier.padding(horizontal = 16.dp),
-            color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
-        Text(displayed.name, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            NavigateBackButton(onClose, onDarkSurface = false)
+            Column(Modifier.weight(1f)) {
+                Text("Compare photos", style = MaterialTheme.typography.titleMedium)
+                Text(if (showingReference) "B · reference ${referenceIndex + 1}/${references.size}" else currentLabel,
+                    color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium)
+                Text(displayed.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            Box {
+                IconButton(onClick = { showInfoMenu = true }) {
+                    Icon(Icons.Default.Info, contentDescription = "A/B photo information")
+                }
+                DropdownMenu(showInfoMenu, onDismissRequest = { showInfoMenu = false }) {
+                    DropdownMenuItem(text = { Text("A info") },
+                        onClick = { showInfoMenu = false; infoPhoto = current })
+                    DropdownMenuItem(text = { Text("B info") },
+                        onClick = { showInfoMenu = false; infoPhoto = reference })
+                }
+            }
+        }
         if (sideBySide) {
             Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -319,16 +337,49 @@ internal fun SimilarityComparison(
                 { retry++ }, Modifier.align(Alignment.BottomCenter)
             )
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = { infoPhoto = current }) { Text("A info") }
+        val failedDecode = !first.loading && first.bitmap == null || !second.loading && second.bitmap == null
+        val mapsReady = showDifferences && active && originalsReady && difference.maps != null && !difference.loading
+        val differenceStatus = when {
+            failedDecode -> "One photo is unavailable"
+            !showDifferences -> if (actions == null) "Compare only" else "Local decisions only"
+            originalFailed -> "Original unavailable · retry photo"
+            !originalsReady -> "Loading original photos…"
+            !active || difference.loading -> "Comparing…"
+            difference.failed -> "Unable to compare · switch Differences off and on to retry"
+            difference.maps == null -> "Reliable alignment unavailable"
+            !difference.maps.hasChanges -> if (difference.maps.overlap < .999)
+                "No visible differences in aligned area" else "No visible differences"
+            difference.maps.overlap < .999 -> "Aligned area only · yellow to red"
+            else -> "Yellow to red · increasing difference"
+        }
+        // Keep the two viewing controls together and let status wrap below them.
+        // Requested is distinct from active: no selected chip for a failed map.
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = {
                 sideBySide = !sideBySide
                 held = false
                 keyboardHeld = false
                 accessiblePreview = 0
-            }) { Text(if (sideBySide) "Hold view" else "Side by side") }
-            TextButton(onClick = { infoPhoto = reference }) { Text("B info") }
+            }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text(if (sideBySide) "Hold view" else "Side by side")
+            }
+            FilterChip(selected = mapsReady, onClick = { showDifferences = !showDifferences },
+                enabled = !failedDecode || showDifferences, label = { Text("Differences") },
+                modifier = Modifier.testTag("comparisonDifferences").semantics {
+                    stateDescription = when {
+                        mapsReady -> "Active"
+                        showDifferences -> "Requested · $differenceStatus"
+                        else -> "Off"
+                    }
+                })
         }
+        Text(differenceStatus, style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            color = if (failedDecode || originalFailed || difference.failed ||
+                (showDifferences && originalsReady && active && !difference.loading && difference.maps == null))
+                MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
         if (actions != null) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = { actionSelection = setOf(current.uri.toString()) }) {
@@ -338,27 +389,7 @@ internal fun SimilarityComparison(
                 Text("B · Actions")
             }
         }
-        val failedDecode = !first.loading && first.bitmap == null || !second.loading && second.bitmap == null
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = showDifferences, onClick = { showDifferences = !showDifferences },
-                enabled = !failedDecode, label = { Text("Differences") },
-                modifier = Modifier.testTag("comparisonDifferences"))
-            Text(when {
-                failedDecode -> "One photo is unavailable"
-                !showDifferences -> if (actions == null) "Compare only" else "Local decisions only"
-                originalFailed -> "Original unavailable · retry photo"
-                !originalsReady -> "Loading original photos…"
-                difference.loading -> "Comparing…"
-                difference.failed -> "Unable to compare · switch Differences off and on to retry"
-                difference.maps == null -> "Reliable alignment unavailable"
-                difference.maps.overlap < .999 -> "Aligned area only · yellow to red"
-                else -> "Yellow to red · increasing difference"
-            }, style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.weight(1f),
-                color = if (failedDecode || difference.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             // Direct pointer-down/up, not a click or long-press timeout.

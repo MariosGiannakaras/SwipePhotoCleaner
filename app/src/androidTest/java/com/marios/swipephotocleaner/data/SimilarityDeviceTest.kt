@@ -173,6 +173,7 @@ class SimilarityDeviceTest {
                 val secondShot = shots.single { it.uri == screenshotB }
                 val maps = requireNotNull(readPairDifferences(context, firstShot, secondShot, 384))
                 try {
+                    assertTrue(maps.hasChanges)
                     assertEquals(0, Color.alpha(maps.first.getPixel(30, 30)))
                     assertTrue(Color.alpha(maps.first.getPixel(102, 102)) > 0)
                     assertTrue(Color.alpha(maps.second.getPixel(102, 102)) > 0)
@@ -190,6 +191,9 @@ class SimilarityDeviceTest {
             // path instead of the screenshot-safe exact-only policy.
             val originalPhoto = create("local_original.png", visualPng, "image/png")
             val editedPhoto = create("local_edited.png", editedPng, "image/png")
+            bitmap.eraseColor(Color.rgb(128, 128, 128))
+            val flatPng = encoded(Bitmap.CompressFormat.PNG, 100)
+            val flatPhoto = create("local_flat.png", flatPng, "image/png")
             try {
                 val pairPhotos = MediaCatalog(context).loadPhotos().filter { it.uri in listOf(originalPhoto, editedPhoto) }
                 assertEquals(2, pairPhotos.size)
@@ -197,11 +201,14 @@ class SimilarityDeviceTest {
                 assertEquals(1, localResult.groups.size)
                 assertEquals(SimilarityKind.SIMILAR, localResult.groups.single().kind)
                 assertEquals(setOf(originalPhoto, editedPhoto), localResult.groups.single().photos.map { it.uri }.toSet())
-                verifyLocalizedDifferenceUi(instrumentation, originalPhoto, editedPhoto)
+                val flat = MediaCatalog(context).loadPhotos().single { it.uri == flatPhoto }
+                assertNull(readPairDifferences(context, pairPhotos.single { it.uri == originalPhoto }, flat, 384))
+                verifyLocalizedDifferenceUi(instrumentation, originalPhoto, editedPhoto, flatPhoto)
+                assertArrayEquals(flatPng, requireNotNull(resolver.openInputStream(flatPhoto)).use { it.readBytes() })
                 assertArrayEquals(visualPng, requireNotNull(resolver.openInputStream(originalPhoto)).use { it.readBytes() })
                 assertArrayEquals(editedPng, requireNotNull(resolver.openInputStream(editedPhoto)).use { it.readBytes() })
             } finally {
-                for (u in listOf(originalPhoto, editedPhoto)) {
+                for (u in listOf(originalPhoto, editedPhoto, flatPhoto)) {
                     assertEquals(1, resolver.delete(u, null, null)); owned.remove(u)
                 }
             }
@@ -221,12 +228,12 @@ class SimilarityDeviceTest {
     /** Exercise the rendered overlay, not only the computed mask or its legend.
      * The fixture has a 6x6 local edit at (100..105,100..105) of a 224px square. */
     private suspend fun verifyLocalizedDifferenceUi(
-        instrumentation: android.app.Instrumentation, original: Uri, edited: Uri
+        instrumentation: android.app.Instrumentation, original: Uri, edited: Uri, unrelated: Uri
     ) {
         val device = UiDevice.getInstance(instrumentation)
         val dao = AppDatabase.get(instrumentation.targetContext).dao()
         val queue = dao.allPending().toSet()
-        val keeps = listOf(original, edited).associateWith { dao.keptFor(it.toString()) }
+        val keeps = listOf(original, edited, unrelated).associateWith { dao.keptFor(it.toString()) }
         fun node(label: String) = requireNotNull(device.wait(Until.findObject(By.text(label)), 20_000))
         fun tagged(tag: String) = requireNotNull(device.wait(Until.findObject(By.res(tag)), 20_000))
         fun capture(label: String) {
@@ -314,6 +321,17 @@ class SimilarityDeviceTest {
             node("Local decisions only")
             backTo(device, "Inspect and choose local decisions", "similarity-heatmap-back-diagnostic") { capture(it) }
             assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(true)), 8_000) == true)
+            node("Clear").click()
+            tagged("galleryComparePhoto:$original").click()
+            tagged("galleryComparePhoto:$unrelated").click()
+            requireNotNull(device.wait(Until.findObject(By.res("galleryCompareOpen").enabled(true)), 15_000)).click()
+            node("A · first photo")
+            tagged(chip).click()
+            node("Reliable alignment unavailable")
+            assertFalse("A rejected alignment must not present an active overlay", tagged(chip).isSelected)
+            tagged(chip).click()
+            node("Local decisions only")
+            backTo(device, "Inspect and choose local decisions", "similarity-heatmap-back-diagnostic") { capture(it) }
             backTo(device, "SwipePhotoCleaner", "similarity-heatmap-home-diagnostic") { capture(it) }
             assertTrue(device.wait(Until.hasObject(By.res("homeList")), 8_000) == true)
         }
@@ -966,7 +984,7 @@ class SimilarityDeviceTest {
             // result; switching the overlay off must restore the
             // existing comparison context without any decision.
             requireNotNull(device.wait(Until.findObject(By.res("comparisonDifferences")), 10_000)).click()
-            node("Yellow to red · increasing difference")
+            node("No visible differences")
             requireNotNull(device.wait(Until.findObject(By.res("comparisonDifferences")), 10_000)).click()
             node("Local decisions only")
             node("Hold view").click()

@@ -16,7 +16,8 @@ import kotlin.math.roundToInt
 
 internal data class DifferenceRaster(val width: Int, val height: Int, val pixels: IntArray,
                                      val sourceWidth: Int = width, val sourceHeight: Int = height)
-internal data class PairDifferences(val first: Bitmap, val second: Bitmap, val overlap: Double)
+internal data class PairDifferences(val first: Bitmap, val second: Bitmap, val overlap: Double,
+                                    val hasChanges: Boolean)
 
 /** Read original, orientation-correct sRGB pixels at a bounded resolution. */
 internal fun differenceRaster(context: Context, photo: GalleryPhoto, maxSide: Int): DifferenceRaster {
@@ -89,7 +90,8 @@ internal suspend fun readPairDifferences(context: Context, a: GalleryPhoto, b: G
             firstMask.recycle()
             throw failure
         }
-        PairDifferences(firstMask, secondMask, geometry.overlap)
+        PairDifferences(firstMask, secondMask, geometry.overlap,
+            geometry.first.any { it ushr 24 != 0 } || geometry.second.any { it ushr 24 != 0 })
     } else {
         val result=requireNotNull(direct)
         fun project(mask: IntArray, target: DifferenceRaster): Bitmap {
@@ -106,6 +108,7 @@ internal suspend fun readPairDifferences(context: Context, a: GalleryPhoto, b: G
         val firstMask=project(if (reversed) result.second else result.first,first)
         val secondMask=try { project(if (reversed) result.first else result.second,second) }
             catch (failure: Throwable) { firstMask.recycle(); throw failure }
-        PairDifferences(firstMask,secondMask,result.overlap)
+        PairDifferences(firstMask,secondMask,result.overlap,
+            result.first.any { it ushr 24 != 0 } || result.second.any { it ushr 24 != 0 })
     }
 }

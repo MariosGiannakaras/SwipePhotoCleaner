@@ -1257,7 +1257,7 @@ internal fun SortDeckScreen(
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
         .semantics { testTagsAsResourceId = true }) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             FilledTonalIconButton(onClick = onClose) {
                 Icon(Icons.Default.Close, contentDescription = "Close sorting", tint = MaterialTheme.colorScheme.onSurface)
@@ -1280,20 +1280,15 @@ internal fun SortDeckScreen(
                     style = MaterialTheme.typography.bodySmall)
             }
             Box {
-                FilledTonalButton(enabled = !isCommitting, onClick = {
+                FilledTonalIconButton(enabled = !isCommitting, onClick = {
                     if (pendingTrash) onReview(null, true) else showQueues = true
-                }, modifier = Modifier.testTag("sortPending"),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        BadgedBox(badge = {
-                            if (pendingCount > 0) Badge { Text(pendingCount.toString()) }
-                        }) {
-                            Icon(if (pendingTrash) Icons.Default.Delete else Icons.Default.Folder,
-                                contentDescription = if (pendingTrash) "Pending trash ($pendingCount)"
-                                    else "Pending folders ($pendingCount)", tint = MaterialTheme.colorScheme.onSurface)
-                        }
-                        Text("Pending", style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }, modifier = Modifier.size(48.dp).testTag("sortPending")) {
+                    BadgedBox(badge = {
+                        if (pendingCount > 0) Badge { Text(pendingCount.toString()) }
+                    }) {
+                        Icon(if (pendingTrash) Icons.Default.Delete else Icons.Default.Folder,
+                            contentDescription = if (pendingTrash) "Pending trash ($pendingCount)"
+                                else "Pending folders ($pendingCount)", tint = MaterialTheme.colorScheme.onSurface)
                     }
                 }
                 DropdownMenu(expanded = showQueues, onDismissRequest = { showQueues = false }) {
@@ -1310,14 +1305,15 @@ internal fun SortDeckScreen(
             }
         }
         FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween) {
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            itemVerticalAlignment = Alignment.CenterVertically) {
             Box {
                 FilledTonalButton(enabled = !isCommitting && !scopeSaving && cursorLoaded,
                     onClick = { showDates = true },
-                    modifier = Modifier.testTag("sortTimeFilter")) {
-                    Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp)); Text(scope.range.label, maxLines = 1)
-                    Spacer(Modifier.width(4.dp)); Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
+                    modifier = Modifier.testTag("sortTimeFilter"),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
+                    Text(scope.range.label)
+                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
                 DropdownMenu(expanded = showDates, onDismissRequest = { showDates = false }) {
                     SortRange.entries.forEach { range ->
@@ -1342,9 +1338,10 @@ internal fun SortDeckScreen(
             Box {
                 FilledTonalButton(enabled = !isCommitting && !scopeSaving && cursorLoaded,
                     onClick = { showTypes = true },
-                    modifier = Modifier.widthIn(min = 100.dp).testTag("sortMediaTypeFilter")) {
-                    Text(scope.mediaType.label, maxLines = 1)
-                    Spacer(Modifier.width(4.dp)); Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
+                    modifier = Modifier.testTag("sortMediaTypeFilter"),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
+                    Text(scope.mediaType.label)
+                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
                 DropdownMenu(expanded = showTypes, onDismissRequest = { showTypes = false }) {
                     MediaTypeFilter.entries.forEach { type ->
@@ -1374,12 +1371,9 @@ internal fun SortDeckScreen(
                 enabled = !isCommitting && !scopeSaving && cursorLoaded && scopeGalleryReady &&
                     (activeGroup != null || similarityOptions.size > 1),
                 onClick = { if (activeGroup != null) { activeGroup = null; groupState.closeComparison() } else { scanPhotos = similarityOptions; showSimilarity = true } },
-                modifier = Modifier.testTag("sortSimilarPhotos")
+                modifier = Modifier.testTag("sortSimilarPhotos"),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
             ) {
-                if (activeGroup == null) {
-                    Icon(Icons.Default.Collections, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                }
                 Text(if (activeGroup == null) "Find similar" else "Clear group")
             }
         }
@@ -1400,7 +1394,7 @@ internal fun SortDeckScreen(
         if (scope.mediaType == MediaTypeFilter.VIDEOS && videoAccess == MediaAccess.LIMITED)
             Text("Only selected videos are visible.", Modifier.padding(horizontal = 12.dp),
                 style = MaterialTheme.typography.labelSmall)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("← " + (pair?.leftPath?.let { folderDisplayName(it, aliases) } ?: "Trash"),
                 Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -1492,13 +1486,11 @@ internal fun SortDeckScreen(
             }
         }
         current?.let { photo ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(Modifier.padding(start = 16.dp, top = 6.dp), shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Text(if (photo.size > 0L) Formatter.formatShortFileSize(context, photo.size) else "Size unknown",
-                        Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
-                }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(if (photo.size > 0L) Formatter.formatShortFileSize(context, photo.size) else "Size unknown",
+                    Modifier.weight(1f).padding(vertical = 3.dp),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (photo.kind == MediaKind.VIDEO) {
                     TextButton(enabled = !isCommitting, onClick = {
                         if (viewModel.isGalleryPhotoCurrent(photo, permissionRevision)) playingVideo = photo

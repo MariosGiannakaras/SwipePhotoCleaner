@@ -136,7 +136,7 @@ internal fun GalleryCompareScreen(
         .semantics { testTagsAsResourceId = true }.testTag("galleryCompare")) {
         Header("Compare photos (A/B)", onBack = onClose, subtitle = "Inspect and choose local decisions")
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val compact = maxWidth >= 330.dp && LocalDensity.current.fontScale <= 1.2f
                 val searchField: @Composable (Modifier) -> Unit = { modifier ->
@@ -246,16 +246,34 @@ internal fun GalleryCompareScreen(
                     }
                 }
             }
-            slots.forEachIndexed { index, photo ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val inlineSlots = maxWidth >= 300.dp && LocalDensity.current.fontScale <= 1.2f
+                val slot: @Composable (Int, GalleryPhoto?, Modifier) -> Unit = { index, photo, modifier ->
                     val label = if (index == 0) "A" else "B"
-                    Text("$label · ${photo?.name ?: "Not selected"}", Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (photo != null) TextButton(onClick = { pickKeys = ArrayList(pickKeys).also { it[index] = null } }) {
-                        Text("Replace $label")
-                    } else Text("Select from gallery", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelSmall)
+                    val replaceAction: @Composable () -> Unit = {
+                        if (photo != null) TextButton(
+                            onClick = { pickKeys = ArrayList(pickKeys).also { it[index] = null } },
+                            contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Replace $label") }
+                        else Text("Select from gallery", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall)
+                    }
+                    val name: @Composable (Modifier) -> Unit = { m ->
+                        Text("$label · ${photo?.name ?: "Not selected"}", m,
+                            color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (inlineSlots) Column(modifier.padding(horizontal = 4.dp)) {
+                        name(Modifier.fillMaxWidth())
+                        replaceAction()
+                    } else Row(modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                        name(Modifier.weight(1f))
+                        replaceAction()
+                    }
+                }
+                if (inlineSlots) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    slots.forEachIndexed { index, photo -> slot(index, photo, Modifier.weight(1f)) }
+                } else Column(Modifier.fillMaxWidth()) {
+                    slots.forEachIndexed { index, photo -> slot(index, photo, Modifier.fillMaxWidth()) }
                 }
             }
             Button(onClick = {
