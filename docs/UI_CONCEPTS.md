@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-02 — Home storage placement correction and design proposal
+
+User expressly requests storage immediately below the app bar, very compact, and a lighter overall Home. This supersedes the prior storage-after-pairs decision below. Keep primary measured free/used/total, a thin usage indicator, and clearly scoped all-volume indexed-media facts; expose the existing detailed breakdown and preserve denied/partial/unknown/error states. Historical actual screenshot comparison in AUDIT.md: v0.1.4's compact top storage and aligned full-width destination rows, v0.1.5's readable paths but taller panels, v0.1.6's equal direct modes and unified pending routing but bulky mode tiles and uneven long-name columns. Draft proposal (not yet a fully approved visual specification): quiet flat surfaces and separators, inline icon/label modes, no redundant subtitles, compact pending counts, adaptive side-by-side or stacked destinations according to actual available width/name fit, and existing handle/edit/start action row. Keep 48 dp interaction targets, existing accessible names/paths, separate queue routes and safety semantics. No new feature or runtime claim.
+
 ## 2026-12-01 — approved interaction refinements
 
 Prefer familiar, consistent icons where self-explanatory: RTL-aware Back arrow,
@@ -22,7 +26,7 @@ pending summary with Review all, distinct Trash and Move shortcuts; named
 folder destinations side by side where space permits, stacked otherwise,
 with original thumbnails, exact accessible paths, separate pending counts,
 persistent reorder and edit controls and a clear Start/Continue action.
-Show device storage after folder pairs. Use neutral measured primary usage
+The historical v0.1.6 placement after folder pairs is superseded by the 2026-12-02 requirement above. Use neutral measured primary usage
 in the summary, keep its detailed existing breakdown available, distinguish
 all-volume indexed-media totals and access/failure/unknown states.
 Preserve existing alias identities and legacy pair name data. No personal
