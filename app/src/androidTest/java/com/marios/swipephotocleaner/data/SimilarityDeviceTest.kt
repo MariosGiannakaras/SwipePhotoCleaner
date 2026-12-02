@@ -355,6 +355,28 @@ class SimilarityDeviceTest {
             assertTrue("Unchanged photographic pixels must remain uncolored",
                 before.drop(1).zip(after.drop(1)).all { (a,b) -> distance(a,b) <= 9 })
         }
+        fun awaitDifferenceState(description: String, active: Boolean) {
+            val tag = "comparisonDifferences"
+            val deadline = SystemClock.uptimeMillis() + 8_000L
+            var previous: NativeNodeSnapshot? = null
+            var observed: NativeNodeSnapshot? = null
+            do {
+                observed = freshNativeNodes(setOf(tag))[tag]
+                if (observed != null && observed.stateDescription == description &&
+                    observed.enabled && observed.clickable && observed == previous) {
+                    // Material FilterChip uses native checkbox selection on
+                    // some Compose/platform versions, not UiObject2.isSelected.
+                    // Check the role-appropriate state after it has settled;
+                    // a stable inconsistent state is a failure, not a retry.
+                    if (observed.active == active) return
+                    break
+                }
+                previous = observed
+                SystemClock.sleep(150)
+            } while (SystemClock.uptimeMillis() < deadline)
+            runCatching { capture("similarity-difference-state-diagnostic") }
+            throw AssertionError("Differences expected $description, active=$active; observed $observed")
+        }
         ActivityScenario.launch(MainActivity::class.java).use {
             findVisibleListNode(device, "homeList", By.res("homeCompare"), "Home Compare photos").click()
             node("Inspect and choose local decisions")
@@ -371,10 +393,12 @@ class SimilarityDeviceTest {
             val chip = "comparisonDifferences"
             tagged(chip).click()
             node("Yellow to red · increasing difference")
+            awaitDifferenceState("Active", true)
             verify(before, samples(tag))
             capture("similarity-difference-overlay-a")
             tagged(chip).click()
             node("Local decisions only")
+            awaitDifferenceState("Off", false)
             assertTrue("Disabling Differences must restore every sampled pixel",
                 before.zip(samples(tag)).all { (a,b) -> distance(a,b) <= 9 })
             node("Side by side").click()
@@ -384,6 +408,7 @@ class SimilarityDeviceTest {
             val beforeB = samples(splitB)
             tagged(chip).click()
             node("Yellow to red · increasing difference")
+            awaitDifferenceState("Active", true)
             verify(beforeA, samples(splitA))
             // B's edited patch is red already, so a red overlay need not
             // increase its RGB distance. Both masks' alpha was checked above.
@@ -392,6 +417,7 @@ class SimilarityDeviceTest {
             capture("similarity-difference-overlay-split")
             tagged(chip).click()
             node("Local decisions only")
+            awaitDifferenceState("Off", false)
             backTo(device, "Inspect and choose local decisions", "similarity-heatmap-back-diagnostic") { capture(it) }
             assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(true)), 8_000) == true)
             node("Clear").click()
@@ -401,9 +427,10 @@ class SimilarityDeviceTest {
             node("A · first photo")
             tagged(chip).click()
             node("Reliable alignment unavailable")
-            assertFalse("A rejected alignment must not present an active overlay", tagged(chip).isSelected)
+            awaitDifferenceState("Requested · Reliable alignment unavailable", false)
             tagged(chip).click()
             node("Local decisions only")
+            awaitDifferenceState("Off", false)
             backTo(device, "Inspect and choose local decisions", "similarity-heatmap-back-diagnostic") { capture(it) }
             node("Clear").click()
             tagged("galleryComparePhoto:$sceneA").click()
@@ -432,16 +459,21 @@ class SimilarityDeviceTest {
                 kotlin.math.abs(Color.red(beforeCenter)-Color.blue(beforeCenter)) <= 8)
             tagged(chip).click()
             node("Aligned area only · yellow to red")
-            assertTrue("Verified geometry must activate the overlay", tagged(chip).isSelected)
+            awaitDifferenceState("Active", true)
             val paintDeadline = SystemClock.uptimeMillis() + 8_000
             var afterCenter = centerPixel()
             while (distance(beforeCenter, afterCenter) < 24 && SystemClock.uptimeMillis() < paintDeadline) {
                 SystemClock.sleep(180); afterCenter = centerPixel()
             }
-            assertTrue("Registered edit must be visibly highlighted", distance(beforeCenter, afterCenter) >= 24 &&
-                Color.red(afterCenter) > Color.blue(afterCenter))
+            val registeredHighlight = distance(beforeCenter, afterCenter) >= 24 &&
+                Color.red(afterCenter) > Color.blue(afterCenter)
+            if (!registeredHighlight) runCatching { capture("similarity-difference-state-diagnostic") }
+            assertTrue("Registered edit must be visibly highlighted: before=$beforeCenter after=$afterCenter",
+                registeredHighlight)
+            capture("similarity-difference-registered")
             tagged(chip).click()
             node("Local decisions only")
+            awaitDifferenceState("Off", false)
             backTo(device, "Inspect and choose local decisions", "similarity-heatmap-back-diagnostic") { capture(it) }
             backTo(device, "SwipePhotoCleaner", "similarity-heatmap-home-diagnostic") { capture(it) }
             assertTrue(device.wait(Until.hasObject(By.res("homeList")), 8_000) == true)

@@ -5594,31 +5594,55 @@ class MediaStoreDeviceTest {
                         if (matches(actual, expected)) return
                         SystemClock.sleep(150)
                     } while (SystemClock.uptimeMillis() < deadline)
+                    if (label.contains("cover")) runCatching {
+                        captureVisualEvidence("home-cover-diagnostic", awaitIdle = false)
+                    }
                     fail("$label expected $expected, saw $actual")
                 }
-                fun coverPoint(path: String): Pair<Int, Int> {
-                    // Room-driven cover replacement invalidates UiObject2 even
-                    // between findHomeNode() and visibleBounds. Reacquire the
-                    // same exact path within a bounded interval, then preserve
-                    // all original pixel and empty-cover assertions.
+                fun coverPoint(path: String, pending: Int): Pair<Int, Int> {
+                    val cardTag = "folderPreview:$path"
+                    val coverTag = "folderCover:$path"
+                    // Locate the exact current destination, then read the
+                    // card/cover/list together. Independent UiObject2 bounds
+                    // can refer to different generations during recomposition.
+                    try {
+                        findHomeNode(device, By.res(coverTag), "Exact visible cover for $path")
+                    } catch (failure: Throwable) {
+                        runCatching { captureVisualEvidence("home-cover-diagnostic", awaitIdle = false) }
+                        throw failure
+                    }
                     val deadline = SystemClock.uptimeMillis() + 8_000L
-                    findHomeNode(device, By.res("folderCover:$path"), "Exact visible cover for $path")
+                    var previous: Pair<Rect, Rect>? = null
+                    var diagnostic = "No fresh native nodes"
                     do {
-                        try {
-                            val card = device.findObject(By.res("folderPreview:$path"))
-                            val rect = card?.visibleBounds
-                            val thumb = device.findObject(By.res("folderCover:$path"))?.visibleBounds
-                            if (rect != null && !rect.isEmpty) {
-                                if (thumb != null && !thumb.isEmpty && rect.contains(thumb)) {
-                                    return thumb.centerX() to thumb.centerY()
-                                }
-                            }
-                        } catch (_: StaleObjectException) {
-                            // Retry the same URI/path; never substitute another cover.
-                        }
-                        SystemClock.sleep(100)
+                        val nodes = freshNativeNodes(setOf(cardTag, coverTag, "homeList"))
+                        val card = nodes[cardTag]
+                        val thumb = nodes[coverTag]
+                        val viewport = nodes["homeList"]?.bounds
+                        diagnostic = "card=$card; cover=$thumb; list=$viewport"
+                        if (card != null && thumb != null && viewport != null &&
+                            card.enabled && card.clickable &&
+                            card.description?.contains("$path · $pending pending") == true &&
+                            thumb.stateDescription == (if (pending == 0) "Empty cover" else "Folder cover")) {
+                            val x = thumb.bounds.centerX()
+                            val y = thumb.bounds.centerY()
+                            val area = Rect(thumb.bounds)
+                            // The sampling point must be in the actual visible
+                            // intersection. A clipped edge need not be fully
+                            // contained by the accessibility card rectangle.
+                            if (area.intersect(card.bounds) && area.intersect(viewport) &&
+                                area.contains(x, y) && x in 0 until device.displayWidth &&
+                                y in 0 until device.displayHeight) {
+                                val geometry = card.bounds to thumb.bounds
+                                if (geometry == previous) return x to y
+                                previous = geometry
+                            } else previous = null
+                        } else previous = null
+                        SystemClock.sleep(150)
                     } while (SystemClock.uptimeMillis() < deadline)
-                    throw AssertionError("Could not obtain fresh cover bounds for $path")
+                    runCatching { captureVisualEvidence("home-cover-diagnostic", awaitIdle = false) }
+                    throw AssertionError("Could not obtain current cover bounds for $path ($pending pending): $diagnostic; " +
+                        foregroundSnapshot(device))
                 }
                 fun pagePoint() = device.displayWidth / 2 to device.displayHeight / 2
                 fun pageSwipe(left: Boolean) {
@@ -5630,8 +5654,8 @@ class MediaStoreDeviceTest {
 
                 // Pending photos exist outside these as-yet-uncreated destination
                 // folders. The card must show the newest current queued image.
-                awaitColor("left cover", Color.RED) { coverPoint(pair.leftPath) }
-                awaitColor("right cover", Color.GREEN) { coverPoint(pair.rightPath) }
+                awaitColor("left cover", Color.RED) { coverPoint(pair.leftPath, 2) }
+                awaitColor("right cover", Color.GREEN) { coverPoint(pair.rightPath, 1) }
                 captureVisualEvidence("home-live-covers")
                 findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Left album destination").click()
                 node("2 pending photos")
@@ -5673,25 +5697,37 @@ class MediaStoreDeviceTest {
                     assertEquals(fingerprints[it], hash(it))
                 }
                 clickNavigateBack(device)
+                // First observe the returned Home and existing cover. Back
+                // injection alone does not establish that the route settled.
+                awaitColor("left cover after returning Home", Color.RED) { coverPoint(pair.leftPath, 2) }
                 // Observe live Room-driven cover changes without restarting.
                 dao.removePending(listOf(entries[1].photoUri))
-                awaitColor("left cover after removal", Color.BLUE) { coverPoint(pair.leftPath) }
+                awaitColor("left cover after removal", Color.BLUE) { coverPoint(pair.leftPath, 1) }
                 dao.removePending(listOf(entries[0].photoUri))
                 val clearDeadline = SystemClock.uptimeMillis() + 12_000
                 var cleared = false
                 do {
-                    val (x, y) = coverPoint(pair.leftPath)
+                    val (x, y) = coverPoint(pair.leftPath, 0)
                     val color = colorAt(x, y)
-                    if (!matches(color, Color.BLUE) && !matches(color, Color.RED) &&
-                        device.wait(Until.hasObject(By.desc("Folder")), 500) == true) {
+                    // coverPoint verified the empty state of this exact
+                    // path, not an unrelated folder icon elsewhere on Home.
+                    if (!matches(color, Color.BLUE) && !matches(color, Color.RED)) {
                         cleared = true
                         break
                     }
                     SystemClock.sleep(150)
                 } while (SystemClock.uptimeMillis() < clearDeadline)
+                if (!cleared) runCatching { captureVisualEvidence("home-cover-diagnostic", awaitIdle = false) }
                 assertTrue("Empty destination must clear the stale cover", cleared)
-                awaitColor("right cover unchanged", Color.GREEN) { coverPoint(pair.rightPath) }
+                awaitColor("right cover unchanged", Color.GREEN) { coverPoint(pair.rightPath, 1) }
                 captureVisualEvidence("home-cover-cleared")
+                assertNull(dao.pendingFor(entries[0].photoUri))
+                assertNull(dao.pendingFor(entries[1].photoUri))
+                assertEquals(entries[2], dao.pendingFor(entries[2].photoUri))
+                images.forEach {
+                    assertEquals(original[it], metadata(it))
+                    assertEquals(fingerprints[it], hash(it))
+                }
             }
         } finally {
             dao.removePending(images.map { it.toString() })

@@ -1,5 +1,7 @@
 package com.marios.swipephotocleaner.data
 
+import android.graphics.Rect
+import android.os.Build
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
@@ -85,4 +87,50 @@ internal fun findVisibleListNode(
     return requireNotNull(visible()) {
         "List item missing or clipped: $label ($listTag); ${diagnostics()}"
     }
+}
+
+/** Observe exact native tag identities from one refreshed accessibility tree.
+ * Compose can replace virtual nodes between separate UiObject2 queries. Keep
+ * only visible refreshed snapshots; ambiguous duplicate tags are not evidence.
+ * Android exposes checkbox-style selection through checked, not selected. */
+internal data class NativeNodeSnapshot(
+    val bounds: Rect,
+    val description: String?,
+    val stateDescription: String?,
+    val enabled: Boolean,
+    val clickable: Boolean,
+    val checkable: Boolean,
+    val checked: Boolean,
+    val selected: Boolean
+) {
+    val active: Boolean get() = if (checkable) checked else selected
+}
+
+internal fun freshNativeNodes(tags: Set<String>): Map<String, NativeNodeSnapshot> {
+    val root = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
+        ?: return emptyMap()
+    val found = mutableMapOf<String, NativeNodeSnapshot>()
+    val duplicates = mutableSetOf<String>()
+    fun visit(node: AccessibilityNodeInfo) {
+        val tag = node.viewIdResourceName
+        if (tag != null && tag in tags) {
+            if (!node.refresh() || node.viewIdResourceName != tag) return
+            val bounds = Rect().also { node.getBoundsInScreen(it) }
+            if (node.isVisibleToUser && !bounds.isEmpty) {
+                val checked = if (Build.VERSION.SDK_INT >= 36)
+                    node.checked == AccessibilityNodeInfo.CHECKED_STATE_TRUE else node.isChecked
+                val snapshot = NativeNodeSnapshot(bounds, node.contentDescription?.toString(),
+                    node.stateDescription?.toString(), node.isEnabled, node.isClickable,
+                    node.isCheckable, checked, node.isSelected)
+                if (found.put(tag, snapshot) != null) duplicates.add(tag)
+            }
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            try { visit(child) } finally { child.recycle() }
+        }
+    }
+    try { visit(root) } finally { root.recycle() }
+    duplicates.forEach { found.remove(it) }
+    return found
 }

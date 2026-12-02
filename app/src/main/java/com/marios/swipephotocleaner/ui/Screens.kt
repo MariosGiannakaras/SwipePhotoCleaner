@@ -483,11 +483,18 @@ private fun DestinationCard(
         .semantics { contentDescription = "$direction · $name · $path · $count pending" }
         .testTag("folderPreview:$path")
     val left = direction == "Left swipe"
-    val thumbnail = Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)).testTag("folderCover:$path")
     @Composable fun cover() {
-        if (preview != null) GalleryImage(preview.uri, thumbnail, 300, ContentScale.Crop, preview) {
-            FolderCoverPlaceholder(Modifier.fillMaxSize())
-        } else FolderCoverPlaceholder(thumbnail)
+        // Keep the path-owned native node and its bounds stable when Room
+        // changes the newest queued URI or clears the cover. The decoded
+        // content underneath it remains independently keyed by photo revision.
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(6.dp))
+            .testTag("folderCover:$path").semantics {
+                stateDescription = if (preview == null) "Empty cover" else "Folder cover"
+            }) {
+            if (preview != null) GalleryImage(preview.uri, Modifier.fillMaxSize(), 300,
+                ContentScale.Crop, preview) { FolderCoverPlaceholder(Modifier.fillMaxSize()) }
+            else FolderCoverPlaceholder(Modifier.fillMaxSize())
+        }
     }
     @Composable fun arrow() {
         Icon(if (left) Icons.AutoMirrored.Filled.ArrowBack else Icons.AutoMirrored.Filled.ArrowForward,
