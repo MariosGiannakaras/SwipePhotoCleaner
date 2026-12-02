@@ -22,7 +22,17 @@ object PhotoDifference {
     }
 
     fun compare(a: IntArray, b: IntArray, width: Int, height: Int,
-                check: () -> Unit = {}, registration: Boolean = true): Result? {
+                check: () -> Unit = {}, registration: Boolean = true): Result? =
+        compareInternal(a, b, width, height, check, registration, verifiedAlignment = false)
+
+    /** Only the heatmap's independently verified, globally registered overlap may use
+     * this path. Strict visual-copy verification always calls compare() above. */
+    internal fun compareVerifiedAlignment(a: IntArray, b: IntArray, width: Int, height: Int,
+                                          check: () -> Unit): Result? =
+        compareInternal(a, b, width, height, check, registration = true, verifiedAlignment = true)
+
+    private fun compareInternal(a: IntArray, b: IntArray, width: Int, height: Int,
+                                check: () -> Unit, registration: Boolean, verifiedAlignment: Boolean): Result? {
         require(width in 8..768 && height in 8..768 && a.size == width * height && b.size == a.size)
         val n = a.size
         if (a.contentEquals(b)) return Result(IntArray(n), IntArray(n), 1.0, 0.0, 0.0)
@@ -52,8 +62,8 @@ object PhotoDifference {
         }
         // Search relative to both dimensions so the allowed motion does
         // not shrink at the higher-resolution comparison/zoom tier.
-        val radiusX = if (registration) minOf(48, width/12) else 0
-        val radiusY = if (registration) minOf(48, height/12) else 0
+        val radiusX = if (registration && !verifiedAlignment) minOf(48, width/12) else 0
+        val radiusY = if (registration && !verifiedAlignment) minOf(48, height/12) else 0
         val fits = mutableListOf(fit(0, 0))
         val evaluated=HashSet<Long>()
         evaluated+=0L
@@ -123,8 +133,8 @@ object PhotoDifference {
             return offsets.count { abs(it-median) <= 12 } >= 10
         }
         // Reject unrelated/flat/ambiguous registrations instead of coloring the whole photograph.
-        val agreement = registration && distributedAgreement(best.dx, best.dy)
-        if (best.texture < 3.0 || best.error > (if (registration) .35 else .75) && !agreement) return null
+        val agreement = verifiedAlignment || registration && distributedAgreement(best.dx, best.dy)
+        if (!verifiedAlignment && (best.texture < 3.0 || best.error > (if (registration) .35 else .75) && !agreement)) return null
         if ((best.dx != 0 || best.dy != 0) && fits.any {
                 abs(it.dx-best.dx)+abs(it.dy-best.dy) > 2 && it.error <= best.error+0.035
             }) return null
