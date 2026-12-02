@@ -2,6 +2,12 @@
 
 All original boards from the selected ZIP and the 13 revised review images are stored here as compressed WebP visual references (not runtime assets). Original full-resolution bytes remain in the user's Library. The latest written decisions in [UI_CONCEPTS.md](../UI_CONCEPTS.md) and [PLAN.md](../../PLAN.md) override every mockup's illustrative details. Do not treat any mockup as app/runtime evidence. User-approved scope is complete; no repeat design approval is needed.
 
+### Current unapproved Home design draft
+
+- [2026-12-02 grouped Home, non-repeated pending counts](drafts/2026-12-02_home_pending_grouped.webp) — proposed after user explicitly required compact top storage, related information groups, and pending counts only within their associated groups. Illustrative labels, figures and generic thumbnails, not a working screenshot or approval of its exact layout. Original generated PNG SHA-256 `ea4bce59938f6ee6c02ba63c4b7cbcb401b4719ef965c6589539c5edbe80fc0e`. Current written requirements take precedence.
+
+### Previously approved boards
+
 | Image | Source file | Status | Full-resolution source SHA-256 |
 | --- | --- | --- | --- |
 | [01_Home_A_Compact.webp](original/01_Home_A_Compact.webp) | 01_Home_A_Compact.png | original user-selected concept | `5e369eb5cf3b27b085d056e30e2f78cd2fd908f6369c7f92a10194b6912afb66` |
