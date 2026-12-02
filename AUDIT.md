@@ -1,11 +1,24 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
+AUDIT_STATUS: PENDING
+OPEN_BLOCKING_FINDINGS: 1
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: f9139b78756814ed33d4fa133f022c03db30815b
+
+## D06 approved stationary swipe indicator — v0.1.8/code 9, Phase 1 pre-CI checkpoint (2026-12-02)
+
+User approved proceeding after the D06 proposal; prior signed v0.1.7 remains valid historical evidence. Reviewed approved resting Sort board (docs/design-references/revised/02_Swipe.webp), current direct dependencies and latest real-device feedback. Implemented the transient compact stationary top-center label as sibling of the moving photo's graphics layer; fixed titleMedium semibold, maximum 280 dp with viewport margins, at most two lines, exact semantic name and direction arrow (physical orientation), opaque held-state violet/red/green surface with calculated white-text contrast 7.82/6.48/6.31. No extra permanent screen region/controls; original photo tilt, translation, release spring/tween and tint strength unchanged. Neutral threshold max(12 px, 3.5% width), opacity driven directly by 10% width ramp, fully legible held even at edge; fade over final 24% accepted departure. Captured gesture visual owner only if initial media decoded; current foreground and pair names must still exactly match; zoom, vertical and interrupted state suppress label. Independent purely visual alpha function never drives SwipeGesturePolicy.classify.
+
+| Boundary | Changed-scope causal reconciliation | Required fresh runtime evidence |
+|---|---|---|
+| Horizontal drag, direction reversal, cancel and commit | The physical viewport, motion/axis policy, threshold and original callbacks are identical. Frozen accepted outgoing identity retained; indicator cannot move/scale/reflow with the card. Neutral absorbs touch-slop residual; sign determines correct actual destination. No queued decision from canceled gesture. | Extended existing native held pair method with short/long multiword names, two displacements and exact fresh tagged text/positive contained bounds, equal rects, visible pixels, same-gesture neutral and reversal, returned/cancelled no decision and original URI/path/hash. Keep/Trash held+settled, release next/final-empty frames and all original tests retained. |
+| Vertical, zoom, gesture interruption, changed source/access or route | Axis/offsetY/zoom, ready bitmap and captured exact matching identity only gate label; two-finger interruption clears visual owner, existing gesture arbitration and permission-keyed deck untouched. No new input consumer or accessibility click; full text accessible, arrows decorative. Long labels constrained separately from drag displacement. | Existing vertical/diagonal, multi-touch, ACTION_CANCEL, access/live revoke, recovery and release/return tests; inspect actual held/settled light/compact visual frames. Physical RTL/large-font/real device exhaustive coverage not claimed. |
+| Durable Room, provider, Move/Trash, consent, Undo, receipt, cross-route, similarity, recovery and resource ownership | No changes to state stores, provider, media decision callbacks, permission, decoding, persistent cursor, comparison, Home/editor/Review/Settings or files. Visual state retains one bounded photo/labels per gesture; no new decoder, background task or animation instance. Previous full audit and tests apply to unchanged source, confirm with consolidated regression CI. | Exact 206 JVM (one new visual-only test across 8 width/direction combinations), same 38+31 native inventory, nine recovery, 135 frames, all compile/lint/Room/manifest/signatures/legacy ABI. |
+| Signed upgrade and publication | Increment candidate 0.1.8/code 9, actual already-published v0.1.7/code 8/schema 13 baseline from API exact tag `2add1351efaec9705f12682ddf2535dd5550bdd7`. Published APK digest `fbb47b761d3cf9e5927f582ae0ca830cbf3de2689a03c251703223925d44583d`, constructed 94-byte checksum line matches asset digest `da60cb772373f7acdf552fb93b4b48aa19c6f617fbd22d06a268b5945a8b3006`. v0.1.8 tag absent. Version, manifests, signer, upgrade fixture and mock expectations updated consistently, unchanged signer and actual baseline download/hash/ABI/install/publish gates. | Candidate-specific CI binary and compiled fixture checks; actual signed 8→9 install/launch and fixture preservation only in Phase 4 after Phase 3 sign-off, no tag overwrite. |
+
+Local host actual checks: 109/109 across 12 suites, including upgraded signer/upgrade mocks, named source inventories, recovery/visual harnesses and audit gate tests; emulator command preflight, Python AST, Bash syntax, whitespace PASS. Independent numeric surrogate matched 8 width/direction examples, not Kotlin execution. No local Kotlin/Android SDK/Gradle; new compile, JVM/native, visual and signed release are NOT_RUN until CI. Previous v0.1.7 #177/#11 passed; no inference of new validation. Audit held PENDING with one unresolved verification gate D06 until exact-source functional evidence and independent visual reconciliation. No private data committed. Next deliberate final batch ci-emulator advance; no separate release approval needed after Phase 3 PASS.
 
 ## 2026-12-02 — v0.1.7 real-device recording follow-up (visual refinement proposal, not implementation)
 

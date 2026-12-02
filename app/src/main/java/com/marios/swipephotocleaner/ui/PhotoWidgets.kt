@@ -40,11 +40,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -66,6 +68,7 @@ import androidx.compose.animation.core.tween
 import com.marios.swipephotocleaner.core.SwipeAxis
 import com.marios.swipephotocleaner.core.SwipeGesturePolicy
 import com.marios.swipephotocleaner.core.SwipeRelease
+import com.marios.swipephotocleaner.core.swipeChoiceOpacity
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.PairDifferences
@@ -613,6 +616,8 @@ fun SwipePhoto(
     var dragX by remember { mutableFloatStateOf(0f) }
     var dragY by remember { mutableFloatStateOf(0f) }
     var dragAxis by remember { mutableStateOf<SwipeAxis?>(null) }
+    // Visual identity only: a stale drag cannot label a replacement photo or pair.
+    var choiceOwner by remember { mutableStateOf<Triple<GalleryPhoto, String, String>?>(null) }
     val release = remember { Animatable(0f) }
     val releaseY = remember { Animatable(0f) }
     val latestNext by rememberUpdatedState(nextPhoto)
@@ -782,6 +787,7 @@ fun SwipePhoto(
                             gestureStarted = !departing && !returning && matchesCurrent()
                             decodedAtStart = gestureStarted && latestBitmap != null
                             if (gestureStarted) {
+                                choiceOwner = if (decodedAtStart) Triple(foreground, displayLeftName, displayRightName) else null
                                 dragX = 0f
                                 dragY = 0f
                                 dragAxis = null
@@ -855,6 +861,7 @@ fun SwipePhoto(
                         onSwipeCancel = { settleBack() },
                         onSwipeInterrupted = {
                             gestureStarted = false
+                            choiceOwner = null
                             dragX = 0f
                             dragY = 0f
                             dragAxis = null
@@ -878,6 +885,11 @@ fun SwipePhoto(
         ) {
             // Pointer coordinates belong to the fixed viewport above, never to
             // the translating/rotating card below.
+            val effectiveX = (if (dragAxis == SwipeAxis.HORIZONTAL) dragX else 0f) + release.value
+            val horizontalFeedback = abs(effectiveX) > 12f &&
+                (departing || returning || dragAxis == SwipeAxis.HORIZONTAL)
+            val isRight = effectiveX > 0f
+            val tint = if (!keepTrashMode) PairDestinationTint else if (isRight) Color(0xFF188A4F) else Color(0xFFB32632)
             Box(
                 Modifier.fillMaxSize()
                     .graphicsLayer {
@@ -903,60 +915,60 @@ fun SwipePhoto(
                     OriginalDecodeRetry(original.failed || detailed.failed, { retry++ },
                         Modifier.align(Alignment.BottomCenter))
                 }
-                val effectiveX = (if (dragAxis == SwipeAxis.HORIZONTAL) dragX else 0f) + release.value
-                // Vertical browsing remains visually neutral and never selects a destination.
-                if (abs(effectiveX) > 12f && (departing || returning || dragAxis == SwipeAxis.HORIZONTAL)) {
-                    val isRight = effectiveX > 0f
-                    val tint = if (!keepTrashMode) PairDestinationTint else if (isRight) Color(0xFF188A4F) else Color(0xFFB32632)
-                    val strength = (abs(effectiveX) / (cardWidthPx * 0.30f))
-                        .coerceIn(0f, 1f)
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(
-                                0f to tint.copy(alpha = 0.65f * strength),
-                                0.38f to tint.copy(alpha = 0.36f * strength),
-                                0.72f to tint.copy(alpha = 0.13f * strength),
-                                1f to tint.copy(alpha = 0.05f * strength)
-                            )
-                        ),
-                        contentAlignment = Alignment.TopCenter
+                // Keep the existing tint on the moving photo; only the name
+                // leaves this translating, rotating, clipped graphics layer.
+                if (horizontalFeedback) {
+                    val strength = (abs(effectiveX) / (cardWidthPx * 0.30f)).coerceIn(0f, 1f)
+                    Box(Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            0f to tint.copy(alpha = 0.65f * strength),
+                            0.38f to tint.copy(alpha = 0.36f * strength),
+                            0.72f to tint.copy(alpha = 0.13f * strength),
+                            1f to tint.copy(alpha = 0.05f * strength)
+                        )
+                    ))
+                }
+            }
+            // A sibling in the stationary viewport. No drag-dependent measurement,
+            // scale, rotation, translation, pointer handler or decision callback.
+            val ownerMatches = choiceOwner?.let {
+                it.first == foreground && it.second == displayLeftName && it.third == displayRightName
+            } == true
+            val choiceAlpha = if (horizontalFeedback && offsetY == 0f && zoom <= 1f &&
+                latestBitmap != null && ownerMatches) {
+                swipeChoiceOpacity(effectiveX, cardWidthPx, departing)
+            } else 0f
+            if (choiceAlpha > 0f) {
+                val name = if (isRight) displayRightName else displayLeftName
+                // Physical left/right arrows should not reverse under an RTL locale.
+                // The exact name remains a separate accessible text node.
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(
+                        Modifier.align(Alignment.TopCenter)
+                            .padding(top = 24.dp, start = 16.dp, end = 16.dp)
+                            .widthIn(max = 280.dp)
+                            .graphicsLayer { alpha = choiceAlpha }
+                            .background(if (keepTrashMode && isRight) Color(0xFF126E40) else tint, RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Fit the label to the remaining visible strip rather than
-                        // translating a full-width row through the card's own clip.
-                        // Reserve extra space for rotation near the top of the card.
-                        val visibleFraction = (1f - abs(effectiveX) / cardWidthPx * 1.35f)
-                            .coerceIn(0.30f, 1f)
-                        val maxLabelShift = cardWidthPx * (1f - visibleFraction) / 2f
-                        val labelShift = (-effectiveX * 0.65f)
-                            .coerceIn(-maxLabelShift, maxLabelShift)
-                        val labelScale = 0.65f + 0.35f * visibleFraction
-                        Row(
-                            Modifier.fillMaxWidth(visibleFraction).statusBarsPadding()
-                                .padding(start = 8.dp, end = 8.dp, top = 64.dp)
-                                .graphicsLayer { translationX = labelShift },
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                if (isRight) displayRightName else displayLeftName,
-                                color = Color.White,
-                                style = MaterialTheme.typography.headlineLarge.copy(
-                                    fontSize = MaterialTheme.typography.headlineLarge.fontSize * labelScale,
-                                    lineHeight = MaterialTheme.typography.headlineLarge.lineHeight * labelScale,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    shadow = Shadow(
-                                        color = Color.Black.copy(alpha = 0.65f),
-                                        offset = Offset(0f, 2f),
-                                        blurRadius = 7f
-                                    )
-                                ),
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.widthIn(max = 260.dp)
-                                    .testTag("sortChoice:${foreground.uri}"),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        if (!isRight) Text("←", color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(end = 8.dp).clearAndSetSemantics {})
+                        Text(
+                            name,
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f, fill = false)
+                                .testTag("sortChoice:${foreground.uri}"),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (isRight) Text("→", color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(start = 8.dp).clearAndSetSemantics {})
                     }
                 }
             }

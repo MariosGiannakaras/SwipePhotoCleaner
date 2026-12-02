@@ -42,3 +42,15 @@ object SwipeGesturePolicy {
         x.isFinite() && y.isFinite() && width.isFinite() && height.isFinite() &&
             width > 0f && height > 0f
 }
+
+/** Visual-only progress. A held drag stays legible even near the viewport edge;
+ * the accepted outgoing card fades the indicator toward the end of its exit.
+ * Never use this value as a classification threshold. */
+fun swipeChoiceOpacity(offsetX: Float, width: Float, departing: Boolean): Float {
+    if (!offsetX.isFinite() || !width.isFinite() || width <= 0f) return 0f
+    val distance = abs(offsetX)
+    val neutral = maxOf(12f, width * .035f)
+    val reveal = ((distance - neutral) / (width * .10f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+    val exit = if (departing) ((1f - distance / width) / .24f).coerceIn(0f, 1f) else 1f
+    return reveal * exit
+}

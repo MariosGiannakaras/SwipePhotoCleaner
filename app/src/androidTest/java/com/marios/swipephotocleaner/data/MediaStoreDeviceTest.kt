@@ -4329,7 +4329,7 @@ class MediaStoreDeviceTest {
      * Pixel-backed overlay positioning check, independent of constantly
      * recreating UiAutomator accessibility nodes during an active drag.
      * The test fixture is solid blue; near-white text should be visible in
-     * the upper portion of the moving card (as in the swipe reference),
+     * the upper portion of the stationary viewport,
      * not clipped offscreen at either departing edge.
      */
     private fun assertDraggedLabelIsVisiblyOnScreen(right: Boolean, stage: Rect) {
@@ -4400,7 +4400,7 @@ class MediaStoreDeviceTest {
         val dao = AppDatabase.get(context).dao()
         val pair = FolderPair(
             leftPath = "Pictures/M07DragLeft/",
-            rightPath = "Pictures/M07DragRight/",
+            rightPath = "Pictures/M07DragRight multiword destination/",
             showLeftSource = false,
             showRightSource = false
         )
@@ -4439,7 +4439,7 @@ class MediaStoreDeviceTest {
                         }
                     }
                     val sign = if (right) 1f else -1f
-                    val label = if (right) "M07DragRight" else "M07DragLeft"
+                    val label = if (right) "M07DragRight multiword destination" else "M07DragLeft"
                     val capture = if (right) "sort-drag-right" else "sort-drag-left"
                     // The real user interaction is to drag back to the photo's
                     // original position before lifting the finger. Android's
@@ -4449,21 +4449,58 @@ class MediaStoreDeviceTest {
                     inject(MotionEvent.ACTION_DOWN, x)
                     pointerDown = true
                     try {
-                        for (step in 1..5) {
+                        // Start promptly across touch slop, then observe the exact
+                        // tagged leaf at two held displacements. Each snapshot is
+                        // fresh and must agree with the live viewport identity.
+                        inject(MotionEvent.ACTION_MOVE, x + sign * width * .09f)
+                        for (step in 3..4) {
                             SystemClock.sleep(65)
-                            inject(MotionEvent.ACTION_MOVE, x + sign * width * step * 0.045f)
+                            inject(MotionEvent.ACTION_MOVE, x + sign * width * step * .045f)
                         }
-                        // UiAutomator accessibility nodes can turn stale while
-                        // Compose recomposes the held overlay. Assert the live
-                        // text's presence without materializing a UiObject2 or
-                        // eagerly iterating the accessibility tree for diagnostics.
-                        assertTrue("Destination overlay missing during $label drag",
-                            device.wait(Until.hasObject(By.text(label)), 8000) == true)
+                        fun heldBounds(expectedLabel: String): Rect {
+                            val tag = "sortChoice:$uri"
+                            val cardTag = "sortPhoto:$uri"
+                            val deadline = SystemClock.uptimeMillis() + 8_000L
+                            var last = ""
+                            do {
+                                val nodes = freshNativeNodes(setOf(cardTag, tag))
+                                val card = nodes[cardTag]
+                                val indicator = nodes[tag]
+                                last = "$card / $indicator"
+                                if (card?.stateDescription == "Dragging" && indicator != null && indicator.text == expectedLabel &&
+                                    photoStage.contains(indicator.bounds) && indicator.bounds.width() > 0 &&
+                                    indicator.bounds.height() > 0) return indicator.bounds
+                                SystemClock.sleep(120)
+                            } while (SystemClock.uptimeMillis() < deadline)
+                            throw AssertionError("Missing live stationary choice $expectedLabel: $last")
+                        }
+                        val first = heldBounds(label)
+                        for (step in 5..7) {
+                            SystemClock.sleep(65)
+                            inject(MotionEvent.ACTION_MOVE, x + sign * width * step * .045f)
+                        }
+                        val second = heldBounds(label)
+                        assertEquals("Destination name must not reflow, resize or shift with displacement", first, second)
                         captureVisualEvidence(capture)
                         assertDraggedLabelIsVisiblyOnScreen(right, photoStage)
-                        for (step in 4 downTo 0) {
+                        for (step in 6 downTo 0) {
                             SystemClock.sleep(65)
-                            inject(MotionEvent.ACTION_MOVE, x + sign * width * step * 0.045f)
+                            inject(MotionEvent.ACTION_MOVE, x + sign * width * step * .045f)
+                        }
+                        if (right) {
+                            // Reverse the same still-held gesture across neutral.
+                            // The old destination must not label the opposite side.
+                            assertTrue("Choice remains at neutral before reversal",
+                                device.wait(Until.gone(By.res("sortChoice:$uri")), 8_000) == true)
+                            for (step in 1..4) {
+                                SystemClock.sleep(65)
+                                inject(MotionEvent.ACTION_MOVE, x - width * step * .045f)
+                            }
+                            heldBounds("M07DragLeft")
+                            for (step in 3 downTo 0) {
+                                SystemClock.sleep(65)
+                                inject(MotionEvent.ACTION_MOVE, x - width * step * .045f)
+                            }
                         }
                         inject(MotionEvent.ACTION_UP, x)
                         pointerDown = false
@@ -4487,7 +4524,7 @@ class MediaStoreDeviceTest {
                 dragAndCancel(right = false)
                 assertTrue("Cancelled drag must leave gallery item visible",
                     device.hasObject(By.desc("Photo")))
-                println("M07_SORT_DRAG_OVERLAYS cancelled left/right verified")
+                println("M07_SORT_DRAG_OVERLAYS stable bounds, reversal and cancelled left/right verified")
             }
         } finally {
             dao.removePending(listOf(uri.toString()))

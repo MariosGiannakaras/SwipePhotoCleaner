@@ -49,4 +49,27 @@ class SwipeGesturePolicyTest {
         assertEquals(SwipeRelease.CANCEL, SwipeGesturePolicy.classify(240f, 0f, 0f, 1000f))
         assertEquals(SwipeRelease.CANCEL, SwipeGesturePolicy.classify(240f, 0f, 800f, Float.POSITIVE_INFINITY))
     }
+    @Test fun swipeChoiceOpacityTracksDragWithoutChangingClassification() {
+        for (width in listOf(320f, 800f, 1080f, 1920f)) {
+            for (sign in listOf(-1f, 1f)) {
+                assertEquals(0f, swipeChoiceOpacity(0f, width, false), 0f)
+                assertEquals(0f, swipeChoiceOpacity(12f * sign, width, false), 0f)
+                assertEquals(0f, swipeChoiceOpacity(width * .03f * sign, width, false), 0f)
+                val partial = swipeChoiceOpacity(width * .06f * sign, width, false)
+                assertTrue(partial > 0f && partial < 1f)
+                assertEquals(1f, swipeChoiceOpacity(width * .18f * sign, width, false), 0f)
+                assertEquals(1f, swipeChoiceOpacity(width * .95f * sign, width, false), 0f)
+                assertEquals(1f, swipeChoiceOpacity(width * .50f * sign, width, true), 0f)
+                assertEquals(.5f, swipeChoiceOpacity(width * .88f * sign, width, true), .001f)
+                assertEquals(0f, swipeChoiceOpacity(width * sign, width, true), 0f)
+                assertEquals(SwipeRelease.CANCEL, SwipeGesturePolicy.classify(width * .18f * sign, 0f, width, 2400f))
+                assertEquals(if (sign < 0f) SwipeRelease.LEFT else SwipeRelease.RIGHT,
+                    SwipeGesturePolicy.classify(width * .30f * sign, 0f, width, 2400f))
+            }
+        }
+        assertEquals(0f, swipeChoiceOpacity(Float.NaN, 800f, false), 0f)
+        assertEquals(0f, swipeChoiceOpacity(100f, 0f, true), 0f)
+        assertEquals(0f, swipeChoiceOpacity(100f, Float.POSITIVE_INFINITY, false), 0f)
+    }
+
 }

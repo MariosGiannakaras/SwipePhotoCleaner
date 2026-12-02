@@ -2,7 +2,7 @@
 
 ## Standing release authorization — 2026-12-01 (latest)
 
-User explicitly removed the separate APK approval ("Βγάλε την έγκριση προχώρα κανονικά"). This supersedes historical human release holds below, until an explicit new hold. The next corrective candidate is v0.1.7/versionCode 8, with the actual distributed v0.1.6/versionCode 7 baseline (2026-12-02). Keep Phase 1–3 audit and signed install/upgrade/publish gates unchanged. Deliberately advance `ci-release` nonforce to the exact current audited main only after changed-input revalidation and independent sign-off; ordinary main pushes, PRs and schedules never publish. Manual dispatch on main is a fallback. Do not reuse a release tag, replace the signing identity, or remove Android consent. No separate approval is needed.
+User explicitly removed the separate APK approval ("Βγάλε την έγκριση προχώρα κανονικά"). This supersedes historical human release holds below, until an explicit new hold. The next corrective candidate is v0.1.8/versionCode 9 (D06 swipe destination indicator only), with the actual distributed v0.1.7/versionCode 8 baseline (2026-12-02). Keep Phase 1–3 audit and signed install/upgrade/publish gates unchanged. Deliberately advance `ci-release` nonforce to the exact current audited main only after changed-input revalidation and independent sign-off; ordinary main pushes, PRs and schedules never publish. Manual dispatch on main is a fallback. Do not reuse a release tag, replace the signing identity, or remove Android consent. No separate approval is needed.
 
 ## 2026-12-01 — interaction and background continuity
 

@@ -75,7 +75,7 @@ jobs:
       - name: Verify final merged release manifest (no APK)
         if: matrix.lane == 'connected'
         run: |
-          python3 tools/verify-release-manifest.py --merged-dir app/build/intermediates --code 8 --version 0.1.7 --merger-report app/build/outputs/logs/manifest-merger-release-report.txt
+          python3 tools/verify-release-manifest.py --merged-dir app/build/intermediates --code 9 --version 0.1.8 --merger-report app/build/outputs/logs/manifest-merger-release-report.txt
       - name: Check compiled AndroidJUnit4 test method signatures
         if: matrix.lane == 'connected'
         run: python3 tools/check-android-test-signatures.py
@@ -89,7 +89,7 @@ jobs:
         id: jvm_summary
         if: always() && matrix.lane == 'connected'
         shell: bash
-        run: python3 tools/summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 205 --reports app/build/test-results/testDebugUnitTest
+        run: python3 tools/summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 206 --reports app/build/test-results/testDebugUnitTest
       # Step outputs in the next step's name are readable via the Jobs API
       # even when the full (PNG-heavy) job logs cannot be retrieved.
       - name: 'JVM evidence ${{ steps.jvm_summary.outputs.counts }}'
@@ -225,7 +225,7 @@ jobs:
         run: python3 tools/check-release-upgrade-abi.py
       - name: Verify actual ephemeral debug APK manifest
         if: github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected'
-        run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 8 --version 0.1.7 --debug
+        run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 9 --version 0.1.8 --debug
       - name: Run on actual Android 37 MediaStore in disposable emulator
         if: github.ref == 'refs/heads/ci-emulator'
         uses: reactivecircus/android-emulator-runner@v2
