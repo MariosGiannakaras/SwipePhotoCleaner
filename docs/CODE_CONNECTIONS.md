@@ -361,7 +361,7 @@ No indexed executable declarations/calls (resource, text or data file).
 
 ## F008 — `STATUS.md`
 
-607,330 bytes; SHA-256 `e61b23623a8e2a8dd384a283ab69b18ac42664d0f2bd8c375d390cb9eb737c30`.
+607,645 bytes; SHA-256 `520f6a578d97c0ef93f83936505df525070711958778975b8c9e579ff4f54184`.
 
 No indexed executable declarations/calls (resource, text or data file).
 
@@ -7977,7 +7977,7 @@ Declarations: `WorkflowPresentationTest` (6); `action` (19); `quickUndoNeverCros
 
 ## F113 — `docs/UI_CONCEPTS.md`
 
-50,806 bytes; SHA-256 `698f84eccc23d948241bc600fbad124c6219e073637fbc0ccc7b0e4ed1a75875`.
+51,562 bytes; SHA-256 `370e4609a3d9d21b939a9dd0781b89181e6ebfa0e8dc791cc9ec5fb850be4439`.
 
 No indexed executable declarations/calls (resource, text or data file).
 
