@@ -464,9 +464,9 @@ private fun HomeMode(modifier: Modifier, title: String,
 }
 
 @Composable
-private fun PendingBadge(count: Int) {
+private fun PendingBadge(count: Int, modifier: Modifier = Modifier) {
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("$count pending", style = MaterialTheme.typography.labelMedium,
+        Text("$count pending", modifier = modifier, style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(14.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -504,7 +504,7 @@ private fun DestinationCard(
         Column(Modifier.weight(1f), horizontalAlignment = if (mirrored) Alignment.End else Alignment.Start) {
             Text(name, style = MaterialTheme.typography.titleSmall,
                 textAlign = if (mirrored) TextAlign.End else TextAlign.Start)
-            Text(path, style = MaterialTheme.typography.labelSmall,
+            Text(path, modifier = Modifier.testTag("folderPath:$path"), style = MaterialTheme.typography.labelSmall,
                 textAlign = if (mirrored) TextAlign.End else TextAlign.Start,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -518,7 +518,7 @@ private fun DestinationCard(
                 if (!left) { cover(); arrow() }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically) { PendingBadge(count) }
+                verticalAlignment = Alignment.CenterVertically) { PendingBadge(count, Modifier.testTag("folderPending:$path")) }
         }
     } else {
         Row(clickable.padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -526,7 +526,7 @@ private fun DestinationCard(
             arrow()
             cover()
             identity(false)
-            PendingBadge(count)
+            PendingBadge(count, Modifier.testTag("folderPending:$path"))
         }
     }
 }

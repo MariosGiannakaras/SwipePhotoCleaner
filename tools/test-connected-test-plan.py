@@ -87,6 +87,8 @@ exit 99
 case "$*" in
   *"logcat -v brief -s"*)
     echo "I/SPC_SIMILARITY: gallery_correction_saved"
+    echo "I/SPC_M07_GESTURE: held first move"
+    for i in {1..165}; do echo "irrelevant synthetic vendor noise"; done
     touch "$FAKE_STATE/trace-ready"
     exec sleep 60 ;;
   *"logcat -b crash"*) echo "synthetic crash buffer"; exit 1 ;;
@@ -121,6 +123,9 @@ exec "$FAKE_PYTHON" "$@"
                                  FAKE_RESULT=str(exit_code), RUNNER_TEMP=str(root)))
                     self.assertEqual(result.returncode, exit_code, result.stdout + result.stderr)
                     self.assertEqual((root / "invocations").read_text().splitlines(), ["run"])
+                    gesture = result.stdout.split("M07_GESTURE_PHASE_TRACE_BEGIN", 1)[1].split("M07_GESTURE_PHASE_TRACE_END", 1)[0]
+                    self.assertIn("held first move", gesture)
+                    self.assertNotIn("vendor noise", gesture)
                     self.assertIn("M07_SIMILARITY_PHASE_TRACE_BEGIN", result.stdout)
                     self.assertIn("gallery_correction_saved", result.stdout)
                     self.assertIn("M07_SIMILARITY_PHASE_TRACE_END", result.stdout)

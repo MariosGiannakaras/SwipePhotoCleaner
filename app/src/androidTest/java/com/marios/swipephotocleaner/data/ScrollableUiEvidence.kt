@@ -96,6 +96,7 @@ internal fun findVisibleListNode(
 internal data class NativeNodeSnapshot(
     val bounds: Rect,
     val description: String?,
+    val text: String?,
     val stateDescription: String?,
     val enabled: Boolean,
     val clickable: Boolean,
@@ -120,7 +121,7 @@ internal fun freshNativeNodes(tags: Set<String>): Map<String, NativeNodeSnapshot
                 val checked = if (Build.VERSION.SDK_INT >= 36)
                     node.checked == AccessibilityNodeInfo.CHECKED_STATE_TRUE else node.isChecked
                 val snapshot = NativeNodeSnapshot(bounds, node.contentDescription?.toString(),
-                    node.stateDescription?.toString(), node.isEnabled, node.isClickable,
+                    node.text?.toString(), node.stateDescription?.toString(), node.isEnabled, node.isClickable,
                     node.isCheckable, checked, node.isSelected)
                 if (found.put(tag, snapshot) != null) duplicates.add(tag)
             }

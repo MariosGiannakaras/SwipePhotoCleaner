@@ -5304,8 +5304,28 @@ class MediaStoreDeviceTest {
             dao.saveProgress(cursor(pairKey, 0))
             dao.saveProgress(cursor(keepKey, 0))
 
+            fun awaitReady(index: Int): NativeNodeSnapshot {
+                val tag = "sortPhoto:${ordered[index].uri}"
+                val deadline = SystemClock.uptimeMillis() + 12_000L
+                var previous: NativeNodeSnapshot? = null
+                var last: NativeNodeSnapshot? = null
+                do {
+                    last = freshNativeNodes(setOf(tag))[tag]
+                    if (last != null && last.enabled && last.stateDescription == "Ready to swipe" &&
+                        last.bounds.centerX() in 0 until device.displayWidth &&
+                        last.bounds.centerY() in 0 until device.displayHeight) {
+                        if (last == previous) return last
+                        previous = last
+                    } else previous = null
+                    SystemClock.sleep(150)
+                } while (SystemClock.uptimeMillis() < deadline)
+                runCatching { captureVisualEvidence("sort-held-choice-diagnostic", awaitIdle = false) }
+                throw AssertionError("Current photo $index never became swipe-ready: $last; " +
+                    foregroundSnapshot(device))
+            }
             fun awaitShade(index: Int, label: String) {
                 stage("await frame: $label")
+                awaitReady(index)
                 val shade = expectedShade.getValue(ordered[index].uri)
                 val deadline = SystemClock.uptimeMillis() + 12_000
                 var lastPixel = Color.BLACK
@@ -5391,10 +5411,15 @@ class MediaStoreDeviceTest {
                 awaitCursor(keepKey, 0)
                 assertNoDecisions()
 
-                fun heldChoice(right: Boolean) {
-                    stage("held gesture: right=$right")
-                    val x = device.displayWidth * .5f
-                    val y = device.displayHeight * .52f
+                fun heldChoice(index: Int, right: Boolean) {
+                    val viewport = awaitReady(index).bounds
+                    val uri = ordered[index].uri
+                    val cardTag = "sortPhoto:$uri"
+                    val choiceTag = "sortChoice:$uri"
+                    stage("held gesture: index=$index right=$right viewport=$viewport")
+                    val x = viewport.exactCenterX()
+                    val y = viewport.exactCenterY()
+                    val width = viewport.width().toFloat()
                     val sign = if (right) 1f else -1f
                     val downTime = SystemClock.uptimeMillis()
                     fun inject(action: Int, atX: Float) {
@@ -5405,21 +5430,44 @@ class MediaStoreDeviceTest {
                         } finally { event.recycle() }
                     }
                     var pointerDown = false
-                    inject(MotionEvent.ACTION_DOWN, x)
-                    pointerDown = true
                     try {
-                        for (step in 1..5) {
+                        inject(MotionEvent.ACTION_DOWN, x)
+                        pointerDown = true
+                        // Cross touch slop promptly; a delayed first movement can
+                        // instead trigger the intentional photo-information hold.
+                        inject(MotionEvent.ACTION_MOVE, x + sign * width * .09f)
+                        stage("held first move: ${SystemClock.uptimeMillis() - downTime}ms after down")
+                        for (step in 3..5) {
                             SystemClock.sleep(65)
-                            inject(MotionEvent.ACTION_MOVE, x + sign * device.displayWidth * step * .045f)
+                            inject(MotionEvent.ACTION_MOVE, x + sign * width * step * .045f)
                         }
                         val label = if (right) "Keep" else "Trash"
-                        assertTrue("Held $label overlay missing",
-                            device.wait(Until.hasObject(By.text(label)), 8_000) == true)
+                        val deadline = SystemClock.uptimeMillis() + 8_000L
+                        var diagnostic = "No fresh native nodes"
+                        var confirmed = false
+                        do {
+                            val nodes = freshNativeNodes(setOf(cardTag, choiceTag))
+                            val card = nodes[cardTag]
+                            val choice = nodes[choiceTag]
+                            diagnostic = "card=$card; choice=$choice"
+                            if (card != null && card.stateDescription == "Dragging" &&
+                                choice != null && choice.text == label &&
+                                viewport.contains(choice.bounds.centerX(), choice.bounds.centerY())) {
+                                confirmed = true
+                                break
+                            }
+                            SystemClock.sleep(150)
+                        } while (SystemClock.uptimeMillis() < deadline)
+                        if (!confirmed) {
+                            stage("held $label overlay missing: $diagnostic")
+                            runCatching { captureVisualEvidence("sort-held-choice-diagnostic", awaitIdle = false) }
+                            throw AssertionError("Held $label overlay missing: $diagnostic; " +
+                                foregroundSnapshot(device))
+                        }
                         stage("capture held overlay: $label")
-                        // The overlay is already confirmed visible. Do not wait for UI idle
-                        // while the native pointer remains down; retain the exact held frame.
+                        // Do not wait for UI idle while the native pointer remains down.
                         captureVisualEvidence(if (right) "keep-held" else "trash-held", awaitIdle = false)
-                        val finish = x + sign * device.displayWidth * .35f
+                        val finish = x + sign * width * .35f
                         inject(MotionEvent.ACTION_MOVE, finish)
                         inject(MotionEvent.ACTION_UP, finish)
                         pointerDown = false
@@ -5428,13 +5476,13 @@ class MediaStoreDeviceTest {
                     }
                 }
 
-                heldChoice(right = true)
+                heldChoice(index = 0, right = true)
                 awaitShade(1, "after Keep")
                 awaitCursor(keepKey, 1)
                 assertNotNull(dao.keptFor(ordered[0].uri.toString()))
                 assertNull(dao.pendingFor(ordered[0].uri.toString()))
                 captureVisualEvidence("keep-settled")
-                heldChoice(right = false)
+                heldChoice(index = 1, right = false)
                 awaitShade(2, "after Trash")
                 awaitCursor(keepKey, 2)
                 assertEquals("trash", dao.pendingFor(ordered[1].uri.toString())?.target)
@@ -5602,6 +5650,8 @@ class MediaStoreDeviceTest {
                 fun coverPoint(path: String, pending: Int): Pair<Int, Int> {
                     val cardTag = "folderPreview:$path"
                     val coverTag = "folderCover:$path"
+                    val pathTag = "folderPath:$path"
+                    val pendingTag = "folderPending:$path"
                     // Locate the exact current destination, then read the
                     // card/cover/list together. Independent UiObject2 bounds
                     // can refer to different generations during recomposition.
@@ -5612,30 +5662,40 @@ class MediaStoreDeviceTest {
                         throw failure
                     }
                     val deadline = SystemClock.uptimeMillis() + 8_000L
-                    var previous: Pair<Rect, Rect>? = null
+                    var previous: List<NativeNodeSnapshot>? = null
                     var diagnostic = "No fresh native nodes"
                     do {
-                        val nodes = freshNativeNodes(setOf(cardTag, coverTag, "homeList"))
+                        val nodes = freshNativeNodes(setOf(cardTag, coverTag, pathTag, pendingTag, "homeList"))
                         val card = nodes[cardTag]
                         val thumb = nodes[coverTag]
-                        val viewport = nodes["homeList"]?.bounds
-                        diagnostic = "card=$card; cover=$thumb; list=$viewport"
-                        if (card != null && thumb != null && viewport != null &&
+                        val pathNode = nodes[pathTag]
+                        val pendingNode = nodes[pendingTag]
+                        val list = nodes["homeList"]
+                        diagnostic = "card=$card; cover=$thumb; path=$pathNode; pending=$pendingNode; list=$list"
+                        if (card != null && thumb != null && list != null &&
+                            pathNode != null && pendingNode != null &&
                             card.enabled && card.clickable &&
-                            card.description?.contains("$path · $pending pending") == true &&
+                            pathNode.text == path && pendingNode.text == "$pending pending" &&
                             thumb.stateDescription == (if (pending == 0) "Empty cover" else "Folder cover")) {
+                            val viewport = list.bounds
+                            fun inCard(node: NativeNodeSnapshot): Boolean {
+                                val x = node.bounds.centerX()
+                                val y = node.bounds.centerY()
+                                return card.bounds.contains(x, y) && viewport.contains(x, y)
+                            }
                             val x = thumb.bounds.centerX()
                             val y = thumb.bounds.centerY()
                             val area = Rect(thumb.bounds)
                             // The sampling point must be in the actual visible
                             // intersection. A clipped edge need not be fully
                             // contained by the accessibility card rectangle.
-                            if (area.intersect(card.bounds) && area.intersect(viewport) &&
+                            if (inCard(pathNode) && inCard(pendingNode) &&
+                                area.intersect(card.bounds) && area.intersect(viewport) &&
                                 area.contains(x, y) && x in 0 until device.displayWidth &&
                                 y in 0 until device.displayHeight) {
-                                val geometry = card.bounds to thumb.bounds
-                                if (geometry == previous) return x to y
-                                previous = geometry
+                                val current = listOf(card, thumb, pathNode, pendingNode, list)
+                                if (current == previous) return x to y
+                                previous = current
                             } else previous = null
                         } else previous = null
                         SystemClock.sleep(150)

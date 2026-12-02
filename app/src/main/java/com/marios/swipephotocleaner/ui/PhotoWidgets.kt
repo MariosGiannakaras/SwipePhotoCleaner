@@ -729,7 +729,18 @@ fun SwipePhoto(
                     cardHeightPx = it.height.toFloat().coerceAtLeast(1f)
                     pan = bound(pan, zoom)
                 }
+                .testTag("sortPhoto:${foreground.uri}")
                 .semantics {
+                    // Report the actual viewport state, not the queued next
+                    // photo visible behind an outgoing or returning card.
+                    stateDescription = when {
+                        departing || returning || newestPhoto != foreground ||
+                            newestLeftName != displayLeftName || newestRightName != displayRightName -> "Settling"
+                        dragAxis != null || dragX != 0f || dragY != 0f -> "Dragging"
+                        zoom > 1f -> "Zoomed"
+                        latestBitmap == null -> "Photo loading"
+                        else -> "Ready to swipe"
+                    }
                     onLongClick(label = if (foreground.kind == MediaKind.VIDEO) "Video information" else "Photo information") {
                         if (newestPhoto == foreground && !departing && !returning) { latestInfo(foreground); true }
                         else false
@@ -940,7 +951,8 @@ fun SwipePhoto(
                                     )
                                 ),
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.widthIn(max = 260.dp),
+                                modifier = Modifier.widthIn(max = 260.dp)
+                                    .testTag("sortChoice:${foreground.uri}"),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )

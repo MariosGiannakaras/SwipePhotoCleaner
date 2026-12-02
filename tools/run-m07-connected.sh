@@ -12,6 +12,9 @@ cleanup() {
     wait "$log_pid" 2>/dev/null || true
     echo "M07_GESTURE_HOST_TRACE_BEGIN"
     tail -n 160 "$trace"
+    echo "M07_GESTURE_PHASE_TRACE_BEGIN"
+    grep -F "SPC_M07_GESTURE" "$trace" | tail -n 100 || true
+    echo "M07_GESTURE_PHASE_TRACE_END"
     echo "M07_SIMILARITY_PHASE_TRACE_BEGIN"
     grep -F "SPC_SIMILARITY" "$trace" | tail -n 30 || true
     echo "M07_SIMILARITY_PHASE_TRACE_END"
