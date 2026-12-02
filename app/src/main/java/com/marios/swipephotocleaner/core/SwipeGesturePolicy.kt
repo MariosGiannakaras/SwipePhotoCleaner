@@ -2,6 +2,7 @@ package com.marios.swipephotocleaner.core
 
 import kotlin.math.abs
 import kotlin.math.min
+import kotlin.math.sin
 
 enum class SwipeRelease { LEFT, RIGHT, NEXT, PREVIOUS, CANCEL }
 enum class SwipeAxis { HORIZONTAL, VERTICAL }
@@ -43,14 +44,21 @@ object SwipeGesturePolicy {
             width > 0f && height > 0f
 }
 
-/** Visual-only progress. A held drag stays legible even near the viewport edge;
- * the accepted outgoing card fades the indicator toward the end of its exit.
+/** Visual-only reveal and neutral return; the accepted card carries its label offscreen.
  * Never use this value as a classification threshold. */
-fun swipeChoiceOpacity(offsetX: Float, width: Float, departing: Boolean): Float {
+fun swipeChoiceOpacity(offsetX: Float, width: Float): Float {
     if (!offsetX.isFinite() || !width.isFinite() || width <= 0f) return 0f
     val distance = abs(offsetX)
     val neutral = maxOf(12f, width * .035f)
-    val reveal = ((distance - neutral) / (width * .10f).coerceAtLeast(1f)).coerceIn(0f, 1f)
-    val exit = if (departing) ((1f - distance / width) / .24f).coerceIn(0f, 1f) else 1f
-    return reveal * exit
+    return ((distance - neutral) / (width * .10f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+}
+
+const val SWIPE_CARD_MAX_TILT_DEGREES = 11f
+
+/** With center-pivot rotation, even the furthest rotated corner must leave the
+ * stationary viewport before replacing the opaque outgoing card. */
+fun swipeCardExitDistance(width: Float, height: Float): Float {
+    if (!width.isFinite() || !height.isFinite() || width <= 0f || height <= 0f) return 0f
+    val overhang = height * 0.5f * sin(SWIPE_CARD_MAX_TILT_DEGREES * Math.PI / 180.0).toFloat()
+    return width + overhang + 1f
 }

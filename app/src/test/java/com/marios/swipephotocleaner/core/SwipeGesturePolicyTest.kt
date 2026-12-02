@@ -52,24 +52,35 @@ class SwipeGesturePolicyTest {
     @Test fun swipeChoiceOpacityTracksDragWithoutChangingClassification() {
         for (width in listOf(320f, 800f, 1080f, 1920f)) {
             for (sign in listOf(-1f, 1f)) {
-                assertEquals(0f, swipeChoiceOpacity(0f, width, false), 0f)
-                assertEquals(0f, swipeChoiceOpacity(12f * sign, width, false), 0f)
-                assertEquals(0f, swipeChoiceOpacity(width * .03f * sign, width, false), 0f)
-                val partial = swipeChoiceOpacity(width * .06f * sign, width, false)
+                assertEquals(0f, swipeChoiceOpacity(0f, width), 0f)
+                assertEquals(0f, swipeChoiceOpacity(12f * sign, width), 0f)
+                assertEquals(0f, swipeChoiceOpacity(width * .03f * sign, width), 0f)
+                val partial = swipeChoiceOpacity(width * .06f * sign, width)
                 assertTrue(partial > 0f && partial < 1f)
-                assertEquals(1f, swipeChoiceOpacity(width * .18f * sign, width, false), 0f)
-                assertEquals(1f, swipeChoiceOpacity(width * .95f * sign, width, false), 0f)
-                assertEquals(1f, swipeChoiceOpacity(width * .50f * sign, width, true), 0f)
-                assertEquals(.5f, swipeChoiceOpacity(width * .88f * sign, width, true), .001f)
-                assertEquals(0f, swipeChoiceOpacity(width * sign, width, true), 0f)
+                assertEquals(1f, swipeChoiceOpacity(width * .18f * sign, width), 0f)
+                assertEquals(1f, swipeChoiceOpacity(width * .95f * sign, width), 0f)
+                assertEquals(1f, swipeChoiceOpacity(width * .50f * sign, width), 0f)
+                assertEquals(1f, swipeChoiceOpacity(width * .88f * sign, width), 0f)
+                assertEquals(1f, swipeChoiceOpacity(width * sign, width), 0f)
+                for (height in listOf(320f, 1000f, 2400f)) {
+                    val radians = SWIPE_CARD_MAX_TILT_DEGREES * Math.PI / 180.0
+                    val halfProjection = (width * kotlin.math.cos(radians) +
+                        height * kotlin.math.sin(radians)) / 2.0
+                    val exit = swipeCardExitDistance(width, height)
+                    assertTrue("Rotated card must fully clear viewport: $width x $height",
+                        exit - halfProjection > width / 2.0)
+                    assertEquals(1f, swipeChoiceOpacity(exit * sign, width), 0f)
+                }
                 assertEquals(SwipeRelease.CANCEL, SwipeGesturePolicy.classify(width * .18f * sign, 0f, width, 2400f))
                 assertEquals(if (sign < 0f) SwipeRelease.LEFT else SwipeRelease.RIGHT,
                     SwipeGesturePolicy.classify(width * .30f * sign, 0f, width, 2400f))
             }
         }
-        assertEquals(0f, swipeChoiceOpacity(Float.NaN, 800f, false), 0f)
-        assertEquals(0f, swipeChoiceOpacity(100f, 0f, true), 0f)
-        assertEquals(0f, swipeChoiceOpacity(100f, Float.POSITIVE_INFINITY, false), 0f)
+        assertEquals(0f, swipeChoiceOpacity(Float.NaN, 800f), 0f)
+        assertEquals(0f, swipeChoiceOpacity(100f, 0f), 0f)
+        assertEquals(0f, swipeChoiceOpacity(100f, Float.POSITIVE_INFINITY), 0f)
+        assertEquals(0f, swipeCardExitDistance(0f, 1000f), 0f)
+        assertEquals(0f, swipeCardExitDistance(800f, Float.NaN), 0f)
     }
 
 }

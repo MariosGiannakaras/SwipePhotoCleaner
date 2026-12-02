@@ -606,6 +606,8 @@ class SwipeReleaseDeviceTest {
                     try {
                         var blueCount = 0
                         var yellowCount = 0
+                        var opaqueBlueCount = 0
+                        var opaqueYellowCount = 0
                         var samples = 0
                         for (y in bitmap.height * 55 / 100 until bitmap.height * 80 / 100 step 8) {
                             for (x in bitmap.width / 10 until bitmap.width * 9 / 10 step 8) {
@@ -615,6 +617,8 @@ class SwipeReleaseDeviceTest {
                                 val b = android.graphics.Color.blue(pixel)
                                 if (b > r + 35 && b > g + 25) blueCount++
                                 if (r > 100 && g > 100 && b < 100) yellowCount++
+                                if (b >= 220 && r <= 40 && g <= 40) opaqueBlueCount++
+                                if (r >= 220 && g >= 220 && b <= 40) opaqueYellowCount++
                                 samples++
                             }
                         }
@@ -635,9 +639,14 @@ class SwipeReleaseDeviceTest {
                                 }
                             }
                         }
-                        diagnostics = "blue=$blueCount yellow=$yellowCount samples=$samples labelPixels=$lightLabelPixels"
+                        diagnostics = "blue=$blueCount yellow=$yellowCount opaqueBlue=$opaqueBlueCount " +
+                            "opaqueYellow=$opaqueYellowCount samples=$samples labelPixels=$lightLabelPixels"
                         valid = (!blue || blueCount > samples / 40) &&
                             (!yellow || yellowCount > samples / 40) &&
+                            // Two strongly saturated colors in the same early frame
+                            // prove the departing photo isn't blended with its neighbor.
+                            (!(blue && yellow && requireVisibleLabel) ||
+                                opaqueBlueCount > samples / 40 && opaqueYellowCount > samples / 40) &&
                             (!requireVisibleLabel || lightLabelPixels >= 20)
                     } finally {
                         bitmap.recycle()
@@ -694,7 +703,8 @@ class SwipeReleaseDeviceTest {
                     compose.onNodeWithText(label).assertExists()
                     capture("$prefix-early", blue = blue, yellow = yellow, requireVisibleLabel = true)
                     compose.mainClock.advanceTimeBy(64)
-                    compose.onNodeWithText(label).assertExists()
+                    // The title can already be geometrically offscreen by mid-exit.
+                    // It must not be redrawn in the stationary viewport.
                     capture("$prefix-mid")
                     compose.mainClock.advanceTimeBy(400)
                     compose.onAllNodesWithText(label).assertCountEquals(0)

@@ -40,11 +40,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -69,6 +70,8 @@ import com.marios.swipephotocleaner.core.SwipeAxis
 import com.marios.swipephotocleaner.core.SwipeGesturePolicy
 import com.marios.swipephotocleaner.core.SwipeRelease
 import com.marios.swipephotocleaner.core.swipeChoiceOpacity
+import com.marios.swipephotocleaner.core.swipeCardExitDistance
+import com.marios.swipephotocleaner.core.SWIPE_CARD_MAX_TILT_DEGREES
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.PairDifferences
@@ -806,8 +809,10 @@ fun SwipePhoto(
                                     SwipeRelease.LEFT, SwipeRelease.RIGHT -> {
                                         val right = action == SwipeRelease.RIGHT
                                         val startX = dragX
-                                        val targetX = if (right) size.width.toFloat()
-                                            else -size.width.toFloat()
+                                        val exitDistance = maxOf(abs(startX), swipeCardExitDistance(
+                                            size.width.toFloat(), size.height.toFloat()
+                                        ))
+                                        val targetX = if (right) exitDistance else -exitDistance
                                         // Never queue an image the user could not see at gesture start.
                                         val accepted = decodedAtStart && latestBitmap != null &&
                                             if (right) latestRight() else latestLeft()
@@ -889,20 +894,28 @@ fun SwipePhoto(
             val horizontalFeedback = abs(effectiveX) > 12f &&
                 (departing || returning || dragAxis == SwipeAxis.HORIZONTAL)
             val isRight = effectiveX > 0f
-            val tint = if (!keepTrashMode) PairDestinationTint else if (isRight) Color(0xFF188A4F) else Color(0xFFB32632)
+            val tint = if (!keepTrashMode) PairDestinationTint else if (isRight) Color(0xFF126E40) else Color(0xFFB32632)
+            val ownerMatches = choiceOwner?.let {
+                it.first == foreground && it.second == displayLeftName && it.third == displayRightName
+            } == true
+            val choiceAlpha = if (horizontalFeedback && offsetY == 0f && zoom <= 1f &&
+                latestBitmap != null && ownerMatches) {
+                swipeChoiceOpacity(effectiveX, cardWidthPx)
+            } else 0f
             Box(
                 Modifier.fillMaxSize()
                     .graphicsLayer {
                         val offset = (if (dragAxis == SwipeAxis.HORIZONTAL) dragX else 0f) + release.value
                         translationX = offset
                         translationY = offsetY
-                        rotationZ = (offset / size.width.coerceAtLeast(1f) * 11f)
-                            .coerceIn(-11f, 11f)
-                        // Reveal the next image as the outgoing card exits.
-                        alpha = 1f - (abs(release.value) / size.width.coerceAtLeast(1f)) * 0.45f
+                        rotationZ = (offset / size.width.coerceAtLeast(1f) * SWIPE_CARD_MAX_TILT_DEGREES)
+                            .coerceIn(-SWIPE_CARD_MAX_TILT_DEGREES, SWIPE_CARD_MAX_TILT_DEGREES)
+                        // An opaque card exposes the next photo around its edges,
+                        // never through the outgoing image or its letterbox.
                         shape = RoundedCornerShape(18.dp)
                         clip = abs(offset) > 8f
                     }
+                    .background(PhotoStage)
             ) {
                 GalleryBitmap(displayDecoded, Modifier.fillMaxSize().graphicsLayer {
                     scaleX = zoom
@@ -915,61 +928,47 @@ fun SwipePhoto(
                     OriginalDecodeRetry(original.failed || detailed.failed, { retry++ },
                         Modifier.align(Alignment.BottomCenter))
                 }
-                // Keep the existing tint on the moving photo; only the name
-                // leaves this translating, rotating, clipped graphics layer.
                 if (horizontalFeedback) {
                     val strength = (abs(effectiveX) / (cardWidthPx * 0.30f)).coerceIn(0f, 1f)
                     Box(Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
-                            0f to tint.copy(alpha = 0.65f * strength),
-                            0.38f to tint.copy(alpha = 0.36f * strength),
-                            0.72f to tint.copy(alpha = 0.13f * strength),
-                            1f to tint.copy(alpha = 0.05f * strength)
+                            0f to Color.Black.copy(alpha = 0.32f * strength),
+                            0.30f to Color.Black.copy(alpha = 0.06f * strength),
+                            0.55f to Color.Transparent
+                        )
+                    ).background(
+                        Brush.verticalGradient(
+                            0f to tint.copy(alpha = 0.88f * strength),
+                            0.20f to tint.copy(alpha = 0.62f * strength),
+                            0.48f to tint.copy(alpha = 0.16f * strength),
+                            0.70f to Color.Transparent
                         )
                     ))
                 }
-            }
-            // A sibling in the stationary viewport. No drag-dependent measurement,
-            // scale, rotation, translation, pointer handler or decision callback.
-            val ownerMatches = choiceOwner?.let {
-                it.first == foreground && it.second == displayLeftName && it.third == displayRightName
-            } == true
-            val choiceAlpha = if (horizontalFeedback && offsetY == 0f && zoom <= 1f &&
-                latestBitmap != null && ownerMatches) {
-                swipeChoiceOpacity(effectiveX, cardWidthPx, departing)
-            } else 0f
-            if (choiceAlpha > 0f) {
-                val name = if (isRight) displayRightName else displayLeftName
-                // Physical left/right arrows should not reverse under an RTL locale.
-                // The exact name remains a separate accessible text node.
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Row(
-                        Modifier.align(Alignment.TopCenter)
+                // The exact name is painted ON the card. Its width/type do not
+                // depend on drag distance. The trailing upper corner stays in
+                // view longer; text, tint and photo share the same transform.
+                if (choiceAlpha > 0f) {
+                    val name = if (isRight) displayRightName else displayLeftName
+                    val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
+                    val corner = if (isRight == ltr) Alignment.TopStart else Alignment.TopEnd
+                    val maxWidth = with(LocalDensity.current) { (cardWidthPx * 0.52f).toDp() }
+                    Text(
+                        name,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 5f)
+                        ),
+                        textAlign = if (isRight) TextAlign.Left else TextAlign.Right,
+                        modifier = Modifier.align(corner)
                             .padding(top = 24.dp, start = 16.dp, end = 16.dp)
-                            .widthIn(max = 280.dp)
+                            .widthIn(max = minOf(280.dp, maxWidth))
                             .graphicsLayer { alpha = choiceAlpha }
-                            .background(if (keepTrashMode && isRight) Color(0xFF126E40) else tint, RoundedCornerShape(14.dp))
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (!isRight) Text("←", color = Color.White,
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(end = 8.dp).clearAndSetSemantics {})
-                        Text(
-                            name,
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.weight(1f, fill = false)
-                                .testTag("sortChoice:${foreground.uri}"),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (isRight) Text("→", color = Color.White,
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(start = 8.dp).clearAndSetSemantics {})
-                    }
+                            .testTag("sortChoice:${foreground.uri}"),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

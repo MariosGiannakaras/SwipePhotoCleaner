@@ -4329,7 +4329,7 @@ class MediaStoreDeviceTest {
      * Pixel-backed overlay positioning check, independent of constantly
      * recreating UiAutomator accessibility nodes during an active drag.
      * The test fixture is solid blue; near-white text should be visible in
-     * the upper portion of the stationary viewport,
+     * the upper portion of the moving card within the stationary viewport,
      * not clipped offscreen at either departing edge.
      */
     private fun assertDraggedLabelIsVisiblyOnScreen(right: Boolean, stage: Rect) {
@@ -4367,7 +4367,7 @@ class MediaStoreDeviceTest {
                     whiteSamples >= 20
                 )
                 // A center-band-only assertion passed even when long text or
-                // the arrow was visibly cut off at the left/right display edge.
+                // a label was visibly cut off at the left/right display edge.
                 val edgeWidth = (stage.width() * 0.025f).toInt().coerceAtLeast(1)
                 var edgeWhiteSamples = 0
                 for (y in y0 until y1 step 3) {
@@ -4381,7 +4381,7 @@ class MediaStoreDeviceTest {
                     }
                 }
                 assertTrue(
-                    "Destination name/arrow touches a display edge: " +
+                    "Destination name touches a display edge: " +
                         "direction=${if (right) "RIGHT" else "LEFT"}, " +
                         "whitePixels=$edgeWhiteSamples",
                     edgeWhiteSamples <= 4
@@ -4472,7 +4472,7 @@ class MediaStoreDeviceTest {
                                     indicator.bounds.height() > 0) return indicator.bounds
                                 SystemClock.sleep(120)
                             } while (SystemClock.uptimeMillis() < deadline)
-                            throw AssertionError("Missing live stationary choice $expectedLabel: $last")
+                            throw AssertionError("Missing live moving choice $expectedLabel: $last")
                         }
                         val first = heldBounds(label)
                         for (step in 5..7) {
@@ -4480,7 +4480,11 @@ class MediaStoreDeviceTest {
                             inject(MotionEvent.ACTION_MOVE, x + sign * width * step * .045f)
                         }
                         val second = heldBounds(label)
-                        assertEquals("Destination name must not reflow, resize or shift with displacement", first, second)
+                        // Native bounds are axis-aligned even when the node rotates.
+                        // Confirm the exact title travels in the card's direction.
+                        val shift = (second.centerX() - first.centerX()) * sign
+                        assertTrue("Destination must move with card: first=$first second=$second",
+                            shift > photoStage.width() * .045f)
                         captureVisualEvidence(capture)
                         assertDraggedLabelIsVisiblyOnScreen(right, photoStage)
                         for (step in 6 downTo 0) {
@@ -4524,7 +4528,7 @@ class MediaStoreDeviceTest {
                 dragAndCancel(right = false)
                 assertTrue("Cancelled drag must leave gallery item visible",
                     device.hasObject(By.desc("Photo")))
-                println("M07_SORT_DRAG_OVERLAYS stable bounds, reversal and cancelled left/right verified")
+                println("M07_SORT_DRAG_OVERLAYS moving bounds, reversal and cancelled left/right verified")
             }
         } finally {
             dao.removePending(listOf(uri.toString()))
