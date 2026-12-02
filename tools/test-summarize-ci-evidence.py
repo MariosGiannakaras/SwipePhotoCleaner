@@ -10,6 +10,11 @@ from connected_test_plan import source_inventory
 
 SCRIPT = Path(__file__).with_name("summarize-ci-evidence.py")
 JVM_SOURCES = SCRIPT.resolve().parents[1] / "app/src/test/java"
+# Independently pin the expected complete inventory, and derive all synthetic
+# report assertions from this one test-side value. Workflows must match it.
+JVM_TEST_COUNT = 205
+FULL_JVM_INVENTORY = (f"expected={JVM_TEST_COUNT} actual={JVM_TEST_COUNT} "
+                      "missing=0 unexpected=0 duplicates=0")
 STAGES = ("boot", "connected", "force_stop", "three_photo", "pre_provider",
           "selected", "revoke", "live_revoke", "screenshots")
 ANDROID_CASES = (
@@ -61,7 +66,7 @@ class EvidenceTest(unittest.TestCase):
         cmd = [sys.executable, str(SCRIPT), mode, "--reports", str(self.reports),
                "--output", str(self.output)]
         if mode == "jvm" and "--sources" not in extra:
-            cmd += ["--sources", str(JVM_SOURCES), "--expected-tests", "202"]
+            cmd += ["--sources", str(JVM_SOURCES), "--expected-tests", str(JVM_TEST_COUNT)]
         if mode == "android":
             cmd += ["--trace", str(self.trace), "--stages", str(self.ledger)]
         if mode == "native":
@@ -159,7 +164,7 @@ class EvidenceTest(unittest.TestCase):
 
     def complete_jvm_report(self):
         expected = sorted(source_inventory(JVM_SOURCES, exclude_classes=()))
-        self.assertEqual(len(expected), 202)
+        self.assertEqual(len(expected), JVM_TEST_COUNT)
         root = ET.Element("testsuite", tests=str(len(expected)),
                           failures="0", errors="0", skipped="0")
         for cls, method in expected:
@@ -172,13 +177,13 @@ class EvidenceTest(unittest.TestCase):
         self.report("jvm")
         out = self.run_summary("jvm", 1)
         self.assertIn("tests=2", out["counts"])
-        self.assertIn("missing=200", out["inventory"])
+        self.assertIn(f"missing={JVM_TEST_COUNT - len(JVM_CASES)}", out["inventory"])
         self.assertEqual(out["report_integrity"], "PASS")
 
     def test_jvm_exact_inventory_accepts_complete_report_and_rejects_omissions_or_replacements(self):
         path = self.complete_jvm_report()
         out = self.run_summary("jvm", 0)
-        self.assertEqual(out["inventory"], "expected=202 actual=202 missing=0 unexpected=0 duplicates=0")
+        self.assertEqual(out["inventory"], FULL_JVM_INVENTORY)
         self.assertEqual(out["report_integrity"], "PASS")
 
         for scenario in ("missing", "duplicate", "replacement"):
@@ -189,7 +194,7 @@ class EvidenceTest(unittest.TestCase):
                 first, second = root.findall("testcase")[:2]
                 if scenario == "missing":
                     root.remove(second)
-                    root.set("tests", "201")
+                    root.set("tests", str(JVM_TEST_COUNT - 1))
                 elif scenario == "duplicate":
                     second.attrib.update(first.attrib)
                 else:
@@ -209,28 +214,28 @@ class EvidenceTest(unittest.TestCase):
                 self.complete_jvm_report()
                 tree = ET.parse(path)
                 ET.SubElement(tree.getroot().find("testcase"), tag)
-                tree.write(path)  # Aggregate false green: 202 tests, no issues.
+                tree.write(path)  # Aggregate false green: full count, no issues.
                 result = self.run_summary("jvm", 1)
                 self.assertIn("failures=0 errors=0 skipped=0", result["counts"])
                 self.assertEqual(result["report_integrity"], "MISMATCH")
-                self.assertEqual(result["inventory"], "expected=202 actual=202 missing=0 unexpected=0 duplicates=0")
+                self.assertEqual(result["inventory"], FULL_JVM_INVENTORY)
         self.complete_jvm_report()
         tree = ET.parse(path)
         tree.getroot().remove(tree.getroot().find("testcase"))
-        tree.write(path)  # 202 declared, 201 actual.
-        self.assertIn("actual=201", self.run_summary("jvm", 1)["inventory"])
+        tree.write(path)  # One case missing from the declared full count.
+        self.assertIn(f"actual={JVM_TEST_COUNT - 1}", self.run_summary("jvm", 1)["inventory"])
 
     def test_jvm_workflows_require_exact_inventory(self):
         for name in ("screenshots.yml", "build-apk.yml"):
             source = (SCRIPT.resolve().parents[1] / ".github/workflows" / name).read_text()
-            self.assertIn("summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 202", source)
+            self.assertIn(f"summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests {JVM_TEST_COUNT}", source)
             self.assertIn("python3 tools/test-summarize-ci-evidence.py", source)
 
     def test_jvm_cannot_run_without_mandatory_source_and_count(self):
         self.report("jvm")
         args = [sys.executable, str(SCRIPT), "jvm", "--reports", str(self.reports),
                 "--output", str(self.output)]
-        for flags in ([], ["--sources", str(JVM_SOURCES)], ["--expected-tests", "202"]):
+        for flags in ([], ["--sources", str(JVM_SOURCES)], ["--expected-tests", str(JVM_TEST_COUNT)]):
             result = subprocess.run(args + flags, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("JVM evidence requires exact source inventory and expected test count", result.stderr)
