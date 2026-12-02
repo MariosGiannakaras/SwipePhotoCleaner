@@ -13,6 +13,13 @@ class FolderRulesTest {
         assertNull(FolderRules.normalize("../DCIM"))
         assertNull(FolderRules.normalize("/storage/emulated/0/DCIM"))
         assertNull(FolderRules.normalize("Pictures/a:b"))
+        val only = "Pictures/Travel/"
+        assertEquals(only to only, FolderRules.resolveDestinations("Travel", ""))
+        assertEquals(only to only, FolderRules.resolveDestinations("", only))
+        assertEquals(only to "DCIM/Camera/", FolderRules.resolveDestinations("Travel", "DCIM/Camera/"))
+        assertNull(FolderRules.resolveDestinations("", " "))
+        assertNull(FolderRules.resolveDestinations("Travel", "/Pictures/Unsafe/"))
+        assertNull(FolderRules.resolveDestinations("Pictures/Travel/", "pictures/travel/"))
     }
 
     @Test fun globalExclusionsIncludeDescendants() {
@@ -43,6 +50,15 @@ class FolderRulesTest {
             "DCIM/Other/", false, false, rules))
         assertTrue(FolderRules.isVisibleSource("Pictures/Family/New/", "Pictures/Family/",
             "DCIM/Other/", true, false, rules))
+        // In single mode the exact destination can never be moved to itself;
+        // the optional source flag admits only permitted descendants.
+        val single = "Pictures/Family/"
+        assertFalse(FolderRules.isVisibleSource(single, single, single, true, true, rules))
+        assertTrue(FolderRules.isVisibleSource(single + "New/", single, single, true, true, rules))
+        assertFalse(FolderRules.isVisibleSource(single + "Private/", single, single, true, true, rules))
+        assertFalse(FolderRules.isVisibleSource(single + "New/", single, single, false, false, rules))
+        assertFalse(FolderRules.isVisibleSource(single, single, single, true, true, emptyList()))
+        assertTrue(FolderRules.isVisibleSource(single + "New/", single, single, true, true, emptyList()))
     }
 
     @Test fun directoryTreeIncludesIntermediateAndPersistedEmptyFoldersInPreorder() {

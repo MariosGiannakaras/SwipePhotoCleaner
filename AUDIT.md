@@ -1,11 +1,17 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
 AUDIT_STATUS: PENDING
-OPEN_BLOCKING_FINDINGS: 1
+OPEN_BLOCKING_FINDINGS: 3
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: f9139b78756814ed33d4fa133f022c03db30815b
+
+## D07/D08 new approved scope — D07 source checkpoint (2026-12-03)
+
+While D06 #179 runs on its fixed earlier source, user approved both feature designs and explicitly requested parallel source implementation. D07 source changed: one valid path in either slot resolves canonical pair with both paths/flags identical; invalid nonblank and duplicate filled slots rejected; no schema/legacy cursor migration. All prior two-path validation, Room identity/order, media consent and queue safety remain. Home and Sort derive unique destinations and correct labels, one cover/path/count/Review entry; editor single path with Add second, one saved confirmation count. Direct folder is excluded from a single source set, optional permitted descendants only; global exclusion policy and second same-path no-op safeguard remain. Import configuration permits equal paths only with coherent flags, canonicalizes case, de-duplicates additive imports, aliases updated once. Removal uses right count 0 for single and transactionally guards saved row plus unique queue count; existing pending destinations retained and former target remains browsable. Current release candidate new heading is checked against baseline's exact old heading separately, preserving version/signer/upgrade gates.
+
+Updated existing JVM/native tests without changing method identity counts; actual modifier/semantic tags, same source right/Undo/left, exact persisted path, count once, unchanged bytes/metadata and new required home-single/editor-single screenshots. Exact 206 JVM/38+31 native/9 recovery remain; frames 137 (75+55+7). Host actual checks 5+13+8 = 26 PASS, Python compilation and Bash syntax PASS; no local Kotlin/Android compiler/SDK. D07 runtime visual/compile NOT_RUN; D08 not yet implemented; no dispatch or final audit/sign-off. Previous run cannot certify changed source. Next implement D08 and re-audit changed paths before one integrated batch.
 
 ## D06 latest correction — moving opaque card (2026-12-03, Athens time)
 

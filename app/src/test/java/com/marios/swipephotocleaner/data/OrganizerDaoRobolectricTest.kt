@@ -495,6 +495,25 @@ class OrganizerDaoRobolectricTest {
         assertEquals("original", dao.pairFor(id)?.name)
         assertEquals(item, dao.pendingFor(item.photoUri))
         assertEquals(ConfigImportResult(0, 0, 0), dao.importConfiguration(decoded))
+        val singlePath = "Pictures/Single/"
+        val singleConfig = OrganizerConfig(listOf(FolderPair(leftPath = singlePath,
+            rightPath = "pictures/single/", showLeftSource = true, showRightSource = true)),
+            emptyList(), emptyList(), "SYSTEM")
+        val single = OrganizerConfig.decode(singleConfig.encode()).pairs.single()
+        assertTrue(single.isSingleDestination())
+        assertEquals(singlePath, single.rightPath)
+        assertEquals(ConfigImportResult(1, 0, 0), dao.importConfiguration(singleConfig.copy(pairs = listOf(single))))
+        val savedSingle = dao.allPairs().single { it.isSingleDestination() }
+        val singlePending = pending("single-queue").copy(destinationPath = singlePath)
+        dao.savePending(singlePending)
+        assertEquals(ConfigImportResult(0, 0, 0), dao.importConfiguration(singleConfig.copy(pairs = listOf(single))))
+        assertFalse(dao.removePairIfUnchanged(savedSingle, 1, 1))
+        assertTrue(dao.removePairIfUnchanged(savedSingle, 1, 0))
+        assertEquals(singlePending, dao.pendingFor(singlePending.photoUri))
+        assertEquals(item, dao.pendingFor(item.photoUri))
+        // Inconsistent single-source options in external config fail closed.
+        val mismatch = singleConfig.copy(pairs = listOf(single.copy(showRightSource = false)))
+        assertTrue(runCatching { OrganizerConfig.decode(mismatch.encode()) }.isFailure)
     }
 
     @Test fun invalidConfigurationNeverDecodesUnsafePathsOrMalformedVersions() {

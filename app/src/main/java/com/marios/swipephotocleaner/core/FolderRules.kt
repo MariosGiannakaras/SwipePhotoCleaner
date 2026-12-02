@@ -31,6 +31,18 @@ object FolderRules {
         return rooted.joinToString("/", postfix = "/")
     }
 
+    /** Exactly one supplied path is a single destination for both horizontal swipes.
+     * Blank is intentional; a nonblank invalid path and a duplicate two-slot draft
+     * must never be silently accepted as single. */
+    fun resolveDestinations(leftInput: String, rightInput: String): Pair<String, String>? {
+        val left = normalize(leftInput)
+        val right = normalize(rightInput)
+        if ((leftInput.isNotBlank() && left == null) || (rightInput.isNotBlank() && right == null)) return null
+        if (left != null && right != null) return if (sameDirectory(left, right)) null else left to right
+        val only = left ?: right ?: return null
+        return only to only
+    }
+
     fun sameDirectory(first: String, second: String): Boolean =
         first.trimEnd('/').equals(second.trimEnd('/'), ignoreCase = true)
 
@@ -103,6 +115,7 @@ object FolderRules {
         showRight: Boolean,
         globalExclusions: Collection<String>
     ): Boolean = !isExcluded(path, globalExclusions) &&
+        (!sameDirectory(left, right) || !sameDirectory(path, left)) &&
         (showLeft || !isWithin(path, left)) &&
         (showRight || !isWithin(path, right))
 
@@ -110,6 +123,7 @@ object FolderRules {
         path: String, left: String, right: String, showLeft: Boolean, showRight: Boolean,
         globalExclusions: Map<String, Boolean>
     ): Boolean = !isExcluded(path, globalExclusions) &&
+        (!sameDirectory(left, right) || !sameDirectory(path, left)) &&
         (showLeft || !isWithin(path, left)) && (showRight || !isWithin(path, right))
 }
 

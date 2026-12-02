@@ -77,11 +77,14 @@ data class OrganizerConfig(
             }
             val pairs = rows("pairs").map { row ->
                 val left = path(row.getString("left")); val right = path(row.getString("right"))
-                require(!FolderRules.sameDirectory(left, right)) { "Pair destinations must differ" }
+                val single = FolderRules.sameDirectory(left, right)
+                val showLeft = row.getBoolean("showLeft")
+                val showRight = row.getBoolean("showRight")
+                require(!single || showLeft == showRight) { "Single destination source options must agree" }
                 val name = if (row.isNull("name")) null else row.getString("name").takeIf { it.isNotBlank() }
                 require((name?.length ?: 0) <= 200)
-                FolderPair(leftPath = left, rightPath = right, showLeftSource = row.getBoolean("showLeft"),
-                    showRightSource = row.getBoolean("showRight"), name = name)
+                FolderPair(leftPath = left, rightPath = if (single) left else right,
+                    showLeftSource = showLeft, showRightSource = showRight, name = name)
             }
             val exclusions = rows("exclusions").map { ExcludedFolder(path(it.getString("path")), it.getBoolean("excluded")) }
             require(exclusions.distinctBy { FolderRules.directoryKey(it.path) }.size == exclusions.size) { "Duplicate folder rule" }

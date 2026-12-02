@@ -15,7 +15,13 @@ data class FolderPair(
     val name: String? = null,
     @ColumnInfo(defaultValue = "0") val sortOrder: Long = 0
 ) {
-    fun displayName(): String = name?.takeIf { it.isNotBlank() } ?: (leftPath.trimEnd('/').substringAfterLast('/') + " / " + rightPath.trimEnd('/').substringAfterLast('/'))
+    // A single destination uses the existing two non-null path columns with
+    // equal canonical paths and source flags. No new DB schema or cursor IDs.
+    fun isSingleDestination() = com.marios.swipephotocleaner.core.FolderRules.sameDirectory(leftPath, rightPath)
+    fun destinationPaths(): List<String> = if (isSingleDestination()) listOf(leftPath) else listOf(leftPath, rightPath)
+    fun destinationForSwipe(right: Boolean): String = if (right && !isSingleDestination()) rightPath else leftPath
+    fun displayName(): String = name?.takeIf { it.isNotBlank() }
+        ?: destinationPaths().joinToString(" / ") { it.trimEnd('/').substringAfterLast('/') }
 }
 
 /** Shared by whole volume-relative directory identity, independently of pair lifetime. */

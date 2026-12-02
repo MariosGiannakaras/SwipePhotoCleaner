@@ -4409,7 +4409,7 @@ class MediaStoreDeviceTest {
         automation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         try {
-            ActivityScenario.launch(MainActivity::class.java).use {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 assertNotNull("Drag pair missing in actual Home",
                     findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Expected Home destination"))
                 findHomeNode(device, By.res("pairSort:$pairId").enabled(true), "Drag pair sorting entry").click()
@@ -4529,6 +4529,68 @@ class MediaStoreDeviceTest {
                 assertTrue("Cancelled drag must leave gallery item visible",
                     device.hasObject(By.desc("Photo")))
                 println("M07_SORT_DRAG_OVERLAYS moving bounds, reversal and cancelled left/right verified")
+
+                // Convert the same real pair through the editor, keeping its ID.
+                // Both physical directions must choose the one exact destination;
+                // Undo in between must restore the same source, not create a duplicate.
+                requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 12_000)).click()
+                findHomeNode(device, By.res("pairEdit:$pairId"), "Edit existing sorting setup").click()
+                val rightInput = findVisibleListNode(device, "pairEditorForm",
+                    By.res("pairEditorRightPath"), "Right destination field") { foregroundSnapshot(device) }
+                rightInput.setText("")
+                settleEditorInput(scenario, device)
+                assertNotNull(device.wait(Until.findObject(By.text("Both swipes move to this folder.")), 8_000))
+                assertNotNull(device.wait(Until.findObject(By.text("Save single")), 8_000))
+                captureVisualEvidence("editor-single")
+                requireNotNull(device.wait(Until.findObject(By.res("pairEditorSave").enabled(true)), 8_000)).click()
+                val single = kotlinx.coroutines.withTimeout(12_000) {
+                    dao.observePairs().first { rows -> rows.any { it.id == pairId && it.isSingleDestination() } }
+                }.single { it.id == pairId }
+                assertEquals(pair.leftPath, single.leftPath)
+                assertEquals(pair.leftPath, single.rightPath)
+                assertEquals(listOf(pair.leftPath), single.destinationPaths())
+                findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Single destination")
+                assertTrue("Former right destination must not be duplicated",
+                    device.wait(Until.gone(By.res("folderPreview:${pair.rightPath}")), 8_000) == true)
+                findHomeNode(device, By.res("pairSort:$pairId").enabled(true), "Single sorting entry").click()
+
+                suspend fun assignSingle(right: Boolean) {
+                    awaitBlueSyntheticPhotoVisible("single-ready")
+                    val cardTag = "sortPhoto:$uri"
+                    val deadline = SystemClock.uptimeMillis() + 12_000
+                    var stageBounds: Rect? = null
+                    do {
+                        val card = freshNativeNodes(setOf(cardTag))[cardTag]
+                        if (card != null && card.stateDescription == "Ready to swipe") stageBounds = card.bounds
+                        else SystemClock.sleep(120)
+                    } while (stageBounds == null && SystemClock.uptimeMillis() < deadline)
+                    val stage = requireNotNull(stageBounds) { "Exact single source not ready: " + foregroundSnapshot(device) }
+                    val fromX = stage.left + (stage.width() * (if (right) .30f else .70f)).toInt()
+                    val toX = stage.left + (stage.width() * (if (right) .70f else .30f)).toInt()
+                    assertTrue(device.swipe(fromX, stage.centerY(), toX, stage.centerY(), 20))
+                    val assigned = kotlinx.coroutines.withTimeout(12_000) {
+                        dao.observePending().first { rows -> rows.any { it.photoUri == uri.toString() } }
+                    }.single { it.photoUri == uri.toString() }
+                    assertEquals("Both swipes must queue the same exact path", pair.leftPath, assigned.destinationPath)
+                    assertEquals("folder", assigned.target)
+                    assertEquals(origin, metadata(uri).path)
+                    assertEquals(originalHash, hash(uri))
+                }
+                assignSingle(right = true)
+                requireNotNull(device.wait(Until.findObject(By.desc("Undo").enabled(true)), 12_000)).click()
+                kotlinx.coroutines.withTimeout(12_000) {
+                    dao.observePending().first { rows -> rows.none { it.photoUri == uri.toString() } }
+                }
+                assignSingle(right = false)
+                requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 12_000)).click()
+                findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Single destination after assignment")
+                assertEquals(1, device.findObjects(By.res("folderPreview:${pair.leftPath}")).size)
+                assertNotNull(device.wait(Until.findObject(By.res("folderPending:${pair.leftPath}").text("1 pending")), 8_000))
+                captureVisualEvidence("home-single")
+                findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Review single destination").click()
+                assertNotNull(device.wait(Until.findObject(By.text("1 pending photo")), 12_000))
+                assertEquals(originalHash, hash(uri))
+                println("M07_SINGLE_DESTINATION_PASS left+right, Undo, exact queue and original bytes")
             }
         } finally {
             dao.removePending(listOf(uri.toString()))

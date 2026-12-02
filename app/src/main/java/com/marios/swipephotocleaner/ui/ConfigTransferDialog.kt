@@ -87,7 +87,8 @@ internal fun ConfigTransferDialog(config: OrganizerConfig, onClose: () -> Unit,
             } else preview?.let { incoming ->
                 Text("${incoming.pairs.size} pairs · ${incoming.exclusions.size} exclusion settings · ${incoming.aliases.size} aliases")
                 Text("Appearance: ${incoming.appearance.lowercase()}. Existing pairs, aliases and explicit folder rules will not be replaced.")
-                incoming.pairs.take(50).forEach { Text("${it.leftPath} ↔ ${it.rightPath}", style = MaterialTheme.typography.bodySmall) }
+                incoming.pairs.take(50).forEach { Text(if (it.isSingleDestination()) "${it.leftPath} · Both swipes"
+                    else "${it.leftPath} ↔ ${it.rightPath}", style = MaterialTheme.typography.bodySmall) }
                 incoming.exclusions.take(50).forEach { Text("${if (it.excluded) "Exclude" else "Include"}: ${it.path}", style = MaterialTheme.typography.bodySmall) }
                 if (incoming.pairs.size > 50 || incoming.exclusions.size > 50) Text("Additional entries not shown; totals include every entry.")
             }

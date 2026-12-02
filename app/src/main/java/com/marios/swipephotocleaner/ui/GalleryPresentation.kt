@@ -12,7 +12,7 @@ internal fun folderDisplayName(path: String, aliases: Map<String, String>): Stri
         ?: path.trimEnd('/').substringAfterLast('/')
 
 internal fun pairDisplayName(pair: com.marios.swipephotocleaner.data.FolderPair, aliases: Map<String, String>) =
-    folderDisplayName(pair.leftPath, aliases) + " / " + folderDisplayName(pair.rightPath, aliases)
+    pair.destinationPaths().joinToString(" / ") { folderDisplayName(it, aliases) }
 
 /** Keep Review and its album in the same order; unified Review groups exact destinations. */
 internal fun reviewQueue(pending: List<PendingDecision>, path: String?, isTrash: Boolean) =

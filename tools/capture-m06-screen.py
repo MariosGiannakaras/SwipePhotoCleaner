@@ -16,7 +16,7 @@ MARKERS = {
     "DENIED": ("Photo or video access is required to browse your accessible gallery.",
                "Grant photo access", "Grant video access", "Open Android settings"),
     "LIMITED": ("Limited photo access — only selected photos are visible.",),
-    "FULL": ("Folder pairs", "Keep / Trash"),
+    "FULL": ("Folder sorting", "Keep / Trash"),
 }
 BLOCKING_DIALOGS = ("Move photos?", "Move items?", "Move to system trash?")
 PNG_SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])

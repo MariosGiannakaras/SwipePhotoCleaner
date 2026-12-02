@@ -124,7 +124,8 @@ elif args[:2] == ["shell", "cat"]:
         (mode == "final-not-ready" and s["launches"] == 3)):
         print('<node text="Loading saved decisions..."/>')
     else:
-        print('<node text="SwipePhotoCleaner"/><node text="Folder pairs"/>')
+        heading = "Folder pairs" if s["version"] == 8 else "Folder sorting"
+        print(f'<node text="SwipePhotoCleaner"/><node text="{heading}"/>')
 elif args[:2] == ["shell", "pidof"]:
     print("123")
 elif args[:4] == ["shell", "am", "instrument", "-w"]:

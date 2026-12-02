@@ -96,12 +96,29 @@ class PairEditorDeviceTest {
     }
 
     @Test fun newPairCannotRemoveAnything() {
+        var saved: Pair<String, String>? = null
         compose.setContent {
             OrganizerTheme(Appearance.LIGHT) {
                 PairEditorScreen(null, emptyList(), emptyList(), emptyMap(),
-                    onSave = { _, _, _, _, _, _ -> }, onBack = {})
+                    onSave = { left, right, _, _, _, _ -> saved = left to right }, onBack = {})
             }
         }
         compose.onAllNodesWithTag("pairEditorRemove").assertCountEquals(0)
+        val left = compose.onNodeWithTag("pairEditorLeftPath")
+        val right = compose.onNodeWithTag("pairEditorRightPath")
+        val save = compose.onNodeWithTag("pairEditorSave")
+        save.assertIsNotEnabled()
+        left.performScrollTo().performTextReplacement("Pictures/One/")
+        save.assertIsEnabled().assertTextContains("Save single")
+        compose.onNodeWithTag("pairEditorSingleHint").assertExists()
+        right.performScrollTo().performTextReplacement("/invalid/")
+        save.assertIsNotEnabled()
+        right.performScrollTo().performTextReplacement("Pictures/One/")
+        save.assertIsNotEnabled()
+        right.performScrollTo().performTextReplacement("Pictures/Two/")
+        save.assertIsEnabled().assertTextContains("Save pair")
+        left.performScrollTo().performTextClearance()
+        save.assertIsEnabled().assertTextContains("Save single").performClick()
+        compose.runOnIdle { assertEquals("" to "Pictures/Two/", saved) }
     }
 }

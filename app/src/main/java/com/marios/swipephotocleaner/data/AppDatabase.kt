@@ -50,7 +50,11 @@ interface OrganizerDao {
     @Transaction
     suspend fun savePairWithOrder(pair: FolderPair): Long? {
         val previous = if (pair.id != 0L) pairFor(pair.id) ?: return null else null
-        return savePair(pair.copy(
+        val canonical = if (pair.isSingleDestination()) {
+            require(pair.showLeftSource == pair.showRightSource) { "Single destination source options must agree" }
+            pair.copy(rightPath = pair.leftPath)
+        } else pair
+        return savePair(canonical.copy(
             createdAt = previous?.createdAt ?: pair.createdAt,
             sortOrder = previous?.sortOrder ?: (maxPairOrder() + 1)
         ))
@@ -90,8 +94,15 @@ interface OrganizerDao {
                 clearDestinationAlias(key)
             else putDestinationAlias(DestinationAlias(key, name))
         }
-        update(pair.leftPath, leftAlias)
-        update(pair.rightPath, rightAlias)
+        if (pair.isSingleDestination()) {
+            require(leftAlias == null || rightAlias == null || leftAlias == rightAlias) {
+                "Single destination aliases must agree"
+            }
+            update(pair.leftPath, leftAlias ?: rightAlias)
+        } else {
+            update(pair.leftPath, leftAlias)
+            update(pair.rightPath, rightAlias)
+        }
         return saved
     }
 
@@ -107,7 +118,7 @@ interface OrganizerDao {
     suspend fun removePairIfUnchanged(pair: FolderPair, leftCount: Int, rightCount: Int): Boolean {
         if (pair.id <= 0 || pairFor(pair.id) != pair ||
             pendingDestinationCount(pair.leftPath) != leftCount ||
-            pendingDestinationCount(pair.rightPath) != rightCount) return false
+            (if (pair.isSingleDestination()) 0 else pendingDestinationCount(pair.rightPath)) != rightCount) return false
         deletePair(pair)
         clearPairProgress("pair:${pair.id}")
         return true

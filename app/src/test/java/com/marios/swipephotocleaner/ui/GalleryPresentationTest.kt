@@ -66,6 +66,13 @@ class GalleryPresentationTest {
         assertEquals("Right / Shared", pairDisplayName(pair.copy(leftPath = right, rightPath = "pictures/LEFT/"), aliases))
         assertEquals("Left", folderDisplayName("DCIM/Left/", aliases))
         assertEquals("Legacy", pair.name)
+        val single = pair.copy(rightPath = "pictures/LEFT/", name = null)
+        assertTrue(single.isSingleDestination())
+        assertEquals(listOf(left), single.destinationPaths())
+        assertEquals(left, single.destinationForSwipe(false))
+        assertEquals(left, single.destinationForSwipe(true))
+        assertEquals("Left", single.displayName())
+        assertEquals("Shared", pairDisplayName(single, aliases))
     }
 
     @Test fun coversFollowPendingMembershipGalleryRefreshAndActualExactFolder() {

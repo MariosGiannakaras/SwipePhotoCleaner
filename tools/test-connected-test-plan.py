@@ -54,12 +54,13 @@ class ConnectedPlanTest(unittest.TestCase):
 
     def test_screen_partition(self):
         a, b = (set(screen_shard(self.screens, lane)) for lane in LANES)
-        self.assertEqual(len(a), 73)
+        self.assertEqual(len(a), 75)
         self.assertEqual(len(b), 55)
         self.assertFalse(a & b)
         self.assertEqual(a | b, set(self.screens))
         self.assertTrue({"sort-video-filter", "sort-video-preview", "sort-video-completed", "sort-all-media-filter"} <= a)
         self.assertTrue({"review-scrolled-return", "sort-classified-empty", "sort-deferred-empty", "preview-correction-context", "preview-correction-neighbor"} <= a)
+        self.assertTrue({"home-single", "editor-single"} <= a)
         self.assertIn("review-expanded-selected", b)
         self.assertIn("similarity-difference-registered", b)
         self.assertTrue({"similarity-compare-a", "similarity-compare-b", "similarity-compare-multiple", "similarity-compare-from-results", "gallery-compare-selection", "gallery-compare-b", "gallery-compare-correction", "gallery-compare-excluded", "gallery-compare-split", "review-filter-editor"} <= b)

@@ -24,14 +24,15 @@ phase() {
 }
 launch_count=0
 await_home() {
-  local code="$1" attempt path tree
-  # Both app versions mount Home's Folder pairs heading only after Room
-  # state is loaded. Do not race initialization or accept a stuck launch.
+  local code="$1" attempt path tree heading
+  # The distributed baseline and the new sorting setup heading differ.
+  # Each must mount its exact Home only after Room state is loaded.
+  if [[ "$code" == 8 ]]; then heading="Folder pairs"; else heading="Folder sorting"; fi
   for attempt in 1 2 3 4 5; do
     path="/sdcard/spc-release-ui-$launch_count-$attempt.xml"
     if timeout 15s adb shell uiautomator dump "$path" &&
        tree="$(timeout 10s adb shell cat "$path")"; then
-      if [[ "$tree" == *'text="SwipePhotoCleaner"'* && "$tree" == *'text="Folder pairs"'* ]]; then
+      if [[ "$tree" == *'text="SwipePhotoCleaner"'* && "$tree" == *"text=\"$heading\""* ]]; then
         echo "RELEASE_HOME_READY version=$code launch=$launch_count"
         return 0
       fi

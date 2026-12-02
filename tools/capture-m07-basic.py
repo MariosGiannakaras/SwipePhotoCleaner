@@ -15,7 +15,7 @@ common = runpy.run_path(str(Path(__file__).with_name("capture-m06-screen.py")))
 adb = common["adb"]
 capture = common["capture"]
 common["MARKERS"].update({
-    "EDITOR": ("Left swipe", "Right swipe", "Save pair"),
+    "EDITOR": ("Left swipe", "Right swipe", "New setup"),
     "SETTINGS": ("Excluded folders", "Manage access"),
     "REVIEW_EMPTY": ("No pending photos",),
     "SORT_EMPTY": ("No photos to sort", "Close sorting"),
@@ -78,16 +78,16 @@ def back_to_home() -> None:
     end = time.monotonic() + 30
     while time.monotonic() < end:
         visible = common["hierarchy"]()
-        if "Folder pairs" in visible and "Keep / Trash" in visible:
+        if "Folder sorting" in visible and "Keep / Trash" in visible:
             return
         time.sleep(1.0)
     raise TimeoutError("Back did not return to Home")
 
 
 def main() -> None:
-    if "Folder pairs" not in common["hierarchy"]():
+    if "Folder sorting" not in common["hierarchy"]():
         raise AssertionError("M07 capture requires real Home UI before navigation")
-    tap("New pair")
+    tap("New setup")
     capture("EDITOR", Path("/tmp/swipe-m07-editor.png"))
     back_to_home()
     tap("Settings")

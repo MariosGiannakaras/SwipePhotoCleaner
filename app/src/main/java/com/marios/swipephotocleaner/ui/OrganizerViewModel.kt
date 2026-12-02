@@ -382,31 +382,37 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         rightAlias: String?,
         onSaved: () -> Unit
     ) {
-        val left = FolderRules.normalize(leftRaw)
-        val right = FolderRules.normalize(rightRaw)
-        if (left == null || right == null || FolderRules.sameDirectory(left, right)) {
-            _message.value = "Choose two distinct valid destination folders."
+        val resolved = FolderRules.resolveDestinations(leftRaw, rightRaw)
+        if (resolved == null) {
+            _message.value = "Choose one valid folder or two distinct valid folders."
             return
         }
+        val (left, right) = resolved
+        val single = FolderRules.sameDirectory(left, right)
+        val fromRight = single && leftRaw.isBlank()
+        val leftSource = if (fromRight) showRight else showLeft
+        val rightSource = if (single) leftSource else showRight
+        val firstAlias = if (fromRight) rightAlias else leftAlias
+        val secondAlias = if (single) null else rightAlias
         if (!_pairSaving.compareAndSet(false, true)) return
         viewModelScope.launch {
             try {
                 val excluded = dao.allExclusions().asFolderRules()
+                val effectiveLeft = leftSource && !FolderRules.isExcluded(left, excluded)
+                val effectiveRight = rightSource && !FolderRules.isExcluded(right, excluded)
                 val saved = dao.savePairAndAliases(
                     FolderPair(
                         id = id,
                         leftPath = left,
                         rightPath = right,
-                        showLeftSource = showLeft && !FolderRules.isExcluded(left, excluded),
-                        showRightSource = showRight && !FolderRules.isExcluded(right, excluded)
-                    ), leftAlias, rightAlias
+                        showLeftSource = effectiveLeft,
+                        showRightSource = effectiveRight
+                    ), firstAlias, secondAlias
                 )
                 if (saved == null) report("This pair no longer exists.")
                 else {
                     // Do not reveal a stale empty Home between the transaction and
                     // the Room observer publication. Never retry an already saved insert.
-                    val effectiveLeft = showLeft && !FolderRules.isExcluded(left, excluded)
-                    val effectiveRight = showRight && !FolderRules.isExcluded(right, excluded)
                     val observed = withTimeoutOrNull(5_000) {
                         pairs.filterNotNull().first { rows -> rows.any {
                             it.id == saved && it.leftPath == left && it.rightPath == right &&
@@ -421,7 +427,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                                 val value = draft.trim().takeIf { it.isNotBlank() && it != path.trimEnd('/').substringAfterLast('/') }
                                 return names[FolderRules.directoryKey(path)] == value
                             }
-                            matches(left, leftAlias) && matches(right, rightAlias)
+                            matches(left, firstAlias) && (single || matches(right, secondAlias))
                         }
                     }
                     if (observed == null || aliasesObserved == null) report("Pair saved. The list is still refreshing.")
@@ -593,7 +599,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         val pairId = modeKey.substringAfter("pair:", "").substringBefore(':').toLongOrNull()
                             ?: return@progress false
                         val pair = dao.pairFor(pairId) ?: return@progress false
-                        if ((if (right) pair.rightPath else pair.leftPath) != destination ||
+                        if (pair.destinationForSwipe(right) != destination ||
                             !FolderRules.isVisibleSource(photo.path, pair.leftPath, pair.rightPath,
                                 pair.showLeftSource, pair.showRightSource, rules)) return@progress false
                     }

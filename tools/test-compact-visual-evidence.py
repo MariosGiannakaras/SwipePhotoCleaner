@@ -139,7 +139,7 @@ class CompactVisualTest(unittest.TestCase):
                 runpy.run_path(str(script), run_name="__main__")
                 evidence = output.getvalue()
             self.assertIn("M07_PARTIAL_CAPTURE_MISSING=background-operation-result", evidence)
-            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/73", evidence)
+            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/75", evidence)
             for name in ("BACKGROUND_OPERATION_RESULT", "APPEARANCE_NAVIGATION", "REVIEW_EXECUTE", "VIDEO_FRAME", "HOME_COVER", "SORT_HELD_CHOICE"):
                 self.assertIn(f"M07_DIAGNOSTIC_{name}_WEBP_BASE64_END", evidence)
                 self.assertNotIn(f"M07_{name}_WEBP_BASE64_END", evidence)
@@ -180,13 +180,13 @@ class CompactVisualTest(unittest.TestCase):
         scope = runpy.run_path(str(script))
         state = {"screen": "home"}
         screens = {
-            "home": "SwipePhotoCleaner Folder pairs Keep / Trash",
-            "editor": "Left swipe Right swipe Save pair",
+            "home": "SwipePhotoCleaner Folder sorting Keep / Trash",
+            "editor": "Left swipe Right swipe New setup",
             "settings": "Excluded folders Manage access",
             "review": "No pending photos",
             "sort": "No photos to sort Close sorting",
         }
-        actions = {"New pair": "editor", "Settings": "settings",
+        actions = {"New setup": "editor", "Settings": "settings",
                    "Pending trash (0)": "review", "Keep / Trash": "sort"}
         taps, captured = [], []
         def tap(label):
@@ -227,7 +227,7 @@ class CompactVisualTest(unittest.TestCase):
         verify = common["require_stacked_storage"]
         ready = common["screen_visible"]
         limited = common["MARKERS"]["LIMITED"][0]
-        self.assertFalse(ready("FULL", "Folder pairs Keep / Trash " + limited))
+        self.assertFalse(ready("FULL", "Folder sorting Keep / Trash " + limited))
         for state in ("LIMITED", "FULL"):
             with self.subTest(state=state):
                 root = ET.Element("hierarchy")
