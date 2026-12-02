@@ -6,6 +6,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -13,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -64,67 +69,108 @@ internal fun StorageUsageHeader(
     val colors = MaterialTheme.colorScheme
     val categoryColors = if (LocalOrganizerDark.current) OrganizerStorageDark else OrganizerStorageLight
     fun format(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
-    Card(Modifier.fillMaxWidth().testTag("storageUsage"),
-        colors = CardDefaults.cardColors(containerColor = colors.surface)) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    val disk = current.disk
+    var detailed by rememberSaveable { mutableStateOf(false) }
+    val segments = disk?.let { media?.segments(it) }
+    @Composable
+    fun diskSummary(modifier: Modifier) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("Device storage", style = MaterialTheme.typography.titleSmall)
-            val disk = current.disk
             Text(if (disk != null) format(disk.available) + " free"
                 else if (current.diskLoading) "Checking storage…" else "Device storage unavailable",
-                style = MaterialTheme.typography.headlineSmall)
-            Text(if (disk != null) format(disk.used) + " used of " + format(disk.total) + " · Primary storage"
-                else "Primary storage", style = MaterialTheme.typography.labelMedium)
-            val segments = disk?.let { media?.segments(it) }
-            var detailed by remember { mutableStateOf(false) }
+                style = MaterialTheme.typography.titleMedium)
+            Text(if (disk != null) format(disk.used) + " used of " + format(disk.total)
+                else "Primary storage", style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant)
             if (disk != null) {
+                Text("Primary storage", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 LinearProgressIndicator(progress = { (disk.used.toDouble() / disk.total).coerceIn(0.0, 1.0).toFloat() },
-                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                    modifier = Modifier.fillMaxWidth().height(4.dp),
                     color = colors.onSurfaceVariant, trackColor = colors.surfaceContainerHighest)
-                TextButton(onClick = { detailed = !detailed }) {
-                    Text(if (detailed) "Hide primary breakdown" else "Primary storage breakdown")
+            }
+        }
+    }
+    @Composable
+    fun mediaLine(label: String, usage: MediaUsage?, access: MediaAccess, failed: Boolean,
+                  color: Color, grant: () -> Unit, showAction: Boolean = true) {
+        val line = when {
+            access == MediaAccess.DENIED -> "$label: access not granted"
+            failed -> "$label: unavailable"
+            usage == null -> "$label: checking…"
+            else -> "$label: ${usage.count} · ${format(usage.bytes)}" +
+                (if (usage.unknownSizes > 0) " + ${usage.unknownSizes} unknown" else "") +
+                (if (access == MediaAccess.LIMITED) " (selected only)" else "")
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (detailed) Canvas(Modifier.size(8.dp)) { drawCircle(color) }
+            Text(line, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            if (showAction && (access != MediaAccess.FULL || failed)) {
+                TextButton(onClick = if (failed && access != MediaAccess.DENIED) onRetry else grant) {
+                    Text(if (access == MediaAccess.DENIED) "Allow" else if (failed) "Retry" else "Manage")
                 }
-                if (detailed) {
+            }
+        }
+    }
+    @Composable
+    fun mediaSummary(modifier: Modifier) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("Indexed media · all volumes", style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant)
+            mediaLine("Photos", media?.all?.images, photoAccess, photoFailed, categoryColors[0], onGrantPhoto)
+            mediaLine("Videos", media?.all?.videos, videoAccess, videoFailed, categoryColors[1], onGrantVideo)
+            if (photoAccess == MediaAccess.LIMITED)
+                Text("Limited photo access — only selected photos are visible.",
+                    style = MaterialTheme.typography.labelSmall, color = colors.error)
+        }
+    }
+    @Composable
+    fun detailsToggle() {
+        IconButton(onClick = { detailed = !detailed },
+            modifier = Modifier.size(48.dp).testTag("storageDetails")) {
+            Icon(if (detailed) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = if (detailed) "Hide storage breakdown" else "Primary storage breakdown")
+        }
+    }
+    Card(Modifier.fillMaxWidth().testTag("storageUsage"),
+        colors = CardDefaults.cardColors(containerColor = colors.surface)) {
+        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // Compact only when both media access rows are informational. Permission/retry
+                // buttons, limited selections and large-type layouts receive a full-width row.
+                val compact = maxWidth >= 288.dp && LocalDensity.current.fontScale <= 1.15f &&
+                    photoAccess == MediaAccess.FULL && videoAccess == MediaAccess.FULL && !photoFailed && !videoFailed
+                if (compact) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        diskSummary(Modifier.weight(1f))
+                        mediaSummary(Modifier.weight(1.25f))
+                        detailsToggle()
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        diskSummary(Modifier.weight(1f))
+                        detailsToggle()
+                    }
+                    HorizontalDivider(color = colors.outlineVariant)
+                    mediaSummary(Modifier.fillMaxWidth())
+                }
+            }
+            // Reserve a thin slot so scan completion does not shift adjacent tap targets.
+            Box(Modifier.fillMaxWidth().height(3.dp)) {
+                if (scanning) LinearProgressIndicator(Modifier.fillMaxSize().testTag("storageScanning"))
+            }
+            if (detailed) {
+                HorizontalDivider(color = colors.outlineVariant)
+                if (disk != null) {
                     val parts = segments ?: listOf(0L, 0L, 0L, disk.used, disk.available)
                     StorageBar(parts, disk.total, categoryColors)
                     Text(if (segments == null && media != null) "Category totals exceed measured usage"
                         else "Primary: known media · unclassified · free",
                         style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 }
+                mediaLine("Screenshots (estimated)", media?.all?.screenshots, photoAccess, photoFailed,
+                    categoryColors[2], onGrantPhoto, showAction = false)
             }
-            // Always reserve the same small progress slot; no artificial scan time.
-            Box(Modifier.fillMaxWidth().height(4.dp)) {
-                if (scanning) LinearProgressIndicator(Modifier.fillMaxSize().testTag("storageScanning"))
-            }
-            Text("Indexed media · all volumes", style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant)
-            @Composable
-            fun mediaLine(label: String, usage: MediaUsage?, access: MediaAccess, failed: Boolean,
-                          color: Color, grant: () -> Unit, showAction: Boolean = true) {
-                val line = when {
-                    access == MediaAccess.DENIED -> "$label: access not granted"
-                    failed -> "$label: unavailable"
-                    usage == null -> "$label: checking…"
-                    else -> "$label: ${usage.count} · ${format(usage.bytes)}" +
-                        (if (usage.unknownSizes > 0) " + ${usage.unknownSizes} unknown" else "") +
-                        (if (access == MediaAccess.LIMITED) " (selected only)" else "")
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (detailed) Canvas(Modifier.size(8.dp)) { drawCircle(color) }
-                    Text(line, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    if (showAction && (access != MediaAccess.FULL || failed)) {
-                        TextButton(onClick = if (failed && access != MediaAccess.DENIED) onRetry else grant) {
-                            Text(if (access == MediaAccess.DENIED) "Allow" else if (failed) "Retry" else "Manage")
-                        }
-                    }
-                }
-            }
-            mediaLine("Photos", media?.all?.images, photoAccess, photoFailed, categoryColors[0], onGrantPhoto)
-            mediaLine("Screenshots (estimated)", media?.all?.screenshots, photoAccess, photoFailed,
-                categoryColors[2], onGrantPhoto, showAction = false)
-            mediaLine("Videos", media?.all?.videos, videoAccess, videoFailed, categoryColors[1], onGrantVideo)
-            if (photoAccess == MediaAccess.LIMITED)
-                Text("Limited photo access — only selected photos are visible.",
-                    style = MaterialTheme.typography.labelSmall, color = colors.error)
         }
     }
 }

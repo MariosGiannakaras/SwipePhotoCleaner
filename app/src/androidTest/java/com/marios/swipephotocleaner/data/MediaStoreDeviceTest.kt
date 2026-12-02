@@ -2260,13 +2260,19 @@ class MediaStoreDeviceTest {
                     } while (SystemClock.uptimeMillis() < deadline)
                     fail("Wrong decoded preview photo: expected $expected, saw $actual")
                 }
+                assertFalse("Home must not repeat all destination counts in an aggregate Pending card",
+                    device.hasObject(By.textMatches("[0-9]+ pending items")))
                 findHomeNode(device, By.res("homePendingMoves"), "Pending moves").click()
                 text("Pending moves")
                 node(By.res("reviewTile:$first"))
                 node(By.res("reviewTile:$middle"))
                 assertFalse("Move shortcut must not include trash", device.hasObject(By.res("reviewTile:$last")))
                 device.pressBack()
-                findHomeNode(device, By.res("homeAllPending"), "All pending").click()
+                // The aggregate route is now a count-free app-bar action, not a repeat
+                // of every destination's Pending count inside the scrolling list.
+                val (reviewX, reviewY) = awaitNativeAction(device, "homeAllPending", "Review all pending",
+                    enabled = true, minTargetDp = 48)
+                assertTrue(device.click(reviewX, reviewY))
                 text("All pending")
                 node(By.res("reviewFilters").enabled(true)).click()
                 node(By.res("reviewSearch")).text = "preview_flow_$token"
@@ -5857,7 +5863,18 @@ class MediaStoreDeviceTest {
             .grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
-                findHomeNode(device, By.res("folderPreview:$path"), "Exact long folder destination")
+                val leftDestination = findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Left long-name pair destination")
+                val rightDestination = findHomeNode(device, By.res("folderPreview:$path"), "Exact long folder destination")
+                // Refresh both nodes after the second scroll; on a phone the long-name
+                // pair uses the stacked, full-width layout instead of squeezing columns.
+                val refreshedLeft = device.findObject(By.res("folderPreview:${pair.leftPath}"))
+                if (refreshedLeft != null && refreshedLeft.visibleBounds.height() > 0) {
+                    assertTrue("Long-name destination rows overlap",
+                        refreshedLeft.visibleBounds.bottom <= rightDestination.visibleBounds.top)
+                    assertTrue("Long-name destinations are not full-width peers",
+                        kotlin.math.abs(refreshedLeft.visibleBounds.left - rightDestination.visibleBounds.left) <= 2)
+                }
+                assertNotNull(leftDestination)
                 val longTitle = findHomeNode(device, By.text(longName), "Visible long folder name")
                 // Accessibility can lead the rendered frame on the software renderer.
                 // Check the exact persisted screenshot for text in both the Home
