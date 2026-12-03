@@ -58,14 +58,16 @@ private fun readBounded(stream: InputStream, checkActive: () -> Unit): ByteArray
 /** Validate untrusted XML before passing it to the static vector renderer.
  * No DTD/entity declarations, scripts, external resources or foreign content.
  * Local reusable shapes, paths, gradients, clipping and small embedded raster
- * images are permitted. Complex unsupported SVGs remain external-viewer only. */
+ * images are permitted. A single static drop shadow per filter is accepted as
+ * an approximate preview (AndroidSVG ignores filter effects); all other filter
+ * trees remain external-viewer only. */
 internal fun validateSvgBytes(bytes: ByteArray, checkActive: () -> Unit = {}) {
     require(bytes.size in 1..SVG_MAX_BYTES)
     val parser = Xml.newPullParser()
     parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
     parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
     parser.setInput(ByteArrayInputStream(bytes), null)
-    val forbidden = setOf("script", "foreignObject", "filter", "pattern", "marker",
+    val forbidden = setOf("script", "foreignObject", "pattern", "marker",
         "animate", "animateMotion", "animateTransform", "set", "discard")
     val ids = HashSet<String>()
     val ancestors = arrayOfNulls<String>(65)
@@ -81,6 +83,10 @@ internal fun validateSvgBytes(bytes: ByteArray, checkActive: () -> Unit = {}) {
     var referenceCount = 0
     var images = 0
     var imagePixels = 0L
+    var shadowFilterDepth = 0
+    var shadowSeen = false
+    val filterAttributes = setOf("id", "x", "y", "width", "height", "filterUnits", "primitiveUnits")
+    val shadowAttributes = setOf("dx", "dy", "stdDeviation", "flood-color", "flood-opacity")
     fun reference(target: String) {
         require(target.startsWith("#") && target.length in 2..513)
         require(++referenceCount <= 1024)
@@ -126,6 +132,18 @@ internal fun validateSvgBytes(bytes: ByteArray, checkActive: () -> Unit = {}) {
                 // Metadata in non-SVG namespaces is inert in AndroidSVG.
                 val vector = parser.namespace.isNullOrEmpty() || parser.namespace == SVG_NS
                 if (vector) require(tag !in forbidden)
+                // AndroidSVG 1.4 cannot render filters. Accept only an inert,
+                // single local drop-shadow definition; keep validating every
+                // token, resource and budget, including the ignored subtree.
+                if (shadowFilterDepth != 0) {
+                    require(vector && tag == "feDropShadow" &&
+                        parser.depth == shadowFilterDepth + 1 && !shadowSeen)
+                    shadowSeen = true
+                } else if (vector && tag == "filter") {
+                    require(parser.depth > 1 && !parser.getAttributeValue(null, "id").isNullOrEmpty())
+                    shadowFilterDepth = parser.depth
+                    shadowSeen = false
+                } else if (vector) require(tag != "feDropShadow")
                 val id = parser.getAttributeValue(null, "id")
                 if (id != null) require(id.length in 1..512 && ids.add(id))
                 ancestors[parser.depth] = id
@@ -138,6 +156,10 @@ internal fun validateSvgBytes(bytes: ByteArray, checkActive: () -> Unit = {}) {
                     val name = parser.getAttributeName(i)
                     val value = parser.getAttributeValue(i).trim()
                     if (!vector) continue
+                    if (shadowFilterDepth != 0) {
+                        val allowed = if (tag == "filter") filterAttributes else shadowAttributes
+                        require(parser.getAttributeNamespace(i).isNullOrEmpty() && name in allowed)
+                    }
                     require(!name.startsWith("on", true))
                     if (name == "href") {
                         if (tag == "image") image(value) else {
@@ -148,11 +170,18 @@ internal fun validateSvgBytes(bytes: ByteArray, checkActive: () -> Unit = {}) {
                 }
             }
             XmlPullParser.TEXT, XmlPullParser.CDSECT -> {
+                if (shadowFilterDepth != 0) require(parser.text.isNullOrBlank())
                 // Screen CSS text as well as presentation attributes.
                 if (parser.text?.contains("url", true) == true ||
                     parser.text?.contains("@import", true) == true) css(parser.text)
             }
-            XmlPullParser.END_TAG -> ancestors[parser.depth] = null
+            XmlPullParser.END_TAG -> {
+                if (parser.depth == shadowFilterDepth) {
+                    require(shadowSeen)
+                    shadowFilterDepth = 0
+                }
+                ancestors[parser.depth] = null
+            }
         }
     }
     require(root && ids.containsAll(allTargets) && usedTargets.none { it in containsUse })

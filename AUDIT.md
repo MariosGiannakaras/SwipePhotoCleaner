@@ -1,11 +1,25 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: 8c2ed1bed7af420c9162ee9cc8a34aa139c1be02
+AUDIT_STATUS: PENDING
+OPEN_BLOCKING_FINDINGS: 1
+RUNTIME_EVIDENCE: NOT_RUN
+VISUAL_EVIDENCE: NOT_RUN
+REGRESSION_EVIDENCE: NOT_RUN
+AUDITED_SOURCE_COMMIT: PENDING
+
+## D10 — static SVG drop shadow follow-up, pre-CI changed-scope audit (2026-12-03)
+
+**OPEN / runtime NOT_RUN.** User Samsung screenshots: `narro_logo_pure_vector_final.svg` (98.36 kB, image/svg+xml, Download/, Vector without nominal dimensions) reports Image unavailable; `myfinhub_logo_fidelity.svg` (1.23 MB, same MIME/path, Vector · 1536 × 1536) renders. Exact failing file not provided; a related differently named 98,355-byte SVG was found in the user's prior artifacts and examined privately. Root 1254 × 1254, 1359 nodes/depth 5, 303 local references/weighted nodes 3253, two filter elements each containing a single feDropShadow. v0.1.8 validator categorically rejects filter, so this related file is definitely rejected at validation, before dimensions/render. Rounded size and name similarity do not prove same bytes. Official AndroidSVG 1.4 implementation documentation https://bigbadaboom.github.io/androidsvg/ states filters are unsupported. No private SVG contents are committed or sent to CI.
+
+D10 correction is intentionally narrow: static single feDropShadow definition with local ID, strict filter/primitive attribute allowlists, direct one-child structure only, no nested/foreign elements, active attributes, hrefs or nonblank text in filter; independent original XML token validation stays active (8 MiB raw/inflated, 30k nodes, depth 64, 128 attributes, ID uniqueness, URL/local-target/cycle/depth/reference/weight budgets, embedded image limits). No new renderer; ignored shadows yield approximate static visual preview, not fidelity guarantee. Other filters, malformed trees and unsafe resources continue failing closed. No WebView/permission/network/codec/dependency/schema modifications. Original media bytes are never rewritten.
+
+Changed-scope causal matrix, using prior #183 and signed #12 as historical evidence only:
+- Sort/album preview/Compare/zoom: exact URI/generation and access precede read; static SVG shares bounded `readSvg` and `decodeOriginal`, including zoom region and IO/cancellation/limited decode slots. Validation rejects before bitmap for unsafe input. Native test supplies synthetic def/gradient/clip/mask/shadow fixture and exact color checks for bounded raster and original-detail output. Existing card replacement/unreadable test uses actual MediaStore filtered SVG, exact frame pixels, Info sheet's nominal dimensions/MIME/name, dismissal restores card, no local decision from long press, deliberate swipe and original bytes unchanged. No altered card motion/gesture, queue or screen layout.
+- Home/Review/thumbnail/difference/similarity: same bounded decodeStillPreview fallback; platform fast path unchanged. Difference and visual similarity may not show unsupported shadow effects; only exact original-byte SHA is exact duplicate evidence. Failed visual hash remains null and is retried by scanner rather than persisting a rejected image as a match. Existing skip/error semantics and no automatic media operation. Real synthetic difference-raster pixel/byte-preserving move and SVGZ checks extend existing D09 native test. Additional hostile filter cases exercise external href, unsupported primitive, multiple/nested/empty filter, script/event handler, local href and external CSS URL.
+- Read-only info/external viewer: same safe readSvg gives nominal dimensions when parse succeeds; unavailable remains honest, exact MIME/read-only grant and URI unchanged. Cost bounded as before; no new renderer/resource resolver. Raster and video paths untouched. Existing source/volume/provider validation, Android permission revocation, restart, Room schema and explicit Review write/trash consent unaffected; original-byte move checks still required. Existing app state owners, durable write/recovery paths and 140 required visual inventory remain same; full consolidated exact-source CI retained to catch regressions. Real Samsung exact file and arbitrary unsupported SVG effects/codecs remain unverified.
+- Version/signing: candidate code 10/version 0.1.9; actual released v0.1.8/code 9 pinned hash e6a2dd35f0df048127a3224774e0e26e965af0c8eb66dce8bd3780837a6e881c, baseline and candidate both exact Home heading Folder sorting. Updated manifest/CI/actual signed install markers, Java legacy/candidate version assertions, host mocks; no changes to signing identity, gate or state fixture.
+
+**Available local evidence:** Related SVG structural Python check passes revised drop-shadow shape and reference/weight budgets (not Kotlin/Android execution). 8 upgrade + 13 signer + 18 manifest host tests = 39/39 PASS, after manifest pin assertion identified stale on-device version constants and temporary local missing manifest/backup XML fixture inputs; fixed/loaded and manifest suite 18/18. Python bytecode compile, Bash syntax (both release scripts), YAML parses both workflows PASS. Existing exact 54 MediaStoreDeviceTest / 7 SwipeReleaseDeviceTest method identities unchanged, no new required frame IDs. No Android/Kotlin toolchain locally, native compile/validator rendering and actual Info sheet evidence NOT_RUN. D10 remains OPEN. Prior #183 runtime/visual/audit, #12 release do not establish changed-source correctness. First gate: exact committed source consolidated CI with 206 JVM, 69 connected (38+31), nine recovery stages, 140 required actual visual frames. Independent Phase 3 sign-off required before signed v0.1.9; no APK packaging/delivery now.
 
 ## v0.1.8 signed corrective release — Phase 4 PASS (2026-12-03)
 

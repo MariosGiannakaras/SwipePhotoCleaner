@@ -25,6 +25,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.doubleClick
@@ -282,6 +283,7 @@ class SwipeReleaseDeviceTest {
         val first = decodedFixture("identity-blue.jpg", android.graphics.Color.BLUE)
         val unreadable = photo(999)
         val current = mutableStateOf<GalleryPhoto?>(first)
+        val info = mutableStateOf<GalleryPhoto?>(null)
         var accepted = 0
         compose.setContent {
             MaterialTheme {
@@ -295,8 +297,10 @@ class SwipeReleaseDeviceTest {
                     onRight = { accepted++; true },
                     onNext = { current.value = unreadable; true },
                     onPrevious = { current.value = first; true },
+                    onInfo = { info.value = it },
                     modifier = Modifier.fillMaxSize().testTag("identity-deck")
                 )
+                info.value?.let { PhotoInfoSheet(it, onClose = { info.value = null }) }
             }
         }
         // Sample actual rendered pixels, not the accessibility export of a
@@ -415,7 +419,7 @@ class SwipeReleaseDeviceTest {
 
         // A genuine vector row must be visible to the same full-size swipe
         // deck, not simply indexed by MediaStore with an unavailable preview.
-        val vectorBytes = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 1120"><rect width="640" height="1120" fill="#ffff00"/></svg>""".toByteArray()
+        val vectorBytes = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 1120"><defs><filter id="shadow"><feDropShadow dx="1" dy="2" stdDeviation="2" flood-opacity=".25"/></filter></defs><rect width="640" height="1120" fill="#ffff00" filter="url(#shadow)"/></svg>""".toByteArray()
         val vectorUri = requireNotNull(resolver.insert(
             MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
             ContentValues().apply {
@@ -453,6 +457,18 @@ class SwipeReleaseDeviceTest {
             assertTrue("Exact captured SVG card must contain rendered yellow", android.graphics.Color.red(center) > 180 &&
                 android.graphics.Color.green(center) > 180 && android.graphics.Color.blue(center) < 80)
         } finally { evidence.recycle() }
+        compose.onNodeWithTag("identity-deck").performTouchInput { longClick(center) }
+        compose.waitUntil(timeoutMillis = 12_000) {
+            compose.onAllNodesWithText("Vector · 640 × 1120").fetchSemanticsNodes().size == 1 &&
+                compose.onAllNodesWithText("image/svg+xml").fetchSemanticsNodes().size == 1
+        }
+        compose.onNodeWithText("identity-vector.svg").assertExists()
+        compose.runOnIdle { assertEquals(1, accepted); assertEquals(vector, info.value) }
+        compose.onNodeWithText("Done").performClick()
+        compose.waitUntil(timeoutMillis = 12_000) {
+            compose.onAllNodesWithText("Photo information").fetchSemanticsNodes().isEmpty()
+        }
+        awaitFrame("SVG returns from read-only information", decoded = true, expectYellow = true)
         swipeDevice(.2f, .5f, .8f, .5f)
         compose.runOnIdle { assertEquals(2, accepted) }
         assertTrue(requireNotNull(resolver.openInputStream(vectorUri)).use { it.readBytes() }.contentEquals(vectorBytes))

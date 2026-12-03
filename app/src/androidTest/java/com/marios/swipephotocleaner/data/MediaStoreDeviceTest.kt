@@ -882,7 +882,7 @@ class MediaStoreDeviceTest {
                 }),
                 Triple("avif", "image/avif", avif),
                 Triple("svg", "image/svg+xml",
-                    """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48"><defs><linearGradient id="blue"><stop offset="0" stop-color="#0000ff"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="64" height="48" fill="url(#blue)"/></svg>""".toByteArray())
+                    """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48"><defs><linearGradient id="blue"><stop offset="0" stop-color="#0000ff"/><stop offset="1" stop-color="#0000ff"/></linearGradient><filter id="shadow" x="-8%" y="-10%" width="116%" height="125%"><feDropShadow dx="0" dy="2.2" stdDeviation="1.8" flood-color="#001b6b" flood-opacity=".28"/></filter><clipPath id="clip"><rect width="64" height="48"/></clipPath><mask id="mask" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="48"><rect width="64" height="48" fill="white"/></mask></defs><g filter="url(#shadow)" clip-path="url(#clip)" mask="url(#mask)"><rect width="64" height="48" fill="url(#blue)"/></g></svg>""".toByteArray())
             )
         } finally { bitmap.recycle() }
         for ((extension, mime, original) in encoded) {
@@ -947,6 +947,9 @@ class MediaStoreDeviceTest {
         val header = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 64 48">"""
         val good = "$header<rect width='64' height='48' fill='blue'/></svg>"
         validateSvgBytes(good.toByteArray())
+        val shadow = "$header<defs><filter id='shadow'><feDropShadow dx='0' dy='1.2' stdDeviation='1.1' flood-color='#8a8a8a' flood-opacity='.18'/></filter></defs>" +
+            "<rect width='64' height='48' fill='blue' style=\"filter:url(#shadow)\"/></svg>"
+        validateSvgBytes(shadow.toByteArray())
         val localCss = "$header<defs><linearGradient id='paint'/></defs>" +
             "<rect width='64' height='48' style=\"fill:URL( '#paint' )\"/></svg>"
         validateSvgBytes(localCss.toByteArray())
@@ -961,6 +964,15 @@ class MediaStoreDeviceTest {
             "$header<rect fill='url(#missing)'/></svg>",
             "$header<rect fill='url(#malformed'/></svg>",
             "$header<foreignObject width='64' height='48'/></svg>",
+            "$header<defs><filter id='bad'><feImage xlink:href='https://example.invalid/a.png'/></filter></defs></svg>",
+            "$header<defs><filter id='bad'><feGaussianBlur stdDeviation='2'/></filter></defs></svg>",
+            "$header<defs><filter id='bad'><feDropShadow/><feDropShadow/></filter></defs></svg>",
+            "$header<defs><filter id='bad'><feDropShadow><script>bad()</script></feDropShadow></filter></defs></svg>",
+            "$header<defs><filter id='bad'><feDropShadow onload='bad()'/></filter></defs></svg>",
+            "$header<defs><filter id='bad'><feDropShadow xlink:href='#bad'/></filter></defs></svg>",
+            "$header<defs><filter id='bad'><feDropShadow flood-color='url(https://example.invalid/a)'/></filter></defs></svg>",
+            "$header<defs><filter id='bad'/></defs></svg>",
+            "$header<feDropShadow/></svg>",
             "$header<rect id='duplicate'/><rect id='duplicate'/></svg>",
             "<?xml-stylesheet href='https://example.invalid/style.css'?>$good",
             header + "<g>".repeat(70) + "</g>".repeat(70) + "</svg>"
@@ -979,7 +991,7 @@ class MediaStoreDeviceTest {
         // The compressed form is bounded after inflation and uses the same parser.
         val compressed = java.io.File.createTempFile("vector", ".svgz", context.cacheDir)
         try {
-            java.util.zip.GZIPOutputStream(compressed.outputStream()).use { it.write(good.toByteArray()) }
+            java.util.zip.GZIPOutputStream(compressed.outputStream()).use { it.write(shadow.toByteArray()) }
             val decoded = decodeStillPreview(resolver, Uri.fromFile(compressed), compressed.name, 128)
             try { assertEquals(Color.BLUE, decoded.getPixel(decoded.width / 2, decoded.height / 2)) }
             finally { decoded.recycle() }
