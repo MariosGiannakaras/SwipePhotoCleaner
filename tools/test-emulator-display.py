@@ -26,6 +26,16 @@ def screen(color, bars=False):
     return frame
 
 
+def focused_dump(component=probe.COMPONENT, display=0, enabled=True, frozen=False):
+    return (f"  DispatchEnabled: {str(enabled).lower()}\n"
+            f"  DispatchFrozen: {str(frozen).lower()}\n"
+            "  FocusedApplications:\n"
+            f"    displayId=0, name='{probe.COMPONENT}'\n"
+            "  FocusedWindows:\n"
+            f"    displayId={display}, name='{component}'\n"
+            "  TouchStatesByDisplay: <no displays touched>\n").encode()
+
+
 def png(image):
     out = BytesIO()
     image.save(out, "PNG")
@@ -49,11 +59,13 @@ class DisplayProbeTest(unittest.TestCase):
 
     def test_actual_command_sequence_passes_after_exactly_one_touch(self):
         calls = []
-        frames = iter([screen(probe.BEFORE), screen(probe.AFTER)])
+        frames = iter([screen(probe.BEFORE), screen(probe.BEFORE), screen(probe.AFTER)])
         def fake_adb(*args, **kwargs):
             calls.append(args)
             if args[:4] == ("shell", "am", "start", "-W"):
                 return b"Status: ok\n"
+            if args == ("shell", "dumpsys", "input"):
+                return focused_dump()
             if args == ("exec-out", "screencap", "-p"):
                 return png(next(frames))
             return b""
@@ -62,7 +74,9 @@ class DisplayProbeTest(unittest.TestCase):
         self.assertEqual(calls, [("shell", "am", "force-stop", probe.PACKAGE),
                                 ("shell", "am", "start", "-W", "-n", probe.COMPONENT),
                                 ("exec-out", "screencap", "-p"),
-                                ("shell", "input", "tap", "240", "533"),
+                                ("shell", "dumpsys", "input"),
+                                ("exec-out", "screencap", "-p"),
+                                ("shell", "input", "touchscreen", "-d", "0", "tap", "240", "533"),
                                 ("exec-out", "screencap", "-p"),
                                 ("shell", "am", "force-stop", probe.PACKAGE)])
         self.assertIn("M07_DISPLAY_INPUT_READY=PASS", output.getvalue())
@@ -80,9 +94,45 @@ class DisplayProbeTest(unittest.TestCase):
         self.assertIn("M07_DISPLAY_INPUT_READY=FAIL BEFORE_TOUCH", output.getvalue())
         self.assertNotIn("M07_DISPLAY_INPUT_READY=PASS", output.getvalue())
 
+    def test_focus_requires_actual_window_on_display_zero_and_live_dispatch(self):
+        self.assertTrue(probe.focused_on_probe(focused_dump().decode()))
+        self.assertTrue(probe.focused_on_probe(focused_dump(probe.PACKAGE + "/" + probe.PACKAGE + ".DisplayProbeActivity").decode()))
+        for dump in (focused_dump("com.android.systemui/.Other"),
+                     focused_dump(probe.COMPONENT + "Extra"), focused_dump(display=1),
+                     focused_dump(enabled=False), focused_dump(frozen=True),
+                     focused_dump().replace(b"  FocusedWindows:", b"  OtherWindows:")):
+            self.assertFalse(probe.focused_on_probe(dump.decode()), dump)
+
+    def test_red_frame_without_focus_fails_before_touch(self):
+        def fake_adb(*args, **kwargs):
+            if args[:4] == ("shell", "am", "start", "-W"):
+                return b"Status: ok\n"
+            return focused_dump("com.android.systemui/.Other")
+        with patch.object(probe, "adb", side_effect=fake_adb) as adb, \
+             patch.object(probe, "capture", return_value=(b"", screen(probe.BEFORE))), \
+             patch.object(probe.time, "monotonic", side_effect=[0, 0, 21]), \
+             patch.object(probe, "diagnostics") as diag, contextlib.redirect_stdout(StringIO()) as output:
+            with self.assertRaises(SystemExit):
+                probe.probe()
+        self.assertFalse(any(call.args[:2] == ("shell", "input") for call in adb.call_args_list))
+        self.assertIn("M07_DISPLAY_INPUT_READY=FAIL FOCUS", output.getvalue())
+        diag.assert_called_once()
+
+    def test_focus_wait_observes_without_reinjecting_and_rejects_stale_frame(self):
+        dumps = iter([focused_dump(display=1), focused_dump(), focused_dump()])
+        frames = iter([screen(probe.AFTER), screen(probe.BEFORE)])
+        with patch.object(probe, "adb", side_effect=lambda *a, **k: next(dumps)) as adb, \
+             patch.object(probe, "capture", side_effect=lambda: (b"", next(frames))), \
+             patch.object(probe.time, "sleep"), contextlib.redirect_stdout(StringIO()) as output:
+            probe.wait_for_input_focus(480, 1067)
+        self.assertEqual(adb.call_count, 3)
+        self.assertTrue(all(call.args == ("shell", "dumpsys", "input") for call in adb.call_args_list))
+        self.assertIn("M07_DISPLAY_FOCUSED_INPUT=PASS", output.getvalue())
+
     def test_missing_touch_result_fails_without_repeated_input(self):
         with patch.object(probe, "adb", return_value=b"Status: ok\n") as adb, \
              patch.object(probe, "capture", return_value=(b"", screen(probe.BEFORE))), \
+             patch.object(probe, "wait_for_input_focus"), \
              patch.object(probe.time, "monotonic", side_effect=[0, 0, 21]), \
              patch.object(probe, "diagnostics") as diag, contextlib.redirect_stdout(StringIO()) as output:
             with self.assertRaises(SystemExit):
@@ -123,7 +173,7 @@ class DisplayProbeTest(unittest.TestCase):
 
     def test_diagnostics_use_separate_label_and_continue_after_adb_failure(self):
         raw = png(screen((0, 0, 0), bars=True))
-        with patch.object(probe, "adb", side_effect=[subprocess.TimeoutExpired("adb", 10)] + [b"focus"] * 4 + [raw]), \
+        with patch.object(probe, "adb", side_effect=[subprocess.TimeoutExpired("adb", 10)] + [b"focus"] * 5 + [raw]), \
              contextlib.redirect_stdout(StringIO()) as output:
             probe.diagnostics()
         self.assertIn("power: unavailable", output.getvalue())

@@ -78,9 +78,9 @@ internal fun StorageUsageHeader(
             Text("Device storage", Modifier.testTag("storageDiskTitle"), style = MaterialTheme.typography.titleSmall)
             Text(if (disk != null) format(disk.available) + " free"
                 else if (current.diskLoading) "Checking storage…" else "Device storage unavailable",
-                Modifier.testTag("storageDiskFree"), style = MaterialTheme.typography.titleMedium)
+                Modifier.testTag("storageDiskFree").loadedValueEntrance(disk != null), style = MaterialTheme.typography.titleMedium)
             Text(if (disk != null) format(disk.used) + " used of " + format(disk.total)
-                else "Primary storage", Modifier.testTag("storageDiskUsed"), style = MaterialTheme.typography.labelSmall,
+                else "Primary storage", Modifier.testTag("storageDiskUsed").loadedValueEntrance(disk != null), style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant)
             if (disk != null) {
                 Text("Primary storage", Modifier.testTag("storagePrimaryLabel"),
@@ -105,7 +105,8 @@ internal fun StorageUsageHeader(
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (detailed) Canvas(Modifier.size(8.dp)) { drawCircle(color) }
-            Text(line, Modifier.weight(1f).then(lineModifier), style = MaterialTheme.typography.bodySmall)
+            Text(line, Modifier.weight(1f).then(lineModifier)
+                .loadedValueEntrance(access != MediaAccess.DENIED && !failed && usage != null), style = MaterialTheme.typography.bodySmall)
             if (showAction && (access != MediaAccess.FULL || failed)) {
                 TextButton(onClick = if (failed && access != MediaAccess.DENIED) onRetry else grant) {
                     Text(if (access == MediaAccess.DENIED) "Allow" else if (failed) "Retry" else "Manage")

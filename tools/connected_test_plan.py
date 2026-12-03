@@ -131,7 +131,7 @@ def test_shard(expected, lane):
         raise ValueError(f"Unknown connected lane: {lane}")
     extra = {(cls, method) for cls, method in expected
              if cls in EXTRA_CLASSES or (cls == MEDIA_STORE and method in EXTRA_MEDIA_METHODS)}
-    if len(expected) != 69 or len(extra) != 31 or len(expected - extra) != 38:
+    if len(expected) != 70 or len(extra) != 31 or len(expected - extra) != 39:
         raise ValueError(f"Unexpected connected test inventory: total={len(expected)} extra={len(extra)}")
     if {method for cls, method in extra if cls == MEDIA_STORE} != EXTRA_MEDIA_METHODS:
         raise ValueError("Second lane MediaStore methods changed")
@@ -142,7 +142,7 @@ def test_shard(expected, lane):
 def screen_shard(screen_ids, lane):
     if lane not in LANES:
         raise ValueError(f"Unknown connected lane: {lane}")
-    if len(screen_ids) != 133 or len(set(screen_ids)) != 133 or not EXTRA_SCREEN_IDS <= set(screen_ids):
+    if len(screen_ids) != 137 or len(set(screen_ids)) != 137 or not EXTRA_SCREEN_IDS <= set(screen_ids):
         raise ValueError("Unexpected connected screenshot inventory")
     return tuple(key for key in screen_ids if (key in EXTRA_SCREEN_IDS) == (lane == "connected-extra"))
 

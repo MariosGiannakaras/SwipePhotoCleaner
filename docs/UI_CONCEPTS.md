@@ -1,5 +1,10 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-03 — approved D12 startup and grouped content arrival
+
+Use the existing SwipePhotoCleaner logo and brand navy launch background, not a second custom splash screen. System animated vector on API 31+: side cards fan to their existing ±13° positions and icon scales 0.86→1 over 360 ms; platform can exit as soon as app is ready. API 30 retains the original native splash and first Home entrance. First mounted Home adds a single 360 ms clock with slightly offset opacity phases: storage, Keep/Trash and Compare, Folder sorting heading, then saved/other pending folder cards. No geometry change to the approved grouped Home reference. Keep header, actionable error/access and ongoing-operation messages visible, all touch bounds stable and live. Opacity only; no per-item stagger on scrolling, no repeated entrance on refresh/Back, no animated counters, no data change. New pair can fade in with normal lazy placement; newly available disk/media values have a 180 ms opacity reveal. Existing route and sheet transitions retained; user-driven photo gestures and A/B remain unchanged. No added motion setting; use native/Compose system animator duration scale. Source implemented, new actual native/visual evidence pending.
+
+
 ## 2026-12-03 — D11 pending-review wording
 
 `Undo decision` replaces `Remove from list` in the existing preview edit and Review selection menus; preview confirmation distinguishes Undo and the multi-selection confirmation uses `Undo N decisions?` / `Undo decisions`. `Keep` and `Keep selected` still explicitly mark kept. Undo removes the pending local decision, restores a verified prior Keep when applicable, and otherwise makes eligible media reviewable again. No physical file change, additional control, screen, layout, gesture or Sort Undo behavior change. Wording and native action identities implemented; actual native and visual evidence pending.

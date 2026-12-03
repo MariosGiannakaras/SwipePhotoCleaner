@@ -197,8 +197,11 @@ fun HomeScreen(
     aliases: Map<String, String> = emptyMap(),
     storageHeader: @Composable () -> Unit = {},
     onReviewAll: () -> Unit = { onReview(null, false) },
-    onReviewMoves: () -> Unit = { onReview(null, false) }
+    onReviewMoves: () -> Unit = { onReview(null, false) },
+    animateEntrance: Boolean = false,
+    onEntranceStarted: () -> Unit = {}
 ) {
+    val entrance = rememberHomeEntrance(animateEntrance, onEntranceStarted)
     val actionablePending = remember(pending) { pending.filterNot { it.archivedUnresolved } }
     val archivedCount = pending.size - actionablePending.size
     val activePaths = remember(pairs) { pairs.flatMap { it.destinationPaths() }.toSet() }
@@ -219,13 +222,15 @@ fun HomeScreen(
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            item(key = "storage-usage") { storageHeader() }
+            item(key = "storage-usage") {
+                Box(Modifier.fillMaxWidth().homeEntrance(entrance, 0)) { storageHeader() }
+            }
             if (successfulReceipt) item(key = "last-success") {
                 BatchStatusStrip(batchReceipt, onDismissBatchReceipt)
             }
             item(key = "whole-gallery-modes") {
                 val trashCount = actionablePending.count { it.target == "trash" }
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                BoxWithConstraints(Modifier.fillMaxWidth().homeEntrance(entrance, 1)) {
                     val density = LocalDensity.current
                     val measurer = rememberTextMeasurer()
                     val titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
@@ -262,7 +267,7 @@ fun HomeScreen(
                 }
             }
             item(key = "pair-header") {
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                BoxWithConstraints(Modifier.fillMaxWidth().homeEntrance(entrance, 2)) {
                     if (maxWidth >= 300.dp && LocalDensity.current.fontScale <= 1.25f) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("Folder sorting", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -290,13 +295,15 @@ fun HomeScreen(
                 }
             }
             if (pairs.isEmpty()) item {
-                Text("Choose one or two destination folders to start sorting.", style = MaterialTheme.typography.bodyMedium)
+                Text("Choose one or two destination folders to start sorting.",
+                    Modifier.homeEntrance(entrance, 3), style = MaterialTheme.typography.bodyMedium)
             }
             items(reorder.visiblePairs, key = { it.id }) { pair ->
                 val dragged = reorder.dragId == pair.id
                 val settling = reorder.settlement?.id == pair.id
                 Card(Modifier.fillMaxWidth()
-                    .animateItem(fadeInSpec = null, fadeOutSpec = null,
+                    .homeEntrance(entrance, 3)
+                    .animateItem(fadeInSpec = tween(OrganizerMotion.CHANGE_MS, easing = OrganizerMotion.exit), fadeOutSpec = null,
                         placementSpec = if (dragged || settling) null else
                             tween(OrganizerMotion.CHANGE_MS, easing = OrganizerMotion.placement))
                     .zIndex(if (dragged || settling) 1f else 0f)
@@ -411,10 +418,10 @@ fun HomeScreen(
                 .mapNotNull { it.destinationPath }
                 .filter { it !in activePaths }.distinct()
             if (oldPaths.isNotEmpty()) {
-                item { Text("Other pending folders", Modifier.testTag("pendingFoldersHeader"),
+                item { Text("Other pending folders", Modifier.testTag("pendingFoldersHeader").homeEntrance(entrance, 3),
                     style = MaterialTheme.typography.titleMedium) }
                 items(oldPaths) { path ->
-                    Card(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).organizerClickable(onClick = { onReview(path, false) })
+                    Card(Modifier.fillMaxWidth().homeEntrance(entrance, 3).clip(RoundedCornerShape(14.dp)).organizerClickable(onClick = { onReview(path, false) })
                         .testTag("pendingFolder:$path"),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(8.dp),

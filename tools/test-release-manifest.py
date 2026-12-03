@@ -241,6 +241,31 @@ class ManifestTest(unittest.TestCase):
         self.assertIn(verify_marker, upgrade)
         self.assertIn(f"assertEquals({code}L, context", verify)
 
+    def test_native_splash_targets_reuse_launcher_geometry_and_settle(self):
+        res = ROOT / "app/src/main/res"
+        source = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
+        base = ET.parse(res / "values/themes.xml").getroot()
+        native = ET.parse(res / "values-v31/themes.xml").getroot()
+        theme = source.find("application").get(guard.ANDROID + "theme")
+        self.assertEqual(theme, "@style/Theme.SwipePhotoCleaner")
+        self.assertEqual(base.find("style[@name='Theme.SwipePhotoCleaner.Base']").get("parent"),
+                         "android:style/Theme.Material.Light.NoActionBar")
+        self.assertEqual(native.find(".//item[@name='android:windowSplashScreenAnimatedIcon']").text,
+                         "@drawable/ic_splash_animated")
+        vector = ET.parse(res / "drawable/ic_launcher_foreground.xml").getroot()
+        groups = {g.get(guard.ANDROID + "name"): g for g in vector.iter("group")}
+        animated = ET.parse(res / "drawable/ic_splash_animated.xml").getroot()
+        self.assertEqual(animated.get(guard.ANDROID + "drawable"), "@drawable/ic_launcher_foreground")
+        targets = {t.get(guard.ANDROID + "name"): t for t in animated.findall("target")}
+        self.assertEqual(set(targets), {"splashLogo", "leftCard", "rightCard"})
+        for name, target in targets.items():
+            anim = target.get(guard.ANDROID + "animation").split("/")[-1]
+            for animator in ET.parse(res / "animator" / (anim + ".xml")).iter("objectAnimator"):
+                prop = animator.get(guard.ANDROID + "propertyName")
+                default = groups[name].get(guard.ANDROID + prop, "1" if prop.startswith("scale") else "0")
+                self.assertEqual(float(animator.get(guard.ANDROID + "valueTo")), float(default))
+                self.assertEqual(int(animator.get(guard.ANDROID + "duration")), 360)
+
     def test_source_has_explicit_forbidden_removals(self):
         source = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
         for permission in guard.FORBIDDEN:

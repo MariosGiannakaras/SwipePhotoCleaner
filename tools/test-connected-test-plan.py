@@ -26,7 +26,7 @@ class ConnectedPlanTest(unittest.TestCase):
 
     def test_partition_and_cli(self):
         a, b = (test_shard(self.expected, lane) for lane in LANES)
-        self.assertEqual(len(a), 38)
+        self.assertEqual(len(a), 39)
         self.assertEqual(len(b), 31)
         self.assertFalse(a & b)
         self.assertEqual(a | b, self.expected)
@@ -54,7 +54,7 @@ class ConnectedPlanTest(unittest.TestCase):
 
     def test_screen_partition(self):
         a, b = (set(screen_shard(self.screens, lane)) for lane in LANES)
-        self.assertEqual(len(a), 77)
+        self.assertEqual(len(a), 81)
         self.assertEqual(len(b), 56)
         self.assertIn("sort-svg-preview", b)
         self.assertFalse(a & b)
@@ -162,7 +162,7 @@ exec "$FAKE_PYTHON" "$@"
             self.assertIn("A05=PASS A09=PASS A10=PASS", summary(LANES[0], a, METRIC, 0))
             self.assertIn("expected=31 actual=31 missing=0 unexpected=0 duplicates=0",
                           summary(LANES[1], b, "", 0))
-            self.assertIn("missing=38 unexpected=31", summary(LANES[0], b, METRIC, 1))
+            self.assertIn("missing=39 unexpected=31", summary(LANES[0], b, METRIC, 1))
             self.assertIn("duplicates=1", summary(LANES[1], b[1:] + [b[1]], "", 1))
             self.assertIn("MISSING_OR_AMBIGUOUS", summary(LANES[0], a, "", 1))
 

@@ -2,6 +2,7 @@ package com.marios.swipephotocleaner.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -31,6 +32,7 @@ internal object OrganizerMotion {
     val placement = CubicBezierEasing(0.77f, 0f, 0.175f, 1f)
     const val PRESS_MS = 160
     const val CHANGE_MS = 180
+    const val HOME_ENTRANCE_MS = 360
 }
 
 /**
@@ -141,4 +143,45 @@ internal fun rememberRouteEntrance(route: String): State<Float> {
     val alpha = rememberOrganizerEntrance(route, animate)
     SideEffect { previous = route }
     return alpha
+}
+
+/** All visible Home groups share one bounded clock. Groups composed after
+ * scrolling use its settled value, rather than restarting an item animation.
+ * Retain fixed layout, hit targets and semantics throughout the entrance. */
+internal fun homeEntranceAlpha(progress: Float, group: Int): Float {
+    val start = group.coerceIn(0, 3) * 0.12f
+    val t = ((progress.coerceIn(0f, 1f) - start) / (1f - start)).coerceIn(0f, 1f)
+    val remaining = 1f - t
+    // Content is never invisible. Do not animate counts or geometry.
+    return 0.45f + 0.55f * (1f - remaining * remaining * remaining)
+}
+
+@Composable
+internal fun rememberHomeEntrance(animate: Boolean, onStarted: () -> Unit): State<Float> {
+    // Capture the session decision only at mount; recording it must not cancel
+    // the in-flight animation or replay it on a data/permission refresh.
+    val shouldAnimate = remember { animate }
+    val progress = remember { Animatable(if (shouldAnimate) 0f else 1f) }
+    val latestOnStarted by rememberUpdatedState(onStarted)
+    LaunchedEffect(progress) {
+        if (shouldAnimate) {
+            latestOnStarted()
+            progress.animateTo(1f, tween(OrganizerMotion.HOME_ENTRANCE_MS, easing = LinearEasing))
+        }
+    }
+    return progress.asState()
+}
+
+internal fun Modifier.homeEntrance(progress: State<Float>, group: Int): Modifier = graphicsLayer {
+    alpha = homeEntranceAlpha(progress.value, group)
+}
+
+/** Reveal genuine loading-to-ready data once per availability transition. Never
+ * fade an error or permission warning; changed numbers remain exact and immediate. */
+@Composable
+internal fun Modifier.loadedValueEntrance(ready: Boolean): Modifier {
+    var previous by remember { mutableStateOf(ready) }
+    val progress = rememberOrganizerEntrance(ready, animate = ready && !previous)
+    SideEffect { previous = ready }
+    return graphicsLayer { alpha = 0.70f + 0.30f * progress.value }
 }

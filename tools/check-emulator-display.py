@@ -8,6 +8,7 @@ shell touch must show two distinct expected content colors, not just system bars
 import argparse
 from io import BytesIO
 import subprocess
+import re
 import time
 
 from PIL import Image
@@ -58,6 +59,47 @@ def wait_for_content(expected, phase, seconds=20):
         time.sleep(0.5)
 
 
+def focused_on_probe(dump):
+    """Require dispatcher focus on the actual fixture on display 0.
+
+    WindowManager focus alone and an already-rendered frame do not establish
+    that the InputDispatcher is ready to route the one probe touch.
+    """
+    if not re.search(r"(?m)^\s*DispatchEnabled:\s*true\s*$", dump):
+        return False
+    if not re.search(r"(?m)^\s*DispatchFrozen:\s*false\s*$", dump):
+        return False
+    lines = dump.splitlines()
+    for i, line in enumerate(lines):
+        if line.strip() != "FocusedWindows:":
+            continue
+        indentation = len(line) - len(line.lstrip())
+        for entry in lines[i + 1:]:
+            if not entry.strip():
+                continue
+            if len(entry) - len(entry.lstrip()) <= indentation:
+                break
+            if re.search(r"\bdisplayId\s*=\s*0\b", entry) and re.search(
+                re.escape(PACKAGE) + r"/(?:" + re.escape(PACKAGE) + r"\.|\.)?DisplayProbeActivity(?:['\s}\]]|$)", entry
+            ):
+                return True
+    return False
+
+
+def wait_for_input_focus(width, height, seconds=20):
+    deadline = time.monotonic() + seconds
+    while True:
+        result = adb("shell", "dumpsys", "input").decode(errors="replace")
+        if focused_on_probe(result):
+            _, image = capture()
+            if image.size == (width, height) and content_matches(image, BEFORE):
+                print("M07_DISPLAY_FOCUSED_INPUT=PASS display=0", flush=True)
+                return
+        if time.monotonic() >= deadline:
+            raise RuntimeError("FOCUS: fixture not coherently rendered and input-focused on display 0")
+        time.sleep(0.5)
+
+
 def diagnostics():
     print("M07_DISPLAY_DIAGNOSTICS_BEGIN", flush=True)
     for service, terms in (("power", ("wakefulness", "display power", "interactive")),
@@ -69,9 +111,20 @@ def diagnostics():
             result = adb("shell", "dumpsys", service, timeout=10).decode(errors="replace")
             matching = [line.strip()[:500] for line in result.splitlines()
                         if any(term in line.lower() for term in terms)]
-            print(f"{service}:\n" + "\n".join(matching[:20]), flush=True)
+            if service == "input":
+                # Preserve actual named window entries, not only headings.
+                lines = result.splitlines()
+                for i, line in enumerate(lines):
+                    if line.strip() in ("FocusedWindows:", "FocusedApplications:"):
+                        matching.extend(entry.strip()[:500] for entry in lines[i:i + 5])
+            print(f"{service}:\n" + "\n".join(matching[:35]), flush=True)
         except (OSError, subprocess.SubprocessError) as error:
             print(f"{service}: unavailable: {error}", flush=True)
+    try:
+        events = adb("shell", "logcat", "-d", "-s", "SPCDisplayProbe:I", "InputDispatcher:W", timeout=10).decode(errors="replace")
+        print("probe events:\n" + "\n".join(line[:500] for line in events.splitlines()[-30:]), flush=True)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"probe events: unavailable: {error}", flush=True)
     try:
         raw, image = capture()
         print(f"M07_DISPLAY_DIAGNOSTIC_CENTER={image.getpixel((image.width//2, image.height//2))}", flush=True)
@@ -88,7 +141,8 @@ def probe():
         if "Status: ok" not in result.splitlines():
             raise RuntimeError(f"Independent display probe could not launch: {result.strip()}")
         width, height = wait_for_content(BEFORE, "BEFORE_TOUCH")
-        adb("shell", "input", "tap", str(width // 2), str(height // 2))
+        wait_for_input_focus(width, height)
+        adb("shell", "input", "touchscreen", "-d", "0", "tap", str(width // 2), str(height // 2))
         if wait_for_content(AFTER, "AFTER_TOUCH") != (width, height):
             raise RuntimeError("Display dimensions changed during touch probe")
         adb("shell", "am", "force-stop", PACKAGE)

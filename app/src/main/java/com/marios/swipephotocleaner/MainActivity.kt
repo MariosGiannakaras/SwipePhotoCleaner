@@ -267,6 +267,8 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     val reviewBusy = working || reviewEditing
     var route by rememberSaveable { mutableStateOf("home") }
     val routeEntrance = rememberRouteEntrance(route)
+    // Save once per Activity state, not per route or gallery revision.
+    var homeEntrancePlayed by rememberSaveable { mutableStateOf(false) }
     // Observe only idle foreground Home. Coalesce provider bursts; never
     // invalidate an active comparison, consent or review transaction.
     val observeHome = route in setOf("home", "review", "preview") && anyMediaAccess && !reviewBusy &&
@@ -506,6 +508,8 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 batchReceipt = batchReceipt,
                                 onDismissBatchReceipt = vm::dismissBatchReceipt,
                                 aliases = aliases,
+                                animateEntrance = !homeEntrancePlayed,
+                                onEntranceStarted = { homeEntrancePlayed = true },
                                 storageHeader = {
                                     StorageUsageHeader(storageUsage, access, videoAccess,
                                         galleryCurrent && snapshot.photoFailed, galleryCurrent && snapshot.videoFailed,

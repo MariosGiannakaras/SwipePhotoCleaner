@@ -12,7 +12,7 @@ SCRIPT = Path(__file__).with_name("summarize-ci-evidence.py")
 JVM_SOURCES = SCRIPT.resolve().parents[1] / "app/src/test/java"
 # Independently pin the expected complete inventory, and derive all synthetic
 # report assertions from this one test-side value. Workflows must match it.
-JVM_TEST_COUNT = 206
+JVM_TEST_COUNT = 207
 FULL_JVM_INVENTORY = (f"expected={JVM_TEST_COUNT} actual={JVM_TEST_COUNT} "
                       "missing=0 unexpected=0 duplicates=0")
 STAGES = ("boot", "connected", "force_stop", "three_photo", "pre_provider",
