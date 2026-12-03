@@ -205,6 +205,19 @@ jobs:
       - name: 'Android 17 image ${{ steps.android17_image.outputs.package }}'
         if: github.ref == 'refs/heads/ci-emulator'
         run: 'true'
+      - name: Provision cold-launch video decoder (recovery only)
+        if: github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'recovery'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The hosted runner image need not contain FFmpeg. Use the runner's
+          # signed Ubuntu package repositories, not an unverified binary URL.
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          command -v ffmpeg
+          ffmpeg -version
       - name: Prepare bounded synthetic screenshot log encoder
         if: github.ref == 'refs/heads/ci-emulator'
         shell: bash
@@ -214,7 +227,9 @@ jobs:
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-compact-visual-evidence.py
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-emulator-display.py
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-launch-motion.py
-          if [[ "${{ matrix.lane }}" == recovery ]]; then command -v ffmpeg; fi
+          if [[ "${{ matrix.lane }}" == recovery ]]; then
+            "$RUNNER_TEMP/spc-visual-env/bin/python" tools/verify-launch-motion.py --verify-ffmpeg
+          fi
           echo "$RUNNER_TEMP/spc-visual-env/bin" >> "$GITHUB_PATH"
       - name: Prepare ephemeral debug app, instrumentation and fixture before emulator boot
         if: github.ref == 'refs/heads/ci-emulator'

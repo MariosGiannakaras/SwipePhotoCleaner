@@ -8,6 +8,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageStat
 import re
 import subprocess
+import sys
 import tempfile
 import time
 from compact_visual_evidence import emit_compact
@@ -76,6 +77,32 @@ def select_frames(paths):
     return chosen
 
 
+def decode_frames(video, root):
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(video),
+                    "-vf", "fps=15,scale=360:-1", str(root / "frame-%03d.png")], check=True, timeout=30)
+    return sorted(root.glob("frame-*.png"))
+
+
+def verify_ffmpeg():
+    """Exercise the actual decoder/filter/PNG path before booting the AVD."""
+    with tempfile.TemporaryDirectory(prefix="spc-ffmpeg-") as name:
+        root = Path(name)
+        video = root / "synthetic.mp4"
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+                        "-i", "testsrc2=size=540x1200:rate=24", "-t", "2",
+                        "-c:v", "libx264", "-threads", "2", "-pix_fmt", "yuv420p", str(video)],
+                       check=True, timeout=30)
+        frames = decode_frames(video, root)
+        if len(frames) != 30:
+            raise AssertionError(f"Expected 30 decoded 15fps frames, found {len(frames)}")
+        for frame in (frames[0], frames[-1]):
+            with Image.open(frame) as im:
+                if im.size != (360, 800):
+                    raise AssertionError(f"Unexpected decoded frame size: {im.size}")
+                im.load()
+        print("LAUNCH_FFMPEG_PREFLIGHT_PASS frames=30 size=360x800", flush=True)
+
+
 def run():
     old = {key: adb("shell", "settings", "get", "global", key).decode().strip() for key in SCALES}
     process = None
@@ -116,9 +143,7 @@ def run():
             if 'text="Folder sorting"' not in tree or 'text="SwipePhotoCleaner"' not in tree:
                 raise AssertionError("Actual launch did not reach ready Home")
             adb("pull", RECORDING, str(video))
-            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(video),
-                            "-vf", "fps=15,scale=360:-1", str(root / "frame-%03d.png")], check=True, timeout=30)
-            frames = sorted(root.glob("frame-*.png"))
+            frames = decode_frames(video, root)
             chosen = select_frames(frames)
             labels = ("SPLASH_FIRST", "SPLASH_LAST", "HOME_EARLY", "HOME_MID", "HOME_SETTLED")
             for label, i in zip(labels, chosen):
@@ -139,4 +164,9 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    if sys.argv[1:] == ["--verify-ffmpeg"]:
+        verify_ffmpeg()
+    elif not sys.argv[1:]:
+        run()
+    else:
+        raise SystemExit("usage: verify-launch-motion.py [--verify-ffmpeg]")
