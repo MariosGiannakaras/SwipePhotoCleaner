@@ -25,7 +25,7 @@ import kotlin.math.roundToInt
 
 internal const val SVG_MAX_BYTES = 8 * 1024 * 1024
 private const val SVG_NS = "http://www.w3.org/2000/svg"
-private val urlStart = Regex("""url\\s*\\(""", RegexOption.IGNORE_CASE)
+private val urlStart = Regex("""url\s*\(""", RegexOption.IGNORE_CASE)
 private val localUrl = Regex("""url\s*\(\s*(['"]?)([^)'"]+)\1\s*\)""", RegexOption.IGNORE_CASE)
 private val embeddedImage = Regex("""data:image/(?:png|jpeg|jpg|webp|gif|bmp);base64,(.+)""",
     setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
@@ -159,14 +159,21 @@ internal fun validateSvgBytes(bytes: ByteArray, checkActive: () -> Unit = {}) {
     require(targetCounts.entries.sumOf { (id, count) -> (idSizes[id] ?: 0).toLong() * count } + nodes <= 150000L)
     // Reject circular/missing local resources and deeply chained references.
     val active = HashSet<String>()
-    val done = HashSet<String>()
-    fun visit(id: String, depth: Int) {
+    // Cache remaining depth, not just visit completion: visiting a suffix
+    // first must not let a longer ancestor chain bypass the depth bound.
+    val remainingDepth = HashMap<String, Int>()
+    fun visit(id: String, depth: Int): Int {
         require(depth <= 12 && id in ids && id !in active)
-        if (id in done) return
+        remainingDepth[id]?.let { cached ->
+            require(depth + cached <= 12)
+            return cached
+        }
         active.add(id)
-        refs[id]?.forEach { visit(it, depth + 1) }
+        val height = refs[id]?.maxOfOrNull { visit(it, depth + 1) + 1 } ?: 0
         active.remove(id)
-        done.add(id)
+        require(depth + height <= 12)
+        remainingDepth[id] = height
+        return height
     }
     refs.keys.forEach { visit(it, 0) }
 }

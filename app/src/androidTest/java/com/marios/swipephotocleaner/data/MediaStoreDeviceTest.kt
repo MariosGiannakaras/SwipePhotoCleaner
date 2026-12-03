@@ -947,6 +947,9 @@ class MediaStoreDeviceTest {
         val header = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 64 48">"""
         val good = "$header<rect width='64' height='48' fill='blue'/></svg>"
         validateSvgBytes(good.toByteArray())
+        val localCss = "$header<defs><linearGradient id='paint'/></defs>" +
+            "<rect width='64' height='48' style=\"fill:URL( '#paint' )\"/></svg>"
+        validateSvgBytes(localCss.toByteArray())
         validateSvgBytes((header + "<!--" + "x".repeat(1_300_000) + "--><rect width='64' height='48'/></svg>").toByteArray())
         for (bad in listOf(
             "<!DOCTYPE svg [<!ENTITY x 'unsafe'>]>$header<text>&x;</text></svg>",
@@ -954,11 +957,22 @@ class MediaStoreDeviceTest {
             "$header<image xlink:href='https://example.invalid/a.png' width='64' height='48'/></svg>",
             "$header<g id='cycle'><use xlink:href='#cycle'/></g></svg>",
             "$header<rect width='64' height='48' fill='url(https://example.invalid/paint)'/></svg>",
+            "$header<rect style=\"fill:URL( 'https://example.invalid/paint' )\"/></svg>",
+            "$header<rect fill='url(#missing)'/></svg>",
+            "$header<rect fill='url(#malformed'/></svg>",
             "$header<foreignObject width='64' height='48'/></svg>",
             "$header<rect id='duplicate'/><rect id='duplicate'/></svg>",
             "<?xml-stylesheet href='https://example.invalid/style.css'?>$good",
             header + "<g>".repeat(70) + "</g>".repeat(70) + "</svg>"
         )) assertTrue("Unsafe SVG must be rejected", runCatching { validateSvgBytes(bad.toByteArray()) }.isFailure)
+        // Reverse declaration order intentionally exercises already-visited suffixes.
+        val chain = (13 downTo 0).joinToString("") { i ->
+            if (i == 13) "<linearGradient id='g13'/>"
+            else "<linearGradient id='g$i' xlink:href='#g${i + 1}'/>"
+        }
+        assertTrue("Long local reference chain must be rejected", runCatching {
+            validateSvgBytes(("$header<defs>$chain</defs></svg>").toByteArray())
+        }.isFailure)
         assertTrue(isSvgName("MARK.SVGZ"))
         assertTrue(isSvgMime("image/svg+xml; charset=utf-8"))
         assertTrue(runCatching { validateSvgBytes(ByteArray(SVG_MAX_BYTES + 1)) }.isFailure)
