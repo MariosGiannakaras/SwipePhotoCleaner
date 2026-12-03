@@ -2249,7 +2249,8 @@ class MediaStoreDeviceTest {
                 expect("1 selected")
                 requireNotNull(device.wait(Until.findObject(By.desc("More selection actions")), 8_000)).click()
                 expect("Change destination")
-                expect("Remove from list")
+                expect("Undo decision")
+                expect("Keep selected")
                 captureVisualEvidence("review-overflow")
                 click("Change destination")
                 expect("New folder path")
@@ -2274,8 +2275,10 @@ class MediaStoreDeviceTest {
                 requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
                 expect("2 selected")
                 requireNotNull(device.wait(Until.findObject(By.desc("More selection actions")), 8_000)).click()
-                click("Remove from list")
-                expect("Remove 2 pending items?")
+                awaitNativeAction(device, "reviewUndoDecision", "Undo decision", enabled = true, minTargetDp = 48).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
+                expect("Undo 2 decisions?")
                 // Bulk removal must be cancellable without losing reviewed work.
                 click("Cancel")
                 expect("2 pending photos")
@@ -2283,9 +2286,13 @@ class MediaStoreDeviceTest {
                 assertEquals(pair.leftPath, dao.pendingFor(portrait.toString())?.destinationPath)
                 assertEquals(pair.leftPath, dao.pendingFor(panorama.toString())?.destinationPath)
                 requireNotNull(device.wait(Until.findObject(By.desc("More selection actions")), 8_000)).click()
-                click("Remove from list")
-                expect("Remove 2 pending items?")
-                click("Remove")
+                awaitNativeAction(device, "reviewUndoDecision", "Undo decision", enabled = true, minTargetDp = 48).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
+                expect("Undo 2 decisions?")
+                awaitNativeAction(device, "reviewUndoConfirm", "Undo decisions", enabled = true, minTargetDp = 48).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
                 expect("No pending photos")
                 // Assert enabled state on the tagged button, not its child text.
                 // Preserve the exact screenshot even when the assertion fails.
@@ -2297,7 +2304,8 @@ class MediaStoreDeviceTest {
                 assertFalse("Empty Review must not offer Select all", device.hasObject(By.desc("Select all")))
                 assertFalse("Empty Review must not offer batch actions", device.hasObject(By.desc("More selection actions")))
                 photos.forEach { uri ->
-                    assertNull("Removed decision must not remain pending", dao.pendingFor(uri.toString()))
+                    assertNull("Undone decision must not remain pending", dao.pendingFor(uri.toString()))
+                    assertNull("Undo without prior Keep must not classify media as kept", dao.keptFor(uri.toString()))
                     assertEquals(original[uri], metadata(uri))
                     assertEquals(fingerprints[uri], hash(uri))
                 }
@@ -2375,9 +2383,12 @@ class MediaStoreDeviceTest {
                 awaitNativeAction(device, "previewEdit", "Edit pending decision", enabled = true, minTargetDp = 48).let {
                     assertTrue(device.click(it.first, it.second))
                 }
-                text("Remove from list").click()
+                awaitNativeAction(device, "previewDecision:remove", "Undo decision", enabled = true, minTargetDp = 48).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
                 text("Current: $current")
-                text("New: Remove from list (restore any previous Keep)")
+                text("Undo decision?")
+                text("New: Undo decision (restore any previous Keep)")
                 captureVisualEvidence("preview-correction-context")
                 text("Cancel").click()
                 text("2/3")
@@ -2385,7 +2396,9 @@ class MediaStoreDeviceTest {
                 awaitNativeAction(device, "previewEdit", "Edit pending decision", enabled = true, minTargetDp = 48).let {
                     assertTrue(device.click(it.first, it.second))
                 }
-                text("Remove from list").click()
+                awaitNativeAction(device, "previewDecision:remove", "Undo decision", enabled = true, minTargetDp = 48).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
                 val confirm = node(By.res("previewCorrectionConfirm").enabled(true))
                 assertTrue(confirm.visibleBounds.width() > 0 && confirm.visibleBounds.height() > 0)
                 confirm.click()
@@ -2393,6 +2406,8 @@ class MediaStoreDeviceTest {
                 text("Pending trash")
                 awaitPhotoColor(Color.RED)
                 assertNull(dao.pendingFor(middle.toString()))
+                assertNull(dao.keptFor(middle.toString()))
+                assertEquals("remove", dao.activeEventFor(middle.toString())?.action)
                 assertEquals(left, dao.pendingFor(first.toString()))
                 assertEquals(trash, dao.pendingFor(last.toString()))
                 captureVisualEvidence("preview-correction-neighbor")
@@ -2402,15 +2417,19 @@ class MediaStoreDeviceTest {
                 awaitNativeAction(device, "previewEdit", "Edit pending decision", enabled = true, minTargetDp = 48).let {
                     assertTrue(device.click(it.first, it.second))
                 }
-                text("Remove from list")
+                text("Undo decision")
                 assertFalse("Already-trash photo must not offer Queue trash", device.hasObject(By.text("Queue trash")))
-                text("Remove from list").click()
+                awaitNativeAction(device, "previewDecision:remove", "Undo decision", enabled = true, minTargetDp = 48).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
                 text("Current: Pending trash")
                 node(By.res("previewCorrectionConfirm").enabled(true)).click()
                 text("1/1")
                 text("Pending folder: FlowA$token · ${left.destinationPath}")
                 awaitPhotoColor(Color.BLUE)
                 assertNull(dao.pendingFor(last.toString()))
+                assertNull(dao.keptFor(last.toString()))
+                assertEquals("remove", dao.activeEventFor(last.toString())?.action)
                 // A journal update while a local correction is confirmed must
                 // invalidate that exact snapshot, never retarget the new row.
                 awaitNativeAction(device, "previewEdit", "Edit pending decision", enabled = true, minTargetDp = 48).let {
@@ -2427,6 +2446,60 @@ class MediaStoreDeviceTest {
                 clickNavigateBack(device)
                 text("1 pending photo")
                 node(By.res("reviewTile:$first"))
+                // Exercise both real queue types with the distinct Keep action.
+                // Restore only the test-owned row; stale confirmation above never applied.
+                dao.savePending(left)
+                dao.savePending(trash)
+                text("2 pending photos")
+                node(By.res("reviewTile:$first"))
+                node(By.res("reviewTile:$last"))
+                text("Select").click()
+                node(By.desc("Select all")).click()
+                text("2 selected")
+                node(By.desc("More selection actions")).click()
+                text("Undo decision")
+                awaitNativeAction(device, "reviewKeepDecision", "Keep selected", enabled = true, minTargetDp = 48).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
+                text("Keep selected media?")
+                text("Cancel").click()
+                text("2 selected")
+                assertEquals(left, dao.pendingFor(first.toString()))
+                assertEquals(trash, dao.pendingFor(last.toString()))
+                node(By.desc("More selection actions")).click()
+                awaitNativeAction(device, "reviewKeepDecision", "Keep selected", enabled = true, minTargetDp = 48).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
+                text("Keep selected media?")
+                awaitNativeAction(device, "reviewKeepConfirm", "Keep", enabled = true, minTargetDp = 48).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
+                text("No pending photos")
+                listOf(first, last).forEach { uri ->
+                    assertNull(dao.pendingFor(uri.toString()))
+                    assertNotNull(dao.keptFor(uri.toString()))
+                    assertEquals("keep", dao.activeEventFor(uri.toString())?.action)
+                }
+                // A later pair decision may supersede a verified Keep. Undo
+                // through the single-item Review menu must restore Keep.
+                val previous = requireNotNull(dao.activeEventFor(first.toString()))
+                assertTrue(dao.recordDecision(previous.copy(id = 0, action = "folder",
+                    expectedQueue = left.decisionFingerprint(), modeKey = "pair:$token",
+                    createdAt = previous.createdAt + 1), left))
+                assertEquals(previous.id, dao.priorKeepForPending(first.toString())?.id)
+                assertNull(dao.keptFor(first.toString()))
+                text("1 pending photo")
+                text("Select").click()
+                node(By.res("reviewTile:$first")).click()
+                text("1 selected")
+                node(By.desc("More selection actions")).click()
+                awaitNativeAction(device, "reviewUndoDecision", "Undo decision", enabled = true, minTargetDp = 48).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
+                text("No pending photos")
+                assertNull(dao.pendingFor(first.toString()))
+                assertNotNull(dao.keptFor(first.toString()))
+                assertEquals("keep", dao.activeEventFor(first.toString())?.action)
                 photos.forEach {
                     assertEquals(before[it], metadata(it))
                     assertEquals(hashes[it], hash(it))
@@ -2434,6 +2507,7 @@ class MediaStoreDeviceTest {
             }
         } finally {
             dao.removePending(photos.map { it.toString() })
+            photos.forEach { dao.removeKept(it.toString()) }
         }
     }
 

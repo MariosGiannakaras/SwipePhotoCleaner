@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-03 — D11 pending-review wording
+
+`Undo decision` replaces `Remove from list` in the existing preview edit and Review selection menus; preview confirmation distinguishes Undo and the multi-selection confirmation uses `Undo N decisions?` / `Undo decisions`. `Keep` and `Keep selected` still explicitly mark kept. Undo removes the pending local decision, restores a verified prior Keep when applicable, and otherwise makes eligible media reviewable again. No physical file change, additional control, screen, layout, gesture or Sort Undo behavior change. Wording and native action identities implemented; actual native and visual evidence pending.
+
 ## 2026-12-03 — D09 media preview compatibility
 
 No new screen, format setting, photo viewport change, badges or controls. Prefer actual decoded full-size SVG or native still/video preview; preserve fit/zoom, title/card motion and original-file metadata. Vector nominal dimensions are labeled Vector; existing external viewer uses the actual media type. For unsupported/corrupt formats display unavailable (video-specific wording when applicable); do not manufacture a thumbnail or classify an unreadable card via blind swipe. Static vector subset and device codec availability necessarily limit coverage. Source implementation pending native/visual CI.

@@ -1,11 +1,25 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: d453b04eb1eb03853c9bf5f4080e1d613a0729ba
+AUDIT_STATUS: PENDING
+OPEN_BLOCKING_FINDINGS: 1
+RUNTIME_EVIDENCE: NOT_RUN
+VISUAL_EVIDENCE: NOT_RUN
+REGRESSION_EVIDENCE: NOT_RUN
+AUDITED_SOURCE_COMMIT: NOT_RUN
+
+## v0.1.10 D11 changed-scope pre-CI audit (2026-12-03)
+
+D11 OPEN pending exact-source CI and independent evidence: approved user-visible rename Remove from list → Undo decision while keeping Keep distinct. D10 v0.1.9 is closed; the prior evidence below is historical and cannot authorize the new build. Changed production scope: AlbumPreviewScreen, PreviewPresentation, Screens and two contextual retry instructions; exact existing action keys (remove/keep), callbacks, selection and confirmation guards, and decision/consent paths unchanged. Added UI test identities to native menu actions/confirm buttons without replacing Material semantics; tests read the fresh tagged visible actionable node, assert associated exact labels/enabled state/minimum 48dp target then perform actual input and check durable result.
+
+| Causal workflow / failure family | Changed-scope static reconciliation | Required runtime / regression evidence |
+|---|---|---|
+| Home Pending move/trash or all Pending → Review → preview → Undo or Keep | Shared AlbumPreviewScreen, exact row/URI/pager state, queue snapshots and preview validity unchanged; remove/keep still distinct callbacks in MainActivity. Current/New context, Undo decision title, no new control. | Existing unifiedPreviewCorrectionRetainsNeighborAndExactDecision: actual move and trash Undo; no unintended Keep; active remove event; neighbor and decoded pixels, recreation; exact metadata/hash. |
+| Review selection → Keep vs Undo → cancel/confirm | Shared menu, same selected/nonempty/verified/busy eligibility, single Undo immediate local action, multiple Undo confirmation with identical snapshot checks. Verified prior Keep wording does not imply inaccessible-row restoration. | phaseTwoReviewMenuAndAspectRatioPreviewsPreserveOriginals: stable menu/confirm identities, bulk cancel and apply, exact queue, selection, original bytes and absence of Keep. Extended unifiedPreview test selects folder + trash, cancels and then confirms Keep; verifies both kept; later exact pair queue supersedes existing Keep, single Review Undo restores it. |
+| Identity changed, locked row, missing gallery or selected permission → correction/consent/retry | Existing MainActivity snapshot comparison, OrganizerViewModel revert/verify and DAO correctDecisionSet atomic predecessor chain, removeSelected metadata-only fallback when none verified and mixed access refusal; no provider action in either local action, no new ability to retarget stale row. Retry text names Undo. | Existing native stale in-flight confirmation invalidation, mixed/limited and escalation regression tests; actual original media SHA-256 and metadata, original pending lock retained until fixture cleanup. |
+| Sort, gesture, one folder/pair, custom dates, Keep/Trash, Compare, settings and recovery | No changed navigation/layout, gallery scope, animation, decoder, media operations, Room schema/migrations, permissions, source identity, synchronization, cursor/history or resource budgets. No Sort Undo change. Prior validated baseline, not a new verification claim. | Full 206 JVM, native 69 (38+31), nine actual recovery stages, exact 140 actual visuals (notably review-overflow and preview-correction-context; rest all six screens), accessibility and regression review. |
+| Signed upgrade, backup/privacy, artifact integrity | Code 11/version 0.1.10; actual signed v0.1.9/code 10 APK pinned SHA-256 308fbcbd211e62e28535f63439fee2a33925debcba50c98c775de51ce439da87. Same prior signer, manifest protections, actual upgraded fixture and fail-closed release gate. | Host 39/39 PASS, then exact-source integrated compile, JVM/native, Phase 3 sign-off and actual Android 17 signed 10→11 upgrade, checksum and tag/asset check. |
+
+Preflight: 8/8 release-upgrade, 13/13 signer, 18/18 manifest host tests PASS, Python compile, both Bash syntax checks, both YAML parses PASS. Targeted unit assertions assert exact Undo/Keep string and validity. Static method inventory retained; no new native or JVM method IDs or visual frame IDs. No local Kotlin/Android compiler; no fabricated execution claim. Native regression and screenshots must prove that the tags and new copy are exported at real visible actions and the actual journal outcomes are correct. No private media uploads, no physical Samsung claim. D11 0/1 closed, Phase 1 changed-scope pre-CI complete; next deliberate batched CI, exact-source Phase 2 and Phase 3 independent reconciliation. APK gate remains blocked.
 
 ## v0.1.9 signed corrective release — Phase 4 PASS (2026-12-03)
 

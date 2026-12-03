@@ -34,7 +34,7 @@ internal fun previewCorrectionLabel(action: String, path: String?, aliases: Map<
         "keep" -> "Keep"
         "trash" -> "Queue for trash"
         "folder" -> path?.let { "Queue folder: " + previewFolderLabel(it, aliases) } ?: "Choose a destination"
-        "remove" -> "Remove from list (restore any previous Keep)"
+        "remove" -> "Undo decision (restore any previous Keep)"
         else -> "Unknown decision"
     }
 

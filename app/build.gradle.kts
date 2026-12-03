@@ -26,8 +26,8 @@ android {
         applicationId = "com.marios.swipephotocleaner"
         minSdk = 30
         targetSdk = 37
-        versionCode = 10
-        versionName = "0.1.9"
+        versionCode = 11
+        versionName = "0.1.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

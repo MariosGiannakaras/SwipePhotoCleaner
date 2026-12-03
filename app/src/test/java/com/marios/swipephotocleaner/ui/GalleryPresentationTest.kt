@@ -189,7 +189,9 @@ class GalleryPresentationTest {
         assertNull(previewCorrectionIssue(row, "folder", "Pictures/Other/Shared/"))
         assertNull(previewCorrectionIssue(row, "trash", null))
         assertNull(previewCorrectionIssue(row, "keep", null))
-        assertTrue(previewCorrectionLabel("remove", null, aliases).contains("previous Keep"))
+        assertEquals("Undo decision (restore any previous Keep)", previewCorrectionLabel("remove", null, aliases))
+        assertEquals("Keep", previewCorrectionLabel("keep", null, aliases))
+        assertNull(previewCorrectionIssue(row, "remove", null))
     }
 
     @Test fun scopeAccountingUsesOnePassAndPreservesExactClassificationPrecedence() {

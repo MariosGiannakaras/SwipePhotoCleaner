@@ -1926,7 +1926,7 @@ fun ReviewScreen(
         }
         BatchStatusStrip(batchReceipt, onDismissBatchReceipt)
         if (showSelection && selectedBlocked) Text(
-            "Some selected items are unavailable or lack required access. Deselect them, restore access, or remove and requeue changed items separately.",
+            "Some selected items are unavailable or lack required access. Deselect them, restore access, or undo and requeue changed items separately.",
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("reviewBlockedSelection"),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (archivedCount > 0 || filter.state == "quarantined") Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
@@ -2100,9 +2100,11 @@ fun ReviewScreen(
                                 onClick = { overflow = false; confirmTrashQueue = selectedRows },
                                 enabled = !busy && selectedVerified)
                             DropdownMenuItem(text = { Text("Keep selected") },
+                                modifier = Modifier.testTag("reviewKeepDecision").semantics { testTagsAsResourceId = true },
                                 onClick = { overflow = false; confirmKeep = selectedRows },
                                 enabled = !busy && selectedVerified)
-                            DropdownMenuItem(text = { Text("Remove from list") },
+                            DropdownMenuItem(text = { Text("Undo decision") },
+                                modifier = Modifier.testTag("reviewUndoDecision").semantics { testTagsAsResourceId = true },
                                 onClick = { overflow = false; if (selectedRows.size > 1) confirmRemove = selectedRows else onRemove(selectedRows) },
                                 enabled = !busy && selected.isNotEmpty())
                         }
@@ -2133,10 +2135,11 @@ fun ReviewScreen(
         }
     }
     confirmRemove?.let { rows ->
-        AlertDialog(onDismissRequest = { confirmRemove = null }, title = { Text("Remove ${rows.size} pending items?") },
-            text = { Text("These local decisions will be removed from the pending list. No files are changed.") },
+        AlertDialog(onDismissRequest = { confirmRemove = null }, title = { Text("Undo ${rows.size} decisions?") },
+            text = { Text("Cancel these pending decisions. A verified previous Keep is restored; eligible media can be reviewed again. No files are changed.") },
             confirmButton = { TextButton(enabled = !busy && rows.all { it in queue && it.photoUri in selected },
-                onClick = { confirmRemove = null; onRemove(rows) }) { Text("Remove") } },
+                modifier = Modifier.testTag("reviewUndoConfirm").semantics { testTagsAsResourceId = true },
+                onClick = { confirmRemove = null; onRemove(rows) }) { Text("Undo decisions") } },
             dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text("Cancel") } })
     }
     fun previousDecisions(rows: List<PendingDecision>): String =
@@ -2149,6 +2152,7 @@ fun ReviewScreen(
         title = { Text("Keep selected media?") },
         text = { Text("${rows.size} items. Previous: " + previousDecisions(rows) + ". Remove these items from pending and mark them kept. No files change.") },
         confirmButton = { TextButton(enabled = !busy && stillSelected(rows),
+            modifier = Modifier.testTag("reviewKeepConfirm").semantics { testTagsAsResourceId = true },
             onClick = { confirmKeep = null; onKeep(rows) }) { Text("Keep") } },
         dismissButton = { TextButton(onClick = { confirmKeep = null }) { Text("Cancel") } }) }
     confirmTrashQueue?.let { rows -> AlertDialog(onDismissRequest = { confirmTrashQueue = null },

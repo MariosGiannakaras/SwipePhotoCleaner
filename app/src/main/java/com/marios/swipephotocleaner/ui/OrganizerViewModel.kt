@@ -963,7 +963,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         } catch (error: Exception) {
             _message.value = "Android consent not requested; all selected photos remain pending. " +
                 (error.message ?: "Photo access changed.") +
-                " Remove and requeue changed photos, or restore photo access before retrying."
+                " Undo pending decisions and requeue changed photos, or restore photo access before retrying."
             return null
         } finally {
             _working.value = false

@@ -113,8 +113,8 @@ fun AlbumPreviewScreen(
                                 }) { Icon(Icons.Default.Edit, contentDescription = null) }
                             DropdownMenu(menu, onDismissRequest = { menu = false }) {
                                 listOf("keep" to "Keep", "trash" to "Queue trash", "folder" to "Change folder",
-                                    "remove" to "Remove from list").filter { (key, _) -> key != "trash" || currentRow.target != "trash" }.forEach { (key, label) ->
-                                    DropdownMenuItem(text = { Text(label) }, enabled = galleryReady && !busy && !pager.isScrollInProgress,
+                                    "remove" to "Undo decision").filter { (key, _) -> key != "trash" || currentRow.target != "trash" }.forEach { (key, label) ->
+                                    DropdownMenuItem(text = { Text(label) }, modifier = Modifier.testTag("previewDecision:$key").semantics { testTagsAsResourceId = true }, enabled = galleryReady && !busy && !pager.isScrollInProgress,
                                         onClick = {
                                             menu = false
                                             latestOnPageChanged(currentRow.photoUri, pager.currentPage)
@@ -192,7 +192,7 @@ fun AlbumPreviewScreen(
         val issue = previewCorrectionIssue(row, edit.action, edit.path)
         val valid = galleryReady && !busy && issue == null && photosByUri[row.photoUri] != null &&
             rowsByUri[row.photoUri] == row && !row.operationLocked
-        AlertDialog(onDismissRequest = { correction = null }, title = { Text("Change local decision?") },
+        AlertDialog(onDismissRequest = { correction = null }, title = { Text(if (edit.action == "remove") "Undo decision?" else "Change local decision?") },
             modifier = Modifier.semantics { testTagsAsResourceId = true },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(row.originalName)
