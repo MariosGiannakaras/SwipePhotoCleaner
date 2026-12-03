@@ -59,22 +59,30 @@ class DisplayProbeTest(unittest.TestCase):
 
     def test_actual_command_sequence_passes_after_exactly_one_touch(self):
         calls = []
-        frames = iter([screen(probe.BEFORE), screen(probe.BEFORE), screen(probe.AFTER)])
+        frames = iter([screen(probe.BEFORE), screen(probe.BEFORE), screen(probe.BEFORE), screen(probe.AFTER)])
         def fake_adb(*args, **kwargs):
             calls.append(args)
             if args[:4] == ("shell", "am", "start", "-W"):
                 return b"Status: ok\n"
             if args == ("shell", "dumpsys", "input"):
                 return focused_dump()
+            if args == ("shell", "pidof", "com.android.systemui"):
+                return b"1234"
             if args == ("exec-out", "screencap", "-p"):
                 return png(next(frames))
             return b""
-        with patch.object(probe, "adb", side_effect=fake_adb), contextlib.redirect_stdout(StringIO()) as output:
+        with patch.object(probe, "adb", side_effect=fake_adb), \
+             patch.object(probe.time, "monotonic", side_effect=[0, 0, 1, 9, 10]), \
+             patch.object(probe.time, "sleep"), contextlib.redirect_stdout(StringIO()) as output:
             probe.probe()
         self.assertEqual(calls, [("shell", "am", "force-stop", probe.PACKAGE),
                                 ("shell", "am", "start", "-W", "-n", probe.COMPONENT),
                                 ("exec-out", "screencap", "-p"),
                                 ("shell", "dumpsys", "input"),
+                                ("shell", "pidof", "com.android.systemui"),
+                                ("exec-out", "screencap", "-p"),
+                                ("shell", "dumpsys", "input"),
+                                ("shell", "pidof", "com.android.systemui"),
                                 ("exec-out", "screencap", "-p"),
                                 ("shell", "input", "touchscreen", "-d", "0", "tap", "240", "533"),
                                 ("exec-out", "screencap", "-p"),
@@ -110,7 +118,7 @@ class DisplayProbeTest(unittest.TestCase):
             return focused_dump("com.android.systemui/.Other")
         with patch.object(probe, "adb", side_effect=fake_adb) as adb, \
              patch.object(probe, "capture", return_value=(b"", screen(probe.BEFORE))), \
-             patch.object(probe.time, "monotonic", side_effect=[0, 0, 21]), \
+             patch.object(probe.time, "monotonic", side_effect=[0, 0, 46]), \
              patch.object(probe, "diagnostics") as diag, contextlib.redirect_stdout(StringIO()) as output:
             with self.assertRaises(SystemExit):
                 probe.probe()
@@ -119,15 +127,38 @@ class DisplayProbeTest(unittest.TestCase):
         diag.assert_called_once()
 
     def test_focus_wait_observes_without_reinjecting_and_rejects_stale_frame(self):
-        dumps = iter([focused_dump(display=1), focused_dump(), focused_dump()])
-        frames = iter([screen(probe.AFTER), screen(probe.BEFORE)])
-        with patch.object(probe, "adb", side_effect=lambda *a, **k: next(dumps)) as adb, \
+        dumps = iter([focused_dump(display=1), focused_dump(), focused_dump(), focused_dump()])
+        frames = iter([screen(probe.AFTER), screen(probe.BEFORE), screen(probe.BEFORE)])
+        def fake_adb(*args, **kwargs):
+            return b"1234" if args == ("shell", "pidof", "com.android.systemui") else next(dumps)
+        with patch.object(probe, "adb", side_effect=fake_adb) as adb, \
              patch.object(probe, "capture", side_effect=lambda: (b"", next(frames))), \
+             patch.object(probe.time, "monotonic", side_effect=[0, 1, 2, 3, 11]), \
              patch.object(probe.time, "sleep"), contextlib.redirect_stdout(StringIO()) as output:
             probe.wait_for_input_focus(480, 1067)
-        self.assertEqual(adb.call_count, 3)
-        self.assertTrue(all(call.args == ("shell", "dumpsys", "input") for call in adb.call_args_list))
+        self.assertEqual(sum(call.args == ("shell", "dumpsys", "input") for call in adb.call_args_list), 4)
+        self.assertFalse(any(call.args[:2] == ("shell", "input") for call in adb.call_args_list))
         self.assertIn("M07_DISPLAY_FOCUSED_INPUT=PASS", output.getvalue())
+
+    def test_systemui_or_channel_replacement_restarts_stability_window(self):
+        def dump(channel):
+            return focused_dump() + f"  channelName='[Gesture Monitor] swipe-up {channel}'\n".encode()
+        # Stable window for 6s, then monitor/PID replacement. No input
+        # readiness until the new generation survives the full 8s.
+        dumps = iter([dump(1), dump(1), dump(2), dump(2), dump(2)])
+        pids = iter([b"1234", b"1234", b"5678", b"5678", b"5678"])
+        def fake_adb(*args, **kwargs):
+            return next(pids) if args == ("shell", "pidof", "com.android.systemui") else next(dumps)
+        with patch.object(probe, "adb", side_effect=fake_adb) as adb, \
+             patch.object(probe, "capture", return_value=(b"", screen(probe.BEFORE))), \
+             patch.object(probe.time, "monotonic", side_effect=[0, 1, 7, 8, 15, 16]), \
+             patch.object(probe.time, "sleep"), contextlib.redirect_stdout(StringIO()) as output:
+            probe.wait_for_input_focus(480, 1067)
+        self.assertEqual(sum(call.args == ("shell", "dumpsys", "input") for call in adb.call_args_list), 5)
+        self.assertIn("stable=8.00s systemui_pid=5678", output.getvalue())
+        self.assertIsNone(probe.ready_signature(dump(1).decode(), ""))
+        self.assertNotEqual(probe.ready_signature(dump(1).decode(), "1234"),
+                            probe.ready_signature(dump(2).decode(), "1234"))
 
     def test_missing_touch_result_fails_without_repeated_input(self):
         with patch.object(probe, "adb", return_value=b"Status: ok\n") as adb, \

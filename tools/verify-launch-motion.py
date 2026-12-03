@@ -57,6 +57,19 @@ def is_splash(im):
     return matched >= 13 and bright >= 8
 
 
+def header_fingerprint(path):
+    with Image.open(path) as im:
+        w, h = im.size
+        # The settled Home toolbar is unchanged during its body entrance.
+        # Exclude status bar and storage; never label a loading spinner Home.
+        return im.convert("RGB").crop((w*3//100, h*65//1000, w*97//100, h*119//1000)).resize(
+            (180, 30), Image.Resampling.BILINEAR)
+
+
+def same_home_header(path, reference):
+    return difference(header_fingerprint(path), reference) <= 8
+
+
 def select_frames(paths):
     if len(paths) < 20:
         raise AssertionError("Cold-launch recording too short")
@@ -68,16 +81,30 @@ def select_frames(paths):
     if len(with_images) < 2:
         raise AssertionError(f"Native splash not visibly captured in multiple frames: {with_images}")
     first, last = with_images[0], with_images[-1]
-    if last + 6 >= len(paths):
-        raise AssertionError("No complete post-splash frame sequence")
-    chosen = (first, last, last+2, last+5, len(paths)-1)
-    with Image.open(paths[chosen[-1]]) as end:
-        if is_splash(end):
+    end = len(paths)-1
+    with Image.open(paths[end]) as settled:
+        if is_splash(settled):
             raise AssertionError("Recording ended on the splash")
-        with Image.open(paths[chosen[2]]) as early:
-            if sum(ImageStat.Stat(ImageChops.difference(early.convert("RGB"), end.convert("RGB"))).mean) < 1:
-                raise AssertionError("No visible post-splash transition in recording")
-    return chosen
+    header = header_fingerprint(paths[end])
+    if max(ImageStat.Stat(header).stddev) < 5:
+        raise AssertionError("Settled Home toolbar not visibly present")
+    reference = fingerprint(paths[end])
+    # The gap from native exit to loaded Home is variable. Select frames
+    # by the observed toolbar and progressive real body pixels, not a fixed
+    # offset from the last splash (which could still be the loading route).
+    candidates = []
+    for i in range(last+1, end):
+        if same_home_header(paths[i], header):
+            delta = difference(fingerprint(paths[i]), reference)
+            if delta >= .30:
+                candidates.append((i, delta))
+    pairs = [(early, mid) for early in candidates for mid in candidates
+             if 1 <= mid[0]-early[0] <= 45 and early[1] >= 1
+             and early[1]-mid[1] >= .30]
+    if not pairs:
+        raise AssertionError("No two progressively changing visible Home frames")
+    early, mid = min(pairs, key=lambda pair: (pair[0][0], abs(pair[1][1] - pair[0][1]/2)))
+    return first, last, early[0], mid[0], end
 
 
 @dataclass(frozen=True)
@@ -162,10 +189,8 @@ def select_native(samples, baseline, events):
     reference = fingerprint(end.path)
     before = fingerprint(baseline.path)
     images = {sample.path: fingerprint(sample.path) for sample in samples}
-    # A true splash witness is temporally tied to the exit callback, not a
-    # color alone. Require content distinct from launcher and settled Home;
-    # if Android renders a different palette, independent visual approval of
-    # these actual phase candidates remains REQUIRED before signing.
+    # A splash witness requires both actual icon pixels and exit timing.
+    # A uniform navy starting window was the observed #189 product failure.
     splash = [sample for sample in samples
               if exit_start - 1.5 <= sample.at <= exit_end
               and sample.end <= exit_end + .10
@@ -177,26 +202,34 @@ def select_native(samples, baseline, events):
         with Image.open(sample.path) as im:
             if is_splash(im):
                 palette.append(sample)
-    pool = palette if len(palette) >= 2 else splash
-    pairs = [(first, last) for first in pool for last in pool
+    if len(palette) < 2:
+        raise AssertionError("No two actual icon-bearing native splash frames")
+    pairs = [(first, last) for first in palette for last in palette
              if first.end <= last.start and last.at >= exit_start - .25
              and difference(images[first.path], images[last.path]) <
                  difference(images[last.path], reference)]
     if not pairs:
         raise AssertionError("No two distinct-in-time native splash phase candidates")
     first, last = min(pairs, key=lambda pair: (abs(pair[1].at - exit_start), pair[0].at))
+    header = header_fingerprint(end.path)
+    if max(ImageStat.Stat(header).stddev) < 5:
+        raise AssertionError("Settled Home toolbar not visibly present")
     home = [sample for sample in samples
-            if sample.start >= exit_end and home_start - .12 <= sample.at <= home_end + .05]
+            if sample.start >= exit_end and home_start - .12 <= sample.at <= home_end + .05
+            and same_home_header(sample.path, header)]
     pairs = [(early, mid) for early in home for mid in home
              if early.end <= mid.start and last.end <= early.start
              and difference(images[early.path], reference) >= 1
-             and difference(images[early.path], images[mid.path]) >= .3]
+             and difference(images[early.path], images[mid.path]) >= .3
+             and difference(images[mid.path], reference) >= .30
+             and difference(images[early.path], reference) -
+                 difference(images[mid.path], reference) >= .30]
     if not pairs:
         raise AssertionError("No two visibly changing native Home phase candidates")
     early, mid = min(pairs, key=lambda pair: abs(pair[0].at - (home_start+.10)) +
                      abs(pair[1].at - (home_start+.38)))
     chosen = (first, last, early, mid, end)
-    return chosen, len(palette) >= 2
+    return chosen, True
 
 
 def diagnostic_sheet(label, entries):
@@ -287,7 +320,11 @@ def run():
                 print(f"NATIVE_CAPTURE_BASELINE_FAILED: {exc}", flush=True)
             with ThreadPoolExecutor(max_workers=1) as executor:
                 future = executor.submit(sample_native, root)
-                launch = adb("shell", "am", "start", "-W", "-n", APP + "/.MainActivity", timeout=30).decode()
+                # Launcher semantics, but no --splashscreen-show-icon override:
+                # the packaged app theme must itself request the icon.
+                launch = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
+                             "-c", "android.intent.category.LAUNCHER",
+                             "-n", APP + "/.MainActivity", timeout=30).decode()
                 samples, sampling_error = future.result(timeout=13)
             print(launch, flush=True)
             print(f"NATIVE_CAPTURE_COUNT={len(samples)} error={sampling_error}", flush=True)
@@ -330,10 +367,6 @@ def run():
                 paths = [sample.path for sample in native]
                 print(f"LAUNCH_FRAME_SOURCE=native palette_match={palette} "
                       f"intervals={[(sample.start, sample.end) for sample in native]}", flush=True)
-                if not palette:
-                    # The prior failure supplied no recording images; preserve
-                    # the independent video for visual reconciliation here too.
-                    emit_failure_diagnostics(frames, samples, events)
             for label, path in zip(labels, paths):
                 emit_compact("M06_LAUNCH_" + label, path.read_bytes(), focused=True)
             # The independent Phase 3 visual inspection must explicitly confirm

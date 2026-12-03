@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Native icon animation; MainActivity supplies the bounded exit handoff. -->
+    <style name="Theme.SwipePhotoCleaner" parent="Theme.SwipePhotoCleaner.Base">
+        <!-- Android 13+ can otherwise select a solid-color starting window. -->
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+        <item name="android:windowSplashScreenBackground">#192538</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_animated</item>
+        <item name="android:windowSplashScreenAnimationDuration">360</item>
+    </style>
+</resources>

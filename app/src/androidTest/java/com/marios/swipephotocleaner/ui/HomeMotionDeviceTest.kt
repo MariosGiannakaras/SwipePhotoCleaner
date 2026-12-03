@@ -41,6 +41,12 @@ class HomeMotionDeviceTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val drawable = instrumentation.targetContext.getDrawable(R.drawable.ic_splash_animated)
         assertTrue(drawable is AnimatedVectorDrawable)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            val themed = android.view.ContextThemeWrapper(instrumentation.targetContext, R.style.Theme_SwipePhotoCleaner)
+            val behavior = android.util.TypedValue()
+            assertTrue(themed.theme.resolveAttribute(android.R.attr.windowSplashScreenBehavior, behavior, true))
+            assertEquals("Android 13+ must prefer the actual splash icon", 1, behavior.data)
+        }
         // Inflates the actual packaged vector/animator resources on Android.
         instrumentation.runOnMainSync {
             val animated = drawable as AnimatedVectorDrawable

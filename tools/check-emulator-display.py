@@ -59,16 +59,16 @@ def wait_for_content(expected, phase, seconds=20):
         time.sleep(0.5)
 
 
-def focused_on_probe(dump):
-    """Require dispatcher focus on the actual fixture on display 0.
+def focused_probe_entry(dump):
+    """Return the exact focused dispatcher entry on display 0.
 
     WindowManager focus alone and an already-rendered frame do not establish
     that the InputDispatcher is ready to route the one probe touch.
     """
     if not re.search(r"(?m)^\s*DispatchEnabled:\s*true\s*$", dump):
-        return False
+        return None
     if not re.search(r"(?m)^\s*DispatchFrozen:\s*false\s*$", dump):
-        return False
+        return None
     lines = dump.splitlines()
     for i, line in enumerate(lines):
         if line.strip() != "FocusedWindows:":
@@ -82,21 +82,54 @@ def focused_on_probe(dump):
             if re.search(r"\bdisplayId\s*=\s*0\b", entry) and re.search(
                 re.escape(PACKAGE) + r"/(?:" + re.escape(PACKAGE) + r"\.|\.)?DisplayProbeActivity(?:['\s}\]]|$)", entry
             ):
-                return True
-    return False
+                return entry.strip()
+    return None
 
 
-def wait_for_input_focus(width, height, seconds=20):
+def focused_on_probe(dump):
+    return focused_probe_entry(dump) is not None
+
+
+def ready_signature(dump, system_ui_pid):
+    entry = focused_probe_entry(dump)
+    if entry is None or not re.fullmatch(r"[1-9][0-9]*", system_ui_pid):
+        return None
+    # A focus name can exist while a boot-time input channel is destroyed
+    # and recreated. Track monitor/fixture channel identities where exposed.
+    channels = tuple(sorted(set(match.group(1) for match in
+        re.finditer(r"(?m)(?:channelName|name)='([^'\n]*(?:Gesture Monitor|DisplayProbeActivity)[^'\n]*)'", dump))))
+    return entry, system_ui_pid, channels
+
+
+def wait_for_input_focus(width, height, seconds=45, stable_seconds=8):
     deadline = time.monotonic() + seconds
+    stable_since = None
+    previous = None
     while True:
         result = adb("shell", "dumpsys", "input").decode(errors="replace")
+        signature = None
         if focused_on_probe(result):
+            # The #189 SystemUI gesture monitor died 5–7s after focus.
+            # Observe a sustained coherent window/dispatcher generation
+            # before the one actual touch; do not retry an injected event.
+            try:
+                pid = adb("shell", "pidof", "com.android.systemui").decode().strip()
+            except subprocess.CalledProcessError:
+                pid = ""
             _, image = capture()
             if image.size == (width, height) and content_matches(image, BEFORE):
-                print("M07_DISPLAY_FOCUSED_INPUT=PASS display=0", flush=True)
-                return
-        if time.monotonic() >= deadline:
-            raise RuntimeError("FOCUS: fixture not coherently rendered and input-focused on display 0")
+                signature = ready_signature(result, pid)
+        now = time.monotonic()
+        if signature is None:
+            stable_since = None
+        elif signature != previous or stable_since is None:
+            stable_since = now
+        if signature is not None and now - stable_since >= stable_seconds:
+            print(f"M07_DISPLAY_FOCUSED_INPUT=PASS display=0 stable={now-stable_since:.2f}s systemui_pid={signature[1]}", flush=True)
+            return
+        previous = signature
+        if now >= deadline:
+            raise RuntimeError("FOCUS: fixture not continuously rendered and input-ready on display 0")
         time.sleep(0.5)
 
 

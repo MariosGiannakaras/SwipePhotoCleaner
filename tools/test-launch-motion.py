@@ -5,6 +5,7 @@ from io import BytesIO
 from pathlib import Path
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from PIL import Image, ImageDraw
 
 spec = importlib.util.spec_from_file_location("launch_motion", Path(__file__).with_name("verify-launch-motion.py"))
@@ -37,24 +38,44 @@ class LaunchMotionTest(unittest.TestCase):
         self.assertTrue(motion.is_splash(im))
         self.assertFalse(motion.is_splash(Image.new("RGB", im.size, (16, 17, 19))))
 
+    def test_versioned_splash_theme_requests_icon(self):
+        res = Path(__file__).resolve().parents[1] / "app/src/main/res"
+        def items(version):
+            root = ET.parse(res / version / "themes.xml").getroot()
+            return {item.attrib["name"]: item.text for item in root.find("style").findall("item")}
+        legacy, current = items("values-v31"), items("values-v33")
+        self.assertEqual(current.pop("android:windowSplashScreenBehavior"), "icon_preferred")
+        self.assertEqual(current, legacy)
+        self.assertEqual(legacy["android:windowSplashScreenAnimatedIcon"], "@drawable/ic_splash_animated")
+
     def test_bound_and_order_frames(self):
         with tempfile.TemporaryDirectory() as tmp:
-            paths = [Path(tmp) / f"{i:02}.png" for i in range(24)]
+            paths = [Path(tmp) / f"{i:02}.png" for i in range(32)]
             for i, path in enumerate(paths):
                 if 3 <= i <= 6:
                     im = Image.new("RGB", (180, 400), (25, 37, 56))
                     ImageDraw.Draw(im).rectangle((82, 192, 98, 208), fill="white")
+                elif i < 17:
+                    # Actual #189 loading gap, not Home.
+                    im = Image.new("RGB", (180, 400), "#f2f1f5")
+                    ImageDraw.Draw(im).rectangle((60, 190, 120, 194), fill="purple")
                 else:
-                    im = Image.new("RGB", (180, 400), (70+i*5, 70+i*5, 70+i*5))
+                    im = Image.new("RGB", (180, 400), "#f2f1f5")
+                    draw = ImageDraw.Draw(im)
+                    draw.rectangle((8, 27, 105, 37), fill="black")
+                    color = 220 if i < 20 else 160 if i < 23 else 90
+                    draw.rectangle((10, 58, 170, 190), fill=(color, color, color))
                 im.save(path)
-            self.assertEqual(motion.select_frames(paths), (3, 6, 8, 11, 23))
+            chosen = motion.select_frames(paths)
+            self.assertEqual(chosen[:3], (3, 6, 17))
+            self.assertTrue(20 <= chosen[3] < 23)
+            self.assertEqual(chosen[-1], 31)
             with self.assertRaises(AssertionError):
                 motion.select_frames(paths[:12])
             for i in range(3, 7):
-                Image.new("RGB", (180, 400), "white").save(paths[i])
+                Image.new("RGB", (180, 400), "#192538").save(paths[i])
             with self.assertRaises(AssertionError):
                 motion.select_frames(paths)
-
 
     def test_device_epoch_bracket_and_png_validation(self):
         im = Image.new("RGB", (360, 800), "navy")
@@ -72,7 +93,7 @@ class LaunchMotionTest(unittest.TestCase):
                 with self.subTest(payload=broken[:30]), self.assertRaises(AssertionError):
                     motion.parse_native_sample(broken, path)
 
-    def test_native_timeline_with_actual_palette_or_oem_variant(self):
+    def test_native_timeline_requires_actual_logo_and_progressive_home(self):
         events = motion.sequence(self.trace(times=(10, 10.40, 10.70, 11.30)), "42")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -92,14 +113,19 @@ class LaunchMotionTest(unittest.TestCase):
                     # state is stable. All pixels are synthetic test data.
                     homes = [Image.new("RGB", (360, 800), "#f2f1f5") for _ in range(3)]
                     for i, im in enumerate(homes):
+                        ImageDraw.Draw(im).rectangle((16, 54, 210, 74), fill="black")
                         for j in range(i+1):
                             ImageDraw.Draw(im).rectangle((20, 100+j*120, 340, 170+j*120), fill="#8377a9")
                     samples = [write("splash0", 9.6, images[0]), write("splash1", 10.10, images[1]),
                                write("early", 10.82, homes[0]), write("mid", 11.10, homes[1]),
                                write("settled", 11.70, homes[2])]
+                    if color != "#192538":
+                        with self.assertRaises(AssertionError):
+                            motion.select_native(samples, baseline, events)
+                        continue
                     chosen, palette = motion.select_native(samples, baseline, events)
                     self.assertEqual(chosen, tuple(samples))
-                    self.assertEqual(palette, color == "#192538")
+                    self.assertTrue(palette)
                     for index in (0, 1, 2, 3, 4):
                         with self.subTest(missing=index), self.assertRaises(AssertionError):
                             motion.select_native(samples[:index] + samples[index+1:], baseline, events)
