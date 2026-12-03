@@ -2,6 +2,11 @@ package com.marios.swipephotocleaner
 
 import com.marios.swipephotocleaner.data.operationLocked
 import android.Manifest
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
+import android.view.animation.PathInterpolator
+import android.window.SplashScreenView
 import android.app.Activity
 import android.app.NotificationManager
 import android.content.Intent
@@ -64,17 +69,102 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 
 class MainActivity : ComponentActivity() {
+    // This is a presentation signal, never a permission, Room or navigation gate.
+    private var launchPresentationReady by mutableStateOf(false)
+    private var finishSplashExit: (() -> Unit)? = null
+    private var splashCallbackReceived = false
+    private val launchFallback = Runnable {
+        // Some warm/embedded launches have no OS splash callback. The first
+        // focused frame may still be covered, so give the callback one bounded
+        // exit interval to arrive. No interaction or data loading is delayed.
+        if (!splashCallbackReceived) launchPresentationReady = true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val animate = savedInstanceState == null && Build.VERSION.SDK_INT >= 31 &&
+            ValueAnimator.areAnimatorsEnabled()
+        launchPresentationReady = !animate
+        if (animate && Build.VERSION.SDK_INT >= 31) {
+            splashScreen.setOnExitAnimationListener { splash ->
+                splashCallbackReceived = true
+                window.decorView.removeCallbacks(launchFallback)
+                animateSplashExit(splash)
+            }
+        }
         // API 35 enforces edge-to-edge; opt in consistently on older devices.
         enableEdgeToEdge()
-        setContent { SwipePhotoCleanerRoot() }
+        setContent { SwipePhotoCleanerRoot(launchPresentationReady = launchPresentationReady) }
+    }
+
+    @android.annotation.TargetApi(31)
+    private fun animateSplashExit(splash: SplashScreenView) {
+        if (isFinishing || isDestroyed || !ValueAnimator.areAnimatorsEnabled()) {
+            splash.remove()
+            launchPresentationReady = true
+            return
+        }
+        // Keep the system-owned splash, do not insert a second splash route or
+        // wait for an animation before starting/laying out the real content.
+        splash.isClickable = false
+        splash.isFocusable = false
+        splash.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        val easing = PathInterpolator(0.23f, 1f, 0.32f, 1f)
+        val icon = splash.iconView
+        icon?.isClickable = false
+        icon?.isFocusable = false
+        var finished = false
+        val finish: () -> Unit = {
+            if (!finished) {
+                finished = true
+                finishSplashExit = null
+                splash.animate().setListener(null).cancel()
+                icon?.animate()?.cancel()
+                splash.remove()
+                launchPresentationReady = true
+                android.util.Log.i("SPC_LAUNCH_MOTION", "SPLASH_EXIT_END")
+            }
+        }
+        finishSplashExit = finish
+        android.util.Log.i("SPC_LAUNCH_MOTION", "SPLASH_EXIT_START")
+        icon?.animate()?.scaleX(1.13f)?.scaleY(1.13f)
+            ?.translationY(-12f * resources.displayMetrics.density)
+            ?.setDuration(OrganizerMotion.SPLASH_EXIT_MS.toLong())?.setInterpolator(easing)?.start()
+        splash.animate().alpha(0f).setDuration(OrganizerMotion.SPLASH_EXIT_MS.toLong())
+            .setInterpolator(easing).setListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) { finish() }
+                override fun onAnimationCancel(animation: Animator) { finish() }
+            }).start()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && !launchPresentationReady && !splashCallbackReceived) {
+            window.decorView.removeCallbacks(launchFallback)
+            window.decorView.postDelayed(launchFallback, OrganizerMotion.SPLASH_EXIT_MS.toLong() + 32L)
+        }
+    }
+
+    override fun onStop() {
+        // An interrupted launch must not retain an overlay or replay motion.
+        window.decorView.removeCallbacks(launchFallback)
+        finishSplashExit?.invoke()
+        if (Build.VERSION.SDK_INT >= 31) splashScreen.clearOnExitAnimationListener()
+        launchPresentationReady = true
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        window.decorView.removeCallbacks(launchFallback)
+        finishSplashExit?.invoke()
+        if (Build.VERSION.SDK_INT >= 31) splashScreen.clearOnExitAnimationListener()
+        super.onDestroy()
     }
 }
 
 @Composable
-fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel()) {
-    TransientCompareState { holder -> SwipePhotoCleanerContent(vm, holder) }
+fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel(), launchPresentationReady: Boolean = true) {
+    TransientCompareState { holder -> SwipePhotoCleanerContent(vm, holder, launchPresentationReady) }
 }
 
 internal const val COMPARE_STATE_KEY = "compare"
@@ -95,7 +185,8 @@ internal fun TransientCompareState(content: @Composable (SaveableStateHolder) ->
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder: SaveableStateHolder) {
+private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder: SaveableStateHolder,
+                                   launchPresentationReady: Boolean) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     var appearance by remember { mutableStateOf(AppearancePreferences.read(context)) }
@@ -269,6 +360,9 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     val routeEntrance = rememberRouteEntrance(route)
     // Save once per Activity state, not per route or gallery revision.
     var homeEntrancePlayed by rememberSaveable { mutableStateOf(false) }
+    // A user who navigates before the presentation starts must not get a
+    // delayed entrance when they return from that destination.
+    LaunchedEffect(route) { if (route != "home") homeEntrancePlayed = true }
     // Observe only idle foreground Home. Coalesce provider bursts; never
     // invalidate an active comparison, consent or review transaction.
     val observeHome = route in setOf("home", "review", "preview") && anyMediaAccess && !reviewBusy &&
@@ -509,7 +603,14 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onDismissBatchReceipt = vm::dismissBatchReceipt,
                                 aliases = aliases,
                                 animateEntrance = !homeEntrancePlayed,
-                                onEntranceStarted = { homeEntrancePlayed = true },
+                                entranceReady = launchPresentationReady,
+                                animateStorage = access == MediaAccess.FULL && videoAccess == MediaAccess.FULL &&
+                                    (storageUsage.disk != null || storageUsage.diskLoading) &&
+                                    !(galleryCurrent && (snapshot.photoFailed || snapshot.videoFailed)),
+                                onEntranceStarted = {
+                                    homeEntrancePlayed = true
+                                    android.util.Log.i("SPC_LAUNCH_MOTION", "HOME_ENTRANCE_START")
+                                },
                                 storageHeader = {
                                     StorageUsageHeader(storageUsage, access, videoAccess,
                                         galleryCurrent && snapshot.photoFailed, galleryCurrent && snapshot.videoFailed,

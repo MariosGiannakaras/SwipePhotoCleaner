@@ -199,9 +199,11 @@ fun HomeScreen(
     onReviewAll: () -> Unit = { onReview(null, false) },
     onReviewMoves: () -> Unit = { onReview(null, false) },
     animateEntrance: Boolean = false,
+    entranceReady: Boolean = true,
+    animateStorage: Boolean = true,
     onEntranceStarted: () -> Unit = {}
 ) {
-    val entrance = rememberHomeEntrance(animateEntrance, onEntranceStarted)
+    val entrance = rememberHomeEntrance(animateEntrance, entranceReady, onEntranceStarted)
     val actionablePending = remember(pending) { pending.filterNot { it.archivedUnresolved } }
     val archivedCount = pending.size - actionablePending.size
     val activePaths = remember(pairs) { pairs.flatMap { it.destinationPaths() }.toSet() }
@@ -223,7 +225,9 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item(key = "storage-usage") {
-                Box(Modifier.fillMaxWidth().homeEntrance(entrance, 0)) { storageHeader() }
+                Box(Modifier.fillMaxWidth().then(
+                    if (animateStorage) Modifier.homeEntrance(entrance, 0) else Modifier
+                )) { storageHeader() }
             }
             if (successfulReceipt) item(key = "last-success") {
                 BatchStatusStrip(batchReceipt, onDismissBatchReceipt)

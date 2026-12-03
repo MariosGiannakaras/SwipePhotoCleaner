@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -19,6 +20,7 @@ import com.marios.swipephotocleaner.R
 import com.marios.swipephotocleaner.data.DiskUsage
 import com.marios.swipephotocleaner.data.FolderPair
 import com.marios.swipephotocleaner.data.MediaAccess
+import com.marios.swipephotocleaner.data.MediaUsage
 import com.marios.swipephotocleaner.data.StorageCategories
 import com.marios.swipephotocleaner.data.StorageUsage
 import org.junit.Assert.*
@@ -69,10 +71,15 @@ class HomeMotionDeviceTest {
             return sum.toDouble() / samples
         }
         val visible = mutableStateOf(true)
+        val presented = mutableStateOf(false)
         val played = mutableStateOf(false)
         val pairs = mutableStateOf(listOf(FolderPair(42, "Pictures/A/", "Pictures/B/")))
         var starts = 0; var taps = 0
-        val categories = StorageCategories()
+        val categories = StorageCategories(
+            images = MediaUsage(12345, 37_000_000_000L),
+            screenshots = MediaUsage(420, 400_000_000L),
+            videos = MediaUsage(712, 12_000_000_000L)
+        )
         compose.mainClock.autoAdvance = false
         try {
             compose.setContent {
@@ -82,6 +89,7 @@ class HomeMotionDeviceTest {
                             onCreate = { taps++ }, onEdit = {}, onSort = {}, onReview = { _, _ -> },
                             onSettings = {}, onReorder = { _, done -> done(true) },
                             animateEntrance = !played.value,
+                            entranceReady = presented.value,
                             onEntranceStarted = { starts++; played.value = true }, storageHeader = {
                                 StorageUsageHeader(HomeStorage(DiskUsage(128_000_000_000, 64_000_000_000), false,
                                     StorageUsage(categories, categories)), MediaAccess.FULL, MediaAccess.FULL,
@@ -90,6 +98,10 @@ class HomeMotionDeviceTest {
                     }
                 }
             }
+            // The real root can be composed while Android still presents its
+            // launch window. More than a full timeline must pass without consuming it.
+            compose.mainClock.advanceTimeBy(700)
+            compose.runOnIdle { assertEquals(0, starts); presented.value = true }
             compose.mainClock.advanceTimeBy(80)
             val create = compose.onNodeWithTag("homeNewPair")
             val earlyBounds = create.fetchSemanticsNode().boundsInRoot
@@ -98,12 +110,32 @@ class HomeMotionDeviceTest {
             // Actual touch during the entrance must not be delayed or dropped.
             create.performTouchInput { click() }
             compose.runOnIdle { assertEquals(1, taps); assertEquals(1, starts) }
-            compose.mainClock.advanceTimeBy(500)
+            compose.mainClock.advanceTimeBy(160)
+            val middle = capture("home-entrance-mid")
+            compose.mainClock.advanceTimeBy(600)
             val settled = capture("home-entrance-settled")
             try {
-                assertEquals(earlyBounds, create.fetchSemanticsNode().boundsInRoot)
+                val settledBounds = create.fetchSemanticsNode().boundsInRoot
+                assertEquals(earlyBounds.width, settledBounds.width, 1f)
+                assertEquals(earlyBounds.height, settledBounds.height, 1f)
+                assertEquals(earlyBounds.left, settledBounds.left, 1f)
+                val shift = earlyBounds.top - settledBounds.top
+                assertTrue("Only the bounded entrance layer may move: $shift",
+                    shift >= 0f && shift <= with(compose.density) { 8.dp.toPx() } + 1f)
                 assertTrue("Actual animated Home must differ from settled pixels", delta(early, settled) > 0.5)
-            } finally { early.recycle(); settled.recycle() }
+                assertTrue("Stagger must still be visibly progressing", delta(early, middle) > 0.5)
+                assertTrue("Middle must differ from settled frame", delta(middle, settled) > 0.2)
+            } finally { early.recycle(); middle.recycle(); settled.recycle() }
+            // Expanded storage uses its existing control; verify measured breakdown,
+            // explicit category keys, and reversible disclosure on actual UI.
+            val details = compose.onNodeWithTag("storageDetails")
+            details.performTouchInput { click() }
+            compose.mainClock.advanceTimeBy(300)
+            compose.onNodeWithTag("storageBreakdown").assertIsDisplayed()
+            capture("home-storage-expanded").recycle()
+            details.performTouchInput { click() }
+            compose.mainClock.advanceTimeBy(300)
+            compose.onNodeWithTag("storageBreakdown").assertDoesNotExist()
             // A route return and data re-emission must not restart the entry.
             compose.runOnIdle { visible.value = false }
             compose.mainClock.advanceTimeByFrame()
@@ -120,7 +152,7 @@ class HomeMotionDeviceTest {
             compose.runOnIdle { visible.value = true }
             compose.mainClock.advanceTimeBy(64)
             val reduced = capture("home-entrance-reduced")
-            compose.mainClock.advanceTimeBy(500)
+            compose.mainClock.advanceTimeBy(600)
             val reducedSettled = capture("home-entrance-reduced-settled")
             try { assertTrue("Disabled animation must settle immediately", delta(reduced, reducedSettled) < 0.5) }
             finally { reduced.recycle(); reducedSettled.recycle() }

@@ -93,5 +93,7 @@ else
     # Fail on an inaccessible/missing screen; do not claim a screenshot without UI.
     python3 tools/capture-m07-basic.py
     python3 tools/log-m07-screenshots.py
+    # Actual enabled-animation cold launch, not merely an isolated test clock.
+    python3 tools/verify-launch-motion.py
     printf '%s\n' 'screenshots:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
 fi

@@ -1,11 +1,25 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: 75fa527b5a7a3ab0e116d64cb4e2a8765af12381
+AUDIT_STATUS: PENDING
+OPEN_BLOCKING_FINDINGS: 2
+RUNTIME_EVIDENCE: NOT_RUN
+VISUAL_EVIDENCE: NOT_RUN
+REGRESSION_EVIDENCE: NOT_RUN
+AUDITED_SOURCE_COMMIT: NOT_RUN
+
+## v0.1.11 D13/D14 — real-device feedback and changed-scope pre-CI audit (2026-12-03)
+
+Prior v0.1.10 signed release and independent audit PASS, but user supplied a private 5.23 s actual Samsung recording and reported that Home blocks do not visibly animate, launch feels static and Device storage needs polish. Reviewed real recording as 4 fps contact sheet: native navy logo at ~0.5 s then at ~0.75 s almost fully assembled light Home; later disk/media values and expanded detail. This is field evidence of weak perceived motion, not proof of OS callback timing or animation scale. D12 had only test-owned Compose timing and packaged AVD inflation, not actual cold-launch recording. Classified actionable D13 UX finding and D14 visual hierarchy request. No user media/recording committed or used in CI. Read current user-approved compact Home reference before implementation.
+
+| Causal workflow / risk | Changed-scope static reconciliation / required evidence |
+|---|---|
+| New actual Activity, Android native splash may cover first composition | MainActivity uses platform API31+ exit listener before setContent, actual AVD card fan with fixed poses and 360 ms duration, native exit 240 ms logo scale/lift + alpha. No setKeepOnScreenCondition, additional Activity/route, new dependency or loading wait. Splash view is nonclickable/nonfocusable; completion/cancel/stop/destroy remove once, readiness monotonic and fallback bounded after focus if callback absent. API30 static platform, saved Activity restoration avoids native custom exit; animator scale zero bypasses native exit. Presentation state only; Room/permission gate unchanged. Actual enabled-motion cold launch capture synthetic video in recovery: require PID's unique ordered SPLASH_EXIT_START/END then HOME_ENTRANCE_START/END and positive bounded durations, real cold launch/Home native labels, five bounded downscaled recording-frame proxies. Restore exact emulator animation settings; no video/APK uploaded. Not yet executed. |
+| First Home mounted under launch → first touch, rapid navigation/back, data/permission refresh, interruption | Progress waits on presentation signal rather than composition; saveable one-shot marking at actual start, route exit before entrance marks played, no replay after return/restore/scroll/re-emission. Four equal 300 ms phases with 70 ms stagger (510 ms total); strong existing ease-out, alpha .20→1, 8 dp layer translation matches hit geometry, layout and identity unchanged. No animation to access warnings, receipts, Sort/preview/Compare media or consent. Test-owned clock must show no start over 700 ms until ready, actual single touch during motion, bounded displacement/unchanged size, early/mid/settled distinct pixels, no replay and reduced-motion immediate equality. Native test identity kept. |
+| Storage read initially unknown/loading → exact values, scope/permission/retry changes, disclosure toggle | Reader and data accounting unchanged: measured primary disk capacity vs all-volume index, separate estimated screenshots, exact unknown size/access/failure wording and callbacks. Native existing tags/strings unchanged, outlined compact card, accent free amount, 7 dp primary measured progress, visible category dots, divider; same explicit compact/full-width condition, full-width for large font/permission/retry. Rounded primary breakdown, true category reconciliation fallback retained, explicit wrapped color key, 200 ms interruptible disclosure using existing toolbar control. Skip outer fade for selected/denied/failure/disk-unavailable states. Existing compact/stacked native geometry + expanded capture and actual toggle; all appearance/permission/error screenshots. No new provider read or data interpolation outside the existing segment endpoints. |
+| All other routes and durable safety | Changed app source limited to activity presentation startup/root flags, Home layers, storage presentation and native animation resources. No data/Room/persistence/coroutine mutation, gallery scanning/provider/consent, filesystem, journal/undo, gesture thresholds or onClick changes. Prior full safety matrix remains; repeat exact JVM 207, connected 70 (39+31), nine recovery stages, A05/A09/A10/A11 and all actual captures on new revision. Screenshot inventory 139 connected (83+56) + 7 prior recovery + 5 actual launch recording proxies = 151. New host trace/frame tests reject missing/reordered/duplicate/zero-duration/absent splash; not a substitute for real device execution. |
+| Release baseline, dependency/signing and upgrade | v0.1.11/code 12, unchanged app ID/permissions/schema 13/signer and package. Actual latest v0.1.10 code 11 tag and ci-release `8a3799d3dda91edd74702c9d2d9608978d43387a`, APK 122733812 bytes SHA-256 `82e3833fb121f6fb62c06aceeecb1cbb9850fb8fdc06161578eb2aef3461600d`, checksum asset digest unchanged. v0.1.11 tag absent; no open PR. Candidate/legacy version pins, actual baseline hash, scripts, mock tests and gate all rolled forward; preserve actual in-place 11→12 fixture and no APK before audit. |
+
+Local host verification 91/91 PASS (launch 4, shard 5, manifest 19, signer 13, upgrade 8, audit 4, display 11, compact visuals 13, summary 14); exact screenshot inventory and test shard counts, XML/YAML and Bash/Python syntax/git diff checks PASS. Initial host compact failure was obsolete expected 81 frames after adding 2; changed exact expectation 83 and all 13 pass. No local Kotlin/Android compiler; runtime/visual/regression verification NOT_RUN on new source. D13/D14 0/2 formally CLOSED; finish one deliberate exact-source integrated CI, actual visual review and independent Phase 3 sign-off before signed build. No claim of physical Samsung fix until field evidence.
 
 ## v0.1.10 signed D11/D12 release — Phase 4 PASS (2026-12-03)
 

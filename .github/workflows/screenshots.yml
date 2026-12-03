@@ -47,7 +47,7 @@ jobs:
       - name: Install Android SDK 37.2 with stable command-line tools
         run: bash tools/install-android-sdk.sh
       - name: Validate visual-harness Python syntax (no APK)
-        run: python3 -m py_compile tools/capture-m06-screen.py tools/capture-m07-basic.py tools/log-m06-screenshots.py tools/log-m07-screenshots.py tools/log-m07-device-screens.py tools/check-emulator-shell.py tools/summarize-ci-evidence.py tools/compact_visual_evidence.py tools/test-compact-visual-evidence.py tools/connected_test_plan.py tools/test-connected-test-plan.py tools/check-emulator-display.py tools/test-emulator-display.py
+        run: python3 -m py_compile tools/capture-m06-screen.py tools/capture-m07-basic.py tools/log-m06-screenshots.py tools/log-m07-screenshots.py tools/log-m07-device-screens.py tools/check-emulator-shell.py tools/summarize-ci-evidence.py tools/compact_visual_evidence.py tools/test-compact-visual-evidence.py tools/connected_test_plan.py tools/test-connected-test-plan.py tools/check-emulator-display.py tools/test-emulator-display.py tools/verify-launch-motion.py tools/test-launch-motion.py
       - name: Test compact CI evidence summaries (no APK)
         run: |
           python3 tools/test-summarize-ci-evidence.py
@@ -75,7 +75,7 @@ jobs:
       - name: Verify final merged release manifest (no APK)
         if: matrix.lane == 'connected'
         run: |
-          python3 tools/verify-release-manifest.py --merged-dir app/build/intermediates --code 11 --version 0.1.10 --merger-report app/build/outputs/logs/manifest-merger-release-report.txt
+          python3 tools/verify-release-manifest.py --merged-dir app/build/intermediates --code 12 --version 0.1.11 --merger-report app/build/outputs/logs/manifest-merger-release-report.txt
       - name: Check compiled AndroidJUnit4 test method signatures
         if: matrix.lane == 'connected'
         run: python3 tools/check-android-test-signatures.py
@@ -213,6 +213,8 @@ jobs:
           "$RUNNER_TEMP/spc-visual-env/bin/python" -m pip install --disable-pip-version-check Pillow==12.1.1
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-compact-visual-evidence.py
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-emulator-display.py
+          "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-launch-motion.py
+          if [[ "${{ matrix.lane }}" == recovery ]]; then command -v ffmpeg; fi
           echo "$RUNNER_TEMP/spc-visual-env/bin" >> "$GITHUB_PATH"
       - name: Prepare ephemeral debug app, instrumentation and fixture before emulator boot
         if: github.ref == 'refs/heads/ci-emulator'
@@ -225,7 +227,7 @@ jobs:
         run: python3 tools/check-release-upgrade-abi.py
       - name: Verify actual ephemeral debug APK manifest
         if: github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected'
-        run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 11 --version 0.1.10 --debug
+        run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 12 --version 0.1.11 --debug
       - name: Run on actual Android 37 MediaStore in disposable emulator
         if: github.ref == 'refs/heads/ci-emulator'
         uses: reactivecircus/android-emulator-runner@v2

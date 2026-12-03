@@ -32,7 +32,12 @@ internal object OrganizerMotion {
     val placement = CubicBezierEasing(0.77f, 0f, 0.175f, 1f)
     const val PRESS_MS = 160
     const val CHANGE_MS = 180
-    const val HOME_ENTRANCE_MS = 360
+    const val SPLASH_EXIT_MS = 240
+    const val HOME_GROUP_MS = 300
+    const val HOME_STAGGER_MS = 70
+    const val HOME_ENTRANCE_MS = HOME_GROUP_MS + 3 * HOME_STAGGER_MS
+    const val HOME_OFFSET_DP = 8
+    const val HOME_START_ALPHA = 0.20f
 }
 
 /**
@@ -145,35 +150,42 @@ internal fun rememberRouteEntrance(route: String): State<Float> {
     return alpha
 }
 
-/** All visible Home groups share one bounded clock. Groups composed after
- * scrolling use its settled value, rather than restarting an item animation.
- * Retain fixed layout, hit targets and semantics throughout the entrance. */
-internal fun homeEntranceAlpha(progress: Float, group: Int): Float {
-    val start = group.coerceIn(0, 3) * 0.12f
-    val t = ((progress.coerceIn(0f, 1f) - start) / (1f - start)).coerceIn(0f, 1f)
-    val remaining = 1f - t
-    // Content is never invisible. Do not animate counts or geometry.
-    return 0.45f + 0.55f * (1f - remaining * remaining * remaining)
+/** One linear clock with explicit 70 ms stagger and equal 300 ms ease-out
+ * phases. Layout stays fixed; the small layer translation moves drawing and
+ * touch coordinates together, without changing list placement or state. */
+internal fun homeEntranceFraction(progress: Float, group: Int): Float {
+    val elapsed = progress.coerceIn(0f, 1f) * OrganizerMotion.HOME_ENTRANCE_MS
+    val phase = ((elapsed - group.coerceIn(0, 3) * OrganizerMotion.HOME_STAGGER_MS) /
+        OrganizerMotion.HOME_GROUP_MS).coerceIn(0f, 1f)
+    return OrganizerMotion.exit.transform(phase)
 }
 
+internal fun homeEntranceAlpha(progress: Float, group: Int): Float =
+    OrganizerMotion.HOME_START_ALPHA + (1f - OrganizerMotion.HOME_START_ALPHA) *
+        homeEntranceFraction(progress, group)
+
 @Composable
-internal fun rememberHomeEntrance(animate: Boolean, onStarted: () -> Unit): State<Float> {
-    // Capture the session decision only at mount; recording it must not cancel
-    // the in-flight animation or replay it on a data/permission refresh.
+internal fun rememberHomeEntrance(animate: Boolean, ready: Boolean, onStarted: () -> Unit): State<Float> {
+    // Readiness can change after the composition first exists behind the system
+    // splash. Never consume the entrance clock there. The saved one-shot flag
+    // is recorded only when the visible entrance actually starts.
     val shouldAnimate = remember { animate }
     val progress = remember { Animatable(if (shouldAnimate) 0f else 1f) }
     val latestOnStarted by rememberUpdatedState(onStarted)
-    LaunchedEffect(progress) {
-        if (shouldAnimate) {
+    LaunchedEffect(progress, ready) {
+        if (shouldAnimate && ready) {
             latestOnStarted()
             progress.animateTo(1f, tween(OrganizerMotion.HOME_ENTRANCE_MS, easing = LinearEasing))
+            android.util.Log.i("SPC_LAUNCH_MOTION", "HOME_ENTRANCE_END")
         }
     }
     return progress.asState()
 }
 
 internal fun Modifier.homeEntrance(progress: State<Float>, group: Int): Modifier = graphicsLayer {
+    val fraction = homeEntranceFraction(progress.value, group)
     alpha = homeEntranceAlpha(progress.value, group)
+    translationY = OrganizerMotion.HOME_OFFSET_DP.dp.toPx() * (1f - fraction)
 }
 
 /** Reveal genuine loading-to-ready data once per availability transition. Never
@@ -183,5 +195,5 @@ internal fun Modifier.loadedValueEntrance(ready: Boolean): Modifier {
     var previous by remember { mutableStateOf(ready) }
     val progress = rememberOrganizerEntrance(ready, animate = ready && !previous)
     SideEffect { previous = ready }
-    return graphicsLayer { alpha = 0.70f + 0.30f * progress.value }
+    return graphicsLayer { alpha = 0.50f + 0.50f * progress.value }
 }
