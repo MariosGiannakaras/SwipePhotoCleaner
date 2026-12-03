@@ -241,9 +241,9 @@ jobs:
           profile: pixel_7
           ram-size: 4096M
           disable-animations: true
-          # Emulator 37.x: swiftshader_indirect is deprecated since 36.4.9.
-          # Use the supported software backend after recurring gfxstream loss.
-          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim
+          # Pin direct SwiftShader GLES instead of automatic software/ANGLE selection.
+          # #182 lost its ColorBuffer before independent display/input readiness.
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           # Measure the AVD filesystem after SDK/image installation and creation,
           # before the emulator allocates userdata. Do not change AVD disk size.
           pre-emulator-launch-script: |

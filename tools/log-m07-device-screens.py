@@ -226,7 +226,7 @@ if ALLOW_MISSING:
 diagnostic_frames = {
     "connected": ("background-operation-progress", "background-operation-result",
                   "appearance-navigation", "review-execute", "video-frame", "home-cover", "sort-held-choice", "editor-single"),
-    "connected-extra": ("pair-editor-navigation", "review-expanded-selected", "review-compact-confirmation", "review-select-all", "review-execute",
+    "connected-extra": ("pair-editor-navigation", "pair-editor-fields", "review-expanded-selected", "review-compact-confirmation", "review-select-all", "review-execute",
                         "similarity-zoom-a", "similarity-zoom-b", "similarity-identity", "comparison-confirm", "review-checked-tiles", "gallery-compare-split", "gallery-compare-back",
                         "similarity-heatmap-back", "similarity-heatmap-home", "similarity-results-transition", "similarity-difference-state"),
 }

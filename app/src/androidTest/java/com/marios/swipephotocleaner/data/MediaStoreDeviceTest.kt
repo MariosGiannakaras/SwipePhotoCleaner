@@ -2662,49 +2662,43 @@ class MediaStoreDeviceTest {
                 assertNotNull("Pair editor did not open",
                     device.wait(Until.findObject(By.text("Edit pair")), 12_000))
 
-                // Select the right field by its actual current text instead of
-                // assuming accessibility field ordering.
-                val fields = device.wait(
-                    Until.findObjects(By.clazz("android.widget.EditText")), 12_000
-                )
-                assertNotNull("Pair editor has no editable destination fields", fields)
-                val rightField = fields.orEmpty().firstOrNull { it.text == oldRight }
-                assertNotNull(
-                    "Cannot find right destination input; inputs=" +
-                        fields.orEmpty().map { it.text }, rightField
-                )
-                assertTrue("Distinct destinations must enable Save", device.wait(
-                    Until.hasObject(By.res("pairEditorSave").enabled(true)), 8_000) == true)
+                // The scrollable form can initially expose only the left inputs.
+                // Match the exact tagged field and path in the current viewport.
+                pairEditorControl(device, By.res("pairEditorRightPath").text(oldRight).enabled(true),
+                    "Initial right destination")
+                awaitNativeAction(device, "pairEditorSave", "Save pair", enabled = true, stableForMs = 300)
                 captureVisualEvidence("editor-populated-long")
-                requireNotNull(device.wait(Until.findObject(By.res("pairEditorRightPath")), 8_000))
-                    .setText(left)
+                pairEditorControl(device, By.res("pairEditorRightPath").text(oldRight).enabled(true),
+                    "Initial right destination").setText(left)
                 settleEditorInput(scenario, device)
-                assertTrue("Both destination fields must contain the duplicate path", device.wait(
-                    Until.hasObject(By.res("pairEditorRightPath").text(left)), 8_000) == true &&
-                    device.hasObject(By.res("pairEditorLeftPath").text(left)))
-                assertTrue("Duplicate destination must disable Save", device.wait(
-                    Until.hasObject(By.res("pairEditorSave").enabled(false)), 8_000) == true)
+                pairEditorControl(device, By.res("pairEditorRightPath").text(left),
+                    "Right duplicate destination")
+                pairEditorControl(device, By.res("pairEditorLeftPath").text(left),
+                    "Unchanged left destination")
+                awaitNativeAction(device, "pairEditorSave", "Save", enabled = false)
                 assertNotNull("Duplicate destination must explain the disabled Save",
-                    device.wait(Until.findObject(By.text("Choose a different folder for the right swipe.")), 8_000))
+                    device.wait(Until.findObject(By.res("pairEditorValidation")
+                        .text("Choose a different folder for the right swipe.")), 8_000))
+                pairEditorControl(device, By.res("pairEditorRightPath").text(left),
+                    "Right duplicate destination")
                 captureVisualEvidence("editor-duplicate-disabled")
-                findVisibleListNode(device, "pairEditorForm", By.res("pairEditorRightPath"), "Right destination field") {
-                    foregroundSnapshot(device)
-                }.setText("/Pictures/NotRelative/")
+                pairEditorControl(device, By.res("pairEditorRightPath").text(left).enabled(true),
+                    "Right destination to invalidate").setText("/Pictures/NotRelative/")
                 settleEditorInput(scenario, device)
-                assertTrue("The invalid absolute path must actually reach the editor", device.wait(
-                    Until.hasObject(By.res("pairEditorRightPath").text("/Pictures/NotRelative/")), 8_000) == true)
+                pairEditorControl(device, By.res("pairEditorRightPath").text("/Pictures/NotRelative/"),
+                    "Invalid absolute destination")
                 assertNotNull("Invalid destination must explain the disabled Save",
                     device.wait(Until.findObject(By.res("pairEditorValidation")
                         .text("Use a valid relative folder path.")), 8_000))
-                assertTrue("Invalid path must disable Save", device.wait(
-                    Until.hasObject(By.res("pairEditorSave").enabled(false)), 8_000) == true)
-                findVisibleListNode(device, "pairEditorForm", By.res("pairEditorRightPath"), "Right destination field") {
-                    foregroundSnapshot(device)
-                }.setText(newRight)
+                awaitNativeAction(device, "pairEditorSave", "Save", enabled = false)
+                pairEditorControl(device, By.res("pairEditorRightPath").text("/Pictures/NotRelative/").enabled(true),
+                    "Invalid destination to correct").setText(newRight)
                 settleEditorInput(scenario, device)
-                val save = device.wait(Until.findObject(By.res("pairEditorSave").enabled(true)), 12_000)
-                assertNotNull("Save pair action missing", save)
-                save!!.click()
+                pairEditorControl(device, By.res("pairEditorRightPath").text(newRight),
+                    "Corrected right destination")
+                val (saveX, saveY) = awaitNativeAction(device, "pairEditorSave", "Save pair",
+                    enabled = true, stableForMs = 300)
+                assertTrue("Save pair did not receive physical input", device.click(saveX, saveY))
 
                 val savedPair = kotlinx.coroutines.withTimeout(12_000) {
                     dao.observePairs().first { rows -> rows.any { it.id == pairId && it.rightPath == newRight } }
@@ -2830,26 +2824,26 @@ class MediaStoreDeviceTest {
                 findHomeNode(device, By.res("pairEdit:$pairId"), "Exact pair edit after Sort").click()
                 assertNotNull("Pair editor did not open",
                     device.wait(Until.findObject(By.text("Edit pair")), 12_000))
-                val inputs = device.wait(
-                    Until.findObjects(By.clazz("android.widget.EditText")), 12_000
-                )
-                val rightInput = inputs.orEmpty().firstOrNull { it.text == initialRight }
-                assertNotNull("Right-path field not found in pair editor", rightInput)
-                assertTrue("Initial right source switch must be enabled", device.wait(
-                    Until.hasObject(By.res("pairEditorRightSource").enabled(true)), 8_000) == true)
-                requireNotNull(device.wait(Until.findObject(By.res("pairEditorRightPath")), 8_000))
-                    .setText(excludedRoot)
+                pairEditorControl(device, By.res("pairEditorRightPath").text(initialRight).enabled(true),
+                    "Initial right destination")
+                pairEditorControl(device, By.res("pairEditorRightSource").enabled(true),
+                    "Initial enabled right source switch")
+                pairEditorControl(device, By.res("pairEditorRightPath").text(initialRight).enabled(true),
+                    "Right destination to edit").setText(excludedRoot)
                 settleEditorInput(scenario, device)
-                assertTrue("Right destination input did not update", device.wait(
-                    Until.hasObject(By.res("pairEditorRightPath").text(excludedRoot)), 8_000) == true)
-                assertTrue("Excluded destination source switch must be disabled", device.wait(
-                    Until.hasObject(By.res("pairEditorRightSource").enabled(false).checked(false)), 8_000) == true)
-                assertTrue("Unexcluded left source switch must remain enabled",
-                    device.hasObject(By.res("pairEditorLeftSource").enabled(true)))
+                pairEditorControl(device, By.res("pairEditorRightPath").text(excludedRoot),
+                    "New excluded destination")
+                pairEditorControl(device, By.res("pairEditorRightSource").enabled(false).checked(false),
+                    "Excluded destination source switch disabled and unchecked")
+                pairEditorControl(device, By.res("pairEditorLeftSource").enabled(true),
+                    "Unexcluded left source switch enabled")
+                // Restore the right switch viewport for the required frame.
+                pairEditorControl(device, By.res("pairEditorRightSource").enabled(false).checked(false),
+                    "Excluded destination source switch disabled and unchecked")
                 captureVisualEvidence("editor-excluded-source")
-                val save = device.wait(Until.findObject(By.res("pairEditorSave").enabled(true)), 12_000)
-                assertNotNull("Save pair action missing", save)
-                save!!.click()
+                val (saveX, saveY) = awaitNativeAction(device, "pairEditorSave", "Save pair",
+                    enabled = true, stableForMs = 300)
+                assertTrue("Save pair did not receive physical input", device.click(saveX, saveY))
                 assertNotNull("Excluded folder was not accepted as a destination",
                     findHomeNode(device, By.res("folderPreview:$excludedRoot"), "Exact excluded destination"))
                 findHomeNode(device, By.res("pairSort:$pairId").enabled(true), "Edited pair sorting entry").click()
@@ -3601,6 +3595,19 @@ class MediaStoreDeviceTest {
     /** Home has a scrollable storage header and potentially many pair cards.
      * Search real visible controls from either direction; never click a clipped
      * stale offscreen node or assume all queued folders fit on one screen. */
+    /** Pair fields can be clipped independently as IME/insets change.
+     * Always resolve the exact tagged control in the current scroll viewport. */
+    private fun pairEditorControl(device: UiDevice, selector: BySelector, label: String): UiObject2 =
+        try {
+            findVisibleListNode(device, "pairEditorForm", selector, label) { foregroundSnapshot(device) }
+        } catch (failure: Exception) {
+            runCatching { captureVisualEvidence("pair-editor-fields-diagnostic") }
+            throw failure
+        } catch (failure: AssertionError) {
+            runCatching { captureVisualEvidence("pair-editor-fields-diagnostic") }
+            throw failure
+        }
+
     private fun findHomeNode(device: UiDevice, selector: BySelector, label: String): UiObject2 {
         return findVisibleListNode(device, "homeList", selector, label) { foregroundSnapshot(device) }
     }
