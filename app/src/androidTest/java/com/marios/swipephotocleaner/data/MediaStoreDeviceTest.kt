@@ -4399,73 +4399,112 @@ class MediaStoreDeviceTest {
         )
     }
 
+    private data class DragTitlePixels(
+        val bounds: Rect?, val whiteSamples: Int, val centerWhiteSamples: Int, val edgeWhiteSamples: Int
+    )
+
     /**
-     * Pixel-backed overlay positioning check, independent of constantly
-     * recreating UiAutomator accessibility nodes during an active drag.
-     * The test fixture is solid blue; near-white text should be visible in
-     * the upper portion of the moving card within the stationary viewport,
-     * not clipped offscreen at either departing edge.
+     * Real compositor pixels, not a possibly culled virtual Text child.
+     * Synthetic fixtures have saturated red/green/blue and a dark letterbox;
+     * only the title is near-white inside the upper stationary photo viewport.
      */
-    private fun assertDraggedLabelIsVisiblyOnScreen(right: Boolean, stage: Rect) {
-        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        val imageFile = File(context.cacheDir, "m07-drag-label-${if (right) "right" else "left"}.png")
+    private fun dragTitlePixels(stage: Rect): DragTitlePixels? {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val captured = automation.takeScreenshot() ?: return null
         try {
-            assertTrue("Cannot capture active drag label",
-                device.takeScreenshot(imageFile))
-            val image = requireNotNull(BitmapFactory.decodeFile(imageFile.absolutePath)) {
-                "Cannot decode active drag label screenshot"
-            }
+            val image = if (captured.config == Bitmap.Config.HARDWARE)
+                captured.copy(Bitmap.Config.ARGB_8888, false) ?: return null else captured
             try {
                 assertTrue("Invalid stationary photo stage: $stage",
                     stage.width() > 0 && stage.height() > 0 &&
                         stage.left >= 0 && stage.top >= 0 &&
                         stage.right <= image.width && stage.bottom <= image.height)
-                val x0 = stage.left + (stage.width() * 0.22f).toInt()
-                val x1 = stage.left + (stage.width() * 0.78f).toInt()
-                // Inspect the actual stationary photo stage, not the header or
-                // date/similarity controls (whose light surfaces are near-white).
+                val centerLeft = stage.left + (stage.width() * 0.22f).toInt()
+                val centerRight = stage.left + (stage.width() * 0.78f).toInt()
                 val y0 = stage.top + (stage.height() * 0.02f).toInt()
                 val y1 = stage.top + (stage.height() * 0.28f).toInt()
-                var whiteSamples = 0
-                for (y in y0 until y1 step 3) {
-                    for (x in x0 until x1 step 3) {
-                        val pixel = image.getPixel(x, y)
-                        if (Color.red(pixel) >= 225 &&
-                            Color.green(pixel) >= 225 &&
-                            Color.blue(pixel) >= 225) whiteSamples++
-                    }
+                fun white(x: Int, y: Int): Boolean {
+                    val pixel = image.getPixel(x, y)
+                    return Color.red(pixel) >= 225 && Color.green(pixel) >= 225 && Color.blue(pixel) >= 225
                 }
-                assertTrue(
-                    "Drag label missing from visible upper card: " +
-                        "direction=${if (right) "RIGHT" else "LEFT"}, whiteSamples=$whiteSamples",
-                    whiteSamples >= 20
-                )
-                // A center-band-only assertion passed even when long text or
-                // a label was visibly cut off at the left/right display edge.
-                val edgeWidth = (stage.width() * 0.025f).toInt().coerceAtLeast(1)
-                var edgeWhiteSamples = 0
+                var minX = stage.right; var maxX = stage.left
+                var minY = y1; var maxY = y0
+                var count = 0; var center = 0
                 for (y in y0 until y1 step 3) {
-                    for (edge in 0 until edgeWidth step 2) {
-                        for (x in intArrayOf(stage.left + edge, stage.right - 1 - edge)) {
-                            val pixel = image.getPixel(x, y)
-                            if (Color.red(pixel) >= 225 &&
-                                Color.green(pixel) >= 225 &&
-                                Color.blue(pixel) >= 225) edgeWhiteSamples++
+                    for (x in stage.left until stage.right step 3) {
+                        if (white(x, y)) {
+                            count++
+                            if (x in centerLeft until centerRight) center++
+                            minX = minOf(minX, x); maxX = maxOf(maxX, x)
+                            minY = minOf(minY, y); maxY = maxOf(maxY, y)
                         }
                     }
                 }
-                assertTrue(
-                    "Destination name touches a display edge: " +
-                        "direction=${if (right) "RIGHT" else "LEFT"}, " +
-                        "whitePixels=$edgeWhiteSamples",
-                    edgeWhiteSamples <= 4
+                val edgeWidth = (stage.width() * 0.025f).toInt().coerceAtLeast(1)
+                var edge = 0
+                for (y in y0 until y1 step 3) {
+                    for (dx in 0 until edgeWidth step 2) {
+                        if (white(stage.left + dx, y)) edge++
+                        if (white(stage.right - 1 - dx, y)) edge++
+                    }
+                }
+                return DragTitlePixels(
+                    if (count > 0) Rect(minX, minY, maxX + 1, maxY + 1) else null,
+                    count, center, edge
                 )
-            } finally {
-                image.recycle()
-            }
-        } finally {
-            imageFile.delete()
-        }
+            } finally { if (image !== captured) image.recycle() }
+        } finally { captured.recycle() }
+    }
+
+    /** Observe an exact live card/choice and the actual visible glyph bounds.
+     * A transformed Text may be omitted from Android's accessibility subtree
+     * despite visible pixels (CI #181 Keep frame). The stationary viewport
+     * exposes the SAME owner-checked name used to draw the title. Require
+     * exact state plus real pixels; if the leaf is exported, it must agree. */
+    private fun awaitHeldSwipeTitle(uri: Uri, label: String, stage: Rect,
+                                    requireCenter: Boolean = false): Rect {
+        val cardTag = "sortPhoto:$uri"
+        val choiceTag = "sortChoice:$uri"
+        val deadline = SystemClock.uptimeMillis() + 8_000L
+        var diagnostic = ""
+        do {
+            val nodes = freshNativeNodes(setOf(cardTag, choiceTag))
+            val card = nodes[cardTag]
+            val leaf = nodes[choiceTag]
+            val pixels = dragTitlePixels(stage)
+            val bounds = pixels?.bounds
+            diagnostic = "card=$card; leaf=$leaf; pixels=$pixels"
+            if (card != null && card.stateDescription == "Dragging: $label" && card.bounds == stage &&
+                (leaf == null || (leaf.text == label &&
+                    stage.contains(leaf.bounds.centerX(), leaf.bounds.centerY()))) &&
+                pixels != null && bounds != null && stage.contains(bounds) &&
+                pixels.whiteSamples >= 20 && pixels.edgeWhiteSamples <= 4 &&
+                (!requireCenter || pixels.centerWhiteSamples >= 20)) return bounds
+            SystemClock.sleep(120)
+        } while (SystemClock.uptimeMillis() < deadline)
+        runCatching { captureVisualEvidence("sort-held-choice-diagnostic", awaitIdle = false) }
+        throw AssertionError("Missing or clipped exact moving title $label: $diagnostic; " +
+            foregroundSnapshot(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())))
+    }
+
+    /** A neutral drag or fully returned card has neither an active choice
+     * state nor any visible title. Do not equate an omitted leaf with absence. */
+    private fun awaitNeutralSwipeTitle(uri: Uri, stage: Rect, state: String) {
+        val cardTag = "sortPhoto:$uri"
+        val choiceTag = "sortChoice:$uri"
+        val deadline = SystemClock.uptimeMillis() + 8_000L
+        var diagnostic = ""
+        do {
+            val nodes = freshNativeNodes(setOf(cardTag, choiceTag))
+            val card = nodes[cardTag]
+            val pixels = dragTitlePixels(stage)
+            diagnostic = "card=$card; leaf=${nodes[choiceTag]}; pixels=$pixels"
+            if (card != null && card.stateDescription == state && card.bounds == stage &&
+                nodes[choiceTag] == null && pixels != null && pixels.whiteSamples <= 4) return
+            SystemClock.sleep(120)
+        } while (SystemClock.uptimeMillis() < deadline)
+        runCatching { captureVisualEvidence("sort-held-choice-diagnostic", awaitIdle = false) }
+        throw AssertionError("Stale swipe title at $state: $diagnostic")
     }
 
     @Test fun realSortHorizontalDragShowsDestinationAndCancelDoesNotQueue() = runBlocking {
@@ -4490,14 +4529,21 @@ class MediaStoreDeviceTest {
                 assertNotNull("Synthetic photo not rendered in Sort",
                     device.wait(Until.findObject(By.desc("Photo")), 16_000))
                 awaitBlueSyntheticPhotoVisible("drag-rest")
-                val photoStage = requireNotNull(device.wait(
-                    Until.findObject(By.desc("Photo")), 10_000)) {
+                val cardTag = "sortPhoto:$uri"
+                val readyDeadline = SystemClock.uptimeMillis() + 12_000L
+                var ready: NativeNodeSnapshot? = null
+                do {
+                    val observed = freshNativeNodes(setOf(cardTag))[cardTag]
+                    if (observed != null && observed.stateDescription == "Ready to swipe" && observed.enabled) ready = observed
+                    else SystemClock.sleep(120)
+                } while (ready == null && SystemClock.uptimeMillis() < readyDeadline)
+                val photoStage = requireNotNull(ready) {
                     "Stationary Sort photo stage missing: " + foregroundSnapshot(device)
-                }.visibleBounds
+                }.bounds
 
-                val width = device.displayWidth.toFloat()
-                val x = width * 0.5f
-                val y = device.displayHeight * 0.52f
+                val width = photoStage.width().toFloat()
+                val x = photoStage.exactCenterX()
+                val y = photoStage.exactCenterY()
                 suspend fun dragAndCancel(right: Boolean) {
                     val downTime = SystemClock.uptimeMillis()
                     fun inject(action: Int, atX: Float) {
@@ -4523,44 +4569,23 @@ class MediaStoreDeviceTest {
                     inject(MotionEvent.ACTION_DOWN, x)
                     pointerDown = true
                     try {
-                        // Start promptly across touch slop, then observe the exact
-                        // tagged leaf at two held displacements. Each snapshot is
-                        // fresh and must agree with the live viewport identity.
+                        // Observe the exact associated choice and actual moving
+                        // glyphs at two distinct physical held displacements.
                         inject(MotionEvent.ACTION_MOVE, x + sign * width * .09f)
-                        for (step in 3..4) {
+                        for (step in 3..5) {
                             SystemClock.sleep(65)
                             inject(MotionEvent.ACTION_MOVE, x + sign * width * step * .045f)
                         }
-                        fun heldBounds(expectedLabel: String): Rect {
-                            val tag = "sortChoice:$uri"
-                            val cardTag = "sortPhoto:$uri"
-                            val deadline = SystemClock.uptimeMillis() + 8_000L
-                            var last = ""
-                            do {
-                                val nodes = freshNativeNodes(setOf(cardTag, tag))
-                                val card = nodes[cardTag]
-                                val indicator = nodes[tag]
-                                last = "$card / $indicator"
-                                if (card?.stateDescription == "Dragging" && indicator != null && indicator.text == expectedLabel &&
-                                    photoStage.contains(indicator.bounds) && indicator.bounds.width() > 0 &&
-                                    indicator.bounds.height() > 0) return indicator.bounds
-                                SystemClock.sleep(120)
-                            } while (SystemClock.uptimeMillis() < deadline)
-                            throw AssertionError("Missing live moving choice $expectedLabel: $last")
-                        }
-                        val first = heldBounds(label)
-                        for (step in 5..7) {
+                        val first = awaitHeldSwipeTitle(uri, label, photoStage)
+                        for (step in 6..7) {
                             SystemClock.sleep(65)
                             inject(MotionEvent.ACTION_MOVE, x + sign * width * step * .045f)
                         }
-                        val second = heldBounds(label)
-                        // Native bounds are axis-aligned even when the node rotates.
-                        // Confirm the exact title travels in the card's direction.
+                        val second = awaitHeldSwipeTitle(uri, label, photoStage, requireCenter = true)
                         val shift = (second.centerX() - first.centerX()) * sign
-                        assertTrue("Destination must move with card: first=$first second=$second",
+                        assertTrue("Visible destination must move with card: first=$first second=$second",
                             shift > photoStage.width() * .045f)
-                        captureVisualEvidence(capture)
-                        assertDraggedLabelIsVisiblyOnScreen(right, photoStage)
+                        captureVisualEvidence(capture, awaitIdle = false)
                         for (step in 6 downTo 0) {
                             SystemClock.sleep(65)
                             inject(MotionEvent.ACTION_MOVE, x + sign * width * step * .045f)
@@ -4568,14 +4593,13 @@ class MediaStoreDeviceTest {
                         if (right) {
                             // Reverse the same still-held gesture across neutral.
                             // The old destination must not label the opposite side.
-                            assertTrue("Choice remains at neutral before reversal",
-                                device.wait(Until.gone(By.res("sortChoice:$uri")), 8_000) == true)
-                            for (step in 1..4) {
+                            awaitNeutralSwipeTitle(uri, photoStage, "Dragging")
+                            for (step in 1..5) {
                                 SystemClock.sleep(65)
                                 inject(MotionEvent.ACTION_MOVE, x - width * step * .045f)
                             }
-                            heldBounds("M07DragLeft")
-                            for (step in 3 downTo 0) {
+                            awaitHeldSwipeTitle(uri, "M07DragLeft", photoStage)
+                            for (step in 4 downTo 0) {
                                 SystemClock.sleep(65)
                                 inject(MotionEvent.ACTION_MOVE, x - width * step * .045f)
                             }
@@ -4587,11 +4611,8 @@ class MediaStoreDeviceTest {
                         if (pointerDown) inject(MotionEvent.ACTION_CANCEL, x)
                     }
                     SystemClock.sleep(350)
+                    awaitNeutralSwipeTitle(uri, photoStage, "Ready to swipe")
                     captureVisualEvidence(if (right) "sort-return-right" else "sort-return-left")
-                    // Poll accessibility until the animated/recomposed overlay
-                    // disappears; never dereference cached UiObject2 instances.
-                    assertTrue("Returned drag still shows $label overlay",
-                        device.wait(Until.gone(By.text(label)), 8000) == true)
                     assertBlueSyntheticPhotoVisible("drag-return")
                     assertNull("Drag returned to center must not queue a move",
                         dao.pendingFor(uri.toString()))
@@ -4609,14 +4630,25 @@ class MediaStoreDeviceTest {
                 // Undo in between must restore the same source, not create a duplicate.
                 requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 12_000)).click()
                 findHomeNode(device, By.res("pairEdit:$pairId"), "Edit existing sorting setup").click()
+                awaitNativeAction(device, "pairEditorSave", "Save pair", enabled = true, stableForMs = 300)
                 val rightInput = findVisibleListNode(device, "pairEditorForm",
                     By.res("pairEditorRightPath"), "Right destination field") { foregroundSnapshot(device) }
                 rightInput.setText("")
                 settleEditorInput(scenario, device)
-                assertNotNull(device.wait(Until.findObject(By.text("Both swipes move to this folder.")), 8_000))
-                assertNotNull(device.wait(Until.findObject(By.text("Save single")), 8_000))
-                captureVisualEvidence("editor-single")
-                requireNotNull(device.wait(Until.findObject(By.res("pairEditorSave").enabled(true)), 8_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.res("pairEditorSingleHint")
+                    .text("Both swipes move to this folder.")), 8_000))
+                // Compose's button label may be on the parent or an associated
+                // child. Verify exact visible action, label and stable geometry
+                // together rather than searching for a transient detached Text.
+                try {
+                    awaitNativeAction(device, "pairEditorSave", "Save single", enabled = true, stableForMs = 300)
+                    captureVisualEvidence("editor-single")
+                    val (saveX, saveY) = awaitNativeAction(device, "pairEditorSave", "Save single", enabled = true)
+                    assertTrue("Save single did not receive physical input", device.click(saveX, saveY))
+                } catch (failure: AssertionError) {
+                    runCatching { captureVisualEvidence("editor-single-diagnostic") }
+                    throw failure
+                }
                 val single = kotlinx.coroutines.withTimeout(12_000) {
                     dao.observePairs().first { rows -> rows.any { it.id == pairId && it.isSingleDestination() } }
                 }.single { it.id == pairId }
@@ -5635,8 +5667,6 @@ class MediaStoreDeviceTest {
                 fun heldChoice(index: Int, right: Boolean) {
                     val viewport = awaitReady(index).bounds
                     val uri = ordered[index].uri
-                    val cardTag = "sortPhoto:$uri"
-                    val choiceTag = "sortChoice:$uri"
                     stage("held gesture: index=$index right=$right viewport=$viewport")
                     val x = viewport.exactCenterX()
                     val y = viewport.exactCenterY()
@@ -5663,28 +5693,7 @@ class MediaStoreDeviceTest {
                             inject(MotionEvent.ACTION_MOVE, x + sign * width * step * .045f)
                         }
                         val label = if (right) "Keep" else "Trash"
-                        val deadline = SystemClock.uptimeMillis() + 8_000L
-                        var diagnostic = "No fresh native nodes"
-                        var confirmed = false
-                        do {
-                            val nodes = freshNativeNodes(setOf(cardTag, choiceTag))
-                            val card = nodes[cardTag]
-                            val choice = nodes[choiceTag]
-                            diagnostic = "card=$card; choice=$choice"
-                            if (card != null && card.stateDescription == "Dragging" &&
-                                choice != null && choice.text == label &&
-                                viewport.contains(choice.bounds.centerX(), choice.bounds.centerY())) {
-                                confirmed = true
-                                break
-                            }
-                            SystemClock.sleep(150)
-                        } while (SystemClock.uptimeMillis() < deadline)
-                        if (!confirmed) {
-                            stage("held $label overlay missing: $diagnostic")
-                            runCatching { captureVisualEvidence("sort-held-choice-diagnostic", awaitIdle = false) }
-                            throw AssertionError("Held $label overlay missing: $diagnostic; " +
-                                foregroundSnapshot(device))
-                        }
+                        awaitHeldSwipeTitle(uri, label, viewport)
                         stage("capture held overlay: $label")
                         // Do not wait for UI idle while the native pointer remains down.
                         captureVisualEvidence(if (right) "keep-held" else "trash-held", awaitIdle = false)

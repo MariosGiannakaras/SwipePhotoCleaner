@@ -697,6 +697,12 @@ fun PairEditorScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
                 .testTag("pairEditorSingleHint"), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.primary)
+        val saveLabel = when {
+            saving -> "Saving…"
+            singleDraft -> "Save single"
+            resolved != null -> "Save pair"
+            else -> "Save"
+        }
         val savePress = remember { MutableInteractionSource() }
         Button(
             interactionSource = savePress,
@@ -707,13 +713,9 @@ fun PairEditorScreen(
             },
             enabled = canSave,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("pairEditorSave")
+                .semantics { contentDescription = saveLabel }
                 .organizerPressScale(savePress, enabled = canSave)
-        ) { Text(when {
-            saving -> "Saving…"
-            singleDraft -> "Save single"
-            resolved != null -> "Save pair"
-            else -> "Save"
-        }) }
+        ) { Text(saveLabel) }
     }
     if (discardDraft) AlertDialog(onDismissRequest = { discardDraft = false },
         title = { Text("Discard unsaved changes?") },

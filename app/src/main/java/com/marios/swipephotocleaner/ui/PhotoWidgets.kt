@@ -778,6 +778,24 @@ fun SwipePhoto(
                 ContentScale.Fit, kind = neighbor.kind
             )
         }
+        // Derive the visible title and the stable viewport's accessible drag
+        // state from one owner-checked value. The moving Text may be omitted
+        // from Android's clipped/rotated virtual accessibility subtree.
+        val effectiveX = (if (dragAxis == SwipeAxis.HORIZONTAL) dragX else 0f) + release.value
+        val horizontalFeedback = abs(effectiveX) > 12f &&
+            (departing || returning || dragAxis == SwipeAxis.HORIZONTAL)
+        val isRight = effectiveX > 0f
+        val tint = if (!keepTrashMode) PairDestinationTint else if (isRight) Color(0xFF126E40) else Color(0xFFB32632)
+        val ownerMatches = choiceOwner?.let {
+            it.first == foreground && it.second == displayLeftName && it.third == displayRightName
+        } == true
+        val choiceAlpha = if (horizontalFeedback && offsetY == 0f && zoom <= 1f &&
+            latestBitmap != null && ownerMatches) {
+            swipeChoiceOpacity(effectiveX, cardWidthPx)
+        } else 0f
+        val activeChoiceName = if (choiceAlpha > 0f) {
+            if (isRight) displayRightName else displayLeftName
+        } else null
         if (foreground != null) Box(
             Modifier.fillMaxSize()
                 .onSizeChanged {
@@ -792,7 +810,8 @@ fun SwipePhoto(
                     stateDescription = when {
                         departing || returning || newestPhoto != foreground ||
                             newestLeftName != displayLeftName || newestRightName != displayRightName -> "Settling"
-                        dragAxis != null || dragX != 0f || dragY != 0f -> "Dragging"
+                        dragAxis != null || dragX != 0f || dragY != 0f ->
+                            activeChoiceName?.let { "Dragging: $it" } ?: "Dragging"
                         zoom > 1f -> "Zoomed"
                         latestBitmap == null -> "Photo loading"
                         else -> "Ready to swipe"
@@ -938,18 +957,6 @@ fun SwipePhoto(
         ) {
             // Pointer coordinates belong to the fixed viewport above, never to
             // the translating/rotating card below.
-            val effectiveX = (if (dragAxis == SwipeAxis.HORIZONTAL) dragX else 0f) + release.value
-            val horizontalFeedback = abs(effectiveX) > 12f &&
-                (departing || returning || dragAxis == SwipeAxis.HORIZONTAL)
-            val isRight = effectiveX > 0f
-            val tint = if (!keepTrashMode) PairDestinationTint else if (isRight) Color(0xFF126E40) else Color(0xFFB32632)
-            val ownerMatches = choiceOwner?.let {
-                it.first == foreground && it.second == displayLeftName && it.third == displayRightName
-            } == true
-            val choiceAlpha = if (horizontalFeedback && offsetY == 0f && zoom <= 1f &&
-                latestBitmap != null && ownerMatches) {
-                swipeChoiceOpacity(effectiveX, cardWidthPx)
-            } else 0f
             Box(
                 Modifier.fillMaxSize()
                     .graphicsLayer {
@@ -996,8 +1003,8 @@ fun SwipePhoto(
                 // The exact name is painted ON the card. Its width/type do not
                 // depend on drag distance. The trailing upper corner stays in
                 // view longer; text, tint and photo share the same transform.
-                if (choiceAlpha > 0f) {
-                    val name = if (isRight) displayRightName else displayLeftName
+                if (activeChoiceName != null) {
+                    val name = activeChoiceName
                     val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
                     val corner = if (isRight == ltr) Alignment.TopStart else Alignment.TopEnd
                     val maxWidth = with(LocalDensity.current) { (cardWidthPx * 0.52f).toDp() }
