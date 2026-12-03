@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Host regressions for the real launch trace and bounded frame selector."""
 import importlib.util
+from io import BytesIO
 from pathlib import Path
 import tempfile
 import unittest
@@ -53,6 +54,69 @@ class LaunchMotionTest(unittest.TestCase):
                 Image.new("RGB", (180, 400), "white").save(paths[i])
             with self.assertRaises(AssertionError):
                 motion.select_frames(paths)
+
+
+    def test_device_epoch_bracket_and_png_validation(self):
+        im = Image.new("RGB", (360, 800), "navy")
+        out = BytesIO()
+        im.save(out, "PNG")
+        payload = b"100.125000000\n" + out.getvalue() + b"100.250000000\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "native.png"
+            sample = motion.parse_native_sample(payload, path)
+            self.assertEqual((sample.start, sample.end, sample.at), (100.125, 100.25, 100.1875))
+            self.assertEqual(path.read_bytes(), out.getvalue())
+            for broken in (payload[1:].replace(b"00.125000000", b"bad"),
+                           payload.replace(b"100.250000000", b"99.0"),
+                           payload[:-17], b"100.0\nblack\n100.1\n"):
+                with self.subTest(payload=broken[:30]), self.assertRaises(AssertionError):
+                    motion.parse_native_sample(broken, path)
+
+    def test_native_timeline_with_actual_palette_or_oem_variant(self):
+        events = motion.sequence(self.trace(times=(10, 10.40, 10.70, 11.30)), "42")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def write(name, at, im):
+                path = root / (name + ".png")
+                im.save(path)
+                return motion.NativeSample(at-.03, at+.03, path)
+
+            baseline = write("base", 8, Image.new("RGB", (360, 800), "#6f634d"))
+            for color in ("#192538", "#e7d8f1"):
+                with self.subTest(color=color):
+                    images = [Image.new("RGB", (360, 800), color) for _ in range(2)]
+                    for i, im in enumerate(images):
+                        ImageDraw.Draw(im).rectangle((165+i*4, 385, 195+i*4, 415), fill="white")
+                    # Different blocks appear, content changes, and end
+                    # state is stable. All pixels are synthetic test data.
+                    homes = [Image.new("RGB", (360, 800), "#f2f1f5") for _ in range(3)]
+                    for i, im in enumerate(homes):
+                        for j in range(i+1):
+                            ImageDraw.Draw(im).rectangle((20, 100+j*120, 340, 170+j*120), fill="#8377a9")
+                    samples = [write("splash0", 9.6, images[0]), write("splash1", 10.10, images[1]),
+                               write("early", 10.82, homes[0]), write("mid", 11.10, homes[1]),
+                               write("settled", 11.70, homes[2])]
+                    chosen, palette = motion.select_native(samples, baseline, events)
+                    self.assertEqual(chosen, tuple(samples))
+                    self.assertEqual(palette, color == "#192538")
+                    for index in (0, 1, 2, 3, 4):
+                        with self.subTest(missing=index), self.assertRaises(AssertionError):
+                            motion.select_native(samples[:index] + samples[index+1:], baseline, events)
+
+    def test_native_timeline_rejects_stale_blank_or_missing_phase(self):
+        events = motion.sequence(self.trace(times=(10, 10.40, 10.70, 11.30)), "42")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            blank = root / "blank.png"
+            Image.new("RGB", (360, 800), "black").save(blank)
+            baseline = motion.NativeSample(8, 8.1, blank)
+            samples = [motion.NativeSample(t, t+.03, blank)
+                       for t in (9.5, 10.1, 10.8, 11.1, 11.8)]
+            for candidate, before in ((samples, baseline), (samples[:4], baseline),
+                                      (samples, None), (samples[::-1], baseline)):
+                with self.subTest(count=len(candidate)), self.assertRaises(AssertionError):
+                    motion.select_native(candidate, before, events)
 
 
 if __name__ == "__main__":

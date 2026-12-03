@@ -5,7 +5,10 @@ Only synthetic fixtures/Android launcher are recorded. No video or APK is
 uploaded; publish five bounded full-frame visual proxies to the job log.
 """
 from pathlib import Path
-from PIL import Image, ImageChops, ImageStat
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from io import BytesIO
+from PIL import Image, ImageChops, ImageDraw, ImageStat
 import re
 import subprocess
 import sys
@@ -77,6 +80,158 @@ def select_frames(paths):
     return chosen
 
 
+@dataclass(frozen=True)
+class NativeSample:
+    start: float
+    end: float
+    path: Path
+
+    @property
+    def at(self):
+        return (self.start + self.end) / 2
+
+
+def parse_native_sample(raw, path):
+    # One exec-out command, no host/device clock assumption. Android's date
+    # brackets the actual physical-display screenshot in logcat epoch time.
+    header, sep, remainder = raw.partition(b"\n")
+    trailer = re.search(rb"([0-9]+\.[0-9]+)\r?\n$", remainder)
+    if not sep or not re.fullmatch(rb"[0-9]+\.[0-9]+\r?", header) or not trailer:
+        raise AssertionError("Native capture lacks device epoch timestamps")
+    png = remainder[:trailer.start()]
+    if not png.startswith(b"\x89PNG\r\n\x1a\n") or not png.endswith(b"IEND\xaeB\x60\x82"):
+        raise AssertionError("Native capture lacks a complete PNG")
+    start, end = float(header), float(trailer[1])
+    if not 0 <= end - start <= 5:
+        raise AssertionError(f"Invalid native capture interval: {start}, {end}")
+    with Image.open(BytesIO(png)) as im:
+        im.load()
+        if im.width < 360 or im.height < im.width:
+            raise AssertionError(f"Unexpected portrait native screenshot: {im.size}")
+    path.write_bytes(png)
+    return NativeSample(start, end, path)
+
+
+def native_capture(path):
+    return parse_native_sample(
+        adb("exec-out", "date +%s.%N; screencap -p; date +%s.%N", timeout=5), path)
+
+
+def sample_native(root):
+    # Independent physical-display PNGs during the SAME cold launch. Bound
+    # duration/count; never re-launch or alter app timing to obtain a sample.
+    deadline = time.monotonic() + 7
+    samples = []
+    error = None
+    for i in range(40):
+        if time.monotonic() >= deadline:
+            break
+        try:
+            samples.append(native_capture(root / f"native-{i:03d}.png"))
+        except (AssertionError, OSError, subprocess.SubprocessError) as exc:
+            error = str(exc)
+            break
+        time.sleep(.015)
+    return samples, error
+
+
+def fingerprint(path):
+    with Image.open(path) as im:
+        w, h = im.size
+        # Ignore clock/status/navigation changes when measuring the content.
+        normalized = im.convert("RGB").crop((0, h//15, w, h*14//15))
+        return normalized.resize((180, 400), Image.Resampling.BILINEAR)
+
+
+def difference(a, b):
+    return sum(ImageStat.Stat(ImageChops.difference(a, b)).mean)
+
+
+def select_native(samples, baseline, events):
+    exit_start, exit_end, home_start, home_end = (event[0] for event in events)
+    if baseline is None or baseline.end > exit_start:
+        raise AssertionError("Missing pre-launch native baseline")
+    # Reject temporally ambiguous screenshots rather than guess their phase.
+    samples = [sample for sample in samples if sample.end - sample.start <= .60]
+    if any(a.end > b.start for a, b in zip(samples, samples[1:])):
+        raise AssertionError("Nonmonotonic native screenshot intervals")
+    settled = [sample for sample in samples if sample.start >= home_end + .15]
+    if not settled:
+        raise AssertionError("No native screenshot after Home entrance")
+    end = settled[-1]
+    reference = fingerprint(end.path)
+    before = fingerprint(baseline.path)
+    images = {sample.path: fingerprint(sample.path) for sample in samples}
+    # A true splash witness is temporally tied to the exit callback, not a
+    # color alone. Require content distinct from launcher and settled Home;
+    # if Android renders a different palette, independent visual approval of
+    # these actual phase candidates remains REQUIRED before signing.
+    splash = [sample for sample in samples
+              if exit_start - 1.5 <= sample.at <= exit_end
+              and sample.end <= exit_end + .10
+              and difference(images[sample.path], before) > 4
+              and difference(images[sample.path], reference) > 4
+              and max(ImageStat.Stat(images[sample.path]).stddev) > 2]
+    palette = []
+    for sample in splash:
+        with Image.open(sample.path) as im:
+            if is_splash(im):
+                palette.append(sample)
+    pool = palette if len(palette) >= 2 else splash
+    pairs = [(first, last) for first in pool for last in pool
+             if first.end <= last.start and last.at >= exit_start - .25
+             and difference(images[first.path], images[last.path]) <
+                 difference(images[last.path], reference)]
+    if not pairs:
+        raise AssertionError("No two distinct-in-time native splash phase candidates")
+    first, last = min(pairs, key=lambda pair: (abs(pair[1].at - exit_start), pair[0].at))
+    home = [sample for sample in samples
+            if sample.start >= exit_end and home_start - .12 <= sample.at <= home_end + .05]
+    pairs = [(early, mid) for early in home for mid in home
+             if early.end <= mid.start and last.end <= early.start
+             and difference(images[early.path], reference) >= 1
+             and difference(images[early.path], images[mid.path]) >= .3]
+    if not pairs:
+        raise AssertionError("No two visibly changing native Home phase candidates")
+    early, mid = min(pairs, key=lambda pair: abs(pair[0].at - (home_start+.10)) +
+                     abs(pair[1].at - (home_start+.38)))
+    chosen = (first, last, early, mid, end)
+    return chosen, len(palette) >= 2
+
+
+def diagnostic_sheet(label, entries):
+    # Only for a failed capture: log full-frame thumbnails, labelled with
+    # their time/index. Never masquerade as the five passing evidence labels.
+    if not entries:
+        return
+    sheet = Image.new("RGB", (480, 550 * ((len(entries)+1)//2)), "#252525")
+    draw = ImageDraw.Draw(sheet)
+    for i, (caption, path) in enumerate(entries):
+        x, y = (i % 2)*240, (i//2)*550
+        draw.text((x+4, y+4), caption, fill="white")
+        with Image.open(path) as im:
+            thumb = im.convert("RGB")
+            thumb.thumbnail((240, 526), Image.Resampling.LANCZOS)
+            sheet.paste(thumb, (x+(240-thumb.width)//2, y+20))
+    out = BytesIO()
+    sheet.save(out, "PNG")
+    emit_compact(label, out.getvalue(), focused=True)
+
+
+def emit_failure_diagnostics(frames, samples, events):
+    for group, start in enumerate((0, 6)):
+        indices = sorted(set(min(len(frames)-1, i*8) for i in range(start, start+6))) if frames else []
+        diagnostic_sheet(f"SPC_LAUNCH_DIAG_VIDEO_{group}", [(f"video {i}/15s", frames[i]) for i in indices])
+    if samples:
+        origin = events[0][0]
+        targets = [-1.0, -.5, -.2, 0, .2, .4, .6, .8, 1, 1.2, 1.5, 2.0]
+        nearest = sorted(set(min(range(len(samples)), key=lambda i: abs(samples[i].at-origin-t)) for t in targets))
+        for group, start in enumerate((0, 6)):
+            diagnostic_sheet(f"SPC_LAUNCH_DIAG_NATIVE_{group}",
+                             [(f"exit {samples[i].at-origin:+.2f}s", samples[i].path)
+                              for i in nearest[start:start+6]])
+
+
 def decode_frames(video, root):
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(video),
                     "-vf", "fps=15,scale=360:-1", str(root / "frame-%03d.png")], check=True, timeout=30)
@@ -120,18 +275,28 @@ def run():
         with tempfile.TemporaryDirectory(prefix="spc-launch-") as name:
             root = Path(name)
             video = root / "launch.mp4"
-            process = subprocess.Popen(["adb", "shell", "screenrecord", "--size", "540x1200",
+            process = subprocess.Popen(["adb", "shell", "screenrecord", "--verbose", "--size", "540x1200",
                                         "--bit-rate", "1500000", "--time-limit", "10", RECORDING],
                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             # Recording needs to be established before the single cold start.
             time.sleep(1)
-            launch = adb("shell", "am", "start", "-W", "-n", APP + "/.MainActivity", timeout=30).decode()
+            baseline = None
+            try:
+                baseline = native_capture(root / "native-before.png")
+            except (AssertionError, OSError, subprocess.SubprocessError) as exc:
+                print(f"NATIVE_CAPTURE_BASELINE_FAILED: {exc}", flush=True)
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                future = executor.submit(sample_native, root)
+                launch = adb("shell", "am", "start", "-W", "-n", APP + "/.MainActivity", timeout=30).decode()
+                samples, sampling_error = future.result(timeout=13)
             print(launch, flush=True)
+            print(f"NATIVE_CAPTURE_COUNT={len(samples)} error={sampling_error}", flush=True)
             if "Status: ok" not in launch or "LaunchState: COLD" not in launch:
                 raise AssertionError("Expected one genuine cold launch")
             out, err = process.communicate(timeout=20)
             if process.returncode:
                 raise AssertionError(f"screenrecord failed: {out!r} {err!r}")
+            print(f"SCREENRECORD_INFO {out[-2000:]!r} {err[-2000:]!r}", flush=True)
             pid = adb("shell", "pidof", APP).decode().strip()
             if not pid.isdecimal():
                 raise AssertionError(f"Missing single organizer process: {pid}")
@@ -144,11 +309,36 @@ def run():
                 raise AssertionError("Actual launch did not reach ready Home")
             adb("pull", RECORDING, str(video))
             frames = decode_frames(video, root)
-            chosen = select_frames(frames)
+            if len(frames) < 20:
+                raise AssertionError("Cold-launch video too short")
+            # Prefer real timestamped native-display evidence. The video
+            # remains an independent second source; retain the strict old
+            # classifier if direct sampling was too slow for both phases.
             labels = ("SPLASH_FIRST", "SPLASH_LAST", "HOME_EARLY", "HOME_MID", "HOME_SETTLED")
-            for label, i in zip(labels, chosen):
-                emit_compact("M06_LAUNCH_" + label, frames[i].read_bytes(), focused=True)
-            print(f"LAUNCH_MOTION_PASS frames={len(frames)} indices={chosen} pid={pid}", flush=True)
+            try:
+                native, palette = select_native(samples, baseline, events)
+            except AssertionError as native_error:
+                print(f"NATIVE_CAPTURE_SELECTION_FAILED: {native_error}", flush=True)
+                try:
+                    chosen = select_frames(frames)
+                except AssertionError:
+                    emit_failure_diagnostics(frames, samples, events)
+                    raise
+                paths = [frames[i] for i in chosen]
+                print(f"LAUNCH_FRAME_SOURCE=video indices={chosen}", flush=True)
+            else:
+                paths = [sample.path for sample in native]
+                print(f"LAUNCH_FRAME_SOURCE=native palette_match={palette} "
+                      f"intervals={[(sample.start, sample.end) for sample in native]}", flush=True)
+                if not palette:
+                    # The prior failure supplied no recording images; preserve
+                    # the independent video for visual reconciliation here too.
+                    emit_failure_diagnostics(frames, samples, events)
+            for label, path in zip(labels, paths):
+                emit_compact("M06_LAUNCH_" + label, path.read_bytes(), focused=True)
+            # The independent Phase 3 visual inspection must explicitly confirm
+            # the logo, two Home phases and final state from these proxies.
+            print(f"LAUNCH_MOTION_CAPTURED frames={len(frames)} pid={pid} visual_review=REQUIRED", flush=True)
     finally:
         if process and process.poll() is None:
             process.kill()
