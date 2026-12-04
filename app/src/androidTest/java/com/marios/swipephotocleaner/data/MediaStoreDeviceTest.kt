@@ -1417,6 +1417,57 @@ class MediaStoreDeviceTest {
             it.resourceName.orEmpty().removePrefix("reviewTile:")
         }
 
+    /** Actual decoded blue thumbnail at the exact URI-keyed actionable tile. */
+    private fun awaitBlueReviewTile(device: UiDevice, uri: Uri, label: String): Rect {
+        // The decoded image's generic child description can be
+        // absent from the native tree. The actionable tile owns the
+        // exact URI, so wait for fresh geometry AND real decoded
+        // pixels before a single physical tap.
+        val tileTag = "reviewTile:$uri"
+        val tileDeadline = SystemClock.uptimeMillis() + 15_000L
+        var previous: Rect? = null
+        var ready: Rect? = null
+        do {
+            val nodes = freshNativeNodes(setOf("reviewGrid", tileTag))
+            val tile = nodes[tileTag]
+            val grid = nodes["reviewGrid"]?.bounds
+            val bounds = tile?.bounds
+            if (tile != null && tile.enabled && tile.clickable && bounds != null &&
+                grid != null && grid.contains(bounds) &&
+                bounds.width() > 0 && kotlin.math.abs(bounds.width() - bounds.height()) <= 3 &&
+                bounds.left >= 0 && bounds.top >= 0 &&
+                bounds.right <= device.displayWidth && bounds.bottom <= device.displayHeight) {
+                val raw = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+                val decoded = if (raw != null) try {
+                    val bitmap = if (raw.config == Bitmap.Config.HARDWARE)
+                        requireNotNull(raw.copy(Bitmap.Config.ARGB_8888, false)) else raw
+                    try {
+                        bounds.right <= bitmap.width && bounds.bottom <= bitmap.height &&
+                            listOf(.35f, .5f, .65f).all { y ->
+                                listOf(.35f, .5f, .65f).all { x ->
+                                    val px = bitmap.getPixel(bounds.left + (bounds.width() * x).toInt(),
+                                        bounds.top + (bounds.height() * y).toInt())
+                                    Color.blue(px) > 180 && Color.red(px) < 60 && Color.green(px) < 60
+                                }
+                            }
+                    } finally { if (bitmap !== raw) bitmap.recycle() }
+                } finally { raw.recycle() } else false
+                if (decoded && bounds == previous) {
+                    ready = Rect(bounds)
+                    break
+                }
+                previous = if (decoded) Rect(bounds) else null
+            } else previous = null
+            SystemClock.sleep(150)
+        } while (SystemClock.uptimeMillis() < tileDeadline)
+        if (ready == null) {
+            runCatching { captureVisualEvidence("$label-tile-diagnostic", awaitIdle = false) }
+            throw AssertionError("Decoded exact Review tile not ready: $tileTag; " +
+                nativeWindowEvidence("reviewGrid", "reviewTile:") + "; " + foregroundSnapshot(device))
+        }
+        return requireNotNull(ready)
+    }
+
     /** Same real checkmark pixel oracle for phone and a clipped wide grid. */
     private fun reviewSelectionGlyph(bitmap: Bitmap, tile: Rect): Boolean? {
         val density = context.resources.displayMetrics.density
@@ -2198,9 +2249,11 @@ class MediaStoreDeviceTest {
                     assertNotNull("Missing state: $text",
                         device.wait(Until.findObject(By.text(text)), 12_000))
                 }
-                fun preview(label: String, portraitAspect: Boolean) {
-                    requireNotNull(device.wait(Until.findObject(By.desc("Photo")), 12_000)).click()
+                fun preview(uri: Uri, label: String, portraitAspect: Boolean) {
+                    val target = awaitBlueReviewTile(device, uri, label)
+                    assertTrue("Exact Review tile did not receive physical input", device.click(target.centerX(), target.centerY()))
                     assertNotNull(device.wait(Until.findObject(By.res("albumPreview")), 12_000))
+                    expect("1/1")
                     val file = File(context.cacheDir, "$label.png")
                     val deadline = SystemClock.uptimeMillis() + 12_000
                     var aspect = 0.0
@@ -2236,18 +2289,23 @@ class MediaStoreDeviceTest {
                     expect("1 pending photo")
                 }
 
-                findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Left Review destination").click()
+                awaitStableHomeControl(device, By.res("folderPreview:${pair.leftPath}"), "Left Review destination").click()
                 expect("1 pending photo")
-                preview("preview-portrait", true)
+                preview(portrait, "preview-portrait", true)
                 clickNavigateBack(device)
                 expect("SwipePhotoCleaner")
-                findHomeNode(device, By.res("folderPreview:${pair.rightPath}"), "Right Review destination").click()
+                awaitStableHomeControl(device, By.res("folderPreview:${pair.rightPath}"), "Right Review destination").click()
                 expect("1 pending photo")
-                preview("preview-panorama", false)
-                click("Select")
-                requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
+                preview(panorama, "preview-panorama", false)
+                awaitNativeAction(device, "reviewSelectionToggle", "Select", enabled = true, stableForMs = 300L).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
+                clickReviewSelectAll(device, false)
                 expect("1 selected")
-                requireNotNull(device.wait(Until.findObject(By.desc("More selection actions")), 8_000)).click()
+                awaitReviewCheckedTiles(device, mapOf(panorama.toString() to true))
+                awaitNativeAction(device, "reviewMoreActions", "More selection actions", enabled = true, stableForMs = 300L).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
                 expect("Change destination")
                 expect("Undo decision")
                 expect("Keep selected")
@@ -2258,7 +2316,9 @@ class MediaStoreDeviceTest {
                 click("Cancel")
                 expect("1 selected")
                 assertEquals(pair.rightPath, dao.pendingFor(panorama.toString())?.destinationPath)
-                requireNotNull(device.wait(Until.findObject(By.desc("More selection actions")), 8_000)).click()
+                awaitNativeAction(device, "reviewMoreActions", "More selection actions", enabled = true, stableForMs = 300L).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
                 click("Change destination")
                 requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 10_000))
                     .text = pair.leftPath
@@ -2269,12 +2329,17 @@ class MediaStoreDeviceTest {
                 captureVisualEvidence("review-reassigned-empty")
                 clickNavigateBack(device)
                 expect("SwipePhotoCleaner")
-                findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Left Review destination").click()
+                awaitStableHomeControl(device, By.res("folderPreview:${pair.leftPath}"), "Left Review destination").click()
                 expect("2 pending photos")
-                click("Select")
-                requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
+                awaitNativeAction(device, "reviewSelectionToggle", "Select", enabled = true, stableForMs = 300L).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
+                clickReviewSelectAll(device, false)
                 expect("2 selected")
-                requireNotNull(device.wait(Until.findObject(By.desc("More selection actions")), 8_000)).click()
+                awaitReviewCheckedTiles(device, photos.associate { it.toString() to true })
+                awaitNativeAction(device, "reviewMoreActions", "More selection actions", enabled = true, stableForMs = 300L).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
                 awaitNativeAction(device, "reviewUndoDecision", "Undo decision", enabled = true, minTargetDp = 48).let {
                     assertTrue(device.click(it.first, it.second))
                 }
@@ -2285,7 +2350,9 @@ class MediaStoreDeviceTest {
                 expect("2 selected")
                 assertEquals(pair.leftPath, dao.pendingFor(portrait.toString())?.destinationPath)
                 assertEquals(pair.leftPath, dao.pendingFor(panorama.toString())?.destinationPath)
-                requireNotNull(device.wait(Until.findObject(By.desc("More selection actions")), 8_000)).click()
+                awaitNativeAction(device, "reviewMoreActions", "More selection actions", enabled = true, stableForMs = 300L).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
                 awaitNativeAction(device, "reviewUndoDecision", "Undo decision", enabled = true, minTargetDp = 48).let {
                     assertTrue(device.click(it.first, it.second))
                 }
@@ -6081,21 +6148,8 @@ class MediaStoreDeviceTest {
                 captureVisualEvidence("home-live-covers")
                 findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Left album destination").click()
                 node("2 pending photos")
-                assertNotNull(device.wait(Until.findObject(By.desc("Photo")), 12_000))
-                // Wait for the intended first (blue) tile rather than trusting a
-                // transient accessibility enumeration during thumbnail decoding.
-                val deadline = SystemClock.uptimeMillis() + 12_000
-                var blueTile: androidx.test.uiautomator.UiObject2? = null
-                while (SystemClock.uptimeMillis() < deadline) {
-                    val decoded = device.findObjects(By.desc("Photo"))
-                    val found = decoded.firstOrNull { tile ->
-                        val b = tile.visibleBounds
-                        matches(colorAt(b.centerX(), b.centerY()), Color.BLUE)
-                    }
-                    if (found != null) { blueTile = found; break }
-                    SystemClock.sleep(150)
-                }
-                requireNotNull(blueTile) { "First blue album tile never decoded" }.click()
+                val blueTile = awaitBlueReviewTile(device, images.first(), "album-first")
+                assertTrue(device.click(blueTile.centerX(), blueTile.centerY()))
                 node("1/2")
                 awaitColor("album first", Color.BLUE, ::pagePoint)
                 captureVisualEvidence("album-first")
@@ -6183,12 +6237,11 @@ class MediaStoreDeviceTest {
                     device.wait(Until.findObject(By.text("1 pending photo")), 12000))
                 assertNotNull("Review header should show destination name, not full path",
                     device.wait(Until.findObject(By.text("M06PreviewRight")), 8000))
+                awaitBlueReviewTile(device, uri, "review-populated")
                 captureVisualEvidence("review-populated")
-                val previewImage = device.wait(
-                    Until.findObject(By.desc("Photo")), 12000
-                )
-                assertNotNull("Image thumbnail not visible in Review", previewImage)
-                previewImage!!.click()
+                // Re-observe the actual target after capture; one tap only.
+                val fresh = awaitBlueReviewTile(device, uri, "review-populated")
+                assertTrue(device.click(fresh.centerX(), fresh.centerY()))
                 assertNotNull("Photo preview screen did not open",
                     device.wait(Until.findObject(By.res("albumPreview")), 10000))
                 captureVisualEvidence("preview")

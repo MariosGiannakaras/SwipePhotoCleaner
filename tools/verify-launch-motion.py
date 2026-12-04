@@ -20,7 +20,7 @@ from compact_visual_evidence import emit_compact
 APP = "com.marios.swipephotocleaner"
 SCALES = ("window_animation_scale", "transition_animation_scale", "animator_duration_scale")
 EXPECTED = ("SPLASH_EXIT_START", "SPLASH_EXIT_END", "HOME_ENTRANCE_START", "HOME_ENTRANCE_END")
-FPS = 15
+FPS = 30
 RECORD_LIMIT_SECONDS = 90
 HOME_XML = "/data/local/tmp/spc-launch-home.xml"
 
@@ -103,27 +103,35 @@ def select_frames(paths, region):
     header = header_fingerprint(paths[end])
     if max(ImageStat.Stat(header).stddev) < 5:
         raise AssertionError("Settled Home toolbar not visibly present")
-    reference = fingerprint(paths[end])
-    # The gap from native exit to loaded Home is variable. Select frames
-    # by the observed toolbar and progressive real body pixels, not a fixed
-    # offset from the last splash (which could still be the loading route).
+    # Storage is independently async and can change the whole-screen
+    # distance in either direction. The intended entrance is the actual
+    # non-storage Home groups: require progressively smaller distances on
+    # that measured region, and two genuinely distinct rendered frames.
+    # Do not let a changing storage card satisfy (or veto) this oracle.
+    body_reference = body_fingerprint(paths[end], region)
     candidates = []
     first_home = None
-    body_reference = body_fingerprint(paths[end], region)
+    observations = []
     for i in range(last+1, end):
+        if first_home is not None and i-first_home > 3*FPS:
+            break
         if same_home_header(paths[i], header):
             if first_home is None:
                 first_home = i
-            # Only the initial Home entrance, not a later storage refresh.
-            if i-first_home > 45:
-                break
-            delta = difference(fingerprint(paths[i]), reference)
-            body = difference(body_fingerprint(paths[i], region), body_reference)
-            if delta >= .30 and body >= .30:
+            body = body_fingerprint(paths[i], region)
+            delta = difference(body, body_reference)
+            observations.append((i, round(delta, 3)))
+            if delta >= .30:
                 candidates.append((i, delta, body))
+    # Preserve the non-storage visibility thresholds and require both
+    # phases to be different from one another and the final settled state.
+    # Resampled duplicated encoder frames cannot pass this test.
     pairs = [(early, mid) for early in candidates for mid in candidates
-             if 1 <= mid[0]-early[0] <= 45 and early[1] >= 1
-             and early[1]-mid[1] >= .30 and early[2] >= 1 and early[2]-mid[2] >= .30]
+             if 1 <= mid[0]-early[0] <= 3*FPS and early[1] >= 1
+             and early[1]-mid[1] >= .30
+             and difference(early[2], mid[2]) >= .30]
+    print(f"LAUNCH_HOME_PHASES region={region} splash={first},{last} "
+          f"first_home={first_home} observed={observations}", flush=True)
     if not pairs:
         raise AssertionError("No two progressively changing visible Home frames")
     early, mid = min(pairs, key=lambda pair: (pair[0][0], abs(pair[1][1] - pair[0][1]/2)))
@@ -455,7 +463,28 @@ def emit_failure_diagnostics(frames, samples, events):
         indices = sorted(set(round((len(frames)-1)*i/11) for i in range(12)))
         for group, start in enumerate((0, 6)):
             diagnostic_sheet(f"SPC_LAUNCH_DIAG_VIDEO_{group}", [
-                (f"video {i}/15s", frames[i]) for i in indices[start:start+6]])
+                (f"video {i}/{FPS}s", frames[i]) for i in indices[start:start+6]])
+        # Uniformly spaced overviews can completely miss a 510 ms
+        # entrance in a 30s recording. On failure report dense real
+        # transition frames as well, never with official phase labels.
+        try:
+            splash_indices = []
+            for i, frame in enumerate(frames):
+                with Image.open(frame) as im:
+                    if is_splash(im):
+                        splash_indices.append(i)
+            if splash_indices:
+                header = header_fingerprint(frames[-1])
+                first_home = next((i for i in range(splash_indices[-1]+1, len(frames))
+                                   if same_home_header(frames[i], header)), None)
+                if first_home is not None:
+                    nearby = sorted(set(range(max(0, first_home-4),
+                                              min(len(frames), first_home+FPS), 2)))
+                    for group, start in enumerate(range(0, len(nearby), 6)):
+                        diagnostic_sheet(f"SPC_LAUNCH_DIAG_TRANSITION_{group}", [
+                            (f"video {i}/{FPS}s", frames[i]) for i in nearby[start:start+6]])
+        except Exception as error:
+            print(f"LAUNCH_TRANSITION_DIAGNOSTICS_FAILED: {error}", flush=True)
     if samples:
         origin = events[0][0] if events else samples[0].at
         diagnostic_sheet("SPC_LAUNCH_DIAG_NATIVE_0",
@@ -495,12 +524,12 @@ def verify_synthetic_recording(root):
     ImageDraw.Draw(splash).rectangle((145, 365, 215, 435), fill="#ffffff")
     loading = Image.new("RGB", (360, 800), "#eeeeee")
     ImageDraw.Draw(loading).rectangle((150, 390, 210, 405), fill="#8066bb")
-    def home(alpha, ready):
+    def home(alpha, ready, storage_drift=False):
         im = Image.new("RGB", (360, 800), "#eeeeee")
         d = ImageDraw.Draw(im)
         d.rectangle((15, 54, 208, 74), fill="#17181a")
         d.rounded_rectangle((15, 110, 345, 240), 7, fill="#ffffff")
-        d.rectangle((25, 150, 320, 175), fill="#b0b0b0" if ready else "#d7d7d7")
+        d.rectangle((25, 150, 320, 175), fill="#b0b0b0" if ready else "#303030" if storage_drift else "#d7d7d7")
         shade = tuple(round(238*(1-alpha)+v*alpha) for v in (80, 65, 110))
         d.rectangle((15, 265, 345, 295), fill=shade)
         d.rectangle((15, 315, 180, 328), fill=shade)
@@ -510,7 +539,7 @@ def verify_synthetic_recording(root):
     launcher(True).save(before)
     home(1, True).save(after)
     stages = ((launcher(False), 6), (launcher(True), 10), (splash, 12), (loading, 8),
-              (home(.15, False), 6), (home(.6, False), 6), (home(1, False), 10),
+              (home(.15, False), 6), (home(.6, False, storage_drift=True), 6), (home(1, False), 10),
               (home(1, True), 12))
     count = 0
     for im, repetitions in stages:
@@ -547,14 +576,14 @@ def verify_ffmpeg():
                             "-c:v", codec, "-threads", "2", "-pix_fmt", "yuv420p", str(video)],
                            check=True, timeout=30)
             frames = decode_frames(video, root)
-            if len(frames) != 30:
-                raise AssertionError(f"Expected 30 decoded 15fps frames, found {len(frames)}")
+            if len(frames) != 2*FPS:
+                raise AssertionError(f"Expected {2*FPS} decoded {FPS}fps frames, found {len(frames)}")
             for frame in (frames[0], frames[-1]):
                 with Image.open(frame) as im:
                     if im.size != (360, 800):
                         raise AssertionError(f"Unexpected decoded frame size: {im.size}")
                     im.load()
-            print(f"LAUNCH_FFMPEG_PREFLIGHT_PASS codec={codec} frames=30 size=360x800", flush=True)
+            print(f"LAUNCH_FFMPEG_PREFLIGHT_PASS codec={codec} frames={len(frames)} size=360x800", flush=True)
         chained = Path(name) / "chain"
         chained.mkdir()
         verify_synthetic_recording(chained)

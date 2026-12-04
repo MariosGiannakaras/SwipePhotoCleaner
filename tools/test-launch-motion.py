@@ -277,6 +277,41 @@ class LaunchMotionTest(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "progressively changing"):
                 motion.select_frames(frames, region=(.30,.48))
 
+    def test_non_storage_progress_survives_independent_storage_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            frames = []
+            for i in range(24):
+                path = root / f"{i:02}.png"
+                if i < 4:
+                    im = Image.new("RGB", (360, 800), "#192538")
+                    ImageDraw.Draw(im).rectangle((150, 360, 210, 440), fill="white")
+                else:
+                    im = Image.new("RGB", (360, 800), "#eeeeee")
+                    draw = ImageDraw.Draw(im)
+                    draw.rectangle((16, 54, 210, 74), fill="black")
+                    # Storage drifts AWAY from its eventual value while
+                    # the true non-storage content progresses towards it.
+                    storage = 230 if i < 8 else 25 if i < 12 else 230
+                    draw.rectangle((10, 100, 350, 235), fill=(storage,)*3)
+                    content = 200 if i < 8 else 130 if i < 12 else 45
+                    draw.rectangle((20, 260, 340, 310), fill=(content,)*3)
+                im.save(path)
+                frames.append(path)
+            early, middle = motion.select_frames(frames, (.30, .42))[2:4]
+            self.assertTrue(4 <= early < 8 <= middle < 12)
+            self.assertLess(motion.difference(motion.fingerprint(frames[early]), motion.fingerprint(frames[-1])),
+                            motion.difference(motion.fingerprint(frames[middle]), motion.fingerprint(frames[-1])))
+            # A repeated intermediate frame is not two stages; neither
+            # is the eventual transition after the initial Home window.
+            splash = frames[:4]
+            settled = frames[-1]
+            for bad in (splash + [frames[4]]*20 + [settled]*4,
+                        splash + [settled]*(motion.FPS*3+2) + frames[4:12] + [settled]*4,
+                        splash + [settled]*24):
+                with self.subTest(length=len(bad)), self.assertRaisesRegex(AssertionError, "progressively changing"):
+                    motion.select_frames(bad, (.30,.42))
+
     def test_decoder_paths_sort_numerically_and_reject_dirty_destination(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
