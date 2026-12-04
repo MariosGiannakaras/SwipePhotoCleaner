@@ -8,7 +8,9 @@ from pathlib import Path
 from dataclasses import dataclass
 from io import BytesIO
 from PIL import Image, ImageChops, ImageDraw, ImageStat
+import math
 import re
+import xml.etree.ElementTree as ET
 import subprocess
 import sys
 import tempfile
@@ -18,16 +20,23 @@ from compact_visual_evidence import emit_compact
 APP = "com.marios.swipephotocleaner"
 SCALES = ("window_animation_scale", "transition_animation_scale", "animator_duration_scale")
 EXPECTED = ("SPLASH_EXIT_START", "SPLASH_EXIT_END", "HOME_ENTRANCE_START", "HOME_ENTRANCE_END")
+FPS = 15
+RECORD_LIMIT_SECONDS = 90
+HOME_XML = "/data/local/tmp/spc-launch-home.xml"
 
 
 def adb(*args, timeout=20):
     return subprocess.run(["adb", *args], check=True, capture_output=True, timeout=timeout).stdout
 
 
-def sequence(trace, pid):
+def trace_events(trace, pid):
     pattern = re.compile(r"^\s*([0-9.]+)\s+" + re.escape(pid) +
                          r"\s+\d+\s+I\s+SPC_LAUNCH_MOTION\s*:\s+(\w+)\s*$")
-    events = [(float(m[1]), m[2]) for line in trace.splitlines() if (m := pattern.match(line))]
+    return [(float(m[1]), m[2]) for line in trace.splitlines() if (m := pattern.match(line))]
+
+
+def sequence(trace, pid):
+    events = trace_events(trace, pid)
     if tuple(name for _, name in events) != EXPECTED:
         raise AssertionError(f"Cold launch lacks one ordered native exit and Home entrance: {events}; trace={trace[-3000:]}")
     if not all(a[0] <= b[0] for a, b in zip(events, events[1:])):
@@ -68,7 +77,15 @@ def same_home_header(path, reference):
     return difference(header_fingerprint(path), reference) <= 8
 
 
-def select_frames(paths):
+def body_fingerprint(path, region):
+    with Image.open(path) as im:
+        w, h = im.size
+        top, bottom = region
+        return im.convert("RGB").crop((0, round(h*top), w, round(h*bottom))).resize(
+            (180, 90), Image.Resampling.BILINEAR)
+
+
+def select_frames(paths, region):
     if len(paths) < 20:
         raise AssertionError("Cold-launch recording too short")
     with_images = []
@@ -91,14 +108,22 @@ def select_frames(paths):
     # by the observed toolbar and progressive real body pixels, not a fixed
     # offset from the last splash (which could still be the loading route).
     candidates = []
+    first_home = None
+    body_reference = body_fingerprint(paths[end], region)
     for i in range(last+1, end):
         if same_home_header(paths[i], header):
+            if first_home is None:
+                first_home = i
+            # Only the initial Home entrance, not a later storage refresh.
+            if i-first_home > 45:
+                break
             delta = difference(fingerprint(paths[i]), reference)
-            if delta >= .30:
-                candidates.append((i, delta))
+            body = difference(body_fingerprint(paths[i], region), body_reference)
+            if delta >= .30 and body >= .30:
+                candidates.append((i, delta, body))
     pairs = [(early, mid) for early in candidates for mid in candidates
              if 1 <= mid[0]-early[0] <= 45 and early[1] >= 1
-             and early[1]-mid[1] >= .30]
+             and early[1]-mid[1] >= .30 and early[2] >= 1 and early[2]-mid[2] >= .30]
     if not pairs:
         raise AssertionError("No two progressively changing visible Home frames")
     early, mid = min(pairs, key=lambda pair: (pair[0][0], abs(pair[1][1] - pair[0][1]/2)))
@@ -173,7 +198,7 @@ def correct_capture_bias(im, bias):
     ])
 
 
-def verify_endpoint(frame, native, label, check_toolbar=False):
+def verify_endpoint(frame, native, label, check_toolbar=False, verbose=True):
     with Image.open(frame) as video, Image.open(native) as screenshot:
         # Never stretch a cropped, rotated or different-size-aspect display
         # into agreement with a portrait physical screenshot.
@@ -193,7 +218,8 @@ def verify_endpoint(frame, native, label, check_toolbar=False):
     bands = tuple(sum(ImageStat.Stat(delta.crop((0, h*i//4, w, h*(i+1)//4))).mean)
                   for i in range(4))
     detail = f"bias={bias} mean={mean_error:.2f} bands={tuple(round(x, 2) for x in bands)}"
-    print(f"LAUNCH_ENDPOINT {label} {detail}", flush=True)
+    if verbose:
+        print(f"LAUNCH_ENDPOINT {label} {detail}", flush=True)
     if (max(abs(x) for x in bias) > ENDPOINT_MAX_CHANNEL_BIAS or
             mean_error > ENDPOINT_MAX_MEAN_ERROR or max(bands) > ENDPOINT_MAX_BAND_ERROR):
         raise AssertionError(f"Host recording {label} does not match observed display: {detail}")
@@ -205,22 +231,131 @@ def verify_endpoint(frame, native, label, check_toolbar=False):
             (60, 10), Image.Resampling.BILINEAR), bias)
         native_toolbar = header_fingerprint(native).resize((60, 10), Image.Resampling.BILINEAR)
         error = difference(toolbar, native_toolbar)
-        print(f"LAUNCH_ENDPOINT {label} toolbar_error={error:.2f}", flush=True)
+        if verbose:
+            print(f"LAUNCH_ENDPOINT {label} toolbar_error={error:.2f}", flush=True)
         if (error > ENDPOINT_MAX_HEADER_ERROR or
                 max(ImageStat.Stat(toolbar).stddev) < 5 or
                 max(ImageStat.Stat(native_toolbar).stddev) < 5):
             raise AssertionError(f"Host recording {label} does not match actual Home toolbar")
 
 
-def verify_recording_endpoints(frames, baseline, settled):
-    """The host recording must actually span the SAME launcher → Home display."""
+def verify_recording_endpoints(frames, baseline, settled, lead_frames):
+    """Match independently observed native endpoints inside one recording.
+
+    Launcher packages/dock can change during recorder initialization. Require
+    a matching adjacent pair during the measured pre-launch lead-in, not an
+    unrelated frame later in the clip. Home must still match the recording tail.
+    """
     if len(frames) < 20:
         raise AssertionError("Cold-launch recording too short")
     before, after = fingerprint(baseline.path), fingerprint(settled.path)
     if difference(before, after) <= 8:
         raise AssertionError("Native baseline differs insufficiently from ready Home")
-    verify_endpoint(frames[0], baseline.path, "launcher")
+    if not 2 <= lead_frames < len(frames):
+        raise AssertionError(f"Invalid pre-launch recording window: {lead_frames}/{len(frames)}")
+    consecutive = 0
+    matched_at = None
+    last_error = "no launcher frames"
+    for i, frame in enumerate(frames[:lead_frames]):
+        with Image.open(frame) as im:
+            if is_splash(im):
+                break
+        try:
+            verify_endpoint(frame, baseline.path, "launcher", verbose=False)
+        except AssertionError as error:
+            consecutive = 0
+            last_error = str(error)
+        else:
+            consecutive += 1
+            if consecutive >= 2:
+                matched_at = i
+                break
+    if matched_at is None:
+        raise AssertionError(f"No consecutive native launcher matches in lead-in: {last_error}")
+    verify_endpoint(frames[matched_at], baseline.path, "launcher")
+    print(f"LAUNCH_BASELINE_MATCH frames={matched_at-1},{matched_at} lead_limit={lead_frames}", flush=True)
     verify_endpoint(frames[-1], settled.path, "settled Home", check_toolbar=True)
+
+
+def home_signature(raw):
+    """A fresh app-owned native Home tree with completed storage values."""
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError:
+        return None
+    app_nodes = [n for n in root.iter("node") if n.get("package") == APP]
+    def unique(field, value):
+        matches = [n for n in app_nodes if n.get(field) == value]
+        return matches[0] if len(matches) == 1 else None
+    def bounds(n):
+        match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds", ""))
+        if match:
+            a,b,c,d = map(int, match.groups())
+            if a<c and b<d:
+                return a,b,c,d
+        return None
+    tags = ("storageUsage", "storageDiskFree", "storageDiskUsed", "storagePhotoLine", "storageVideoLine")
+    nodes = [unique("resource-id", t) for t in tags] + [
+        unique("text", "SwipePhotoCleaner"), unique("text", "Folder sorting"),
+        unique("text", "Choose one or two destination folders to start sorting.")]
+    if any(n is None for n in nodes):
+        return None
+    rects = tuple(bounds(n) for n in nodes)
+    if any(r is None for r in rects):
+        return None
+    texts = tuple(n.get("text", "") for n in nodes)
+    if not (texts[1].endswith(" free") and " used of " in texts[2] and
+            re.fullmatch(r"Photos: [0-9]+ · .+", texts[3]) and
+            re.fullmatch(r"Videos: [0-9]+ · .+", texts[4]) and
+            not any("selected only" in t or "unknown" in t for t in texts[3:5])):
+        return None
+    card = rects[0]
+    if not all(card[0] <= x < z <= card[2] and card[1] <= y < w <= card[3]
+               for x,y,z,w in rects[1:5]):
+        return None
+    if not (card[3] < rects[6][1] < rects[7][1]):
+        return None
+    return texts, rects
+
+
+def observe_home(path):
+    # The dump is a fresh observation, not an earlier cached file. Never
+    # match splash/loading/access-denied states or retry a launch.
+    adb("shell", "rm", "-f", HOME_XML)
+    result = adb("shell", "uiautomator", "dump", HOME_XML, timeout=12).decode(errors="replace")
+    if "ERROR: could not get idle state" in result or "ERROR: null root node" in result:
+        return None, None  # bounded fresh observation only; never retry the launch
+    signature = home_signature(adb("exec-out", "cat", HOME_XML, timeout=5))
+    return (native_capture(path), signature) if signature is not None else (None, None)
+
+
+def wait_stable_native(root, label, observe, seconds):
+    """Wait for two consecutive coherent observations, not an assertion retry."""
+    deadline = time.monotonic() + seconds
+    previous = None
+    for i in range(100):
+        if time.monotonic() >= deadline:
+            break
+        sample, identity = observe(root / f"native-{label}-{i}.png")
+        if time.monotonic() > deadline:
+            break
+        if sample is not None:
+            if previous is not None:
+                prior, signature = previous
+                # Exclude system clock/bars; detect dock, content, alpha and geometry
+                # changes while preserving identical semantic identity.
+                with Image.open(sample.path) as a, Image.open(prior.path) as b:
+                    same_size = a.size == b.size
+                if (same_size and identity == signature and
+                        sample.start >= prior.end and sample.at-prior.at >= .5 and
+                        difference(fingerprint(sample.path), fingerprint(prior.path)) <= 1.5):
+                    print(f"LAUNCH_NATIVE_STABLE {label} samples={i+1} duration={sample.at-prior.at:.2f}s", flush=True)
+                    return sample, identity
+            previous = sample, identity
+        else:
+            previous = None
+        time.sleep(.65)
+    raise AssertionError(f"Native {label} did not reach a stable observed state")
 
 
 def console(*args):
@@ -232,15 +367,20 @@ def console(*args):
     print(f"HOST_SCREENRECORD {args[0]} {output}", flush=True)
 
 
-def record_launch(video):
+def record_launch(video, samples):
     """Use the host physical-display recorder, not a guest virtual encoder."""
     # The Android emulator console writes the WebM on the host. Record one
     # real cold launch with no concurrent full-resolution guest PNG stream.
-    console("start", "--time-limit", "45", str(video))
+    started = time.monotonic()
+    console("start", "--time-limit", str(RECORD_LIMIT_SECONDS), str(video))
     try:
-        # Capture the launcher before the single genuine cold start. This is
-        # only recorder lead-in; no app loading/animation hold.
-        time.sleep(1)
+        # Observe the actual launcher inside the active recorder, after
+        # asynchronous package/dock changes. There is still exactly one launch.
+        baseline, _ = wait_stable_native(video.parent, "launcher",
+            lambda path: (native_capture(path), "launcher"), seconds=15)
+        samples.append(baseline)
+        time.sleep(.75)  # genuine pre-launch recorder lead-in, not an app delay
+        lead_frames = math.ceil((time.monotonic()-started)*FPS) + FPS
         launch = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
                      "-c", "android.intent.category.LAUNCHER",
                      "-n", APP + "/.MainActivity", timeout=25).decode()
@@ -254,11 +394,31 @@ def record_launch(video):
         while True:
             trace = adb("logcat", "-d", "-v", "epoch", "-s", "SPC_LAUNCH_MOTION:I", "*:S",
                         timeout=5).decode()
-            if "HOME_ENTRANCE_END" in trace or time.monotonic() >= deadline:
+            if (any(name == "HOME_ENTRANCE_END" for _, name in trace_events(trace, pid)) or
+                    time.monotonic() >= deadline):
                 events = sequence(trace, pid)
                 break
             time.sleep(.20)
-        time.sleep(.75)  # recording tail after actual entrance, not a UI delay
+        print("LAUNCH_MOTION_TRACE", events, flush=True)
+        # Keep recording through genuine asynchronous storage loading and its
+        # data-value animation. Capture the semantic and pixel-stable Home
+        # while the recorder is still running, not after stopping it.
+        settled, signature = wait_stable_native(video.parent, "home", observe_home, seconds=25)
+        samples.append(settled)
+        if adb("shell", "pidof", APP).decode().strip() != pid:
+            raise AssertionError("Organizer process changed during the observed launch")
+        if baseline.end > events[0][0] or settled.start < events[-1][0]:
+            raise AssertionError("Native endpoint timestamps do not bracket actual launch motion")
+        with Image.open(settled.path) as im:
+            rects = signature[1]
+            if not all(0 <= x < z <= im.width and 0 <= y < w <= im.height for x,y,z,w in rects):
+                raise AssertionError("Native Home bounds fall outside the observed physical display")
+            region = (rects[0][3]/im.height, min(1.0, (rects[7][3]+16)/im.height))
+        if not 0 < region[0] < region[1] <= 1:
+            raise AssertionError(f"Invalid native non-storage entrance region: {region}")
+        time.sleep(.75)  # recorder tail, no UI hold
+        if time.monotonic()-started >= RECORD_LIMIT_SECONDS-2:
+            raise AssertionError("Host recording may have hit its automatic time limit")
     except BaseException:
         try:
             console("stop")
@@ -267,7 +427,7 @@ def record_launch(video):
         raise
     else:
         console("stop")
-        return pid, events
+        return pid, events, lead_frames, region
 
 
 def diagnostic_sheet(label, entries):
@@ -302,10 +462,77 @@ def emit_failure_diagnostics(frames, samples, events):
                          [(f"exit {s.at-origin:+.2f}s", s.path) for s in samples])
 
 
+def decoded_paths(root):
+    return sorted(root.glob("frame-*.png"), key=lambda p: int(p.stem.split("-")[-1]))
+
+
 def decode_frames(video, root):
-    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(video),
-                    "-vf", "fps=15,scale=360:-1", str(root / "frame-%03d.png")], check=True, timeout=30)
-    return sorted(root.glob("frame-*.png"))
+    if decoded_paths(root):
+        raise AssertionError("Decode destination is not empty")
+    subprocess.run(["ffmpeg", "-nostdin", "-n", "-hide_banner", "-loglevel", "error", "-i", str(video),
+                    "-vf", f"fps={FPS},scale=360:-1", "-frames:v", str(RECORD_LIMIT_SECONDS*FPS+1),
+                    str(root / "frame-%03d.png")], check=True, timeout=60)
+    paths = decoded_paths(root)
+    if not paths or len(paths) > RECORD_LIMIT_SECONDS*FPS or any(
+            int(p.stem.split("-")[-1]) != i for i,p in enumerate(paths, start=1)):
+        raise AssertionError(f"Missing, noncontiguous or over-limit decoded frames: {len(paths)}")
+    return paths
+
+
+def verify_synthetic_recording(root):
+    """Codec + endpoint + phase selection in one chained synthetic regression."""
+    source = root / "source"
+    source.mkdir()
+    def launcher(stable):
+        im = Image.new("RGB", (360, 800), "#695d4e")
+        draw = ImageDraw.Draw(im)
+        for x in range(30, 331, 60):
+            y = 680 if stable else 555
+            draw.rectangle((x, y, x+30, y+30), fill="#eeeeee")
+        draw.rectangle((15, 735, 345, 755), fill="#eeeeee")
+        return im
+    splash = Image.new("RGB", (360, 800), "#192538")
+    ImageDraw.Draw(splash).rectangle((145, 365, 215, 435), fill="#ffffff")
+    loading = Image.new("RGB", (360, 800), "#eeeeee")
+    ImageDraw.Draw(loading).rectangle((150, 390, 210, 405), fill="#8066bb")
+    def home(alpha, ready):
+        im = Image.new("RGB", (360, 800), "#eeeeee")
+        d = ImageDraw.Draw(im)
+        d.rectangle((15, 54, 208, 74), fill="#17181a")
+        d.rounded_rectangle((15, 110, 345, 240), 7, fill="#ffffff")
+        d.rectangle((25, 150, 320, 175), fill="#b0b0b0" if ready else "#d7d7d7")
+        shade = tuple(round(238*(1-alpha)+v*alpha) for v in (80, 65, 110))
+        d.rectangle((15, 265, 345, 295), fill=shade)
+        d.rectangle((15, 315, 180, 328), fill=shade)
+        d.rectangle((15, 345, 300, 360), fill=shade)
+        return im
+    before, after = root / "baseline.png", root / "settled.png"
+    launcher(True).save(before)
+    home(1, True).save(after)
+    stages = ((launcher(False), 6), (launcher(True), 10), (splash, 12), (loading, 8),
+              (home(.15, False), 6), (home(.6, False), 6), (home(1, False), 10),
+              (home(1, True), 12))
+    count = 0
+    for im, repetitions in stages:
+        for _ in range(repetitions):
+            count += 1
+            im.save(source / f"source-{count:03d}.png")
+    video = root / "launch.webm"
+    subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+                    "-framerate", str(FPS), "-i", str(source / "source-%03d.png"),
+                    "-c:v", "libvpx", "-threads", "2", "-pix_fmt", "yuv420p", str(video)],
+                   check=True, timeout=30)
+    frames = decode_frames(video, root)
+    if len(frames) != count:
+        raise AssertionError(f"Synthetic launch frame count {len(frames)} != {count}")
+    baseline = NativeSample(1, 1.1, before)
+    settled = NativeSample(5, 5.1, after)
+    verify_recording_endpoints(frames, baseline, settled, lead_frames=16)
+    chosen = select_frames(frames, (.30, .48))
+    if not (16 <= chosen[0] <= chosen[1] < 28 and
+            36 <= chosen[2] < chosen[3] < 48 and chosen[4] == count-1):
+        raise AssertionError(f"Incorrect phases in synthetic launch: {chosen}")
+    print(f"LAUNCH_CHAIN_PREFLIGHT_PASS frames={count} indices={chosen}", flush=True)
 
 
 def verify_ffmpeg():
@@ -328,6 +555,9 @@ def verify_ffmpeg():
                         raise AssertionError(f"Unexpected decoded frame size: {im.size}")
                     im.load()
             print(f"LAUNCH_FFMPEG_PREFLIGHT_PASS codec={codec} frames=30 size=360x800", flush=True)
+        chained = Path(name) / "chain"
+        chained.mkdir()
+        verify_synthetic_recording(chained)
 
 
 def run():
@@ -345,24 +575,14 @@ def run():
         with tempfile.TemporaryDirectory(prefix="spc-launch-") as name:
             root = Path(name)
             video = root / "launch.webm"
-            baseline = native_capture(root / "native-before.png")
-            samples, events, frames = [baseline], [], []
+            samples, events, frames = [], [], []
             try:
-                pid, events = record_launch(video)
-                print("LAUNCH_MOTION_TRACE", events, flush=True)
+                pid, events, lead_frames, region = record_launch(video, samples)
                 if not video.is_file() or video.stat().st_size == 0:
                     raise AssertionError("Host screenrecord did not produce its fresh WebM")
                 frames = decode_frames(video, root)
-                adb("shell", "uiautomator", "dump", "/data/local/tmp/spc-launch-home.xml")
-                tree = adb("exec-out", "cat", "/data/local/tmp/spc-launch-home.xml").decode()
-                if 'text="Folder sorting"' not in tree or 'text="SwipePhotoCleaner"' not in tree:
-                    raise AssertionError("Actual launch did not reach ready Home")
-                settled = native_capture(root / "native-settled.png")
-                samples.append(settled)
-                if baseline.end > events[0][0] or settled.start < events[-1][0]:
-                    raise AssertionError("Native endpoint timestamps do not bracket actual launch motion")
-                verify_recording_endpoints(frames, baseline, settled)
-                chosen = select_frames(frames)
+                verify_recording_endpoints(frames, *samples, lead_frames)
+                chosen = select_frames(frames, region)
                 print(f"LAUNCH_FRAME_SOURCE=host-physical-display indices={chosen}", flush=True)
                 labels = ("SPLASH_FIRST", "SPLASH_LAST", "HOME_EARLY", "HOME_MID", "HOME_SETTLED")
                 for label, i in zip(labels, chosen):
@@ -372,9 +592,13 @@ def run():
                 # Best effort diagnostics only. A recorder failure or missing
                 # phase must remain fatal, even if a screenshot looks right.
                 try:
-                    if not frames and video.is_file() and video.stat().st_size:
-                        frames = decode_frames(video, root)
-                    if len(samples) == 1:
+                    if not frames:
+                        # If decoding failed partway, preserve only partial diagnostic
+                        # frames; never overwrite/retry them as passing evidence.
+                        frames = decoded_paths(root)
+                        if not frames and video.is_file() and video.stat().st_size:
+                            frames = decode_frames(video, root)
+                    if len(samples) < 2:
                         samples.append(native_capture(root / "native-after-failure.png"))
                     emit_failure_diagnostics(frames, samples, events)
                 except Exception as diagnostic_error:
@@ -382,7 +606,7 @@ def run():
                 raise
     finally:
         try:
-            adb("shell", "rm", "-f", "/data/local/tmp/spc-launch-home.xml")
+            adb("shell", "rm", "-f", HOME_XML)
         finally:
             for key, value in old.items():
                 if value == "null":

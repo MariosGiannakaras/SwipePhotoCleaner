@@ -22,6 +22,10 @@ class LaunchMotionTest(unittest.TestCase):
     def test_exact_native_order_and_duration(self):
         events = motion.sequence(self.trace() + "\n" + self.trace(pid="99"), "42")
         self.assertEqual(tuple(n for _, n in events), motion.EXPECTED)
+        # Another process's prior END must not prematurely terminate the
+        # current PID's observation window.
+        mixed = self.trace(names=motion.EXPECTED[:2]) + "\n" + self.trace(pid="99")
+        self.assertEqual(tuple(n for _, n in motion.trace_events(mixed, "42")), motion.EXPECTED[:2])
 
     def test_reject_early_home_duplicate_missing_or_zero_scale(self):
         cases = (self.trace(names=(motion.EXPECTED[0], motion.EXPECTED[2], motion.EXPECTED[1], motion.EXPECTED[3])),
@@ -67,16 +71,16 @@ class LaunchMotionTest(unittest.TestCase):
                     color = 220 if i < 20 else 160 if i < 23 else 90
                     draw.rectangle((10, 58, 170, 190), fill=(color, color, color))
                 im.save(path)
-            chosen = motion.select_frames(paths)
+            chosen = motion.select_frames(paths, (.14, .49))
             self.assertEqual(chosen[:3], (3, 6, 17))
             self.assertTrue(20 <= chosen[3] < 23)
             self.assertEqual(chosen[-1], 31)
             with self.assertRaises(AssertionError):
-                motion.select_frames(paths[:12])
+                motion.select_frames(paths[:12], (.14, .49))
             for i in range(3, 7):
                 Image.new("RGB", (180, 400), "#192538").save(paths[i])
             with self.assertRaises(AssertionError):
-                motion.select_frames(paths)
+                motion.select_frames(paths, (.14, .49))
 
     def test_device_epoch_bracket_and_png_validation(self):
         im = Image.new("RGB", (360, 800), "navy")
@@ -105,12 +109,12 @@ class LaunchMotionTest(unittest.TestCase):
             baseline = motion.NativeSample(8, 8.1, before)
             settled = motion.NativeSample(11.9, 12, after)
             frames = [before]*10 + [after]*10
-            motion.verify_recording_endpoints(frames, baseline, settled)
+            motion.verify_recording_endpoints(frames, baseline, settled, lead_frames=8)
             for candidate in ([before]*20, [after]*20, frames[::-1], frames[:10]):
                 with self.subTest(candidate=candidate[:1]), self.assertRaises(AssertionError):
-                    motion.verify_recording_endpoints(candidate, baseline, settled)
+                    motion.verify_recording_endpoints(candidate, baseline, settled, lead_frames=8)
             with self.assertRaises(AssertionError):
-                motion.verify_recording_endpoints(frames, baseline, baseline)
+                motion.verify_recording_endpoints(frames, baseline, baseline, lead_frames=8)
 
     def test_endpoint_accepts_bounded_cross_capture_encoding_differences(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -181,6 +185,110 @@ class LaunchMotionTest(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "actual Home toolbar"):
                 motion.verify_endpoint(other, native, "settled Home", check_toolbar=True)
 
+    def test_native_home_rejects_loading_wrong_package_duplicates_and_geometry(self):
+        def xml(photos="Photos: 0 · 0 B", videos="Videos: 0 · 0 B", package=motion.APP,
+                duplicate=False, free="5.0 GB free", invalid_bounds=False):
+            nodes = [
+                ("storageUsage", "", "[10,100][350,250]"),
+                ("storageDiskFree", free, "[15,110][140,130]"),
+                ("storageDiskUsed", "1.2 GB used of 6.2 GB", "[15,135][140,150]"),
+                ("storagePhotoLine", photos, "[150,110][340,130]"),
+                ("storageVideoLine", videos, "[150,135][340,150]" if not invalid_bounds else "[350,135][370,150]"),
+                ("", "SwipePhotoCleaner", "[10,50][270,80]"),
+                ("", "Folder sorting", "[10,310][170,335]"),
+                ("", "Choose one or two destination folders to start sorting.", "[10,350][340,380]")]
+            root = ET.Element("hierarchy")
+            for tag, text, bounds in nodes + ([nodes[3]] if duplicate else []):
+                ET.SubElement(root, "node", {"package": package, "resource-id": tag,
+                                            "text": text, "bounds": bounds})
+            return ET.tostring(root)
+        self.assertIsNotNone(motion.home_signature(xml()))
+        for candidate in (xml(photos="Photos: checking…"), xml(videos="Videos: unavailable"),
+                          xml(photos="Photos: 0 · 0 B (selected only)"), xml(free="Checking storage…"),
+                          xml(package="com.android.launcher3"), xml(duplicate=True),
+                          xml(invalid_bounds=True), b"<stale"):
+            with self.subTest(candidate=candidate[:80]):
+                self.assertIsNone(motion.home_signature(candidate))
+
+    def test_stability_wait_observes_dock_change_and_semantic_change_before_return(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = [root / f"{i}.png" for i in range(5)]
+            for i, path in enumerate(paths):
+                im = Image.new("RGB", (360, 800), "#aaaaaa")
+                ImageDraw.Draw(im).rectangle((20, 600 if i == 0 else 680, 340,
+                                               650 if i == 0 else 730), fill="black")
+                im.save(path)
+            samples = [motion.NativeSample(i+10, i+10.1, p) for i,p in enumerate(paths)]
+            # Moving dock, stable pixels but changed semantic state, missing
+            # sample resets the barrier, then two coherent observations.
+            observations = iter([(samples[0], "old"), (samples[1], "old"),
+                                 (samples[2], "new"), (None, None),
+                                 (samples[3], "new"), (samples[4], "new")])
+            with patch.object(motion.time, "sleep"):
+                sample, identity = motion.wait_stable_native(root, "test",
+                    lambda p: next(observations), 5)
+            self.assertEqual((sample, identity), (samples[4], "new"))
+
+    def test_lead_in_allows_observed_dock_settle_but_not_late_or_single_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            before, after, wrong, splash = [root / (n+".png") for n in ("before","after","wrong","splash")]
+            im = Image.new("RGB", (360, 800), "#76674d")
+            ImageDraw.Draw(im).rectangle((20, 690, 340, 730), fill="black")
+            im.save(before)
+            ImageDraw.Draw(im).rectangle((20, 590, 340, 730), fill="#ffffff")
+            im.save(wrong)
+            home = Image.new("RGB", (360, 800), "#eeeeee")
+            ImageDraw.Draw(home).rectangle((16, 54, 210, 74), fill="black")
+            home.save(after)
+            im = Image.new("RGB", (360, 800), "#192538")
+            ImageDraw.Draw(im).rectangle((150, 360, 210, 440), fill="white")
+            im.save(splash)
+            baseline, settled = motion.NativeSample(1,1.1,before), motion.NativeSample(5,5.1,after)
+            frames = [wrong]*3 + [before]*3 + [splash]*3 + [after]*15
+            motion.verify_recording_endpoints(frames, baseline, settled, lead_frames=6)
+            for bad, limit in ((frames, 3), ([wrong]*3+[before]+[wrong]+[before]+[splash]+[after]*15, 6),
+                               ([wrong]*3+[splash]+[before]*3+[after]*15, 10),
+                               (frames[:-1]+[wrong], 6)):
+                with self.subTest(limit=limit), self.assertRaises(AssertionError):
+                    motion.verify_recording_endpoints(bad, baseline, settled, lead_frames=limit)
+
+    def test_storage_only_motion_is_not_home_group_motion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            frames = []
+            for i in range(32):
+                path = root / f"{i:02}.png"
+                if i < 4:
+                    im = Image.new("RGB", (360, 800), "#192538")
+                    ImageDraw.Draw(im).rectangle((150, 360, 210, 440), fill="white")
+                else:
+                    im = Image.new("RGB", (360, 800), "#eeeeee")
+                    draw = ImageDraw.Draw(im)
+                    draw.rectangle((16, 54, 210, 74), fill="black")
+                    color = 220 if i < 9 else 160 if i < 14 else 90
+                    draw.rectangle((16, 120, 340, 210), fill=(color,)*3)
+                    draw.rectangle((16, 275, 340, 340), fill="#505050")
+                im.save(path)
+                frames.append(path)
+            # Old whole-body metric accepted storage refresh alone.
+            motion.select_frames(frames, (.14,.48))
+            with self.assertRaisesRegex(AssertionError, "progressively changing"):
+                motion.select_frames(frames, region=(.30,.48))
+
+    def test_decoder_paths_sort_numerically_and_reject_dirty_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("frame-1000.png", "frame-999.png", "frame-001.png"):
+                (root / name).touch()
+            self.assertEqual([p.name for p in motion.decoded_paths(root)],
+                             ["frame-001.png", "frame-999.png", "frame-1000.png"])
+            with patch.object(motion.subprocess, "run") as process:
+                with self.assertRaisesRegex(AssertionError, "not empty"):
+                    motion.decode_frames(root / "video.webm", root)
+                process.assert_not_called()
+
     def test_console_requires_real_acknowledgement(self):
         for response in (b"", b"KO: not supported\r\n", b"KO: failure\nOK\n"):
             with self.subTest(response=response), patch.object(motion, "adb", return_value=response):
@@ -206,14 +314,32 @@ class LaunchMotionTest(unittest.TestCase):
                     return (self.trace(names=motion.EXPECTED[1:]) if mode == "missing-events"
                             else self.trace()).encode()
                 self.fail(f"Unexpected command {args}")
-            with self.subTest(mode=mode), patch.object(motion, "adb", side_effect=fake_adb), patch.object(motion.time, "sleep"):
-                if mode == "success":
-                    pid, events = motion.record_launch(Path("/tmp/real-test.webm"))
-                    self.assertEqual(pid, "42")
-                    self.assertEqual(tuple(n for _, n in events), motion.EXPECTED)
-                else:
-                    with self.assertRaises(AssertionError):
-                        motion.record_launch(Path("/tmp/real-test.webm"))
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                before, after = root / "before.png", root / "after.png"
+                Image.new("RGB", (360, 800), "black").save(before)
+                Image.new("RGB", (360, 800), "white").save(after)
+                baseline = motion.NativeSample(8, 8.1, before)
+                settled = motion.NativeSample(11.9, 12, after)
+                signature = ((), ((0, 100, 360, 250),) * 7 + ((0, 350, 360, 380),))
+                samples = []
+                def observe(root, label, observer, seconds):
+                    commands.append(("native", label))
+                    return (baseline, "launcher") if label == "launcher" else (settled, signature)
+                with self.subTest(mode=mode), patch.object(motion, "adb", side_effect=fake_adb), patch.object(motion.time, "sleep"), patch.object(motion, "wait_stable_native", side_effect=observe):
+                    if mode == "success":
+                        pid, events, lead, region = motion.record_launch(root / "real-test.webm", samples)
+                        self.assertEqual(pid, "42")
+                        self.assertEqual(tuple(n for _, n in events), motion.EXPECTED)
+                        self.assertEqual(samples, [baseline, settled])
+                        self.assertGreater(lead, 1)
+                        self.assertEqual(region, (250/800, 396/800))
+                        self.assertLess(commands.index(("native", "launcher")),
+                                        next(i for i,c in enumerate(commands) if c[:3] == ("shell", "am", "start")))
+                        self.assertLess(commands.index(("native", "home")), commands.index(("emu", "screenrecord", "stop")))
+                    else:
+                        with self.assertRaises(AssertionError):
+                            motion.record_launch(root / "real-test.webm", samples)
                 launches = sum(c[:3] == ("shell", "am", "start") for c in commands)
                 stops = sum(c == ("emu", "screenrecord", "stop") for c in commands)
                 self.assertEqual(launches, 0 if mode == "failed-start" else 1)
