@@ -27,6 +27,16 @@ class LaunchMotionTest(unittest.TestCase):
         mixed = self.trace(names=motion.EXPECTED[:2]) + "\n" + self.trace(pid="99")
         self.assertEqual(tuple(n for _, n in motion.trace_events(mixed, "42")), motion.EXPECTED[:2])
 
+    def test_user_accepted_splash_duration_above_two_seconds_is_bounded(self):
+        # Actual #198 trace: ordered 2.490s splash, 1.302s Home.
+        times = (1796399687.501, 1796399689.991, 1796399690.321, 1796399691.623)
+        self.assertEqual(len(motion.sequence(self.trace(times=times), "42")), 4)
+        self.assertEqual(len(motion.sequence(self.trace(times=(10., 13., 14., 17.)), "42")), 4)
+        for times in ((10., 13.001, 14., 15.), (10., 12.49, 13., 16.001),
+                      (10., 10.001, 11., 12.), (10., 12.49, 13., 13.001)):
+            with self.subTest(times=times), self.assertRaisesRegex(AssertionError, "Unexpected visible animation interval"):
+                motion.sequence(self.trace(times=times), "42")
+
     def test_reject_early_home_duplicate_missing_or_zero_scale(self):
         cases = (self.trace(names=(motion.EXPECTED[0], motion.EXPECTED[2], motion.EXPECTED[1], motion.EXPECTED[3])),
                  self.trace() + "\n" + self.trace(),

@@ -41,8 +41,10 @@ def sequence(trace, pid):
         raise AssertionError(f"Cold launch lacks one ordered native exit and Home entrance: {events}; trace={trace[-3000:]}")
     if not all(a[0] <= b[0] for a, b in zip(events, events[1:])):
         raise AssertionError(f"Non-monotonic launch timestamps: {events}")
-    # Neither a collapsed zero-duration animation nor an artificial long hold.
-    for a, b, low, high in ((0, 1, .10, 2.0), (2, 3, .25, 3.0)):
+    # User explicitly accepts a measured splash above two seconds. Keep
+    # finite bounds and the real frame/endpoint checks independent of timing.
+    # This is CI tolerance, not a change to the app's 240 ms animation.
+    for a, b, low, high in ((0, 1, .10, 3.0), (2, 3, .25, 3.0)):
         duration = events[b][0] - events[a][0]
         if not low <= duration <= high:
             raise AssertionError(f"Unexpected visible animation interval {duration:.3f}s: {events}")
