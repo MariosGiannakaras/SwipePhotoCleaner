@@ -154,6 +154,64 @@ def difference(a, b):
     return sum(ImageStat.Stat(ImageChops.difference(a, b)).mean)
 
 
+# PNG screencap and the emulator's lossy WebM are different capture
+# paths. Compare their spatial content on a common low-pass grid while
+# bounding any global RGB conversion bias, rather than compare thin text
+# strokes and antialiasing pixel-for-pixel. Keep full-resolution normalized
+# fingerprints for the unchanged within-video motion tests.
+ENDPOINT_SIZE = (45, 100)
+ENDPOINT_MAX_CHANNEL_BIAS = 6
+ENDPOINT_MAX_MEAN_ERROR = 10
+ENDPOINT_MAX_BAND_ERROR = 18
+ENDPOINT_MAX_HEADER_ERROR = 10
+
+
+def correct_capture_bias(im, bias):
+    return Image.merge("RGB", [
+        channel.point(lambda value, offset=offset: max(0, min(255, value-offset)))
+        for channel, offset in zip(im.split(), bias)
+    ])
+
+
+def verify_endpoint(frame, native, label, check_toolbar=False):
+    with Image.open(frame) as video, Image.open(native) as screenshot:
+        # Never stretch a cropped, rotated or different-size-aspect display
+        # into agreement with a portrait physical screenshot.
+        if (video.width >= video.height or
+                abs(video.width/video.height - screenshot.width/screenshot.height) > .015):
+            raise AssertionError(f"Host {label} has different display aspect ratio")
+    observed = fingerprint(frame).resize(ENDPOINT_SIZE, Image.Resampling.BILINEAR)
+    expected = fingerprint(native).resize(ENDPOINT_SIZE, Image.Resampling.BILINEAR)
+    bias = tuple(round(a-b) for a,b in zip(ImageStat.Stat(observed).mean,
+                                         ImageStat.Stat(expected).mean))
+    corrected = correct_capture_bias(observed, bias)
+    delta = ImageChops.difference(corrected, expected)
+    mean_error = sum(ImageStat.Stat(delta).mean)
+    w, h = delta.size
+    # A globally similar wallpaper/background cannot hide a mismatched
+    # dock or incomplete Home body: verify all four horizontal bands.
+    bands = tuple(sum(ImageStat.Stat(delta.crop((0, h*i//4, w, h*(i+1)//4))).mean)
+                  for i in range(4))
+    detail = f"bias={bias} mean={mean_error:.2f} bands={tuple(round(x, 2) for x in bands)}"
+    print(f"LAUNCH_ENDPOINT {label} {detail}", flush=True)
+    if (max(abs(x) for x in bias) > ENDPOINT_MAX_CHANNEL_BIAS or
+            mean_error > ENDPOINT_MAX_MEAN_ERROR or max(bands) > ENDPOINT_MAX_BAND_ERROR):
+        raise AssertionError(f"Host recording {label} does not match observed display: {detail}")
+    if check_toolbar:
+        # Cross-capture toolbar comparison uses the same bounded bias and
+        # low-pass resampling. The stricter unadjusted same-video header
+        # check used to select early/mid phases remains unchanged.
+        toolbar = correct_capture_bias(header_fingerprint(frame).resize(
+            (60, 10), Image.Resampling.BILINEAR), bias)
+        native_toolbar = header_fingerprint(native).resize((60, 10), Image.Resampling.BILINEAR)
+        error = difference(toolbar, native_toolbar)
+        print(f"LAUNCH_ENDPOINT {label} toolbar_error={error:.2f}", flush=True)
+        if (error > ENDPOINT_MAX_HEADER_ERROR or
+                max(ImageStat.Stat(toolbar).stddev) < 5 or
+                max(ImageStat.Stat(native_toolbar).stddev) < 5):
+            raise AssertionError(f"Host recording {label} does not match actual Home toolbar")
+
+
 def verify_recording_endpoints(frames, baseline, settled):
     """The host recording must actually span the SAME launcher → Home display."""
     if len(frames) < 20:
@@ -161,11 +219,8 @@ def verify_recording_endpoints(frames, baseline, settled):
     before, after = fingerprint(baseline.path), fingerprint(settled.path)
     if difference(before, after) <= 8:
         raise AssertionError("Native baseline differs insufficiently from ready Home")
-    if difference(fingerprint(frames[0]), before) > 8:
-        raise AssertionError("Host recording does not begin on observed launcher")
-    if (difference(fingerprint(frames[-1]), after) > 8 or
-            not same_home_header(frames[-1], header_fingerprint(settled.path))):
-        raise AssertionError("Host recording does not end on observed ready Home")
+    verify_endpoint(frames[0], baseline.path, "launcher")
+    verify_endpoint(frames[-1], settled.path, "settled Home", check_toolbar=True)
 
 
 def console(*args):
@@ -304,8 +359,8 @@ def run():
                     raise AssertionError("Actual launch did not reach ready Home")
                 settled = native_capture(root / "native-settled.png")
                 samples.append(settled)
-                if settled.start < events[-1][0]:
-                    raise AssertionError("Observed settled screen predates Home entrance completion")
+                if baseline.end > events[0][0] or settled.start < events[-1][0]:
+                    raise AssertionError("Native endpoint timestamps do not bracket actual launch motion")
                 verify_recording_endpoints(frames, baseline, settled)
                 chosen = select_frames(frames)
                 print(f"LAUNCH_FRAME_SOURCE=host-physical-display indices={chosen}", flush=True)

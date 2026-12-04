@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 spec = importlib.util.spec_from_file_location("launch_motion", Path(__file__).with_name("verify-launch-motion.py"))
 motion = importlib.util.module_from_spec(spec)
@@ -111,6 +111,75 @@ class LaunchMotionTest(unittest.TestCase):
                     motion.verify_recording_endpoints(candidate, baseline, settled)
             with self.assertRaises(AssertionError):
                 motion.verify_recording_endpoints(frames, baseline, baseline)
+
+    def test_endpoint_accepts_bounded_cross_capture_encoding_differences(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Simulate the same portrait display encoded by different paths:
+            # independent high-resolution PNG and downscaled lossy video.
+            native = Image.new("RGB", (1080, 2400), "#eeeef2")
+            draw = ImageDraw.Draw(native)
+            draw.rectangle((50, 165, 650, 218), fill="#17181a")
+            draw.rectangle((900, 165, 975, 220), fill="#303036")
+            draw.rounded_rectangle((45, 295, 1035, 650), radius=35, fill="#ffffff")
+            draw.rectangle((100, 430, 420, 465), fill="#7c69a7")
+            draw.rounded_rectangle((45, 700, 500, 835), radius=35, fill="#d9d4e5")
+            draw.rounded_rectangle((560, 700, 1035, 835), radius=35, fill="#d9d4e5")
+            png, video = root / "native.png", root / "video.webp"
+            native.save(png)
+            lossy = native.resize((360, 800), Image.Resampling.BILINEAR).filter(
+                ImageFilter.GaussianBlur(radius=.65))
+            lossy = motion.correct_capture_bias(lossy, (3, 2, 1))
+            lossy.save(video, quality=65)
+            motion.verify_endpoint(video, png, "settled Home", check_toolbar=True)
+
+    def test_endpoint_rejects_mismatched_region_toolbar_aspect_and_excess_bias(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            expected = Image.new("RGB", (360, 800), "#eeeeee")
+            draw = ImageDraw.Draw(expected)
+            draw.rectangle((16, 54, 210, 74), fill="#202020")
+            # Four spatial bands, one prominent local contrast area.
+            draw.rectangle((16, 110, 343, 174), fill="#747474")
+            draw.rectangle((16, 410, 343, 474), fill="#747474")
+            native = root / "native.png"
+            expected.save(native)
+            wrong_body = expected.copy()
+            draw = ImageDraw.Draw(wrong_body)
+            draw.rectangle((16, 110, 343, 174), fill="#eeeeee")
+            draw.rectangle((16, 230, 343, 294), fill="#747474")
+            # Same global color histogram, wrong location.
+            wrong_toolbar = expected.copy()
+            draw = ImageDraw.Draw(wrong_toolbar)
+            draw.rectangle((16, 54, 210, 74), fill="#eeeeee")
+            draw.rectangle((16, 78, 210, 98), fill="#202020")
+            cases = {
+                "wrong-region": wrong_body,
+                "wrong-toolbar": wrong_toolbar,
+                "wrong-aspect": expected.resize((360, 650)),
+                "excess-bias": motion.correct_capture_bias(expected, (13, 13, 13)),
+            }
+            for label, im in cases.items():
+                with self.subTest(label=label), self.assertRaises(AssertionError):
+                    other = root / f"{label}.png"
+                    im.save(other)
+                    motion.verify_endpoint(other, native, label, check_toolbar=True)
+
+    def test_small_toolbar_mismatch_cannot_hide_in_full_screen_average(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            native, other = Path(tmp) / "native.png", Path(tmp) / "wrong.png"
+            # Small but high-contrast element; global body difference is
+            # below the gate, so the separate cross-source toolbar gate
+            # must be the assertion that rejects it.
+            expected = Image.new("RGB", (360, 800), "#eeeeee")
+            ImageDraw.Draw(expected).rectangle((16, 54, 105, 61), fill="#202020")
+            expected.save(native)
+            observed = Image.new("RGB", expected.size, "#eeeeee")
+            ImageDraw.Draw(observed).rectangle((160, 54, 249, 61), fill="#202020")
+            observed.save(other)
+            motion.verify_endpoint(other, native, "global only")
+            with self.assertRaisesRegex(AssertionError, "actual Home toolbar"):
+                motion.verify_endpoint(other, native, "settled Home", check_toolbar=True)
 
     def test_console_requires_real_acknowledgement(self):
         for response in (b"", b"KO: not supported\r\n", b"KO: failure\nOK\n"):
