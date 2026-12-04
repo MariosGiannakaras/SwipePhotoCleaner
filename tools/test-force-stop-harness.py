@@ -105,6 +105,33 @@ class ForceStopHarnessTest(unittest.TestCase):
     def test_diagnostics_transport_failure_does_not_mask_original_failure(self):
         self.assert_stage_failure("no-transport", 1)
 
+    def test_pre_provider_crash_preserves_diagnostics_and_single_mutation_attempt(self):
+        script = SCRIPT.with_name("verify-m06-before-provider-update.sh")
+        fake = ADB.replace('phase = args[args.index("m06_force_stop_phase") + 1]',
+                           'phase = args[args.index("m06_pre_provider_phase") + 1]')
+        fake = fake.replace('elif args[:2] == ["logcat", "-d"]:', '''elif args[:2] == ["logcat", "-c"]:
+    pass
+elif args[:2] == ["logcat", "-d"]:''')
+        with tempfile.TemporaryDirectory() as tmp:
+            adb = Path(tmp) / "adb"
+            adb.write_text(fake)
+            adb.chmod(0o755)
+            result = subprocess.run(
+                ["bash", str(script)], text=True, capture_output=True,
+                env=dict(os.environ, FAKE_STATE=tmp, FAKE_MODE="crash-zero",
+                         PATH=tmp + os.pathsep + os.environ["PATH"]), timeout=15,
+            )
+            events = (Path(tmp) / "events").read_text().splitlines()
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 1, output)
+            self.assertIn("M06 pre-provider failure diagnostics", output)
+            self.assertIn("Process crashed.", output)
+            self.assertIn("FAKE_CRASH_DIAGNOSTICS", output)
+            self.assertIn("FAKE_EXIT_INFO com.marios.swipephotocleaner", output)
+            self.assertEqual(sum("am instrument" in e for e in events), 1)
+            self.assertNotIn("M06_PRE_PROVIDER_KILL_RECOVERY_VERIFIED", output)
+            self.assertFalse(any("am start" in e for e in events))
+
     def test_verify_failure_is_not_retried_or_marked_pass(self):
         code, output, events = self.run_mode("verify-error")
         self.assertEqual(code, 1, output)

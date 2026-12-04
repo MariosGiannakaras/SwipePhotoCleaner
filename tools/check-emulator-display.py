@@ -247,9 +247,13 @@ def probe(fixture_apk=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--diagnostics-only", action="store_true")
+    parser.add_argument("--launcher-only", action="store_true",
+                        help="Observe a stable actual launcher before a cold-launch recording")
     parser.add_argument("--fixture-apk", help="Install the disposable fixture after launcher readiness")
     args = parser.parse_args()
     if args.diagnostics_only:
         diagnostics()
+    elif args.launcher_only:
+        wait_for_launcher_ready(seconds=45, stable_seconds=2)
     else:
         probe(args.fixture_apk)

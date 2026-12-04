@@ -37,6 +37,10 @@ class MediaBatchService : Service() {
     companion object {
         internal const val CHANNEL = "media_operations"
         internal const val NOTIFICATION = 710
+        // Never update a promoted foreground record into a terminal record.
+        // Android may retain/drop same-ID updates; the final receipt is an
+        // independent ordinary notification, not another progress update.
+        internal const val RESULT_NOTIFICATION = 711
         // Reserve prominent system surfaces for a substantial, user-approved batch.
         internal const val LIVE_UPDATE_MIN_ITEMS = 10
         // Android may shed rapid updates of the same notification. Leave
@@ -106,7 +110,8 @@ class MediaBatchService : Service() {
             if (receipt.status != "running" || notifications.activeNotifications.any {
                     it.id == NOTIFICATION
                 }) {
-                notifications.notify(NOTIFICATION, notification(receipt))
+                notifications.notify(if (receipt.status == "running") NOTIFICATION else RESULT_NOTIFICATION,
+                    notification(receipt))
                 if (receipt.status != "running") android.util.Log.i(
                     "SPC_BATCH_NOTIFICATION", "terminal status=${receipt.status} checked=${receipt.processed} verified=${receipt.verified} total=${receipt.total}")
             }
@@ -137,6 +142,9 @@ class MediaBatchService : Service() {
         try {
             ServiceCompat.startForeground(this, NOTIFICATION, notification(receipt),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            // Only a genuinely accepted foreground batch supersedes an older
+            // result; never clear the prior result on a rejected intent.
+            runCatching { notifications.cancel(RESULT_NOTIFICATION) }
         } catch (_: Exception) {
             MediaBatchRuntime.finish(ticket.id, "Unable to start background operation. Review pending photos and reconfirm.")
             stopSelf(startId)
@@ -195,9 +203,9 @@ class MediaBatchService : Service() {
                     runCatching { dao?.saveBatchReceipt(receipt.copy(updatedAt = System.currentTimeMillis())) }
                 }
                 try {
-                    // Detach first; otherwise Android can retain foreground/ongoing
-                    // flags on the completed notification.
-                    stopForeground(STOP_FOREGROUND_DETACH)
+                    // Retire the promoted progress record entirely. Posting a new
+                    // ordinary record cannot inherit its ongoing/foreground flags.
+                    stopForeground(STOP_FOREGROUND_REMOVE)
                     publish(receipt)
                     stopSelf(startId)
                 } finally {

@@ -5,7 +5,6 @@ Only synthetic fixtures/Android launcher are recorded. No video or APK is
 uploaded; publish five bounded full-frame visual proxies to the job log.
 """
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from io import BytesIO
 from PIL import Image, ImageChops, ImageDraw, ImageStat
@@ -17,7 +16,6 @@ import time
 from compact_visual_evidence import emit_compact
 
 APP = "com.marios.swipephotocleaner"
-RECORDING = "/data/local/tmp/spc-launch-motion.mp4"
 SCALES = ("window_animation_scale", "transition_animation_scale", "animator_duration_scale")
 EXPECTED = ("SPLASH_EXIT_START", "SPLASH_EXIT_END", "HOME_ENTRANCE_START", "HOME_ENTRANCE_END")
 
@@ -144,24 +142,6 @@ def native_capture(path):
         adb("exec-out", "date +%s.%N; screencap -p; date +%s.%N", timeout=5), path)
 
 
-def sample_native(root):
-    # Independent physical-display PNGs during the SAME cold launch. Bound
-    # duration/count; never re-launch or alter app timing to obtain a sample.
-    deadline = time.monotonic() + 7
-    samples = []
-    error = None
-    for i in range(40):
-        if time.monotonic() >= deadline:
-            break
-        try:
-            samples.append(native_capture(root / f"native-{i:03d}.png"))
-        except (AssertionError, OSError, subprocess.SubprocessError) as exc:
-            error = str(exc)
-            break
-        time.sleep(.015)
-    return samples, error
-
-
 def fingerprint(path):
     with Image.open(path) as im:
         w, h = im.size
@@ -174,62 +154,65 @@ def difference(a, b):
     return sum(ImageStat.Stat(ImageChops.difference(a, b)).mean)
 
 
-def select_native(samples, baseline, events):
-    exit_start, exit_end, home_start, home_end = (event[0] for event in events)
-    if baseline is None or baseline.end > exit_start:
-        raise AssertionError("Missing pre-launch native baseline")
-    # Reject temporally ambiguous screenshots rather than guess their phase.
-    samples = [sample for sample in samples if sample.end - sample.start <= .60]
-    if any(a.end > b.start for a, b in zip(samples, samples[1:])):
-        raise AssertionError("Nonmonotonic native screenshot intervals")
-    settled = [sample for sample in samples if sample.start >= home_end + .15]
-    if not settled:
-        raise AssertionError("No native screenshot after Home entrance")
-    end = settled[-1]
-    reference = fingerprint(end.path)
-    before = fingerprint(baseline.path)
-    images = {sample.path: fingerprint(sample.path) for sample in samples}
-    # A splash witness requires both actual icon pixels and exit timing.
-    # A uniform navy starting window was the observed #189 product failure.
-    splash = [sample for sample in samples
-              if exit_start - 1.5 <= sample.at <= exit_end
-              and sample.end <= exit_end + .10
-              and difference(images[sample.path], before) > 4
-              and difference(images[sample.path], reference) > 4
-              and max(ImageStat.Stat(images[sample.path]).stddev) > 2]
-    palette = []
-    for sample in splash:
-        with Image.open(sample.path) as im:
-            if is_splash(im):
-                palette.append(sample)
-    if len(palette) < 2:
-        raise AssertionError("No two actual icon-bearing native splash frames")
-    pairs = [(first, last) for first in palette for last in palette
-             if first.end <= last.start and last.at >= exit_start - .25
-             and difference(images[first.path], images[last.path]) <
-                 difference(images[last.path], reference)]
-    if not pairs:
-        raise AssertionError("No two distinct-in-time native splash phase candidates")
-    first, last = min(pairs, key=lambda pair: (abs(pair[1].at - exit_start), pair[0].at))
-    header = header_fingerprint(end.path)
-    if max(ImageStat.Stat(header).stddev) < 5:
-        raise AssertionError("Settled Home toolbar not visibly present")
-    home = [sample for sample in samples
-            if sample.start >= exit_end and home_start - .12 <= sample.at <= home_end + .05
-            and same_home_header(sample.path, header)]
-    pairs = [(early, mid) for early in home for mid in home
-             if early.end <= mid.start and last.end <= early.start
-             and difference(images[early.path], reference) >= 1
-             and difference(images[early.path], images[mid.path]) >= .3
-             and difference(images[mid.path], reference) >= .30
-             and difference(images[early.path], reference) -
-                 difference(images[mid.path], reference) >= .30]
-    if not pairs:
-        raise AssertionError("No two visibly changing native Home phase candidates")
-    early, mid = min(pairs, key=lambda pair: abs(pair[0].at - (home_start+.10)) +
-                     abs(pair[1].at - (home_start+.38)))
-    chosen = (first, last, early, mid, end)
-    return chosen, True
+def verify_recording_endpoints(frames, baseline, settled):
+    """The host recording must actually span the SAME launcher → Home display."""
+    if len(frames) < 20:
+        raise AssertionError("Cold-launch recording too short")
+    before, after = fingerprint(baseline.path), fingerprint(settled.path)
+    if difference(before, after) <= 8:
+        raise AssertionError("Native baseline differs insufficiently from ready Home")
+    if difference(fingerprint(frames[0]), before) > 8:
+        raise AssertionError("Host recording does not begin on observed launcher")
+    if (difference(fingerprint(frames[-1]), after) > 8 or
+            not same_home_header(frames[-1], header_fingerprint(settled.path))):
+        raise AssertionError("Host recording does not end on observed ready Home")
+
+
+def console(*args):
+    # adb emu may itself exit zero on a console KO; require the acknowledged
+    # command, not just the subprocess status.
+    output = adb("emu", "screenrecord", *args).decode().strip()
+    if not output.splitlines() or output.splitlines()[-1].strip() != "OK" or "KO:" in output:
+        raise AssertionError(f"Emulator screenrecord {args[0]} not acknowledged: {output}")
+    print(f"HOST_SCREENRECORD {args[0]} {output}", flush=True)
+
+
+def record_launch(video):
+    """Use the host physical-display recorder, not a guest virtual encoder."""
+    # The Android emulator console writes the WebM on the host. Record one
+    # real cold launch with no concurrent full-resolution guest PNG stream.
+    console("start", "--time-limit", "45", str(video))
+    try:
+        # Capture the launcher before the single genuine cold start. This is
+        # only recorder lead-in; no app loading/animation hold.
+        time.sleep(1)
+        launch = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
+                     "-c", "android.intent.category.LAUNCHER",
+                     "-n", APP + "/.MainActivity", timeout=25).decode()
+        print(launch, flush=True)
+        if "Status: ok" not in launch or "LaunchState: COLD" not in launch:
+            raise AssertionError("Expected one genuine cold launch")
+        pid = adb("shell", "pidof", APP).decode().strip()
+        if not pid.isdecimal():
+            raise AssertionError(f"Missing single organizer process: {pid}")
+        deadline = time.monotonic() + 10
+        while True:
+            trace = adb("logcat", "-d", "-v", "epoch", "-s", "SPC_LAUNCH_MOTION:I", "*:S",
+                        timeout=5).decode()
+            if "HOME_ENTRANCE_END" in trace or time.monotonic() >= deadline:
+                events = sequence(trace, pid)
+                break
+            time.sleep(.20)
+        time.sleep(.75)  # recording tail after actual entrance, not a UI delay
+    except BaseException:
+        try:
+            console("stop")
+        except Exception as stop_error:
+            print(f"HOST_SCREENRECORD_CLEANUP_FAILED: {stop_error}", flush=True)
+        raise
+    else:
+        console("stop")
+        return pid, events
 
 
 def diagnostic_sheet(label, entries):
@@ -252,17 +235,16 @@ def diagnostic_sheet(label, entries):
 
 
 def emit_failure_diagnostics(frames, samples, events):
-    for group, start in enumerate((0, 6)):
-        indices = sorted(set(min(len(frames)-1, i*8) for i in range(start, start+6))) if frames else []
-        diagnostic_sheet(f"SPC_LAUNCH_DIAG_VIDEO_{group}", [(f"video {i}/15s", frames[i]) for i in indices])
+    # Cover the full recording, not only its first seconds.
+    if frames:
+        indices = sorted(set(round((len(frames)-1)*i/11) for i in range(12)))
+        for group, start in enumerate((0, 6)):
+            diagnostic_sheet(f"SPC_LAUNCH_DIAG_VIDEO_{group}", [
+                (f"video {i}/15s", frames[i]) for i in indices[start:start+6]])
     if samples:
         origin = events[0][0] if events else samples[0].at
-        targets = [-1.0, -.5, -.2, 0, .2, .4, .6, .8, 1, 1.2, 1.5, 2.0]
-        nearest = sorted(set(min(range(len(samples)), key=lambda i: abs(samples[i].at-origin-t)) for t in targets))
-        for group, start in enumerate((0, 6)):
-            diagnostic_sheet(f"SPC_LAUNCH_DIAG_NATIVE_{group}",
-                             [(f"exit {samples[i].at-origin:+.2f}s", samples[i].path)
-                              for i in nearest[start:start+6]])
+        diagnostic_sheet("SPC_LAUNCH_DIAG_NATIVE_0",
+                         [(f"exit {s.at-origin:+.2f}s", s.path) for s in samples])
 
 
 def decode_frames(video, root):
@@ -272,117 +254,80 @@ def decode_frames(video, root):
 
 
 def verify_ffmpeg():
-    """Exercise the actual decoder/filter/PNG path before booting the AVD."""
+    """Exercise guest H.264 and the new host WebM decoder before AVD boot."""
     with tempfile.TemporaryDirectory(prefix="spc-ffmpeg-") as name:
-        root = Path(name)
-        video = root / "synthetic.mp4"
-        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
-                        "-i", "testsrc2=size=540x1200:rate=24", "-t", "2",
-                        "-c:v", "libx264", "-threads", "2", "-pix_fmt", "yuv420p", str(video)],
-                       check=True, timeout=30)
-        frames = decode_frames(video, root)
-        if len(frames) != 30:
-            raise AssertionError(f"Expected 30 decoded 15fps frames, found {len(frames)}")
-        for frame in (frames[0], frames[-1]):
-            with Image.open(frame) as im:
-                if im.size != (360, 800):
-                    raise AssertionError(f"Unexpected decoded frame size: {im.size}")
-                im.load()
-        print("LAUNCH_FFMPEG_PREFLIGHT_PASS frames=30 size=360x800", flush=True)
+        for codec, suffix in (("libx264", ".mp4"), ("libvpx", ".webm")):
+            root = Path(name) / codec
+            root.mkdir()
+            video = root / ("synthetic" + suffix)
+            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+                            "-i", "testsrc2=size=540x1200:rate=24", "-t", "2",
+                            "-c:v", codec, "-threads", "2", "-pix_fmt", "yuv420p", str(video)],
+                           check=True, timeout=30)
+            frames = decode_frames(video, root)
+            if len(frames) != 30:
+                raise AssertionError(f"Expected 30 decoded 15fps frames, found {len(frames)}")
+            for frame in (frames[0], frames[-1]):
+                with Image.open(frame) as im:
+                    if im.size != (360, 800):
+                        raise AssertionError(f"Unexpected decoded frame size: {im.size}")
+                    im.load()
+            print(f"LAUNCH_FFMPEG_PREFLIGHT_PASS codec={codec} frames=30 size=360x800", flush=True)
 
 
 def run():
     old = {key: adb("shell", "settings", "get", "global", key).decode().strip() for key in SCALES}
-    process = None
     try:
-        # This runs on a fresh isolated debug app before any recovery
-        # fixtures are created; the caller uninstalls it and independently
-        # checks restored animation scales before continuing. No user media.
+        # Fresh isolated debug app before any journal or permission fixture.
         for key in SCALES:
             adb("shell", "settings", "put", "global", key, "1")
         adb("shell", "pm", "grant", APP, "android.permission.READ_MEDIA_IMAGES")
         adb("shell", "pm", "grant", APP, "android.permission.READ_MEDIA_VIDEO")
         adb("shell", "am", "force-stop", APP)
-        adb("shell", "rm", "-f", RECORDING)
         adb("shell", "input", "keyevent", "KEYCODE_HOME")
+        subprocess.run([sys.executable, str(Path(__file__).with_name("check-emulator-display.py")),
+                        "--launcher-only"], check=True, timeout=65)
         with tempfile.TemporaryDirectory(prefix="spc-launch-") as name:
             root = Path(name)
-            video = root / "launch.mp4"
-            process = subprocess.Popen(["adb", "shell", "screenrecord", "--verbose", "--size", "540x1200",
-                                        "--bit-rate", "1500000", "--time-limit", "10", RECORDING],
-                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            # Recording needs to be established before the single cold start.
-            time.sleep(1)
-            baseline = None
+            video = root / "launch.webm"
+            baseline = native_capture(root / "native-before.png")
+            samples, events, frames = [baseline], [], []
             try:
-                baseline = native_capture(root / "native-before.png")
-            except (AssertionError, OSError, subprocess.SubprocessError) as exc:
-                print(f"NATIVE_CAPTURE_BASELINE_FAILED: {exc}", flush=True)
-            with ThreadPoolExecutor(max_workers=1) as executor:
-                future = executor.submit(sample_native, root)
-                # Launcher semantics, but no --splashscreen-show-icon override:
-                # the packaged app theme must itself request the icon.
-                launch = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
-                             "-c", "android.intent.category.LAUNCHER",
-                             "-n", APP + "/.MainActivity", timeout=30).decode()
-                samples, sampling_error = future.result(timeout=13)
-            print(launch, flush=True)
-            print(f"NATIVE_CAPTURE_COUNT={len(samples)} error={sampling_error}", flush=True)
-            if "Status: ok" not in launch or "LaunchState: COLD" not in launch:
-                raise AssertionError("Expected one genuine cold launch")
-            out, err = process.communicate(timeout=20)
-            if process.returncode:
-                raise AssertionError(f"screenrecord failed: {out!r} {err!r}")
-            print(f"SCREENRECORD_INFO {out[-2000:]!r} {err[-2000:]!r}", flush=True)
-            pid = adb("shell", "pidof", APP).decode().strip()
-            if not pid.isdecimal():
-                raise AssertionError(f"Missing single organizer process: {pid}")
-            trace = adb("logcat", "-d", "-v", "epoch", "-s", "SPC_LAUNCH_MOTION:I", "*:S").decode()
-            adb("pull", RECORDING, str(video))
-            frames = decode_frames(video, root)
-            try:
-                events = sequence(trace, pid)
-            except AssertionError:
-                emit_failure_diagnostics(frames, samples, [])
-                raise
-            print("LAUNCH_MOTION_TRACE", events, flush=True)
-            adb("shell", "uiautomator", "dump", "/data/local/tmp/spc-launch-home.xml")
-            tree = adb("exec-out", "cat", "/data/local/tmp/spc-launch-home.xml").decode()
-            if 'text="Folder sorting"' not in tree or 'text="SwipePhotoCleaner"' not in tree:
-                emit_failure_diagnostics(frames, samples, events)
-                raise AssertionError("Actual launch did not reach ready Home")
-            if len(frames) < 20:
-                raise AssertionError("Cold-launch video too short")
-            # Prefer real timestamped native-display evidence. The video
-            # remains an independent second source; retain the strict old
-            # classifier if direct sampling was too slow for both phases.
-            labels = ("SPLASH_FIRST", "SPLASH_LAST", "HOME_EARLY", "HOME_MID", "HOME_SETTLED")
-            try:
-                native, palette = select_native(samples, baseline, events)
-            except AssertionError as native_error:
-                print(f"NATIVE_CAPTURE_SELECTION_FAILED: {native_error}", flush=True)
+                pid, events = record_launch(video)
+                print("LAUNCH_MOTION_TRACE", events, flush=True)
+                if not video.is_file() or video.stat().st_size == 0:
+                    raise AssertionError("Host screenrecord did not produce its fresh WebM")
+                frames = decode_frames(video, root)
+                adb("shell", "uiautomator", "dump", "/data/local/tmp/spc-launch-home.xml")
+                tree = adb("exec-out", "cat", "/data/local/tmp/spc-launch-home.xml").decode()
+                if 'text="Folder sorting"' not in tree or 'text="SwipePhotoCleaner"' not in tree:
+                    raise AssertionError("Actual launch did not reach ready Home")
+                settled = native_capture(root / "native-settled.png")
+                samples.append(settled)
+                if settled.start < events[-1][0]:
+                    raise AssertionError("Observed settled screen predates Home entrance completion")
+                verify_recording_endpoints(frames, baseline, settled)
+                chosen = select_frames(frames)
+                print(f"LAUNCH_FRAME_SOURCE=host-physical-display indices={chosen}", flush=True)
+                labels = ("SPLASH_FIRST", "SPLASH_LAST", "HOME_EARLY", "HOME_MID", "HOME_SETTLED")
+                for label, i in zip(labels, chosen):
+                    emit_compact("M06_LAUNCH_" + label, frames[i].read_bytes(), focused=True)
+                print(f"LAUNCH_MOTION_CAPTURED frames={len(frames)} pid={pid} visual_review=REQUIRED", flush=True)
+            except Exception:
+                # Best effort diagnostics only. A recorder failure or missing
+                # phase must remain fatal, even if a screenshot looks right.
                 try:
-                    chosen = select_frames(frames)
-                except AssertionError:
+                    if not frames and video.is_file() and video.stat().st_size:
+                        frames = decode_frames(video, root)
+                    if len(samples) == 1:
+                        samples.append(native_capture(root / "native-after-failure.png"))
                     emit_failure_diagnostics(frames, samples, events)
-                    raise
-                paths = [frames[i] for i in chosen]
-                print(f"LAUNCH_FRAME_SOURCE=video indices={chosen}", flush=True)
-            else:
-                paths = [sample.path for sample in native]
-                print(f"LAUNCH_FRAME_SOURCE=native palette_match={palette} "
-                      f"intervals={[(sample.start, sample.end) for sample in native]}", flush=True)
-            for label, path in zip(labels, paths):
-                emit_compact("M06_LAUNCH_" + label, path.read_bytes(), focused=True)
-            # The independent Phase 3 visual inspection must explicitly confirm
-            # the logo, two Home phases and final state from these proxies.
-            print(f"LAUNCH_MOTION_CAPTURED frames={len(frames)} pid={pid} visual_review=REQUIRED", flush=True)
+                except Exception as diagnostic_error:
+                    print(f"LAUNCH_DIAGNOSTICS_FAILED: {diagnostic_error}", flush=True)
+                raise
     finally:
-        if process and process.poll() is None:
-            process.kill()
-            process.communicate(timeout=10)
         try:
-            adb("shell", "rm", "-f", RECORDING, "/data/local/tmp/spc-launch-home.xml")
+            adb("shell", "rm", "-f", "/data/local/tmp/spc-launch-home.xml")
         finally:
             for key, value in old.items():
                 if value == "null":

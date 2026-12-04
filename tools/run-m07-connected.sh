@@ -5,7 +5,7 @@ set -euo pipefail
 lane="${1:?Connected lane required}"
 classes="$(python3 tools/connected_test_plan.py "$lane")"
 trace="$(mktemp)"
-adb logcat -v brief -s SPC_M07_GESTURE:I SPC_A05_PERF:I SPC_SIMILARITY:I SPC_CONSENT_STATE:I SPC_BATCH_NOTIFICATION:I NotificationService:E AndroidRuntime:E libc:F DEBUG:E > "$trace" 2>&1 &
+adb logcat -v brief -s SPC_M07_GESTURE:I SPC_A05_PERF:I SPC_SIMILARITY:I SPC_CONSENT_STATE:I SPC_BATCH_NOTIFICATION:I NotificationService:W AndroidRuntime:E libc:F DEBUG:E > "$trace" 2>&1 &
 log_pid=$!
 cleanup() {
     kill "$log_pid" 2>/dev/null || true

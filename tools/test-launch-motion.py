@@ -5,6 +5,7 @@ from io import BytesIO
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 from PIL import Image, ImageDraw
 
@@ -93,56 +94,61 @@ class LaunchMotionTest(unittest.TestCase):
                 with self.subTest(payload=broken[:30]), self.assertRaises(AssertionError):
                     motion.parse_native_sample(broken, path)
 
-    def test_native_timeline_requires_actual_logo_and_progressive_home(self):
-        events = motion.sequence(self.trace(times=(10, 10.40, 10.70, 11.30)), "42")
+    def test_host_video_requires_matching_native_launcher_and_ready_home(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            before, after = root / "before.png", root / "after.png"
+            Image.new("RGB", (360, 800), "#6f634d").save(before)
+            home = Image.new("RGB", (360, 800), "#f2f1f5")
+            ImageDraw.Draw(home).rectangle((16, 54, 210, 74), fill="black")
+            home.save(after)
+            baseline = motion.NativeSample(8, 8.1, before)
+            settled = motion.NativeSample(11.9, 12, after)
+            frames = [before]*10 + [after]*10
+            motion.verify_recording_endpoints(frames, baseline, settled)
+            for candidate in ([before]*20, [after]*20, frames[::-1], frames[:10]):
+                with self.subTest(candidate=candidate[:1]), self.assertRaises(AssertionError):
+                    motion.verify_recording_endpoints(candidate, baseline, settled)
+            with self.assertRaises(AssertionError):
+                motion.verify_recording_endpoints(frames, baseline, baseline)
 
-            def write(name, at, im):
-                path = root / (name + ".png")
-                im.save(path)
-                return motion.NativeSample(at-.03, at+.03, path)
+    def test_console_requires_real_acknowledgement(self):
+        for response in (b"", b"KO: not supported\r\n", b"KO: failure\nOK\n"):
+            with self.subTest(response=response), patch.object(motion, "adb", return_value=response):
+                with self.assertRaises(AssertionError):
+                    motion.console("start", "test.webm")
+        with patch.object(motion, "adb", return_value=b"OK\r\n"):
+            motion.console("stop")
 
-            baseline = write("base", 8, Image.new("RGB", (360, 800), "#6f634d"))
-            for color in ("#192538", "#e7d8f1"):
-                with self.subTest(color=color):
-                    images = [Image.new("RGB", (360, 800), color) for _ in range(2)]
-                    for i, im in enumerate(images):
-                        ImageDraw.Draw(im).rectangle((165+i*4, 385, 195+i*4, 415), fill="white")
-                    # Different blocks appear, content changes, and end
-                    # state is stable. All pixels are synthetic test data.
-                    homes = [Image.new("RGB", (360, 800), "#f2f1f5") for _ in range(3)]
-                    for i, im in enumerate(homes):
-                        ImageDraw.Draw(im).rectangle((16, 54, 210, 74), fill="black")
-                        for j in range(i+1):
-                            ImageDraw.Draw(im).rectangle((20, 100+j*120, 340, 170+j*120), fill="#8377a9")
-                    samples = [write("splash0", 9.6, images[0]), write("splash1", 10.10, images[1]),
-                               write("early", 10.82, homes[0]), write("mid", 11.10, homes[1]),
-                               write("settled", 11.70, homes[2])]
-                    if color != "#192538":
-                        with self.assertRaises(AssertionError):
-                            motion.select_native(samples, baseline, events)
-                        continue
-                    chosen, palette = motion.select_native(samples, baseline, events)
-                    self.assertEqual(chosen, tuple(samples))
-                    self.assertTrue(palette)
-                    for index in (0, 1, 2, 3, 4):
-                        with self.subTest(missing=index), self.assertRaises(AssertionError):
-                            motion.select_native(samples[:index] + samples[index+1:], baseline, events)
-
-    def test_native_timeline_rejects_stale_blank_or_missing_phase(self):
-        events = motion.sequence(self.trace(times=(10, 10.40, 10.70, 11.30)), "42")
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            blank = root / "blank.png"
-            Image.new("RGB", (360, 800), "black").save(blank)
-            baseline = motion.NativeSample(8, 8.1, blank)
-            samples = [motion.NativeSample(t, t+.03, blank)
-                       for t in (9.5, 10.1, 10.8, 11.1, 11.8)]
-            for candidate, before in ((samples, baseline), (samples[:4], baseline),
-                                      (samples, None), (samples[::-1], baseline)):
-                with self.subTest(count=len(candidate)), self.assertRaises(AssertionError):
-                    motion.select_native(candidate, before, events)
+    def test_host_recorder_cold_launch_once_and_stops(self):
+        for mode in ("success", "warm", "failed-start", "missing-events"):
+            commands = []
+            def fake_adb(*args, **kwargs):
+                commands.append(args)
+                if args[:2] == ("emu", "screenrecord"):
+                    if args[2] == "start" and mode == "failed-start":
+                        return b"KO: not supported"
+                    return b"OK"
+                if args[:3] == ("shell", "am", "start"):
+                    return b"Status: ok\nLaunchState: WARM" if mode == "warm" else b"Status: ok\nLaunchState: COLD"
+                if args[:2] == ("shell", "pidof"):
+                    return b"42"
+                if args[0] == "logcat":
+                    return (self.trace(names=motion.EXPECTED[1:]) if mode == "missing-events"
+                            else self.trace()).encode()
+                self.fail(f"Unexpected command {args}")
+            with self.subTest(mode=mode), patch.object(motion, "adb", side_effect=fake_adb), patch.object(motion.time, "sleep"):
+                if mode == "success":
+                    pid, events = motion.record_launch(Path("/tmp/real-test.webm"))
+                    self.assertEqual(pid, "42")
+                    self.assertEqual(tuple(n for _, n in events), motion.EXPECTED)
+                else:
+                    with self.assertRaises(AssertionError):
+                        motion.record_launch(Path("/tmp/real-test.webm"))
+                launches = sum(c[:3] == ("shell", "am", "start") for c in commands)
+                stops = sum(c == ("emu", "screenrecord", "stop") for c in commands)
+                self.assertEqual(launches, 0 if mode == "failed-start" else 1)
+                self.assertEqual(stops, 0 if mode == "failed-start" else 1)
 
 
 if __name__ == "__main__":

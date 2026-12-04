@@ -3935,6 +3935,26 @@ class MediaStoreDeviceTest {
                 ?: requireNotNull(device.wait(Until.findObject(By.text("Allow")), 8_000))
             val notifications = requireNotNull(context.getSystemService(android.app.NotificationManager::class.java))
             notifications.cancel(MediaBatchService.NOTIFICATION)
+            notifications.createNotificationChannel(android.app.NotificationChannel(
+                MediaBatchService.CHANNEL, "Photo operations", android.app.NotificationManager.IMPORTANCE_LOW))
+            // Seed an ordinary prior result, not a successful outcome oracle.
+            // Verify that the actual new accepted service removes it.
+            val previousResult = notifications.activeNotifications.firstOrNull {
+                it.id == MediaBatchService.RESULT_NOTIFICATION
+            }
+            if (previousResult == null) {
+                notifications.notify(MediaBatchService.RESULT_NOTIFICATION,
+                    androidx.core.app.NotificationCompat.Builder(context, MediaBatchService.CHANNEL)
+                        .setSmallIcon(com.marios.swipephotocleaner.R.drawable.ic_launcher_monochrome)
+                        .setContentTitle("Previous synthetic result")
+                        .setContentText("Previous batch").build())
+            }
+            val priorDeadline = SystemClock.uptimeMillis() + 5_000
+            while (SystemClock.uptimeMillis() < priorDeadline && notifications.activeNotifications.none {
+                    it.id == MediaBatchService.RESULT_NOTIFICATION
+                }) SystemClock.sleep(100)
+            assertTrue("Previous result must actually be present",
+                notifications.activeNotifications.any { it.id == MediaBatchService.RESULT_NOTIFICATION })
             // Hold the same queue lock as the service, so the fixture proves
             // actual writes occur after Activity destruction even on a fast runner.
             MediaBatchRuntime.queueLock.lock()
@@ -3944,11 +3964,15 @@ class MediaStoreDeviceTest {
                 while (SystemClock.uptimeMillis() < startDeadline &&
                     (!MediaBatchRuntime.busy.value || notifications.activeNotifications.none {
                         it.id == MediaBatchService.NOTIFICATION
+                    } || notifications.activeNotifications.any {
+                        it.id == MediaBatchService.RESULT_NOTIFICATION
                     })) SystemClock.sleep(100)
                 assertTrue("Service must reserve the exact approved batch", MediaBatchRuntime.busy.value)
                 val ongoing = requireNotNull(notifications.activeNotifications.firstOrNull {
                     it.id == MediaBatchService.NOTIFICATION
                 })
+                assertTrue("No previous result may survive the new progress record",
+                    notifications.activeNotifications.none { it.id == MediaBatchService.RESULT_NOTIFICATION })
                 if (android.os.Build.VERSION.SDK_INT >= 36) {
                     val nativeStyle = android.app.Notification.Builder
                         .recoverBuilder(context, ongoing.notification).style
@@ -3987,33 +4011,40 @@ class MediaStoreDeviceTest {
             assertEquals(photos.size, receipt.verified)
             val notificationDeadline = SystemClock.uptimeMillis() + 10_000
             var summary = ""
+            var progressPresent = true
             while (SystemClock.uptimeMillis() < notificationDeadline) {
-                summary = notifications.activeNotifications.firstOrNull { it.id == MediaBatchService.NOTIFICATION }
+                val active = notifications.activeNotifications
+                progressPresent = active.any { it.id == MediaBatchService.NOTIFICATION }
+                summary = active.firstOrNull { it.id == MediaBatchService.RESULT_NOTIFICATION }
                     ?.notification?.extras?.getCharSequence(android.app.Notification.EXTRA_TEXT).toString()
-                if (!MediaBatchRuntime.busy.value && summary.contains("${photos.size} of ${photos.size} verified")) break
+                if (!MediaBatchRuntime.busy.value && !progressPresent &&
+                    summary.contains("${photos.size} of ${photos.size} verified")) break
                 SystemClock.sleep(100)
             }
-            if (!summary.contains("${photos.size} of ${photos.size} verified")) {
-                val stale = notifications.activeNotifications.firstOrNull {
-                    it.id == MediaBatchService.NOTIFICATION
-                }?.notification
+            if (progressPresent || !summary.contains("${photos.size} of ${photos.size} verified")) {
+                val active = notifications.activeNotifications.filter {
+                    it.id == MediaBatchService.NOTIFICATION || it.id == MediaBatchService.RESULT_NOTIFICATION
+                }.map { "${it.id}: title=${it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)} " +
+                    "text=${it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)} flags=${it.notification.flags}" }
                 android.util.Log.i("SPC_BATCH_NOTIFICATION",
-                    "stale terminal observation: title=${stale?.extras?.getCharSequence(android.app.Notification.EXTRA_TITLE)} text=$summary " +
-                        "flags=${stale?.flags} busy=${MediaBatchRuntime.busy.value}")
+                    "stale terminal observation: records=$active busy=${MediaBatchRuntime.busy.value}")
                 runCatching { captureVisualEvidence("background-operation-result-diagnostic", awaitIdle = false) }
             }
+            assertFalse("Final result must retire the old foreground progress record", progressPresent)
+            assertFalse("Approved batch must release the runtime reservation", MediaBatchRuntime.busy.value)
             assertTrue("Final notification must show verified count: $summary",
                 summary.contains("${photos.size} of ${photos.size} verified"))
             val finalNotification = requireNotNull(notifications.activeNotifications
-                .firstOrNull { it.id == MediaBatchService.NOTIFICATION }).notification
+                .firstOrNull { it.id == MediaBatchService.RESULT_NOTIFICATION }).notification
             assertEquals("Final notification must contain the actual completion title",
                 "Photo operation completed", finalNotification.extras
                     .getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString())
             assertFalse("Completed batch must stop requesting Live Update",
                 finalNotification.extras.getBoolean(
                     androidx.core.app.NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING))
-            assertEquals("Completed batch must no longer be ongoing", 0,
-                finalNotification.flags and android.app.Notification.FLAG_ONGOING_EVENT)
+            assertEquals("Completed batch must no longer be ongoing/foreground", 0,
+                finalNotification.flags and (android.app.Notification.FLAG_ONGOING_EVENT or
+                    android.app.Notification.FLAG_FOREGROUND_SERVICE))
             // Keep the shade open across the real ongoing-to-completed transition.
             // Capture the final native row before the potentially lengthy per-file checks.
             captureNotificationEvidence(device, "Photo operation completed",
