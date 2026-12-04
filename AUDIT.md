@@ -1,11 +1,23 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PENDING
-OPEN_BLOCKING_FINDINGS: 2
-RUNTIME_EVIDENCE: NOT_RUN
-VISUAL_EVIDENCE: NOT_RUN
-REGRESSION_EVIDENCE: NOT_RUN
-AUDITED_SOURCE_COMMIT: NOT_RUN
+AUDIT_STATUS: PASS
+OPEN_BLOCKING_FINDINGS: 0
+RUNTIME_EVIDENCE: VERIFIED
+VISUAL_EVIDENCE: VERIFIED
+REGRESSION_EVIDENCE: VERIFIED
+AUDITED_SOURCE_COMMIT: 724cceb7b4166e84eff0b0b076a4f8b5ed21a2cd
+
+## v0.1.12 D15/D16 — integrated CI #201 and independent Phase 3 sign-off (2026-12-04)
+
+[CI #201](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/47417808482) terminal SUCCESS at exact source `724cceb7b4166e84eff0b0b076a4f8b5ed21a2cd`, tree `56237a045f9dd74eef1bb3fc339a2a064942da21`. Primary 145338084798, extra 145338085298, recovery 145338085291; all checkout logs explicitly identify this source. 140/140 host checks each lane (6+14+9+7+4+6+6+19+13+8+13+15+20); compile/Room/lint and exact merged release plus actual debug manifest identities 0.1.12/code 13, binary nine-domain backup exclusion, legacy fixture ABI 40 references. Source-to-report exact 209 JVM, 40+31 Android; zero missing/unexpected/duplicated/skipped/errors/failures. A05/A09/A10 and A11_limited/A11_boundary PASS. All nine recovery stages PASS: boot, prepare, force_stop, three_photo, pre_provider, selected, revoke, live_revoke, screenshots. Three-photo restart retains two verified moves, EXIF and bytes; separate-UID limited access rejects prohibited move and live real-consent revoke does not approve or alter original JPEG. Primary/extra six emulator vendor UWB SIGABRT excerpts only (/dev/uwb0), no organizer FATAL EXCEPTION in logs. A05 49/49 rows, scan 29/16/8 ms, thumbnails 238/60 ms max 1228800 bytes, preview 89 ms/1396736 bytes, PSS 101880→102194 KiB, JPEG 2592798 bytes SHA 11 ms, verified move 136 ms.
+
+**Independent actual visual review:** recovered all 152 labelled WebP payloads directly from the three exact job logs (84+56+12, 944450 bytes). Exact connected labels/lane membership independently reconciled against SCREEN_IDS and screen_shard, plus three permission, four recovery UI and five launch frame labels. Every encoded byte length, RIFF/WebP decode and reported pixel dimensions matched. Reviewed all ten contact sheets and focused release/progress frames; raw PNG hashes runner-reported, not independently rehashed. All six surfaces, light/dark, permission states, Home storage/launch, editor and picker, long labels, Compare/split/difference, date/video/SVG/album filters, preview aspect ratios/zoom, held/returned/vertical swipes, selection/grid/error/retry, native consent, and operation notifications reviewed. No blocking visual regressions. Real cold-launch traces on this relatively loaded emulator span 1767 ms splash-exit interval and 953 ms Home entrance interval (actual trace, not nominal durations); five real host display frames show fan and entrance, not a Samsung startup measurement.
+
+**D15 PASS:** exact helper endpoint/clamp tests and existing gesture/data regressions pass. Blue fixture initially opaque; accepted overlap at 85% width/65% height changes from RGB (0,0,254) to (43,47,207) over yellow, attached label moves with the card. The revealed striped yellow neighbor is visibly defocused, then sharp at rest; both last-photo release directions visibly fade to the empty state, no detached title or opaque snap. The right-next early/mid WebP payloads are byte-identical (same sampled display state); this is not evidence of two distinct intermediate samples or of continuous frame pacing. Actual blended early, sharp settled and independent left/right final early/mid frames plus shared-clock source and exact native input/settled assertions support the requested fade/focus without making a frame-rate claim. API 30 fallback and exact S24 Ultra perception are not physically verified here.
+
+**D16 PASS:** new native synthetic receipt test exercises 1488 total, 1143 checked/verified and separate queue emission 345→142, then 1346 checked/verified. Card bounds remain equal; grid, unavailable, premature attention, conflicting selection/execute actions absent; no callbacks. Actual captured card visibly shows 90%, 1346 checked and verified, 142 remaining and 0 checked not verified; Back and concise instructions remain. Terminal partial 1487/1488 restores grid, real needs-review/error and blocked-selection guard. Existing actual synthetic provider/consent/background operation (20/20 verified notification)/partial and retry regressions pass. This does not claim a new real 1488-file Samsung trash run. Room, operation execution, provider identity and permissions unchanged.
+
+**Fresh release preflight:** repository main after source contains only STATUS documentation, no changed app/build/test inputs. No open PR, actual latest release v0.1.11 ID 469510043, exact two uploaded assets, APK digest 96de19f381dc0fe4e83a263289717dccb78b48e5bd8ffd46416b3d8cf79dd977 (matches pinned baseline), existing tag and ci-release `26f4f572fbb5e13796a4b17adfebf510bd203d50`; no v0.1.12 tag. Candidate 0.1.12/code 13. Both findings closed for the audited emulator/source scope; Phases 1–3 PASS, no open blocking findings. Signed release/actual in-place upgrade remains mandatory Phase 4. Actual Samsung-specific perception and exact private media behavior remain unverified.
 
 ## v0.1.12 D15/D16 — changed-scope pre-CI audit (2026-12-04)
 
