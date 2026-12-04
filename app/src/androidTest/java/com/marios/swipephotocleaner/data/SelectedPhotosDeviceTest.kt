@@ -184,10 +184,29 @@ class SelectedPhotosDeviceTest {
                 enabled = true, minTargetDp = 48)
             assertTrue(device.click(reviewX, reviewY))
             assertNotNull(device.wait(Until.findObject(By.text("All pending")), 12_000))
-            requireNotNull(device.wait(Until.findObject(By.res("reviewSelectionToggle")), 8_000)).click()
-            requireNotNull(device.wait(Until.findObject(By.res("reviewSelectAll")), 8_000)).click()
-            assertTrue("Provider execution must remain disabled under actual revoked access",
-                device.wait(Until.hasObject(By.res("reviewExecute:move").enabled(false)), 8_000) == true)
+            try {
+                // The heading can render before the disk-backed pending row.
+                // Never click a transient disabled Select or accept an empty
+                // selection as evidence that provider execution is disabled.
+                val (selectX, selectY) = awaitNativeAction(device, "reviewSelectionToggle",
+                    "Select", enabled = true, stableForMs = 300)
+                assertTrue(device.click(selectX, selectY))
+                awaitNativeAction(device, "reviewSelectionToggle", "Done", enabled = true, stableForMs = 300)
+                val (allX, allY) = awaitNativeAction(device, "reviewSelectAll", "Select all",
+                    enabled = true, expectedState = "None selected", stableForMs = 300)
+                assertTrue(device.click(allX, allY))
+                awaitNativeAction(device, "reviewSelectAll", "Select all", enabled = true,
+                    expectedState = "All selected", stableForMs = 300)
+                // Confirm the actual selected count as well as disabled status.
+                awaitNativeAction(device, "reviewExecute:move", "Move (1)", enabled = false,
+                    stableForMs = 300)
+            } catch (failure: AssertionError) {
+                // Capture before the ActivityScenario closes; post-test
+                // launcher pixels would not diagnose the actual Review state.
+                runCatching { device.executeShellCommand(
+                    "screencap -p /data/local/tmp/spc-revoke-diagnostic.png") }
+                throw AssertionError(failure.message + "; " + foreground(), failure)
+            }
         }
         assertEquals(pending, AppDatabase.get(context).dao().pendingFor(uri.toString()))
         println("M06_REAL_REVOKE_DENIED_PASS URI inaccessible, durable pending row intact")

@@ -82,7 +82,7 @@ internal fun awaitNativeAction(
     var stableSince = 0L
     do {
         val root = automation.rootInActiveWindow
-        val bounds = if (root != null) try { inspect(root) }
+        val bounds = if (root != null) try { if (root.refresh()) inspect(root) else null }
             finally { root.recycle() } else null
         val now = SystemClock.uptimeMillis()
         if (bounds != null) {

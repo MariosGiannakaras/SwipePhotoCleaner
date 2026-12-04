@@ -712,23 +712,29 @@ class SimilarityDeviceTest {
                     throw AssertionError("No stable coherent native comparison identity: $diagnostic")
                 }
                 fun holdReference(cancel: Boolean = false, block: () -> Unit) {
-                    val button = requireNotNull(device.wait(
-                        Until.findObject(By.res("compareToggle").enabled(true)), 10_000))
-                    val bounds = button.visibleBounds
+                    val (x, y) = awaitNativeAction(device, "compareToggle", "Hold to view B",
+                        enabled = true, expectedState = "Showing A", stableForMs = 150)
                     val downTime = SystemClock.uptimeMillis()
                     fun event(action: Int) {
                         val motion = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action,
-                            bounds.exactCenterX(), bounds.exactCenterY(), 0)
+                            x.toFloat(), y.toFloat(), 0)
                         motion.source = InputDevice.SOURCE_TOUCHSCREEN
                         try { assertTrue(instrumentation.uiAutomation.injectInputEvent(motion, true)) }
                         finally { motion.recycle() }
                     }
                     event(MotionEvent.ACTION_DOWN)
                     try {
-                        assertTrue(device.wait(Until.hasObject(By.text("Showing B")), 5_000))
+                        awaitNativeAction(device, "compareToggle", "Showing B", enabled = true,
+                            expectedState = "Showing B", timeoutMs = 8_000, stableForMs = 150)
                         block()
                     } finally { event(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP) }
-                    assertTrue(device.wait(Until.hasObject(By.text("Hold to view B")), 5_000))
+                    try {
+                        awaitNativeAction(device, "compareToggle", "Hold to view B", enabled = true,
+                            expectedState = "Showing A", timeoutMs = 8_000, stableForMs = 150)
+                    } catch (failure: AssertionError) {
+                        runCatching { capture("similarity-hold-release-diagnostic") }
+                        throw failure
+                    }
                 }
 
                 fun photoBounds(uri: Uri) = requireNotNull(device.wait(

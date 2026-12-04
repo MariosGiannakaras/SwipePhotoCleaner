@@ -5,7 +5,7 @@ set -euo pipefail
 lane="${1:?Connected lane required}"
 classes="$(python3 tools/connected_test_plan.py "$lane")"
 trace="$(mktemp)"
-adb logcat -v brief -s SPC_M07_GESTURE:I SPC_A05_PERF:I SPC_SIMILARITY:I SPC_CONSENT_STATE:I AndroidRuntime:E libc:F DEBUG:E > "$trace" 2>&1 &
+adb logcat -v brief -s SPC_M07_GESTURE:I SPC_A05_PERF:I SPC_SIMILARITY:I SPC_CONSENT_STATE:I SPC_BATCH_NOTIFICATION:I NotificationService:E AndroidRuntime:E libc:F DEBUG:E > "$trace" 2>&1 &
 log_pid=$!
 cleanup() {
     kill "$log_pid" 2>/dev/null || true
@@ -21,6 +21,9 @@ cleanup() {
     echo "M07_CONSENT_STATE_TRACE_BEGIN"
     grep -F "SPC_CONSENT_STATE" "$trace" | tail -n 5 || true
     echo "M07_CONSENT_STATE_TRACE_END"
+    echo "M07_BATCH_NOTIFICATION_TRACE_BEGIN"
+    grep -E 'SPC_BATCH_NOTIFICATION|NotificationService.*com[.]marios[.]swipephotocleaner' "$trace" | tail -n 40 || true
+    echo "M07_BATCH_NOTIFICATION_TRACE_END"
     echo "A05_PERFORMANCE_HOST_TRACE_BEGIN"
     grep -F "A05_PROVIDER_PASS" "$trace" || true
     # Preserve just the synthetic metric line for the same runner's compact

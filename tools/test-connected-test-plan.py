@@ -90,6 +90,8 @@ case "$*" in
   *"logcat -v brief -s"*)
     echo "I/SPC_SIMILARITY: gallery_correction_saved"
     echo "I/SPC_M07_GESTURE: held first move"
+    echo "I/SPC_BATCH_NOTIFICATION: terminal status=completed checked=20 verified=20 total=20"
+    echo "E/NotificationService: Package enqueue rate; Shedding com.marios.swipephotocleaner"
     for i in {1..165}; do echo "irrelevant synthetic vendor noise"; done
     touch "$FAKE_STATE/trace-ready"
     exec sleep 60 ;;
@@ -131,10 +133,54 @@ exec "$FAKE_PYTHON" "$@"
                     self.assertIn("M07_SIMILARITY_PHASE_TRACE_BEGIN", result.stdout)
                     self.assertIn("gallery_correction_saved", result.stdout)
                     self.assertIn("M07_SIMILARITY_PHASE_TRACE_END", result.stdout)
+                    notification = result.stdout.split("M07_BATCH_NOTIFICATION_TRACE_BEGIN", 1)[1].split(
+                        "M07_BATCH_NOTIFICATION_TRACE_END", 1)[0]
+                    self.assertIn("terminal status=completed", notification)
+                    self.assertIn("Shedding com.marios.swipephotocleaner", notification)
+                    self.assertNotIn("vendor noise", notification)
                     for marker in ("M07_ANDROID_CRASH_BUFFER_BEGIN", "synthetic crash buffer",
                                    "synthetic exit info", "am_crash com.marios.swipephotocleaner",
                                    "synthetic screenshot transport failed"):
                         self.assertEqual(marker in result.stdout, exit_code != 0, marker)
+
+    def test_revocation_failure_never_regrants_or_retries(self):
+        # No Android, no media, no Pillow needed: use fake commands and assert
+        # a failed diagnostic transport cannot turn a denied-phase failure
+        # into success or allow a later mutation of the fixture.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scripts = {
+                "adb": '''#!/bin/bash
+echo "$*" >> "$CALLS"
+case "$*" in
+  *"pidof "*) echo 1234;;
+  *"m06_revoke_phase denied "*) if [[ "$FAIL_DENIED" == 1 ]]; then echo "FAILURES!!!"; else echo "OK (1 test)"; fi;;
+  *"m06_revoke_phase "*) echo "OK (1 test)";;
+esac
+''',
+                "python3": "#!/bin/bash\necho synthetic diagnostic unavailable\nexit 1\n",
+            }
+            for name, script in scripts.items():
+                target = root / name
+                target.write_text(script)
+                target.chmod(0o755)
+            for fail in (False, True):
+                with self.subTest(fail=fail):
+                    trace = root / f"calls-{fail}"
+                    result = subprocess.run(
+                        ["bash", "tools/verify-m06-permission-revocation.sh"],
+                        cwd=TOOLS.parent, capture_output=True, text=True, timeout=15,
+                        env=dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"],
+                                 CALLS=str(trace), FAIL_DENIED=str(int(fail))))
+                    calls = trace.read_text()
+                    self.assertEqual(result.returncode, int(fail), result.stdout + result.stderr)
+                    self.assertEqual(calls.count("m06_revoke_phase stage "), 1)
+                    self.assertEqual(calls.count("m06_revoke_phase denied "), 1)
+                    self.assertEqual(calls.count("m06_revoke_phase restored "), 0 if fail else 1)
+                    self.assertEqual(calls.count(
+                        "pm grant com.marios.swipephotocleaner android.permission.READ_MEDIA_IMAGES"),
+                        1 if fail else 2)
+                    self.assertEqual("synthetic diagnostic unavailable" in result.stdout, fail)
 
     def test_xml_cannot_pass_with_wrong_shard_or_missing_performance(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -39,6 +39,9 @@ class MediaBatchService : Service() {
         internal const val NOTIFICATION = 710
         // Reserve prominent system surfaces for a substantial, user-approved batch.
         internal const val LIVE_UPDATE_MIN_ITEMS = 10
+        // Android may shed rapid updates of the same notification. Leave
+        // capacity for the terminal summary, especially after a fast batch.
+        internal const val PROGRESS_UPDATE_INTERVAL_MS = 1_000L
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -102,7 +105,13 @@ class MediaBatchService : Service() {
             // The durable receipt still advances and final status is ordinary.
             if (receipt.status != "running" || notifications.activeNotifications.any {
                     it.id == NOTIFICATION
-                }) notifications.notify(NOTIFICATION, notification(receipt))
+                }) {
+                notifications.notify(NOTIFICATION, notification(receipt))
+                if (receipt.status != "running") android.util.Log.i(
+                    "SPC_BATCH_NOTIFICATION", "terminal status=${receipt.status} checked=${receipt.processed} verified=${receipt.verified} total=${receipt.total}")
+            }
+        }.onFailure {
+            android.util.Log.w("SPC_BATCH_NOTIFICATION", "publication rejected: ${it.javaClass.simpleName}")
         }
     }
 
@@ -157,9 +166,12 @@ class MediaBatchService : Service() {
                                 receipt = receipt.copy(processed = processed, verified = verified,
                                     updatedAt = System.currentTimeMillis())
                                 database.saveBatchReceipt(receipt)
-                                if (processed == receipt.total || SystemClock.elapsedRealtime() - lastUpdate >= 300) {
+                                val now = SystemClock.elapsedRealtime()
+                                // Record every row durably but never enqueue a 100%
+                                // running update immediately before the final summary.
+                                if (processed < receipt.total && now - lastUpdate >= PROGRESS_UPDATE_INTERVAL_MS) {
                                     publish(receipt)
-                                    lastUpdate = SystemClock.elapsedRealtime()
+                                    lastUpdate = now
                                 }
                             }
                         message = "Completed ${outcome.completed} of ${outcome.total} selected. " +

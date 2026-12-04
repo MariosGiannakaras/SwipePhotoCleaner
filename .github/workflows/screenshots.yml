@@ -251,9 +251,10 @@ jobs:
           set -euo pipefail
           available="$(nproc)"
           [[ "$available" =~ ^[0-9]+$ ]] && (( available >= 2 ))
-          # The stock launcher hit a boot ANR at the default two guest cores.
-          # Use available parallelism without oversubscribing smaller runners.
-          cores=$(( available < 4 ? available : 4 ))
+          # Leave one host core for SwiftShader, adb and Gradle when possible.
+          # Four guest cores on the four-core host passed boot but #191 had
+          # GPU buffer errors and several independent interactive failures.
+          cores=$(( available > 3 ? 3 : 2 ))
           printf 'cores=%s\n' "$cores" >> "$GITHUB_OUTPUT"
           echo "Emulator guest cores=$cores of $available available host cores"
       - name: Run on actual Android 37 MediaStore in disposable emulator

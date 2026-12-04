@@ -3993,6 +3993,15 @@ class MediaStoreDeviceTest {
                 if (!MediaBatchRuntime.busy.value && summary.contains("${photos.size} of ${photos.size} verified")) break
                 SystemClock.sleep(100)
             }
+            if (!summary.contains("${photos.size} of ${photos.size} verified")) {
+                val stale = notifications.activeNotifications.firstOrNull {
+                    it.id == MediaBatchService.NOTIFICATION
+                }?.notification
+                android.util.Log.i("SPC_BATCH_NOTIFICATION",
+                    "stale terminal observation: title=${stale?.extras?.getCharSequence(android.app.Notification.EXTRA_TITLE)} text=$summary " +
+                        "flags=${stale?.flags} busy=${MediaBatchRuntime.busy.value}")
+                runCatching { captureVisualEvidence("background-operation-result-diagnostic", awaitIdle = false) }
+            }
             assertTrue("Final notification must show verified count: $summary",
                 summary.contains("${photos.size} of ${photos.size} verified"))
             val finalNotification = requireNotNull(notifications.activeNotifications
@@ -4600,6 +4609,34 @@ class MediaStoreDeviceTest {
         throw AssertionError("Stale swipe title at $state: $diagnostic")
     }
 
+    /** Real native state and pixels for the exact source before a new pointer.
+     * Undo and loading can replace the accessibility subtree; do not hold a
+     * cached card or infer readiness from the header/remaining count. */
+    private fun awaitReadySwipeStage(uri: Uri, label: String): Rect {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val tag = "sortPhoto:$uri"
+        device.waitForIdle(1_000)
+        awaitBlueSyntheticPhotoVisible(label)
+        val deadline = SystemClock.uptimeMillis() + 15_000L
+        var previous: NativeNodeSnapshot? = null
+        var stable = 0
+        var diagnostic = "No exact photo node"
+        do {
+            val card = freshNativeNodes(setOf(tag))[tag]
+            diagnostic = "expected=$tag observed=$card"
+            if (card != null && card.stateDescription == "Ready to swipe" && card.enabled &&
+                card.bounds.left >= 0 && card.bounds.top >= 0 &&
+                card.bounds.right <= device.displayWidth && card.bounds.bottom <= device.displayHeight) {
+                stable = if (card == previous) stable + 1 else 1
+                if (stable >= 2) return card.bounds
+            } else stable = 0
+            previous = card
+            SystemClock.sleep(150)
+        } while (SystemClock.uptimeMillis() < deadline)
+        runCatching { captureVisualEvidence("sort-ready-stage-diagnostic", awaitIdle = false) }
+        throw AssertionError("Exact source not ready ($label): $diagnostic; " + foregroundSnapshot(device))
+    }
+
     @Test fun realSortHorizontalDragShowsDestinationAndCancelDoesNotQueue() = runBlocking {
         val uri = create("m07_drag_${System.nanoTime()}.jpg")
         val originalHash = hash(uri)
@@ -4621,18 +4658,7 @@ class MediaStoreDeviceTest {
                 findHomeNode(device, By.res("pairSort:$pairId").enabled(true), "Drag pair sorting entry").click()
                 assertNotNull("Synthetic photo not rendered in Sort",
                     device.wait(Until.findObject(By.desc("Photo")), 16_000))
-                awaitBlueSyntheticPhotoVisible("drag-rest")
-                val cardTag = "sortPhoto:$uri"
-                val readyDeadline = SystemClock.uptimeMillis() + 12_000L
-                var ready: NativeNodeSnapshot? = null
-                do {
-                    val observed = freshNativeNodes(setOf(cardTag))[cardTag]
-                    if (observed != null && observed.stateDescription == "Ready to swipe" && observed.enabled) ready = observed
-                    else SystemClock.sleep(120)
-                } while (ready == null && SystemClock.uptimeMillis() < readyDeadline)
-                val photoStage = requireNotNull(ready) {
-                    "Stationary Sort photo stage missing: " + foregroundSnapshot(device)
-                }.bounds
+                val photoStage = awaitReadySwipeStage(uri, "drag-rest")
 
                 val width = photoStage.width().toFloat()
                 val x = photoStage.exactCenterX()
@@ -4754,16 +4780,7 @@ class MediaStoreDeviceTest {
                 findHomeNode(device, By.res("pairSort:$pairId").enabled(true), "Single sorting entry").click()
 
                 suspend fun assignSingle(right: Boolean) {
-                    awaitBlueSyntheticPhotoVisible("single-ready")
-                    val cardTag = "sortPhoto:$uri"
-                    val deadline = SystemClock.uptimeMillis() + 12_000
-                    var stageBounds: Rect? = null
-                    do {
-                        val card = freshNativeNodes(setOf(cardTag))[cardTag]
-                        if (card != null && card.stateDescription == "Ready to swipe") stageBounds = card.bounds
-                        else SystemClock.sleep(120)
-                    } while (stageBounds == null && SystemClock.uptimeMillis() < deadline)
-                    val stage = requireNotNull(stageBounds) { "Exact single source not ready: " + foregroundSnapshot(device) }
+                    val stage = awaitReadySwipeStage(uri, if (right) "single-right" else "single-left-after-undo")
                     val fromX = stage.left + (stage.width() * (if (right) .30f else .70f)).toInt()
                     val toX = stage.left + (stage.width() * (if (right) .70f else .30f)).toInt()
                     assertTrue(device.swipe(fromX, stage.centerY(), toX, stage.centerY(), 20))
@@ -4824,14 +4841,9 @@ class MediaStoreDeviceTest {
                     "Synthetic photo not rendered before ACTION_CANCEL",
                     device.wait(Until.findObject(By.desc("Photo")), 16_000)
                 )
-                awaitBlueSyntheticPhotoVisible("native-cancel-rest")
-
-                val width = device.displayWidth.toFloat()
-                val x = width * 0.5f
-                val y = device.displayHeight * 0.52f
-                fun inject(action: Int, atX: Float, downTime: Long) {
+                fun inject(action: Int, atX: Float, atY: Float, downTime: Long) {
                     val event = MotionEvent.obtain(
-                        downTime, SystemClock.uptimeMillis(), action, atX, y, 0
+                        downTime, SystemClock.uptimeMillis(), action, atX, atY, 0
                     )
                     try {
                         event.source = InputDevice.SOURCE_TOUCHSCREEN
@@ -4846,36 +4858,31 @@ class MediaStoreDeviceTest {
                 suspend fun interruptedDrag(right: Boolean) {
                     val sign = if (right) 1f else -1f
                     val label = if (right) "M06NativeCancelRight" else "M06NativeCancelLeft"
+                    val stage = awaitReadySwipeStage(uri, "native-cancel-$label")
+                    val width = stage.width().toFloat()
+                    val x = stage.exactCenterX()
+                    val y = stage.exactCenterY()
                     val downTime = SystemClock.uptimeMillis()
                     var activePointer = true
-                    inject(MotionEvent.ACTION_DOWN, x, downTime)
+                    inject(MotionEvent.ACTION_DOWN, x, y, downTime)
                     try {
-                        for (step in 1..5) {
+                        // Start inside the exact decoded viewport and cross touch
+                        // slop promptly (not a fixed screen point or tiny moves).
+                        inject(MotionEvent.ACTION_MOVE, x + sign * width * .09f, y, downTime)
+                        for (step in 3..5) {
                             SystemClock.sleep(65)
-                            inject(
-                                MotionEvent.ACTION_MOVE,
-                                x + sign * width * step * 0.045f,
-                                downTime
-                            )
+                            inject(MotionEvent.ACTION_MOVE, x + sign * width * step * .045f, y, downTime)
                         }
-                        assertTrue(
-                            "No destination overlay before native ACTION_CANCEL: $label",
-                            device.wait(Until.hasObject(By.text(label)), 8_000) == true
-                        )
-                        // Deliberately interrupt while beyond the swipe threshold;
-                        // unlike dragging back, the finger never emits ACTION_UP.
-                        inject(MotionEvent.ACTION_CANCEL, x + sign * width * 0.225f, downTime)
+                        // Same owner-checked semantics AND real glyph pixels as
+                        // drag-back, not a possibly culled moving Text leaf.
+                        awaitHeldSwipeTitle(uri, label, stage)
+                        // No ACTION_UP: interrupt the actual held gesture.
+                        inject(MotionEvent.ACTION_CANCEL, x + sign * width * .225f, y, downTime)
                         activePointer = false
                     } finally {
-                        if (activePointer) {
-                            inject(MotionEvent.ACTION_CANCEL, x, downTime)
-                        }
+                        if (activePointer) inject(MotionEvent.ACTION_CANCEL, x, y, downTime)
                     }
-                    SystemClock.sleep(450)
-                    assertTrue(
-                        "Native ACTION_CANCEL left destination overlay visible: $label",
-                        device.wait(Until.gone(By.text(label)), 8_000) == true
-                    )
+                    awaitNeutralSwipeTitle(uri, stage, "Ready to swipe")
                     awaitBlueSyntheticPhotoVisible("native-cancel-return")
                     assertTrue("Cancelled photo must remain visible",
                         device.hasObject(By.desc("Photo")))

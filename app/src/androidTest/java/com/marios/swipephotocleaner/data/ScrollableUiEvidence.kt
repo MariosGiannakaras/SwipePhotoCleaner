@@ -131,7 +131,9 @@ internal fun freshNativeNodes(tags: Set<String>): Map<String, NativeNodeSnapshot
             try { visit(child) } finally { child.recycle() }
         }
     }
-    try { visit(root) } finally { root.recycle() }
+    // Refresh the root too: after a rapid transition (e.g. Undo)
+    // its child list may still refer to the outgoing virtual subtree.
+    try { if (root.refresh()) visit(root) } finally { root.recycle() }
     duplicates.forEach { found.remove(it) }
     return found
 }
