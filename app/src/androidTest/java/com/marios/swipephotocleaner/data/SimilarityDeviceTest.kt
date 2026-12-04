@@ -683,7 +683,7 @@ class SimilarityDeviceTest {
                                 try { visit(child, inside) } finally { child.recycle() }
                             }
                         }
-                        val root = automation.rootInActiveWindow
+                        val root = freshNativeRoot(automation)
                         if (root != null) try { visit(root, false) } finally { root.recycle() }
                         val uri = tags.singleOrNull()?.let { tag ->
                             candidates.singleOrNull { tag == "comparisonPhoto:$it" }
@@ -1284,7 +1284,7 @@ class SimilarityDeviceTest {
             return false
         }
         do {
-            val root = automation.rootInActiveWindow
+            val root = freshNativeRoot(automation)
             if (root != null) try { if (inspect(root)) return } finally { root.recycle() }
             SystemClock.sleep(150)
         } while (SystemClock.uptimeMillis() < deadline)

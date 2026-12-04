@@ -1801,7 +1801,7 @@ class MediaStoreDeviceTest {
             return null
         }
         do {
-            val root = automation.rootInActiveWindow
+            val root = freshNativeRoot(automation)
             if (root != null) try { inspect(root)?.let { return it } }
             finally { root.recycle() }
             SystemClock.sleep(150)
@@ -4634,7 +4634,8 @@ class MediaStoreDeviceTest {
             SystemClock.sleep(150)
         } while (SystemClock.uptimeMillis() < deadline)
         runCatching { captureVisualEvidence("sort-ready-stage-diagnostic", awaitIdle = false) }
-        throw AssertionError("Exact source not ready ($label): $diagnostic; " + foregroundSnapshot(device))
+        throw AssertionError("Exact source not ready ($label): $diagnostic; " +
+            nativeWindowEvidence("sortPhoto:", "sortChoice:") + "; " + foregroundSnapshot(device))
     }
 
     @Test fun realSortHorizontalDragShowsDestinationAndCancelDoesNotQueue() = runBlocking {
@@ -5673,8 +5674,8 @@ class MediaStoreDeviceTest {
                     SystemClock.sleep(150)
                 } while (SystemClock.uptimeMillis() < deadline)
                 runCatching { captureVisualEvidence("sort-held-choice-diagnostic", awaitIdle = false) }
-                throw AssertionError("Current photo $index never became swipe-ready: $last; " +
-                    foregroundSnapshot(device))
+                throw AssertionError("Current photo $index expected $tag never became swipe-ready: $last; " +
+                    nativeWindowEvidence("sortPhoto:", "sortChoice:") + "; " + foregroundSnapshot(device))
             }
             fun awaitShade(index: Int, label: String) {
                 stage("await frame: $label")

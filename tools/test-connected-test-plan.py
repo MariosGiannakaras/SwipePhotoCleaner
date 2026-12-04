@@ -182,6 +182,93 @@ esac
                         1 if fail else 2)
                     self.assertEqual("synthetic diagnostic unavailable" in result.stdout, fail)
 
+    def test_independent_launch_isolated_before_recovery_preserves_gate(self):
+        # All commands are synthetic; never install/erase an actual package.
+        cases = {
+            "pass": 0, "launch_fail": 42, "revoke_fail": 23,
+            "uninstall_fail": 17, "package_stuck": 1, "scale_mismatch": 1,
+        }
+        stages = (
+            "verify-m06-force-stop.sh", "verify-m06-three-photo-restart.sh",
+            "verify-m06-before-provider-update.sh", "verify-m06-selected-photos.sh",
+            "verify-m06-permission-revocation.sh", "verify-m06-live-consent-revocation.sh",
+        )
+        for mode, expected in cases.items():
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "tools").mkdir()
+                (root / "tools/run-m07-emulator-lane.sh").write_text(
+                    (TOOLS / "run-m07-emulator-lane.sh").read_text())
+                for apk in (
+                    "m06fixture/build/outputs/apk/debug/m06fixture-debug.apk",
+                    "app/build/outputs/apk/debug/app-debug.apk",
+                    "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+                ):
+                    path = root / apk
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text("synthetic marker, not APK")
+                for stage in stages:
+                    (root / "tools" / stage).write_text(
+                        '#!/bin/bash\necho "$0" >> "$CALLS"\n'
+                        'if [[ "$MODE" == revoke_fail && "$0" == *permission-revocation.sh ]]; then exit 23; fi\n')
+                commands = {
+                    "adb": '''#!/bin/bash
+echo "adb $*" >> "$CALLS"
+case "$*" in
+  "shell getprop ro.build.version.sdk") echo 37;;
+  "shell settings get global "*) if [[ "$MODE" == scale_mismatch && -f "$MARKER" ]]; then echo 1; else echo 0; fi;;
+  "uninstall com.marios.swipephotocleaner") if [[ "$MODE" == uninstall_fail ]]; then exit 17; fi;;
+  "shell pm list packages com.marios.swipephotocleaner")
+    echo package:com.marios.swipephotocleaner.m06fixture
+    if [[ "$MODE" == package_stuck ]]; then echo package:com.marios.swipephotocleaner; fi;;
+  "shell dumpsys activity activities") echo com.marios.swipephotocleaner;;
+esac
+exit 0
+''',
+                    "python3": '''#!/bin/bash
+echo "python3 $*" >> "$CALLS"
+if [[ "$1" == tools/verify-launch-motion.py ]]; then
+    touch "$MARKER"
+    if [[ "$MODE" == launch_fail ]]; then exit 42; fi
+fi
+exit 0
+''',
+                }
+                for name, script in commands.items():
+                    path = root / name
+                    path.write_text(script)
+                    path.chmod(0o755)
+                trace = root / "calls"
+                result = subprocess.run(
+                    ["bash", "tools/run-m07-emulator-lane.sh", "recovery"],
+                    cwd=root, capture_output=True, text=True, timeout=15,
+                    env=dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"],
+                             CALLS=str(trace), MODE=mode, MARKER=str(root / "launch-called"),
+                             RUNNER_TEMP=str(root)))
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                calls = trace.read_text().splitlines()
+                launch = "python3 tools/verify-launch-motion.py"
+                install = "adb install app/build/outputs/apk/debug/app-debug.apk"
+                uninstall = "adb uninstall com.marios.swipephotocleaner"
+                self.assertEqual(calls.count(launch), 1)
+                self.assertLess(calls.index(install), calls.index(launch))
+                self.assertLess(calls.index(launch), calls.index(uninstall))
+                ledger = (root / "spc-emulator-stages.txt").read_text()
+                clean = mode in ("pass", "launch_fail", "revoke_fail")
+                self.assertEqual("M07_INDEPENDENT_LAUNCH_CLEAN_BASELINE=PASS" in result.stdout, clean)
+                self.assertEqual("prepare:PASS" in ledger, clean)
+                if clean:
+                    self.assertLess(calls.index(uninstall), calls.index("tools/" + stages[0]))
+                    self.assertEqual(calls.count("tools/" + stages[4]), 1)
+                else:
+                    self.assertNotIn("force_stop:START", ledger)
+                self.assertEqual("screenshots:PASS" in ledger, mode == "pass")
+                self.assertEqual("screenshots:START" in ledger, mode in ("pass", "launch_fail"))
+                if mode == "revoke_fail":
+                    self.assertNotIn("live_revoke:START", ledger)
+                if mode == "launch_fail":
+                    self.assertIn("Independent actual cold launch verification failed (42)", result.stdout)
+
     def test_xml_cannot_pass_with_wrong_shard_or_missing_performance(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

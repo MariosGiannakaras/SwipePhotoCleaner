@@ -295,9 +295,9 @@ def run():
     old = {key: adb("shell", "settings", "get", "global", key).decode().strip() for key in SCALES}
     process = None
     try:
-        # This runs after all existing permission/recovery captures on an
-        # ephemeral emulator. User gallery, release package and production
-        # permissions are not touched.
+        # This runs on a fresh isolated debug app before any recovery
+        # fixtures are created; the caller uninstalls it and independently
+        # checks restored animation scales before continuing. No user media.
         for key in SCALES:
             adb("shell", "settings", "put", "global", key, "1")
         adb("shell", "pm", "grant", APP, "android.permission.READ_MEDIA_IMAGES")
