@@ -632,6 +632,14 @@ class SwipeReleaseDeviceTest {
             val bitmap = Bitmap.createBitmap(320, 560, Bitmap.Config.ARGB_8888)
             try {
                 bitmap.eraseColor(shade)
+                // A contrasting edge pattern on the neighbor makes the
+                // short defocus-to-sharp progression visible in real frames.
+                if (shade == android.graphics.Color.YELLOW) {
+                    val canvas = android.graphics.Canvas(bitmap)
+                    val paint = android.graphics.Paint().apply { color = android.graphics.Color.BLACK }
+                    for (x in 0 until 72 step 16)
+                        canvas.drawRect(x.toFloat(), 300f, (x + 8).toFloat(), 500f, paint)
+                }
                 resolver.openOutputStream(uri, "w")!!.use {
                     check(bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it))
                 }
@@ -669,6 +677,7 @@ class SwipeReleaseDeviceTest {
                         var yellowCount = 0
                         var opaqueBlueCount = 0
                         var opaqueYellowCount = 0
+                        var blendedCount = 0
                         var samples = 0
                         for (y in bitmap.height * 55 / 100 until bitmap.height * 80 / 100 step 8) {
                             for (x in bitmap.width / 10 until bitmap.width * 9 / 10 step 8) {
@@ -680,6 +689,10 @@ class SwipeReleaseDeviceTest {
                                 if (r > 100 && g > 100 && b < 100) yellowCount++
                                 if (b >= 220 && r <= 40 && g <= 40) opaqueBlueCount++
                                 if (r >= 220 && g >= 220 && b <= 40) opaqueYellowCount++
+                                // Blue over yellow: both layers contribute in
+                                // the overlapping lower region, away from tint.
+                                if (r in 9..155 && g in 9..155 && b > 100 && kotlin.math.abs(r - g) < 30)
+                                    blendedCount++
                                 samples++
                             }
                         }
@@ -701,13 +714,13 @@ class SwipeReleaseDeviceTest {
                             }
                         }
                         diagnostics = "blue=$blueCount yellow=$yellowCount opaqueBlue=$opaqueBlueCount " +
-                            "opaqueYellow=$opaqueYellowCount samples=$samples labelPixels=$lightLabelPixels"
+                            "opaqueYellow=$opaqueYellowCount blended=$blendedCount samples=$samples labelPixels=$lightLabelPixels"
                         valid = (!blue || blueCount > samples / 40) &&
                             (!yellow || yellowCount > samples / 40) &&
-                            // Two strongly saturated colors in the same early frame
-                            // prove the departing photo isn't blended with its neighbor.
+                            // User-approved change: the accepted outgoing layer
+                            // must actually blend over a clearly visible neighbor.
                             (!(blue && yellow && requireVisibleLabel) ||
-                                opaqueBlueCount > samples / 40 && opaqueYellowCount > samples / 40) &&
+                                blendedCount > samples / 40 && opaqueYellowCount > samples / 40) &&
                             (!requireVisibleLabel || lightLabelPixels >= 20)
                     } finally {
                         bitmap.recycle()
@@ -760,7 +773,7 @@ class SwipeReleaseDeviceTest {
                         val to = Offset(width * (if (right) 0.70f else 0.30f), height * 0.52f)
                         swipe(from, to, durationMillis = 200)
                     }
-                    compose.mainClock.advanceTimeBy(48)
+                    compose.mainClock.advanceTimeBy(if (blue && yellow) 64 else 48)
                     compose.onNodeWithText(label).assertExists()
                     capture("$prefix-early", blue = blue, yellow = yellow, requireVisibleLabel = true)
                     compose.mainClock.advanceTimeBy(64)

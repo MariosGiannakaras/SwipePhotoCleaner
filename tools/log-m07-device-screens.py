@@ -24,6 +24,7 @@ if COMPACT:
 
 DIRECTORY = "/data/local/tmp/SwipePhotoCleanerM07"
 SCREEN_IDS = (
+    "review-batch-progress",
     "pair-remove-confirmation",
     "pair-remove-orphan-home",
     "appearance-settings-light",

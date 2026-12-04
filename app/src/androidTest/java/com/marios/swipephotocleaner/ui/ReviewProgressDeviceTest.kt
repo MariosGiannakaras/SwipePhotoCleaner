@@ -1,0 +1,86 @@
+package com.marios.swipephotocleaner.ui
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
+import com.marios.swipephotocleaner.data.BatchReceipt
+import com.marios.swipephotocleaner.data.PendingDecision
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Real Compose presentation with deliberately reordered receipt/queue emissions.
+ * No provider mutations: the real consent/operation tests cover the journal. */
+@RunWith(AndroidJUnit4::class)
+class ReviewProgressDeviceTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun runningReceiptSuppressesTransientGridAndRestoresActualPartialResult() {
+        fun row(id: Int, state: String = "pending", error: String? = null) =
+            PendingDecision("content://media/external_primary/images/media/$id", null,
+                "trash", "Pictures/Test/", "external_primary", "fixture-$id.jpg",
+                null, null, sourceSize = 100L, operationState = state, errorMessage = error)
+        val pending = mutableStateOf((1..345).map { row(it) })
+        val receipt = mutableStateOf(BatchReceipt(batchId = "synthetic-progress", isTrash = true,
+            total = 1488, processed = 1143, verified = 1143))
+        val selected = mutableStateOf(pending.value.map { it.photoUri }.toSet())
+        var calls = 0
+        compose.setContent {
+            MaterialTheme {
+                ReviewScreen(path = null, isTrash = true, pending = pending.value,
+                    photos = emptyList(), selectionMode = true, selected = selected.value,
+                    initialScroll = 0, initialScrollOffset = 0,
+                    onToggleMode = { calls++ }, onToggle = { calls++ }, onSelectAll = { calls++ },
+                    onSetSelection = { calls++ }, onPreview = { _, _, _ -> calls++ },
+                    onChangeDestination = { _, _ -> calls++ }, onRemove = { calls++ },
+                    onExecute = { calls++ }, onBack = {}, busy = receipt.value.status == "running",
+                    batchReceipt = receipt.value, canExecute = { false })
+            }
+        }
+        compose.onNodeWithTag("reviewBatchProgress").assertExists()
+        val bounds = compose.onNodeWithTag("reviewBatchProgress").fetchSemanticsNode().boundsInRoot
+        fun assertRunning(checked: Int, verified: Int) {
+            compose.onNodeWithText("$checked of 1488 checked · $verified verified").assertExists()
+            compose.onNodeWithText("${1488 - checked} remaining to check").assertExists()
+            compose.onNodeWithTag("reviewGrid").assertDoesNotExist()
+            compose.onNodeWithTag("reviewBlockedSelection").assertDoesNotExist()
+            compose.onNodeWithTag("reviewExecute:trash").assertDoesNotExist()
+            compose.onAllNodesWithText("Unavailable").assertCountEquals(0)
+            compose.onAllNodesWithText("1 needs attention").assertCountEquals(0)
+            assertEquals(bounds, compose.onNodeWithTag("reviewBatchProgress").fetchSemanticsNode().boundsInRoot)
+        }
+        assertRunning(1143, 1143)
+        compose.runOnIdle {
+            pending.value = (1..142).map { row(it, if (it == 1) "in_flight" else "pending") }
+            selected.value = pending.value.map { it.photoUri }.toSet()
+        }
+        assertRunning(1143, 1143)
+        compose.runOnIdle { receipt.value = receipt.value.copy(processed = 1346, verified = 1346) }
+        assertRunning(1346, 1346)
+        compose.onNodeWithText("90%").assertExists()
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val dir = "/data/local/tmp/SwipePhotoCleanerM07"
+        device.executeShellCommand("mkdir -p $dir")
+        device.executeShellCommand("screencap -p $dir/review-batch-progress.png")
+        compose.runOnIdle {
+            pending.value = listOf(row(1, "failed", "System verification failed"))
+            selected.value = setOf(pending.value.single().photoUri)
+            receipt.value = receipt.value.copy(processed = 1488, verified = 1487, status = "completed")
+        }
+        compose.onNodeWithTag("reviewBatchProgress").assertDoesNotExist()
+        compose.onNodeWithTag("reviewGrid").assertExists()
+        compose.onNodeWithText("Last operation needs review").assertExists()
+        compose.onNodeWithText("1 needs attention").assertExists()
+        compose.onNodeWithText("Needs review").assertExists()
+        compose.onNodeWithTag("reviewBlockedSelection").assertExists()
+        compose.runOnIdle { assertEquals(0, calls) }
+    }
+}

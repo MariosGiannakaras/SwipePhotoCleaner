@@ -1,11 +1,25 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: 22b203722c43666d8a32a288d1202c7204ff6b08
+AUDIT_STATUS: PENDING
+OPEN_BLOCKING_FINDINGS: 2
+RUNTIME_EVIDENCE: NOT_RUN
+VISUAL_EVIDENCE: NOT_RUN
+REGRESSION_EVIDENCE: NOT_RUN
+AUDITED_SOURCE_COMMIT: NOT_RUN
+
+## v0.1.12 D15/D16 — changed-scope pre-CI audit (2026-12-04)
+
+Actual recordings: accepted horizontal release changes abruptly near 1.18–1.24 s, including near-identical consecutive photos; running system-trash verification checked/verified 1143→1346 of 1488 in approximately 4.35 s, live pending 345→142, with transient attention/unavailable indicators. Observed UI symptoms, not evidence of failed file deletion. User approved corrections to both and requested subtle defocus on the next photo.
+
+| Scope / adversarial sequence | Source and causal review | Required evidence |
+|---|---|---|
+| D15 Sort, left/right accepted/rejected/last/vertical/zoom/return, rapid input and permission rescan | Existing gesture classification, exact current-photo callback, input lock, retained accepted snapshot, undo and ViewModel unchanged; only the horizontal visual clock now combines translation, compositor alpha and bounded decoded-neighbor radius. Cancellation/vertical remain previous paths; live card rebind and transient state clear together, no opaque reset. Unsupported API 30 no blur; no new bitmap decode or storage operation. | 209 exact JVM including visual helper endpoints/bounds; native held/accepted/reversed/last/vertical/zoom/permission suite, real decoded blend and sharp rest frames. |
+| D16 Review (trash and move, matching route, reordered provider/Room emissions, partial/interrupted terminal, navigation) | Existing MainActivity receipt routing and selection identities remain authoritative; matching running receipt early-renders a lightweight card without volatile grid/warnings/actions. Checked != verified, pending removal still requires actual journal/provider verification. Terminal state restores normal live queue/status, actual failure warnings, scroll callback and unchanged guarded execute/consent/retry. Back remains; unrelated route and Home unchanged. | Exact helper bounds/zero cases; native reordered 1488-item receipt/queue, stable card bounds, no provisional actions/warnings; partial restores real error and blocked state. Existing real provider, consent, recovery, notification and review cases must still pass. |
+| Home, pair editor, Settings, Compare and preview | Source-diff dependency review against audited v0.1.11: no changes in these surfaces, nav/permission owners or shared data loaders. Preview/Compare decode unchanged; only SwipePhoto applies its local blur. | Full six-surface native regression/visual inventory. |
+| Durable Room state, migration, MediaStore, identity, consent/cancel/revoke, concurrent or interrupted writes, Undo/retry, data safety, resource limits, privacy | No DAO/schema, operations, permission, service, repository, journal, routing, native recovery or signer changes. Receipt is presentation only, never authorization. Per-item safety and previously audited failure families unchanged. No private media transferred. Exact prior audit retained below; new runtime must confirm these independent boundaries. | Full native real-provider and nine recovery stages, exact signatures/manifest/legacy ABI, zero missing/duplicate/skipped/error/failure. |
+| Release | New version/code 0.1.12/13; rotated only actual distributed baseline to 0.1.11/12 and pinned SHA-256 96de19f381dc0fe4e83a263289717dccb78b48e5bd8ffd46416b3d8cf79dd977. No key/consent change. New gate remains closed until exact CI and independent visual reconciliation. | Signed Phase 4 only after Phase 3; actual baseline install/upgrade with data/identity/bytes preservation. |
+
+Local host regression 140/140 PASS in all thirteen source/tool suites (6+14+9+7+4+6+6+19+13+8+13+15+20); bash syntax, YAML parse and diff whitespace PASS. Initially stale JVM expected count caused four host inventory failures; corrected 207→209 and reran exact suite 14/14 PASS. Connected expected 40+31 and screenshot manifest 84+56+12=152; actual native evidence is NOT_RUN. No Android compiler/SDK in this workspace; compiled signature gate cannot run until CI builds the classes. The two field findings remain open awaiting exact-source native and visual evidence. Known actual Samsung perception/OS timing not yet verified.
 
 ## v0.1.11 signed D13/D14 release — Phase 4 PASS (2026-12-04)
 

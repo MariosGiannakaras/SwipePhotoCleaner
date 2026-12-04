@@ -56,9 +56,25 @@ fun swipeChoiceOpacity(offsetX: Float, width: Float): Float {
 const val SWIPE_CARD_MAX_TILT_DEGREES = 11f
 
 /** With center-pivot rotation, even the furthest rotated corner must leave the
- * stationary viewport before replacing the opaque outgoing card. */
+ * stationary viewport before replacing the outgoing card. */
 fun swipeCardExitDistance(width: Float, height: Float): Float {
     if (!width.isFinite() || !height.isFinite() || width <= 0f || height <= 0f) return 0f
     val overhang = height * 0.5f * sin(SWIPE_CARD_MAX_TILT_DEGREES * Math.PI / 180.0).toFloat()
     return width + overhang + 1f
 }
+
+/** Presentation only: fade the whole accepted card together with its travel;
+ * the uncommitted drag always retains full opacity. */
+internal fun swipeDepartureOpacity(progress: Float): Float =
+    if (!progress.isFinite()) 1f else 1f - progress.coerceIn(0f, 1f)
+
+/** Interactively reveal a softly defocused next card. The bounded radius
+ * follows the drag and returns to zero at rest or during accepted release. */
+internal const val SWIPE_NEXT_BLUR_DP = 4f
+internal fun swipeNeighborBlur(offsetX: Float, width: Float): Float =
+    if (!offsetX.isFinite() || !width.isFinite() || width <= 0f) 0f
+    else SWIPE_NEXT_BLUR_DP * (abs(offsetX) / (width * .20f)).coerceIn(0f, 1f)
+
+internal fun swipeReleaseBlur(startRadius: Float, progress: Float): Float =
+    if (!startRadius.isFinite() || !progress.isFinite()) 0f
+    else startRadius.coerceIn(0f, SWIPE_NEXT_BLUR_DP) * (1f - progress.coerceIn(0f, 1f))

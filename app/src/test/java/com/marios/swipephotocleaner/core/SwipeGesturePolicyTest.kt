@@ -83,4 +83,26 @@ class SwipeGesturePolicyTest {
         assertEquals(0f, swipeCardExitDistance(800f, Float.NaN), 0f)
     }
 
+    @Test fun acceptedReleaseFadesAndRefocusesTogetherWithoutChangingGesturePolicy() {
+        for (width in listOf(320f, 1080f, 1920f)) {
+            for (sign in listOf(-1f, 1f)) {
+                assertEquals(0f, swipeNeighborBlur(0f, width), 0f)
+                assertEquals(2f, swipeNeighborBlur(.10f * width * sign, width), .00001f)
+                val radius = swipeNeighborBlur(.30f * width * sign, width)
+                assertEquals(SWIPE_NEXT_BLUR_DP, radius, 0f)
+                for (i in 0..100) {
+                    val progress = i / 100f
+                    assertEquals(1f - progress, swipeDepartureOpacity(progress), .00001f)
+                    assertEquals(radius * (1f - progress), swipeReleaseBlur(radius, progress), .00001f)
+                }
+                assertEquals(1f, swipeDepartureOpacity(-1f), 0f)
+                assertEquals(0f, swipeDepartureOpacity(2f), 0f)
+                assertEquals(SwipeRelease.CANCEL, SwipeGesturePolicy.classify(.18f * width * sign, 0f, width, 2400f))
+            }
+        }
+        assertEquals(0f, swipeNeighborBlur(Float.NaN, 1080f), 0f)
+        assertEquals(0f, swipeNeighborBlur(100f, 0f), 0f)
+        assertEquals(1f, swipeDepartureOpacity(Float.NaN), 0f)
+        assertEquals(0f, swipeReleaseBlur(Float.NaN, .5f), 0f)
+    }
 }

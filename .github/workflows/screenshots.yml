@@ -75,7 +75,7 @@ jobs:
       - name: Verify final merged release manifest (no APK)
         if: matrix.lane == 'connected'
         run: |
-          python3 tools/verify-release-manifest.py --merged-dir app/build/intermediates --code 12 --version 0.1.11 --merger-report app/build/outputs/logs/manifest-merger-release-report.txt
+          python3 tools/verify-release-manifest.py --merged-dir app/build/intermediates --code 13 --version 0.1.12 --merger-report app/build/outputs/logs/manifest-merger-release-report.txt
       - name: Check compiled AndroidJUnit4 test method signatures
         if: matrix.lane == 'connected'
         run: python3 tools/check-android-test-signatures.py
@@ -89,7 +89,7 @@ jobs:
         id: jvm_summary
         if: always() && matrix.lane == 'connected'
         shell: bash
-        run: python3 tools/summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 207 --reports app/build/test-results/testDebugUnitTest
+        run: python3 tools/summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 209 --reports app/build/test-results/testDebugUnitTest
       # Step outputs in the next step's name are readable via the Jobs API
       # even when the full (PNG-heavy) job logs cannot be retrieved.
       - name: 'JVM evidence ${{ steps.jvm_summary.outputs.counts }}'
@@ -242,7 +242,7 @@ jobs:
         run: python3 tools/check-release-upgrade-abi.py
       - name: Verify actual ephemeral debug APK manifest
         if: github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected'
-        run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 12 --version 0.1.11 --debug
+        run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 13 --version 0.1.12 --debug
       - name: Select emulator CPU count from available host cores
         if: github.ref == 'refs/heads/ci-emulator'
         id: emulator_cpu
@@ -286,7 +286,7 @@ jobs:
         id: android_summary
         if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery'
         shell: bash
-        run: python3 tools/summarize-ci-evidence.py android --lane connected --expected-tests ${{ matrix.lane == 'connected' && 39 || 31 }} --shard '${{ matrix.lane }}' --sources app/src/androidTest/java --reports app/build/outputs/androidTest-results/connected --trace "$RUNNER_TEMP/spc-a05-performance.txt" --stages "$RUNNER_TEMP/spc-emulator-stages.txt"
+        run: python3 tools/summarize-ci-evidence.py android --lane connected --expected-tests ${{ matrix.lane == 'connected' && 40 || 31 }} --shard '${{ matrix.lane }}' --sources app/src/androidTest/java --reports app/build/outputs/androidTest-results/connected --trace "$RUNNER_TEMP/spc-a05-performance.txt" --stages "$RUNNER_TEMP/spc-emulator-stages.txt"
       - name: 'Android evidence ${{ steps.android_summary.outputs.counts }}'
         if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery'
         run: 'true'

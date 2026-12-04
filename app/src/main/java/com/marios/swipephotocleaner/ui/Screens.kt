@@ -1836,6 +1836,23 @@ fun ReviewScreen(
     onRetryVerification: () -> Unit = {},
     onArchiveUnresolved: (List<PendingDecision>) -> Unit = {}
 ) {
+    val reviewTitle = if (isTrash) "Pending trash" else
+        (path?.let { folderDisplayName(it, aliases) } ?: when (filter.target) {
+            "folder" -> "Pending moves"
+            "trash" -> "Pending trash"
+            else -> "All pending"
+        })
+    // The matching running receipt is an aggregate display, never authority.
+    // Do not compose mutable thumbnails, selection controls, or provisional
+    // missing/locked warnings while Android/provider verification is in flight.
+    // Back remains available and terminal receipts restore the live queue.
+    if (batchReceipt?.status == "running") {
+        Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+            Header(reviewTitle, onBack, subtitle = path)
+            ReviewBatchProgress(batchReceipt, Modifier.weight(1f).fillMaxWidth())
+        }
+        return
+    }
     val wholeQueue = remember(pending, isTrash, path) { reviewQueue(pending, path, isTrash) }
     val queue = visibleQueue ?: remember(wholeQueue, filter) { filter.apply(wholeQueue) }
     val allQueues = path == null && !isTrash
@@ -1889,12 +1906,7 @@ fun ReviewScreen(
     Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                Header(if (isTrash) "Pending trash" else
-                    (path?.let { folderDisplayName(it, aliases) } ?: when (filter.target) {
-                        "folder" -> "Pending moves"
-                        "trash" -> "Pending trash"
-                        else -> "All pending"
-                    }), onBack, subtitle = path)
+                Header(reviewTitle, onBack, subtitle = path)
             }
             TextButton(
                 onClick = onToggleMode,
@@ -2295,6 +2307,39 @@ fun ReviewScreen(
 
 }
 
+
+/** Stable receipt-only presentation. The database row-level journal and
+ * provider verification still determine actual results and retry eligibility. */
+@Composable
+private fun ReviewBatchProgress(receipt: BatchReceipt, modifier: Modifier = Modifier) {
+    val progress = reviewBatchProgress(receipt.total, receipt.processed, receipt.verified)
+    Column(modifier.padding(16.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.Center) {
+        OutlinedCard(Modifier.fillMaxWidth().testTag("reviewBatchProgress")) {
+            Column(Modifier.fillMaxWidth().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (receipt.isTrash) "Verifying system trash" else "Moving photos",
+                    style = MaterialTheme.typography.titleLarge)
+                Text(progress.percent?.let { "$it%" } ?: "Checking…",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.primary)
+                if (progress.percent != null) LinearProgressIndicator(
+                    progress = { progress.fraction }, modifier = Modifier.fillMaxWidth().height(8.dp))
+                else LinearProgressIndicator(Modifier.fillMaxWidth().height(8.dp))
+                Text("${progress.checked} of ${progress.total} checked · ${progress.verified} verified",
+                    Modifier.testTag("reviewBatchCounts"), style = MaterialTheme.typography.bodyMedium)
+                Text("${progress.remaining} remaining to check",
+                    Modifier.testTag("reviewBatchRemaining"), style = MaterialTheme.typography.bodyMedium)
+                Text("${progress.checked - progress.verified} checked, not verified",
+                    style = MaterialTheme.typography.bodySmall)
+                Text("Only verified items leave pending. Review any remaining items when this operation ends.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("You can leave this screen while the operation continues.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
 
 @Composable
 private fun BatchStatusStrip(receipt: BatchReceipt?, onDismiss: (String) -> Unit) {

@@ -35,3 +35,18 @@ internal fun reviewExecutionPresentation(
     }
     return ReviewExecutionPresentation(trash, label)
 }
+
+internal data class ReviewBatchProgressModel(
+    val total: Int, val checked: Int, val verified: Int
+) {
+    val remaining: Int get() = total - checked
+    val fraction: Float get() = if (total > 0) checked.toFloat() / total else 0f
+    val percent: Int? get() = if (total > 0) (checked.toLong() * 100 / total).toInt() else null
+}
+
+/** Defensive display bounds only, never modify receipt or per-item journal. */
+internal fun reviewBatchProgress(total: Int, processed: Int, verified: Int): ReviewBatchProgressModel {
+    val boundedTotal = total.coerceAtLeast(0)
+    val checked = processed.coerceIn(0, boundedTotal)
+    return ReviewBatchProgressModel(boundedTotal, checked, verified.coerceIn(0, checked))
+}

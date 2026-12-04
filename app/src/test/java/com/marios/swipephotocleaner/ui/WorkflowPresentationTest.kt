@@ -31,4 +31,18 @@ class WorkflowPresentationTest {
         assertEquals(ReviewExecutionPresentation(true, "Move to trash (0)"),
             reviewExecutionPresentation(true, false, emptyList(), emptyList(), false))
     }
+    @Test fun batchProgressUsesActualCheckedAndVerifiedCountsIndependently() {
+        val running = reviewBatchProgress(1488, 1346, 1346)
+        assertEquals(142, running.remaining)
+        assertEquals(90, running.percent)
+        assertEquals(1346f / 1488f, running.fraction, .000001f)
+        val partial = reviewBatchProgress(1488, 1488, 1484)
+        assertEquals(0, partial.remaining)
+        assertEquals(100, partial.percent)
+        assertEquals(4, partial.checked - partial.verified)
+        assertEquals(ReviewBatchProgressModel(7, 7, 7), reviewBatchProgress(7, 19, 20))
+        assertEquals(ReviewBatchProgressModel(7, 0, 0), reviewBatchProgress(7, -1, 5))
+        assertNull(reviewBatchProgress(0, 4, 4).percent)
+        assertEquals(100, reviewBatchProgress(Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE).percent)
+    }
 }
