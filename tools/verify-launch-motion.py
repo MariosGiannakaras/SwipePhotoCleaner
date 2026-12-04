@@ -49,19 +49,26 @@ def sequence(trace, pid):
     return events
 
 
-def is_splash(im):
+def is_launch_background(im):
     # The existing navy system launch background is intentionally distinct
-    # from both organizer themes. Check multiple positions outside the logo,
-    # with tolerance for H.264 and the system bars. Require the bright icon.
+    # from both organizer themes. Check multiple positions outside the logo.
     im = im.convert("RGB")
     w, h = im.size
     navy = (25, 37, 56)
     points = [(int(w*x), int(h*y)) for x in (.12, .25, .75, .88)
               for y in (.16, .30, .65, .82)]
     matched = sum(all(abs(a-b) <= 23 for a, b in zip(im.getpixel(p), navy)) for p in points)
+    return matched >= 13
+
+
+def is_splash(im):
+    if not is_launch_background(im):
+        return False
+    im = im.convert("RGB")
+    w, h = im.size
     icon = im.crop((w*3//8, h*2//5, w*5//8, h*3//5))
     bright = sum(1 for r,g,b in icon.getdata() if r > 165 and g > 165 and b > 165)
-    return matched >= 13 and bright >= 8
+    return bright >= 8
 
 
 def header_fingerprint(path):
@@ -112,7 +119,9 @@ def select_frames(paths, region):
     candidates = []
     first_home = None
     observations = []
-    for i in range(last+1, end):
+    # Do not silently skip a Home flash before the final logo or a navy
+    # return after a visible Home. #197 exposed exactly that reversal.
+    for i in range(first+1, end):
         if first_home is not None and i-first_home > 3*FPS:
             break
         if same_home_header(paths[i], header):
@@ -122,7 +131,17 @@ def select_frames(paths, region):
             delta = difference(body, body_reference)
             observations.append((i, round(delta, 3)))
             if delta >= .30:
+                if delta >= 1 and any(value < .30 for _, value in observations[:-1]):
+                    raise AssertionError(f"Home returned from settled to an intermediate phase at {i}; "
+                                         "not progressively changing")
                 candidates.append((i, delta, body))
+        elif first_home is not None:
+            with Image.open(paths[i]) as im:
+                if is_launch_background(im):
+                    raise AssertionError(f"Home returned to navy launch background at {i} after {first_home}; "
+                                         "not progressively changing")
+    if first_home is not None and first_home <= last:
+        raise AssertionError("Native branded splash reappeared after Home; not progressively changing")
     # Preserve the non-storage visibility thresholds and require both
     # phases to be different from one another and the final settled state.
     # Resampled duplicated encoder frames cannot pass this test.
@@ -478,8 +497,14 @@ def emit_failure_diagnostics(frames, samples, events):
                 first_home = next((i for i in range(splash_indices[-1]+1, len(frames))
                                    if same_home_header(frames[i], header)), None)
                 if first_home is not None:
-                    nearby = sorted(set(range(max(0, first_home-4),
-                                              min(len(frames), first_home+FPS), 2)))
+                    # At most two bounded windows: first matching header
+                    # and the first reappearance after it was lost.
+                    lost = next((i for i in range(first_home+1, min(len(frames), first_home+3*FPS))
+                                 if not same_home_header(frames[i], header)), None)
+                    returned = next((i for i in range(lost+1, min(len(frames), first_home+6*FPS))
+                                     if same_home_header(frames[i], header)), None) if lost is not None else None
+                    nearby = sorted(set(i for center in (first_home, returned) if center is not None
+                                        for i in range(max(0, center-4), min(len(frames), center+FPS), 2)))
                     for group, start in enumerate(range(0, len(nearby), 6)):
                         diagnostic_sheet(f"SPC_LAUNCH_DIAG_TRANSITION_{group}", [
                             (f"video {i}/{FPS}s", frames[i]) for i in nearby[start:start+6]])

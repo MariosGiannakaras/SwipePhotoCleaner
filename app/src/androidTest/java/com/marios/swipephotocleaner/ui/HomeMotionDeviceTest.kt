@@ -55,12 +55,15 @@ class HomeMotionDeviceTest {
         val device = UiDevice.getInstance(instrumentation)
         val directory = "/data/local/tmp/SwipePhotoCleanerM07"
         device.executeShellCommand("mkdir -p $directory")
-        fun capture(label: String): android.graphics.Bitmap {
+        fun capture(label: String, official: Boolean = true): android.graphics.Bitmap {
             compose.waitForIdle()
-            device.executeShellCommand("screencap -p $directory/$label.png")
-            return ParcelFileDescriptor.AutoCloseInputStream(
-                instrumentation.uiAutomation.executeShellCommand("cat $directory/$label.png")
-            ).use { requireNotNull(BitmapFactory.decodeStream(it)) }
+            val path = if (official) "$directory/$label.png" else "/data/local/tmp/spc-home-$label.png"
+            device.executeShellCommand("screencap -p $path")
+            return try {
+                ParcelFileDescriptor.AutoCloseInputStream(
+                    instrumentation.uiAutomation.executeShellCommand("cat $path")
+                ).use { requireNotNull(BitmapFactory.decodeStream(it)) }
+            } finally { if (!official) device.executeShellCommand("rm -f $path") }
         }
         fun delta(a: android.graphics.Bitmap, b: android.graphics.Bitmap): Double {
             assertEquals(a.width, b.width); assertEquals(a.height, b.height)
@@ -79,6 +82,7 @@ class HomeMotionDeviceTest {
         val visible = mutableStateOf(true)
         val presented = mutableStateOf(false)
         val awaitingCallback = mutableStateOf(true)
+        val suppressed = mutableStateOf(false)
         val played = mutableStateOf(false)
         val pairs = mutableStateOf(listOf(FolderPair(42, "Pictures/A/", "Pictures/B/")))
         var starts = 0; var taps = 0
@@ -98,6 +102,7 @@ class HomeMotionDeviceTest {
                             animateEntrance = !played.value,
                             entranceReady = presented.value,
                             entranceAwaitingCallback = awaitingCallback.value,
+                            entranceSuppressed = suppressed.value,
                             onEntranceStarted = { starts++; played.value = true }, storageHeader = {
                                 StorageUsageHeader(HomeStorage(DiskUsage(128_000_000_000, 64_000_000_000), false,
                                     StorageUsage(categories, categories)), MediaAccess.FULL, MediaAccess.FULL,
@@ -106,22 +111,26 @@ class HomeMotionDeviceTest {
                     }
                 }
             }
-            // A missing/late Android callback must not dim or consume Home.
-            // Simulate #190: focus can precede callback by more than 1s.
+            // Simulate the late transfer in #190/#197: the first real Home
+            // frame is already staged, but its clock has not started.
+            // Initial touch remains available; waiting cannot consume it.
             compose.mainClock.advanceTimeBy(1500)
             compose.runOnIdle { assertEquals(0, starts) }
             val awaiting = capture("home-entrance-awaiting-callback")
+            val create = compose.onNodeWithTag("homeNewPair")
+            create.assertIsEnabled().performTouchInput { click() }
+            compose.runOnIdle { assertEquals(1, taps); assertEquals(0, starts) }
             compose.runOnIdle { awaitingCallback.value = false }
             compose.mainClock.advanceTimeBy(700)
+            val armed = capture("armed", official = false)
             compose.runOnIdle { assertEquals(0, starts); presented.value = true }
             compose.mainClock.advanceTimeBy(80)
-            val create = compose.onNodeWithTag("homeNewPair")
             val earlyBounds = create.fetchSemanticsNode().boundsInRoot
             create.assertIsEnabled()
             val early = capture("home-entrance-early")
             // Actual touch during the entrance must not be delayed or dropped.
             create.performTouchInput { click() }
-            compose.runOnIdle { assertEquals(1, taps); assertEquals(1, starts) }
+            compose.runOnIdle { assertEquals(2, taps); assertEquals(1, starts) }
             compose.mainClock.advanceTimeBy(160)
             val middle = capture("home-entrance-mid")
             compose.mainClock.advanceTimeBy(600)
@@ -134,11 +143,12 @@ class HomeMotionDeviceTest {
                 val shift = earlyBounds.top - settledBounds.top
                 assertTrue("Only the bounded entrance layer may move: $shift",
                     shift >= 0f && shift <= with(compose.density) { 8.dp.toPx() } + 1f)
-                assertTrue("No-splash Home stays fully visible", delta(awaiting, settled) < 0.2)
+                assertTrue("First visible Home must not flash fully assembled", delta(awaiting, settled) > 0.5)
+                assertTrue("Native ownership alone must not change staged pixels", delta(awaiting, armed) < 0.2)
                 assertTrue("Actual animated Home must differ from settled pixels", delta(early, settled) > 0.5)
                 assertTrue("Stagger must still be visibly progressing", delta(early, middle) > 0.5)
                 assertTrue("Middle must differ from settled frame", delta(middle, settled) > 0.2)
-            } finally { awaiting.recycle(); early.recycle(); middle.recycle(); settled.recycle() }
+            } finally { awaiting.recycle(); armed.recycle(); early.recycle(); middle.recycle() }
             // Expanded storage uses its existing control; verify measured breakdown,
             // explicit category keys, and reversible disclosure on actual UI.
             val details = compose.onNodeWithTag("storageDetails")
@@ -157,10 +167,37 @@ class HomeMotionDeviceTest {
             compose.onNodeWithTag("homeNewPair").assertIsEnabled()
             compose.runOnIdle { pairs.value = pairs.value.toList(); assertEquals(1, starts) }
             compose.mainClock.advanceTimeByFrame()
-            compose.runOnIdle { assertEquals(1, starts); assertEquals(1, taps) }
+            compose.runOnIdle { assertEquals(1, starts); assertEquals(2, taps) }
+            // Warm/embedded and missing-callback escape are SKIP, including
+            // a late callback and navigation. No entrance may replay.
+            compose.runOnIdle { visible.value = false; played.value = false; suppressed.value = true
+                presented.value = false; awaitingCallback.value = true }
+            compose.mainClock.advanceTimeByFrame()
+            compose.runOnIdle { visible.value = true }
+            compose.mainClock.advanceTimeBy(80)
+            val warm = capture("warm", official = false)
+            // Separately exercise WAITING -> SKIP after a missing transfer.
+            compose.runOnIdle { visible.value = false; suppressed.value = false }
+            compose.mainClock.advanceTimeByFrame()
+            compose.runOnIdle { visible.value = true }
+            compose.mainClock.advanceTimeBy(80)
+            val reserved = capture("reserved", official = false)
+            compose.runOnIdle { suppressed.value = true }
+            compose.mainClock.advanceTimeByFrame()
+            val skipped = capture("skipped", official = false)
+            compose.runOnIdle { awaitingCallback.value = false; presented.value = true }
+            compose.mainClock.advanceTimeBy(80)
+            val afterLate = capture("late", official = false)
+            try {
+                assertTrue("Missing-transfer escape settles staged Home", delta(reserved, skipped) > 0.5)
+                assertTrue("SKIP stays settled despite callback", delta(skipped, afterLate) < 0.2)
+                assertTrue("No-splash Home stays fully visible", delta(warm, settled) < 0.5)
+                assertTrue("Missing-transfer escape stays fully visible", delta(skipped, settled) < 0.5)
+                compose.runOnIdle { assertEquals(1, starts) }
+            } finally { warm.recycle(); reserved.recycle(); skipped.recycle(); afterLate.recycle(); settled.recycle() }
             // With a zero duration scale, the same startup clock settles at the
             // first frames rather than enforcing the 360 ms animation.
-            compose.runOnIdle { visible.value = false; played.value = false; scale.scaleFactor = 0f }
+            compose.runOnIdle { visible.value = false; played.value = false; suppressed.value = false; scale.scaleFactor = 0f }
             compose.mainClock.advanceTimeByFrame()
             compose.runOnIdle { visible.value = true }
             compose.mainClock.advanceTimeBy(64)
@@ -169,7 +206,7 @@ class HomeMotionDeviceTest {
             val reducedSettled = capture("home-entrance-reduced-settled")
             try { assertTrue("Disabled animation must settle immediately", delta(reduced, reducedSettled) < 0.5) }
             finally { reduced.recycle(); reducedSettled.recycle() }
-            compose.runOnIdle { assertEquals(2, starts); assertEquals(1, taps) }
+            compose.runOnIdle { assertEquals(2, starts); assertEquals(2, taps) }
         } finally { compose.mainClock.autoAdvance = true }
     }
 }

@@ -27,7 +27,17 @@ class OrganizerMotionTest {
         assertEquals(0f, homeEntranceFraction(200f / 510f, 3), .001f)
         assertEquals(1f, homeEntranceFraction(300f / 510f, 0), .001f)
         assertTrue(homeEntranceFraction(210f / 510f, 0) > .9f)
+        // First launcher draw must be staged, while warm/embedded,
+        // restored/reduced motion and pre-native-splash behavior stay distinct.
+        assertEquals(LaunchPresentation.WAITING_FOR_CALLBACK, initialLaunchPresentation(true, true, true))
+        assertEquals(LaunchPresentation.SKIP, initialLaunchPresentation(true, true, false))
+        for (native in listOf(false, true)) for (first in listOf(false, true)) {
+            assertEquals(LaunchPresentation.SKIP, initialLaunchPresentation(false, native, first))
+        }
+        assertEquals(LaunchPresentation.READY, initialLaunchPresentation(true, false, true))
+        assertEquals(LaunchPresentation.READY, initialLaunchPresentation(true, false, false))
         assertEquals(240, OrganizerMotion.SPLASH_EXIT_MS)
+        assertEquals(5000L, OrganizerMotion.MISSING_SPLASH_SKIP_MS)
         assertTrue(OrganizerMotion.HOME_OFFSET_DP in 1..8)
     }
 }

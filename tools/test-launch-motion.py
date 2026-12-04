@@ -312,6 +312,35 @@ class LaunchMotionTest(unittest.TestCase):
                 with self.subTest(length=len(bad)), self.assertRaisesRegex(AssertionError, "progressively changing"):
                     motion.select_frames(bad, (.30,.42))
 
+    def test_home_flash_or_reappearance_cannot_be_hidden_by_later_real_motion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def frame(name, body=None, icon=False):
+                path = root / (name + ".png")
+                im = Image.new("RGB", (360, 800), "#eeeeee" if body is not None else "#192538")
+                draw = ImageDraw.Draw(im)
+                if body is not None:
+                    draw.rectangle((16, 54, 210, 74), fill="black")
+                    draw.rectangle((20, 260, 340, 310), fill=(body,)*3)
+                elif icon:
+                    draw.rectangle((150, 360, 210, 440), fill="white")
+                im.save(path)
+                return path
+            logo = frame("logo", icon=True)
+            blank = frame("blank")
+            early, mid, settled = (frame(name, shade) for name, shade in
+                                   (("early", 200), ("mid", 130), ("settled", 45)))
+            valid = [logo]*4 + [blank]*4 + [early]*5 + [mid]*5 + [settled]*10
+            motion.select_frames(valid, (.30, .42))
+            for bad in (
+                [logo]*4 + [settled]*6 + [blank]*16 + valid[8:],
+                [logo]*4 + [settled]*6 + [early]*5 + [mid]*5 + [settled]*10,
+                [logo]*4 + [early]*5 + [logo]*6 + [mid]*5 + [settled]*10,
+                [logo]*4 + [early]*5 + [blank]*6 + [mid]*5 + [settled]*10,
+            ):
+                with self.subTest(length=len(bad)), self.assertRaisesRegex(AssertionError, "not progressively changing"):
+                    motion.select_frames(bad, (.30, .42))
+
     def test_decoder_paths_sort_numerically_and_reject_dirty_destination(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

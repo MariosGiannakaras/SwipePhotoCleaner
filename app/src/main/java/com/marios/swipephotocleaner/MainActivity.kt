@@ -72,19 +72,37 @@ class MainActivity : ComponentActivity() {
     // Presentation only; never delay permission, Room, layout or navigation.
     private var launchPresentation by mutableStateOf(LaunchPresentation.WAITING_FOR_CALLBACK)
     private var finishSplashExit: (() -> Unit)? = null
+    private val launchHandler = Handler(Looper.getMainLooper())
+    private val skipMissingSplash = Runnable {
+        // Only a safety escape for a focused, first launcher entry where the
+        // platform never transfers a splash. Never start a competing clock.
+        if (launchPresentation == LaunchPresentation.WAITING_FOR_CALLBACK) {
+            launchPresentation = LaunchPresentation.SKIP
+            // Keep the listener for an already-in-flight transfer; it will
+            // remove any late splash immediately, without starting motion.
+        }
+    }
+
+    private companion object {
+        // Activity creation is main-thread confined. A warm/new Activity in
+        // the same process, an embedded/non-launcher entry or restored state
+        // must not reserve a dim initial Home awaiting a nonexistent splash.
+        var activityCreated = false
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val animate = savedInstanceState == null && ValueAnimator.areAnimatorsEnabled()
-        launchPresentation = when {
-            !animate -> LaunchPresentation.SKIP
-            Build.VERSION.SDK_INT >= 31 -> LaunchPresentation.WAITING_FOR_CALLBACK
-            else -> LaunchPresentation.READY
-        }
-        if (animate && Build.VERSION.SDK_INT >= 31) {
+        val firstLauncherEntry = !activityCreated && isTaskRoot && !isInMultiWindowMode &&
+            intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+        activityCreated = true
+        launchPresentation = initialLaunchPresentation(animate,
+            Build.VERSION.SDK_INT >= 31, firstLauncherEntry)
+        if (launchPresentation == LaunchPresentation.WAITING_FOR_CALLBACK && Build.VERSION.SDK_INT >= 31) {
             splashScreen.setOnExitAnimationListener { splash ->
-                // Focus may precede the platform callback by arbitrarily many
-                // frames. Only actual ownership of the splash arms the clock.
+                launchHandler.removeCallbacks(skipMissingSplash)
+                // Focus can precede actual ownership. Only native removal
+                // may start Home; a late callback after SKIP simply removes.
                 if (launchPresentation != LaunchPresentation.WAITING_FOR_CALLBACK) {
                     splash.remove()
                 } else {
@@ -96,6 +114,16 @@ class MainActivity : ComponentActivity() {
         // API 35 enforces edge-to-edge; opt in consistently on older devices.
         enableEdgeToEdge()
         setContent { SwipePhotoCleanerRoot(launchPresentation = launchPresentation) }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        launchHandler.removeCallbacks(skipMissingSplash)
+        if (hasFocus && launchPresentation == LaunchPresentation.WAITING_FOR_CALLBACK) {
+            // Bounded fail-open presentation only, not a splash hold, load
+            // delay or permission/input gate. Normal callback cancels it.
+            launchHandler.postDelayed(skipMissingSplash, OrganizerMotion.MISSING_SPLASH_SKIP_MS)
+        }
     }
 
     @android.annotation.TargetApi(31)
@@ -119,8 +147,7 @@ class MainActivity : ComponentActivity() {
             if (!finished) {
                 finished = true
                 finishSplashExit = null
-                splash.animate().setListener(null).cancel()
-                icon?.animate()?.cancel()
+                icon?.animate()?.setListener(null)?.cancel()
                 splash.remove()
                 android.util.Log.i("SPC_LAUNCH_MOTION", "SPLASH_EXIT_END")
                 if (launchPresentation == LaunchPresentation.EXITING) {
@@ -130,18 +157,25 @@ class MainActivity : ComponentActivity() {
         }
         finishSplashExit = finish
         android.util.Log.i("SPC_LAUNCH_MOTION", "SPLASH_EXIT_START")
-        icon?.animate()?.scaleX(1.13f)?.scaleY(1.13f)
-            ?.translationY(-12f * resources.displayMetrics.density)
-            ?.setDuration(OrganizerMotion.SPLASH_EXIT_MS.toLong())?.setInterpolator(easing)?.start()
-        splash.animate().alpha(0f).setDuration(OrganizerMotion.SPLASH_EXIT_MS.toLong())
-            .setInterpolator(easing).setListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) { finish() }
-                override fun onAnimationCancel(animation: Animator) { finish() }
-            }).start()
+        // The transferred native window stays opaque until removal. Fading
+        // its container can expose the app surface before transfer/recompose
+        // completes (#197). Only the actual logo rises, scales and fades.
+        if (icon == null) {
+            finish()
+        } else {
+            icon.animate().scaleX(1.13f).scaleY(1.13f).alpha(0f)
+                .translationY(-12f * resources.displayMetrics.density)
+                .setDuration(OrganizerMotion.SPLASH_EXIT_MS.toLong())
+                .setInterpolator(easing).setListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) { finish() }
+                    override fun onAnimationCancel(animation: Animator) { finish() }
+                }).start()
+        }
     }
 
     override fun onStop() {
         // Interrupted or restored launches must not retain an overlay or replay motion.
+        launchHandler.removeCallbacks(skipMissingSplash)
         launchPresentation = LaunchPresentation.SKIP
         finishSplashExit?.invoke()
         if (Build.VERSION.SDK_INT >= 31) splashScreen.clearOnExitAnimationListener()
@@ -149,6 +183,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        launchHandler.removeCallbacks(skipMissingSplash)
         launchPresentation = LaunchPresentation.SKIP
         finishSplashExit?.invoke()
         if (Build.VERSION.SDK_INT >= 31) splashScreen.clearOnExitAnimationListener()

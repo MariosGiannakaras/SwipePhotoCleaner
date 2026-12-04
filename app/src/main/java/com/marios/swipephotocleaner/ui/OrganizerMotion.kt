@@ -33,6 +33,7 @@ internal object OrganizerMotion {
     const val PRESS_MS = 160
     const val CHANGE_MS = 180
     const val SPLASH_EXIT_MS = 240
+    const val MISSING_SPLASH_SKIP_MS = 5000L
     const val HOME_GROUP_MS = 300
     const val HOME_STAGGER_MS = 70
     const val HOME_ENTRANCE_MS = HOME_GROUP_MS + 3 * HOME_STAGGER_MS
@@ -164,23 +165,37 @@ internal fun homeEntranceAlpha(progress: Float, group: Int): Float =
     OrganizerMotion.HOME_START_ALPHA + (1f - OrganizerMotion.HOME_START_ALPHA) *
         homeEntranceFraction(progress, group)
 
-/** No clock runs before actual native splash ownership. If Android does not
- * deliver a splash callback (a warm/embedded entry), Home simply stays visible. */
+/** Reserve the initial frame before the platform transfers its splash on a
+ * first launcher entry. No clock runs until actual removal; SKIP is immediate
+ * for warm, embedded, restored, interrupted and disabled-motion entries. */
 internal enum class LaunchPresentation { WAITING_FOR_CALLBACK, EXITING, READY, SKIP }
+
+internal fun initialLaunchPresentation(animate: Boolean, hasNativeSplash: Boolean,
+                                       firstLauncherEntry: Boolean): LaunchPresentation = when {
+    !animate -> LaunchPresentation.SKIP
+    !hasNativeSplash -> LaunchPresentation.READY
+    firstLauncherEntry -> LaunchPresentation.WAITING_FOR_CALLBACK
+    else -> LaunchPresentation.SKIP
+}
 
 @Composable
 internal fun rememberHomeEntrance(animate: Boolean, ready: Boolean, onStarted: () -> Unit,
                                   awaitingCallback: Boolean = false, suppressed: Boolean = false): State<Float> {
     val shouldAnimate = remember { animate }
-    val progress = remember { Animatable(if (shouldAnimate && !awaitingCallback && !suppressed) 0f else 1f) }
+    val progress = remember { Animatable(if (shouldAnimate && !suppressed) 0f else 1f) }
     val latestOnStarted by rememberUpdatedState(onStarted)
+    val latestSuppressed by rememberUpdatedState(suppressed)
+    // SKIP must be visible in the very first draw, not one effect later.
+    val visibleProgress = remember(progress) {
+        derivedStateOf { if (!shouldAnimate || latestSuppressed) 1f else progress.value }
+    }
     LaunchedEffect(progress, ready, awaitingCallback, suppressed) {
         when {
-            !shouldAnimate || awaitingCallback || suppressed -> progress.snapTo(1f)
-            !ready -> progress.snapTo(0f)
+            !shouldAnimate || suppressed -> progress.snapTo(1f)
+            awaitingCallback || !ready -> progress.snapTo(0f)
             else -> {
-                // Both callback transitions can land before a composition;
-                // start at zero even if there was no intervening EXITING frame.
+                // The initial frame was already staged, including if native
+                // ownership and removal were coalesced into one composition.
                 progress.snapTo(0f)
                 latestOnStarted()
                 progress.animateTo(1f, tween(OrganizerMotion.HOME_ENTRANCE_MS, easing = LinearEasing))
@@ -188,7 +203,7 @@ internal fun rememberHomeEntrance(animate: Boolean, ready: Boolean, onStarted: (
             }
         }
     }
-    return progress.asState()
+    return visibleProgress
 }
 
 internal fun Modifier.homeEntrance(progress: State<Float>, group: Int): Modifier = graphicsLayer {
