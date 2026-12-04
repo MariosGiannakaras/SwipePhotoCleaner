@@ -15,8 +15,9 @@ adb shell getprop ro.build.fingerprint
 # API/adb readiness alone did not catch #164's black content and dropped input.
 # Require an independent actual display/touch round trip on every lane first.
 test -s m06fixture/build/outputs/apk/debug/m06fixture-debug.apk
-adb install -r m06fixture/build/outputs/apk/debug/m06fixture-debug.apk
-python3 tools/check-emulator-display.py
+# Let the stock launcher acquire a stable window before even installing the
+# fixture; the package manager must not compete with first-window boot.
+python3 tools/check-emulator-display.py --fixture-apk m06fixture/build/outputs/apk/debug/m06fixture-debug.apk
 printf '%s\n' 'boot:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
 if [[ "$lane" == connected || "$lane" == connected-extra ]]; then
     printf '%s\n' 'connected:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"

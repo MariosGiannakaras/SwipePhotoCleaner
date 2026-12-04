@@ -256,7 +256,7 @@ def emit_failure_diagnostics(frames, samples, events):
         indices = sorted(set(min(len(frames)-1, i*8) for i in range(start, start+6))) if frames else []
         diagnostic_sheet(f"SPC_LAUNCH_DIAG_VIDEO_{group}", [(f"video {i}/15s", frames[i]) for i in indices])
     if samples:
-        origin = events[0][0]
+        origin = events[0][0] if events else samples[0].at
         targets = [-1.0, -.5, -.2, 0, .2, .4, .6, .8, 1, 1.2, 1.5, 2.0]
         nearest = sorted(set(min(range(len(samples)), key=lambda i: abs(samples[i].at-origin-t)) for t in targets))
         for group, start in enumerate((0, 6)):
@@ -338,14 +338,19 @@ def run():
             if not pid.isdecimal():
                 raise AssertionError(f"Missing single organizer process: {pid}")
             trace = adb("logcat", "-d", "-v", "epoch", "-s", "SPC_LAUNCH_MOTION:I", "*:S").decode()
-            events = sequence(trace, pid)
+            adb("pull", RECORDING, str(video))
+            frames = decode_frames(video, root)
+            try:
+                events = sequence(trace, pid)
+            except AssertionError:
+                emit_failure_diagnostics(frames, samples, [])
+                raise
             print("LAUNCH_MOTION_TRACE", events, flush=True)
             adb("shell", "uiautomator", "dump", "/data/local/tmp/spc-launch-home.xml")
             tree = adb("exec-out", "cat", "/data/local/tmp/spc-launch-home.xml").decode()
             if 'text="Folder sorting"' not in tree or 'text="SwipePhotoCleaner"' not in tree:
+                emit_failure_diagnostics(frames, samples, events)
                 raise AssertionError("Actual launch did not reach ready Home")
-            adb("pull", RECORDING, str(video))
-            frames = decode_frames(video, root)
             if len(frames) < 20:
                 raise AssertionError("Cold-launch video too short")
             # Prefer real timestamped native-display evidence. The video

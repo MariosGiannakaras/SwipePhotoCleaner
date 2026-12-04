@@ -43,6 +43,65 @@ def png(image):
 
 
 class DisplayProbeTest(unittest.TestCase):
+    def setUp(self):
+        # Existing tests model the fixture itself; test the launcher preflight
+        # independently with its real function and scripted observations.
+        self.real_launcher_ready = probe.wait_for_launcher_ready
+        patcher = patch.object(probe, "wait_for_launcher_ready")
+        self.launcher_ready = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_launcher_resolution_and_anr_are_not_readiness(self):
+        pkg = "com.google.android.apps.nexuslauncher"
+        output = "priority=0 preferredOrder=0\n" + pkg + "/.NexusLauncherActivity\n"
+        self.assertEqual(probe.resolve_home_package(output), pkg)
+        with self.assertRaises(RuntimeError):
+            probe.resolve_home_package("No activity found")
+        dispatcher = focused_dump(pkg + "/.NexusLauncherActivity").decode()
+        window = f"  mCurrentFocus=Window{{a123 u0 {pkg}/.NexusLauncherActivity}}"
+        self.assertIsNotNone(probe.launcher_signature(window, dispatcher, pkg, "12", "13"))
+        self.assertIsNone(probe.launcher_signature(window.replace(pkg, "other"), dispatcher, pkg, "12", "13"))
+        self.assertIsNone(probe.launcher_signature(window, dispatcher, pkg, "", "13"))
+        with self.assertRaises(RuntimeError):
+            probe.launcher_signature(f"mCurrentFocus=Window{{a123 u0 Application Not Responding: {pkg}}}",
+                                     dispatcher, pkg, "12", "13")
+
+    def test_launcher_waits_for_stable_actual_window_before_fixture(self):
+        pkg = "com.google.android.apps.nexuslauncher"
+        component = pkg + "/.NexusLauncherActivity"
+        window = f"mCurrentFocus=Window{{a123 u0 {component}}}".encode()
+        windows = iter([b"mCurrentFocus=null", window, window, window, window])
+        pids = iter([b"12", b"12", b"14", b"14", b"14"])
+        def fake_adb(*args, **kwargs):
+            if args[:4] == ("shell", "cmd", "package", "resolve-activity"):
+                return component.encode()
+            if args == ("shell", "dumpsys", "window"):
+                return next(windows)
+            if args == ("shell", "dumpsys", "input"):
+                return focused_dump(component)
+            if args == ("shell", "pidof", pkg):
+                return next(pids)
+            if args == ("shell", "pidof", "com.android.systemui"):
+                return b"42"
+            self.fail(f"unexpected adb command: {args}")
+        with patch.object(probe, "adb", side_effect=fake_adb) as adb, \
+             patch.object(probe.time, "monotonic", side_effect=[0, 1, 2, 8, 15, 16]), \
+             patch.object(probe.time, "sleep"), contextlib.redirect_stdout(StringIO()) as output:
+            self.real_launcher_ready()
+        self.assertIn("M07_LAUNCHER_READY=PASS", output.getvalue())
+        self.assertEqual(sum(call.args == ("shell", "dumpsys", "window") for call in adb.call_args_list), 5)
+        self.assertFalse(any(call.args[:2] in (("shell", "am"), ("shell", "input")) for call in adb.call_args_list))
+
+    def test_launcher_anr_stops_before_first_fixture_action(self):
+        self.launcher_ready.side_effect = RuntimeError("HOME: stock launcher/system ANR before fixture")
+        with patch.object(probe, "adb") as adb, patch.object(probe, "diagnostics") as diag, \
+             contextlib.redirect_stdout(StringIO()) as output:
+            with self.assertRaises(SystemExit):
+                probe.probe("fixture.apk")
+        adb.assert_not_called()
+        diag.assert_called_once()
+        self.assertIn("M07_DISPLAY_INPUT_READY=FAIL HOME: stock launcher/system ANR", output.getvalue())
+
     def test_black_content_with_visible_system_bars_fails_both_states(self):
         black = screen((0, 0, 0), bars=True)
         self.assertFalse(probe.content_matches(black, probe.BEFORE))
@@ -74,8 +133,10 @@ class DisplayProbeTest(unittest.TestCase):
         with patch.object(probe, "adb", side_effect=fake_adb), \
              patch.object(probe.time, "monotonic", side_effect=[0, 0, 1, 9, 10]), \
              patch.object(probe.time, "sleep"), contextlib.redirect_stdout(StringIO()) as output:
-            probe.probe()
-        self.assertEqual(calls, [("shell", "am", "force-stop", probe.PACKAGE),
+            probe.probe("fixture.apk")
+        self.launcher_ready.assert_called_once_with()
+        self.assertEqual(calls, [("install", "-r", "fixture.apk"),
+                                ("shell", "am", "force-stop", probe.PACKAGE),
                                 ("shell", "am", "start", "-W", "-n", probe.COMPONENT),
                                 ("exec-out", "screencap", "-p"),
                                 ("shell", "dumpsys", "input"),

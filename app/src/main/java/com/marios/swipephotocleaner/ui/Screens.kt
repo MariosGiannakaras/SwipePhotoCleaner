@@ -200,10 +200,13 @@ fun HomeScreen(
     onReviewMoves: () -> Unit = { onReview(null, false) },
     animateEntrance: Boolean = false,
     entranceReady: Boolean = true,
+    entranceAwaitingCallback: Boolean = false,
+    entranceSuppressed: Boolean = false,
     animateStorage: Boolean = true,
     onEntranceStarted: () -> Unit = {}
 ) {
-    val entrance = rememberHomeEntrance(animateEntrance, entranceReady, onEntranceStarted)
+    val entrance = rememberHomeEntrance(animateEntrance, entranceReady, onEntranceStarted,
+        awaitingCallback = entranceAwaitingCallback, suppressed = entranceSuppressed)
     val actionablePending = remember(pending) { pending.filterNot { it.archivedUnresolved } }
     val archivedCount = pending.size - actionablePending.size
     val activePaths = remember(pairs) { pairs.flatMap { it.destinationPaths() }.toSet() }

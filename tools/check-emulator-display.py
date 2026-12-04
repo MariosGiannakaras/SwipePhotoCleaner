@@ -59,12 +59,8 @@ def wait_for_content(expected, phase, seconds=20):
         time.sleep(0.5)
 
 
-def focused_probe_entry(dump):
-    """Return the exact focused dispatcher entry on display 0.
-
-    WindowManager focus alone and an already-rendered frame do not establish
-    that the InputDispatcher is ready to route the one probe touch.
-    """
+def focused_window_entry(dump, pattern):
+    """Return the actual focused dispatcher entry on display 0."""
     if not re.search(r"(?m)^\s*DispatchEnabled:\s*true\s*$", dump):
         return None
     if not re.search(r"(?m)^\s*DispatchFrozen:\s*false\s*$", dump):
@@ -79,15 +75,72 @@ def focused_probe_entry(dump):
                 continue
             if len(entry) - len(entry.lstrip()) <= indentation:
                 break
-            if re.search(r"\bdisplayId\s*=\s*0\b", entry) and re.search(
-                re.escape(PACKAGE) + r"/(?:" + re.escape(PACKAGE) + r"\.|\.)?DisplayProbeActivity(?:['\s}\]]|$)", entry
-            ):
+            if re.search(r"\bdisplayId\s*=\s*0\b", entry) and re.search(pattern, entry):
                 return entry.strip()
     return None
 
 
+def focused_probe_entry(dump):
+    return focused_window_entry(dump, re.escape(PACKAGE) + r"/(?:" +
+                                re.escape(PACKAGE) + r"\.|\.)?DisplayProbeActivity(?:['\s}\]]|$)")
+
+
 def focused_on_probe(dump):
     return focused_probe_entry(dump) is not None
+
+
+def resolve_home_package(output):
+    components = [line.strip() for line in output.splitlines()
+                  if re.fullmatch(r"[a-zA-Z0-9._]+/[a-zA-Z0-9._$]+", line.strip())]
+    if len(components) != 1:
+        raise RuntimeError(f"HOME: could not resolve one launcher component: {output[-400:]}")
+    return components[0].split("/")[0]
+
+
+def launcher_signature(windows, dispatcher, package, launcher_pid, systemui_pid):
+    # The stock launcher can own an ANR dialog or still be creating its first
+    # window even after sys.boot_completed. Never dismiss or ignore it.
+    if any("Application Not Responding:" in line for line in windows.splitlines()
+           if "mCurrentFocus" in line):
+        raise RuntimeError("HOME: stock launcher/system ANR before fixture")
+    focus = re.search(r"(?m)^\s*mCurrentFocus=([^\r\n]+)", windows)
+    if not focus or not re.search(re.escape(package) + r"/", focus[1]):
+        return None
+    entry = focused_window_entry(dispatcher, re.escape(package) + r"/")
+    if entry is None or any(not re.fullmatch(r"[1-9][0-9]*", pid)
+                            for pid in (launcher_pid, systemui_pid)):
+        return None
+    return focus[1], entry, launcher_pid, systemui_pid
+
+
+def wait_for_launcher_ready(seconds=90, stable_seconds=8):
+    package = resolve_home_package(adb("shell", "cmd", "package", "resolve-activity", "--brief",
+        "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME").decode())
+    deadline = time.monotonic() + seconds
+    previous = None
+    stable_since = None
+    while True:
+        windows = adb("shell", "dumpsys", "window").decode(errors="replace")
+        dispatcher = adb("shell", "dumpsys", "input").decode(errors="replace")
+        pids = []
+        for name in (package, "com.android.systemui"):
+            try:
+                pids.append(adb("shell", "pidof", name).decode().strip())
+            except subprocess.CalledProcessError:
+                pids.append("")
+        signature = launcher_signature(windows, dispatcher, package, *pids)
+        now = time.monotonic()
+        if signature is None:
+            stable_since = None
+        elif signature != previous or stable_since is None:
+            stable_since = now
+        if signature is not None and now - stable_since >= stable_seconds:
+            print(f"M07_LAUNCHER_READY=PASS package={package} stable={now-stable_since:.2f}s", flush=True)
+            return
+        previous = signature
+        if now >= deadline:
+            raise RuntimeError("HOME: launcher did not present a stable input window")
+        time.sleep(1)
 
 
 def ready_signature(dump, system_ui_pid):
@@ -167,8 +220,13 @@ def diagnostics():
     print("M07_DISPLAY_DIAGNOSTICS_END", flush=True)
 
 
-def probe():
+def probe(fixture_apk=None):
     try:
+        # Before any fixture launch/input, let Android complete the REAL
+        # launcher first-window boot. No retry, force-close or ANR dismissal.
+        wait_for_launcher_ready()
+        if fixture_apk is not None:
+            adb("install", "-r", fixture_apk, timeout=60)
         adb("shell", "am", "force-stop", PACKAGE)
         result = adb("shell", "am", "start", "-W", "-n", COMPONENT).decode(errors="replace")
         if "Status: ok" not in result.splitlines():
@@ -189,7 +247,9 @@ def probe():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--diagnostics-only", action="store_true")
-    if parser.parse_args().diagnostics_only:
+    parser.add_argument("--fixture-apk", help="Install the disposable fixture after launcher readiness")
+    args = parser.parse_args()
+    if args.diagnostics_only:
         diagnostics()
     else:
-        probe()
+        probe(args.fixture_apk)

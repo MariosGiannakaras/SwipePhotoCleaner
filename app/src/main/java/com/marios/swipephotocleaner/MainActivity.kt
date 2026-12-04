@@ -69,39 +69,40 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 
 class MainActivity : ComponentActivity() {
-    // This is a presentation signal, never a permission, Room or navigation gate.
-    private var launchPresentationReady by mutableStateOf(false)
+    // Presentation only; never delay permission, Room, layout or navigation.
+    private var launchPresentation by mutableStateOf(LaunchPresentation.WAITING_FOR_CALLBACK)
     private var finishSplashExit: (() -> Unit)? = null
-    private var splashCallbackReceived = false
-    private val launchFallback = Runnable {
-        // Some warm/embedded launches have no OS splash callback. The first
-        // focused frame may still be covered, so give the callback one bounded
-        // exit interval to arrive. No interaction or data loading is delayed.
-        if (!splashCallbackReceived) launchPresentationReady = true
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val animate = savedInstanceState == null && Build.VERSION.SDK_INT >= 31 &&
-            ValueAnimator.areAnimatorsEnabled()
-        launchPresentationReady = !animate
+        val animate = savedInstanceState == null && ValueAnimator.areAnimatorsEnabled()
+        launchPresentation = when {
+            !animate -> LaunchPresentation.SKIP
+            Build.VERSION.SDK_INT >= 31 -> LaunchPresentation.WAITING_FOR_CALLBACK
+            else -> LaunchPresentation.READY
+        }
         if (animate && Build.VERSION.SDK_INT >= 31) {
             splashScreen.setOnExitAnimationListener { splash ->
-                splashCallbackReceived = true
-                window.decorView.removeCallbacks(launchFallback)
-                animateSplashExit(splash)
+                // Focus may precede the platform callback by arbitrarily many
+                // frames. Only actual ownership of the splash arms the clock.
+                if (launchPresentation != LaunchPresentation.WAITING_FOR_CALLBACK) {
+                    splash.remove()
+                } else {
+                    launchPresentation = LaunchPresentation.EXITING
+                    animateSplashExit(splash)
+                }
             }
         }
         // API 35 enforces edge-to-edge; opt in consistently on older devices.
         enableEdgeToEdge()
-        setContent { SwipePhotoCleanerRoot(launchPresentationReady = launchPresentationReady) }
+        setContent { SwipePhotoCleanerRoot(launchPresentation = launchPresentation) }
     }
 
     @android.annotation.TargetApi(31)
     private fun animateSplashExit(splash: SplashScreenView) {
         if (isFinishing || isDestroyed || !ValueAnimator.areAnimatorsEnabled()) {
             splash.remove()
-            launchPresentationReady = true
+            launchPresentation = LaunchPresentation.SKIP
             return
         }
         // Keep the system-owned splash, do not insert a second splash route or
@@ -121,8 +122,10 @@ class MainActivity : ComponentActivity() {
                 splash.animate().setListener(null).cancel()
                 icon?.animate()?.cancel()
                 splash.remove()
-                launchPresentationReady = true
                 android.util.Log.i("SPC_LAUNCH_MOTION", "SPLASH_EXIT_END")
+                if (launchPresentation == LaunchPresentation.EXITING) {
+                    launchPresentation = LaunchPresentation.READY
+                }
             }
         }
         finishSplashExit = finish
@@ -137,25 +140,16 @@ class MainActivity : ComponentActivity() {
             }).start()
     }
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && !launchPresentationReady && !splashCallbackReceived) {
-            window.decorView.removeCallbacks(launchFallback)
-            window.decorView.postDelayed(launchFallback, OrganizerMotion.SPLASH_EXIT_MS.toLong() + 32L)
-        }
-    }
-
     override fun onStop() {
-        // An interrupted launch must not retain an overlay or replay motion.
-        window.decorView.removeCallbacks(launchFallback)
+        // Interrupted or restored launches must not retain an overlay or replay motion.
+        launchPresentation = LaunchPresentation.SKIP
         finishSplashExit?.invoke()
         if (Build.VERSION.SDK_INT >= 31) splashScreen.clearOnExitAnimationListener()
-        launchPresentationReady = true
         super.onStop()
     }
 
     override fun onDestroy() {
-        window.decorView.removeCallbacks(launchFallback)
+        launchPresentation = LaunchPresentation.SKIP
         finishSplashExit?.invoke()
         if (Build.VERSION.SDK_INT >= 31) splashScreen.clearOnExitAnimationListener()
         super.onDestroy()
@@ -163,8 +157,9 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel(), launchPresentationReady: Boolean = true) {
-    TransientCompareState { holder -> SwipePhotoCleanerContent(vm, holder, launchPresentationReady) }
+internal fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel(),
+                                   launchPresentation: LaunchPresentation = LaunchPresentation.READY) {
+    TransientCompareState { holder -> SwipePhotoCleanerContent(vm, holder, launchPresentation) }
 }
 
 internal const val COMPARE_STATE_KEY = "compare"
@@ -186,7 +181,7 @@ internal fun TransientCompareState(content: @Composable (SaveableStateHolder) ->
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder: SaveableStateHolder,
-                                   launchPresentationReady: Boolean) {
+                                   launchPresentation: LaunchPresentation) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     var appearance by remember { mutableStateOf(AppearancePreferences.read(context)) }
@@ -603,7 +598,9 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onDismissBatchReceipt = vm::dismissBatchReceipt,
                                 aliases = aliases,
                                 animateEntrance = !homeEntrancePlayed,
-                                entranceReady = launchPresentationReady,
+                                entranceReady = launchPresentation == LaunchPresentation.READY,
+                                entranceAwaitingCallback = launchPresentation == LaunchPresentation.WAITING_FOR_CALLBACK,
+                                entranceSuppressed = launchPresentation == LaunchPresentation.SKIP,
                                 animateStorage = access == MediaAccess.FULL && videoAccess == MediaAccess.FULL &&
                                     (storageUsage.disk != null || storageUsage.diskLoading) &&
                                     !(galleryCurrent && (snapshot.photoFailed || snapshot.videoFailed)),

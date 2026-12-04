@@ -78,6 +78,7 @@ class HomeMotionDeviceTest {
         }
         val visible = mutableStateOf(true)
         val presented = mutableStateOf(false)
+        val awaitingCallback = mutableStateOf(true)
         val played = mutableStateOf(false)
         val pairs = mutableStateOf(listOf(FolderPair(42, "Pictures/A/", "Pictures/B/")))
         var starts = 0; var taps = 0
@@ -96,6 +97,7 @@ class HomeMotionDeviceTest {
                             onSettings = {}, onReorder = { _, done -> done(true) },
                             animateEntrance = !played.value,
                             entranceReady = presented.value,
+                            entranceAwaitingCallback = awaitingCallback.value,
                             onEntranceStarted = { starts++; played.value = true }, storageHeader = {
                                 StorageUsageHeader(HomeStorage(DiskUsage(128_000_000_000, 64_000_000_000), false,
                                     StorageUsage(categories, categories)), MediaAccess.FULL, MediaAccess.FULL,
@@ -104,8 +106,12 @@ class HomeMotionDeviceTest {
                     }
                 }
             }
-            // The real root can be composed while Android still presents its
-            // launch window. More than a full timeline must pass without consuming it.
+            // A missing/late Android callback must not dim or consume Home.
+            // Simulate #190: focus can precede callback by more than 1s.
+            compose.mainClock.advanceTimeBy(1500)
+            compose.runOnIdle { assertEquals(0, starts) }
+            val awaiting = capture("home-entrance-awaiting-callback")
+            compose.runOnIdle { awaitingCallback.value = false }
             compose.mainClock.advanceTimeBy(700)
             compose.runOnIdle { assertEquals(0, starts); presented.value = true }
             compose.mainClock.advanceTimeBy(80)
@@ -128,10 +134,11 @@ class HomeMotionDeviceTest {
                 val shift = earlyBounds.top - settledBounds.top
                 assertTrue("Only the bounded entrance layer may move: $shift",
                     shift >= 0f && shift <= with(compose.density) { 8.dp.toPx() } + 1f)
+                assertTrue("No-splash Home stays fully visible", delta(awaiting, settled) < 0.2)
                 assertTrue("Actual animated Home must differ from settled pixels", delta(early, settled) > 0.5)
                 assertTrue("Stagger must still be visibly progressing", delta(early, middle) > 0.5)
                 assertTrue("Middle must differ from settled frame", delta(middle, settled) > 0.2)
-            } finally { early.recycle(); middle.recycle(); settled.recycle() }
+            } finally { awaiting.recycle(); early.recycle(); middle.recycle(); settled.recycle() }
             // Expanded storage uses its existing control; verify measured breakdown,
             // explicit category keys, and reversible disclosure on actual UI.
             val details = compose.onNodeWithTag("storageDetails")

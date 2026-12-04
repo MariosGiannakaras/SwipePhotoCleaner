@@ -164,19 +164,28 @@ internal fun homeEntranceAlpha(progress: Float, group: Int): Float =
     OrganizerMotion.HOME_START_ALPHA + (1f - OrganizerMotion.HOME_START_ALPHA) *
         homeEntranceFraction(progress, group)
 
+/** No clock runs before actual native splash ownership. If Android does not
+ * deliver a splash callback (a warm/embedded entry), Home simply stays visible. */
+internal enum class LaunchPresentation { WAITING_FOR_CALLBACK, EXITING, READY, SKIP }
+
 @Composable
-internal fun rememberHomeEntrance(animate: Boolean, ready: Boolean, onStarted: () -> Unit): State<Float> {
-    // Readiness can change after the composition first exists behind the system
-    // splash. Never consume the entrance clock there. The saved one-shot flag
-    // is recorded only when the visible entrance actually starts.
+internal fun rememberHomeEntrance(animate: Boolean, ready: Boolean, onStarted: () -> Unit,
+                                  awaitingCallback: Boolean = false, suppressed: Boolean = false): State<Float> {
     val shouldAnimate = remember { animate }
-    val progress = remember { Animatable(if (shouldAnimate) 0f else 1f) }
+    val progress = remember { Animatable(if (shouldAnimate && !awaitingCallback && !suppressed) 0f else 1f) }
     val latestOnStarted by rememberUpdatedState(onStarted)
-    LaunchedEffect(progress, ready) {
-        if (shouldAnimate && ready) {
-            latestOnStarted()
-            progress.animateTo(1f, tween(OrganizerMotion.HOME_ENTRANCE_MS, easing = LinearEasing))
-            android.util.Log.i("SPC_LAUNCH_MOTION", "HOME_ENTRANCE_END")
+    LaunchedEffect(progress, ready, awaitingCallback, suppressed) {
+        when {
+            !shouldAnimate || awaitingCallback || suppressed -> progress.snapTo(1f)
+            !ready -> progress.snapTo(0f)
+            else -> {
+                // Both callback transitions can land before a composition;
+                // start at zero even if there was no intervening EXITING frame.
+                progress.snapTo(0f)
+                latestOnStarted()
+                progress.animateTo(1f, tween(OrganizerMotion.HOME_ENTRANCE_MS, easing = LinearEasing))
+                android.util.Log.i("SPC_LAUNCH_MOTION", "HOME_ENTRANCE_END")
+            }
         }
     }
     return progress.asState()

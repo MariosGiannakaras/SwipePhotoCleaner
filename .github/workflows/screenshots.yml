@@ -243,6 +243,19 @@ jobs:
       - name: Verify actual ephemeral debug APK manifest
         if: github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected'
         run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 12 --version 0.1.11 --debug
+      - name: Select emulator CPU count from available host cores
+        if: github.ref == 'refs/heads/ci-emulator'
+        id: emulator_cpu
+        shell: bash
+        run: |
+          set -euo pipefail
+          available="$(nproc)"
+          [[ "$available" =~ ^[0-9]+$ ]] && (( available >= 2 ))
+          # The stock launcher hit a boot ANR at the default two guest cores.
+          # Use available parallelism without oversubscribing smaller runners.
+          cores=$(( available < 4 ? available : 4 ))
+          printf 'cores=%s\n' "$cores" >> "$GITHUB_OUTPUT"
+          echo "Emulator guest cores=$cores of $available available host cores"
       - name: Run on actual Android 37 MediaStore in disposable emulator
         if: github.ref == 'refs/heads/ci-emulator'
         uses: reactivecircus/android-emulator-runner@v2
@@ -256,6 +269,7 @@ jobs:
           target: ${{ steps.android17_image.outputs.target }}
           arch: x86_64
           profile: pixel_7
+          cores: ${{ steps.emulator_cpu.outputs.cores }}
           ram-size: 4096M
           disable-animations: true
           # Pin direct SwiftShader GLES instead of automatic software/ANGLE selection.
