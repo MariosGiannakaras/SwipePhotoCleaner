@@ -1919,7 +1919,8 @@ fun ReviewScreen(
                     if (selectedRows.map { it.target to it.destinationPath }.distinct().size > 1)
                         Text("Use Filters to select one destination at a time.", style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("${selectedRows.size} selected", style = MaterialTheme.typography.labelMedium)
+                        Text("${selectedRows.size} selected", Modifier.testTag("reviewSelectionCount"),
+                            style = MaterialTheme.typography.labelMedium)
                         Text("Selected size: " + Formatter.formatShortFileSize(context, selectedBytes) +
                             if (selectedUnknown) " + unknown size" else "",
                             modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)

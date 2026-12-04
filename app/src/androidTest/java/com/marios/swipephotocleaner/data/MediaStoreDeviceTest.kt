@@ -1515,9 +1515,13 @@ class MediaStoreDeviceTest {
         verifyPixels: Boolean = false
     ) {
         val deadline = SystemClock.uptimeMillis() + 15_000
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         var diagnostic = "No stable tile sample"
         do {
             try {
+                // Invalidate cached virtual descendants, particularly
+                // across all-selected -> cleared and filter changes.
+                freshNativeRoot(automation)?.recycle()
                 val tiles = reviewTiles(device)
                 val missing = expected.keys - tiles.keys
                 val mismatched = expected.filter { (uri, checked) ->
@@ -1814,7 +1818,7 @@ class MediaStoreDeviceTest {
         // UIAutomator 2.3's By.checked uses the deprecated boolean
         // API. Query the actual API-36+ tri-state accessibility node
         // by stable resource name, not a possibly merged description.
-        fun inspect(node: AccessibilityNodeInfo): Pair<Int, Int>? {
+        fun inspect(node: AccessibilityNodeInfo): Rect? {
             if (node.viewIdResourceName == "reviewSelectAll") {
                 // A traversal may return a cached virtual node even
                 // after the text/count has recomposed. Refresh from
@@ -1837,11 +1841,13 @@ class MediaStoreDeviceTest {
                 // values; partial also verifies each tile below.
                 val checkedStateMatches = state == expected ||
                     (partial && state == AccessibilityNodeInfo.CHECKED_STATE_FALSE)
-                if (node.isCheckable && node.isEnabled && node.isClickable &&
+                if (node.isCheckable && node.isEnabled && node.isClickable && node.isVisibleToUser &&
                     checkedStateMatches && node.stateDescription?.toString() == description) {
                     val bounds = Rect()
                     node.getBoundsInScreen(bounds)
-                    if (!bounds.isEmpty) return bounds.centerX() to bounds.centerY()
+                    if (!bounds.isEmpty && bounds.left >= 0 && bounds.top >= 0 &&
+                        bounds.right <= device.displayWidth && bounds.bottom <= device.displayHeight)
+                        return bounds
                 }
             }
             for (i in 0 until node.childCount) {
@@ -1851,10 +1857,17 @@ class MediaStoreDeviceTest {
             }
             return null
         }
+        var previous: Rect? = null
+        var stableSince = 0L
         do {
             val root = freshNativeRoot(automation)
-            if (root != null) try { inspect(root)?.let { return it } }
-            finally { root.recycle() }
+            val bounds = if (root != null) try { inspect(root) }
+                finally { root.recycle() } else null
+            val now = SystemClock.uptimeMillis()
+            if (bounds != null) {
+                if (bounds != previous) { previous = bounds; stableSince = now }
+                if (now - stableSince >= 300L) return bounds.centerX() to bounds.centerY()
+            } else previous = null
             SystemClock.sleep(150)
         } while (SystemClock.uptimeMillis() < deadline)
         runCatching { captureVisualEvidence("review-select-all-diagnostic", awaitIdle = false) }
@@ -1863,7 +1876,59 @@ class MediaStoreDeviceTest {
     }
     private fun clickReviewSelectAll(device: UiDevice, checked: Boolean, partial: Boolean = false) {
         val (x, y) = awaitReviewSelectAllState(device, checked, partial)
+        println("M07_REVIEW_SELECT_ALL_INPUT checked=$checked partial=$partial x=$x y=$y")
         assertTrue("Select-all input did not reach accessible control", device.click(x, y))
+    }
+
+    /** The count is a real visible label, not a clickable action. Require
+     * selection mode AND its fresh, tagged exact native text; the callers
+     * independently verify actual checked URIs/glyphs and execute state. */
+    private fun awaitReviewSelectionCount(device: UiDevice, count: Int) {
+        val label = "$count selected"
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        var diagnostic = "count node missing"
+        fun inspect(node: AccessibilityNodeInfo): Rect? {
+            if (node.viewIdResourceName == "reviewSelectionCount") {
+                if (!node.refresh() || node.viewIdResourceName != "reviewSelectionCount") {
+                    diagnostic = "count node replaced during refresh"
+                    return null
+                }
+                val bounds = Rect().also { node.getBoundsInScreen(it) }
+                diagnostic = "text=${node.text}, visible=${node.isVisibleToUser}, bounds=$bounds"
+                if (node.text?.toString() == label && node.isVisibleToUser &&
+                    !bounds.isEmpty && bounds.left >= 0 && bounds.top >= 0 &&
+                    bounds.right <= device.displayWidth && bounds.bottom <= device.displayHeight)
+                    return bounds
+            }
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                try { inspect(child)?.let { return it } }
+                finally { child.recycle() }
+            }
+            return null
+        }
+        try {
+            awaitNativeAction(device, "reviewSelectionToggle", "Done", enabled = true, stableForMs = 300L)
+            val deadline = SystemClock.uptimeMillis() + 15_000L
+            var prior: Rect? = null
+            var stableSince = 0L
+            do {
+                val root = freshNativeRoot(automation)
+                val bounds = if (root != null) try { inspect(root) }
+                    finally { root.recycle() } else null
+                val now = SystemClock.uptimeMillis()
+                if (bounds != null) {
+                    if (prior != bounds) { prior = bounds; stableSince = now }
+                    if (now - stableSince >= 300L) return
+                } else prior = null
+                SystemClock.sleep(150)
+            } while (SystemClock.uptimeMillis() < deadline)
+            throw AssertionError("Expected visible exactly $label in selection mode; $diagnostic")
+        } catch (failure: AssertionError) {
+            runCatching { captureVisualEvidence("review-select-all-diagnostic", awaitIdle = false) }
+            throw AssertionError(failure.message + "; " + foregroundSnapshot(device) + "; " +
+                nativeWindowEvidence("reviewSelection", "reviewSelectAll", "reviewExecute", "reviewTile:"), failure)
+        }
     }
 
     private fun awaitReviewExecute(
@@ -2033,34 +2098,36 @@ class MediaStoreDeviceTest {
                     device.wait(Until.findObject(By.text("7 pending photos")), 12_000))
                 awaitDecodedContrastTiles(device, expectedSolidTiles, patterned.toString())
                 captureVisualEvidence("review-multi")
-                val select = device.wait(Until.findObject(By.text("Select")), 10_000)
-                assertNotNull("Review selection control missing", select)
-                select!!.click()
+                awaitNativeAction(device, "reviewSelectionToggle", "Select", enabled = true, stableForMs = 300L).let {
+                    assertTrue(device.click(it.first, it.second))
+                }
+                awaitReviewSelectionCount(device, 0)
                 awaitReviewExecute(device, isTrash = false, count = 0)
                 clickReviewSelectAll(device, false)
-                assertNotNull("Seven selected decisions not reflected by UI",
-                    device.wait(Until.findObject(By.text("7 selected")), 10_000))
+                awaitReviewSelectionCount(device, 7)
                 // Independently verify all seven actual tiles before requiring
                 // the native aggregate checked state and clicking deselect.
                 awaitReviewCheckedTiles(device, photos.associate { it.toString() to true },
                     verifyPixels = true)
                 awaitReviewExecute(device, isTrash = false, count = 7)
                 clickReviewSelectAll(device, true)
-                assertNotNull("Deselect all must keep selection mode and clear the entire selection",
-                    device.wait(Until.findObject(By.text("0 selected")), 8_000))
+                // Independently establish the actual rendered result before
+                // the summary label, so absence of a virtual Text node
+                // cannot obscure whether deselection really succeeded.
                 awaitReviewCheckedTiles(device, photos.associate { it.toString() to false },
                     verifyPixels = true)
                 awaitReviewSelectAllState(device, false)
                 awaitReviewExecute(device, isTrash = false, count = 0)
+                println("M07_REVIEW_DESELECT_RESULT all seven URI tiles unchecked, rendered badges absent, Move (0) disabled")
+                awaitReviewSelectionCount(device, 0)
                 requireNotNull(device.wait(
                     Until.findObject(By.res("reviewTile:${photos.first()}")), 8_000)).click()
-                assertNotNull("Partial selection must stay actionable",
-                    device.wait(Until.findObject(By.text("1 selected")), 8_000))
+                awaitReviewSelectionCount(device, 1)
                 awaitReviewCheckedTiles(device,
                     photos.associate { it.toString() to (it == photos.first()) }, verifyPixels = true)
                 awaitReviewExecute(device, isTrash = false, count = 1)
                 clickReviewSelectAll(device, false, partial = true)
-                assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
+                awaitReviewSelectionCount(device, 7)
                 // Verify the actual selected tiles first, then the freshly
                 // queried aggregate accessibility node. Do not pass or publish
                 // the required frame if either oracle disagrees.
@@ -2082,7 +2149,7 @@ class MediaStoreDeviceTest {
                 }
                 editFilters()
                 requireNotNull(device.wait(Until.findObject(By.text("Cancel")), 8_000)).click()
-                requireNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
+                awaitReviewSelectionCount(device, 7)
                 awaitReviewCheckedTiles(device, photos.associate { it.toString() to true }, verifyPixels = true)
                 editFilters()
                 captureVisualEvidence("review-filter-editor")
@@ -2090,10 +2157,10 @@ class MediaStoreDeviceTest {
                 assertTrue(device.click(apply.first, apply.second))
                 requireNotNull(device.wait(Until.findObject(By.text("1 pending photo")), 8_000))
                 requireNotNull(device.wait(Until.findObject(By.text("1 of 7")), 8_000))
-                requireNotNull(device.wait(Until.findObject(By.text("0 selected")), 8_000))
+                awaitReviewSelectionCount(device, 0)
                 awaitReviewExecute(device, isTrash = false, count = 0)
                 clickReviewSelectAll(device, false)
-                requireNotNull(device.wait(Until.findObject(By.text("1 selected")), 8_000))
+                awaitReviewSelectionCount(device, 1)
                 awaitReviewCheckedTiles(device, mapOf(patterned.toString() to true), verifyPixels = true)
                 assertEquals("Filtered grid must expose only the matching photo",
                     setOf(patterned.toString()), reviewTiles(device).keys)
@@ -2106,7 +2173,7 @@ class MediaStoreDeviceTest {
                 val reset = awaitNativeAction(device, "reviewApplyFilters", "Apply", enabled = true)
                 assertTrue(device.click(reset.first, reset.second))
                 requireNotNull(device.wait(Until.findObject(By.text("7 pending photos")), 8_000))
-                requireNotNull(device.wait(Until.findObject(By.text("0 selected")), 8_000))
+                awaitReviewSelectionCount(device, 0)
                 awaitNativeAction(device, "reviewFilters", "Filters", enabled = true,
                     expectedState = "No filters applied", minTargetDp = 48)
                 awaitReviewCheckedTiles(device, photos.associate { it.toString() to false }, verifyPixels = true)
@@ -2133,10 +2200,13 @@ class MediaStoreDeviceTest {
                 ActivityScenario.launch(MainActivity::class.java).use {
                     awaitStableHomeControl(device, By.res("folderPreview:$rightPath"), "Synthetic destination").click()
                     assertNotNull(device.wait(Until.findObject(By.text("7 pending photos")), 12_000))
-                    requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
+                    awaitNativeAction(device, "reviewSelectionToggle", "Select", enabled = true, stableForMs = 300L).let {
+                        assertTrue(device.click(it.first, it.second))
+                    }
+                    awaitReviewSelectionCount(device, 0)
                     awaitReviewExecute(device, isTrash = false, count = 0)
                     clickReviewSelectAll(device, false)
-                    assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
+                    awaitReviewSelectionCount(device, 7)
                     awaitReviewCheckedTiles(device, photos.associate { it.toString() to true }, verifyPixels = true)
                     awaitReviewSelectAllState(device, true)
                     awaitDecodedContrastTiles(device, expectedSolidTiles, patterned.toString())
@@ -2157,7 +2227,7 @@ class MediaStoreDeviceTest {
                         captureVisualEvidence("review-compact-confirmation")
                         val cancel = awaitNativeAction(device, "reviewConfirmCancel", "Cancel", enabled = true, stableForMs = 300)
                         assertTrue("Compact Cancel must receive real touch", device.click(cancel.first, cancel.second))
-                        assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
+                        awaitReviewSelectionCount(device, 7)
                         awaitReviewExecute(device, isTrash = false, count = 7)
                     } catch (failure: AssertionError) {
                         runCatching { captureVisualEvidence("review-compact-confirmation-diagnostic", awaitIdle = false) }
@@ -2178,10 +2248,13 @@ class MediaStoreDeviceTest {
                 ActivityScenario.launch(MainActivity::class.java).use {
                     awaitStableHomeControl(device, By.res("folderPreview:$rightPath"), "Synthetic destination").click()
                     assertNotNull(device.wait(Until.findObject(By.text("7 pending photos")), 12_000))
-                    requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
+                    awaitNativeAction(device, "reviewSelectionToggle", "Select", enabled = true, stableForMs = 300L).let {
+                        assertTrue(device.click(it.first, it.second))
+                    }
+                    awaitReviewSelectionCount(device, 0)
                     awaitReviewExecute(device, isTrash = false, count = 0)
                     clickReviewSelectAll(device, false)
-                    assertNotNull(device.wait(Until.findObject(By.text("7 selected")), 8_000))
+                    awaitReviewSelectionCount(device, 7)
                     awaitExpandedSelectedUris(device, photos.map { it.toString() }.toSet())
                     awaitReviewSelectAllState(device, true)
                     awaitReviewExecute(device, isTrash = false, count = 7)
@@ -2301,7 +2374,7 @@ class MediaStoreDeviceTest {
                     assertTrue(device.click(it.first, it.second))
                 }
                 clickReviewSelectAll(device, false)
-                expect("1 selected")
+                awaitReviewSelectionCount(device, 1)
                 awaitReviewCheckedTiles(device, mapOf(panorama.toString() to true))
                 awaitNativeAction(device, "reviewMoreActions", "More selection actions", enabled = true, stableForMs = 300L).let {
                     assertTrue(device.click(it.first, it.second))
@@ -2314,7 +2387,7 @@ class MediaStoreDeviceTest {
                 expect("New folder path")
                 captureVisualEvidence("review-change-destination")
                 click("Cancel")
-                expect("1 selected")
+                awaitReviewSelectionCount(device, 1)
                 assertEquals(pair.rightPath, dao.pendingFor(panorama.toString())?.destinationPath)
                 awaitNativeAction(device, "reviewMoreActions", "More selection actions", enabled = true, stableForMs = 300L).let {
                     assertTrue(device.click(it.first, it.second))
@@ -2335,7 +2408,7 @@ class MediaStoreDeviceTest {
                     assertTrue(device.click(it.first, it.second))
                 }
                 clickReviewSelectAll(device, false)
-                expect("2 selected")
+                awaitReviewSelectionCount(device, 2)
                 awaitReviewCheckedTiles(device, photos.associate { it.toString() to true })
                 awaitNativeAction(device, "reviewMoreActions", "More selection actions", enabled = true, stableForMs = 300L).let {
                     assertTrue(device.click(it.first, it.second))
@@ -2347,7 +2420,7 @@ class MediaStoreDeviceTest {
                 // Bulk removal must be cancellable without losing reviewed work.
                 click("Cancel")
                 expect("2 pending photos")
-                expect("2 selected")
+                awaitReviewSelectionCount(device, 2)
                 assertEquals(pair.leftPath, dao.pendingFor(portrait.toString())?.destinationPath)
                 assertEquals(pair.leftPath, dao.pendingFor(panorama.toString())?.destinationPath)
                 awaitNativeAction(device, "reviewMoreActions", "More selection actions", enabled = true, stableForMs = 300L).let {
