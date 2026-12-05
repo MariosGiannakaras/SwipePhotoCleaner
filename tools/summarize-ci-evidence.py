@@ -23,6 +23,8 @@ ANDROID_STAGES = (
     "selected", "revoke", "live_revoke", "screenshots",
 )
 CONNECTED_STAGES = ("boot", "connected", "screenshots")
+MOTION_STAGES = ("boot", "calibration", "connected", "screenshots")
+MOTION_LAUNCH_STAGES = ("launch",)
 NATIVE_STAGES = ("boot", "prepare", "force_stop", "three_photo", "pre_provider",
                  "selected", "revoke", "live_revoke", "screenshots")
 # Only code identifiers and a source line derived from the synthetic JUnit
@@ -74,7 +76,7 @@ def stage_evidence(path, stages=ANDROID_STAGES):
 
 def run(args):
     if args.mode == "native":
-        stages, ok = stage_evidence(args.stages, NATIVE_STAGES)
+        stages, ok = stage_evidence(args.stages, MOTION_LAUNCH_STAGES if args.stage_profile == "motion-launch" else NATIVE_STAGES)
         emit(args.output, "stages", stages)
         return 0 if ok else 1
     reports = sorted(args.reports.rglob("TEST-*.xml"))
@@ -152,10 +154,11 @@ def run(args):
     emit(args.output, "cases", " ".join(f"{k}={v}" for k, v in case_result.items()))
     ok = ok and all(value == "PASS" for value in case_result.values())
     if args.mode == "android":
-        stages, stages_ok = stage_evidence(args.stages, CONNECTED_STAGES if args.lane == "connected" else ANDROID_STAGES)
+        stages, stages_ok = stage_evidence(args.stages, MOTION_STAGES if args.shard == "motion" else
+                                           CONNECTED_STAGES if args.lane == "connected" else ANDROID_STAGES)
         emit(args.output, "stages", stages)
         ok = ok and stages_ok
-        if args.shard == "connected-extra":
+        if args.shard in ("connected-extra", "motion"):
             return 0 if ok else 1
         trace = args.trace.read_text(encoding="utf-8", errors="replace") if args.trace.is_file() else ""
         matches = PERF.findall(trace)
@@ -183,6 +186,7 @@ if __name__ == "__main__":
     parser.add_argument("--sources", type=Path, help="Verify exact JVM or connected Android test inventory")
     parser.add_argument("--trace", type=Path)
     parser.add_argument("--stages", type=Path)
+    parser.add_argument("--stage-profile", choices=("recovery", "motion-launch"), default="recovery")
     parser.add_argument("--output", type=Path, default=os.environ.get("GITHUB_OUTPUT"))
     args = parser.parse_args()
     if (args.output is None or (args.mode != "native" and args.reports is None)
@@ -194,6 +198,8 @@ if __name__ == "__main__":
     if args.sources is not None and not (args.mode == "jvm" or
             (args.mode == "android" and args.lane == "connected")):
         parser.error("source inventory applies only to JVM or the connected Android lane")
+    if args.stage_profile == "motion-launch" and args.mode != "native":
+        parser.error("motion-launch ledger is native-only")
     if args.shard and (args.sources is None or args.lane != "connected" or args.mode != "android"):
         parser.error("shards require connected Android source inventory")
     raise SystemExit(run(args))

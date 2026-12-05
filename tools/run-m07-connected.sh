@@ -55,7 +55,7 @@ cleanup() {
     rm -f "$trace"
 }
 trap cleanup EXIT
-if [[ "$lane" == connected-extra ]]; then
+if [[ "$lane" == motion ]]; then
     motion_dir="$(mktemp -d)"
     python3 tools/verify-swipe-motion.py watch "$trace" "$motion_dir" > "$motion_dir/watcher.log" 2>&1 &
     motion_pid=$!
@@ -67,10 +67,12 @@ if [[ "$lane" == connected-extra ]]; then
     test -f "$motion_dir/ready"
 fi
 # Focused editor/grid evidence was collected in CI #45467207173.
-# Each of the two disposable runners owns its exact disjoint test inventory.
+# Each disposable runner owns its exact disjoint test inventory.
 # Bound the long-running test command so a stalled emulator cannot consume
 # the entire runner lifetime before partial evidence and summaries are emitted.
-if timeout --signal=TERM --kill-after=30s 42m gradle :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$classes" --no-daemon --max-workers=2 --stacktrace; then
+workers=2
+if [[ "$lane" == motion ]]; then workers=1; fi
+if timeout --signal=TERM --kill-after=30s 42m gradle :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$classes" --no-daemon --max-workers="$workers" --stacktrace; then
     if [[ -n "$motion_pid" ]]; then
         # Both direction-specific native assertions already required the
         # host PASS acknowledgments. Also require the recorder's own exit.
@@ -99,6 +101,8 @@ else
     python3 tools/check-emulator-display.py --diagnostics-only || true
     # Kernel diagnostics may be inaccessible on the hosted runner.
     sudo dmesg --color=never 2>/dev/null | grep -Ei 'out of memory|oom-kill|killed process|segfault' | tail -n 30 || true
-    python3 tools/log-m07-device-screens.py --shard "$lane" --allow-missing || true
+    if [[ "$lane" != motion ]]; then
+        python3 tools/log-m07-device-screens.py --shard "$lane" --allow-missing || true
+    fi
     exit "$result"
 fi

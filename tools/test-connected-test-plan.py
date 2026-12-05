@@ -25,11 +25,12 @@ class ConnectedPlanTest(unittest.TestCase):
                             any(isinstance(t, ast.Name) and t.id == "SCREEN_IDS" for t in item.targets))
 
     def test_partition_and_cli(self):
-        a, b = (test_shard(self.expected, lane) for lane in LANES)
+        a, b, c = (test_shard(self.expected, lane) for lane in LANES)
         self.assertEqual(len(a), 40)
-        self.assertEqual(len(b), 32)
-        self.assertFalse(a & b)
-        self.assertEqual(a | b, self.expected)
+        self.assertEqual(len(b), 31)
+        self.assertEqual(len(c), 1)
+        self.assertFalse(a & b or a & c or b & c)
+        self.assertEqual(a | b | c, self.expected)
         # Home ownership diagnostics are native evidence only; they must
         # never alter the official capture inventory or extra-lane ownership.
         node = ast.parse((TOOLS / "log-m07-device-screens.py").read_text())
@@ -40,7 +41,7 @@ class ConnectedPlanTest(unittest.TestCase):
         self.assertTrue(home <= set(diagnostics["connected"]))
         self.assertFalse(home & set(diagnostics["connected-extra"]))
         self.assertFalse(home & set(self.screens))
-        for lane, shard in zip(LANES, (a, b)):
+        for lane, shard in zip(LANES, (a, b, c)):
             runner_filter = subprocess.check_output(
                 [sys.executable, str(TOOLS / "connected_test_plan.py"), lane, "--sources", str(SOURCES)],
                 text=True).strip().split(",")
@@ -63,7 +64,8 @@ class ConnectedPlanTest(unittest.TestCase):
                 source_inventory(root)
 
     def test_screen_partition(self):
-        a, b = (set(screen_shard(self.screens, lane)) for lane in LANES)
+        a, b, c = (set(screen_shard(self.screens, lane)) for lane in LANES)
+        self.assertFalse(c)
         self.assertEqual(len(a), 84)
         self.assertEqual(len(b), 56)
         self.assertIn("sort-svg-preview", b)
@@ -134,20 +136,20 @@ exec "$FAKE_PYTHON" "$@"
                 path = root / name
                 path.write_text(script)
                 path.chmod(0o755)
-            for exit_code, watcher_result in ((0,0),(1,0),(124,0),(0,1)):
-                with self.subTest(exit_code=exit_code, watcher_result=watcher_result):
+            for lane, exit_code, watcher_result in (("motion",0,0),("motion",1,0),("motion",124,0),("motion",0,1),("connected-extra",1,0)):
+                with self.subTest(lane=lane, exit_code=exit_code, watcher_result=watcher_result):
                     (root / "trace-ready").unlink(missing_ok=True)
                     (root / "invocations").unlink(missing_ok=True)
                     result = subprocess.run(
-                        ["bash", "tools/run-m07-connected.sh", "connected-extra"],
+                        ["bash", "tools/run-m07-connected.sh", lane],
                         cwd=TOOLS.parent, text=True, capture_output=True, timeout=15,
                         env=dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"],
                                  FAKE_PYTHON=sys.executable, FAKE_STATE=str(root),
                                  FAKE_RESULT=str(exit_code), FAKE_WATCHER_RESULT=str(watcher_result),
                                  RUNNER_TEMP=str(root)))
                     self.assertEqual(result.returncode, exit_code or watcher_result, result.stdout + result.stderr)
-                    self.assertIn("M07_REAL_RELEASE_PHYSICAL_DISPLAY_BEGIN", result.stdout)
-                    self.assertEqual("SWIPE_HOST_BOTH_DIRECTIONS_PASS" in result.stdout, watcher_result == 0)
+                    self.assertEqual("M07_REAL_RELEASE_PHYSICAL_DISPLAY_BEGIN" in result.stdout, lane == "motion")
+                    self.assertEqual("SWIPE_HOST_BOTH_DIRECTIONS_PASS" in result.stdout, lane == "motion" and watcher_result == 0)
                     self.assertEqual((root / "invocations").read_text().splitlines(), ["run"])
                     gesture = result.stdout.split("M07_GESTURE_PHASE_TRACE_BEGIN", 1)[1].split("M07_GESTURE_PHASE_TRACE_END", 1)[0]
                     self.assertIn("held first move", gesture)
@@ -161,9 +163,10 @@ exec "$FAKE_PYTHON" "$@"
                     self.assertIn("Shedding com.marios.swipephotocleaner", notification)
                     self.assertNotIn("vendor noise", notification)
                     for marker in ("M07_ANDROID_CRASH_BUFFER_BEGIN", "synthetic crash buffer",
-                                   "synthetic exit info", "am_crash com.marios.swipephotocleaner",
-                                   "synthetic screenshot transport failed"):
+                                   "synthetic exit info", "am_crash com.marios.swipephotocleaner"):
                         self.assertEqual(marker in result.stdout, exit_code != 0, marker)
+                    self.assertEqual("synthetic screenshot transport failed" in result.stdout,
+                                     lane != "motion" and exit_code != 0)
 
     def test_revocation_failure_never_regrants_or_retries(self):
         # No Android, no media, no Pillow needed: use fake commands and assert
@@ -204,11 +207,11 @@ esac
                         1 if fail else 2)
                     self.assertEqual("synthetic diagnostic unavailable" in result.stdout, fail)
 
-    def test_independent_launch_isolated_before_recovery_preserves_gate(self):
+    def test_motion_lane_independent_launch_and_calibration_preserve_gate(self):
         # All commands are synthetic; never install/erase an actual package.
         cases = {
-            "pass": 0, "launch_fail": 42, "revoke_fail": 23,
-            "uninstall_fail": 17, "package_stuck": 1, "scale_mismatch": 1,
+            "pass": 0, "launch_fail": 42, "swipe_fail": 23, "calibration_fail": 19,
+            "uninstall_fail": 17, "package_stuck": 1, "scale_mismatch": 1, "recorder_dirty": 1,
         }
         stages = (
             "verify-m06-force-stop.sh", "verify-m06-three-photo-restart.sh",
@@ -233,6 +236,9 @@ esac
                     (root / "tools" / stage).write_text(
                         '#!/bin/bash\necho "$0" >> "$CALLS"\n'
                         'if [[ "$MODE" == revoke_fail && "$0" == *permission-revocation.sh ]]; then exit 23; fi\n')
+                (root / "tools/run-m07-connected.sh").write_text(
+                    '#!/bin/bash\necho "$0 $*" >> "$CALLS"\n'
+                    'if [[ "$MODE" == swipe_fail ]]; then exit 23; fi\n')
                 commands = {
                     "adb": '''#!/bin/bash
 echo "adb $*" >> "$CALLS"
@@ -249,8 +255,10 @@ exit 0
 ''',
                     "python3": '''#!/bin/bash
 echo "python3 $*" >> "$CALLS"
+if [[ "$1" == tools/verify-swipe-motion.py && "$MODE" == calibration_fail ]]; then exit 19; fi
 if [[ "$1" == tools/verify-launch-motion.py ]]; then
     touch "$MARKER"
+    if [[ "$MODE" != recorder_dirty ]]; then touch "$SPC_LAUNCH_RECORDER_CLEAN"; fi
     if [[ "$MODE" == launch_fail ]]; then exit 42; fi
 fi
 exit 0
@@ -262,7 +270,7 @@ exit 0
                     path.chmod(0o755)
                 trace = root / "calls"
                 result = subprocess.run(
-                    ["bash", "tools/run-m07-emulator-lane.sh", "recovery"],
+                    ["bash", "tools/run-m07-emulator-lane.sh", "motion"],
                     cwd=root, capture_output=True, text=True, timeout=15,
                     env=dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"],
                              CALLS=str(trace), MODE=mode, MARKER=str(root / "launch-called"),
@@ -272,34 +280,77 @@ exit 0
                 launch = "python3 tools/verify-launch-motion.py"
                 install = "adb install app/build/outputs/apk/debug/app-debug.apk"
                 uninstall = "adb uninstall com.marios.swipephotocleaner"
+                calibration = "python3 tools/verify-swipe-motion.py calibrate"
+                swipe = "tools/run-m07-connected.sh motion"
+                self.assertEqual(calls.count(calibration), 1)
+                ledger = (root / "spc-emulator-stages.txt").read_text()
+                if mode == "calibration_fail":
+                    self.assertNotIn(install, calls)
+                    self.assertNotIn("calibration:PASS", ledger)
+                    continue
                 self.assertEqual(calls.count(launch), 1)
+                self.assertLess(calls.index(calibration), calls.index(install))
                 self.assertLess(calls.index(install), calls.index(launch))
                 self.assertLess(calls.index(launch), calls.index(uninstall))
-                ledger = (root / "spc-emulator-stages.txt").read_text()
-                clean = mode in ("pass", "launch_fail", "revoke_fail")
+                launch_ledger = (root / "spc-motion-launch-stages.txt").read_text()
+                clean = mode in ("pass", "launch_fail", "swipe_fail")
                 self.assertEqual("M07_INDEPENDENT_LAUNCH_CLEAN_BASELINE=PASS" in result.stdout, clean)
-                self.assertEqual("prepare:PASS" in ledger, clean)
+                self.assertEqual(calls.count(swipe), int(clean))
                 if clean:
-                    self.assertLess(calls.index(uninstall), calls.index("tools/" + stages[0]))
-                    self.assertEqual(calls.count("tools/" + stages[4]), 1)
-                else:
-                    self.assertNotIn("force_stop:START", ledger)
-                self.assertEqual("screenshots:PASS" in ledger, mode == "pass")
-                self.assertEqual("screenshots:START" in ledger, mode in ("pass", "launch_fail"))
-                if mode == "revoke_fail":
-                    self.assertNotIn("live_revoke:START", ledger)
+                    self.assertLess(calls.index(uninstall), calls.index(swipe))
+                self.assertEqual("launch:PASS" in launch_ledger, mode in ("pass", "swipe_fail"))
+                self.assertEqual("screenshots:PASS" in ledger, mode in ("pass", "launch_fail"))
+                self.assertEqual("connected:PASS" in ledger, mode in ("pass", "launch_fail"))
+                self.assertNotIn("force_stop:START", ledger)
                 if mode == "launch_fail":
                     self.assertIn("Independent actual cold launch verification failed (42)", result.stdout)
+                if mode == "pass":
+                    # Recovery has no motion recording or test-only app install before mutations.
+                    trace.unlink()
+                    result = subprocess.run(
+                        ["bash", "tools/run-m07-emulator-lane.sh", "recovery"], cwd=root,
+                        capture_output=True, text=True, timeout=15,
+                        env=dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"],
+                                 CALLS=str(trace), MODE="pass", MARKER=str(root/"launch-called"),
+                                 RUNNER_TEMP=str(root)))
+                    self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+                    calls = trace.read_text().splitlines()
+                    self.assertNotIn(launch, calls)
+                    self.assertNotIn(calibration, calls)
+                    self.assertEqual(calls.count("tools/"+stages[0]), 1)
+                    self.assertEqual(calls.count("tools/"+stages[-1]), 1)
+                    self.assertIn("screenshots:PASS", (root/"spc-emulator-stages.txt").read_text())
+
+    def test_motion_launch_ledger_is_independent_and_fail_closed(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            ledger, output = root/"ledger", root/"out"
+            for content, expected, status in (
+                ("",1,"launch=NOT_RUN"),
+                ("launch:START\n",1,"launch=INCOMPLETE"),
+                ("launch:START\nlaunch:PASS\n",0,"launch=PASS"),
+                ("launch:PASS\n",1,"INVALID_LEDGER"),
+                ("launch:START\nlaunch:PASS\nlaunch:PASS\n",1,"INVALID_LEDGER"),
+            ):
+                ledger.write_text(content)
+                output.unlink(missing_ok=True)
+                result = subprocess.run([sys.executable,str(TOOLS/"summarize-ci-evidence.py"),"native",
+                    "--stage-profile","motion-launch","--stages",str(ledger),"--output",str(output)],
+                    capture_output=True,text=True)
+                self.assertEqual(result.returncode,expected,result.stdout+result.stderr)
+                self.assertIn(status,output.read_text())
 
     def test_xml_cannot_pass_with_wrong_shard_or_missing_performance(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             report = root / "TEST-synthetic.xml"
             ledger = root / "stages.txt"
-            ledger.write_text("boot:START\nboot:PASS\nconnected:START\nconnected:PASS\nscreenshots:START\nscreenshots:PASS\n")
+            ordinary = "boot:START\nboot:PASS\nconnected:START\nconnected:PASS\nscreenshots:START\nscreenshots:PASS\n"
+            motion = ordinary.replace("connected:START", "calibration:START\ncalibration:PASS\nconnected:START")
             trace = root / "trace.txt"
             output = root / "output"
-            def summary(lane, cases, metric, expected_code):
+            def summary(lane, cases, metric, expected_code, calibrated=True):
+                ledger.write_text(motion if lane == "motion" and calibrated else ordinary)
                 xml = ET.Element("testsuite", tests=str(len(cases)), failures="0", errors="0", skipped="0")
                 for cls, method in cases:
                     ET.SubElement(xml, "testcase", classname=cls, name=method)
@@ -313,13 +364,16 @@ exit 0
                     "--stages", str(ledger), "--output", str(output)], text=True, capture_output=True)
                 self.assertEqual(result.returncode, expected_code, result.stdout + result.stderr)
                 return output.read_text()
-            a, b = (sorted(test_shard(self.expected, lane)) for lane in LANES)
+            a, b, c = (sorted(test_shard(self.expected, lane)) for lane in LANES)
             self.assertIn("A05=PASS A09=PASS A10=PASS", summary(LANES[0], a, METRIC, 0))
-            self.assertIn("expected=32 actual=32 missing=0 unexpected=0 duplicates=0",
+            self.assertIn("expected=31 actual=31 missing=0 unexpected=0 duplicates=0",
                           summary(LANES[1], b, "", 0))
-            self.assertIn("missing=40 unexpected=32", summary(LANES[0], b, METRIC, 1))
+            self.assertIn("missing=40 unexpected=31", summary(LANES[0], b, METRIC, 1))
             self.assertIn("duplicates=1", summary(LANES[1], b[1:] + [b[1]], "", 1))
             self.assertIn("MISSING_OR_AMBIGUOUS", summary(LANES[0], a, "", 1))
+            self.assertIn("expected=1 actual=1 missing=0 unexpected=0 duplicates=0", summary(LANES[2], c, "", 0))
+            self.assertIn("INVALID_LEDGER", summary(LANES[2], c, "", 1, calibrated=False))
+            self.assertIn("missing=1 unexpected=31", summary(LANES[2], b, "", 1))
 
 if __name__ == "__main__":
     unittest.main()

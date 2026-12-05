@@ -9,6 +9,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -257,12 +258,62 @@ def watch(trace, root):
     print("SWIPE_HOST_BOTH_DIRECTIONS_PASS",flush=True)
 
 
+def assert_motion_display():
+    # Physical and logical geometry must agree; a guest-only resize is not
+    # a reduced physical framebuffer. No unexpected override is accepted.
+    size = adb("shell", "wm", "size").decode().strip()
+    density = adb("shell", "wm", "density").decode().strip()
+    if size != "Physical size: 540x1200" or density != "Physical density: 210":
+        raise AssertionError(f"Unexpected motion AVD geometry: {size!r}, {density!r}")
+    with Image.open(BytesIO(adb("exec-out", "screencap", "-p"))) as image:
+        if image.size != CAPTURE_SIZE or image.format != "PNG":
+            raise AssertionError(f"Unexpected physical motion display capture: {image.size}")
+    print("M07_MOTION_DISPLAY=540x1200 density=210", flush=True)
+
+
+def calibrate(root):
+    """Test the real display+encoder independently before testing the app."""
+    package = "com.marios.swipephotocleaner.m06fixture"
+    assert_motion_display()
+    adb("shell", "am", "force-stop", package)
+    frames = []
+    video = root / "calibration.webm"
+    try:
+        started = adb("shell", "am", "start", "-W", "-n", package + "/.DisplayProbeActivity",
+                      "--ez", "spcMotion", "true", timeout=25).decode()
+        if "Status: ok" not in started.splitlines():
+            raise AssertionError(f"Calibration fixture did not launch: {started}")
+        console("start", "--size", "540x1200", "--time-limit", "10", str(video))
+        try:
+            time.sleep(1.5)
+            adb("shell", "input", "touchscreen", "-d", "0", "tap", "270", "600")
+            # No guest pixel reads while recording. Hold neither the fixture
+            # nor the real app clock; this only retains an observed tail.
+            time.sleep(1.0)
+        finally:
+            console("stop")
+        frames = decode(video, root / "frames", expected_size=CAPTURE_SIZE)
+        chosen = select(frames, 0)
+        print("M07_MOTION_ENVIRONMENT_PASS " + ",".join(map(describe,chosen)), flush=True)
+    except BaseException:
+        # Diagnostic-only physical frames never count as app proof.
+        if frames:
+            diagnostics("calibration", frames)
+        raise
+    finally:
+        adb("shell", "am", "force-stop", package)
+
+
 def interrupted(*_):
     raise InterruptedError("Host swipe watcher stopped")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4 or sys.argv[1] != "watch":
-        raise SystemExit("usage: verify-swipe-motion.py watch TRACE TEMP_DIR")
     signal.signal(signal.SIGTERM, interrupted)
-    watch(Path(sys.argv[2]), Path(sys.argv[3]))
+    if sys.argv[1:] == ["calibrate"]:
+        with tempfile.TemporaryDirectory(prefix="spc-motion-calibration-") as name:
+            calibrate(Path(name))
+    elif len(sys.argv) == 4 and sys.argv[1] == "watch":
+        watch(Path(sys.argv[2]), Path(sys.argv[3]))
+    else:
+        raise SystemExit("usage: verify-swipe-motion.py calibrate | watch TRACE TEMP_DIR")

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from io import BytesIO
 from PIL import Image, ImageChops, ImageDraw, ImageStat
 import math
+import os
 import re
 import xml.etree.ElementTree as ET
 import subprocess
@@ -435,15 +436,34 @@ def home_signature(raw):
     return texts, rects
 
 
-def observe_home(path):
+def observe_home_signature():
     # The dump is a fresh observation, not an earlier cached file. Never
     # match splash/loading/access-denied states or retry a launch.
     adb("shell", "rm", "-f", HOME_XML)
     result = adb("shell", "uiautomator", "dump", HOME_XML, timeout=12).decode(errors="replace")
     if "ERROR: could not get idle state" in result or "ERROR: null root node" in result:
-        return None, None  # bounded fresh observation only; never retry the launch
-    signature = home_signature(adb("exec-out", "cat", HOME_XML, timeout=5))
+        return None  # bounded fresh observation only; never retry the launch
+    return home_signature(adb("exec-out", "cat", HOME_XML, timeout=5))
+
+
+def observe_home(path):
+    signature = observe_home_signature()
     return (native_capture(path), signature) if signature is not None else (None, None)
+
+
+def wait_stable_home_signature(seconds=25):
+    """Observe semantic readiness only while the host video owns the display."""
+    deadline = time.monotonic() + seconds
+    previous = None
+    while time.monotonic() < deadline:
+        signature = observe_home_signature()
+        if time.monotonic() > deadline:
+            break
+        if signature is not None and signature == previous:
+            return signature
+        previous = signature
+        time.sleep(.65)
+    raise AssertionError("Native Home did not reach a stable semantic state during recording")
 
 
 def wait_stable_native(root, label, observe, seconds):
@@ -484,21 +504,23 @@ def console(*args):
     print(f"HOST_SCREENRECORD {args[0]} {output}", flush=True)
 
 
-def record_launch(video, samples):
-    """Use the host physical-display recorder, not a guest virtual encoder."""
-    # The Android emulator console writes the WebM on the host. Record one
-    # real cold launch with no concurrent full-resolution guest PNG stream.
+def record_launch(video, samples, recorder_clean=None):
+    """One real launch; independently observed endpoints outside the encoder."""
+    # #207 failed before launching the app because a simultaneous guest
+    # screencap timed out. No pixel readback may overlap host recording.
+    # Require the recorded lead-in and tail to match the separately observed
+    # native launcher and ready Home; no substitute frames or launch retry.
+    if recorder_clean is None:
+        recorder_clean = [True]
+    baseline, _ = wait_stable_native(video.parent, "launcher",
+        lambda path: (native_capture(path), "launcher"), seconds=15)
+    samples.append(baseline)
     started = time.monotonic()
-    # Reduce the host encoder's pixel workload, not the AVD display or
-    # the existing 360px oracle. Require actual captured size below.
+    # A missing start/stop ACK makes ownership unknown, not clean.
+    recorder_clean[0] = False
     console("start", "--size", CAPTURE_SIZE, "--time-limit", str(RECORD_LIMIT_SECONDS), str(video))
     try:
-        # Observe the actual launcher inside the active recorder, after
-        # asynchronous package/dock changes. There is still exactly one launch.
-        baseline, _ = wait_stable_native(video.parent, "launcher",
-            lambda path: (native_capture(path), "launcher"), seconds=15)
-        samples.append(baseline)
-        time.sleep(.75)  # genuine pre-launch recorder lead-in, not an app delay
+        time.sleep(1.5)  # genuine pre-launch recorder lead-in, not an app delay
         lead_frames = math.ceil((time.monotonic()-started)*FPS) + FPS
         launch = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
                      "-c", "android.intent.category.LAUNCHER",
@@ -520,34 +542,43 @@ def record_launch(video, samples):
             time.sleep(.20)
         print("LAUNCH_MOTION_TRACE", events, flush=True)
         brand_reservation(trace, pid, events)
-        # Keep recording through genuine asynchronous storage loading and its
-        # data-value animation. Capture the semantic and pixel-stable Home
-        # while the recorder is still running, not after stopping it.
-        settled, signature = wait_stable_native(video.parent, "home", observe_home, seconds=25)
-        samples.append(settled)
+        # Observe real completed storage values and unchanged geometry without
+        # asking SurfaceFlinger for screenshots during the encoder session.
+        recorded_signature = wait_stable_home_signature()
         if adb("shell", "pidof", APP).decode().strip() != pid:
             raise AssertionError("Organizer process changed during the observed launch")
-        if baseline.end > events[0][0] or settled.start < events[-1][0]:
-            raise AssertionError("Native endpoint timestamps do not bracket actual launch motion")
-        with Image.open(settled.path) as im:
-            rects = signature[1]
-            if not all(0 <= x < z <= im.width and 0 <= y < w <= im.height for x,y,z,w in rects):
-                raise AssertionError("Native Home bounds fall outside the observed physical display")
-            region = (rects[0][3]/im.height, min(1.0, (rects[7][3]+16)/im.height))
-        if not 0 < region[0] < region[1] <= 1:
-            raise AssertionError(f"Invalid native non-storage entrance region: {region}")
-        time.sleep(.75)  # recorder tail, no UI hold
+        time.sleep(.75)  # capture settled storage value animation, no UI hold
         if time.monotonic()-started >= RECORD_LIMIT_SECONDS-2:
             raise AssertionError("Host recording may have hit its automatic time limit")
     except BaseException:
         try:
             console("stop")
+            recorder_clean[0] = True
         except Exception as stop_error:
             print(f"HOST_SCREENRECORD_CLEANUP_FAILED: {stop_error}", flush=True)
         raise
     else:
         console("stop")
-        return pid, events, lead_frames, region
+        recorder_clean[0] = True
+    # Pixel endpoint is independently checked only after the recorder is
+    # stopped; exact ready semantics and same PID must still match the
+    # observed in-recording state. verify_recording_endpoints checks tail pixels.
+    settled, signature = wait_stable_native(video.parent, "home", observe_home, seconds=25)
+    samples.append(settled)
+    if signature != recorded_signature or adb("shell", "pidof", APP).decode().strip() != pid:
+        raise AssertionError("Recorded Home identity changed before independent endpoint capture")
+    if baseline.end > events[0][0] or settled.start < events[-1][0]:
+        raise AssertionError("Native endpoint timestamps do not bracket actual launch motion")
+    with Image.open(settled.path) as im:
+        rects = signature[1]
+        if not all(0 <= x < z <= im.width and 0 <= y < w <= im.height for x,y,z,w in rects):
+            raise AssertionError("Native Home bounds fall outside the observed physical display")
+        # Preserve the original 16px padding in logical coordinates now that
+        # this motion-only AVD has half the original physical density.
+        region = (rects[0][3]/im.height, min(1.0, (rects[7][3]+im.height/150)/im.height))
+    if not 0 < region[0] < region[1] <= 1:
+        raise AssertionError(f"Invalid native non-storage entrance region: {region}")
+    return pid, events, lead_frames, region
 
 
 def diagnostic_sheet(label, entries):
@@ -735,6 +766,8 @@ def verify_ffmpeg():
 
 
 def run():
+    recorder_clean = [True]
+    cleanup_path = os.environ.get("SPC_LAUNCH_RECORDER_CLEAN")
     old = {key: adb("shell", "settings", "get", "global", key).decode().strip() for key in SCALES}
     try:
         # Fresh isolated debug app before any journal or permission fixture.
@@ -751,7 +784,7 @@ def run():
             video = root / "launch.webm"
             samples, events, frames = [], [], []
             try:
-                pid, events, lead_frames, region = record_launch(video, samples)
+                pid, events, lead_frames, region = record_launch(video, samples, recorder_clean)
                 if not video.is_file() or video.stat().st_size == 0:
                     raise AssertionError("Host screenrecord did not produce its fresh WebM")
                 frames = decode_frames(video, root, expected_size=CAPTURE_SIZE)
@@ -769,6 +802,8 @@ def run():
                 # Best effort diagnostics only. A recorder failure or missing
                 # phase must remain fatal, even if a screenshot looks right.
                 try:
+                    if not recorder_clean[0]:
+                        raise AssertionError("Recorder ownership unknown; suppress competing pixel readback")
                     if not frames:
                         # If decoding failed partway, preserve only partial diagnostic
                         # frames; never overwrite/retry them as passing evidence.
@@ -790,6 +825,8 @@ def run():
                     adb("shell", "settings", "delete", "global", key)
                 else:
                     adb("shell", "settings", "put", "global", key, value)
+        if cleanup_path and recorder_clean[0]:
+            Path(cleanup_path).touch()
 
 
 if __name__ == "__main__":

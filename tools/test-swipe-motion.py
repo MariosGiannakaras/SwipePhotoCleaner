@@ -15,6 +15,10 @@ spec = importlib.util.spec_from_file_location("swipe_motion", TOOLS / "verify-sw
 swipe = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = swipe
 spec.loader.exec_module(swipe)
+spec = importlib.util.spec_from_file_location("motion_avd", TOOLS / "configure-motion-avd.py")
+avd = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(avd)
+
 
 
 def photo(path, blue, marker):
@@ -46,6 +50,70 @@ class SwipeMotionTest(unittest.TestCase):
 
     def tearDown(self):
         self.temp.cleanup()
+
+    def test_avd_config_changes_only_motion_physical_profile(self):
+        path = self.root / "config.ini"
+        original = "hw.lcd.width=1080\nhw.lcd.height=2400\nhw.lcd.density=420\nskin.name=1080x2400\nhw.cpu.ncore=3\ndisk.dataPartition.size=7G\n"
+        for lane in ("connected", "connected-extra", "recovery"):
+            path.write_text(original)
+            self.assertFalse(avd.configure(lane, path))
+            self.assertEqual(path.read_text(), original)
+        self.assertTrue(avd.configure("motion",path))
+        config = dict(l.split("=",1) for l in path.read_text().splitlines())
+        self.assertEqual(config, {**avd.NEW, "hw.cpu.ncore":"3","disk.dataPartition.size":"7G"})
+        self.assertEqual(1080/420, int(config["hw.lcd.width"])/int(config["hw.lcd.density"]))
+        self.assertEqual(2400/420, int(config["hw.lcd.height"])/int(config["hw.lcd.density"]))
+        for wrong in ("hw.lcd.density=440", "hw.lcd.density=420\nhw.lcd.density=420"):
+            mutated = original.replace("hw.lcd.density=420",wrong)
+            path.write_text(mutated)
+            with self.assertRaises(ValueError):
+                avd.configure("motion",path)
+            self.assertEqual(path.read_text(),mutated)
+
+    def test_motion_display_requires_physical_size_density_and_pixels(self):
+        def png(size):
+            stream=io.BytesIO()
+            Image.new("RGB",size).save(stream,format="PNG")
+            return stream.getvalue()
+        for size,density,raster,ok in (
+            (b"Physical size: 540x1200",b"Physical density: 210",(540,1200),True),
+            (b"Physical size: 1080x2400\nOverride size: 540x1200",b"Physical density: 210",(540,1200),False),
+            (b"Physical size: 540x1200",b"Physical density: 420\nOverride density: 210",(540,1200),False),
+            (b"Physical size: 540x1200",b"Physical density: 210",(1080,2400),False),
+        ):
+            with self.subTest(size=size,density=density,raster=raster),patch.object(swipe,"adb",side_effect=[size,density,png(raster)]):
+                if ok:
+                    swipe.assert_motion_display()
+                else:
+                    with self.assertRaises(AssertionError):
+                        swipe.assert_motion_display()
+
+    def test_calibration_observes_actual_order_without_passing_app_labels(self):
+        for mode in ("success","abrupt","failed-start","tap-failed"):
+            with self.subTest(mode=mode):
+                calls = []
+                frames = synthetic(self.root, None if mode=="success" else [(255,"held"),(None,"accepted"),(None,"accepted")])
+                def adb(*args,**kwargs):
+                    calls.append(args)
+                    if "tap" in args and mode=="tap-failed":
+                        raise AssertionError("tap failed")
+                    return b"Status: ok\n" if "start" in args else b""
+                def console(*args):
+                    calls.append(("console",args[0]))
+                    if args[0]=="start" and mode=="failed-start":
+                        raise AssertionError("recorder start failed")
+                with patch.object(swipe,"assert_motion_display"),patch.object(swipe,"adb",side_effect=adb),patch.object(swipe,"console",side_effect=console),patch.object(swipe.time,"sleep"),patch.object(swipe,"decode",return_value=frames),patch.object(swipe,"diagnostics") as diag,patch.object(swipe,"emit_compact") as emit:
+                    if mode=="success":
+                        swipe.calibrate(self.root)
+                    else:
+                        with self.assertRaises(AssertionError):
+                            swipe.calibrate(self.root)
+                    self.assertEqual(diag.call_count,int(mode=="abrupt"))
+                    emit.assert_not_called()
+                self.assertEqual(calls.count(("console","start")),1)
+                self.assertEqual(calls.count(("console","stop")),int(mode!="failed-start"))
+                self.assertEqual(sum("tap" in c for c in calls),int(mode!="failed-start"))
+                self.assertEqual(sum("force-stop" in c for c in calls),2)
 
     def test_wrong_physical_resolution_fails_before_decode(self):
         video = self.root / "wrong.webm"

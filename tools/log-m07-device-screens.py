@@ -9,13 +9,13 @@ import base64
 import subprocess
 import argparse
 import os
-from connected_test_plan import LANES, screen_shard
+from connected_test_plan import SCREEN_LANES, screen_shard
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--allow-missing", action="store_true")
 selection = parser.add_mutually_exclusive_group()
 selection.add_argument("--only", nargs="+", metavar="SCREEN_ID")
-selection.add_argument("--shard", choices=LANES)
+selection.add_argument("--shard", choices=SCREEN_LANES)
 args = parser.parse_args()
 ALLOW_MISSING = args.allow_missing
 COMPACT = os.environ.get("SPC_COMPACT_VISUAL") == "1"

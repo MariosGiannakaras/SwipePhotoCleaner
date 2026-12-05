@@ -4,7 +4,7 @@
 set -euo pipefail
 lane="${1:-}"
 case "$lane" in
-    connected|connected-extra|recovery) ;;
+    connected|connected-extra|recovery|motion) ;;
     *) echo "::error::Unknown emulator lane: $lane"; exit 2 ;;
 esac
 printf '%s\n' 'boot:START' > "$RUNNER_TEMP/spc-emulator-stages.txt"
@@ -29,15 +29,13 @@ if [[ "$lane" == connected || "$lane" == connected-extra ]]; then
     printf '%s\n' 'screenshots:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
     python3 tools/log-m07-device-screens.py --shard "$lane"
     printf '%s\n' 'screenshots:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
-else
-    printf '%s\n' 'prepare:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
-    # This lane uses only its own prebuilt ephemeral debug outputs.
+elif [[ "$lane" == motion ]]; then
+    # Fresh low-pixel-load AVD, exact dp geometry; no parallel full-size screenshots.
+    printf '%s\n' 'calibration:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    python3 tools/verify-swipe-motion.py calibrate
+    printf '%s\n' 'calibration:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
     test -s app/build/outputs/apk/debug/app-debug.apk
     test -s app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-    # Capture actual launch once on a freshly installed disposable debug app,
-    # before any synthetic journal or permission-revocation fixtures exist.
-    # A later recovery failure must not prevent collecting this independent
-    # evidence. An unsuccessful launch still blocks the final screenshot gate.
     app="com.marios.swipephotocleaner"
     animation_scales() {
         for key in window_animation_scale transition_animation_scale animator_duration_scale; do
@@ -45,22 +43,49 @@ else
             printf '%s=%s\n' "$key" "$value"
         done
     }
+    # Separate launch ledger keeps the two genuine motion observations
+    # independently reportable. Never retry a failed launch or swipe.
+    printf '%s\n' 'launch:START' > "$RUNNER_TEMP/spc-motion-launch-stages.txt"
     before_scales="$(animation_scales)"
     adb install app/build/outputs/apk/debug/app-debug.apk
     launch_result=0
+    export SPC_LAUNCH_RECORDER_CLEAN="$RUNNER_TEMP/spc-launch-recorder-clean"
+    rm -f "$SPC_LAUNCH_RECORDER_CLEAN"
     python3 tools/verify-launch-motion.py || launch_result=$?
     echo "M07_INDEPENDENT_LAUNCH_CAPTURE_EXIT=$launch_result"
-    # Restore a clean, uninstalled app baseline before creating any durable
-    # recovery data. Stop if cleanup or exact global-scale restoration fails.
     adb uninstall "$app"
     installed_packages="$(adb shell pm list packages "$app" | tr -d '\r')"
     if grep -Fxq "package:$app" <<< "$installed_packages"; then
-        echo "::error::Isolated launch app remained installed; recovery baseline not clean"
+        echo "::error::Motion launch app remained installed; swipe baseline not clean"
         exit 1
     fi
     after_scales="$(animation_scales)"
     test "$before_scales" = "$after_scales"
+    # Do not let a failed/unknown screenrecord stop contaminate swipe.
+    test -f "$SPC_LAUNCH_RECORDER_CLEAN"
     echo "M07_INDEPENDENT_LAUNCH_CLEAN_BASELINE=PASS"
+    if [[ "$launch_result" == 0 ]]; then
+        printf '%s\n' 'launch:PASS' >> "$RUNNER_TEMP/spc-motion-launch-stages.txt"
+    fi
+    printf '%s\n' 'connected:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    bash tools/run-m07-connected.sh "$lane"
+    printf '%s\n' 'connected:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    # Both swipe directions already required actual recorder PASS in the native test.
+    printf '%s\n' 'screenshots:START' 'screenshots:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    if [[ "$launch_result" != 0 ]]; then
+        echo "::error::Independent actual cold launch verification failed ($launch_result)"
+        exit "$launch_result"
+    fi
+else
+    printf '%s\n' 'prepare:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    # No app or media was installed on the fresh full-resolution recovery runner.
+    test -s app/build/outputs/apk/debug/app-debug.apk
+    test -s app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+    installed_packages="$(adb shell pm list packages com.marios.swipephotocleaner | tr -d '\r')"
+    if grep -Fxq 'package:com.marios.swipephotocleaner' <<< "$installed_packages"; then
+        echo "::error::Recovery baseline not clean"
+        exit 1
+    fi
     printf '%s\n' 'prepare:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
     # Two additional standalone synthetic test phases in this emulator:
     # stage an in-flight Room journal, kill a live app PID externally,
@@ -121,11 +146,5 @@ else
     # Fail on an inaccessible/missing screen; do not claim a screenshot without UI.
     python3 tools/capture-m07-basic.py
     python3 tools/log-m07-screenshots.py
-    # Independent actual launch already ran once, before recovery mutations.
-    # Preserve its nonzero outcome even if every other visual passes.
-    if [[ "$launch_result" != 0 ]]; then
-        echo "::error::Independent actual cold launch verification failed ($launch_result)"
-        exit "$launch_result"
-    fi
     printf '%s\n' 'screenshots:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
 fi

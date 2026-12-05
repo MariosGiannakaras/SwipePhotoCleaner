@@ -28,7 +28,7 @@ jobs:
       matrix:
         # A single exact-source workflow, with separate disposable emulators.
         # Source-only validation retains a single job.
-        lane: ${{ github.ref == 'refs/heads/ci-emulator' && fromJSON('["connected","connected-extra","recovery"]') || fromJSON('["connected"]') }}
+        lane: ${{ github.ref == 'refs/heads/ci-emulator' && fromJSON('["connected","connected-extra","recovery","motion"]') || fromJSON('["connected"]') }}
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +47,7 @@ jobs:
       - name: Install Android SDK 37.2 with stable command-line tools
         run: bash tools/install-android-sdk.sh
       - name: Validate visual-harness Python syntax (no APK)
-        run: python3 -m py_compile tools/capture-m06-screen.py tools/capture-m07-basic.py tools/log-m06-screenshots.py tools/log-m07-screenshots.py tools/log-m07-device-screens.py tools/check-emulator-shell.py tools/summarize-ci-evidence.py tools/compact_visual_evidence.py tools/test-compact-visual-evidence.py tools/connected_test_plan.py tools/test-connected-test-plan.py tools/check-emulator-display.py tools/test-emulator-display.py tools/verify-launch-motion.py tools/test-launch-motion.py tools/verify-swipe-motion.py tools/test-swipe-motion.py
+        run: python3 -m py_compile tools/capture-m06-screen.py tools/capture-m07-basic.py tools/log-m06-screenshots.py tools/log-m07-screenshots.py tools/log-m07-device-screens.py tools/check-emulator-shell.py tools/summarize-ci-evidence.py tools/compact_visual_evidence.py tools/test-compact-visual-evidence.py tools/connected_test_plan.py tools/test-connected-test-plan.py tools/check-emulator-display.py tools/test-emulator-display.py tools/verify-launch-motion.py tools/test-launch-motion.py tools/verify-swipe-motion.py tools/test-swipe-motion.py tools/configure-motion-avd.py
       - name: Test compact CI evidence summaries (no APK)
         run: |
           python3 tools/test-summarize-ci-evidence.py
@@ -229,10 +229,8 @@ jobs:
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-emulator-display.py
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-launch-motion.py
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-swipe-motion.py
-          if [[ "${{ matrix.lane }}" == connected-extra ]]; then
+          if [[ "${{ matrix.lane }}" == motion ]]; then
             "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-swipe-motion.py --verify-codec
-          fi
-          if [[ "${{ matrix.lane }}" == recovery ]]; then
             "$RUNNER_TEMP/spc-visual-env/bin/python" tools/verify-launch-motion.py --verify-ffmpeg
           fi
           echo "$RUNNER_TEMP/spc-visual-env/bin" >> "$GITHUB_PATH"
@@ -260,6 +258,8 @@ jobs:
           # Four guest cores on the four-core host passed boot but #191 had
           # GPU buffer errors and several independent interactive failures.
           cores=$(( available > 3 ? 3 : 2 ))
+          # Motion is isolated; reserve two host cores on the observed 4-core runner.
+          if [[ "${{ matrix.lane }}" == motion ]]; then cores=2; fi
           printf 'cores=%s\n' "$cores" >> "$GITHUB_OUTPUT"
           echo "Emulator guest cores=$cores of $available available host cores"
       - name: Run on actual Android 37 MediaStore in disposable emulator
@@ -275,6 +275,7 @@ jobs:
           target: ${{ steps.android17_image.outputs.target }}
           arch: x86_64
           profile: pixel_7
+          avd-name: test
           cores: ${{ steps.emulator_cpu.outputs.cores }}
           ram-size: 4096M
           disable-animations: true
@@ -285,13 +286,14 @@ jobs:
           # before the emulator allocates userdata. Do not change AVD disk size.
           pre-emulator-launch-script: |
             df -h "$HOME/.android/avd" "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+            python3 tools/configure-motion-avd.py "$SPC_EMULATOR_LANE" "${ANDROID_AVD_HOME:-$HOME/.android/avd}/test.avd/config.ini"
           script: |
             bash tools/run-m07-emulator-lane.sh "$SPC_EMULATOR_LANE"
       - name: Summarize AndroidJUnit results and synthetic provider metrics
         id: android_summary
         if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery'
         shell: bash
-        run: python3 tools/summarize-ci-evidence.py android --lane connected --expected-tests ${{ matrix.lane == 'connected' && 40 || 32 }} --shard '${{ matrix.lane }}' --sources app/src/androidTest/java --reports app/build/outputs/androidTest-results/connected --trace "$RUNNER_TEMP/spc-a05-performance.txt" --stages "$RUNNER_TEMP/spc-emulator-stages.txt"
+        run: python3 tools/summarize-ci-evidence.py android --lane connected --expected-tests ${{ matrix.lane == 'connected' && 40 || matrix.lane == 'connected-extra' && 31 || 1 }} --shard '${{ matrix.lane }}' --sources app/src/androidTest/java --reports app/build/outputs/androidTest-results/connected --trace "$RUNNER_TEMP/spc-a05-performance.txt" --stages "$RUNNER_TEMP/spc-emulator-stages.txt"
       - name: 'Android evidence ${{ steps.android_summary.outputs.counts }}'
         if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery'
         run: 'true'
@@ -323,4 +325,12 @@ jobs:
         run: python3 tools/summarize-ci-evidence.py native --stages "$RUNNER_TEMP/spc-emulator-stages.txt"
       - name: 'Recovery stage evidence ${{ steps.native_summary.outputs.stages }}'
         if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'recovery'
+        run: 'true'
+      - name: Summarize independent real cold launch
+        id: motion_launch_summary
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'motion'
+        shell: bash
+        run: python3 tools/summarize-ci-evidence.py native --stage-profile motion-launch --stages "$RUNNER_TEMP/spc-motion-launch-stages.txt"
+      - name: 'Motion launch evidence ${{ steps.motion_launch_summary.outputs.stages }}'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'motion'
         run: 'true'

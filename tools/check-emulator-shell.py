@@ -36,5 +36,18 @@ for lineno in range(start, len(lines)):
     checked += 1
 if checked != 1 or 'bash tools/run-m07-emulator-lane.sh "$SPC_EMULATOR_LANE"' not in lines[start].strip():
     sys.exit("Expected one explicit emulator lane dispatcher")
+pre = [i for i,line in enumerate(lines) if line.strip() == "pre-emulator-launch-script: |"]
+if len(pre) != 1:
+    sys.exit("Expected one pre-launch setup block")
+setup = []
+for line in lines[pre[0]+1:]:
+    if line.strip() and not line.startswith("            "):
+        break
+    if line.strip() and not line.strip().startswith("#"):
+        setup.append(line.strip())
+if len(setup) != 2 or not setup[0].startswith("df -h ") or not setup[1].startswith('python3 tools/configure-motion-avd.py "$SPC_EMULATOR_LANE" '):
+    sys.exit("Unexpected pre-launch setup commands")
+for command in setup:
+    subprocess.run(["sh", "-n", "-c", command], check=True)
 subprocess.run(["bash", "-n", "tools/run-m07-emulator-lane.sh"], check=True)
-print(f"EMULATOR_SHELL_PREFLIGHT_PASS commands={checked}")
+print(f"EMULATOR_SHELL_PREFLIGHT_PASS commands={checked} prelaunch={len(setup)}")

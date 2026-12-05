@@ -285,6 +285,13 @@ class LaunchMotionTest(unittest.TestCase):
                     lambda p: next(observations), 5)
             self.assertEqual((sample, identity), (samples[4], "new"))
 
+    def test_semantic_only_wait_requires_two_consecutive_observations(self):
+        observations = [None, "old", None, "new", "different", "new", "new"]
+        with patch.object(motion, "observe_home_signature", side_effect=observations) as read, patch.object(motion.time, "sleep"), patch.object(motion, "native_capture") as capture:
+            self.assertEqual(motion.wait_stable_home_signature(), "new")
+            self.assertEqual(read.call_count,7)
+            capture.assert_not_called()
+
     def test_lead_in_allows_observed_dock_settle_but_not_late_or_single_match(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -426,13 +433,15 @@ class LaunchMotionTest(unittest.TestCase):
             self.assertEqual(command.call_count,1)
 
     def test_host_recorder_cold_launch_once_and_stops(self):
-        for mode in ("success", "warm", "failed-start", "missing-events", "missing-brand"):
+        for mode in ("success", "warm", "failed-start", "missing-events", "missing-brand", "baseline-fail", "signature-mismatch", "semantic-fail", "stop-fail"):
             commands = []
             def fake_adb(*args, **kwargs):
                 commands.append(args)
                 if args[:2] == ("emu", "screenrecord"):
                     if args[2] == "start" and mode == "failed-start":
                         return b"KO: not supported"
+                    if args[2] == "stop" and mode == "stop-fail":
+                        return b"KO: recorder state unknown"
                     return b"OK"
                 if args[:3] == ("shell", "am", "start"):
                     return b"Status: ok\nLaunchState: WARM" if mode == "warm" else b"Status: ok\nLaunchState: COLD"
@@ -453,31 +462,47 @@ class LaunchMotionTest(unittest.TestCase):
                 settled = motion.NativeSample(11.9, 12, after)
                 signature = ((), ((0, 100, 360, 250),) * 7 + ((0, 350, 360, 380),))
                 samples = []
+                recorder_clean = [True]
                 def observe(root, label, observer, seconds):
                     commands.append(("native", label))
+                    if mode == "baseline-fail" and label == "launcher":
+                        raise AssertionError("independent baseline failed")
                     return (baseline, "launcher") if label == "launcher" else (settled, signature)
-                with self.subTest(mode=mode), patch.object(motion, "adb", side_effect=fake_adb), patch.object(motion.time, "sleep"), patch.object(motion, "wait_stable_native", side_effect=observe):
+                def semantics():
+                    commands.append(("semantic", "home"))
+                    if mode == "semantic-fail":
+                        raise AssertionError("no coherent Home")
+                    return ("different", signature[1]) if mode == "signature-mismatch" else signature
+                with self.subTest(mode=mode), patch.object(motion, "adb", side_effect=fake_adb), patch.object(motion.time, "sleep"), patch.object(motion, "wait_stable_native", side_effect=observe), patch.object(motion, "wait_stable_home_signature", side_effect=semantics):
                     if mode == "success":
-                        pid, events, lead, region = motion.record_launch(root / "real-test.webm", samples)
+                        pid, events, lead, region = motion.record_launch(root / "real-test.webm", samples, recorder_clean)
                         self.assertEqual(pid, "42")
                         self.assertEqual(tuple(n for _, n in events), motion.EXPECTED)
                         self.assertEqual(samples, [baseline, settled])
                         self.assertGreater(lead, 1)
-                        self.assertEqual(region, (250/800, 396/800))
-                        self.assertLess(commands.index(("native", "launcher")),
-                                        next(i for i,c in enumerate(commands) if c[:3] == ("shell", "am", "start")))
-                        self.assertLess(commands.index(("native", "home")), commands.index(("emu", "screenrecord", "stop")))
+                        self.assertEqual(region[0],250/800)
+                        self.assertAlmostEqual(region[1],380/800+1/150)
+                        start_index = next(i for i,c in enumerate(commands) if c[:3] == ("emu", "screenrecord", "start"))
+                        stop_index = commands.index(("emu", "screenrecord", "stop"))
+                        self.assertLess(commands.index(("native", "launcher")), start_index)
+                        self.assertLess(start_index, commands.index(("semantic","home")))
+                        self.assertLess(commands.index(("semantic","home")), stop_index)
+                        self.assertLess(stop_index, commands.index(("native","home")))
                     else:
                         with self.assertRaises(AssertionError):
-                            motion.record_launch(root / "real-test.webm", samples)
+                            motion.record_launch(root / "real-test.webm", samples, recorder_clean)
                 starts = [c for c in commands if c[:3] == ("emu", "screenrecord", "start")]
-                self.assertEqual(len(starts), 1)
-                self.assertEqual(starts[0][3:7], ("--size", "540x1200", "--time-limit",
-                                                str(motion.RECORD_LIMIT_SECONDS)))
+                self.assertEqual(len(starts), 0 if mode == "baseline-fail" else 1)
+                if starts:
+                    self.assertEqual(starts[0][3:7], ("--size", "540x1200", "--time-limit",
+                                                    str(motion.RECORD_LIMIT_SECONDS)))
                 launches = sum(c[:3] == ("shell", "am", "start") for c in commands)
                 stops = sum(c == ("emu", "screenrecord", "stop") for c in commands)
-                self.assertEqual(launches, 0 if mode == "failed-start" else 1)
-                self.assertEqual(stops, 0 if mode == "failed-start" else 1)
+                self.assertEqual(launches, 0 if mode in ("failed-start","baseline-fail") else 1)
+                self.assertEqual(stops, 0 if mode in ("failed-start","baseline-fail") else 1)
+                self.assertEqual(recorder_clean[0], mode not in ("failed-start","stop-fail"))
+                if not recorder_clean[0]:
+                    self.assertNotIn(("native","home"), commands)
 
 
 if __name__ == "__main__":

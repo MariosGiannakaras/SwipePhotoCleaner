@@ -4,7 +4,9 @@ import argparse
 from pathlib import Path
 import re
 
-LANES = ("connected", "connected-extra")
+SCREEN_LANES = ("connected", "connected-extra")
+LANES = (*SCREEN_LANES, "motion")
+MOTION_CLASS = "com.marios.swipephotocleaner.ui.RealSwipeReleaseDeviceTest"
 # Keep provider performance and A09/A10 in the first lane. The second
 # owns these 23 MediaStore methods plus SwipeRelease and Similarity.
 EXTRA_MEDIA_METHODS = {
@@ -34,7 +36,6 @@ EXTRA_MEDIA_METHODS = {
 }
 EXTRA_CLASSES = {
     "com.marios.swipephotocleaner.ui.SwipeReleaseDeviceTest",
-    "com.marios.swipephotocleaner.ui.RealSwipeReleaseDeviceTest",
     "com.marios.swipephotocleaner.data.SimilarityDeviceTest",
 }
 MEDIA_STORE = "com.marios.swipephotocleaner.data.MediaStoreDeviceTest"
@@ -132,19 +133,24 @@ def test_shard(expected, lane):
         raise ValueError(f"Unknown connected lane: {lane}")
     extra = {(cls, method) for cls, method in expected
              if cls in EXTRA_CLASSES or (cls == MEDIA_STORE and method in EXTRA_MEDIA_METHODS)}
-    if len(expected) != 72 or len(extra) != 32 or len(expected - extra) != 40:
+    motion = {(cls, method) for cls, method in expected if cls == MOTION_CLASS}
+    if (len(expected) != 72 or len(extra) != 31 or
+            motion != {(MOTION_CLASS, "acceptedReleaseShowsDistinctRealTimeBlendedFrames")} or
+            len(expected - extra - motion) != 40 or extra & motion):
         raise ValueError(f"Unexpected connected test inventory: total={len(expected)} extra={len(extra)}")
     if {method for cls, method in extra if cls == MEDIA_STORE} != EXTRA_MEDIA_METHODS:
         raise ValueError("Second lane MediaStore methods changed")
     if {cls for cls, _ in extra if cls != MEDIA_STORE} != EXTRA_CLASSES:
         raise ValueError("Second lane class inventory changed")
-    return extra if lane == "connected-extra" else expected - extra
+    return motion if lane == "motion" else extra if lane == "connected-extra" else expected - extra - motion
 
 def screen_shard(screen_ids, lane):
     if lane not in LANES:
         raise ValueError(f"Unknown connected lane: {lane}")
     if len(screen_ids) != 140 or len(set(screen_ids)) != 140 or not EXTRA_SCREEN_IDS <= set(screen_ids):
         raise ValueError("Unexpected connected screenshot inventory")
+    if lane == "motion":
+        return ()  # physical temporal evidence has its own strict recorder oracles
     return tuple(key for key in screen_ids if (key in EXTRA_SCREEN_IDS) == (lane == "connected-extra"))
 
 if __name__ == "__main__":
