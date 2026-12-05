@@ -2,7 +2,6 @@ package com.marios.swipephotocleaner.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -15,6 +14,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -23,6 +23,7 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.currentCoroutineContext
 
 /** One vocabulary for the few application-owned animations. Native Material
  * sheets, dialogs, and the continuous photo gestures keep their own physics.
@@ -151,6 +152,35 @@ internal fun rememberRouteEntrance(route: String): State<Float> {
     return alpha
 }
 
+// A delayed UI frame must not spend an entire visible transition at once.
+// Normal frame intervals retain the existing duration; cap only missed-frame
+// catch-up. No timer, additional hold or motion at system animation scale zero.
+internal fun visibleProgressStep(progress: Float, elapsedNanos: Long,
+                                 durationMs: Int, motionScale: Float): Float {
+    if (motionScale == 0f) return 1f
+    val scale = if (motionScale.isFinite() && motionScale > 0f) motionScale else 1f
+    val elapsed = elapsedNanos.coerceIn(0L, 48_000_000L).toDouble()
+    return (progress + elapsed / (durationMs * 1_000_000.0 * scale)).toFloat().coerceIn(0f, 1f)
+}
+
+internal suspend fun animateVisibleProgress(durationMs: Int, update: (Float) -> Unit) {
+    require(durationMs > 0)
+    val motion = currentCoroutineContext()[MotionDurationScale]
+    if (motion?.scaleFactor == 0f) {
+        update(1f)
+        return
+    }
+    var previous = withFrameNanos { it }
+    var progress = 0f
+    while (progress < 1f) {
+        withFrameNanos { frame ->
+            progress = visibleProgressStep(progress, frame - previous, durationMs, motion?.scaleFactor ?: 1f)
+            previous = frame
+            update(progress)
+        }
+    }
+}
+
 /** One linear clock with explicit 70 ms stagger and equal 300 ms ease-out
  * phases. Layout stays fixed; the small layer translation moves drawing and
  * touch coordinates together, without changing list placement or state. */
@@ -182,7 +212,7 @@ internal fun initialLaunchPresentation(animate: Boolean, hasNativeSplash: Boolea
 internal fun rememberHomeEntrance(animate: Boolean, ready: Boolean, onStarted: () -> Unit,
                                   awaitingCallback: Boolean = false, suppressed: Boolean = false): State<Float> {
     val shouldAnimate = remember { animate }
-    val progress = remember { Animatable(if (shouldAnimate && !suppressed) 0f else 1f) }
+    val progress = remember { mutableFloatStateOf(if (shouldAnimate && !suppressed) 0f else 1f) }
     val latestOnStarted by rememberUpdatedState(onStarted)
     val latestSuppressed by rememberUpdatedState(suppressed)
     // SKIP must be visible in the very first draw, not one effect later.
@@ -191,14 +221,14 @@ internal fun rememberHomeEntrance(animate: Boolean, ready: Boolean, onStarted: (
     }
     LaunchedEffect(progress, ready, awaitingCallback, suppressed) {
         when {
-            !shouldAnimate || suppressed -> progress.snapTo(1f)
-            awaitingCallback || !ready -> progress.snapTo(0f)
+            !shouldAnimate || suppressed -> progress.floatValue = 1f
+            awaitingCallback || !ready -> progress.floatValue = 0f
             else -> {
                 // The initial frame was already staged, including if native
                 // ownership and removal were coalesced into one composition.
-                progress.snapTo(0f)
+                progress.floatValue = 0f
                 latestOnStarted()
-                progress.animateTo(1f, tween(OrganizerMotion.HOME_ENTRANCE_MS, easing = LinearEasing))
+                animateVisibleProgress(OrganizerMotion.HOME_ENTRANCE_MS) { progress.floatValue = it }
                 android.util.Log.i("SPC_LAUNCH_MOTION", "HOME_ENTRANCE_END")
             }
         }

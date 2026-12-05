@@ -67,8 +67,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -931,11 +929,7 @@ fun SwipePhoto(
                                             dragAxis = null
                                             scope.launch {
                                                 try {
-                                                    animate(0f, 1f, animationSpec = tween(
-                                                        SWIPE_RELEASE_MS, easing = LinearEasing
-                                                    )) { value, _ ->
-                                                        exit.progress = value
-                                                    }
+                                                    animateVisibleProgress(SWIPE_RELEASE_MS) { exit.progress = it }
                                                 } finally {
                                                     // Rebind the live photo and clear the whole visual
                                                     // transaction together, with no opaque reset frame.

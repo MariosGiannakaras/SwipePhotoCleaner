@@ -18,8 +18,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -27,7 +29,11 @@ import androidx.test.uiautomator.UiDevice
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,7 +43,7 @@ import org.junit.runner.RunWith
  * clock and native pointer events. No paused/advanced Compose test clock. */
 @RunWith(AndroidJUnit4::class)
 class RealSwipeReleaseDeviceTest {
-    private data class Frame(val time: Long, val blue: Int, val yellow: Int,
+    private data class Frame(val time: Long, val copied: Long, val blue: Int, val yellow: Int,
                              val mixed: Int, val mixedBlue: Double, val total: Int)
 
     @Test fun acceptedReleaseShowsDistinctRealTimeBlendedFrames() {
@@ -49,6 +55,7 @@ class RealSwipeReleaseDeviceTest {
         require(scale == "null" || scale.toFloatOrNull() != null)
         val worker = HandlerThread("release-window-pixels").apply { start() }
         val handler = Handler(worker.looper)
+        val sampler = Executors.newSingleThreadExecutor()
         val bitmap = Bitmap.createBitmap(180, 360, Bitmap.Config.ARGB_8888)
         fun fixture(name: String, color: Int): GalleryPhoto {
             val path = "Pictures/SwipePhotoCleanerRealRelease/"
@@ -87,6 +94,7 @@ class RealSwipeReleaseDeviceTest {
             }
             check(ready.await(2, TimeUnit.SECONDS)) { "Window pixel copy timed out" }
             if (result != PixelCopy.SUCCESS) return null
+            val copied = SystemClock.uptimeMillis()
             var blue = 0
             var yellow = 0
             var mixed = 0
@@ -108,7 +116,7 @@ class RealSwipeReleaseDeviceTest {
                 }
                 total++
             }
-            return Frame(requested, blue, yellow, mixed,
+            return Frame(requested, copied, blue, yellow, mixed,
                 if (mixed == 0) 0.0 else blueSum.toDouble() / mixed, total)
         }
         fun awaitFrame(window: Window, predicate: (Frame) -> Boolean): Frame {
@@ -131,11 +139,21 @@ class RealSwipeReleaseDeviceTest {
             val current = mutableStateOf<GalleryPhoto?>(first)
             val next = mutableStateOf<GalleryPhoto?>(second)
             val accepted = AtomicInteger()
+            val composeScale = AtomicReference<Float?>()
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
                 lateinit var window: Window
                 scenario.onActivity { activity ->
                     window = activity.window
                     activity.setContent {
+                        // Read the actual animation context, not merely the
+                        // Settings provider (whose observer can update later).
+                        LaunchedEffect(Unit) {
+                            val motion = coroutineContext[MotionDurationScale]
+                            while (true) {
+                                composeScale.set(motion?.scaleFactor ?: 1f)
+                                delay(32)
+                            }
+                        }
                         MaterialTheme {
                             fun accept(): Boolean {
                                 accepted.incrementAndGet()
@@ -150,6 +168,11 @@ class RealSwipeReleaseDeviceTest {
                         }
                     }
                 }
+                val scaleDeadline = SystemClock.uptimeMillis() + 8_000
+                while (composeScale.get() != 1f && SystemClock.uptimeMillis() < scaleDeadline) {
+                    SystemClock.sleep(32)
+                }
+                check(composeScale.get() == 1f) { "Compose motion context not normal: ${composeScale.get()}" }
                 for (right in listOf(true, false)) {
                     scenario.onActivity { current.value = first; next.value = second }
                     val resting = awaitFrame(window) { it.blue > it.total / 2 }
@@ -165,11 +188,11 @@ class RealSwipeReleaseDeviceTest {
                     val endX = geometry[0] + geometry[2] * (if (right) .68f else .32f)
                     val y = geometry[1] + geometry[3] * .53f
                     val down = SystemClock.uptimeMillis()
-                    fun touch(action: Int, x: Float) {
+                    fun touch(action: Int, x: Float, sync: Boolean = true) {
                         val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
                         try {
                             event.source = InputDevice.SOURCE_TOUCHSCREEN
-                            check(instrumentation.uiAutomation.injectInputEvent(event, true))
+                            check(instrumentation.uiAutomation.injectInputEvent(event, sync))
                         } finally { event.recycle() }
                     }
                     touch(MotionEvent.ACTION_DOWN, startX)
@@ -182,14 +205,30 @@ class RealSwipeReleaseDeviceTest {
                         val held = awaitFrame(window) { it.blue > it.total / 10 && it.yellow > it.total / 10 }
                         assertTrue("Held card must remain opaque: $held", held.mixed < held.total / 20)
                         assertTrue(held.time >= resting.time)
-                        val up = SystemClock.uptimeMillis()
-                        touch(MotionEvent.ACTION_UP, endX)
-                        released = true
-                        val samples = mutableListOf<Frame>()
-                        while (SystemClock.uptimeMillis() - up < 800) {
-                            capture(window)?.let { samples += it }
-                            SystemClock.sleep(8)
+                        // Start actual Window PixelCopy before dispatching UP.
+                        // A synchronous native injection may return after the
+                        // entire animation; do not make capture depend on it.
+                        val started = CountDownLatch(1)
+                        val upTime = AtomicLong(0L)
+                        val future = sampler.submit<List<Frame>> {
+                            val frames = mutableListOf<Frame>()
+                            val deadline = SystemClock.uptimeMillis() + 1_800
+                            started.countDown()
+                            while (SystemClock.uptimeMillis() < deadline &&
+                                (upTime.get() == 0L || SystemClock.uptimeMillis() - upTime.get() < 1_000)) {
+                                capture(window)?.let { frames += it }
+                                SystemClock.sleep(4)
+                            }
+                            frames
                         }
+                        check(started.await(2, TimeUnit.SECONDS)) { "Window sampler did not start" }
+                        val up = SystemClock.uptimeMillis()
+                        upTime.set(up)
+                        touch(MotionEvent.ACTION_UP, endX, sync = false)
+                        released = true
+                        val injected = SystemClock.uptimeMillis()
+                        val samples = future.get(5, TimeUnit.SECONDS)
+                        check(composeScale.get() == 1f) { "Compose motion scale changed during release" }
                         // A stale or abruptly swapped frame cannot satisfy this:
                         // require three distinct, progressively fading actual
                         // blend colors within the release + bounded scheduling
@@ -202,8 +241,9 @@ class RealSwipeReleaseDeviceTest {
                             if (progressive.isEmpty() || frame.mixedBlue < progressive.last().mixedBlue - 8)
                                 progressive += frame
                         }
-                        val diagnostics = samples.joinToString { "${it.time - up}:${it.blue}/${it.yellow}/${it.mixed}/${it.mixedBlue.toInt()}" }
-                        android.util.Log.i("SPC_M07_GESTURE", "real-release right=$right frames=$diagnostics")
+                        val diagnostics = samples.joinToString { "${it.time - up}..${it.copied - up}:${it.blue}/${it.yellow}/${it.mixed}/${it.mixedBlue.toInt()}" }
+                        android.util.Log.i("SPC_M07_GESTURE",
+                            "real-release right=$right scale=${composeScale.get()} upDispatchMs=${injected - up} frames=$diagnostics")
                         assertTrue("Need >=3 distinct real-time blend states: $diagnostics", progressive.size >= 3)
                         assertTrue("Need chronological release, not repeated pixels: $diagnostics",
                             progressive.last().time - progressive.first().time >= 25)
@@ -216,9 +256,13 @@ class RealSwipeReleaseDeviceTest {
                 }
             }
         } finally {
+            sampler.shutdown()
+            // Don't recycle the shared bitmap while a failed capture is still
+            // being drained. PixelCopy itself has a bounded callback wait.
+            val samplerStopped = sampler.awaitTermination(6, TimeUnit.SECONDS)
             worker.quitSafely()
             worker.join(2_000)
-            bitmap.recycle()
+            if (samplerStopped) bitmap.recycle()
             uris.forEach { runCatching { resolver.delete(it, null, null) } }
             device.executeShellCommand(if (scale == "null") "settings delete global animator_duration_scale"
                 else "settings put global animator_duration_scale $scale")

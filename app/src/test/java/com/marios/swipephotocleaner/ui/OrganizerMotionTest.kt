@@ -1,5 +1,6 @@
 package com.marios.swipephotocleaner.ui
 
+import com.marios.swipephotocleaner.core.SWIPE_RELEASE_MS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,5 +40,19 @@ class OrganizerMotionTest {
         assertEquals(240, OrganizerMotion.SPLASH_EXIT_MS)
         assertEquals(5000L, OrganizerMotion.MISSING_SPLASH_SKIP_MS)
         assertTrue(OrganizerMotion.HOME_OFFSET_DP in 1..8)
+        // The two visible clocks retain nominal frame duration and system
+        // motion scaling, yet a stalled UI frame cannot consume the transition.
+        for (duration in listOf(SWIPE_RELEASE_MS, OrganizerMotion.HOME_ENTRANCE_MS)) {
+            assertEquals(16f / duration, visibleProgressStep(0f, 16_000_000L, duration, 1f), .00001f)
+            assertEquals(8f / duration, visibleProgressStep(0f, 16_000_000L, duration, 2f), .00001f)
+            assertEquals(32f / duration, visibleProgressStep(0f, 16_000_000L, duration, .5f), .00001f)
+            assertEquals(1f, visibleProgressStep(0f, 0L, duration, 0f), 0f)
+            assertEquals(.25f, visibleProgressStep(.25f, -1L, duration, 1f), 0f)
+            val stalled = visibleProgressStep(0f, 1_200_000_000L, duration, 1f)
+            assertEquals(48f / duration, stalled, .00001f)
+            var progress = stalled
+            repeat(20) { progress = visibleProgressStep(progress, 250_000_000L, duration, 1f) }
+            assertEquals(1f, progress, 0f)
+        }
     }
 }

@@ -655,8 +655,8 @@ class SwipeReleaseDeviceTest {
         // Check the exact PNG emitted to CI, not a separate screenshot. Sampling
         // the lower middle region avoids text, system bars and strong top tint.
         fun capture(label: String, blue: Boolean = false, yellow: Boolean = false,
-                    requireVisibleLabel: Boolean = false, prior: List<Int>? = null,
-                    midBlend: Boolean = false, fadeYellow: Boolean = false): List<Int> {
+                    requireVisibleLabel: Boolean = false, labelOnRight: Boolean = true,
+                    prior: List<Int>? = null, midBlend: Boolean = false, fadeYellow: Boolean = false): List<Int> {
             require(label.matches(Regex("[a-z-]+")))
             compose.waitForIdle()
             device.executeShellCommand("mkdir -p $directory")
@@ -704,20 +704,28 @@ class SwipeReleaseDeviceTest {
                                 samples++
                             }
                         }
-                        // An early outgoing card has a white destination label below
-                        // the system status bar. Verify that the exact recorded PNG
-                        // contains its neutral light pixels, not only semantics.
+                        // White source glyphs are composited with the neighbor:
+                        // e.g. pale yellow over a green-tinted card, not neutral
+                        // white. Verify actual local glyph contrast on the trailing
+                        // visible half, away from bars; both vertical neighbors
+                        // must be darker in the same channel (not a single edge).
                         var lightLabelPixels = 0
                         if (requireVisibleLabel) {
+                            val radius = (bitmap.width / 160).coerceAtLeast(2)
+                            val fromX = bitmap.width * (if (labelOnRight) 50 else 5) / 100
+                            val toX = bitmap.width * (if (labelOnRight) 95 else 50) / 100
                             for (y in bitmap.height * 8 / 100 until bitmap.height * 30 / 100 step 3) {
-                                for (x in bitmap.width / 20 until bitmap.width * 19 / 20 step 3) {
+                                for (x in fromX until toX step 3) {
                                     val pixel = bitmap.getPixel(x, y)
-                                    val r = android.graphics.Color.red(pixel)
-                                    val g = android.graphics.Color.green(pixel)
-                                    val b = android.graphics.Color.blue(pixel)
-                                    if (minOf(r, g, b) >= 155 && maxOf(r, g, b) - minOf(r, g, b) <= 55) {
-                                        lightLabelPixels++
-                                    }
+                                    val above = bitmap.getPixel(x, y - radius)
+                                    val below = bitmap.getPixel(x, y + radius)
+                                    val r = android.graphics.Color.red(pixel) -
+                                        maxOf(android.graphics.Color.red(above), android.graphics.Color.red(below))
+                                    val g = android.graphics.Color.green(pixel) -
+                                        maxOf(android.graphics.Color.green(above), android.graphics.Color.green(below))
+                                    val b = android.graphics.Color.blue(pixel) -
+                                        maxOf(android.graphics.Color.blue(above), android.graphics.Color.blue(below))
+                                    if (maxOf(r, g, b) >= 35) lightLabelPixels++
                                 }
                             }
                         }
@@ -800,7 +808,8 @@ class SwipeReleaseDeviceTest {
                     }
                     compose.mainClock.advanceTimeBy(if (blue && yellow) 64 else 48)
                     compose.onNodeWithText(label).assertExists()
-                    val early = capture("$prefix-early", blue = blue, yellow = yellow, requireVisibleLabel = true)
+                    val early = capture("$prefix-early", blue = blue, yellow = yellow,
+                        requireVisibleLabel = true, labelOnRight = right)
                     compose.mainClock.advanceTimeBy(80)
                     // Require a genuine later pixel state, not the same stale PNG.
                     // The title can already be geometrically offscreen by mid-exit.
