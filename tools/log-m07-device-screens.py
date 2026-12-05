@@ -233,7 +233,8 @@ if ALLOW_MISSING:
 # These are never part of SCREEN_IDS, the captured count, or a passing gate.
 diagnostic_frames = {
     "connected": ("background-operation-progress", "background-operation-result",
-                  "appearance-navigation", "review-execute", "video-frame", "home-cover", "sort-held-choice", "sort-ready-stage", "editor-single"),
+                  "appearance-navigation", "review-execute", "video-frame", "home-cover", "sort-held-choice", "sort-ready-stage", "editor-single",
+                  "home-initial", "home-awaiting", "home-armed"),
     "connected-extra": ("pair-editor-navigation", "pair-editor-fields", "review-expanded-selected", "review-compact-confirmation", "review-select-all", "review-execute",
                         "similarity-zoom-a", "similarity-zoom-b", "similarity-identity", "comparison-confirm", "review-checked-tiles", "gallery-compare-split", "gallery-compare-back",
                         "similarity-heatmap-back", "similarity-heatmap-home", "similarity-results-transition", "similarity-difference-state", "similarity-hold-release"),

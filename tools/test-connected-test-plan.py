@@ -30,6 +30,16 @@ class ConnectedPlanTest(unittest.TestCase):
         self.assertEqual(len(b), 32)
         self.assertFalse(a & b)
         self.assertEqual(a | b, self.expected)
+        # Home ownership diagnostics are native evidence only; they must
+        # never alter the official capture inventory or extra-lane ownership.
+        node = ast.parse((TOOLS / "log-m07-device-screens.py").read_text())
+        diagnostics = next(ast.literal_eval(item.value) for item in node.body
+                           if isinstance(item, ast.Assign) and
+                           any(isinstance(t, ast.Name) and t.id == "diagnostic_frames" for t in item.targets))
+        home = {"home-initial", "home-awaiting", "home-armed"}
+        self.assertTrue(home <= set(diagnostics["connected"]))
+        self.assertFalse(home & set(diagnostics["connected-extra"]))
+        self.assertFalse(home & set(self.screens))
         for lane, shard in zip(LANES, (a, b)):
             runner_filter = subprocess.check_output(
                 [sys.executable, str(TOOLS / "connected_test_plan.py"), lane, "--sources", str(SOURCES)],

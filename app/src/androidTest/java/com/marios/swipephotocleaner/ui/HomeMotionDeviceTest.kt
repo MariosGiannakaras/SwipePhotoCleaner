@@ -79,6 +79,32 @@ class HomeMotionDeviceTest {
             }
             return sum.toDouble() / samples
         }
+        // The Compose test clock is frozen at each stationary phase, but
+        // screencap samples the real compositor and a touch ripple may still
+        // be committing. Observe each phase independently (never wait for
+        // the next phase to match the previous one or relax its assertion).
+        fun captureStable(label: String, official: Boolean = true): android.graphics.Bitmap {
+            var previous = capture(label, official)
+            val observed = mutableListOf<Double>()
+            try {
+                repeat(4) {
+                    android.os.SystemClock.sleep(120)
+                    val current = capture(label, official)
+                    val change = delta(previous, current)
+                    observed += change
+                    previous.recycle()
+                    previous = current
+                    if (change < 0.05) {
+                        android.util.Log.i("SPC_M07_GESTURE", "home-motion stable phase=$label changes=$observed")
+                        return previous
+                    }
+                }
+                error("Physical Home phase did not stabilize: $label changes=$observed")
+            } catch (failure: Throwable) {
+                previous.recycle()
+                throw failure
+            }
+        }
         val visible = mutableStateOf(true)
         val presented = mutableStateOf(false)
         val awaitingCallback = mutableStateOf(true)
@@ -116,13 +142,20 @@ class HomeMotionDeviceTest {
             // Initial touch remains available; waiting cannot consume it.
             compose.mainClock.advanceTimeBy(1500)
             compose.runOnIdle { assertEquals(0, starts) }
-            val awaiting = capture("home-entrance-awaiting-callback")
+            val initial = capture("home-initial-diagnostic")
             val create = compose.onNodeWithTag("homeNewPair")
             create.assertIsEnabled().performTouchInput { click() }
             compose.runOnIdle { assertEquals(1, taps); assertEquals(0, starts) }
-            compose.runOnIdle { awaitingCallback.value = false }
+            // Isolate native ownership from the preceding intentional touch.
+            // Settle its feedback while still awaiting the callback, then
+            // compare two independently stable, otherwise identical phases.
             compose.mainClock.advanceTimeBy(700)
-            val armed = capture("armed", official = false)
+            val awaiting = captureStable("home-awaiting-diagnostic")
+            compose.runOnIdle { assertEquals(0, starts); awaitingCallback.value = false }
+            compose.mainClock.advanceTimeBy(700)
+            val armed = captureStable("home-armed-diagnostic")
+            val ownershipDelta = try { delta(awaiting, armed) }
+                finally { awaiting.recycle(); armed.recycle() }
             compose.runOnIdle { assertEquals(0, starts); presented.value = true }
             compose.mainClock.advanceTimeBy(80)
             val earlyBounds = create.fetchSemanticsNode().boundsInRoot
@@ -134,7 +167,7 @@ class HomeMotionDeviceTest {
             compose.mainClock.advanceTimeBy(160)
             val middle = capture("home-entrance-mid")
             compose.mainClock.advanceTimeBy(600)
-            val settled = capture("home-entrance-settled")
+            val settled = captureStable("home-entrance-settled")
             try {
                 val settledBounds = create.fetchSemanticsNode().boundsInRoot
                 assertEquals(earlyBounds.width, settledBounds.width, 1f)
@@ -143,12 +176,14 @@ class HomeMotionDeviceTest {
                 val shift = earlyBounds.top - settledBounds.top
                 assertTrue("Only the bounded entrance layer may move: $shift",
                     shift >= 0f && shift <= with(compose.density) { 8.dp.toPx() } + 1f)
-                assertTrue("First visible Home must not flash fully assembled", delta(awaiting, settled) > 0.5)
-                assertTrue("Native ownership alone must not change staged pixels", delta(awaiting, armed) < 0.2)
+                val initialDelta = delta(initial, settled)
+                android.util.Log.i("SPC_M07_GESTURE", "home-motion initialDelta=$initialDelta ownershipDelta=$ownershipDelta")
+                assertTrue("First visible Home must not flash fully assembled: $initialDelta", initialDelta > 0.5)
+                assertTrue("Native ownership alone must not change staged pixels: $ownershipDelta", ownershipDelta < 0.2)
                 assertTrue("Actual animated Home must differ from settled pixels", delta(early, settled) > 0.5)
                 assertTrue("Stagger must still be visibly progressing", delta(early, middle) > 0.5)
                 assertTrue("Middle must differ from settled frame", delta(middle, settled) > 0.2)
-            } finally { awaiting.recycle(); armed.recycle(); early.recycle(); middle.recycle() }
+            } finally { initial.recycle(); early.recycle(); middle.recycle() }
             // Expanded storage uses its existing control; verify measured breakdown,
             // explicit category keys, and reversible disclosure on actual UI.
             val details = compose.onNodeWithTag("storageDetails")
@@ -175,19 +210,19 @@ class HomeMotionDeviceTest {
             compose.mainClock.advanceTimeByFrame()
             compose.runOnIdle { visible.value = true }
             compose.mainClock.advanceTimeBy(80)
-            val warm = capture("warm", official = false)
+            val warm = captureStable("warm", official = false)
             // Separately exercise WAITING -> SKIP after a missing transfer.
             compose.runOnIdle { visible.value = false; suppressed.value = false }
             compose.mainClock.advanceTimeByFrame()
             compose.runOnIdle { visible.value = true }
             compose.mainClock.advanceTimeBy(80)
-            val reserved = capture("reserved", official = false)
+            val reserved = captureStable("reserved", official = false)
             compose.runOnIdle { suppressed.value = true }
             compose.mainClock.advanceTimeByFrame()
-            val skipped = capture("skipped", official = false)
+            val skipped = captureStable("skipped", official = false)
             compose.runOnIdle { awaitingCallback.value = false; presented.value = true }
             compose.mainClock.advanceTimeBy(80)
-            val afterLate = capture("late", official = false)
+            val afterLate = captureStable("late", official = false)
             try {
                 assertTrue("Missing-transfer escape settles staged Home", delta(reserved, skipped) > 0.5)
                 assertTrue("SKIP stays settled despite callback", delta(skipped, afterLate) < 0.2)
@@ -201,9 +236,9 @@ class HomeMotionDeviceTest {
             compose.mainClock.advanceTimeByFrame()
             compose.runOnIdle { visible.value = true }
             compose.mainClock.advanceTimeBy(64)
-            val reduced = capture("home-entrance-reduced")
+            val reduced = captureStable("home-entrance-reduced")
             compose.mainClock.advanceTimeBy(600)
-            val reducedSettled = capture("home-entrance-reduced-settled")
+            val reducedSettled = captureStable("home-entrance-reduced-settled")
             try { assertTrue("Disabled animation must settle immediately", delta(reduced, reducedSettled) < 0.5) }
             finally { reduced.recycle(); reducedSettled.recycle() }
             compose.runOnIdle { assertEquals(2, starts); assertEquals(2, taps) }
