@@ -1,12 +1,16 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PENDING
-WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 1
-RUNTIME_EVIDENCE: INCOMPLETE
-VISUAL_EVIDENCE: INCOMPLETE
-REGRESSION_EVIDENCE: INCOMPLETE
-AUDITED_SOURCE_COMMIT: NOT_RUN
+AUDIT_STATUS: PASS
+WHOLE_APP_REAUDIT: VERIFIED
+OPEN_BLOCKING_FINDINGS: 0
+RUNTIME_EVIDENCE: VERIFIED
+VISUAL_EVIDENCE: VERIFIED
+REGRESSION_EVIDENCE: VERIFIED
+AUDITED_SOURCE_COMMIT: febd91140c02fc30dbc0a322810d53f2a09a3941
+
+## v0.1.13 — CI #212 and independent whole-app sign-off PASS (2026-12-05)
+
+[CI #212](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/47543941342) terminal SUCCESS, exact audited source `febd91140c02fc30dbc0a322810d53f2a09a3941` / tree `568b211d35dd9248a9c1cbffe3f1bd89e38831a7`. All four jobs passed: primary 145748196864 compile/Kotlin/Room/lint, exact 209/209 JVM and 41/41 native; extra 145748196942 exact 31/31; motion 145748196920 exact 1/1 plus independent actual display qualification, native launch and both real releases; recovery 145748196640 nine distinct stages. Source-to-report identity ledgers have zero missing, unexpected, duplicate, skipped, failed or errored methods. All 165 actual WebP payloads decoded and visually inspected (84 primary + 56 extra + 7 recovery + 18 motion); exact required IDs, no missing/unexpected, no new confirmed actionable visual defects. D15 and D17 [x]; A211-01 CLOSED after the native bounded 320×240dp / 2x font regression verified all four access-gate actions by scrolling. The fresh whole-app review covered all 56 Kotlin source files, 18 resource XML plus manifest, assets/notices, build/release and state owners; [detailed coverage and final evidence reconciliation](docs/whole-app-reaudit-v0.1.13.md). Compared the exact #211→#212 changes, re-reviewed the scroll gate and test, and verified no other production workflow change. Phase 1–3 PASS, no open blocking findings. Main after CI differs only in documentation; release is a separate Phase 4 gate. Actual host frame selection satisfies the existing non-relaxed three-blend/500 ms and endpoint criteria; guest elapsed times are not proof of wall-clock 300 ms or Samsung OEM performance. No physical S24 Ultra test claimed.
 
 ## v0.1.13 — full independent source/resource review completed; consolidated regression ready (2026-12-05)
 
