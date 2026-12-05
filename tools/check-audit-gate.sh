@@ -14,6 +14,7 @@ require_exact() {
     fail "Missing, conflicting or duplicate required audit evidence: $key"
 }
 require_exact "AUDIT_STATUS: PASS"
+require_exact "WHOLE_APP_REAUDIT: VERIFIED"
 require_exact "OPEN_BLOCKING_FINDINGS: 0"
 require_exact "RUNTIME_EVIDENCE: VERIFIED"
 require_exact "VISUAL_EVIDENCE: VERIFIED"

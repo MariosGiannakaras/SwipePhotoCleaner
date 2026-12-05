@@ -22,7 +22,7 @@ class AuditGateTest(unittest.TestCase):
         self.source = self.git("rev-parse", "HEAD").strip()
         self.report = self.root / "AUDIT.md"
         self.pass_text = "\n".join((
-            "AUDIT_STATUS: PASS", "OPEN_BLOCKING_FINDINGS: 0",
+            "AUDIT_STATUS: PASS", "WHOLE_APP_REAUDIT: VERIFIED", "OPEN_BLOCKING_FINDINGS: 0",
             "RUNTIME_EVIDENCE: VERIFIED", "VISUAL_EVIDENCE: VERIFIED",
             "REGRESSION_EVIDENCE: VERIFIED", "AUDITED_SOURCE_COMMIT: " + self.source,
         )) + "\n"
@@ -78,6 +78,16 @@ class AuditGateTest(unittest.TestCase):
         self.result(self.pass_text + "AUDIT_STATUS: PASS\n", 1)
         self.result(self.pass_text + "AUDITED_SOURCE_COMMIT: invalid\n", 1)
         self.result(self.pass_text.replace("OPEN_BLOCKING_FINDINGS: 0", "OPEN_BLOCKING_FINDINGS: 1"), 1)
+
+    def test_post_ci_whole_app_reaudit_is_mandatory(self):
+        for text in (
+            self.pass_text.replace("WHOLE_APP_REAUDIT: VERIFIED\n", ""),
+            self.pass_text.replace("WHOLE_APP_REAUDIT: VERIFIED", "WHOLE_APP_REAUDIT: PENDING"),
+            self.pass_text + "WHOLE_APP_REAUDIT: VERIFIED\n",
+            self.pass_text + "WHOLE_APP_REAUDIT: PENDING\n",
+        ):
+            with self.subTest(text=text):
+                self.result(text, 1)
 
     def test_changed_input_or_missing_source_never_passes(self):
         self.result(self.pass_text.replace(self.source, "0" * 40), 1)

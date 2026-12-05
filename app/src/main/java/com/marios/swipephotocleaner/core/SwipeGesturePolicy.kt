@@ -82,6 +82,14 @@ internal fun swipeDepartureOpacity(progress: Float): Float {
 /** Interactively reveal a softly defocused next card. The bounded radius
  * follows the drag and returns to zero at rest or during accepted release. */
 internal const val SWIPE_NEXT_BLUR_DP = 6f
+// Only the decorative defocused copy is rasterized at half resolution.
+// Keep odd/tiny viewport dimensions nonzero and the visual radius unchanged.
+internal fun swipeDefocusRasterExtent(extent: Int): Int =
+    if (extent <= 0) 0 else extent / 2 + extent % 2
+
+internal fun swipeDefocusRasterRadius(radius: Float, extent: Int): Float =
+    if (!radius.isFinite() || radius <= 0f || extent <= 0) 0f
+    else radius * swipeDefocusRasterExtent(extent).toFloat() / extent
 internal fun swipeNeighborBlur(offsetX: Float, width: Float): Float =
     if (!offsetX.isFinite() || !width.isFinite() || width <= 0f) 0f
     else SWIPE_NEXT_BLUR_DP * (abs(offsetX) / (width * .20f)).coerceIn(0f, 1f)

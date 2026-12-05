@@ -240,6 +240,33 @@ class LaunchMotionTest(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "actual Home toolbar"):
                 motion.verify_endpoint(other, native, "settled Home", check_toolbar=True)
 
+    def test_real_title_geometry_not_fixed_screen_band(self):
+        # Reproduce #208: native Home title is at y=13–16%, with an
+        # almost blank old crop. Same geometry at two physical densities.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            native, video, wrong = (root / f"{n}.png" for n in ("native", "video", "wrong"))
+            home = Image.new("RGB", (540, 1200), "#eeeef2")
+            draw = ImageDraw.Draw(home)
+            draw.rectangle((20, 162, 282, 181), fill="#17181a")
+            draw.rectangle((475, 162, 493, 181), fill="#17181a")
+            draw.rectangle((20, 205, 520, 390), fill="white")
+            home.save(native)
+            home.resize((360,800), Image.Resampling.BILINEAR).save(video)
+            rects = ((20, 205, 520, 390),)*5 + ((20, 156, 300, 190),)
+            region = motion.measure_header_region(rects, 540, 1200)
+            doubled = tuple(tuple(2*v for v in r) for r in rects)
+            self.assertEqual(region, motion.measure_header_region(doubled,1080,2400))
+            with self.assertRaisesRegex(AssertionError, "actual Home toolbar"):
+                motion.verify_endpoint(video, native, "old crop", check_toolbar=True)
+            motion.verify_endpoint(video, native, "real title", check_toolbar=True, header_region=region)
+            draw.rectangle((0, 150, 539, 200), fill="#eeeef2")
+            home.resize((360,800), Image.Resampling.BILINEAR).save(wrong)
+            with self.assertRaises(AssertionError):
+                motion.verify_endpoint(wrong, native, "missing title", check_toolbar=True, header_region=region)
+            with self.assertRaisesRegex(AssertionError, "does not precede"):
+                motion.measure_header_region(rects[:5] + ((20,215,300,245),), 540, 1200)
+
     def test_native_home_rejects_loading_wrong_package_duplicates_and_geometry(self):
         def xml(photos="Photos: 0 · 0 B", videos="Videos: 0 · 0 B", package=motion.APP,
                 duplicate=False, free="5.0 GB free", invalid_bounds=False):
@@ -460,7 +487,7 @@ class LaunchMotionTest(unittest.TestCase):
                 Image.new("RGB", (360, 800), "white").save(after)
                 baseline = motion.NativeSample(8, 8.1, before)
                 settled = motion.NativeSample(11.9, 12, after)
-                signature = ((), ((0, 100, 360, 250),) * 7 + ((0, 350, 360, 380),))
+                signature = ((), ((0, 100, 360, 250),) * 5 + ((10, 55, 240, 78), (0, 310, 120, 335), (0, 350, 360, 380)))
                 samples = []
                 recorder_clean = [True]
                 def observe(root, label, observer, seconds):
@@ -475,13 +502,14 @@ class LaunchMotionTest(unittest.TestCase):
                     return ("different", signature[1]) if mode == "signature-mismatch" else signature
                 with self.subTest(mode=mode), patch.object(motion, "adb", side_effect=fake_adb), patch.object(motion.time, "sleep"), patch.object(motion, "wait_stable_native", side_effect=observe), patch.object(motion, "wait_stable_home_signature", side_effect=semantics):
                     if mode == "success":
-                        pid, events, lead, region = motion.record_launch(root / "real-test.webm", samples, recorder_clean)
+                        pid, events, lead, region, header_region = motion.record_launch(root / "real-test.webm", samples, recorder_clean)
                         self.assertEqual(pid, "42")
                         self.assertEqual(tuple(n for _, n in events), motion.EXPECTED)
                         self.assertEqual(samples, [baseline, settled])
                         self.assertGreater(lead, 1)
                         self.assertEqual(region[0],250/800)
                         self.assertAlmostEqual(region[1],380/800+1/150)
+                        self.assertEqual(header_region, (49.25/800, 83.75/800))
                         start_index = next(i for i,c in enumerate(commands) if c[:3] == ("emu", "screenrecord", "start"))
                         stop_index = commands.index(("emu", "screenrecord", "stop"))
                         self.assertLess(commands.index(("native", "launcher")), start_index)

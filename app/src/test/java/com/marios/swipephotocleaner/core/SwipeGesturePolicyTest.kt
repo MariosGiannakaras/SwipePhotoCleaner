@@ -107,6 +107,18 @@ class SwipeGesturePolicyTest {
                 assertEquals(SwipeRelease.CANCEL, SwipeGesturePolicy.classify(.18f * width * sign, 0f, width, 2400f))
             }
         }
+        for (extent in listOf(1, 2, 3, 319, 540, 1080, 2401)) {
+            val raster = swipeDefocusRasterExtent(extent)
+            assertTrue(raster in 1..extent)
+            assertTrue(raster == (extent + 1) / 2)
+            for (radius in listOf(.5f, 6f, 16f)) {
+                assertEquals(radius, swipeDefocusRasterRadius(radius, extent) *
+                    extent / raster, .00001f)
+            }
+        }
+        assertEquals(0, swipeDefocusRasterExtent(0))
+        assertEquals(0f, swipeDefocusRasterRadius(6f, 0), 0f)
+        assertEquals(0f, swipeDefocusRasterRadius(Float.NaN, 1080), 0f)
         assertEquals(0f, swipeReleaseTravel(-1f), 0f)
         assertEquals(1f, swipeReleaseTravel(2f), 0f)
         assertEquals(0f, swipeReleaseTravel(Float.NaN), 0f)

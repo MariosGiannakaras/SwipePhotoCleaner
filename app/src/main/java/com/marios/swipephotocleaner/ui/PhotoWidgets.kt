@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
@@ -52,6 +53,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -65,6 +67,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -76,6 +79,8 @@ import com.marios.swipephotocleaner.core.SwipeRelease
 import com.marios.swipephotocleaner.core.swipeChoiceOpacity
 import com.marios.swipephotocleaner.core.swipeDepartureOpacity
 import com.marios.swipephotocleaner.core.swipeNeighborBlur
+import com.marios.swipephotocleaner.core.swipeDefocusRasterExtent
+import com.marios.swipephotocleaner.core.swipeDefocusRasterRadius
 import com.marios.swipephotocleaner.core.swipeReleaseDefocusOpacity
 import com.marios.swipephotocleaner.core.swipeReleaseTravel
 import com.marios.swipephotocleaner.core.SWIPE_RELEASE_MS
@@ -619,6 +624,57 @@ private fun ComparisonSidePane(photo: GalleryPhoto, label: String, transform: Co
     }
 }
 
+/**
+ * Keep the exact sharp neighbor below this purely decorative GPU layer.
+ * Blur at roughly one quarter of the viewport pixel count, then expand the
+ * layer to the same bounds. The kernel radius is scaled in raster pixels so
+ * its displayed radius stays the same. No extra decode, CPU blur, bitmap
+ * allocation, input handler or accessibility node. The outgoing card and the
+ * settled sharp image retain their full resolution. The caller gates API 31+.
+ */
+@Composable
+private fun SwipeDefocusedCopy(bitmap: Bitmap, radiusPx: Float, viewport: IntSize,
+                               opacity: () -> Float) {
+    if (viewport.width <= 0 || viewport.height <= 0) return
+    val radiusX = swipeDefocusRasterRadius(radiusPx, viewport.width)
+    val radiusY = swipeDefocusRasterRadius(radiusPx, viewport.height)
+    val effect = remember(radiusX, radiusY) {
+        BlurEffect(radiusX, radiusY, TileMode.Decal)
+    }
+    Layout(
+        modifier = Modifier.fillMaxSize(),
+        content = {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = null,
+                modifier = Modifier.graphicsLayer {
+                    renderEffect = effect
+                    clip = true
+                    alpha = opacity()
+                }.background(PhotoStage),
+                contentScale = ContentScale.Fit
+            )
+        }
+    ) { measurables, constraints ->
+        // The parent is the bounded full-size photo viewport. A zero-sized
+        // layout contains no visible decorative layer.
+        val w = constraints.maxWidth
+        val h = constraints.maxHeight
+        val child = measurables.single().measure(Constraints.fixed(
+            swipeDefocusRasterExtent(w), swipeDefocusRasterExtent(h)
+        ))
+        layout(w, h) {
+            if (w > 0 && h > 0) {
+                child.placeWithLayer(0, 0) {
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    scaleX = w.toFloat() / child.width
+                    scaleY = h.toFloat() / child.height
+                }
+            }
+        }
+    }
+}
+
 // Each accepted decision owns its own layer clock. A retired composition
 // retains its terminal transparent state until the live deck is rebound.
 private class HorizontalSwipeExit(val start: Float, val end: Float) {
@@ -803,11 +859,7 @@ fun SwipePhoto(
             // RenderEffect and rebuild the full-screen blur on every frame.
             val neighborBitmap = neighborDecoded.bitmap
             val radiusPx = with(density) { neighborBlur.dp.toPx() }
-            val defocus = remember(radiusPx, neighborBitmap != null) {
-                if (neighborBitmap != null && radiusPx > 0f &&
-                    android.os.Build.VERSION.SDK_INT >= 31)
-                    BlurEffect(radiusPx, radiusPx, TileMode.Decal) else null
-            }
+            val defocus = radiusPx > 0f && android.os.Build.VERSION.SDK_INT >= 31
             Box(Modifier.fillMaxSize().graphicsLayer {
                 translationY = when {
                     offsetY < 0f -> offsetY + size.height
@@ -817,17 +869,10 @@ fun SwipePhoto(
             }) {
                 GalleryBitmap(neighborDecoded, Modifier.fillMaxSize(),
                     ContentScale.Fit, kind = neighbor.kind)
-                if (defocus != null && neighborBitmap != null) {
-                    Image(
-                        bitmap = neighborBitmap.asImageBitmap(),
-                        contentDescription = null, // same photo, no duplicate accessible image
-                        modifier = Modifier.fillMaxSize().graphicsLayer {
-                            renderEffect = defocus
-                            clip = true
-                            alpha = activeExit?.let { swipeReleaseDefocusOpacity(it.progress) } ?: 1f
-                        }.background(PhotoStage),
-                        contentScale = ContentScale.Fit
-                    )
+                if (defocus && neighborBitmap != null) {
+                    SwipeDefocusedCopy(neighborBitmap, radiusPx, viewport) {
+                        activeExit?.let { swipeReleaseDefocusOpacity(it.progress) } ?: 1f
+                    }
                 }
             }
         }

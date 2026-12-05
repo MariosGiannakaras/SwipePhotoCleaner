@@ -162,17 +162,20 @@ def select_brand_frames(paths, first, last):
     raise AssertionError(f"No genuine ordered card/arrow drawing phases: {observed[:80]}")
 
 
-def header_fingerprint(path):
+SYNTHETIC_HEADER_REGION = (.065, .119)
+
+def header_fingerprint(path, region=SYNTHETIC_HEADER_REGION):
     with Image.open(path) as im:
         w, h = im.size
         # The settled Home toolbar is unchanged during its body entrance.
         # Exclude status bar and storage; never label a loading spinner Home.
-        return im.convert("RGB").crop((w*3//100, h*65//1000, w*97//100, h*119//1000)).resize(
+        top, bottom = region
+        return im.convert("RGB").crop((w*3//100, round(h*top), w*97//100, round(h*bottom))).resize(
             (180, 30), Image.Resampling.BILINEAR)
 
 
-def same_home_header(path, reference):
-    return difference(header_fingerprint(path), reference) <= 8
+def same_home_header(path, reference, region=SYNTHETIC_HEADER_REGION):
+    return difference(header_fingerprint(path, region), reference) <= 8
 
 
 def body_fingerprint(path, region):
@@ -183,7 +186,7 @@ def body_fingerprint(path, region):
             (180, 90), Image.Resampling.BILINEAR)
 
 
-def select_frames(paths, region):
+def select_frames(paths, region, header_region=SYNTHETIC_HEADER_REGION):
     if len(paths) < 20:
         raise AssertionError("Cold-launch recording too short")
     with_images = []
@@ -198,7 +201,7 @@ def select_frames(paths, region):
     with Image.open(paths[end]) as settled:
         if is_splash(settled):
             raise AssertionError("Recording ended on the splash")
-    header = header_fingerprint(paths[end])
+    header = header_fingerprint(paths[end], header_region)
     if max(ImageStat.Stat(header).stddev) < 5:
         raise AssertionError("Settled Home toolbar not visibly present")
     # Storage is independently async and can change the whole-screen
@@ -215,7 +218,7 @@ def select_frames(paths, region):
     for i in range(first+1, end):
         if first_home is not None and i-first_home > 3*FPS:
             break
-        if same_home_header(paths[i], header):
+        if same_home_header(paths[i], header, header_region):
             if first_home is None:
                 first_home = i
             body = body_fingerprint(paths[i], region)
@@ -316,7 +319,8 @@ def correct_capture_bias(im, bias):
     ])
 
 
-def verify_endpoint(frame, native, label, check_toolbar=False, verbose=True):
+def verify_endpoint(frame, native, label, check_toolbar=False, verbose=True,
+                    header_region=SYNTHETIC_HEADER_REGION):
     with Image.open(frame) as video, Image.open(native) as screenshot:
         # Never stretch a cropped, rotated or different-size-aspect display
         # into agreement with a portrait physical screenshot.
@@ -345,19 +349,22 @@ def verify_endpoint(frame, native, label, check_toolbar=False, verbose=True):
         # Cross-capture toolbar comparison uses the same bounded bias and
         # low-pass resampling. The stricter unadjusted same-video header
         # check used to select early/mid phases remains unchanged.
-        toolbar = correct_capture_bias(header_fingerprint(frame).resize(
+        toolbar = correct_capture_bias(header_fingerprint(frame, header_region).resize(
             (60, 10), Image.Resampling.BILINEAR), bias)
-        native_toolbar = header_fingerprint(native).resize((60, 10), Image.Resampling.BILINEAR)
+        native_toolbar = header_fingerprint(native, header_region).resize((60, 10), Image.Resampling.BILINEAR)
         error = difference(toolbar, native_toolbar)
         if verbose:
-            print(f"LAUNCH_ENDPOINT {label} toolbar_error={error:.2f}", flush=True)
+            print(f"LAUNCH_ENDPOINT {label} toolbar_error={error:.2f} region={header_region} "
+                  f"contrast={max(ImageStat.Stat(toolbar).stddev):.2f}/"
+                  f"{max(ImageStat.Stat(native_toolbar).stddev):.2f}", flush=True)
         if (error > ENDPOINT_MAX_HEADER_ERROR or
                 max(ImageStat.Stat(toolbar).stddev) < 5 or
                 max(ImageStat.Stat(native_toolbar).stddev) < 5):
             raise AssertionError(f"Host recording {label} does not match actual Home toolbar")
 
 
-def verify_recording_endpoints(frames, baseline, settled, lead_frames):
+def verify_recording_endpoints(frames, baseline, settled, lead_frames,
+                               header_region=SYNTHETIC_HEADER_REGION):
     """Match independently observed native endpoints inside one recording.
 
     Launcher packages/dock can change during recorder initialization. Require
@@ -392,7 +399,8 @@ def verify_recording_endpoints(frames, baseline, settled, lead_frames):
         raise AssertionError(f"No consecutive native launcher matches in lead-in: {last_error}")
     verify_endpoint(frames[matched_at], baseline.path, "launcher")
     print(f"LAUNCH_BASELINE_MATCH frames={matched_at-1},{matched_at} lead_limit={lead_frames}", flush=True)
-    verify_endpoint(frames[-1], settled.path, "settled Home", check_toolbar=True)
+    verify_endpoint(frames[-1], settled.path, "settled Home", check_toolbar=True,
+                    header_region=header_region)
 
 
 def home_signature(raw):
@@ -434,6 +442,22 @@ def home_signature(raw):
     if not (card[3] < rects[6][1] < rects[7][1]):
         return None
     return texts, rects
+
+
+def measure_header_region(rects, width, height):
+    """Use the independently observed title, not a fixed physical y band.
+
+    #208's native title is below the old 6.5–11.9% screen crop; that
+    crop compared nearly blank status/background despite real matching Home.
+    Require the real title bounds strictly above the storage card; include
+    the adjacent toolbar icons and a small bounded padding around the title.
+    """
+    x, top, right, bottom = rects[5]
+    storage_top = rects[0][1]
+    if not (0 <= x < right <= width and 0 < top < bottom <= storage_top <= height):
+        raise AssertionError(f"Native title does not precede storage: {rects[5]}, {rects[0]}")
+    pad = (bottom-top)/4
+    return max(0, top-pad)/height, min(storage_top, bottom+pad)/height
 
 
 def observe_home_signature():
@@ -576,9 +600,10 @@ def record_launch(video, samples, recorder_clean=None):
         # Preserve the original 16px padding in logical coordinates now that
         # this motion-only AVD has half the original physical density.
         region = (rects[0][3]/im.height, min(1.0, (rects[7][3]+im.height/150)/im.height))
+        header_region = measure_header_region(rects, im.width, im.height)
     if not 0 < region[0] < region[1] <= 1:
         raise AssertionError(f"Invalid native non-storage entrance region: {region}")
-    return pid, events, lead_frames, region
+    return pid, events, lead_frames, region, header_region
 
 
 def diagnostic_sheet(label, entries):
@@ -600,7 +625,7 @@ def diagnostic_sheet(label, entries):
     emit_compact(label, out.getvalue(), focused=True)
 
 
-def emit_failure_diagnostics(frames, samples, events):
+def emit_failure_diagnostics(frames, samples, events, header_region=None):
     # Cover the full recording, not only its first seconds.
     if frames:
         indices = sorted(set(round((len(frames)-1)*i/11) for i in range(12)))
@@ -616,17 +641,17 @@ def emit_failure_diagnostics(frames, samples, events):
                 with Image.open(frame) as im:
                     if is_splash(im):
                         splash_indices.append(i)
-            if splash_indices:
-                header = header_fingerprint(frames[-1])
+            if splash_indices and header_region is not None:
+                header = header_fingerprint(frames[-1], header_region)
                 first_home = next((i for i in range(splash_indices[-1]+1, len(frames))
-                                   if same_home_header(frames[i], header)), None)
+                                   if same_home_header(frames[i], header, header_region)), None)
                 if first_home is not None:
                     # At most two bounded windows: first matching header
                     # and the first reappearance after it was lost.
                     lost = next((i for i in range(first_home+1, min(len(frames), first_home+3*FPS))
-                                 if not same_home_header(frames[i], header)), None)
+                                 if not same_home_header(frames[i], header, header_region)), None)
                     returned = next((i for i in range(lost+1, min(len(frames), first_home+6*FPS))
-                                     if same_home_header(frames[i], header)), None) if lost is not None else None
+                                     if same_home_header(frames[i], header, header_region)), None) if lost is not None else None
                     nearby = sorted(set(i for center in (first_home, returned) if center is not None
                                         for i in range(max(0, center-4), min(len(frames), center+FPS), 2)))
                     for group, start in enumerate(range(0, len(nearby), 6)):
@@ -700,8 +725,8 @@ def verify_synthetic_recording(root):
     def home(alpha, ready, storage_drift=False):
         im = Image.new("RGB", (360, 800), "#eeeeee")
         d = ImageDraw.Draw(im)
-        d.rectangle((15, 54, 208, 74), fill="#17181a")
-        d.rounded_rectangle((15, 110, 345, 240), 7, fill="#ffffff")
+        d.rectangle((15, 108, 208, 124), fill="#17181a")
+        d.rounded_rectangle((15, 139, 345, 240), 7, fill="#ffffff")
         d.rectangle((25, 150, 320, 175), fill="#b0b0b0" if ready else "#303030" if storage_drift else "#d7d7d7")
         shade = tuple(round(238*(1-alpha)+v*alpha) for v in (80, 65, 110))
         d.rectangle((15, 265, 345, 295), fill=shade)
@@ -729,8 +754,10 @@ def verify_synthetic_recording(root):
         raise AssertionError(f"Synthetic launch frame count {len(frames)} != {count}")
     baseline = NativeSample(1, 1.1, before)
     settled = NativeSample(5, 5.1, after)
-    verify_recording_endpoints(frames, baseline, settled, lead_frames=16)
-    chosen = select_frames(frames, (.30, .48))
+    rects = ((15, 139, 345, 240),)*5 + ((15, 102, 210, 130),)
+    header_region = measure_header_region(rects, 360, 800)
+    verify_recording_endpoints(frames, baseline, settled, lead_frames=16, header_region=header_region)
+    chosen = select_frames(frames, (.30, .48), header_region)
     if not (16 <= chosen[0] <= chosen[1] < 28 and
             36 <= chosen[2] < chosen[3] < 48 and chosen[4] == count-1):
         raise AssertionError(f"Incorrect phases in synthetic launch: {chosen}")
@@ -783,13 +810,14 @@ def run():
             root = Path(name)
             video = root / "launch.webm"
             samples, events, frames = [], [], []
+            header_region = None
             try:
-                pid, events, lead_frames, region = record_launch(video, samples, recorder_clean)
+                pid, events, lead_frames, region, header_region = record_launch(video, samples, recorder_clean)
                 if not video.is_file() or video.stat().st_size == 0:
                     raise AssertionError("Host screenrecord did not produce its fresh WebM")
                 frames = decode_frames(video, root, expected_size=CAPTURE_SIZE)
-                verify_recording_endpoints(frames, *samples, lead_frames)
-                chosen = select_frames(frames, region)
+                verify_recording_endpoints(frames, *samples, lead_frames, header_region)
+                chosen = select_frames(frames, region, header_region)
                 brand_indices = select_brand_frames(frames, chosen[0], chosen[1])
                 print(f"LAUNCH_FRAME_SOURCE=host-physical-display indices={chosen}", flush=True)
                 for name, i in zip(("OPENING", "ARROWS_PARTIAL", "COMPLETE"), brand_indices):
@@ -812,7 +840,7 @@ def run():
                             frames = decode_frames(video, root)
                     if len(samples) < 2:
                         samples.append(native_capture(root / "native-after-failure.png"))
-                    emit_failure_diagnostics(frames, samples, events)
+                    emit_failure_diagnostics(frames, samples, events, header_region)
                 except Exception as diagnostic_error:
                     print(f"LAUNCH_DIAGNOSTICS_FAILED: {diagnostic_error}", flush=True)
                 raise
