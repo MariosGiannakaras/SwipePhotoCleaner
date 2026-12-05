@@ -3,10 +3,14 @@
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
 OPEN_BLOCKING_FINDINGS: 1
-RUNTIME_EVIDENCE: INCOMPLETE
-VISUAL_EVIDENCE: INCOMPLETE
-REGRESSION_EVIDENCE: FAIL
+RUNTIME_EVIDENCE: VERIFIED
+VISUAL_EVIDENCE: VERIFIED
+REGRESSION_EVIDENCE: VERIFIED
 AUDITED_SOURCE_COMMIT: NOT_RUN
+
+## v0.1.13 — CI #211 terminal PASS and independently reviewed visuals (2026-12-05)
+
+Exact candidate `973c19d605e8c2fa216b4e6a84752d218675805d` / tree `c47e241fe216d53d6b3b18b6284afc7924de8ebb`, [CI #211](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/47536468968) SUCCESS. Primary 209/209 JVM, 40/40 connected; extra 31/31, recovery nine stages, motion 1/1 plus independent actual display, two-direction swipe and native launch PASS. Every exact report identity reconciled. Decoded byte lengths/dimensions and independently visually reviewed all 165 actual WebPs: 84+56+7+5 official, plus 3 brand and 10 physical swipe; exact source-defined sharded labels matched zero missing/unexpected/duplicates. D15 and D17 integrated evidence closes. Right actual third blend only 5ms inside 500ms bound, guest scheduling gap 299ms; first qualifying settled frame slight near-end tint but final frame also passed existing criterion. Physical Samsung behavior not established. No new blocker in captures; Phase 1–2 pass. Fresh whole-app review continues; [detailed coverage and findings matrix](docs/whole-app-reaudit-v0.1.13.md) records completed review of provider mutation/consent/recovery, Room/journal, folder rules, catalog and storage/config portions, exact native/visual evidence and outstanding owners. Phase 3 PENDING; no signed APK or release dispatch.
 
 ## v0.1.13 — CI #210 terminal reconciliation; isolate decorative effect layer and bound raster (2026-12-05)
 
