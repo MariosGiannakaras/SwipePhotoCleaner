@@ -52,7 +52,18 @@ class RealSwipeReleaseDeviceTest {
         val device = UiDevice.getInstance(instrumentation)
         val uris = mutableListOf<Uri>()
         val scale = device.executeShellCommand("settings get global animator_duration_scale").trim()
-        require(scale == "null" || scale.toFloatOrNull() != null)
+        require(scale == "null" || scale.toFloatOrNull()?.let { it.isFinite() && it >= 0f } == true)
+        val originalMotionScale = scale.toFloatOrNull() ?: 1f
+        fun providerScale(): Float = Settings.Global.getFloat(
+            resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+        )
+        fun restoreScale() {
+            if (device.executeShellCommand("settings get global animator_duration_scale").trim() != scale) {
+                device.executeShellCommand(if (scale == "null") "settings delete global animator_duration_scale"
+                    else "settings put global animator_duration_scale $scale")
+            }
+            assertEquals(scale, device.executeShellCommand("settings get global animator_duration_scale").trim())
+        }
         val worker = HandlerThread("release-window-pixels").apply { start() }
         val handler = Handler(worker.looper)
         val sampler = Executors.newSingleThreadExecutor()
@@ -130,10 +141,9 @@ class RealSwipeReleaseDeviceTest {
             error("Expected real window state; last=$last")
         }
         try {
-            // The disposable emulator lane normally disables OS animations.
-            // Isolate normal motion here, restoring the exact prior value.
-            device.executeShellCommand("settings put global animator_duration_scale 1")
-            assertEquals(1f, Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f), 0f)
+            // Keep the original system scale until a real window is composed.
+            // AndroidX caches the scale in an application-scoped StateFlow.
+            // Writing while its last window is disposed can miss the observer.
             val first = fixture("real-release-blue.jpg", Color.BLUE)
             val second = fixture("real-release-yellow.jpg", Color.YELLOW)
             val current = mutableStateOf<GalleryPhoto?>(first)
@@ -150,7 +160,7 @@ class RealSwipeReleaseDeviceTest {
                         LaunchedEffect(Unit) {
                             val motion = coroutineContext[MotionDurationScale]
                             while (true) {
-                                composeScale.set(motion?.scaleFactor ?: 1f)
+                                composeScale.set(motion?.scaleFactor)
                                 delay(32)
                             }
                         }
@@ -168,91 +178,126 @@ class RealSwipeReleaseDeviceTest {
                         }
                     }
                 }
-                val scaleDeadline = SystemClock.uptimeMillis() + 8_000
-                while (composeScale.get() != 1f && SystemClock.uptimeMillis() < scaleDeadline) {
-                    SystemClock.sleep(32)
+                fun awaitScale(expected: Float, phase: String) {
+                    val deadline = SystemClock.uptimeMillis() + 8_000
+                    while ((providerScale() != expected || composeScale.get() != expected) &&
+                        SystemClock.uptimeMillis() < deadline) {
+                        SystemClock.sleep(32)
+                    }
+                    val provider = providerScale()
+                    val inherited = composeScale.get()
+                    android.util.Log.i("SPC_M07_GESTURE",
+                        "real-release scale phase=$phase provider=$provider inherited=$inherited expected=$expected")
+                    check(provider == expected && inherited == expected) {
+                        "Compose motion context $phase: provider=$provider inherited=$inherited expected=$expected"
+                    }
                 }
-                check(composeScale.get() == 1f) { "Compose motion context not normal: ${composeScale.get()}" }
-                for (right in listOf(true, false)) {
-                    scenario.onActivity { current.value = first; next.value = second }
-                    val resting = awaitFrame(window) { it.blue > it.total / 2 }
-                    val geometry = IntArray(4)
-                    scenario.onActivity {
-                        val decor = it.window.decorView
-                        val pos = IntArray(2)
-                        decor.getLocationOnScreen(pos)
-                        geometry[0] = pos[0]; geometry[1] = pos[1]
-                        geometry[2] = decor.width; geometry[3] = decor.height
+                fun changeScale(value: Float, phase: String) {
+                    // Observe a real setting change, not a same-value write.
+                    check(providerScale() != value) { "No system motion change for $phase" }
+                    device.executeShellCommand("settings put global animator_duration_scale $value")
+                    awaitScale(value, phase)
+                }
+                try {
+                    // The initial real pixels and inherited context precede
+                    // the write. Keep this same window/subscription alive
+                    // through activation, both gestures and restoration.
+                    awaitFrame(window) { it.blue > it.total / 2 }
+                    val deadline = SystemClock.uptimeMillis() + 8_000
+                    while (composeScale.get() == null && SystemClock.uptimeMillis() < deadline) {
+                        SystemClock.sleep(32)
                     }
-                    val startX = geometry[0] + geometry[2] * (if (right) .32f else .68f)
-                    val endX = geometry[0] + geometry[2] * (if (right) .68f else .32f)
-                    val y = geometry[1] + geometry[3] * .53f
-                    val down = SystemClock.uptimeMillis()
-                    fun touch(action: Int, x: Float, sync: Boolean = true) {
-                        val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+                    check(composeScale.get() != null) { "No inherited window MotionDurationScale" }
+                    android.util.Log.i("SPC_M07_GESTURE",
+                        "real-release scale phase=initial provider=${providerScale()} inherited=${composeScale.get()}")
+                    if (providerScale() == 1f) changeScale(0f, "reduced")
+                    changeScale(1f, "normal")
+                    for (right in listOf(true, false)) {
+                        scenario.onActivity { current.value = first; next.value = second }
+                        val resting = awaitFrame(window) { it.blue > it.total / 2 }
+                        val geometry = IntArray(4)
+                        scenario.onActivity {
+                            val decor = it.window.decorView
+                            val pos = IntArray(2)
+                            decor.getLocationOnScreen(pos)
+                            geometry[0] = pos[0]; geometry[1] = pos[1]
+                            geometry[2] = decor.width; geometry[3] = decor.height
+                        }
+                        val startX = geometry[0] + geometry[2] * (if (right) .32f else .68f)
+                        val endX = geometry[0] + geometry[2] * (if (right) .68f else .32f)
+                        val y = geometry[1] + geometry[3] * .53f
+                        val down = SystemClock.uptimeMillis()
+                        fun touch(action: Int, x: Float, sync: Boolean = true) {
+                            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+                            try {
+                                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                                check(instrumentation.uiAutomation.injectInputEvent(event, sync))
+                            } finally { event.recycle() }
+                        }
+                        touch(MotionEvent.ACTION_DOWN, startX)
+                        var released = false
                         try {
-                            event.source = InputDevice.SOURCE_TOUCHSCREEN
-                            check(instrumentation.uiAutomation.injectInputEvent(event, sync))
-                        } finally { event.recycle() }
-                    }
-                    touch(MotionEvent.ACTION_DOWN, startX)
-                    var released = false
-                    try {
-                        for (i in 1..12) {
-                            SystemClock.sleep(16)
-                            touch(MotionEvent.ACTION_MOVE, startX + (endX - startX) * i / 12)
-                        }
-                        val held = awaitFrame(window) { it.blue > it.total / 10 && it.yellow > it.total / 10 }
-                        assertTrue("Held card must remain opaque: $held", held.mixed < held.total / 20)
-                        assertTrue(held.time >= resting.time)
-                        // Start actual Window PixelCopy before dispatching UP.
-                        // A synchronous native injection may return after the
-                        // entire animation; do not make capture depend on it.
-                        val started = CountDownLatch(1)
-                        val upTime = AtomicLong(0L)
-                        val future = sampler.submit<List<Frame>> {
-                            val frames = mutableListOf<Frame>()
-                            val deadline = SystemClock.uptimeMillis() + 1_800
-                            started.countDown()
-                            while (SystemClock.uptimeMillis() < deadline &&
-                                (upTime.get() == 0L || SystemClock.uptimeMillis() - upTime.get() < 1_000)) {
-                                capture(window)?.let { frames += it }
-                                SystemClock.sleep(4)
+                            for (i in 1..12) {
+                                SystemClock.sleep(16)
+                                touch(MotionEvent.ACTION_MOVE, startX + (endX - startX) * i / 12)
                             }
-                            frames
+                            val held = awaitFrame(window) { it.blue > it.total / 10 && it.yellow > it.total / 10 }
+                            assertTrue("Held card must remain opaque: $held", held.mixed < held.total / 20)
+                            assertTrue(held.time >= resting.time)
+                            // Start actual Window PixelCopy before dispatching UP.
+                            // A synchronous native injection may return after the
+                            // entire animation; do not make capture depend on it.
+                            val started = CountDownLatch(1)
+                            val upTime = AtomicLong(0L)
+                            val future = sampler.submit<List<Frame>> {
+                                val frames = mutableListOf<Frame>()
+                                val deadline = SystemClock.uptimeMillis() + 1_800
+                                started.countDown()
+                                while (SystemClock.uptimeMillis() < deadline &&
+                                    (upTime.get() == 0L || SystemClock.uptimeMillis() - upTime.get() < 1_000)) {
+                                    capture(window)?.let { frames += it }
+                                    SystemClock.sleep(4)
+                                }
+                                frames
+                            }
+                            check(started.await(2, TimeUnit.SECONDS)) { "Window sampler did not start" }
+                            val up = SystemClock.uptimeMillis()
+                            upTime.set(up)
+                            touch(MotionEvent.ACTION_UP, endX, sync = false)
+                            released = true
+                            val injected = SystemClock.uptimeMillis()
+                            val samples = future.get(5, TimeUnit.SECONDS)
+                            check(providerScale() == 1f && composeScale.get() == 1f) {
+                                "Motion scale changed during release: provider=${providerScale()} inherited=${composeScale.get()}"
+                            }
+                            // A stale or abruptly swapped frame cannot satisfy this:
+                            // require three distinct, progressively fading actual
+                            // blend colors within the release + bounded scheduling
+                            // tolerance, then a genuinely sharp-color settled card.
+                            val intermediate = samples.filter {
+                                it.time - up in 0L..500L && it.mixed > it.total / 30
+                            }
+                            val progressive = mutableListOf<Frame>()
+                            for (frame in intermediate) {
+                                if (progressive.isEmpty() || frame.mixedBlue < progressive.last().mixedBlue - 8)
+                                    progressive += frame
+                            }
+                            val diagnostics = samples.joinToString { "${it.time - up}..${it.copied - up}:${it.blue}/${it.yellow}/${it.mixed}/${it.mixedBlue.toInt()}" }
+                            android.util.Log.i("SPC_M07_GESTURE",
+                                "real-release right=$right scale=${composeScale.get()} upDispatchMs=${injected - up} frames=$diagnostics")
+                            assertTrue("Need >=3 distinct real-time blend states: $diagnostics", progressive.size >= 3)
+                            assertTrue("Need chronological release, not repeated pixels: $diagnostics",
+                                progressive.last().time - progressive.first().time >= 25)
+                            assertTrue("Expected settled yellow after blend: $diagnostics",
+                                samples.any { it.time > progressive.last().time && it.yellow > it.total / 2 && it.blue < it.total / 40 })
+                            assertEquals(if (right) 1 else 2, accepted.get())
+                        } finally {
+                            if (!released) touch(MotionEvent.ACTION_CANCEL, endX)
                         }
-                        check(started.await(2, TimeUnit.SECONDS)) { "Window sampler did not start" }
-                        val up = SystemClock.uptimeMillis()
-                        upTime.set(up)
-                        touch(MotionEvent.ACTION_UP, endX, sync = false)
-                        released = true
-                        val injected = SystemClock.uptimeMillis()
-                        val samples = future.get(5, TimeUnit.SECONDS)
-                        check(composeScale.get() == 1f) { "Compose motion scale changed during release" }
-                        // A stale or abruptly swapped frame cannot satisfy this:
-                        // require three distinct, progressively fading actual
-                        // blend colors within the release + bounded scheduling
-                        // tolerance, then a genuinely sharp-color settled card.
-                        val intermediate = samples.filter {
-                            it.time - up in 0L..500L && it.mixed > it.total / 30
-                        }
-                        val progressive = mutableListOf<Frame>()
-                        for (frame in intermediate) {
-                            if (progressive.isEmpty() || frame.mixedBlue < progressive.last().mixedBlue - 8)
-                                progressive += frame
-                        }
-                        val diagnostics = samples.joinToString { "${it.time - up}..${it.copied - up}:${it.blue}/${it.yellow}/${it.mixed}/${it.mixedBlue.toInt()}" }
-                        android.util.Log.i("SPC_M07_GESTURE",
-                            "real-release right=$right scale=${composeScale.get()} upDispatchMs=${injected - up} frames=$diagnostics")
-                        assertTrue("Need >=3 distinct real-time blend states: $diagnostics", progressive.size >= 3)
-                        assertTrue("Need chronological release, not repeated pixels: $diagnostics",
-                            progressive.last().time - progressive.first().time >= 25)
-                        assertTrue("Expected settled yellow after blend: $diagnostics",
-                            samples.any { it.time > progressive.last().time && it.yellow > it.total / 2 && it.blue < it.total / 40 })
-                        assertEquals(if (right) 1 else 2, accepted.get())
-                    } finally {
-                        if (!released) touch(MotionEvent.ACTION_CANCEL, endX)
                     }
+                } finally {
+                    restoreScale()
+                    if (composeScale.get() != null) awaitScale(originalMotionScale, "restored")
                 }
             }
         } finally {
@@ -264,9 +309,9 @@ class RealSwipeReleaseDeviceTest {
             worker.join(2_000)
             if (samplerStopped) bitmap.recycle()
             uris.forEach { runCatching { resolver.delete(it, null, null) } }
-            device.executeShellCommand(if (scale == "null") "settings delete global animator_duration_scale"
-                else "settings put global animator_duration_scale $scale")
-            assertEquals(scale, device.executeShellCommand("settings get global animator_duration_scale").trim())
+            // Also restore if ActivityScenario failed before reaching its
+            // live-window finally. In the normal path this is a read/check.
+            restoreScale()
         }
     }
 }
