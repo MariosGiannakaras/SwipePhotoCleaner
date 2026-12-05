@@ -16,11 +16,19 @@ import android.view.PixelCopy
 import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.MotionDurationScale
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -29,7 +37,6 @@ import androidx.test.uiautomator.UiDevice
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -39,8 +46,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Real window pixels sampled on a worker, with the normal Compose frame
- * clock and native pointer events. No paused/advanced Compose test clock. */
+/** Native touch and real Compose frame clock. Sparse Window PixelCopy
+ * checks the endpoints; a host physical-display recorder observes release
+ * without the repeated guest/GPU readbacks that stalled CI #204. */
 @RunWith(AndroidJUnit4::class)
 class RealSwipeReleaseDeviceTest {
     private data class Frame(val time: Long, val copied: Long, val blue: Int, val yellow: Int,
@@ -66,7 +74,6 @@ class RealSwipeReleaseDeviceTest {
         }
         val worker = HandlerThread("release-window-pixels").apply { start() }
         val handler = Handler(worker.looper)
-        val sampler = Executors.newSingleThreadExecutor()
         val bitmap = Bitmap.createBitmap(180, 360, Bitmap.Config.ARGB_8888)
         fun fixture(name: String, color: Int): GalleryPhoto {
             val path = "Pictures/SwipePhotoCleanerRealRelease/"
@@ -149,6 +156,8 @@ class RealSwipeReleaseDeviceTest {
             val current = mutableStateOf<GalleryPhoto?>(first)
             val next = mutableStateOf<GalleryPhoto?>(second)
             val accepted = AtomicInteger()
+            val acceptedAt = AtomicLong(0L)
+            val acceptedMarker = mutableStateOf(false)
             val composeScale = AtomicReference<Float?>()
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
                 lateinit var window: Window
@@ -166,15 +175,25 @@ class RealSwipeReleaseDeviceTest {
                         }
                         MaterialTheme {
                             fun accept(): Boolean {
+                                acceptedAt.set(SystemClock.uptimeMillis())
                                 accepted.incrementAndGet()
+                                acceptedMarker.value = true
                                 current.value = next.value
                                 next.value = null
                                 return true
                             }
-                            SwipePhoto(current.value, next.value, "Trash", "Keep",
-                                onLeft = { accept() }, onRight = { accept() },
-                                onNext = { false }, onPrevious = { false },
-                                modifier = Modifier.fillMaxSize())
+                            Box(Modifier.fillMaxSize()) {
+                                SwipePhoto(current.value, next.value, "Trash", "Keep",
+                                    onLeft = { accept() }, onRight = { accept() },
+                                    onNext = { false }, onPrevious = { false },
+                                    modifier = Modifier.fillMaxSize())
+                                // Test-only visual timestamp of accepted callback.
+                                // Fixed outside sampled photo region; no pointer
+                                // handler, semantic action or product-layer change.
+                                Spacer(Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
+                                    .size(24.dp).background(if (acceptedMarker.value)
+                                        ComposeColor.Cyan else ComposeColor.Magenta))
+                            }
                         }
                     }
                 }
@@ -212,8 +231,27 @@ class RealSwipeReleaseDeviceTest {
                         "real-release scale phase=initial provider=${providerScale()} inherited=${composeScale.get()}")
                     if (providerScale() == 1f) changeScale(0f, "reduced")
                     changeScale(1f, "normal")
+                    fun awaitHost(direction: String, phase: String, expected: String, timeoutMs: Long) {
+                        val deadline = SystemClock.uptimeMillis() + timeoutMs
+                        val path = "/data/local/tmp/spc-d15-$direction-$phase"
+                        var observed = ""
+                        while (SystemClock.uptimeMillis() < deadline) {
+                            observed = device.executeShellCommand("cat $path 2>/dev/null").trim()
+                            if (observed.isNotEmpty()) break
+                            SystemClock.sleep(80)
+                        }
+                        check(observed == expected) {
+                            "Host physical recorder $direction/$phase expected=$expected observed=$observed"
+                        }
+                    }
                     for (right in listOf(true, false)) {
-                        scenario.onActivity { current.value = first; next.value = second }
+                        val direction = if (right) "right" else "left"
+                        scenario.onActivity {
+                            acceptedMarker.value = false
+                            acceptedAt.set(0L)
+                            current.value = first
+                            next.value = second
+                        }
                         val resting = awaitFrame(window) { it.blue > it.total / 2 }
                         val geometry = IntArray(4)
                         scenario.onActivity {
@@ -244,53 +282,33 @@ class RealSwipeReleaseDeviceTest {
                             val held = awaitFrame(window) { it.blue > it.total / 10 && it.yellow > it.total / 10 }
                             assertTrue("Held card must remain opaque: $held", held.mixed < held.total / 20)
                             assertTrue(held.time >= resting.time)
-                            // Start actual Window PixelCopy before dispatching UP.
-                            // A synchronous native injection may return after the
-                            // entire animation; do not make capture depend on it.
-                            val started = CountDownLatch(1)
-                            val upTime = AtomicLong(0L)
-                            val future = sampler.submit<List<Frame>> {
-                                val frames = mutableListOf<Frame>()
-                                val deadline = SystemClock.uptimeMillis() + 1_800
-                                started.countDown()
-                                while (SystemClock.uptimeMillis() < deadline &&
-                                    (upTime.get() == 0L || SystemClock.uptimeMillis() - upTime.get() < 1_000)) {
-                                    capture(window)?.let { frames += it }
-                                    SystemClock.sleep(4)
-                                }
-                                frames
-                            }
-                            check(started.await(2, TimeUnit.SECONDS)) { "Window sampler did not start" }
+                            // Host recorder is already listening on a fresh
+                            // run-specific trace. Begin with a genuinely held
+                            // opaque frame and never copy guest pixels during
+                            // the animation. No app clock or scale override.
+                            android.util.Log.i("SPC_M07_GESTURE", "real-release host phase=held direction=$direction")
+                            awaitHost(direction, "ready", "READY", 15_000)
                             val up = SystemClock.uptimeMillis()
-                            upTime.set(up)
                             touch(MotionEvent.ACTION_UP, endX, sync = false)
                             released = true
                             val injected = SystemClock.uptimeMillis()
-                            val samples = future.get(5, TimeUnit.SECONDS)
+                            // Give the independent recorder an uninterrupted
+                            // motion interval before a sparse settled readback.
+                            SystemClock.sleep(1_000)
+                            val settled = awaitFrame(window) {
+                                it.yellow > it.total * 9 / 10 && it.blue < it.total / 40 && it.mixed < it.total / 40
+                            }
+                            val callbackMs = acceptedAt.get() - up
+                            check(callbackMs in 0L..500L) { "Accepted callback outside input bound: $callbackMs ms" }
                             check(providerScale() == 1f && composeScale.get() == 1f) {
                                 "Motion scale changed during release: provider=${providerScale()} inherited=${composeScale.get()}"
                             }
-                            // A stale or abruptly swapped frame cannot satisfy this:
-                            // require three distinct, progressively fading actual
-                            // blend colors within the release + bounded scheduling
-                            // tolerance, then a genuinely sharp-color settled card.
-                            val intermediate = samples.filter {
-                                it.time - up in 0L..500L && it.mixed > it.total / 30
-                            }
-                            val progressive = mutableListOf<Frame>()
-                            for (frame in intermediate) {
-                                if (progressive.isEmpty() || frame.mixedBlue < progressive.last().mixedBlue - 8)
-                                    progressive += frame
-                            }
-                            val diagnostics = samples.joinToString { "${it.time - up}..${it.copied - up}:${it.blue}/${it.yellow}/${it.mixed}/${it.mixedBlue.toInt()}" }
-                            android.util.Log.i("SPC_M07_GESTURE",
-                                "real-release right=$right scale=${composeScale.get()} upDispatchMs=${injected - up} frames=$diagnostics")
-                            assertTrue("Need >=3 distinct real-time blend states: $diagnostics", progressive.size >= 3)
-                            assertTrue("Need chronological release, not repeated pixels: $diagnostics",
-                                progressive.last().time - progressive.first().time >= 25)
-                            assertTrue("Expected settled yellow after blend: $diagnostics",
-                                samples.any { it.time > progressive.last().time && it.yellow > it.total / 2 && it.blue < it.total / 40 })
                             assertEquals(if (right) 1 else 2, accepted.get())
+                            android.util.Log.i("SPC_M07_GESTURE",
+                                "real-release right=$right scale=${composeScale.get()} upDispatchMs=${injected - up} callbackMs=$callbackMs settled=$settled")
+                            android.util.Log.i("SPC_M07_GESTURE",
+                                "real-release host phase=settled direction=$direction callbackMs=$callbackMs")
+                            awaitHost(direction, "result", "PASS", 60_000)
                         } finally {
                             if (!released) touch(MotionEvent.ACTION_CANCEL, endX)
                         }
@@ -301,13 +319,9 @@ class RealSwipeReleaseDeviceTest {
                 }
             }
         } finally {
-            sampler.shutdown()
-            // Don't recycle the shared bitmap while a failed capture is still
-            // being drained. PixelCopy itself has a bounded callback wait.
-            val samplerStopped = sampler.awaitTermination(6, TimeUnit.SECONDS)
             worker.quitSafely()
             worker.join(2_000)
-            if (samplerStopped) bitmap.recycle()
+            bitmap.recycle()
             uris.forEach { runCatching { resolver.delete(it, null, null) } }
             // Also restore if ActivityScenario failed before reaching its
             // live-window finally. In the normal path this is a read/check.

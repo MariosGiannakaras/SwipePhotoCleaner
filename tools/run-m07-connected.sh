@@ -7,7 +7,21 @@ classes="$(python3 tools/connected_test_plan.py "$lane")"
 trace="$(mktemp)"
 adb logcat -v brief -s SPC_M07_GESTURE:I SPC_A05_PERF:I SPC_SIMILARITY:I SPC_CONSENT_STATE:I SPC_BATCH_NOTIFICATION:I NotificationService:W AndroidRuntime:E libc:F DEBUG:E > "$trace" 2>&1 &
 log_pid=$!
+motion_pid=""
+motion_dir=""
 cleanup() {
+    if [[ -n "$motion_pid" ]]; then
+        kill "$motion_pid" 2>/dev/null || true
+        wait "$motion_pid" 2>/dev/null || true
+    fi
+    if [[ -n "$motion_dir" ]]; then
+        echo "M07_REAL_RELEASE_PHYSICAL_DISPLAY_BEGIN"
+        cat "$motion_dir/watcher.log" || true
+        echo "M07_REAL_RELEASE_PHYSICAL_DISPLAY_END"
+        adb shell rm -f /data/local/tmp/spc-d15-right-ready /data/local/tmp/spc-d15-right-result \
+            /data/local/tmp/spc-d15-left-ready /data/local/tmp/spc-d15-left-result || true
+        rm -rf "$motion_dir"
+    fi
     kill "$log_pid" 2>/dev/null || true
     wait "$log_pid" 2>/dev/null || true
     echo "M07_GESTURE_HOST_TRACE_BEGIN"
@@ -41,11 +55,29 @@ cleanup() {
     rm -f "$trace"
 }
 trap cleanup EXIT
+if [[ "$lane" == connected-extra ]]; then
+    motion_dir="$(mktemp -d)"
+    python3 tools/verify-swipe-motion.py watch "$trace" "$motion_dir" > "$motion_dir/watcher.log" 2>&1 &
+    motion_pid=$!
+    for _ in $(seq 1 100); do
+        [[ -f "$motion_dir/ready" ]] && break
+        kill -0 "$motion_pid" 2>/dev/null || break
+        sleep .1
+    done
+    test -f "$motion_dir/ready"
+fi
 # Focused editor/grid evidence was collected in CI #45467207173.
 # Each of the two disposable runners owns its exact disjoint test inventory.
 # Bound the long-running test command so a stalled emulator cannot consume
 # the entire runner lifetime before partial evidence and summaries are emitted.
 if timeout --signal=TERM --kill-after=30s 42m gradle :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$classes" --no-daemon --max-workers=2 --stacktrace; then
+    if [[ -n "$motion_pid" ]]; then
+        # Both direction-specific native assertions already required the
+        # host PASS acknowledgments. Also require the recorder's own exit.
+        wait "$motion_pid"
+        motion_pid=""
+        grep -Fxq 'SWIPE_HOST_BOTH_DIRECTIONS_PASS' "$motion_dir/watcher.log"
+    fi
     exit 0
 else
     result=$?

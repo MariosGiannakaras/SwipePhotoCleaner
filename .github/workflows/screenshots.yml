@@ -47,7 +47,7 @@ jobs:
       - name: Install Android SDK 37.2 with stable command-line tools
         run: bash tools/install-android-sdk.sh
       - name: Validate visual-harness Python syntax (no APK)
-        run: python3 -m py_compile tools/capture-m06-screen.py tools/capture-m07-basic.py tools/log-m06-screenshots.py tools/log-m07-screenshots.py tools/log-m07-device-screens.py tools/check-emulator-shell.py tools/summarize-ci-evidence.py tools/compact_visual_evidence.py tools/test-compact-visual-evidence.py tools/connected_test_plan.py tools/test-connected-test-plan.py tools/check-emulator-display.py tools/test-emulator-display.py tools/verify-launch-motion.py tools/test-launch-motion.py
+        run: python3 -m py_compile tools/capture-m06-screen.py tools/capture-m07-basic.py tools/log-m06-screenshots.py tools/log-m07-screenshots.py tools/log-m07-device-screens.py tools/check-emulator-shell.py tools/summarize-ci-evidence.py tools/compact_visual_evidence.py tools/test-compact-visual-evidence.py tools/connected_test_plan.py tools/test-connected-test-plan.py tools/check-emulator-display.py tools/test-emulator-display.py tools/verify-launch-motion.py tools/test-launch-motion.py tools/verify-swipe-motion.py tools/test-swipe-motion.py
       - name: Test compact CI evidence summaries (no APK)
         run: |
           python3 tools/test-summarize-ci-evidence.py
@@ -205,8 +205,8 @@ jobs:
       - name: 'Android 17 image ${{ steps.android17_image.outputs.package }}'
         if: github.ref == 'refs/heads/ci-emulator'
         run: 'true'
-      - name: Provision cold-launch video decoder (recovery only)
-        if: github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'recovery'
+      - name: Provision physical-display video decoder
+        if: github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'connected'
         shell: bash
         run: |
           set -euo pipefail
@@ -218,6 +218,7 @@ jobs:
           fi
           command -v ffmpeg
           ffmpeg -version
+          command -v ffprobe
       - name: Prepare bounded synthetic screenshot log encoder
         if: github.ref == 'refs/heads/ci-emulator'
         shell: bash
@@ -227,6 +228,10 @@ jobs:
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-compact-visual-evidence.py
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-emulator-display.py
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-launch-motion.py
+          "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-swipe-motion.py
+          if [[ "${{ matrix.lane }}" == connected-extra ]]; then
+            "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-swipe-motion.py --verify-codec
+          fi
           if [[ "${{ matrix.lane }}" == recovery ]]; then
             "$RUNNER_TEMP/spc-visual-env/bin/python" tools/verify-launch-motion.py --verify-ffmpeg
           fi

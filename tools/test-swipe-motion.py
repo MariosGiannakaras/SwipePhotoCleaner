@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Fail-closed physical-display frame oracle and recorder handshake tests."""
+import importlib.util
+import io
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+from PIL import Image, ImageDraw
+
+TOOLS = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("swipe_motion", TOOLS / "verify-swipe-motion.py")
+swipe = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = swipe
+spec.loader.exec_module(swipe)
+
+
+def photo(path, blue, marker):
+    im = Image.new("RGB", (360,800), (255,255,0))
+    draw = ImageDraw.Draw(im)
+    if blue is not None:
+        draw.rectangle((0,0,180,799), fill=(255-blue,255-blue,blue))
+    if marker:
+        draw.rectangle((170,725,190,745), fill=(255,0,255) if marker=="held" else (0,255,255))
+    im.save(path)
+
+
+def synthetic(root, values=None):
+    if values is None:
+        values = [(255,"held"),(255,"held"),(205,"accepted"),(155,"accepted"),(100,"accepted"),
+                  (None,"accepted"),(None,"accepted")]
+    frames = []
+    for i,(blue,marker) in enumerate(values):
+        p=root/f"fixture-{i:04d}.png"
+        photo(p,blue,marker)
+        frames.append(swipe.inspect_frame(p,i*.05))
+    return frames
+
+
+class SwipeMotionTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_selects_actual_held_three_blends_and_settled_endpoint(self):
+        frames=synthetic(self.root)
+        chosen=swipe.select(frames,30)
+        self.assertEqual(tuple(f.path for f in chosen),tuple(frames[i].path for i in (1,2,3,4,5)))
+        self.assertGreater(chosen[1].mixed_blue,chosen[2].mixed_blue)
+        self.assertGreater(chosen[2].mixed_blue,chosen[3].mixed_blue)
+
+    def test_rejects_abrupt_swap_and_duplicate_blend(self):
+        for values in (
+            [(255,"held"),(None,"accepted"),(None,"accepted")],
+            [(255,"held"),(155,"accepted"),(155,"accepted"),(155,"accepted"),(None,"accepted")],
+        ):
+            with self.subTest(values=values),self.assertRaisesRegex(AssertionError,"distinct"):
+                swipe.select(synthetic(self.root,values),0)
+
+    def test_rejects_missing_marker_and_reversal(self):
+        for values in (
+            [(255,"held"),(205,None),(155,None),(100,None),(None,None)],
+            [(255,"held"),(205,"accepted"),(155,"accepted"),(255,"held"),(100,"accepted"),(None,"accepted")],
+        ):
+            with self.subTest(values=values),self.assertRaises(AssertionError):
+                swipe.select(synthetic(self.root,values),0)
+
+    def test_rejects_missing_held_and_settled(self):
+        for values in (
+            [(None,"held"),(205,"accepted"),(155,"accepted"),(100,"accepted"),(None,"accepted")],
+            [(255,"held"),(205,"accepted"),(155,"accepted"),(100,"accepted"),(100,"accepted")],
+        ):
+            with self.subTest(values=values),self.assertRaises(AssertionError):
+                swipe.select(synthetic(self.root,values),0)
+
+    def test_charges_native_callback_latency_against_timing_bound(self):
+        frames=synthetic(self.root)
+        with self.assertRaisesRegex(AssertionError,"500ms"):
+            swipe.select(frames,450)
+        with self.assertRaisesRegex(AssertionError,"callback"):
+            swipe.select(frames,501)
+        delayed=[swipe.Frame(f.at*5,f.path,f.marker,f.blue,f.yellow,f.mixed,f.mixed_blue,f.total) for f in frames]
+        with self.assertRaisesRegex(AssertionError,"500ms"):
+            swipe.select(delayed,0)
+
+    def test_handshake_requires_exact_order_and_callback_time(self):
+        trace=io.StringIO("irrelevant\nreal-release host phase=held direction=right\n"
+                          "real-release host phase=settled direction=right callbackMs=25\n")
+        self.assertIsNone(swipe.wait_event(trace,"right","held",1))
+        self.assertEqual(swipe.wait_event(trace,"right","settled",1),25)
+        for line in ("real-release host phase=held direction=left\n",
+                     "real-release host phase=settled direction=right\n"):
+            with self.assertRaises(AssertionError):
+                swipe.wait_event(io.StringIO(line),"right","settled",1)
+
+    def test_host_recorder_requires_console_ack(self):
+        with patch.object(swipe,"adb",return_value=b"KO: not recording\n"):
+            with self.assertRaisesRegex(AssertionError,"not acknowledged"):
+                swipe.console("start")
+        with patch.object(swipe,"adb",return_value=b"OK\n"):
+            swipe.console("stop")
+
+    def test_watcher_stops_on_failed_or_missing_phase(self):
+        trace=self.root/"trace"
+        trace.write_text("real-release host phase=held direction=right\n")
+        commands=[]
+        def record(*args):
+            commands.append(args)
+        with patch.object(swipe,"adb",return_value=b""),patch.object(swipe,"console",side_effect=record),\
+             patch.object(swipe,"ack") as ack,patch.object(swipe,"wait_event",side_effect=[None,AssertionError("missing")]),\
+             patch.object(swipe.time,"sleep"):
+            with self.assertRaisesRegex(AssertionError,"missing"):
+                swipe.watch(trace,self.root/"recordings")
+        self.assertEqual([x[0] for x in commands],["start","stop"])
+        ack.assert_any_call("right","ready","READY")
+        ack.assert_any_call("right","result","FAIL")
+
+
+def verify_codec():
+    with tempfile.TemporaryDirectory() as name:
+        root=Path(name)
+        frames=synthetic(root)
+        video=root/"synthetic.webm"
+        subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-framerate","20",
+                        "-i",str(root/"fixture-%04d.png"),"-c:v","libvpx","-threads","2","-pix_fmt","yuv420p",
+                        str(video)],check=True,timeout=30)
+        decoded=swipe.decode(video,root/"decoded")
+        assert len(decoded)==len(frames), "Original frame identity lost in codec chain"
+        chosen=swipe.select(decoded,30)
+        print("SWIPE_CODEC_PREFLIGHT_PASS",",".join(swipe.describe(f) for f in chosen))
+
+
+if __name__=="__main__":
+    if sys.argv[1:]==["--verify-codec"]:
+        verify_codec()
+    else:
+        unittest.main()

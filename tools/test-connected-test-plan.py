@@ -104,6 +104,15 @@ esac
 ''',
                 "sudo": "#!/bin/bash\nexit 1\n",
                 "python3": '''#!/bin/bash
+if [[ "$1" == "tools/verify-swipe-motion.py" ]]; then
+    touch "$4/ready"
+    if [[ "$FAKE_WATCHER_RESULT" == "0" ]]; then
+        echo "SWIPE_HOST_BOTH_DIRECTIONS_PASS"
+    else
+        echo "synthetic recording failure"
+    fi
+    exit "$FAKE_WATCHER_RESULT"
+fi
 if [[ "$1" == "tools/log-m07-device-screens.py" ]]; then
     echo "synthetic screenshot transport failed"
     exit 1
@@ -115,8 +124,8 @@ exec "$FAKE_PYTHON" "$@"
                 path = root / name
                 path.write_text(script)
                 path.chmod(0o755)
-            for exit_code in (0, 1, 124):
-                with self.subTest(exit_code=exit_code):
+            for exit_code, watcher_result in ((0,0),(1,0),(124,0),(0,1)):
+                with self.subTest(exit_code=exit_code, watcher_result=watcher_result):
                     (root / "trace-ready").unlink(missing_ok=True)
                     (root / "invocations").unlink(missing_ok=True)
                     result = subprocess.run(
@@ -124,8 +133,11 @@ exec "$FAKE_PYTHON" "$@"
                         cwd=TOOLS.parent, text=True, capture_output=True, timeout=15,
                         env=dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"],
                                  FAKE_PYTHON=sys.executable, FAKE_STATE=str(root),
-                                 FAKE_RESULT=str(exit_code), RUNNER_TEMP=str(root)))
-                    self.assertEqual(result.returncode, exit_code, result.stdout + result.stderr)
+                                 FAKE_RESULT=str(exit_code), FAKE_WATCHER_RESULT=str(watcher_result),
+                                 RUNNER_TEMP=str(root)))
+                    self.assertEqual(result.returncode, exit_code or watcher_result, result.stdout + result.stderr)
+                    self.assertIn("M07_REAL_RELEASE_PHYSICAL_DISPLAY_BEGIN", result.stdout)
+                    self.assertEqual("SWIPE_HOST_BOTH_DIRECTIONS_PASS" in result.stdout, watcher_result == 0)
                     self.assertEqual((root / "invocations").read_text().splitlines(), ["run"])
                     gesture = result.stdout.split("M07_GESTURE_PHASE_TRACE_BEGIN", 1)[1].split("M07_GESTURE_PHASE_TRACE_END", 1)[0]
                     self.assertIn("held first move", gesture)
