@@ -416,6 +416,15 @@ class LaunchMotionTest(unittest.TestCase):
         with patch.object(motion, "adb", return_value=b"OK\r\n"):
             motion.console("stop")
 
+    def test_wrong_physical_resolution_fails_before_decode(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            with patch.object(motion.subprocess, "run",
+                              return_value=motion.subprocess.CompletedProcess([],0,stdout=b"1080x2400\n")) as command:
+                with self.assertRaisesRegex(AssertionError,"Unexpected physical recorder size"):
+                    motion.decode_frames(root/"wrong.webm",root,expected_size=motion.CAPTURE_SIZE)
+            self.assertEqual(command.call_count,1)
+
     def test_host_recorder_cold_launch_once_and_stops(self):
         for mode in ("success", "warm", "failed-start", "missing-events", "missing-brand"):
             commands = []
@@ -461,6 +470,10 @@ class LaunchMotionTest(unittest.TestCase):
                     else:
                         with self.assertRaises(AssertionError):
                             motion.record_launch(root / "real-test.webm", samples)
+                starts = [c for c in commands if c[:3] == ("emu", "screenrecord", "start")]
+                self.assertEqual(len(starts), 1)
+                self.assertEqual(starts[0][3:7], ("--size", "540x1200", "--time-limit",
+                                                str(motion.RECORD_LIMIT_SECONDS)))
                 launches = sum(c[:3] == ("shell", "am", "start") for c in commands)
                 stops = sum(c == ("emu", "screenrecord", "stop") for c in commands)
                 self.assertEqual(launches, 0 if mode == "failed-start" else 1)

@@ -86,6 +86,7 @@ internal fun swipeNeighborBlur(offsetX: Float, width: Float): Float =
     if (!offsetX.isFinite() || !width.isFinite() || width <= 0f) 0f
     else SWIPE_NEXT_BLUR_DP * (abs(offsetX) / (width * .20f)).coerceIn(0f, 1f)
 
-internal fun swipeReleaseBlur(startRadius: Float, progress: Float): Float =
-    if (!startRadius.isFinite() || !progress.isFinite()) 0f
-    else startRadius.coerceIn(0f, SWIPE_NEXT_BLUR_DP) * (1f - progress.coerceIn(0f, 1f))
+/** Blend a single bounded defocused layer back onto the sharp decoded image.
+ * The release must not rebuild its GPU blur effect on every frame. */
+internal fun swipeReleaseDefocusOpacity(progress: Float): Float =
+    if (!progress.isFinite()) 0f else 1f - progress.coerceIn(0f, 1f)

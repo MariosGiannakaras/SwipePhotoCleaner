@@ -76,7 +76,7 @@ import com.marios.swipephotocleaner.core.SwipeRelease
 import com.marios.swipephotocleaner.core.swipeChoiceOpacity
 import com.marios.swipephotocleaner.core.swipeDepartureOpacity
 import com.marios.swipephotocleaner.core.swipeNeighborBlur
-import com.marios.swipephotocleaner.core.swipeReleaseBlur
+import com.marios.swipephotocleaner.core.swipeReleaseDefocusOpacity
 import com.marios.swipephotocleaner.core.swipeReleaseTravel
 import com.marios.swipephotocleaner.core.SWIPE_RELEASE_MS
 import com.marios.swipephotocleaner.core.swipeCardExitDistance
@@ -642,6 +642,9 @@ fun SwipePhoto(
     emptyContent: @Composable BoxScope.() -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
+    val debugMotion = (LocalContext.current.applicationInfo.flags and
+        android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
     // The decision is submitted on pointer release, before the animation can be
     // cancelled by navigation/lifecycle. Keep the outgoing frame visible while
     // Compose re-renders the next database-backed photo.
@@ -794,24 +797,39 @@ fun SwipePhoto(
         val neighbor = if (offsetY > 0f) previous else behind
         if (neighbor != null) {
             val neighborDecoded = decodedDeck.getValue(neighbor)
-            GalleryBitmap(
-                neighborDecoded,
-                Modifier.fillMaxSize().graphicsLayer {
-                    translationY = when {
-                        offsetY < 0f -> offsetY + size.height
-                        offsetY > 0f -> offsetY - size.height
-                        else -> 0f
-                    }
-                    val radius = activeExit?.let { swipeReleaseBlur(neighborBlur, it.progress) }
-                        ?: neighborBlur
-                    val blurPx = with(density) { radius.dp.toPx() }
-                    val useBlur = neighborDecoded.bitmap != null && blurPx > 0f &&
-                        android.os.Build.VERSION.SDK_INT >= 31
-                    renderEffect = if (useBlur) BlurEffect(blurPx, blurPx, TileMode.Decal) else null
-                    clip = useBlur
-                },
-                ContentScale.Fit, kind = neighbor.kind
-            )
+            // Keep the decoded sharp neighbor mounted once. During a
+            // horizontal drag/release reuse a single fixed-radius GPU effect
+            // and dissolve its decorative copy rather than allocate a new
+            // RenderEffect and rebuild the full-screen blur on every frame.
+            val neighborBitmap = neighborDecoded.bitmap
+            val radiusPx = with(density) { neighborBlur.dp.toPx() }
+            val defocus = remember(radiusPx, neighborBitmap != null) {
+                if (neighborBitmap != null && radiusPx > 0f &&
+                    android.os.Build.VERSION.SDK_INT >= 31)
+                    BlurEffect(radiusPx, radiusPx, TileMode.Decal) else null
+            }
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                translationY = when {
+                    offsetY < 0f -> offsetY + size.height
+                    offsetY > 0f -> offsetY - size.height
+                    else -> 0f
+                }
+            }) {
+                GalleryBitmap(neighborDecoded, Modifier.fillMaxSize(),
+                    ContentScale.Fit, kind = neighbor.kind)
+                if (defocus != null && neighborBitmap != null) {
+                    Image(
+                        bitmap = neighborBitmap.asImageBitmap(),
+                        contentDescription = null, // same photo, no duplicate accessible image
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            renderEffect = defocus
+                            clip = true
+                            alpha = activeExit?.let { swipeReleaseDefocusOpacity(it.progress) } ?: 1f
+                        }.background(PhotoStage),
+                        contentScale = ContentScale.Fit
+                    )
+                }
+            }
         }
         // Derive the visible title and the stable viewport's accessible drag
         // state from one owner-checked value. The moving Text may be omitted
@@ -928,9 +946,27 @@ fun SwipePhoto(
                                             dragY = 0f
                                             dragAxis = null
                                             scope.launch {
+                                                val started = android.os.SystemClock.uptimeMillis()
+                                                var samples = 0
+                                                var firstMs = -1L
+                                                var middleMs = -1L
                                                 try {
-                                                    animateVisibleProgress(SWIPE_RELEASE_MS) { exit.progress = it }
+                                                    animateVisibleProgress(SWIPE_RELEASE_MS) {
+                                                        exit.progress = it
+                                                        if (debugMotion) {
+                                                            samples++
+                                                            if (firstMs < 0 && it > 0f)
+                                                                firstMs = android.os.SystemClock.uptimeMillis() - started
+                                                            if (middleMs < 0 && it >= .5f)
+                                                                middleMs = android.os.SystemClock.uptimeMillis() - started
+                                                        }
+                                                    }
                                                 } finally {
+                                                    if (debugMotion) android.util.Log.i("SPC_M07_GESTURE",
+                                                        "real-release clock right=$right frames=$samples firstMs=$firstMs " +
+                                                            "middleMs=$middleMs elapsedMs=" +
+                                                            (android.os.SystemClock.uptimeMillis() - started) +
+                                                            " completed=" + (exit.progress >= 1f))
                                                     // Rebind the live photo and clear the whole visual
                                                     // transaction together, with no opaque reset frame.
                                                     exit.progress = 1f

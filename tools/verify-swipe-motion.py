@@ -19,6 +19,7 @@ from compact_visual_evidence import emit_compact
 DIRECTIONS = ("right", "left")
 MARKER_ROOT = "/data/local/tmp/spc-d15"
 RECORD_LIMIT = 30
+CAPTURE_SIZE = (540, 1200)  # pinned 1080x2400 display; still above 360px oracle raster
 EVENT = re.compile(r"real-release host phase=(held|accepted) direction=(right|left)(?: callbackMs=(\d+))?\s*$")
 
 
@@ -106,14 +107,20 @@ def inspect_frame(path, at):
     return Frame(at, path, marker, blue, yellow, mixed, blue_sum/mixed if mixed else 0, total)
 
 
-def decode(video, destination):
+def decode(video, destination, *, expected_size=None):
     if not video.is_file() or not video.stat().st_size:
         raise AssertionError("Missing fresh host swipe video")
     metadata = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_frames",
-         "-show_entries", "frame=best_effort_timestamp_time", "-of", "json", str(video)],
+         "-show_entries", "stream=width,height:frame=best_effort_timestamp_time", "-of", "json", str(video)],
         capture_output=True, check=True, timeout=45)
-    times = [float(f["best_effort_timestamp_time"]) for f in json.loads(metadata.stdout)["frames"]]
+    recording = json.loads(metadata.stdout)
+    if expected_size is not None:
+        sizes = [(s.get("width"), s.get("height")) for s in recording.get("streams", [])]
+        if sizes != [expected_size]:
+            raise AssertionError(f"Unexpected physical recorder size: {sizes}, expected {expected_size}")
+        print(f"SWIPE_HOST_RECORDING_SIZE={sizes[0]}", flush=True)
+    times = [float(f["best_effort_timestamp_time"]) for f in recording["frames"]]
     if not 3 <= len(times) <= 3600 or not all(a < b for a,b in zip(times,times[1:])):
         raise AssertionError("Missing, ambiguous or non-monotonic original video frame timestamps")
     if times[-1] - times[0] > RECORD_LIMIT + 1:
@@ -206,7 +213,9 @@ def watch(trace, root):
             try:
                 wait_event(stream, direction, "held", 42*60 if direction == "right" else 60)
                 online = True
-                console("start", "--time-limit", str(RECORD_LIMIT), str(video))
+                # Encode only a half-resolution physical display, not a smaller
+                # emulator display. Keep the existing classifier raster and time bounds.
+                console("start", "--size", "540x1200", "--time-limit", str(RECORD_LIMIT), str(video))
                 time.sleep(.45)  # Test lead-in only; real pointer is still held.
                 ack(direction,"ready","READY")
                 callback_ms = wait_event(stream,direction,"accepted",25)
@@ -216,7 +225,7 @@ def watch(trace, root):
                 console("stop")
                 online = False
                 decode_started = True
-                frames = decode(video, root / direction)
+                frames = decode(video, root / direction, expected_size=CAPTURE_SIZE)
                 chosen = select(frames, callback_ms)
                 print(f"SWIPE_HOST_FRAME_TRACE direction={direction} callbackMs={callback_ms} "
                       f"frames={len(frames)} selected=" + ",".join(map(describe,chosen)),flush=True)
@@ -239,7 +248,7 @@ def watch(trace, root):
                         # preserve the actual existing recording as diagnostics
                         # instead of losing it at the missing handshake.
                         decode_started = True
-                        frames = decode(video, root / direction)
+                        frames = decode(video, root / direction, expected_size=CAPTURE_SIZE)
                     if frames:
                         diagnostics(direction,frames)
                 except Exception as error:

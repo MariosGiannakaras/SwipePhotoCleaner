@@ -47,6 +47,15 @@ class SwipeMotionTest(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_wrong_physical_resolution_fails_before_decode(self):
+        video = self.root / "wrong.webm"
+        video.write_bytes(b"fixture")
+        metadata = b'{"streams":[{"width":1080,"height":2400}],"frames":[]}'
+        with patch.object(swipe.subprocess, "run", return_value=subprocess.CompletedProcess([],0,stdout=metadata)) as command:
+            with self.assertRaisesRegex(AssertionError, "Unexpected physical recorder size"):
+                swipe.decode(video,self.root/"frames",expected_size=swipe.CAPTURE_SIZE)
+        self.assertEqual(command.call_count,1)
+
     def test_selects_actual_held_three_blends_and_settled_endpoint(self):
         frames=synthetic(self.root)
         chosen=swipe.select(frames,30)
@@ -117,6 +126,7 @@ class SwipeMotionTest(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError,"missing"):
                 swipe.watch(trace,self.root/"recordings")
         self.assertEqual([x[0] for x in commands],["start","stop"])
+        self.assertEqual(commands[0][1:5],("--size","540x1200","--time-limit",str(swipe.RECORD_LIMIT)))
         ack.assert_any_call("right","ready","READY")
         ack.assert_any_call("right","result","FAIL")
 
@@ -129,7 +139,7 @@ class SwipeMotionTest(unittest.TestCase):
             events.append((direction,phase))
             return 25 if phase=="accepted" else None
         def console(*args): events.append((args[0],))
-        def decode(*args):
+        def decode(*args, **kwargs):
             events.append(("decode",))
             return frames
         def ack(direction,phase,value): events.append((direction,phase,value))
@@ -157,7 +167,7 @@ class SwipeMotionTest(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError,"missing"):
                 swipe.watch(trace,recordings)
         self.assertEqual([x.args[0] for x in console.call_args_list],["start","stop"])
-        decode.assert_called_once_with(recordings/"right.webm",recordings/"right")
+        decode.assert_called_once_with(recordings/"right.webm",recordings/"right", expected_size=swipe.CAPTURE_SIZE)
         diag.assert_called_once_with("right",frames)
         emit.assert_not_called()
         ack.assert_any_call("right","result","FAIL")
@@ -170,9 +180,9 @@ def verify_codec():
         frames=synthetic(root)
         video=root/"synthetic.webm"
         subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-framerate","20",
-                        "-i",str(root/"fixture-%04d.png"),"-c:v","libvpx","-threads","2","-pix_fmt","yuv420p",
+                        "-i",str(root/"fixture-%04d.png"),"-vf","scale=540:1200","-c:v","libvpx","-threads","2","-pix_fmt","yuv420p",
                         str(video)],check=True,timeout=30)
-        decoded=swipe.decode(video,root/"decoded")
+        decoded=swipe.decode(video,root/"decoded",expected_size=swipe.CAPTURE_SIZE)
         assert len(decoded)==len(frames), "Original frame identity lost in codec chain"
         chosen=swipe.select(decoded,30)
         print("SWIPE_CODEC_PREFLIGHT_PASS",",".join(swipe.describe(f) for f in chosen))

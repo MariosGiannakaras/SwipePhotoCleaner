@@ -32,7 +32,7 @@ cleanup() {
     # Preserve the bounded actual normal-clock release samples separately so
     # later gestures cannot evict this field-regression evidence from the tail.
     echo "M07_REAL_RELEASE_TRACE_BEGIN"
-    grep -E 'real-release (right=|scale phase=)' "$trace" | tail -n 8 || true
+    grep -E 'real-release (right=|scale phase=|clock right=)' "$trace" | tail -n 16 || true
     echo "M07_REAL_RELEASE_TRACE_END"
     echo "M07_SIMILARITY_PHASE_TRACE_BEGIN"
     grep -F "SPC_SIMILARITY" "$trace" | tail -n 30 || true

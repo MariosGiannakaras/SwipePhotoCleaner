@@ -22,6 +22,7 @@ SCALES = ("window_animation_scale", "transition_animation_scale", "animator_dura
 EXPECTED = ("SPLASH_EXIT_START", "SPLASH_EXIT_END", "HOME_ENTRANCE_START", "HOME_ENTRANCE_END")
 FPS = 30
 RECORD_LIMIT_SECONDS = 90
+CAPTURE_SIZE = "540x1200"  # pinned display aspect; still above 360px classifier raster
 HOME_XML = "/data/local/tmp/spc-launch-home.xml"
 
 
@@ -488,7 +489,9 @@ def record_launch(video, samples):
     # The Android emulator console writes the WebM on the host. Record one
     # real cold launch with no concurrent full-resolution guest PNG stream.
     started = time.monotonic()
-    console("start", "--time-limit", str(RECORD_LIMIT_SECONDS), str(video))
+    # Reduce the host encoder's pixel workload, not the AVD display or
+    # the existing 360px oracle. Require actual captured size below.
+    console("start", "--size", CAPTURE_SIZE, "--time-limit", str(RECORD_LIMIT_SECONDS), str(video))
     try:
         # Observe the actual launcher inside the active recorder, after
         # asynchronous package/dock changes. There is still exactly one launch.
@@ -610,9 +613,16 @@ def decoded_paths(root):
     return sorted(root.glob("frame-*.png"), key=lambda p: int(p.stem.split("-")[-1]))
 
 
-def decode_frames(video, root):
+def decode_frames(video, root, *, expected_size=None):
     if decoded_paths(root):
         raise AssertionError("Decode destination is not empty")
+    if expected_size is not None:
+        actual = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", str(video)],
+            capture_output=True, check=True, timeout=15).stdout.decode().strip()
+        if actual != expected_size:
+            raise AssertionError(f"Unexpected physical recorder size: {actual}, expected {expected_size}")
+        print(f"LAUNCH_HOST_RECORDING_SIZE={actual}", flush=True)
     subprocess.run(["ffmpeg", "-nostdin", "-n", "-hide_banner", "-loglevel", "error", "-i", str(video),
                     "-vf", f"fps={FPS},scale=360:-1", "-frames:v", str(RECORD_LIMIT_SECONDS*FPS+1),
                     str(root / "frame-%03d.png")], check=True, timeout=60)
@@ -681,9 +691,9 @@ def verify_synthetic_recording(root):
     video = root / "launch.webm"
     subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
                     "-framerate", str(FPS), "-i", str(source / "source-%03d.png"),
-                    "-c:v", "libvpx", "-threads", "2", "-pix_fmt", "yuv420p", str(video)],
+                    "-vf", "scale=540:1200", "-c:v", "libvpx", "-threads", "2", "-pix_fmt", "yuv420p", str(video)],
                    check=True, timeout=30)
-    frames = decode_frames(video, root)
+    frames = decode_frames(video, root, expected_size=CAPTURE_SIZE)
     if len(frames) != count:
         raise AssertionError(f"Synthetic launch frame count {len(frames)} != {count}")
     baseline = NativeSample(1, 1.1, before)
@@ -710,7 +720,7 @@ def verify_ffmpeg():
                             "-i", "testsrc2=size=540x1200:rate=24", "-t", "2",
                             "-c:v", codec, "-threads", "2", "-pix_fmt", "yuv420p", str(video)],
                            check=True, timeout=30)
-            frames = decode_frames(video, root)
+            frames = decode_frames(video, root, expected_size=CAPTURE_SIZE)
             if len(frames) != 2*FPS:
                 raise AssertionError(f"Expected {2*FPS} decoded {FPS}fps frames, found {len(frames)}")
             for frame in (frames[0], frames[-1]):
@@ -744,7 +754,7 @@ def run():
                 pid, events, lead_frames, region = record_launch(video, samples)
                 if not video.is_file() or video.stat().st_size == 0:
                     raise AssertionError("Host screenrecord did not produce its fresh WebM")
-                frames = decode_frames(video, root)
+                frames = decode_frames(video, root, expected_size=CAPTURE_SIZE)
                 verify_recording_endpoints(frames, *samples, lead_frames)
                 chosen = select_frames(frames, region)
                 brand_indices = select_brand_frames(frames, chosen[0], chosen[1])

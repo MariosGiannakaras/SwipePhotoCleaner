@@ -100,7 +100,7 @@ class SwipeGesturePolicyTest {
                         assertTrue(travel > swipeReleaseTravel(previous))
                         assertTrue(swipeDepartureOpacity(progress) < swipeDepartureOpacity(previous))
                     }
-                    assertEquals(radius * (1f - progress), swipeReleaseBlur(radius, progress), .00001f)
+                    assertEquals(1f - progress, swipeReleaseDefocusOpacity(progress), .00001f)
                 }
                 assertEquals(1f, swipeDepartureOpacity(-1f), 0f)
                 assertEquals(0f, swipeDepartureOpacity(2f), 0f)
@@ -115,6 +115,8 @@ class SwipeGesturePolicyTest {
         assertEquals(0f, swipeNeighborBlur(Float.NaN, 1080f), 0f)
         assertEquals(0f, swipeNeighborBlur(100f, 0f), 0f)
         assertEquals(1f, swipeDepartureOpacity(Float.NaN), 0f)
-        assertEquals(0f, swipeReleaseBlur(Float.NaN, .5f), 0f)
+        assertEquals(0f, swipeReleaseDefocusOpacity(Float.NaN), 0f)
+        assertEquals(1f, swipeReleaseDefocusOpacity(-1f), 0f)
+        assertEquals(0f, swipeReleaseDefocusOpacity(2f), 0f)
     }
 }
