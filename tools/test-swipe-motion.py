@@ -90,13 +90,13 @@ class SwipeMotionTest(unittest.TestCase):
 
     def test_handshake_requires_exact_order_and_callback_time(self):
         trace=io.StringIO("irrelevant\nreal-release host phase=held direction=right\n"
-                          "real-release host phase=settled direction=right callbackMs=25\n")
+                          "real-release host phase=accepted direction=right callbackMs=25\n")
         self.assertIsNone(swipe.wait_event(trace,"right","held",1))
-        self.assertEqual(swipe.wait_event(trace,"right","settled",1),25)
+        self.assertEqual(swipe.wait_event(trace,"right","accepted",1),25)
         for line in ("real-release host phase=held direction=left\n",
-                     "real-release host phase=settled direction=right\n"):
+                     "real-release host phase=accepted direction=right\n"):
             with self.assertRaises(AssertionError):
-                swipe.wait_event(io.StringIO(line),"right","settled",1)
+                swipe.wait_event(io.StringIO(line),"right","accepted",1)
 
     def test_host_recorder_requires_console_ack(self):
         with patch.object(swipe,"adb",return_value=b"KO: not recording\n"):
@@ -119,6 +119,49 @@ class SwipeMotionTest(unittest.TestCase):
         self.assertEqual([x[0] for x in commands],["start","stop"])
         ack.assert_any_call("right","ready","READY")
         ack.assert_any_call("right","result","FAIL")
+
+    def test_watcher_captures_host_endpoint_before_pass_for_both_directions(self):
+        trace=self.root/"trace"
+        trace.touch()
+        frames=synthetic(self.root)
+        events=[]
+        def wait(stream,direction,phase,seconds):
+            events.append((direction,phase))
+            return 25 if phase=="accepted" else None
+        def console(*args): events.append((args[0],))
+        def decode(*args):
+            events.append(("decode",))
+            return frames
+        def ack(direction,phase,value): events.append((direction,phase,value))
+        with patch.object(swipe,"adb",return_value=b""),patch.object(swipe,"console",side_effect=console),\
+             patch.object(swipe,"ack",side_effect=ack),patch.object(swipe,"wait_event",side_effect=wait),\
+             patch.object(swipe,"decode",side_effect=decode),patch.object(swipe,"emit_compact") as emit,\
+             patch.object(swipe.time,"sleep"):
+            swipe.watch(trace,self.root/"recordings")
+        self.assertEqual(events,[event for direction in ("right","left") for event in (
+            (direction,"held"),("start",),(direction,"ready","READY"),
+            (direction,"accepted"),("stop",),("decode",),(direction,"result","PASS"))])
+        self.assertEqual(emit.call_count,10)
+
+    def test_missing_accepted_event_does_not_discard_recorded_frames(self):
+        trace=self.root/"trace"
+        trace.write_text("real-release host phase=held direction=right\n")
+        frames=synthetic(self.root)
+        recordings=self.root/"recordings"
+        recordings.mkdir()
+        (recordings/"right.webm").write_bytes(b"diagnostic recording")
+        with patch.object(swipe,"adb",return_value=b""),patch.object(swipe,"console") as console,\
+             patch.object(swipe,"ack") as ack,patch.object(swipe,"wait_event",side_effect=[None,AssertionError("missing")]),\
+             patch.object(swipe,"decode",return_value=frames) as decode,patch.object(swipe,"diagnostics") as diag,\
+             patch.object(swipe,"emit_compact") as emit,patch.object(swipe.time,"sleep"):
+            with self.assertRaisesRegex(AssertionError,"missing"):
+                swipe.watch(trace,recordings)
+        self.assertEqual([x.args[0] for x in console.call_args_list],["start","stop"])
+        decode.assert_called_once_with(recordings/"right.webm",recordings/"right")
+        diag.assert_called_once_with("right",frames)
+        emit.assert_not_called()
+        ack.assert_any_call("right","result","FAIL")
+        self.assertNotIn("PASS",[call.args[-1] for call in ack.call_args_list])
 
 
 def verify_codec():

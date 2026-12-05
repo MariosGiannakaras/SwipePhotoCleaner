@@ -19,7 +19,7 @@ from compact_visual_evidence import emit_compact
 DIRECTIONS = ("right", "left")
 MARKER_ROOT = "/data/local/tmp/spc-d15"
 RECORD_LIMIT = 30
-EVENT = re.compile(r"real-release host phase=(held|settled) direction=(right|left)(?: callbackMs=(\d+))?\s*$")
+EVENT = re.compile(r"real-release host phase=(held|accepted) direction=(right|left)(?: callbackMs=(\d+))?\s*$")
 
 
 def adb(*args, timeout=15):
@@ -56,7 +56,7 @@ def wait_event(stream, direction, phase, seconds):
         if match:
             if match[1] != phase or match[2] != direction:
                 raise AssertionError(f"Unexpected or duplicate real swipe event: {line.strip()}")
-            if (phase == "settled") != (match[3] is not None):
+            if (phase == "accepted") != (match[3] is not None):
                 raise AssertionError(f"Missing/unexpected accepted timestamp: {line.strip()}")
             return int(match[3]) if match[3] is not None else None
     raise AssertionError(f"Timed out waiting for real swipe event {direction}/{phase}")
@@ -200,6 +200,7 @@ def watch(trace, root):
         (root / "ready").touch()
         for direction in DIRECTIONS:
             online = False
+            decode_started = False
             frames = []
             video = root / f"{direction}.webm"
             try:
@@ -208,10 +209,13 @@ def watch(trace, root):
                 console("start", "--time-limit", str(RECORD_LIMIT), str(video))
                 time.sleep(.45)  # Test lead-in only; real pointer is still held.
                 ack(direction,"ready","READY")
-                callback_ms = wait_event(stream,direction,"settled",25)
-                time.sleep(.35)  # Capture the observed settled endpoint.
+                callback_ms = wait_event(stream,direction,"accepted",25)
+                # Record the actual settled endpoint directly, never require
+                # guest PixelCopy or claim it settled merely because time passed.
+                time.sleep(1.8)
                 console("stop")
                 online = False
+                decode_started = True
                 frames = decode(video, root / direction)
                 chosen = select(frames, callback_ms)
                 print(f"SWIPE_HOST_FRAME_TRACE direction={direction} callbackMs={callback_ms} "
@@ -230,6 +234,12 @@ def watch(trace, root):
                     # encoding, while preserving the original failure.
                     ack(direction,"ready","FAIL")
                     ack(direction,"result","FAIL")
+                    if not decode_started and video.is_file() and video.stat().st_size:
+                        # The guest can fail before issuing its accepted event;
+                        # preserve the actual existing recording as diagnostics
+                        # instead of losing it at the missing handshake.
+                        decode_started = True
+                        frames = decode(video, root / direction)
                     if frames:
                         diagnostics(direction,frames)
                 except Exception as error:

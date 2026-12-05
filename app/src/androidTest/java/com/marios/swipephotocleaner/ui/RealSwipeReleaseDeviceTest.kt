@@ -292,23 +292,31 @@ class RealSwipeReleaseDeviceTest {
                             touch(MotionEvent.ACTION_UP, endX, sync = false)
                             released = true
                             val injected = SystemClock.uptimeMillis()
-                            // Give the independent recorder an uninterrupted
-                            // motion interval before a sparse settled readback.
-                            SystemClock.sleep(1_000)
-                            val settled = awaitFrame(window) {
-                                it.yellow > it.total * 9 / 10 && it.blue < it.total / 40 && it.mixed < it.total / 40
+                            // Do not request *any* guest PixelCopy while the
+                            // independent recorder owns the display (#205
+                            // settled copy timed out). The host alone proves
+                            // the real sharp endpoint, not a delayed readback.
+                            val expectedCount = if (right) 1 else 2
+                            val acceptedDeadline = up + 1_000L
+                            while (accepted.get() < expectedCount && SystemClock.uptimeMillis() < acceptedDeadline) {
+                                SystemClock.sleep(16)
                             }
                             val callbackMs = acceptedAt.get() - up
                             check(callbackMs in 0L..500L) { "Accepted callback outside input bound: $callbackMs ms" }
+                            assertEquals(expectedCount, accepted.get())
+                            check(composeScale.get() == 1f) { "Inherited motion scale changed at acceptance" }
+                            android.util.Log.i("SPC_M07_GESTURE",
+                                "real-release right=$right scale=${composeScale.get()} upDispatchMs=${injected - up} callbackMs=$callbackMs")
+                            android.util.Log.i("SPC_M07_GESTURE",
+                                "real-release host phase=accepted direction=$direction callbackMs=$callbackMs")
+                            // Recorder tail is test-only; no guest shell
+                            // polling during the 500 ms evidence interval.
+                            SystemClock.sleep(1_000)
+                            awaitHost(direction, "result", "PASS", 60_000)
                             check(providerScale() == 1f && composeScale.get() == 1f) {
                                 "Motion scale changed during release: provider=${providerScale()} inherited=${composeScale.get()}"
                             }
-                            assertEquals(if (right) 1 else 2, accepted.get())
-                            android.util.Log.i("SPC_M07_GESTURE",
-                                "real-release right=$right scale=${composeScale.get()} upDispatchMs=${injected - up} callbackMs=$callbackMs settled=$settled")
-                            android.util.Log.i("SPC_M07_GESTURE",
-                                "real-release host phase=settled direction=$direction callbackMs=$callbackMs")
-                            awaitHost(direction, "result", "PASS", 60_000)
+                            assertEquals(expectedCount, accepted.get())
                         } finally {
                             if (!released) touch(MotionEvent.ACTION_CANCEL, endX)
                         }
