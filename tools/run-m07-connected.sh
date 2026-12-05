@@ -15,6 +15,11 @@ cleanup() {
     echo "M07_GESTURE_PHASE_TRACE_BEGIN"
     grep -F "SPC_M07_GESTURE" "$trace" | tail -n 100 || true
     echo "M07_GESTURE_PHASE_TRACE_END"
+    # Preserve the bounded actual normal-clock release samples separately so
+    # later gestures cannot evict this field-regression evidence from the tail.
+    echo "M07_REAL_RELEASE_TRACE_BEGIN"
+    grep -F 'real-release right=' "$trace" | tail -n 4 || true
+    echo "M07_REAL_RELEASE_TRACE_END"
     echo "M07_SIMILARITY_PHASE_TRACE_BEGIN"
     grep -F "SPC_SIMILARITY" "$trace" | tail -n 30 || true
     echo "M07_SIMILARITY_PHASE_TRACE_END"

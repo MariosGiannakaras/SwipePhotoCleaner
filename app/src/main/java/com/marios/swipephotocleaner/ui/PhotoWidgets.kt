@@ -36,10 +36,11 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
@@ -66,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -77,6 +79,8 @@ import com.marios.swipephotocleaner.core.swipeChoiceOpacity
 import com.marios.swipephotocleaner.core.swipeDepartureOpacity
 import com.marios.swipephotocleaner.core.swipeNeighborBlur
 import com.marios.swipephotocleaner.core.swipeReleaseBlur
+import com.marios.swipephotocleaner.core.swipeReleaseTravel
+import com.marios.swipephotocleaner.core.SWIPE_RELEASE_MS
 import com.marios.swipephotocleaner.core.swipeCardExitDistance
 import com.marios.swipephotocleaner.core.SWIPE_CARD_MAX_TILT_DEGREES
 import com.marios.swipephotocleaner.core.MediaKind
@@ -617,6 +621,12 @@ private fun ComparisonSidePane(photo: GalleryPhoto, label: String, transform: Co
     }
 }
 
+// Each accepted decision owns its own layer clock. A retired composition
+// retains its terminal transparent state until the live deck is rebound.
+private class HorizontalSwipeExit(val start: Float, val end: Float) {
+    var progress by mutableFloatStateOf(0f)
+}
+
 @Composable
 fun SwipePhoto(
     photo: GalleryPhoto?,
@@ -662,8 +672,7 @@ fun SwipePhoto(
     val release = remember { Animatable(0f) }
     // A single horizontal clock controls travel, opacity and neighbor focus.
     // Even a drag already past the exit distance can finish the fade.
-    var horizontalExit by remember { mutableStateOf<Pair<Float, Float>?>(null) }
-    var horizontalProgress by remember { mutableFloatStateOf(0f) }
+    var horizontalExit by remember { mutableStateOf<HorizontalSwipeExit?>(null) }
     val releaseY = remember { Animatable(0f) }
     val latestNext by rememberUpdatedState(nextPhoto)
     val latestPrevious by rememberUpdatedState(previousPhoto)
@@ -753,14 +762,16 @@ fun SwipePhoto(
         transform(point, target / zoom, Offset.Zero)
     }
     val offsetY = (if (dragAxis == SwipeAxis.VERTICAL) boundedVertical(dragY, cardHeightPx) else 0f) + releaseY.value
-    val effectiveX = horizontalExit?.let { (start, end) ->
-        start + (end - start) * horizontalProgress
-    } ?: ((if (dragAxis == SwipeAxis.HORIZONTAL) dragX else 0f) + release.value)
+    // The title and tint retain the release-start appearance. Only the two
+    // graphics layers observe the frame clock, avoiding a deck recomposition,
+    // gradient rebuild and blur modifier replacement for each release frame.
+    val activeExit = horizontalExit
+    val effectiveX = activeExit?.start
+        ?: ((if (dragAxis == SwipeAxis.HORIZONTAL) dragX else 0f) + release.value)
     val horizontalFeedback = abs(effectiveX) > 12f &&
         (departing || returning || dragAxis == SwipeAxis.HORIZONTAL)
-    val neighborBlur = if (offsetY != 0f || zoom > 1f) 0f else horizontalExit?.let { (start, _) ->
-        swipeReleaseBlur(swipeNeighborBlur(start, cardWidthPx), horizontalProgress)
-    } ?: if (horizontalFeedback) swipeNeighborBlur(effectiveX, cardWidthPx) else 0f
+    val neighborBlur = if (offsetY == 0f && zoom <= 1f && horizontalFeedback)
+        swipeNeighborBlur(effectiveX, cardWidthPx) else 0f
 
 
     var viewportTop by remember { mutableFloatStateOf(0f) }
@@ -793,8 +804,14 @@ fun SwipePhoto(
                         offsetY > 0f -> offsetY - size.height
                         else -> 0f
                     }
-                }.then(if (neighborDecoded.bitmap != null && neighborBlur > 0f &&
-                    android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(neighborBlur.dp) else Modifier),
+                    val radius = activeExit?.let { swipeReleaseBlur(neighborBlur, it.progress) }
+                        ?: neighborBlur
+                    val blurPx = with(density) { radius.dp.toPx() }
+                    val useBlur = neighborDecoded.bitmap != null && blurPx > 0f &&
+                        android.os.Build.VERSION.SDK_INT >= 31
+                    renderEffect = if (useBlur) BlurEffect(blurPx, blurPx, TileMode.Decal) else null
+                    clip = useBlur
+                },
                 ContentScale.Fit, kind = neighbor.kind
             )
         }
@@ -906,23 +923,25 @@ fun SwipePhoto(
                                             visiblePrevious = latestPrevious
                                             visibleLeftName = displayLeftName
                                             visibleRightName = displayRightName
-                                            horizontalProgress = 0f
-                                            horizontalExit = startX to targetX
+                                            val exit = HorizontalSwipeExit(startX, targetX)
+                                            horizontalExit = exit
                                             departing = true
                                             dragX = 0f
                                             dragY = 0f
                                             dragAxis = null
                                             scope.launch {
                                                 try {
-                                                    animate(0f, 1f, animationSpec = tween(220)) { value, _ ->
-                                                        horizontalProgress = value
+                                                    animate(0f, 1f, animationSpec = tween(
+                                                        SWIPE_RELEASE_MS, easing = LinearEasing
+                                                    )) { value, _ ->
+                                                        exit.progress = value
                                                     }
                                                 } finally {
                                                     // Rebind the live photo and clear the whole visual
                                                     // transaction together, with no opaque reset frame.
+                                                    exit.progress = 1f
                                                     departing = false
                                                     horizontalExit = null
-                                                    horizontalProgress = 0f
                                                 }
                                             }
                                         } else {
@@ -986,14 +1005,16 @@ fun SwipePhoto(
             Box(
                 Modifier.fillMaxSize()
                     .graphicsLayer {
-                        val offset = effectiveX
+                        val offset = activeExit?.let {
+                            it.start + (it.end - it.start) * swipeReleaseTravel(it.progress)
+                        } ?: effectiveX
                         translationX = offset
                         translationY = offsetY
                         rotationZ = (offset / size.width.coerceAtLeast(1f) * SWIPE_CARD_MAX_TILT_DEGREES)
                             .coerceIn(-SWIPE_CARD_MAX_TILT_DEGREES, SWIPE_CARD_MAX_TILT_DEGREES)
                         // One composited layer fades image, letterbox, tint and
                         // label together only after the classification was accepted.
-                        alpha = if (horizontalExit != null) swipeDepartureOpacity(horizontalProgress) else 1f
+                        alpha = activeExit?.let { swipeDepartureOpacity(it.progress) } ?: 1f
                         shape = RoundedCornerShape(18.dp)
                         clip = abs(offset) > 8f
                     }

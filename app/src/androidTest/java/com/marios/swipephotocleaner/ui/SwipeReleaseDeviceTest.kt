@@ -142,7 +142,7 @@ class SwipeReleaseDeviceTest {
                     val to = Offset(width * (if (right) 0.8f else 0.2f), height * 0.52f)
                     swipe(from, to, durationMillis = 200)
                 }
-                // Advance only a few animation frames, not the 220 ms exit.
+                // Advance only a few animation frames, not the complete exit.
                 compose.mainClock.advanceTimeBy(48)
                 compose.onNodeWithText(label).assertExists()
                 compose.mainClock.advanceTimeBy(400)
@@ -655,12 +655,14 @@ class SwipeReleaseDeviceTest {
         // Check the exact PNG emitted to CI, not a separate screenshot. Sampling
         // the lower middle region avoids text, system bars and strong top tint.
         fun capture(label: String, blue: Boolean = false, yellow: Boolean = false,
-                    requireVisibleLabel: Boolean = false) {
+                    requireVisibleLabel: Boolean = false, prior: List<Int>? = null,
+                    midBlend: Boolean = false, fadeYellow: Boolean = false): List<Int> {
             require(label.matches(Regex("[a-z-]+")))
             compose.waitForIdle()
             device.executeShellCommand("mkdir -p $directory")
             var valid = false
             var diagnostics = ""
+            var captured = emptyList<Int>()
             // Resting frames may lag semantics or the animation clock. Keep
             // exact persisted-PNG color assertions and a bounded wait. Paused
             // early/mid animation frames retain the existing fixed retry count.
@@ -678,10 +680,13 @@ class SwipeReleaseDeviceTest {
                         var opaqueBlueCount = 0
                         var opaqueYellowCount = 0
                         var blendedCount = 0
+                        var midBlendCount = 0
+                        val pixels = mutableListOf<Int>()
                         var samples = 0
                         for (y in bitmap.height * 55 / 100 until bitmap.height * 80 / 100 step 8) {
                             for (x in bitmap.width / 10 until bitmap.width * 9 / 10 step 8) {
                                 val pixel = bitmap.getPixel(x, y)
+                                pixels += pixel
                                 val r = android.graphics.Color.red(pixel)
                                 val g = android.graphics.Color.green(pixel)
                                 val b = android.graphics.Color.blue(pixel)
@@ -693,6 +698,9 @@ class SwipeReleaseDeviceTest {
                                 // the overlapping lower region, away from tint.
                                 if (r in 9..155 && g in 9..155 && b > 100 && kotlin.math.abs(r - g) < 30)
                                     blendedCount++
+                                if (r in 25..235 && g in 25..235 && b in 25..235 &&
+                                    kotlin.math.abs(r - g) < 30 && r + b in 215..290)
+                                    midBlendCount++
                                 samples++
                             }
                         }
@@ -713,15 +721,30 @@ class SwipeReleaseDeviceTest {
                                 }
                             }
                         }
+                        fun channel(pixel: Int): Int = if (fadeYellow)
+                            minOf(android.graphics.Color.red(pixel), android.graphics.Color.green(pixel))
+                            else android.graphics.Color.blue(pixel)
+                        val decline = if (prior == null) 0.0 else {
+                            check(prior.size == pixels.size)
+                            (prior.sumOf(::channel) - pixels.sumOf(::channel)).toDouble() / samples
+                        }
+                        val change = if (prior == null) 0.0 else pixels.indices.sumOf { i ->
+                            kotlin.math.abs(android.graphics.Color.red(pixels[i]) - android.graphics.Color.red(prior[i])) +
+                                kotlin.math.abs(android.graphics.Color.green(pixels[i]) - android.graphics.Color.green(prior[i])) +
+                                kotlin.math.abs(android.graphics.Color.blue(pixels[i]) - android.graphics.Color.blue(prior[i]))
+                        }.toDouble() / (samples * 3)
                         diagnostics = "blue=$blueCount yellow=$yellowCount opaqueBlue=$opaqueBlueCount " +
-                            "opaqueYellow=$opaqueYellowCount blended=$blendedCount samples=$samples labelPixels=$lightLabelPixels"
-                        valid = (!blue || blueCount > samples / 40) &&
+                            "opaqueYellow=$opaqueYellowCount blended=$blendedCount midBlend=$midBlendCount " +
+                            "samples=$samples labelPixels=$lightLabelPixels change=$change decline=$decline"
+                        valid = (prior == null || change > 3.0 && decline > 2.0) &&
+                            (!midBlend || midBlendCount > samples / 100) && (!blue || blueCount > samples / 40) &&
                             (!yellow || yellowCount > samples / 40) &&
                             // User-approved change: the accepted outgoing layer
                             // must actually blend over a clearly visible neighbor.
                             (!(blue && yellow && requireVisibleLabel) ||
                                 blendedCount > samples / 40 && opaqueYellowCount > samples / 40) &&
                             (!requireVisibleLabel || lightLabelPixels >= 20)
+                        if (valid) captured = pixels
                     } finally {
                         bitmap.recycle()
                     }
@@ -729,6 +752,8 @@ class SwipeReleaseDeviceTest {
                 }
             }
             assertTrue("Expected decoded colors in $label: $diagnostics", valid)
+            println("SPC_RELEASE_PIXELS $label $diagnostics")
+            return captured
         }
         try {
             val first = fixture("release-blue.jpg", android.graphics.Color.BLUE)
@@ -775,11 +800,12 @@ class SwipeReleaseDeviceTest {
                     }
                     compose.mainClock.advanceTimeBy(if (blue && yellow) 64 else 48)
                     compose.onNodeWithText(label).assertExists()
-                    capture("$prefix-early", blue = blue, yellow = yellow, requireVisibleLabel = true)
-                    compose.mainClock.advanceTimeBy(64)
+                    val early = capture("$prefix-early", blue = blue, yellow = yellow, requireVisibleLabel = true)
+                    compose.mainClock.advanceTimeBy(80)
+                    // Require a genuine later pixel state, not the same stale PNG.
                     // The title can already be geometrically offscreen by mid-exit.
-                    // It must not be redrawn in the stationary viewport.
-                    capture("$prefix-mid")
+                    capture("$prefix-mid", prior = early, midBlend = blue && yellow,
+                        fadeYellow = yellow && !blue)
                     compose.mainClock.advanceTimeBy(400)
                     compose.onAllNodesWithText(label).assertCountEquals(0)
                     compose.onAllNodesWithText("No photos to sort")

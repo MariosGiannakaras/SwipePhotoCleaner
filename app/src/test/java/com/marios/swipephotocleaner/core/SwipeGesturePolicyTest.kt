@@ -87,12 +87,19 @@ class SwipeGesturePolicyTest {
         for (width in listOf(320f, 1080f, 1920f)) {
             for (sign in listOf(-1f, 1f)) {
                 assertEquals(0f, swipeNeighborBlur(0f, width), 0f)
-                assertEquals(2f, swipeNeighborBlur(.10f * width * sign, width), .00001f)
+                assertEquals(3f, swipeNeighborBlur(.10f * width * sign, width), .00001f)
                 val radius = swipeNeighborBlur(.30f * width * sign, width)
                 assertEquals(SWIPE_NEXT_BLUR_DP, radius, 0f)
                 for (i in 0..100) {
                     val progress = i / 100f
-                    assertEquals(1f - progress, swipeDepartureOpacity(progress), .00001f)
+                    assertEquals((1f - progress) * (1f - progress), swipeDepartureOpacity(progress), .00001f)
+                    val travel = swipeReleaseTravel(progress)
+                    assertTrue(travel in 0f..progress)
+                    if (i > 0) {
+                        val previous = (i - 1) / 100f
+                        assertTrue(travel > swipeReleaseTravel(previous))
+                        assertTrue(swipeDepartureOpacity(progress) < swipeDepartureOpacity(previous))
+                    }
                     assertEquals(radius * (1f - progress), swipeReleaseBlur(radius, progress), .00001f)
                 }
                 assertEquals(1f, swipeDepartureOpacity(-1f), 0f)
@@ -100,6 +107,11 @@ class SwipeGesturePolicyTest {
                 assertEquals(SwipeRelease.CANCEL, SwipeGesturePolicy.classify(.18f * width * sign, 0f, width, 2400f))
             }
         }
+        assertEquals(0f, swipeReleaseTravel(-1f), 0f)
+        assertEquals(1f, swipeReleaseTravel(2f), 0f)
+        assertEquals(0f, swipeReleaseTravel(Float.NaN), 0f)
+        assertEquals(.25f, swipeDepartureOpacity(.5f), 0f)
+        assertEquals(.3375f, swipeReleaseTravel(.5f), .00001f)
         assertEquals(0f, swipeNeighborBlur(Float.NaN, 1080f), 0f)
         assertEquals(0f, swipeNeighborBlur(100f, 0f), 0f)
         assertEquals(1f, swipeDepartureOpacity(Float.NaN), 0f)

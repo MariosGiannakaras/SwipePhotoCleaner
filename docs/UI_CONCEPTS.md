@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-05 — D15 field follow-up (v0.1.13 candidate)
+
+The v0.1.12 recording shows a brief nearly unchanged frame followed by a sudden next-photo handoff. Preserve the approved appearance and full-opacity direct drag; after acceptance the same card/title/tint layer fades earlier, travels continuously with initially gentler travel and accelerates out of the viewport, while the next image sharpens from no more than 6 dp blur. One 300 ms clock, no hold; update layer properties rather than reconstructing the composable deck each release frame. The 300 ms release continues to guard a second gesture until the departure finishes. The Android 30 no-blur fallback and platform motion scale remain. No Review design changes; the field recording shows stable aggregate verification and an accurate final count, plus a non-obvious need to long-press again before a new range drag. Keep that observation distinct from a confirmed selection implementation defect.
+
 ## 2026-12-04 — D15/D16 release and running-operation refinement
 
 During the accepted horizontal departure, the card, letterbox and attached title fade together while the next decoded photograph sharpens from at most 4 dp defocus to zero, over the existing 220 ms exit. Direct drag remains opaque; it reveals a softly defocused neighbor, never blurs the actual outgoing photo. No blur when settled, zoomed or vertically browsing; no additional navigation or delay. On matching running Review, keep the same route/header/Back and show a fixed aggregate progress card (checked, verified, remaining, checked-not-verified); hide the volatile grid and mutation controls until the operation ends. Then restore the usual live grid, warnings and controls. This supersedes the earlier accepted-exit opaque requirement only, not title placement or physical-media safety.

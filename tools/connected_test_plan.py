@@ -34,6 +34,7 @@ EXTRA_MEDIA_METHODS = {
 }
 EXTRA_CLASSES = {
     "com.marios.swipephotocleaner.ui.SwipeReleaseDeviceTest",
+    "com.marios.swipephotocleaner.ui.RealSwipeReleaseDeviceTest",
     "com.marios.swipephotocleaner.data.SimilarityDeviceTest",
 }
 MEDIA_STORE = "com.marios.swipephotocleaner.data.MediaStoreDeviceTest"
@@ -131,7 +132,7 @@ def test_shard(expected, lane):
         raise ValueError(f"Unknown connected lane: {lane}")
     extra = {(cls, method) for cls, method in expected
              if cls in EXTRA_CLASSES or (cls == MEDIA_STORE and method in EXTRA_MEDIA_METHODS)}
-    if len(expected) != 71 or len(extra) != 31 or len(expected - extra) != 40:
+    if len(expected) != 72 or len(extra) != 32 or len(expected - extra) != 40:
         raise ValueError(f"Unexpected connected test inventory: total={len(expected)} extra={len(extra)}")
     if {method for cls, method in extra if cls == MEDIA_STORE} != EXTRA_MEDIA_METHODS:
         raise ValueError("Second lane MediaStore methods changed")

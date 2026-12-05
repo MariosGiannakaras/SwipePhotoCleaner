@@ -1,0 +1,228 @@
+package com.marios.swipephotocleaner.ui
+
+import android.content.ContentUris
+import android.content.ContentValues
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.SystemClock
+import android.provider.MediaStore
+import android.provider.Settings
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.PixelCopy
+import android.view.Window
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
+import com.marios.swipephotocleaner.data.GalleryPhoto
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Real window pixels sampled on a worker, with the normal Compose frame
+ * clock and native pointer events. No paused/advanced Compose test clock. */
+@RunWith(AndroidJUnit4::class)
+class RealSwipeReleaseDeviceTest {
+    private data class Frame(val time: Long, val blue: Int, val yellow: Int,
+                             val mixed: Int, val mixedBlue: Double, val total: Int)
+
+    @Test fun acceptedReleaseShowsDistinctRealTimeBlendedFrames() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val resolver = instrumentation.targetContext.contentResolver
+        val device = UiDevice.getInstance(instrumentation)
+        val uris = mutableListOf<Uri>()
+        val scale = device.executeShellCommand("settings get global animator_duration_scale").trim()
+        require(scale == "null" || scale.toFloatOrNull() != null)
+        val worker = HandlerThread("release-window-pixels").apply { start() }
+        val handler = Handler(worker.looper)
+        val bitmap = Bitmap.createBitmap(180, 360, Bitmap.Config.ARGB_8888)
+        fun fixture(name: String, color: Int): GalleryPhoto {
+            val path = "Pictures/SwipePhotoCleanerRealRelease/"
+            val uri = requireNotNull(resolver.insert(
+                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, path)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+            ))
+            uris += uri
+            val pixels = Bitmap.createBitmap(320, 560, Bitmap.Config.ARGB_8888)
+            try {
+                pixels.eraseColor(color)
+                resolver.openOutputStream(uri, "w")!!.use {
+                    check(pixels.compress(Bitmap.CompressFormat.JPEG, 95, it))
+                }
+            } finally { pixels.recycle() }
+            check(resolver.update(uri, ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }, null, null) == 1)
+            val id = ContentUris.parseId(uri)
+            return GalleryPhoto(id, uri, "external_primary", path, name, id, id, 0L)
+        }
+        fun capture(window: Window): Frame? {
+            val ready = CountDownLatch(1)
+            var result = PixelCopy.ERROR_UNKNOWN
+            val requested = SystemClock.uptimeMillis()
+            try {
+                PixelCopy.request(window, bitmap, { status -> result = status; ready.countDown() }, handler)
+            } catch (_: IllegalArgumentException) {
+                // Activity may be resumed before its first window buffer.
+                return null
+            }
+            check(ready.await(2, TimeUnit.SECONDS)) { "Window pixel copy timed out" }
+            if (result != PixelCopy.SUCCESS) return null
+            var blue = 0
+            var yellow = 0
+            var mixed = 0
+            var blueSum = 0
+            var total = 0
+            for (y in 180 until 252 step 3) for (x in 18 until 162 step 3) {
+                val pixel = bitmap.getPixel(x, y)
+                val r = Color.red(pixel)
+                val g = Color.green(pixel)
+                val b = Color.blue(pixel)
+                if (b >= 220 && r <= 40 && g <= 40) blue++
+                if (r >= 220 && g >= 220 && b <= 40) yellow++
+                // Inspect actual composited blue over yellow, not the tint,
+                // letterbox, antialiased edge or a generic image hash.
+                if (r in 25..230 && g in 25..230 && b in 25..230 &&
+                    kotlin.math.abs(r - g) < 25 && r + b in 220..285) {
+                    mixed++
+                    blueSum += b
+                }
+                total++
+            }
+            return Frame(requested, blue, yellow, mixed,
+                if (mixed == 0) 0.0 else blueSum.toDouble() / mixed, total)
+        }
+        fun awaitFrame(window: Window, predicate: (Frame) -> Boolean): Frame {
+            val deadline = SystemClock.uptimeMillis() + 12_000
+            var last: Frame? = null
+            while (SystemClock.uptimeMillis() < deadline) {
+                last = capture(window)
+                if (last != null && predicate(last)) return last
+                SystemClock.sleep(24)
+            }
+            error("Expected real window state; last=$last")
+        }
+        try {
+            // The disposable emulator lane normally disables OS animations.
+            // Isolate normal motion here, restoring the exact prior value.
+            device.executeShellCommand("settings put global animator_duration_scale 1")
+            assertEquals(1f, Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f), 0f)
+            val first = fixture("real-release-blue.jpg", Color.BLUE)
+            val second = fixture("real-release-yellow.jpg", Color.YELLOW)
+            val current = mutableStateOf<GalleryPhoto?>(first)
+            val next = mutableStateOf<GalleryPhoto?>(second)
+            val accepted = AtomicInteger()
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                lateinit var window: Window
+                scenario.onActivity { activity ->
+                    window = activity.window
+                    activity.setContent {
+                        MaterialTheme {
+                            fun accept(): Boolean {
+                                accepted.incrementAndGet()
+                                current.value = next.value
+                                next.value = null
+                                return true
+                            }
+                            SwipePhoto(current.value, next.value, "Trash", "Keep",
+                                onLeft = { accept() }, onRight = { accept() },
+                                onNext = { false }, onPrevious = { false },
+                                modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                }
+                for (right in listOf(true, false)) {
+                    scenario.onActivity { current.value = first; next.value = second }
+                    val resting = awaitFrame(window) { it.blue > it.total / 2 }
+                    val geometry = IntArray(4)
+                    scenario.onActivity {
+                        val decor = it.window.decorView
+                        val pos = IntArray(2)
+                        decor.getLocationOnScreen(pos)
+                        geometry[0] = pos[0]; geometry[1] = pos[1]
+                        geometry[2] = decor.width; geometry[3] = decor.height
+                    }
+                    val startX = geometry[0] + geometry[2] * (if (right) .32f else .68f)
+                    val endX = geometry[0] + geometry[2] * (if (right) .68f else .32f)
+                    val y = geometry[1] + geometry[3] * .53f
+                    val down = SystemClock.uptimeMillis()
+                    fun touch(action: Int, x: Float) {
+                        val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+                        try {
+                            event.source = InputDevice.SOURCE_TOUCHSCREEN
+                            check(instrumentation.uiAutomation.injectInputEvent(event, true))
+                        } finally { event.recycle() }
+                    }
+                    touch(MotionEvent.ACTION_DOWN, startX)
+                    var released = false
+                    try {
+                        for (i in 1..12) {
+                            SystemClock.sleep(16)
+                            touch(MotionEvent.ACTION_MOVE, startX + (endX - startX) * i / 12)
+                        }
+                        val held = awaitFrame(window) { it.blue > it.total / 10 && it.yellow > it.total / 10 }
+                        assertTrue("Held card must remain opaque: $held", held.mixed < held.total / 20)
+                        assertTrue(held.time >= resting.time)
+                        val up = SystemClock.uptimeMillis()
+                        touch(MotionEvent.ACTION_UP, endX)
+                        released = true
+                        val samples = mutableListOf<Frame>()
+                        while (SystemClock.uptimeMillis() - up < 800) {
+                            capture(window)?.let { samples += it }
+                            SystemClock.sleep(8)
+                        }
+                        // A stale or abruptly swapped frame cannot satisfy this:
+                        // require three distinct, progressively fading actual
+                        // blend colors within the release + bounded scheduling
+                        // tolerance, then a genuinely sharp-color settled card.
+                        val intermediate = samples.filter {
+                            it.time - up in 0L..500L && it.mixed > it.total / 30
+                        }
+                        val progressive = mutableListOf<Frame>()
+                        for (frame in intermediate) {
+                            if (progressive.isEmpty() || frame.mixedBlue < progressive.last().mixedBlue - 8)
+                                progressive += frame
+                        }
+                        val diagnostics = samples.joinToString { "${it.time - up}:${it.blue}/${it.yellow}/${it.mixed}/${it.mixedBlue.toInt()}" }
+                        android.util.Log.i("SPC_M07_GESTURE", "real-release right=$right frames=$diagnostics")
+                        assertTrue("Need >=3 distinct real-time blend states: $diagnostics", progressive.size >= 3)
+                        assertTrue("Need chronological release, not repeated pixels: $diagnostics",
+                            progressive.last().time - progressive.first().time >= 25)
+                        assertTrue("Expected settled yellow after blend: $diagnostics",
+                            samples.any { it.time > progressive.last().time && it.yellow > it.total / 2 && it.blue < it.total / 40 })
+                        assertEquals(if (right) 1 else 2, accepted.get())
+                    } finally {
+                        if (!released) touch(MotionEvent.ACTION_CANCEL, endX)
+                    }
+                }
+            }
+        } finally {
+            worker.quitSafely()
+            worker.join(2_000)
+            bitmap.recycle()
+            uris.forEach { runCatching { resolver.delete(it, null, null) } }
+            device.executeShellCommand(if (scale == "null") "settings delete global animator_duration_scale"
+                else "settings put global animator_duration_scale $scale")
+            assertEquals(scale, device.executeShellCommand("settings get global animator_duration_scale").trim())
+        }
+    }
+}

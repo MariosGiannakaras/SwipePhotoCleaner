@@ -65,12 +65,23 @@ fun swipeCardExitDistance(width: Float, height: Float): Float {
 
 /** Presentation only: fade the whole accepted card together with its travel;
  * the uncommitted drag always retains full opacity. */
-internal fun swipeDepartureOpacity(progress: Float): Float =
-    if (!progress.isFinite()) 1f else 1f - progress.coerceIn(0f, 1f)
+internal const val SWIPE_RELEASE_MS = 300
+
+// Release progress is linear in time; initially keep more of the departing
+// card in the viewport while reducing its opacity. There is no hold phase.
+internal fun swipeReleaseTravel(progress: Float): Float {
+    val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+    return p * (.35f + .65f * p)
+}
+
+internal fun swipeDepartureOpacity(progress: Float): Float {
+    val remaining = if (progress.isFinite()) 1f - progress.coerceIn(0f, 1f) else 1f
+    return remaining * remaining
+}
 
 /** Interactively reveal a softly defocused next card. The bounded radius
  * follows the drag and returns to zero at rest or during accepted release. */
-internal const val SWIPE_NEXT_BLUR_DP = 4f
+internal const val SWIPE_NEXT_BLUR_DP = 6f
 internal fun swipeNeighborBlur(offsetX: Float, width: Float): Float =
     if (!offsetX.isFinite() || !width.isFinite() || width <= 0f) 0f
     else SWIPE_NEXT_BLUR_DP * (abs(offsetX) / (width * .20f)).coerceIn(0f, 1f)
