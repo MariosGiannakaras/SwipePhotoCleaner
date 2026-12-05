@@ -3,10 +3,14 @@
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
 OPEN_BLOCKING_FINDINGS: 1
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
+RUNTIME_EVIDENCE: INCOMPLETE
+VISUAL_EVIDENCE: INCOMPLETE
+REGRESSION_EVIDENCE: INCOMPLETE
 AUDITED_SOURCE_COMMIT: NOT_RUN
+
+## v0.1.13 — independent re-audit finding A211-01 (2026-12-05)
+
+Phase 3 source review found fixed-height denied-access gate cannot guarantee access to lower controls in short windows/large font (320×240dp, 2x); ACTIONABLE MEDIUM. Extracted same gate with bounded vertical scrolling and centered fit, callbacks/permissions/metadata-only workflow unchanged. Real Compose regression checks every control by scrolling/clicking and disabled metadata state; exact connected counts increase to 41+31+1=73; host shard suite 8/8 passed. Runtime/visual/regression directives reopen for this new source; #211 evidence historical, new compile/connected/recovery/visual NOT_RUN. Read Activity, VM, manifest/backup, catalog and config tails; [detailed coverage and finding](docs/whole-app-reaudit-v0.1.13.md). Remaining full source review required before a consolidated exact-source CI; no APK.
 
 ## v0.1.13 — CI #211 terminal PASS and independently reviewed visuals (2026-12-05)
 

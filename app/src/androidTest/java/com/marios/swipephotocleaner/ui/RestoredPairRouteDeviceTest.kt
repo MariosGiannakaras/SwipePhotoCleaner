@@ -5,19 +5,30 @@ import android.os.Parcel
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.marios.swipephotocleaner.GalleryAccessGate
 import com.marios.swipephotocleaner.ResolvedPairRoute
 import com.marios.swipephotocleaner.COMPARE_STATE_KEY
 import com.marios.swipephotocleaner.TransientCompareState
@@ -32,6 +43,39 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class RestoredPairRouteDeviceTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun deniedAccessActionsRemainReachableInShortLargeFontWindow() {
+        val actions = mutableListOf<String>()
+        val enabled = mutableStateOf(true)
+        compose.setContent {
+            MaterialTheme {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                    Box(Modifier.size(320.dp, 240.dp)) {
+                        GalleryAccessGate(
+                            onGrantPhoto = { actions += "photo" },
+                            onGrantVideo = { actions += "video" },
+                            onOpenSettings = { actions += "settings" },
+                            canManagePending = enabled.value,
+                            onManagePending = { actions += "pending" }
+                        )
+                    }
+                }
+            }
+        }
+        // Every control, including metadata-only recovery, must be scrollable
+        // into the actual bounded viewport and callable without a gallery grant.
+        for (label in listOf("Grant photo access", "Grant video access",
+            "Open Android settings", "Manage pending and settings")) {
+            compose.onNodeWithText(label).performScrollTo().assertIsDisplayed().performClick()
+        }
+        compose.runOnIdle {
+            assertEquals(listOf("photo", "video", "settings", "pending"), actions)
+            enabled.value = false
+        }
+        compose.onNodeWithText("Manage pending and settings").performScrollTo()
+            .assertIsDisplayed().assertIsNotEnabled()
+    }
 
     @Test fun compareRouteRetainsOnlyCurrentActivityStateAcrossRepeatedRestoration() {
         val restoration = StateRestorationTester(compose)

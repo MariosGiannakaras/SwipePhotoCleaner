@@ -599,29 +599,16 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
               Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 if (showAccessGate) {
-                    Column(
-                        Modifier.fillMaxSize().padding(24.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text("Gallery access", style = MaterialTheme.typography.headlineSmall)
-                        Spacer(Modifier.height(8.dp))
-                        Text("Photo or video access is required to browse your accessible gallery.")
-                        Text("You can manage saved pending items without granting access.",
-                            style = MaterialTheme.typography.bodyMedium)
-                        Spacer(Modifier.height(16.dp))
-                        Button(onClick = { requestAccess.launch(permissions) }) {
-                            Text("Grant photo access")
-                        }
-                        OutlinedButton(onClick = ::allowVideoAccess) { Text("Grant video access") }
-                        OutlinedButton(onClick = ::openAppSettings) {
-                            Text("Open Android settings")
-                        }
-                        TextButton(enabled = route != "editor" || !pairSaving, onClick = {
+                    GalleryAccessGate(
+                        onGrantPhoto = ::allowPhotoAccess,
+                        onGrantVideo = ::allowVideoAccess,
+                        onOpenSettings = ::openAppSettings,
+                        canManagePending = route != "editor" || !pairSaving,
+                        onManagePending = {
                             if (route == "editor") editorGateExit = "metadata"
                             else { metadataMode = true; route = "home" }
-                        }) { Text("Manage pending and settings") }
-                    }
+                        }
+                    )
                 } else if (!roomReady) {
                     // Do not mount an actionable deck, editor or empty Review
                     // before persisted exclusions, decisions and Keep state load.
@@ -1052,6 +1039,39 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                         onClick = { confirmation = null }) { Text("Cancel") }
                 }
             )
+        }
+    }
+}
+
+/** Keep every permission/recovery action reachable in short windows and at
+ * large font scales, while centering the same content when it fits. */
+@Composable
+internal fun GalleryAccessGate(
+    onGrantPhoto: () -> Unit,
+    onGrantVideo: () -> Unit,
+    onOpenSettings: () -> Unit,
+    canManagePending: Boolean,
+    onManagePending: () -> Unit
+) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight).padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("Gallery access", style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.height(8.dp))
+            Text("Photo or video access is required to browse your accessible gallery.")
+            Text("You can manage saved pending items without granting access.",
+                style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = onGrantPhoto) { Text("Grant photo access") }
+            OutlinedButton(onClick = onGrantVideo) { Text("Grant video access") }
+            OutlinedButton(onClick = onOpenSettings) { Text("Open Android settings") }
+            TextButton(enabled = canManagePending, onClick = onManagePending) {
+                Text("Manage pending and settings")
+            }
         }
     }
 }

@@ -134,9 +134,9 @@ def test_shard(expected, lane):
     extra = {(cls, method) for cls, method in expected
              if cls in EXTRA_CLASSES or (cls == MEDIA_STORE and method in EXTRA_MEDIA_METHODS)}
     motion = {(cls, method) for cls, method in expected if cls == MOTION_CLASS}
-    if (len(expected) != 72 or len(extra) != 31 or
+    if (len(expected) != 73 or len(extra) != 31 or
             motion != {(MOTION_CLASS, "acceptedReleaseShowsDistinctRealTimeBlendedFrames")} or
-            len(expected - extra - motion) != 40 or extra & motion):
+            len(expected - extra - motion) != 41 or extra & motion):
         raise ValueError(f"Unexpected connected test inventory: total={len(expected)} extra={len(extra)}")
     if {method for cls, method in extra if cls == MEDIA_STORE} != EXTRA_MEDIA_METHODS:
         raise ValueError("Second lane MediaStore methods changed")
