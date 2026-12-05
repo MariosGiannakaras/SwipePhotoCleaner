@@ -1,11 +1,25 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
 AUDIT_STATUS: PENDING
-OPEN_BLOCKING_FINDINGS: 1
+OPEN_BLOCKING_FINDINGS: 2
 RUNTIME_EVIDENCE: INCOMPLETE
 VISUAL_EVIDENCE: INCOMPLETE
 REGRESSION_EVIDENCE: FAIL
 AUDITED_SOURCE_COMMIT: NOT_RUN
+
+## v0.1.13 — D17 extended startup, changed-scope pre-CI audit (2026-12-05)
+
+User approved ~2 seconds after reviewing the supplied animation preview. Separate native vector is derived from the exact current launcher geometry (launcher/adaptive resource unchanged); nested groups start directly behind the centered white photo, translate and rotate to their exact prior poses, and four arrow subpaths draw and settle to the existing full path/stroke/color. Source themes API 31/33 both use 1700 ms and exact prior navy, API 33 retains `icon_preferred`. 300 ms existing-style exit; untouched 510 ms Home, D15 release clock, version/manifest/Room/provider/consent/signing. No dependencies or files from external media introduced. Official Android [splash API guidance](https://developer.android.com/develop/ui/views/launch/splash-screen) recommends ≤1000 ms, but explains how to obtain remaining icon duration; the longer branded duration is the explicit user preference, not an asserted performance optimization.
+
+| Scenario / boundary | Changed-scope causal audit and evidence required |
+| --- | --- |
+| Fresh cold launch, fast/slow initialization | Real app starts and lays out normally. Native callback computes only reported unelapsed time after capping duration at 1700 ms and scale at 1; full nominal at 1x is 1700+300 ms, slow launch consumes part/all of the reservation. Invalid/missing/future time, null icon and zero scale fail open; no added sleep, second controller or restart. Source unit assertions cover zero, half/extended, malformed, expired and remaining times. Runtime normal scale and actual phase evidence pending; no claim of OEM timing. |
+| Home/load/access gate, taps during splash | Transferred opaque native window remains until one removal; absorbs taps while covering UI and stays inaccessible/nonfocusable, so no unseen Home action. Existing permission evaluation, Room, layout and one staged Home after removal; no data/hardware operation modified. Test actual settled Home and all existing permission/recovery paths. |
+| Disabled motion, missing callback, restore/stop/destroy | Existing first-activity eligibility and missing-callback fail-open retained. Reduced motion skips reservation; delayed Runnable is removed before cancelling the exit and removing splash, exactly-once guarded; stop/destroy set SKIP and clear listener, late transfer removes immediately. API 30 unchanged. No persisted state/extra threads or provider effects. Existing Home/real recovery tests remain applicable; full native runtime pending. |
+| Native icon inflation/geometry and visual progression | Host XML regression checks exact final path/paint, each target/property/offset/duration, all versioned theme attributes; static logo differs only in initial card transform and arrow reveal. Six visually reviewed source-derived SVG frame previews at 0/250/600/1000/1400/1700 ms (not Android rendering). Physical display recorder must prove three ordered opening/partial/complete phases via relative white-card-normalized colored coverage, reject repeated/abrupt/missing/reversed/static-card cases; log exactly one bounded reservation and not cut short, retain original five official launch/Home frames and add three separately labelled `SPC_LAUNCH_BRAND_*` visual proxies. |
+| Related flows / audit | No edits to D15 accepted-release code/tests, Home motion visual/semantic logic, operation state owners, consent/filesystem, Room migration, device storage/permissions, or settings. Reuse earlier complete unchanged-workflow matrix; #205 is historical for older exact tree after this approved delta. Diagnose its terminal results first, carry forward its actual evidence, and run a deliberate exact-source combined D15/D17 batch; no release before Phase 3 sign-off. |
+
+**Local pre-CI checks:** 151/151 Python host regressions PASS (23 launch, 19 manifest, 8 swipe included), H.264/WebM and 70-frame synthetic launch chain with ordered brand indices plus existing physical swipe codec preflight PASS; shell syntax, Python compile, XML/target geometry and git diff checks PASS. Kotlin/Android compiler unavailable locally; exact expected 209 JVM/40+32 connected/9 recovery/152 official capture labels unchanged, plus 10 D15 and three D17 supplemental physical frame proxies. Both D15 and D17 remain OPEN until actual fresh native and visual evidence. APK NOT_RUN.
 
 ## v0.1.13 — CI #204 normal-scale observation and independent swipe display recorder (2026-12-05)
 

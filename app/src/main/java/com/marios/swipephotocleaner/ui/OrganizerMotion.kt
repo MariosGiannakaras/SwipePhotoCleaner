@@ -33,7 +33,8 @@ internal object OrganizerMotion {
     val placement = CubicBezierEasing(0.77f, 0f, 0.175f, 1f)
     const val PRESS_MS = 160
     const val CHANGE_MS = 180
-    const val SPLASH_EXIT_MS = 240
+    const val SPLASH_ICON_MS = 1700L
+    const val SPLASH_EXIT_MS = 300
     const val MISSING_SPLASH_SKIP_MS = 5000L
     const val HOME_GROUP_MS = 300
     const val HOME_STAGGER_MS = 70
@@ -206,6 +207,18 @@ internal fun initialLaunchPresentation(animate: Boolean, hasNativeSplash: Boolea
     !hasNativeSplash -> LaunchPresentation.READY
     firstLauncherEntry -> LaunchPresentation.WAITING_FOR_CALLBACK
     else -> LaunchPresentation.SKIP
+}
+
+/** Finish only the remaining native icon animation, never restart it at handoff.
+ * Missing metadata, a future/invalid clock or disabled motion fails open.
+ * Deliberately cap the branded reservation even for an extended system scale. */
+internal fun remainingSplashMotionMs(startMillis: Long?, durationMillis: Long?,
+                                     nowMillis: Long, scale: Float): Long {
+    if (startMillis == null || startMillis <= 0L || startMillis > nowMillis ||
+        durationMillis == null || durationMillis <= 0L || !scale.isFinite() || scale <= 0f) return 0L
+    val nominal = minOf(durationMillis, OrganizerMotion.SPLASH_ICON_MS)
+    val scaled = (nominal * minOf(scale, 1f)).toLong()
+    return (scaled - (nowMillis - startMillis)).coerceAtLeast(0L)
 }
 
 @Composable

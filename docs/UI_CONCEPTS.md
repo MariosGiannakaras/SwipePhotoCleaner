@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-05 — D17 approved extended startup animation
+
+Based on the user's `SwipePhotoCleaner_Startup_Android.zip` idea, retain the established existing app icon rather than importing a different drawing. Centered white photo stays stable; the two colored cards fan from behind it 0–700 ms, two outward arrows draw 400–1400 ms, their stroke opacity settles into the exact final icon at 1700 ms. Native system logo exits with the existing lift/scale/fade style over 300 ms; four Home groups still enter after actual removal. Use only the remaining native icon animation time if content is ready early (bounded, never a new activity or second splash); no post-motion artificial pause. Disabled animations, interrupted/restored entries and API 30 keep their existing fallback. The source-derived frame review is illustrative, not Android execution evidence.
+
 ## 2026-12-05 — D15 field follow-up (v0.1.13 candidate)
 
 The v0.1.12 recording shows a brief nearly unchanged frame followed by a sudden next-photo handoff. Preserve the approved appearance and full-opacity direct drag; after acceptance the same card/title/tint layer fades earlier, travels continuously with initially gentler travel and accelerates out of the viewport, while the next image sharpens from no more than 6 dp blur. One 300 ms clock, no hold; update layer properties rather than reconstructing the composable deck each release frame. The 300 ms release continues to guard a second gesture until the departure finishes. The Android 30 no-blur fallback and platform motion scale remain. No Review design changes; the field recording shows stable aggregate verification and an accurate final count, plus a non-obvious need to long-press again before a new range drag. Keep that observation distinct from a confirmed selection implementation defect.

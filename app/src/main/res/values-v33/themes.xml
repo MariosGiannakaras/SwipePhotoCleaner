@@ -6,6 +6,6 @@
         <item name="android:windowSplashScreenBehavior">icon_preferred</item>
         <item name="android:windowSplashScreenBackground">#192538</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_animated</item>
-        <item name="android:windowSplashScreenAnimationDuration">360</item>
+        <item name="android:windowSplashScreenAnimationDuration">1700</item>
     </style>
 </resources>

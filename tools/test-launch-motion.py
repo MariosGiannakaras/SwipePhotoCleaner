@@ -92,6 +92,51 @@ class LaunchMotionTest(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 motion.select_frames(paths, (.14, .49))
 
+    def test_brand_reservation_bounded_and_not_cut_short(self):
+        trace = self.trace(times=(10., 11.6, 11.7, 12.21))
+        events = motion.sequence(trace, "42")
+        def line(ms, at=10.05, pid="42"):
+            return f"\n{at} {pid} 43 I SPC_LAUNCH_MOTION: BRAND_REMAINING_MS={ms}"
+        self.assertEqual(motion.brand_reservation(trace+line(1200)+line(999, pid="99"), "42", events), 1200)
+        self.assertEqual(motion.brand_reservation(trace+line(0), "42", events), 0)
+        for extra in ("", line(1701), line(1700), line(0, at=12.), line(0)+line(0)):
+            with self.subTest(extra=extra), self.assertRaises(AssertionError):
+                motion.brand_reservation(trace+extra, "42", events)
+
+    def test_brand_oracle_requires_real_card_fan_partial_and_complete_arrows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [Path(tmp) / f"{i}.png" for i in range(6)]
+            for i, phase in enumerate((0, 0, 1, 1, 2, 2)):
+                motion.synthetic_brand_frame(phase).save(paths[i])
+            a, b, c = motion.select_brand_frames(paths, 0, 5)
+            self.assertTrue(a < 2 <= b < 4 <= c)
+            # Repeated logo, hard jump and reversed order must not pass.
+            for phases in ((2, 2, 2, 2, 2, 2), (0, 0, 0, 2, 2, 2), (2, 2, 1, 1, 0, 0)):
+                for path, phase in zip(paths, phases):
+                    motion.synthetic_brand_frame(phase).save(path)
+                with self.subTest(phases=phases), self.assertRaisesRegex(AssertionError, "No genuine ordered"):
+                    motion.select_brand_frames(paths, 0, 5)
+
+    def test_brand_oracle_rejects_missing_arrow_and_static_cards(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [Path(tmp) / f"{i}.png" for i in range(3)]
+            for i, path in enumerate(paths):
+                im = motion.synthetic_brand_frame(i)
+                # Right arrow never exists in any of the samples.
+                ImageDraw.Draw(im).rectangle((182, 448, 250, 490), fill="#192538")
+                im.save(path)
+            with self.assertRaisesRegex(AssertionError, "No genuine ordered"):
+                motion.select_brand_frames(paths, 0, 2)
+            # Full pre-fanned cards with arrows suddenly drawn are not a
+            # separate initial card opening.
+            im = motion.synthetic_brand_frame(2)
+            ImageDraw.Draw(im).rectangle((110, 448, 250, 490), fill="#192538")
+            im.save(paths[0])
+            for i in (1, 2):
+                motion.synthetic_brand_frame(i).save(paths[i])
+            with self.assertRaisesRegex(AssertionError, "No genuine ordered"):
+                motion.select_brand_frames(paths, 0, 2)
+
     def test_device_epoch_bracket_and_png_validation(self):
         im = Image.new("RGB", (360, 800), "navy")
         out = BytesIO()
@@ -372,7 +417,7 @@ class LaunchMotionTest(unittest.TestCase):
             motion.console("stop")
 
     def test_host_recorder_cold_launch_once_and_stops(self):
-        for mode in ("success", "warm", "failed-start", "missing-events"):
+        for mode in ("success", "warm", "failed-start", "missing-events", "missing-brand"):
             commands = []
             def fake_adb(*args, **kwargs):
                 commands.append(args)
@@ -385,8 +430,10 @@ class LaunchMotionTest(unittest.TestCase):
                 if args[:2] == ("shell", "pidof"):
                     return b"42"
                 if args[0] == "logcat":
-                    return (self.trace(names=motion.EXPECTED[1:]) if mode == "missing-events"
-                            else self.trace()).encode()
+                    trace = self.trace(names=motion.EXPECTED[1:]) if mode == "missing-events" else self.trace()
+                    if mode != "missing-brand":
+                        trace += "\n10.01 42 43 I SPC_LAUNCH_MOTION: BRAND_REMAINING_MS=0"
+                    return trace.encode()
                 self.fail(f"Unexpected command {args}")
             with tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)

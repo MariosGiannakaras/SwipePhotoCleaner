@@ -43,12 +43,27 @@ def sequence(trace, pid):
         raise AssertionError(f"Non-monotonic launch timestamps: {events}")
     # User explicitly accepts a measured splash above two seconds. Keep
     # finite bounds and the real frame/endpoint checks independent of timing.
-    # This is CI tolerance, not a change to the app's 240 ms animation.
+    # This is CI tolerance for the bounded remaining icon time + 300 ms exit.
     for a, b, low, high in ((0, 1, .10, 3.0), (2, 3, .25, 3.0)):
         duration = events[b][0] - events[a][0]
         if not low <= duration <= high:
             raise AssertionError(f"Unexpected visible animation interval {duration:.3f}s: {events}")
     return events
+
+
+
+def brand_reservation(trace, pid, events):
+    pattern = re.compile(r"^\s*([0-9.]+)\s+" + re.escape(pid) +
+                         r"\s+\d+\s+I\s+SPC_LAUNCH_MOTION\s*:\s+BRAND_REMAINING_MS=(\d+)\s*$")
+    matches = [(float(m[1]), int(m[2])) for line in trace.splitlines() if (m := pattern.match(line))]
+    if len(matches) != 1:
+        raise AssertionError(f"Expected one native branded reservation: {matches}")
+    at, remaining = matches[0]
+    if not (0 <= remaining <= 1700 and events[0][0] <= at <= events[1][0]
+            and events[1][0]-at+.05 >= remaining/1000):
+        raise AssertionError(f"Invalid or cut-short branded reservation: {matches}; trace={events}")
+    print(f"LAUNCH_BRAND_RESERVATION_MS={remaining}", flush=True)
+    return remaining
 
 
 def is_launch_background(im):
@@ -71,6 +86,78 @@ def is_splash(im):
     icon = im.crop((w*3//8, h*2//5, w*5//8, h*3//5))
     bright = sum(1 for r,g,b in icon.getdata() if r > 165 and g > 165 and b > 165)
     return bright >= 8
+
+
+
+def brand_fingerprint(im):
+    """Measure colored card/arrow coverage relative to the invariant white photo.
+
+    This is insensitive to uniform icon size/exit translation and uses the
+    actual displayed pixels, not XML timing or synthetic interpolated frames.
+    """
+    im = im.convert("RGB")
+    if not is_splash(im):
+        return None
+    w, h = im.size
+    x0, y0 = w*3//8, h*2//5
+    center = im.crop((x0, y0, w*5//8, h*3//5))
+    white = [(x+x0, y+y0) for y in range(center.height) for x in range(center.width)
+             if min(center.getpixel((x,y))) >= 177 and
+             max(center.getpixel((x,y)))-min(center.getpixel((x,y))) <= 52]
+    if not white:
+        return None
+    left, top = min(x for x,y in white), min(y for x,y in white)
+    width = max(x for x,y in white)-left+1
+    height = max(y for x,y in white)-top+1
+    if width < 12 or height < 18 or not .42 <= width/height <= .85:
+        return None
+    cx, bottom = left+width/2, top+height
+    # Arrow strokes are below the white card; measure side cards separately.
+    # Broad relative color thresholds tolerate WebM chroma subsampling.
+    def color_coverage(box, arrow=False):
+        pixels = im.crop(tuple(round(v) for v in box)).getdata()
+        red = sum(1 for r,g,b in pixels if r > (125 if arrow else 85) and r-g > 32 and r-b > 25)
+        green = sum(1 for r,g,b in pixels if g > (125 if arrow else 70) and g-r > 33 and g-b > 12)
+        return red/(width*height), green/(width*height)
+    x1, x2 = cx-width*1.1, cx+width*1.1
+    if not (0 <= x1 < x2 <= w and bottom+.34*height <= h):
+        return None
+    cards = color_coverage((x1, top, x2, bottom))
+    arrows = color_coverage((x1, bottom+.025*height, x2, bottom+.34*height), arrow=True)
+    return (*cards, *arrows)
+
+
+def select_brand_frames(paths, first, last):
+    """Demand actual ordered opening, partial arrows and completed arrows.
+
+    Repeated final-logo frames or its exit scale/opacity alone cannot pass.
+    Keep the existing five official launch/Home labels unchanged.
+    """
+    observed = []
+    for i in range(first, last+1):
+        with Image.open(paths[i]) as im:
+            value = brand_fingerprint(im)
+        if value is not None:
+            observed.append((i, value))
+    for end, final in reversed(observed):
+        if min(final[2:]) < .018 or min(final[:2]) < .025:
+            continue
+        for start, early in observed:
+            if start >= end or max(early[2:]) > .010:
+                continue
+            # Both colored cards visibly open from behind the white one.
+            if min(final[k]-early[k] for k in (0,1)) < .012:
+                continue
+            middle = [(i, f) for i, f in observed if start < i < end and
+                      max(f[2:]) >= .010 and
+                      all(f[k] <= final[k]*.90 for k in (2,3)) and
+                      min(final[k]-f[k] for k in (2,3)) >= .006]
+            if middle:
+                mid, partial = min(middle, key=lambda pair: abs(sum(pair[1][2:])-sum(final[2:])*.5))
+                print(f"LAUNCH_BRAND_STAGES indices={start},{mid},{end} "
+                      f"coverage={early},{partial},{final}", flush=True)
+                return start, mid, end
+    raise AssertionError(f"No genuine ordered card/arrow drawing phases: {observed[:80]}")
 
 
 def header_fingerprint(path):
@@ -429,6 +516,7 @@ def record_launch(video, samples):
                 break
             time.sleep(.20)
         print("LAUNCH_MOTION_TRACE", events, flush=True)
+        brand_reservation(trace, pid, events)
         # Keep recording through genuine asynchronous storage loading and its
         # data-value animation. Capture the semantic and pixel-stable Home
         # while the recorder is still running, not after stopping it.
@@ -535,6 +623,25 @@ def decode_frames(video, root):
     return paths
 
 
+def synthetic_brand_frame(phase):
+    """Host-oracle fixture only; not a real Android render."""
+    im = Image.new("RGB", (360, 800), "#192538")
+    d = ImageDraw.Draw(im)
+    if phase > 0:
+        d.rounded_rectangle((131, 357, 181, 442), 7, fill="#8B4B56", outline="#F18B89", width=2)
+        d.rounded_rectangle((179, 357, 229, 442), 7, fill="#276B59", outline="#76E1B4", width=2)
+    d.rounded_rectangle((151, 350, 209, 445), 8, fill="#344766", outline="#F7FAFF", width=4)
+    if phase == 1:
+        d.line((167, 458, 153, 458), fill="#F18B89", width=5)
+        d.line((193, 458, 207, 458), fill="#76E1B4", width=5)
+    elif phase == 2:
+        d.line((167, 458, 131, 458, 140, 450), fill="#F18B89", width=5)
+        d.line((131, 458, 140, 466), fill="#F18B89", width=5)
+        d.line((193, 458, 229, 458, 220, 450), fill="#76E1B4", width=5)
+        d.line((229, 458, 220, 466), fill="#76E1B4", width=5)
+    return im
+
+
 def verify_synthetic_recording(root):
     """Codec + endpoint + phase selection in one chained synthetic regression."""
     source = root / "source"
@@ -547,8 +654,6 @@ def verify_synthetic_recording(root):
             draw.rectangle((x, y, x+30, y+30), fill="#eeeeee")
         draw.rectangle((15, 735, 345, 755), fill="#eeeeee")
         return im
-    splash = Image.new("RGB", (360, 800), "#192538")
-    ImageDraw.Draw(splash).rectangle((145, 365, 215, 435), fill="#ffffff")
     loading = Image.new("RGB", (360, 800), "#eeeeee")
     ImageDraw.Draw(loading).rectangle((150, 390, 210, 405), fill="#8066bb")
     def home(alpha, ready, storage_drift=False):
@@ -565,7 +670,7 @@ def verify_synthetic_recording(root):
     before, after = root / "baseline.png", root / "settled.png"
     launcher(True).save(before)
     home(1, True).save(after)
-    stages = ((launcher(False), 6), (launcher(True), 10), (splash, 12), (loading, 8),
+    stages = ((launcher(False), 6), (launcher(True), 10), (synthetic_brand_frame(0), 4), (synthetic_brand_frame(1), 4), (synthetic_brand_frame(2), 4), (loading, 8),
               (home(.15, False), 6), (home(.6, False, storage_drift=True), 6), (home(1, False), 10),
               (home(1, True), 12))
     count = 0
@@ -588,7 +693,10 @@ def verify_synthetic_recording(root):
     if not (16 <= chosen[0] <= chosen[1] < 28 and
             36 <= chosen[2] < chosen[3] < 48 and chosen[4] == count-1):
         raise AssertionError(f"Incorrect phases in synthetic launch: {chosen}")
-    print(f"LAUNCH_CHAIN_PREFLIGHT_PASS frames={count} indices={chosen}", flush=True)
+    brand_indices = select_brand_frames(frames, chosen[0], chosen[1])
+    if not (16 <= brand_indices[0] < 20 <= brand_indices[1] < 24 <= brand_indices[2] < 28):
+        raise AssertionError(f"Incorrect branded fixture phases: {brand_indices}")
+    print(f"LAUNCH_CHAIN_PREFLIGHT_PASS frames={count} indices={chosen} brand={brand_indices}", flush=True)
 
 
 def verify_ffmpeg():
@@ -639,7 +747,10 @@ def run():
                 frames = decode_frames(video, root)
                 verify_recording_endpoints(frames, *samples, lead_frames)
                 chosen = select_frames(frames, region)
+                brand_indices = select_brand_frames(frames, chosen[0], chosen[1])
                 print(f"LAUNCH_FRAME_SOURCE=host-physical-display indices={chosen}", flush=True)
+                for name, i in zip(("OPENING", "ARROWS_PARTIAL", "COMPLETE"), brand_indices):
+                    emit_compact("SPC_LAUNCH_BRAND_" + name, frames[i].read_bytes(), focused=True)
                 labels = ("SPLASH_FIRST", "SPLASH_LAST", "HOME_EARLY", "HOME_MID", "HOME_SETTLED")
                 for label, i in zip(labels, chosen):
                     emit_compact("M06_LAUNCH_" + label, frames[i].read_bytes(), focused=True)

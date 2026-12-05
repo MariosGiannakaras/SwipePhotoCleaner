@@ -69,7 +69,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 
 class MainActivity : ComponentActivity() {
-    // Presentation only; never delay permission, Room, layout or navigation.
+    // Presentation only; native splash may finish its bounded branded motion while
+    // permission evaluation, Room, layout and navigation initialize normally.
     private var launchPresentation by mutableStateOf(LaunchPresentation.WAITING_FOR_CALLBACK)
     private var finishSplashExit: (() -> Unit)? = null
     private val launchHandler = Handler(Looper.getMainLooper())
@@ -133,9 +134,12 @@ class MainActivity : ComponentActivity() {
             launchPresentation = LaunchPresentation.SKIP
             return
         }
-        // Keep the system-owned splash, do not insert a second splash route or
-        // wait for an animation before starting/laying out the real content.
-        splash.isClickable = false
+        // Keep the system-owned splash; real content initializes behind it.
+        // The user approved a longer branded sequence, not a second route,
+        // a static sleep or a delay to permission/data initialization.
+        // Do not allow a tap to activate an unseen Home action under the
+        // longer presentation; no focus or accessibility action is exposed.
+        splash.isClickable = true
         splash.isFocusable = false
         splash.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         val easing = PathInterpolator(0.23f, 1f, 0.32f, 1f)
@@ -143,10 +147,13 @@ class MainActivity : ComponentActivity() {
         icon?.isClickable = false
         icon?.isFocusable = false
         var finished = false
+        var pendingExit: Runnable? = null
         val finish: () -> Unit = {
             if (!finished) {
                 finished = true
                 finishSplashExit = null
+                pendingExit?.let(launchHandler::removeCallbacks)
+                pendingExit = null
                 icon?.animate()?.setListener(null)?.cancel()
                 splash.remove()
                 android.util.Log.i("SPC_LAUNCH_MOTION", "SPLASH_EXIT_END")
@@ -162,15 +169,38 @@ class MainActivity : ComponentActivity() {
         // completes (#197). Only the actual logo rises, scales and fades.
         if (icon == null) {
             finish()
-        } else {
-            icon.animate().scaleX(1.13f).scaleY(1.13f).alpha(0f)
-                .translationY(-12f * resources.displayMetrics.density)
-                .setDuration(OrganizerMotion.SPLASH_EXIT_MS.toLong())
-                .setInterpolator(easing).setListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) { finish() }
-                    override fun onAnimationCancel(animation: Animator) { finish() }
-                }).start()
+            return
         }
+        val beginExit = Runnable {
+            pendingExit = null
+            if (!finished) {
+                if (isFinishing || isDestroyed || !ValueAnimator.areAnimatorsEnabled()) {
+                    launchPresentation = LaunchPresentation.SKIP
+                    finish()
+                } else {
+                    icon.animate().scaleX(1.13f).scaleY(1.13f).alpha(0f)
+                        .translationY(-12f * resources.displayMetrics.density)
+                        .setDuration(OrganizerMotion.SPLASH_EXIT_MS.toLong())
+                        .setInterpolator(easing).setListener(object : AnimatorListenerAdapter() {
+                            override fun onAnimationEnd(animation: Animator) { finish() }
+                            override fun onAnimationCancel(animation: Animator) { finish() }
+                        }).start()
+                }
+            }
+        }
+        // Android exposes the start and duration of the animation already
+        // running on the transferred icon. Reserve only its unfinished time.
+        // Cold starts already longer than the icon motion exit immediately.
+        val durationScale = if (Build.VERSION.SDK_INT >= 33) ValueAnimator.getDurationScale()
+            else runCatching { Settings.Global.getFloat(contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(0f)
+        val remaining = remainingSplashMotionMs(splash.iconAnimationStart?.toEpochMilli(),
+            splash.iconAnimationDuration?.toMillis(), System.currentTimeMillis(), durationScale)
+        android.util.Log.i("SPC_LAUNCH_MOTION", "BRAND_REMAINING_MS=$remaining")
+        if (remaining > 0L) {
+            pendingExit = beginExit
+            launchHandler.postDelayed(beginExit, remaining)
+        } else beginExit.run()
     }
 
     override fun onStop() {

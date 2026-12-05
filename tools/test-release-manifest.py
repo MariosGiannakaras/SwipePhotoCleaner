@@ -245,26 +245,68 @@ class ManifestTest(unittest.TestCase):
         res = ROOT / "app/src/main/res"
         source = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
         base = ET.parse(res / "values/themes.xml").getroot()
-        native = ET.parse(res / "values-v31/themes.xml").getroot()
-        theme = source.find("application").get(guard.ANDROID + "theme")
+        a = guard.ANDROID
+        theme = source.find("application").get(a + "theme")
         self.assertEqual(theme, "@style/Theme.SwipePhotoCleaner")
         self.assertEqual(base.find("style[@name='Theme.SwipePhotoCleaner.Base']").get("parent"),
                          "android:style/Theme.Material.Light.NoActionBar")
-        self.assertEqual(native.find(".//item[@name='android:windowSplashScreenAnimatedIcon']").text,
-                         "@drawable/ic_splash_animated")
-        vector = ET.parse(res / "drawable/ic_launcher_foreground.xml").getroot()
-        groups = {g.get(guard.ANDROID + "name"): g for g in vector.iter("group")}
+        for version in ("values-v31", "values-v33"):
+            native = ET.parse(res / version / "themes.xml").getroot()
+            self.assertEqual(native.find(".//item[@name='android:windowSplashScreenAnimatedIcon']").text,
+                             "@drawable/ic_splash_animated")
+            self.assertEqual(native.find(".//item[@name='android:windowSplashScreenAnimationDuration']").text,
+                             "1700")
+            self.assertEqual(native.find(".//item[@name='android:windowSplashScreenBackground']").text,
+                             "#192538")
+        launcher = ET.parse(res / "drawable/ic_launcher_foreground.xml").getroot()
+        vector = ET.parse(res / "drawable/ic_splash_motion.xml").getroot()
+        self.assertEqual(vector.attrib, launcher.attrib)
+        named = {n.get(a + "name"): n for n in vector.iter() if n.get(a + "name")}
+        groups = {g.get(a + "name"): g for g in launcher.iter("group") if g.get(a + "name")}
         animated = ET.parse(res / "drawable/ic_splash_animated.xml").getroot()
-        self.assertEqual(animated.get(guard.ANDROID + "drawable"), "@drawable/ic_launcher_foreground")
-        targets = {t.get(guard.ANDROID + "name"): t for t in animated.findall("target")}
-        self.assertEqual(set(targets), {"splashLogo", "leftCard", "rightCard"})
+        self.assertEqual(animated.get(a + "drawable"), "@drawable/ic_splash_motion")
+        targets = {t.get(a + "name"): t for t in animated.findall("target")}
+        expected = {
+            "leftCard": {"rotation": (0, -13, 0, 640), "translateX": (24, 0, 0, 640)},
+            "rightCard": {"rotation": (0, 13, 60, 640), "translateX": (-24, 0, 60, 640)},
+            "leftShaft": {"trimPathEnd": (0, 1, 400, 540), "strokeAlpha": (.84, 1, 1400, 300)},
+            "rightShaft": {"trimPathEnd": (0, 1, 460, 540), "strokeAlpha": (.84, 1, 1400, 300)},
+            "leftHead": {"trimPathEnd": (0, 1, 850, 490), "strokeAlpha": (.84, 1, 1400, 300)},
+            "rightHead": {"trimPathEnd": (0, 1, 910, 490), "strokeAlpha": (.84, 1, 1400, 300)},
+        }
+        self.assertEqual(set(targets), set(expected))
+        self.assertEqual(len(animated.findall("target")), len(expected))
         for name, target in targets.items():
-            anim = target.get(guard.ANDROID + "animation").split("/")[-1]
-            for animator in ET.parse(res / "animator" / (anim + ".xml")).iter("objectAnimator"):
-                prop = animator.get(guard.ANDROID + "propertyName")
-                default = groups[name].get(guard.ANDROID + prop, "1" if prop.startswith("scale") else "0")
-                self.assertEqual(float(animator.get(guard.ANDROID + "valueTo")), float(default))
-                self.assertEqual(int(animator.get(guard.ANDROID + "duration")), 360)
+            anim = target.get(a + "animation").split("/")[-1]
+            root = ET.parse(res / "animator" / (anim + ".xml")).getroot()
+            self.assertEqual(root.get(a + "ordering"), "together")
+            actual = {}
+            for animator in root.iter("objectAnimator"):
+                prop = animator.get(a + "propertyName")
+                self.assertNotIn(prop, actual)
+                actual[prop] = (float(animator.get(a + "valueFrom")), float(animator.get(a + "valueTo")),
+                                int(animator.get(a + "startOffset")), int(animator.get(a + "duration")))
+                self.assertEqual(actual[prop][0], float(named[name].get(a + prop)))
+                self.assertEqual(animator.get(a + "interpolator"), "@android:interpolator/fast_out_slow_in")
+                if name in groups:
+                    self.assertEqual(actual[prop][1], float(groups[name].get(a + prop, "0")))
+                else:
+                    self.assertEqual(actual[prop][1], 1)
+                self.assertLessEqual(actual[prop][2] + actual[prop][3], 1700)
+            self.assertEqual(actual, expected[name])
+        # The centered card never moves. Final painted geometry and colors
+        # exactly match the launcher, including the split arrow subpaths.
+        original_paths = list(launcher.iter("path"))
+        motion_paths = list(vector.iter("path"))
+        self.assertEqual([n.attrib for n in motion_paths[:5]], [n.attrib for n in original_paths[:5]])
+        for index, direction in enumerate(("left", "right")):
+            prior = original_paths[5 + index].attrib
+            shaft, head = (named[direction + part] for part in ("Shaft", "Head"))
+            self.assertEqual(shaft.get(a + "pathData") + " " + head.get(a + "pathData"), prior[a + "pathData"])
+            ignored = {a + prop for prop in ("pathData", "name", "trimPathEnd", "strokeAlpha")}
+            for node in (shaft, head):
+                self.assertEqual({k:v for k,v in node.attrib.items() if k not in ignored},
+                                 {k:v for k,v in prior.items() if k not in ignored})
 
     def test_source_has_explicit_forbidden_removals(self):
         source = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()

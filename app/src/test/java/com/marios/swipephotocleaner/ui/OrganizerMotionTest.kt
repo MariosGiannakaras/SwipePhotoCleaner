@@ -37,7 +37,26 @@ class OrganizerMotionTest {
         }
         assertEquals(LaunchPresentation.READY, initialLaunchPresentation(true, false, true))
         assertEquals(LaunchPresentation.READY, initialLaunchPresentation(true, false, false))
-        assertEquals(240, OrganizerMotion.SPLASH_EXIT_MS)
+        assertEquals(1700L, OrganizerMotion.SPLASH_ICON_MS)
+        assertEquals(300, OrganizerMotion.SPLASH_EXIT_MS)
+        assertEquals(2000L, OrganizerMotion.SPLASH_ICON_MS + OrganizerMotion.SPLASH_EXIT_MS)
+        assertEquals(1700L, remainingSplashMotionMs(1000L, 1700L, 1000L, 1f))
+        assertEquals(1050L, remainingSplashMotionMs(1000L, 1700L, 1650L, 1f))
+        assertEquals(0L, remainingSplashMotionMs(1000L, 1700L, 2700L, 1f))
+        assertEquals(0L, remainingSplashMotionMs(1000L, 1700L, 5000L, 1f))
+        assertEquals(650L, remainingSplashMotionMs(1000L, 1700L, 1200L, .5f))
+        assertEquals(1700L, remainingSplashMotionMs(1000L, 1700L, 1000L, 10f))
+        assertEquals(900L, remainingSplashMotionMs(1000L, 900L, 1000L, 1f))
+        assertEquals(1700L, remainingSplashMotionMs(1000L, Long.MAX_VALUE, 1000L, 1f))
+        for (duration in listOf(null, 0L, -10L)) {
+            assertEquals(0L, remainingSplashMotionMs(1000L, duration, 1000L, 1f))
+        }
+        for (start in listOf(null, 0L, -1L, 2000L)) {
+            assertEquals(0L, remainingSplashMotionMs(start, 1700L, 1000L, 1f))
+        }
+        for (scale in listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            assertEquals(0L, remainingSplashMotionMs(1000L, 1700L, 1000L, scale))
+        }
         assertEquals(5000L, OrganizerMotion.MISSING_SPLASH_SKIP_MS)
         assertTrue(OrganizerMotion.HOME_OFFSET_DP in 1..8)
         // The two visible clocks retain nominal frame duration and system

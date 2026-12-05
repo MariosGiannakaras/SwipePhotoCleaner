@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/ic_launcher_foreground">
-    <target android:name="splashLogo" android:animation="@animator/splash_logo_scale" />
+    android:drawable="@drawable/ic_splash_motion">
     <target android:name="leftCard" android:animation="@animator/splash_card_left" />
     <target android:name="rightCard" android:animation="@animator/splash_card_right" />
+    <target android:name="leftShaft" android:animation="@animator/splash_arrow_left_shaft" />
+    <target android:name="rightShaft" android:animation="@animator/splash_arrow_right_shaft" />
+    <target android:name="leftHead" android:animation="@animator/splash_arrow_left_head" />
+    <target android:name="rightHead" android:animation="@animator/splash_arrow_right_head" />
 </animated-vector>

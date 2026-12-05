@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Separate splash geometry: launcher/adaptive icon remains unchanged. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <group android:name="splashLogo" android:pivotX="54" android:pivotY="54">
+  <group android:scaleX="0.36" android:scaleY="0.36" android:translateX="18" android:translateY="15.48">
+    <group android:name="leftCard" android:rotation="0" android:translateX="24" android:pivotX="76" android:pivotY="95">
+      <path android:pathData="M53,43 H99 A13,13 0 0 1 112,56 V134 A13,13 0 0 1 99,147 H53 A13,13 0 0 1 40,134 V56 A13,13 0 0 1 53,43 Z" android:fillColor="#8B4B56" android:strokeColor="#F18B89" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+    <group android:name="rightCard" android:rotation="0" android:translateX="-24" android:pivotX="124" android:pivotY="95">
+      <path android:pathData="M101,43 H147 A13,13 0 0 1 160,56 V134 A13,13 0 0 1 147,147 H101 A13,13 0 0 1 88,134 V56 A13,13 0 0 1 101,43 Z" android:fillColor="#276B59" android:strokeColor="#76E1B4" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+      <path android:pathData="M73,37 H127 A11,11 0 0 1 138,48 V141 A11,11 0 0 1 127,152 H73 A11,11 0 0 1 62,141 V48 A11,11 0 0 1 73,37 Z" android:fillColor="#344766" android:strokeColor="#F7FAFF" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round" />
+      <path android:pathData="M112.48,65.75 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 Z" android:fillColor="#F7FAFF" />
+      <path android:pathData="M70,140 L89.36,95.65 L103.04,120.95 L117.48,97.95 L130,140" android:fillColor="#00000000" android:strokeColor="#F7FAFF" android:strokeWidth="4.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+      <path android:name="leftShaft" android:trimPathEnd="0" android:strokeAlpha="0.84" android:pathData="M79,168 H37" android:fillColor="#00000000" android:strokeColor="#F18B89" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round" />
+      <path android:name="leftHead" android:trimPathEnd="0" android:strokeAlpha="0.84" android:pathData="M48,157 L37,168 L48,179" android:fillColor="#00000000" android:strokeColor="#F18B89" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round" />
+      <path android:name="rightShaft" android:trimPathEnd="0" android:strokeAlpha="0.84" android:pathData="M121,168 H163" android:fillColor="#00000000" android:strokeColor="#76E1B4" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round" />
+      <path android:name="rightHead" android:trimPathEnd="0" android:strokeAlpha="0.84" android:pathData="M152,157 L163,168 L152,179" android:fillColor="#00000000" android:strokeColor="#76E1B4" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round" />
+  </group>
+  </group>
+</vector>
