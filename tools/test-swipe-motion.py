@@ -115,6 +115,22 @@ class SwipeMotionTest(unittest.TestCase):
                 self.assertEqual(sum("tap" in c for c in calls),int(mode!="failed-start"))
                 self.assertEqual(sum("force-stop" in c for c in calls),2)
 
+    def test_failure_trace_preserves_delayed_blend_timing_without_pass_labels(self):
+        # #210: the accepted marker changed while photo motion stalled, then
+        # only two distinct blends were observed within the original bound.
+        frames = synthetic(self.root, [(255, "held")]*2 + [(255, "accepted")]*9 +
+                           [(205, "accepted"), (145, "accepted"), (None, "accepted")]*2)
+        with patch.object(swipe, "emit_compact") as emit, patch("builtins.print") as log:
+            swipe.diagnostics("right", frames)
+        trace = log.call_args.args[0]
+        self.assertIn("SWIPE_HOST_FAILURE_FRAME_TRACE direction=right", trace)
+        self.assertIn(swipe.describe(frames[11]), trace)
+        self.assertIn(swipe.describe(frames[12]), trace)
+        self.assertEqual(emit.call_count, 1)
+        self.assertEqual(emit.call_args.args[0], "SPC_REAL_RELEASE_RIGHT_DIAGNOSTIC")
+        with self.assertRaisesRegex(AssertionError, "Need >=3"):
+            swipe.select(frames, 3)
+
     def test_wrong_physical_resolution_fails_before_decode(self):
         video = self.root / "wrong.webm"
         video.write_bytes(b"fixture")

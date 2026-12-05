@@ -626,11 +626,13 @@ private fun ComparisonSidePane(photo: GalleryPhoto, label: String, transform: Co
 
 /**
  * Keep the exact sharp neighbor below this purely decorative GPU layer.
- * Blur at roughly one quarter of the viewport pixel count, then expand the
- * layer to the same bounds. The kernel radius is scaled in raster pixels so
- * its displayed radius stays the same. No extra decode, CPU blur, bitmap
- * allocation, input handler or accessibility node. The outgoing card and the
- * settled sharp image retain their full resolution. The caller gates API 31+.
+ * Match the decorative raster to the physical blur radius, then expand it
+ * to the same bounds. At a full swipe defocus this uses 1/16 of the viewport
+ * pixels, with per-axis radius correction. Keep the inner effect layer static
+ * during release: animate opacity on the existing outer placement layer,
+ * which owns scaling, not on the RenderEffect node. The sharp neighbor and
+ * outgoing photo stay at full resolution; no extra decode, bitmap, hit target
+ * or accessibility node. The caller gates API 31+.
  */
 @Composable
 private fun SwipeDefocusedCopy(bitmap: Bitmap, radiusPx: Float, viewport: IntSize,
@@ -650,7 +652,6 @@ private fun SwipeDefocusedCopy(bitmap: Bitmap, radiusPx: Float, viewport: IntSiz
                 modifier = Modifier.graphicsLayer {
                     renderEffect = effect
                     clip = true
-                    alpha = opacity()
                 }.background(PhotoStage),
                 contentScale = ContentScale.Fit
             )
@@ -661,7 +662,7 @@ private fun SwipeDefocusedCopy(bitmap: Bitmap, radiusPx: Float, viewport: IntSiz
         val w = constraints.maxWidth
         val h = constraints.maxHeight
         val child = measurables.single().measure(Constraints.fixed(
-            swipeDefocusRasterExtent(w), swipeDefocusRasterExtent(h)
+            swipeDefocusRasterExtent(w, radiusPx), swipeDefocusRasterExtent(h, radiusPx)
         ))
         layout(w, h) {
             if (w > 0 && h > 0) {
@@ -669,6 +670,7 @@ private fun SwipeDefocusedCopy(bitmap: Bitmap, radiusPx: Float, viewport: IntSiz
                     transformOrigin = TransformOrigin(0f, 0f)
                     scaleX = w.toFloat() / child.width
                     scaleY = h.toFloat() / child.height
+                    alpha = opacity()
                 }
             }
         }
@@ -995,15 +997,20 @@ fun SwipePhoto(
                                                 var samples = 0
                                                 var firstMs = -1L
                                                 var middleMs = -1L
+                                                val sampleTimes = if (debugMotion) LongArray(16) else null
+                                                val sampleProgress = if (debugMotion) FloatArray(16) else null
                                                 try {
                                                     animateVisibleProgress(SWIPE_RELEASE_MS) {
                                                         exit.progress = it
                                                         if (debugMotion) {
+                                                            val elapsed = android.os.SystemClock.uptimeMillis() - started
+                                                            if (samples < 16) {
+                                                                sampleTimes!![samples] = elapsed
+                                                                sampleProgress!![samples] = it
+                                                            }
                                                             samples++
-                                                            if (firstMs < 0 && it > 0f)
-                                                                firstMs = android.os.SystemClock.uptimeMillis() - started
-                                                            if (middleMs < 0 && it >= .5f)
-                                                                middleMs = android.os.SystemClock.uptimeMillis() - started
+                                                            if (firstMs < 0 && it > 0f) firstMs = elapsed
+                                                            if (middleMs < 0 && it >= .5f) middleMs = elapsed
                                                         }
                                                     }
                                                 } finally {
@@ -1011,7 +1018,10 @@ fun SwipePhoto(
                                                         "real-release clock right=$right frames=$samples firstMs=$firstMs " +
                                                             "middleMs=$middleMs elapsedMs=" +
                                                             (android.os.SystemClock.uptimeMillis() - started) +
-                                                            " completed=" + (exit.progress >= 1f))
+                                                            " completed=" + (exit.progress >= 1f) +
+                                                            " timeline=" + (0 until minOf(samples, 16)).joinToString(",") {
+                                                                "${sampleTimes!![it]}:${sampleProgress!![it]}"
+                                                            })
                                                     // Rebind the live photo and clear the whole visual
                                                     // transaction together, with no opaque reset frame.
                                                     exit.progress = 1f

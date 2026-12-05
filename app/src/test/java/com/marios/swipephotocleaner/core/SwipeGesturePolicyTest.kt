@@ -107,16 +107,22 @@ class SwipeGesturePolicyTest {
                 assertEquals(SwipeRelease.CANCEL, SwipeGesturePolicy.classify(.18f * width * sign, 0f, width, 2400f))
             }
         }
-        for (extent in listOf(1, 2, 3, 319, 540, 1080, 2401)) {
-            val raster = swipeDefocusRasterExtent(extent)
-            assertTrue(raster in 1..extent)
-            assertTrue(raster == (extent + 1) / 2)
-            for (radius in listOf(.5f, 6f, 16f)) {
+        for (extent in listOf(1, 2, 3, 4, 319, 540, 1080, 2401, Int.MAX_VALUE)) {
+            for ((radius, divisor) in listOf(.5f to 1, 2.99f to 1, 3f to 2,
+                5.99f to 2, 6f to 4, 7.875f to 4, 16f to 4)) {
+                val raster = swipeDefocusRasterExtent(extent, radius)
+                assertTrue(raster in 1..extent)
+                assertEquals(((extent.toLong() + divisor - 1) / divisor).toInt(), raster)
                 assertEquals(radius, swipeDefocusRasterRadius(radius, extent) *
                     extent / raster, .00001f)
             }
         }
-        assertEquals(0, swipeDefocusRasterExtent(0))
+        assertEquals(0, swipeDefocusRasterExtent(0, 6f))
+        assertEquals(0, swipeDefocusRasterExtent(-1, 6f))
+        assertEquals(540, swipeDefocusRasterExtent(540, Float.NaN))
+        assertEquals(540, swipeDefocusRasterExtent(540, -1f))
+        assertEquals(135, swipeDefocusRasterExtent(540, 7.875f))
+        assertEquals(300, swipeDefocusRasterExtent(1200, 7.875f))
         assertEquals(0f, swipeDefocusRasterRadius(6f, 0), 0f)
         assertEquals(0f, swipeDefocusRasterRadius(Float.NaN, 1080), 0f)
         assertEquals(0f, swipeReleaseTravel(-1f), 0f)

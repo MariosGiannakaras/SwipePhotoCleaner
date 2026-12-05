@@ -182,6 +182,14 @@ def diagnostics(direction, frames):
     # Bounded physical frame samples: no passing labels on failure.
     candidates = [i for i,f in enumerate(frames) if f.marker == "accepted"]
     start = max(0, candidates[0]-2) if candidates else 0
+    # Preserve the measured wall-clock sequence past the held/accepted
+    # marker as well. A sparse contact sheet can miss the delayed first blend
+    # (#210); never interpolate or select these as passing frames.
+    if frames:
+        end = frames[start].at + 1.25
+        recorded = [f for f in frames[start:start+48] if f.at <= end]
+        print(f"SWIPE_HOST_FAILURE_FRAME_TRACE direction={direction} " +
+              ",".join(map(describe, recorded)), flush=True)
     indices = list(range(start, min(start+8, len(frames))))
     if frames and len(frames)-1 not in indices:
         indices.append(len(frames)-1)
