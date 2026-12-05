@@ -2,11 +2,23 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 2
+OPEN_BLOCKING_FINDINGS: 1
 RUNTIME_EVIDENCE: INCOMPLETE
 VISUAL_EVIDENCE: INCOMPLETE
 REGRESSION_EVIDENCE: FAIL
 AUDITED_SOURCE_COMMIT: NOT_RUN
+
+## v0.1.13 — CI #209 terminal reconciliation; preserve visible branded opening (2026-12-05)
+
+[CI #209](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/47527447693), exact candidate `18b11d2e9d848acbc1e547fb9343e5162a5b5241` / tree `4db2819538d0053d148b427138065e42934521c7`, terminal FAILURE. Primary 145697034149 SUCCESS: compile/Room/Kotlin/lint, 209/209 JVM, 40/40 connected and exact inventories; extra 145697033902 SUCCESS 31/31; recovery 145697034053 SUCCESS all nine stages; all 84+56+7=147 unique official WebP log labels present. Motion 145697034055: independently qualified display 540x1200@210, calibration PASS, 1/1 actual normal-scale connected test, exact inventory, screenshots PASS. All 72 connected methods passed with zero misses/duplicates/skips/failures. Sole terminal failure independent native cold-launch brand selector (five official and three supplemental launch labels incomplete); recovery and motion cleanup explicitly passed. No APK.
+
+**D15 exact historical evidence now PASS:** native release trace right 12 frames/600 ms, left 12 frames/381 ms, callbacks 4/3 ms, scale actual 1.0 restored 0.0. Host physical video selected held, three distinct accepted blends, settled in both directions inside the unchanged 500 ms gate (right accepted 0.905/0.950/0.993s, settled 1.034s; left 0.698/0.745/0.785s, settled 0.826s). All ten distinct actual WebPs decoded and visually inspected together; progressive travel/translucency/attached Keep or Trash label and incoming yellow sharp endpoint visible. This verifies the actual emulator motion on #209, not Samsung hardware; no more D15 change. Integrated current-candidate rerun and full application-wide audit still required.
+
+**D17 sole blocker:** original launcher and independently sampled settled Home matched (whole mean 1.85, toolbar error 3.47, contrast 37.78/38.20, actual title region 0.119–0.165). Ordered native exit 0.630s, Home 0.873s, remaining icon reservation 0ms. Actual Home phases sampled from frame 186, progressively reaching settled body error zero at 212; six launch diagnostic sheets decoded and reviewed. Real brand fingerprint first detected at frame 73: card coverages 0.2069/0.2018 and arrow coverages 0.0177/0.0117, already over opening limit .010. Later settled visible arrow coverages 0.0424/0.0414; sampled frame 77 shows partially drawn shafts, 116 and 155 completed logo. The first detected artwork is already near its card-fan endpoint; no evidence of a true centered-photo opening. Root family: early native phase consumed before first detectable physical composition (exact OEM/platform/encoder latency not independently established); not an endpoint geometry or swipe failure. Do not waive initial phase or label these diagnostics as passing frames.
+
+**Correction and causal audit:** redistribute the unchanged bounded 1700 ms native animated-vector timeline: centered photo 0–650 ms, card rotations/translations 650–1130/710–1190, left/right shafts 960–1290/1020–1350, heads 1220–1470/1280–1530, arrow alpha 1530–1700. Preserve original paths, final geometry, 60 ms staggering, 1700 ms reservation cap, 300 ms native exit, 510 ms Home, actual app initialization, reduced-motion/lifecycle/touch ownership, and all thresholds/phase and endpoint requirements. This assumes sufficient remaining first-composite slack, not proven on device yet. No runtime Kotlin/data/permission/decision change. Existing resource contract asserts exact XML start offsets/durations, end geometry, total and theme. Add failure-only bounded dense opening-frame diagnostics including the preceding physical frames, with explicit regression (even if no Home endpoint). No automatic launch retry or competing pixel copies.
+
+**Local:** 14/14 host suites, 163/163 tests PASS (including 19 manifest, 27 launch); real-size H.264 and WebM decoding plus chained synthetic launch preflight PASS, Python syntax, shell preflight and diff PASS. Fresh exact Android compile/native/visual NOT_RUN, no milestone closed. Next intentional integrated CI after exact committed source comparison. `WHOLE_APP_REAUDIT: PENDING` remains mandatory; only after current integrated and all actual visual gates pass, complete fresh whole-app review and resolve actionable findings before release.
 
 ## v0.1.13 — CI #208 terminal reconciliation, rendering budget and geometry correction (2026-12-05)
 

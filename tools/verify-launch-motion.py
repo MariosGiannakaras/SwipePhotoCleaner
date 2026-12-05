@@ -641,6 +641,15 @@ def emit_failure_diagnostics(frames, samples, events, header_region=None):
                 with Image.open(frame) as im:
                     if is_splash(im):
                         splash_indices.append(i)
+            if splash_indices:
+                # #209: the first detected logo already had partially drawn
+                # arrows. Preserve the actual physical lead-in and first
+                # visible logo frames, not only the later Home transition.
+                first = splash_indices[0]
+                opening = list(range(max(0, first-4), min(len(frames), first+18), 2))
+                for group, start in enumerate(range(0, len(opening), 6)):
+                    diagnostic_sheet(f"SPC_LAUNCH_DIAG_OPENING_{group}", [
+                        (f"video {i}/{FPS}s", frames[i]) for i in opening[start:start+6]])
             if splash_indices and header_region is not None:
                 header = header_fingerprint(frames[-1], header_region)
                 first_home = next((i for i in range(splash_indices[-1]+1, len(frames))

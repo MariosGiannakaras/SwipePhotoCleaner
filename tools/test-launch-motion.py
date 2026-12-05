@@ -137,6 +137,28 @@ class LaunchMotionTest(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "No genuine ordered"):
                 motion.select_brand_frames(paths, 0, 2)
 
+    def test_failure_diagnostics_capture_first_visible_brand_even_without_home(self):
+        # Sparse whole-video overviews can skip initial frames altogether.
+        # The opening diagnostic must include preceding physical frames
+        # and a dense bounded sample, even without a verified Home endpoint.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            launcher, opening, settled = (root / f"{n}.png" for n in ("launcher", "opening", "settled"))
+            Image.new("RGB", (360, 800), "#eeeeee").save(launcher)
+            motion.synthetic_brand_frame(0).save(opening)
+            motion.synthetic_brand_frame(2).save(settled)
+            frames = [launcher]*73 + [opening]*9 + [settled]*80
+            with patch.object(motion, "diagnostic_sheet") as sheet:
+                motion.emit_failure_diagnostics(frames, [], [], header_region=None)
+            calls = [call.args for call in sheet.call_args_list
+                     if call.args[0].startswith("SPC_LAUNCH_DIAG_OPENING_")]
+            self.assertEqual(len(calls), 2)
+            observed = [int(caption.split()[1].split("/")[0])
+                        for _, entries in calls for caption, _ in entries]
+            self.assertEqual(observed, list(range(69, 91, 2)))
+            self.assertEqual([path for _, entries in calls for _, path in entries],
+                             [frames[i] for i in observed])
+
     def test_device_epoch_bracket_and_png_validation(self):
         im = Image.new("RGB", (360, 800), "navy")
         out = BytesIO()

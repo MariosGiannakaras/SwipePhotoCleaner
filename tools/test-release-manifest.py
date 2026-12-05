@@ -267,12 +267,12 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(animated.get(a + "drawable"), "@drawable/ic_splash_motion")
         targets = {t.get(a + "name"): t for t in animated.findall("target")}
         expected = {
-            "leftCard": {"rotation": (0, -13, 0, 640), "translateX": (24, 0, 0, 640)},
-            "rightCard": {"rotation": (0, 13, 60, 640), "translateX": (-24, 0, 60, 640)},
-            "leftShaft": {"trimPathEnd": (0, 1, 400, 540), "strokeAlpha": (.84, 1, 1400, 300)},
-            "rightShaft": {"trimPathEnd": (0, 1, 460, 540), "strokeAlpha": (.84, 1, 1400, 300)},
-            "leftHead": {"trimPathEnd": (0, 1, 850, 490), "strokeAlpha": (.84, 1, 1400, 300)},
-            "rightHead": {"trimPathEnd": (0, 1, 910, 490), "strokeAlpha": (.84, 1, 1400, 300)},
+            "leftCard": {"rotation": (0, -13, 650, 480), "translateX": (24, 0, 650, 480)},
+            "rightCard": {"rotation": (0, 13, 710, 480), "translateX": (-24, 0, 710, 480)},
+            "leftShaft": {"trimPathEnd": (0, 1, 960, 330), "strokeAlpha": (.84, 1, 1530, 170)},
+            "rightShaft": {"trimPathEnd": (0, 1, 1020, 330), "strokeAlpha": (.84, 1, 1530, 170)},
+            "leftHead": {"trimPathEnd": (0, 1, 1220, 250), "strokeAlpha": (.84, 1, 1530, 170)},
+            "rightHead": {"trimPathEnd": (0, 1, 1280, 250), "strokeAlpha": (.84, 1, 1530, 170)},
         }
         self.assertEqual(set(targets), set(expected))
         self.assertEqual(len(animated.findall("target")), len(expected))
