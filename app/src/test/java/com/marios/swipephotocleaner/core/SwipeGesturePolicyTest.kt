@@ -113,6 +113,30 @@ class SwipeGesturePolicyTest {
             assertTrue(swipeNeighborBlurOpacity(p) < swipeNeighborBlurOpacity(previous))
             assertTrue(swipeReleaseTravel(p) > swipeReleaseTravel(previous))
         }
+        // Check the held-to-early-release spatial interval at both physical
+        // motion-lane geometries. An opaque hold should start dissolving
+        // while ample card area remains on-screen, not at the last edge.
+        for (width in listOf(540f, 1080f)) {
+            val height = width * (1200f / 540f)
+            for (sign in listOf(-1f, 1f)) {
+                for (dragFraction in listOf(.325f, .34f, .35f)) {
+                    val start = width * dragFraction * sign
+                    val exit = swipeCardExitDistance(width, height) * sign
+                    val held = swipeProgress(start, width, height)
+                    val early = swipeProgress(start + (exit - start) *
+                        swipeReleaseTravel(.05f), width, height)
+                    assertTrue("Held photo should stay clear", swipeCardOpacity(held) >= .9f)
+                    assertTrue("Early release overlap should visibly blend",
+                        swipeCardOpacity(early) in .85f..0.9f)
+                }
+            }
+        }
+        // The extra early fade must remain monotonic and continuous, including
+        // the ramp/taper boundaries; endpoints and anchor checks above stand.
+        for (i in 1..1000) {
+            val change = swipeCardOpacity((i - 1) / 1000f) - swipeCardOpacity(i / 1000f)
+            assertTrue("Continuous monotonic opacity at $i", change in 0f..0.003f)
+        }
         // An early, smooth label reveal is separate from the decorative tint;
         // it must remain legible at the native held positions even while the
         // parent card itself fades on the same spatial progress.

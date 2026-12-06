@@ -93,7 +93,17 @@ internal fun swipeTintStrength(swipeProgress: Float): Float {
 
 internal fun swipeCardOpacity(swipeProgress: Float): Float {
     val p = normalizedSwipeProgress(swipeProgress)
-    return 1f - p * p * (.8f + .2f * p)
+    fun ramp(start: Float, end: Float): Float {
+        val x = ((p - start) / (end - start)).coerceIn(0f, 1f)
+        return x * x * (3f - 2f * x)
+    }
+    // Begin the dissolve while a substantial part of the card is still
+    // visible. Preserve the nearly opaque held drag and the original late
+    // fade; taper the small early correction smoothly across mid-progress.
+    // Position alone controls this correction on drag, reversal and release.
+    val earlyFade = ramp(.23f, .30f) *
+        (.035f * (1f - ramp(.30f, .44f)) + .020f * (1f - ramp(.56f, .73f)))
+    return 1f - p * p * (.8f + .2f * p) - earlyFade
 }
 
 internal fun swipeNeighborBlurOpacity(swipeProgress: Float): Float {
