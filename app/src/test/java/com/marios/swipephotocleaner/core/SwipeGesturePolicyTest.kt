@@ -49,63 +49,69 @@ class SwipeGesturePolicyTest {
         assertEquals(SwipeRelease.CANCEL, SwipeGesturePolicy.classify(240f, 0f, 0f, 1000f))
         assertEquals(SwipeRelease.CANCEL, SwipeGesturePolicy.classify(240f, 0f, 800f, Float.POSITIVE_INFINITY))
     }
-    @Test fun swipeChoiceOpacityTracksDragWithoutChangingClassification() {
+    @Test fun sharedSwipeProgressTracksPositionWithoutChangingClassification() {
         for (width in listOf(320f, 800f, 1080f, 1920f)) {
-            for (sign in listOf(-1f, 1f)) {
-                assertEquals(0f, swipeChoiceOpacity(0f, width), 0f)
-                assertEquals(0f, swipeChoiceOpacity(12f * sign, width), 0f)
-                assertEquals(0f, swipeChoiceOpacity(width * .03f * sign, width), 0f)
-                val partial = swipeChoiceOpacity(width * .06f * sign, width)
-                assertTrue(partial > 0f && partial < 1f)
-                assertEquals(1f, swipeChoiceOpacity(width * .18f * sign, width), 0f)
-                assertEquals(1f, swipeChoiceOpacity(width * .95f * sign, width), 0f)
-                assertEquals(1f, swipeChoiceOpacity(width * .50f * sign, width), 0f)
-                assertEquals(1f, swipeChoiceOpacity(width * .88f * sign, width), 0f)
-                assertEquals(1f, swipeChoiceOpacity(width * sign, width), 0f)
-                for (height in listOf(320f, 1000f, 2400f)) {
-                    val radians = SWIPE_CARD_MAX_TILT_DEGREES * Math.PI / 180.0
-                    val halfProjection = (width * kotlin.math.cos(radians) +
-                        height * kotlin.math.sin(radians)) / 2.0
-                    val exit = swipeCardExitDistance(width, height)
-                    assertTrue("Rotated card must fully clear viewport: $width x $height",
-                        exit - halfProjection > width / 2.0)
-                    assertEquals(1f, swipeChoiceOpacity(exit * sign, width), 0f)
+            for (height in listOf(320f, 1000f, 2400f)) {
+                val radians = SWIPE_CARD_MAX_TILT_DEGREES * Math.PI / 180.0
+                val halfProjection = (width * kotlin.math.cos(radians) +
+                    height * kotlin.math.sin(radians)) / 2.0
+                val exit = swipeCardExitDistance(width, height)
+                assertTrue("Rotated card must fully clear viewport: $width x $height",
+                    exit - halfProjection > width / 2.0)
+                for (sign in listOf(-1f, 1f)) {
+                    assertEquals(0f, swipeProgress(0f, width, height), 0f)
+                    assertEquals(0f, swipeProgress(width * .03f * sign, width, height), 0f)
+                    val partial = swipeProgress(width * .06f * sign, width, height)
+                    assertTrue(partial > 0f && partial < 1f)
+                    assertEquals(1f, swipeProgress(exit * sign, width, height), 0f)
+                    assertEquals(1f, swipeProgress(exit * 2f * sign, width, height), 0f)
+                    assertEquals(SwipeRelease.CANCEL,
+                        SwipeGesturePolicy.classify(width * .18f * sign, 0f, width, height))
+                    assertEquals(if (sign < 0f) SwipeRelease.LEFT else SwipeRelease.RIGHT,
+                        SwipeGesturePolicy.classify(width * .30f * sign, 0f, width, height))
+                    val start = width * .30f * sign
+                    val p = swipeProgress(start, width, height)
+                    assertEquals(p, swipeProgress(-start, width, height), 0f)
+                    assertEquals(p, swipeProgress(start + (exit * sign - start) *
+                        swipeReleaseTravel(0f), width, height), 0f)
+                    for (i in 1..100) {
+                        val t = i / 100f
+                        val prior = (i - 1) / 100f
+                        assertTrue(swipeProgress(start * (1f - t), width, height) <=
+                            swipeProgress(start * (1f - prior), width, height))
+                        assertTrue(swipeProgress(start + (exit * sign - start) * swipeReleaseTravel(t), width, height) >=
+                            swipeProgress(start + (exit * sign - start) * swipeReleaseTravel(prior), width, height))
+                    }
                 }
-                assertEquals(SwipeRelease.CANCEL, SwipeGesturePolicy.classify(width * .18f * sign, 0f, width, 2400f))
-                assertEquals(if (sign < 0f) SwipeRelease.LEFT else SwipeRelease.RIGHT,
-                    SwipeGesturePolicy.classify(width * .30f * sign, 0f, width, 2400f))
             }
         }
-        assertEquals(0f, swipeChoiceOpacity(Float.NaN, 800f), 0f)
-        assertEquals(0f, swipeChoiceOpacity(100f, 0f), 0f)
-        assertEquals(0f, swipeChoiceOpacity(100f, Float.POSITIVE_INFINITY), 0f)
+        assertEquals(0f, swipeProgress(Float.NaN, 800f, 1000f), 0f)
+        assertEquals(0f, swipeProgress(100f, 0f, 1000f), 0f)
+        assertEquals(0f, swipeProgress(100f, 800f, Float.POSITIVE_INFINITY), 0f)
         assertEquals(0f, swipeCardExitDistance(0f, 1000f), 0f)
         assertEquals(0f, swipeCardExitDistance(800f, Float.NaN), 0f)
     }
 
-    @Test fun acceptedReleaseFadesAndRefocusesTogetherWithoutChangingGesturePolicy() {
-        for (width in listOf(320f, 1080f, 1920f)) {
-            for (sign in listOf(-1f, 1f)) {
-                assertEquals(0f, swipeNeighborDefocus(0f, width), 0f)
-                assertTrue(swipeNeighborDefocus(.10f * width * sign, width) in 0f..SWIPE_NEXT_DEFOCUS_MAX_ALPHA)
-                val radius = swipeNeighborDefocus(.30f * width * sign, width)
-                assertEquals(SWIPE_NEXT_DEFOCUS_MAX_ALPHA, radius, 0f)
-                for (i in 0..100) {
-                    val progress = i / 100f
-                    assertEquals(1f - progress * (.55f + .45f * progress), swipeDepartureOpacity(progress), .00001f)
-                    val travel = swipeReleaseTravel(progress)
-                    assertTrue(travel in 0f..1f)
-                    if (i > 0) {
-                        val previous = (i - 1) / 100f
-                        assertTrue(travel > swipeReleaseTravel(previous))
-                        assertTrue(swipeDepartureOpacity(progress) < swipeDepartureOpacity(previous))
-                    }
-                    assertEquals(1f - progress, swipeReleaseDefocusOpacity(progress), .00001f)
-                }
-                assertEquals(1f, swipeDepartureOpacity(-1f), 0f)
-                assertEquals(0f, swipeDepartureOpacity(2f), 0f)
-                assertEquals(SwipeRelease.CANCEL, SwipeGesturePolicy.classify(.18f * width * sign, 0f, width, 2400f))
-            }
+    @Test fun sharedProgressUsesDistinctSmoothCurvesForTintOpacityAndBlur() {
+        val anchors = listOf(
+            floatArrayOf(0f, 0f, 1f, 1f),
+            floatArrayOf(.25f, .35f, .95f, .80f),
+            floatArrayOf(.50f, .65f, .80f, .50f),
+            floatArrayOf(.75f, .90f, .45f, .20f),
+            floatArrayOf(1f, 1f, 0f, 0f)
+        )
+        for ((progress, tint, opacity, blur) in anchors) {
+            assertEquals(tint, swipeTintStrength(progress), .06f)
+            assertEquals(opacity, swipeCardOpacity(progress), .06f)
+            assertEquals(blur, swipeNeighborBlurOpacity(progress), .06f)
+        }
+        for (i in 1..100) {
+            val p = i / 100f
+            val previous = (i - 1) / 100f
+            assertTrue(swipeTintStrength(p) > swipeTintStrength(previous))
+            assertTrue(swipeCardOpacity(p) < swipeCardOpacity(previous))
+            assertTrue(swipeNeighborBlurOpacity(p) < swipeNeighborBlurOpacity(previous))
+            assertTrue(swipeReleaseTravel(p) > swipeReleaseTravel(previous))
         }
         // Pure geometry: portrait, tall, landscape, square, and panorama.
         for ((w, h) in listOf(320 to 560, 560 to 320, 1000 to 1000, 4000 to 100)) {
@@ -151,14 +157,17 @@ class SwipeGesturePolicyTest {
         assertEquals(0f, swipeReleaseTravel(-1f), 0f)
         assertEquals(1f, swipeReleaseTravel(2f), 0f)
         assertEquals(0f, swipeReleaseTravel(Float.NaN), 0f)
-        assertEquals(.6125f, swipeDepartureOpacity(.5f), .00001f)
         assertEquals(.45f, swipeReleaseTravel(.5f), .00001f)
         assertEquals(.5875f, swipeReleaseTravel(.5f, 1.35f), .00001f)
-        assertEquals(0f, swipeNeighborDefocus(Float.NaN, 1080f), 0f)
-        assertEquals(0f, swipeNeighborDefocus(100f, 0f), 0f)
-        assertEquals(1f, swipeDepartureOpacity(Float.NaN), 0f)
-        assertEquals(0f, swipeReleaseDefocusOpacity(Float.NaN), 0f)
-        assertEquals(1f, swipeReleaseDefocusOpacity(-1f), 0f)
-        assertEquals(0f, swipeReleaseDefocusOpacity(2f), 0f)
+        for (progress in listOf(Float.NaN, Float.NEGATIVE_INFINITY, -1f, 0f)) {
+            assertEquals(0f, swipeTintStrength(progress), 0f)
+            assertEquals(1f, swipeCardOpacity(progress), 0f)
+            assertEquals(1f, swipeNeighborBlurOpacity(progress), 0f)
+        }
+        for (progress in listOf(1f, 2f)) {
+            assertEquals(1f, swipeTintStrength(progress), 0f)
+            assertEquals(0f, swipeCardOpacity(progress), 0f)
+            assertEquals(0f, swipeNeighborBlurOpacity(progress), 0f)
+        }
     }
 }

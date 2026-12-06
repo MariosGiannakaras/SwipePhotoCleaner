@@ -57,26 +57,26 @@ jobs:
           python3 tools/test-summarize-ci-evidence.py
           python3 tools/test-release-manifest.py
           python3 tools/test-release-upgrade.py
-      - name: Download and pin the actual previously distributed v0.1.13 APK
+      - name: Download and pin the actual previously distributed v0.1.14 APK
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/spc-release"
-          gh release download v0.1.13 --repo "$GITHUB_REPOSITORY" --pattern SwipePhotoCleaner-0.1.13.apk --dir "$RUNNER_TEMP/spc-release"
+          gh release download v0.1.14 --repo "$GITHUB_REPOSITORY" --pattern SwipePhotoCleaner-0.1.14.apk --dir "$RUNNER_TEMP/spc-release"
           cd "$RUNNER_TEMP/spc-release"
-          printf '%s\n' '61ba679c7543f969aeb98385bc45e2a7042845ef6854c0bc7152f767715f09b9  SwipePhotoCleaner-0.1.13.apk' | sha256sum -c -
+          printf '%s\n' 'f29ea985573bdf3d6f38e5964454f04c2a51ce4d2af47500d3f616280849c6e9  SwipePhotoCleaner-0.1.14.apk' | sha256sum -c -
       - name: Validate merged release manifest before packaging
         run: |
           set -euo pipefail
           gradle :app:processReleaseManifestForPackage --no-daemon --stacktrace
-          python3 tools/verify-release-manifest.py --merged-dir app/build/intermediates --code 15 --version 0.1.14 --merger-report app/build/outputs/logs/manifest-merger-release-report.txt
+          python3 tools/verify-release-manifest.py --merged-dir app/build/intermediates --code 16 --version 0.1.15 --merger-report app/build/outputs/logs/manifest-merger-release-report.txt
       - name: Provision security-pinned protobuf runtime (bounded transient download retry)
         run: bash tools/prepare-protobuf.sh
       - name: Provision pinned Robolectric SDK (bounded transient download retry)
         run: bash tools/prepare-robolectric-sdk.sh
-      - name: Build version 15 release candidate, temporary test APK, unit tests and lint
+      - name: Build version 16 release candidate, temporary test APK, unit tests and lint
         run: gradle :app:assembleRelease :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintRelease --no-daemon --stacktrace
       - name: Verify compiled release upgrade fixture ABI before signing
         run: |
@@ -84,9 +84,9 @@ jobs:
           python3 tools/check-android-test-signatures.py
       - name: Verify release JVM evidence
         shell: bash
-        run: python3 tools/summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 209 --reports app/build/test-results/testDebugUnitTest --output "$RUNNER_TEMP/release-jvm-summary.txt"
+        run: python3 tools/summarize-ci-evidence.py jvm --sources app/src/test/java --expected-tests 211 --reports app/build/test-results/testDebugUnitTest --output "$RUNNER_TEMP/release-jvm-summary.txt"
       - name: Validate unsigned release APK manifest before signing
-        run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/release/app-release-unsigned.apk --code 15 --version 0.1.14
+        run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/release/app-release-unsigned.apk --code 16 --version 0.1.15
       - name: Sign candidate and instrumentation; verify prior distributed APK and pinned key
         env:
           SPC_RELEASE_KEYSTORE_B64: ${{ secrets.SPC_RELEASE_KEYSTORE_B64 }}
@@ -215,14 +215,14 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           # Do not upload the prior distributed APK or instrumentation again.
           # A duplicate release/tag fails rather than overwriting a release.
-          printf '%s\n' 'Signed Android release 0.1.14 (versionCode 15).' '' "Source: $GITHUB_SHA" 'Android 17 install/launch and upgrade from the actual distributed v0.1.13 APK, preserving pair, pending row and synthetic photo SHA-256, passed.' > release-notes.txt
+          printf '%s\n' 'Signed Android release 0.1.15 (versionCode 16).' '' "Source: $GITHUB_SHA" 'Android 17 install/launch and upgrade from the actual distributed v0.1.14 APK, preserving pair, pending row and synthetic photo SHA-256, passed.' > release-notes.txt
           # Refuse an existing tag unless it already refers to this exact
           # audited build; never overwrite the released asset.
-          if tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.14" --jq .object.sha 2>/dev/null)"; then
+          if tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.15" --jq .object.sha 2>/dev/null)"; then
             [[ "$tag_sha" == "$GITHUB_SHA" ]] || { echo "::error::Release tag points at another source"; exit 1; }
           fi
-          gh release create v0.1.14 SwipePhotoCleaner-0.1.14.apk SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'SwipePhotoCleaner 0.1.14' --notes-file release-notes.txt
-          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.14" --jq .object.sha)" == "$GITHUB_SHA" ]]
-          assets="$(gh release view v0.1.14 --repo "$GITHUB_REPOSITORY" --json tagName,assets --jq '.assets | map(.name) | sort | join(",")')"
-          [[ "$assets" == 'SHA256SUMS.txt,SwipePhotoCleaner-0.1.14.apk' ]]
+          gh release create v0.1.15 SwipePhotoCleaner-0.1.15.apk SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'SwipePhotoCleaner 0.1.15' --notes-file release-notes.txt
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.15" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          assets="$(gh release view v0.1.15 --repo "$GITHUB_REPOSITORY" --json tagName,assets --jq '.assets | map(.name) | sort | join(",")')"
+          [[ "$assets" == 'SHA256SUMS.txt,SwipePhotoCleaner-0.1.15.apk' ]]
           echo "VERIFIED_PRIVATE_RELEASE_ASSETS $assets"

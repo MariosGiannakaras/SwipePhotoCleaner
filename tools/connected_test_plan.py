@@ -134,9 +134,9 @@ def test_shard(expected, lane):
     extra = {(cls, method) for cls, method in expected
              if cls in EXTRA_CLASSES or (cls == MEDIA_STORE and method in EXTRA_MEDIA_METHODS)}
     motion = {(cls, method) for cls, method in expected if cls == MOTION_CLASS}
-    if (len(expected) != 73 or len(extra) != 31 or
+    if (len(expected) != 74 or len(extra) != 31 or
             motion != {(MOTION_CLASS, "acceptedReleaseShowsDistinctRealTimeBlendedFrames")} or
-            len(expected - extra - motion) != 41 or extra & motion):
+            len(expected - extra - motion) != 42 or extra & motion):
         raise ValueError(f"Unexpected connected test inventory: total={len(expected)} extra={len(extra)}")
     if {method for cls, method in extra if cls == MEDIA_STORE} != EXTRA_MEDIA_METHODS:
         raise ValueError("Second lane MediaStore methods changed")
@@ -147,7 +147,7 @@ def test_shard(expected, lane):
 def screen_shard(screen_ids, lane):
     if lane not in LANES:
         raise ValueError(f"Unknown connected lane: {lane}")
-    if len(screen_ids) != 140 or len(set(screen_ids)) != 140 or not EXTRA_SCREEN_IDS <= set(screen_ids):
+    if len(screen_ids) != 142 or len(set(screen_ids)) != 142 or not EXTRA_SCREEN_IDS <= set(screen_ids):
         raise ValueError("Unexpected connected screenshot inventory")
     if lane == "motion":
         return ()  # physical temporal evidence has its own strict recorder oracles

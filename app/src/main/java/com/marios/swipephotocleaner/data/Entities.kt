@@ -70,7 +70,8 @@ data class SortProgress(
 )
 
 /** Aggregate non-authorizing receipt. PendingDecision remains the media journal.
- * A killed process may leave counts lower than actual verified provider changes. */
+ * Trash verification commits each checked row with its receipt; Android may
+ * already have trashed unchecked rows. Interrupted moves may lag provider changes. */
 @Entity(tableName = "batch_receipt")
 data class BatchReceipt(
     @PrimaryKey val id: Int = 1,

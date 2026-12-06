@@ -130,6 +130,8 @@ SCREEN_IDS = (
     "system-write-approve",
     "background-operation-progress",
     "background-operation-result",
+    "background-trash-progress",
+    "background-trash-result",
     "system-trash-cancel",
     "system-trash-approve",
     "trash-review",
@@ -168,7 +170,7 @@ SCREEN_IDS = (
 # Current UI changes affect Home, Sort, Preview and Pair editor. Preserve
 # higher-resolution evidence for these plus the key Review entry states.
 FOCUSED = {
-    "background-operation-progress", "background-operation-result", "home-storage", "similarity-results",
+    "background-operation-progress", "background-operation-result", "background-trash-progress", "background-trash-result", "home-storage", "similarity-results",
     "similarity-compare-a", "similarity-compare-b", "similarity-compare-multiple",
     "similarity-difference-overlay-a", "similarity-difference-overlay-split", "similarity-difference-registered", "similarity-compare-from-results", "gallery-compare-selection", "gallery-compare-b", "gallery-compare-correction", "gallery-compare-excluded", "gallery-compare-split", "review-filter-editor",
     "home-entrance-early", "home-entrance-mid", "home-storage-expanded", "home-entrance-settled", "home-entrance-reduced", "home-entrance-reduced-settled",
@@ -233,6 +235,7 @@ if ALLOW_MISSING:
 # These are never part of SCREEN_IDS, the captured count, or a passing gate.
 diagnostic_frames = {
     "connected": ("background-operation-progress", "background-operation-result",
+                  "background-trash-progress", "background-trash-result",
                   "appearance-navigation", "review-execute", "video-frame", "home-cover", "sort-held-choice", "sort-ready-stage", "editor-single",
                   "home-initial", "home-awaiting", "home-armed"),
     "connected-extra": ("pair-editor-navigation", "pair-editor-fields", "review-expanded-selected", "review-compact-confirmation", "review-select-all", "review-execute",

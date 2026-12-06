@@ -1,5 +1,10 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-06 — D19/D20 user-approved focused refinement
+
+D19 restores the pre-D18 directional label typography, top placement, gradient palette and Material toolbar colors without returning transient disabled flashes. Preserve the neutral letterboxes and frozen outgoing identity; no new visible decision buttons or layout. One spatial progress drives distinct tint, active composite opacity, and static blurred-neighbor blend on horizontal movement and return/exit; sharp neighbor at rest, vertical browsing unaffected. Existing accessibility actions use the same departure path. D20 uses Android's native progress row and ordinary terminal notification (no new in-app UI), directly reporting checked percentage and confirmed trashed/failed-check counts. The OS owns actual trash consent/execution. No permanent delete or artificial progress.
+
+
 ## 2026-12-06 — D18 field Swipe refinement
 
 Supersedes D15's earlier-fade/travel balance, not the underlying behavior. The full-size opaque direct card retains moving text, with actual image-bounded top gradient (letterbox stays neutral), stable trailing label close to the fitted image, gradually rounded corners, and a subtler defocus overlay on the sharp next image. During the accepted 300 ms exit, travel carries bounded same-direction release velocity and alpha declines more gradually (61.25% at midpoint rather than 25%). The frozen outgoing bitmap and metadata retire together. Native controls remain semantically disabled during persistence but avoid brief full-chrome grey flashes for previously available actions. Keep photo-only viewport unchanged, reserve consistent video metadata/control height in mixed-media mode, no decorative entrance or animated count. No new UI controls or changed decision/consent behavior. Implementation needs actual physical-frame and mixed-aspect verification.

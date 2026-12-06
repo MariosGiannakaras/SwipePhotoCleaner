@@ -1,12 +1,27 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-WHOLE_APP_REAUDIT: VERIFIED
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: d6c3ccfcaaae3b8a793f52946155455c2d7333a1
+AUDIT_STATUS: PENDING
+WHOLE_APP_REAUDIT: PENDING
+OPEN_BLOCKING_FINDINGS: 2
+RUNTIME_EVIDENCE: INCOMPLETE
+VISUAL_EVIDENCE: INCOMPLETE
+REGRESSION_EVIDENCE: INCOMPLETE
+AUDITED_SOURCE_COMMIT: NOT_RUN
+
+## 2026-12-06 — D19/D20 source correction and pre-CI checkpoint (v0.1.15)
+
+Baseline exact audited source d6c3ccfcaaae3b8a793f52946155455c2d7333a1 and release closure bc38791a6bfc839b0a60c61c7aad970b67a279e3. D19 HIGH repeated horizontal interaction: D18 used a distance label reveal, separately calculated drag overlay, accepted-only alpha and increasing drag defocus with release-only decay. These did not share a reversible motion parameter and the requested visual style was altered. D20 HIGH operation visibility/durability: the existing foreground notification exposed checked/verified counts but not a percentage in ordinary text, no trash-specific terminal outcome, and success/failure media journal and receipt were separate transactions. Corrections as in PLAN.md. Two runtime/visual gates remain open, not two proven uncorrected runtime defects.
+
+| State owner / failure family | Changed-scope causal review and correction | Required current evidence |
+|---|---|---|
+| Compose viewport, motion and accessibility | Pointer remains fixed viewport, axis lock/22% threshold unchanged. Swipe owner must match loaded foreground and exact destination pair. Shared normalized displacement from neutral band to fully rotated-offscreen position; each independent polynomial maps the same p. Drag/reversal p=0 before direction changes; cancel uses existing inward spring; exit starts at pointer displacement, ends transparent, retains outgoing decoded bitmap/retirement metadata. Explicit accessibility swipe uses same single acceptance and clock. One decision callback, no physical operation or duplicate input. GPU blur static bounded raster, no per-frame new decoder; alpha blend and gradient drawing observe position, not independent timers. | 211 JVM, exact controlled and physical motion, 500 ms gate, neutral letterbox/reversal/cancel/last/zoom/mixed aspect, keyboard/accessibility actions and captured frames. Native visual review mandatory. |
+| Sort controls, metadata, scope | Restore prior typography + true Material enabled colors during brief commit while input remains disabled; preserve earlier fixed metadata height/retiring photo and conditional aggregation. No new dedicated controls: prior approved mock and current Sort used gesture and accessibility decisions only. Keep undo, scope, video and browse unchanged. | Stable chrome, current/scope readiness, mode/pair and Undo scenarios, light/dark and accessibility screenshots. |
+| OS consent + MediaStore identity | Exact system-confirmed URI set, saved fingerprint and queue state check. No permanent delete; OS trash happens before accepted callback, app verifies isTrashed and same identity. Native text and progress use actual durable checked vs verified counts. Unchecked is distinct from failed verification; cannot falsely claim pre-callback deletion progress. No new permissions or authorization channel. | Actual own/foreign consent cancel + trash/restore, partial/failed reads, duplicate/repeat checks, current production background task-removal test. |
+| Foreground service, Room and recovery | Non-exported dataSync START_NOT_STICKY, manifest stopWithTask=false, one-shot active ticket + queue lock. Room receipt and row success/completion or failure update are now atomic for trash; notification publication after journal; cancellation reads newest durable receipt before marking interrupted. Existing process-kill recovery marks interrupted, observes pending identity rather than replaying. No schema change or automatic retries. Notification denial/dismissal does not change receipt/media; Android/Samsung process kill and user force-stop cannot be prevented. Move path uses its established unchanged receipt and notification semantics. | Real 20 foreign rows with task removal while verification lock held, exact initial native progress, final result/flags, isTrashed + queue cleared, receipt reopen; existing move, recovery and release upgrade tests. |
+| Cross-feature and trust boundaries | Home/editor/album/settings/preview/similarity/config/import/export/catalog, folder paths, physical move/EXIF collision and access/permission/volume limits are not modified; current changed paths only interact through established decision/retirement and batch result state owners. Trace decision -> queue -> Review -> consent -> service -> durable receipt -> restart/permission loss -> observation; failed or stale rows retained for review, no new grant or mutation. Verify all six screens and all prior recovery/security/performance gates, not just affected flows. Last exact baseline whole-app independent review remains historical; fresh full independent matrix after CI is mandatory. | All current connected shards (42+31+1), nine recovery stages, exact official visual inventory 154 plus supplemental physical, current runtime and fresh full audit. |
+
+Local host run: all 14 Python suites / 164 tests PASS, including exact inventories, capture and release-signer/upgrade mocks. Initial failures were stale expected baseline launch codes and screenshot count, corrected and rerun. Source inventory 211 JVM / 74 native (42+31+1). git diff --check PASS. No compiler, Gradle or Android SDK available locally; tools/check-core.sh and compiled-signature check cannot run successfully here. No Android compile, actual device result, visual sign-off or APK claimed. D19/D20 source implementation and tests prepared; exact code-tree verification before dispatch, then integrated CI, actual visual and whole-app evidence, signed upgrade release. The v0.1.14 previous release is unchanged.
+
 
 ## 2026-12-06 — D18 Phase 3 exact-source sign-off
 

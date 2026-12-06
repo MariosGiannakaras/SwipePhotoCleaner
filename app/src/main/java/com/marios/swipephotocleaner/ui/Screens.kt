@@ -1319,11 +1319,21 @@ internal fun SortDeckScreen(
     // native enabled semantics and all actual input guards remain unchanged.
     val holdChrome = decisionCommit || retiringPhoto != null
     val tonal = MaterialTheme.colorScheme
-    val stableTonal = ButtonDefaults.filledTonalButtonColors(
-        disabledContainerColor = tonal.secondaryContainer,
-        disabledContentColor = tonal.onSecondaryContainer
-    )
     val defaultTonal = ButtonDefaults.filledTonalButtonColors()
+    val stableTonal = defaultTonal.copy(
+        disabledContainerColor = defaultTonal.containerColor,
+        disabledContentColor = defaultTonal.contentColor
+    )
+    val defaultTonalIcon = IconButtonDefaults.filledTonalIconButtonColors()
+    val stableTonalIcon = defaultTonalIcon.copy(
+        disabledContainerColor = defaultTonalIcon.containerColor,
+        disabledContentColor = defaultTonalIcon.contentColor
+    )
+    val defaultMoreIcon = IconButtonDefaults.iconButtonColors()
+    val stableMoreIcon = defaultMoreIcon.copy(
+        disabledContainerColor = defaultMoreIcon.containerColor,
+        disabledContentColor = defaultMoreIcon.contentColor
+    )
     val filterAvailable = !scopeSaving && cursorLoaded
     val sourceAvailable = filterAvailable && scopeGalleryReady
     val similarityAvailable = sourceAvailable && (activeGroup != null || similarityOptions.size > 1)
@@ -1381,10 +1391,7 @@ internal fun SortDeckScreen(
                     style = MaterialTheme.typography.bodySmall)
             }
             Box {
-                FilledTonalIconButton(enabled = !isCommitting, colors = if (holdChrome)
-                    IconButtonDefaults.filledTonalIconButtonColors(disabledContainerColor = tonal.secondaryContainer,
-                        disabledContentColor = tonal.onSecondaryContainer)
-                    else IconButtonDefaults.filledTonalIconButtonColors(), onClick = {
+                FilledTonalIconButton(enabled = !isCommitting, colors = if (holdChrome) stableTonalIcon else defaultTonalIcon, onClick = {
                     if (pendingTrash) onReview(null, true) else showQueues = true
                 }, modifier = Modifier.size(48.dp).testTag("sortPending")) {
                     BadgedBox(badge = {
@@ -1503,18 +1510,18 @@ internal fun SortDeckScreen(
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (pair?.isSingleDestination() == true) {
-                Text("←", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("←", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(folderDisplayName(pair.leftPath, aliases), Modifier.weight(1f), maxLines = 1,
                     overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("→", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("→", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
             Text("← " + (pair?.leftPath?.let { folderDisplayName(it, aliases) } ?: "Trash"),
                 Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text((pair?.rightPath?.let { folderDisplayName(it, aliases) } ?: "Keep") + " →",
                 Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().background(PhotoStage)) {
@@ -1648,8 +1655,7 @@ internal fun SortDeckScreen(
             }
             Box {
                 IconButton(onClick = { showDecisionMenu = true }, enabled = !isCommitting,
-                    colors = if (holdChrome) IconButtonDefaults.iconButtonColors(disabledContentColor = tonal.onSurfaceVariant)
-                    else IconButtonDefaults.iconButtonColors()) {
+                    colors = if (holdChrome) stableMoreIcon else defaultMoreIcon) {
                     Icon(Icons.Default.MoreVert, contentDescription = "Local decisions")
                 }
                 DropdownMenu(showDecisionMenu, onDismissRequest = { showDecisionMenu = false }) {

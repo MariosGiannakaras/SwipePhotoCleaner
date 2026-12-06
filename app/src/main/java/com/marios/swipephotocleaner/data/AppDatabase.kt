@@ -560,6 +560,20 @@ interface OrganizerDao {
         removePending(listOf(uri))
     }
 
+    /** A service-verified trash result and its progress/history commit
+     * together, including the case where the process dies before notification. */
+    @Transaction
+    suspend fun completeVerifiedTrashWithReceipt(uri: String, receipt: BatchReceipt) {
+        completeVerifiedTrash(uri)
+        saveBatchReceipt(receipt)
+    }
+
+    @Transaction
+    suspend fun saveTrashFailureWithReceipt(entry: PendingDecision?, receipt: BatchReceipt) {
+        if (entry != null) savePending(entry)
+        saveBatchReceipt(receipt)
+    }
+
     @Transaction
     suspend fun completeVerifiedMove(uri: String, movedIdentity: String?) {
         val previous = priorKeepForPending(uri)

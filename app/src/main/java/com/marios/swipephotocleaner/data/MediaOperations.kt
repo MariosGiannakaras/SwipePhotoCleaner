@@ -318,10 +318,16 @@ class MediaOperations(
 
     suspend fun executeAfterConsent(
         queue: List<PendingDecision>, trash: Boolean,
+        trashReceipt: BatchReceipt? = null,
         onProgress: suspend (processed: Int, verified: Int) -> Unit = { _, _ -> }
     ): BatchOutcome =
         operationLock.withLock {
         withContext(Dispatchers.IO) {
+            require(trashReceipt == null ||
+                (trash && trashReceipt.isTrash && trashReceipt.total == queue.size &&
+                    trashReceipt.processed == 0 && trashReceipt.verified == 0 && trashReceipt.status == "running"))
+            fun resultReceipt(checked: Int, verified: Int) = trashReceipt?.copy(
+                processed = checked, verified = verified, updatedAt = System.currentTimeMillis())
             var done = 0
             var lastError: String? = null
             for ((index, entry) in queue.withIndex()) {
@@ -335,7 +341,9 @@ class MediaOperations(
                         dao.savePending(entry.copy(operationState = "in_flight"))
                         val verifiedTrash = read(uri)
                         if (verifiedTrash?.isTrashed == true && !verifiedTrash.isPending && sameIdentity(entry, verifiedTrash)) {
-                            dao.completeVerifiedTrash(entry.photoUri)
+                            val receipt = resultReceipt(index + 1, done + 1)
+                            if (receipt == null) dao.completeVerifiedTrash(entry.photoUri)
+                            else dao.completeVerifiedTrashWithReceipt(entry.photoUri, receipt)
                             done++
                         } else {
                             error("System trash could not be verified.")
@@ -350,13 +358,13 @@ class MediaOperations(
                 } catch (failure: Exception) {
                     lastError = failure.message ?: "One or more photos could not be verified."
                     val current = dao.pendingFor(entry.photoUri)
-                    if (current != null) {
-                        dao.savePending(current.copy(
-                            operationState = if (current.operationLocked)
-                                current.operationState else "failed",
-                            errorMessage = lastError
-                        ))
-                    }
+                    val failed = current?.copy(
+                        operationState = if (current.operationLocked) current.operationState else "failed",
+                        errorMessage = lastError
+                    )
+                    val receipt = resultReceipt(index + 1, done)
+                    if (receipt != null) dao.saveTrashFailureWithReceipt(failed, receipt)
+                    else if (failed != null) dao.savePending(failed)
                 }
                 // Only report a row after its success/failure journal is durable.
                 onProgress(index + 1, done)

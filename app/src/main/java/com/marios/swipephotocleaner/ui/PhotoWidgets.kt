@@ -37,7 +37,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size as DrawSize
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
@@ -78,16 +78,16 @@ import androidx.compose.animation.core.tween
 import com.marios.swipephotocleaner.core.SwipeAxis
 import com.marios.swipephotocleaner.core.SwipeGesturePolicy
 import com.marios.swipephotocleaner.core.SwipeRelease
-import com.marios.swipephotocleaner.core.swipeChoiceOpacity
-import com.marios.swipephotocleaner.core.swipeDepartureOpacity
-import com.marios.swipephotocleaner.core.swipeNeighborDefocus
 import com.marios.swipephotocleaner.core.swipeImageBounds
 import com.marios.swipephotocleaner.core.swipeReleaseSlope
 import com.marios.swipephotocleaner.core.SWIPE_NEXT_BLUR_DP
 import com.marios.swipephotocleaner.core.swipeDefocusRasterExtent
 import com.marios.swipephotocleaner.core.swipeDefocusRasterRadius
-import com.marios.swipephotocleaner.core.swipeReleaseDefocusOpacity
 import com.marios.swipephotocleaner.core.swipeReleaseTravel
+import com.marios.swipephotocleaner.core.swipeProgress
+import com.marios.swipephotocleaner.core.swipeTintStrength
+import com.marios.swipephotocleaner.core.swipeCardOpacity
+import com.marios.swipephotocleaner.core.swipeNeighborBlurOpacity
 import com.marios.swipephotocleaner.core.SWIPE_RELEASE_MS
 import com.marios.swipephotocleaner.core.swipeCardExitDistance
 import com.marios.swipephotocleaner.core.SWIPE_CARD_MAX_TILT_DEGREES
@@ -836,20 +836,95 @@ fun SwipePhoto(
         transform(point, target / zoom, Offset.Zero)
     }
     val offsetY = (if (dragAxis == SwipeAxis.VERTICAL) boundedVertical(dragY, cardHeightPx) else 0f) + releaseY.value
-    // The title and tint retain the release-start appearance. Only the two
-    // graphics layers observe the frame clock, avoiding a deck recomposition,
-    // gradient rebuild and blur modifier replacement for each release frame.
+    // Both touch and explicit accessibility actions submit exactly one decision
+    // and retain the same outgoing frame before starting the shared travel.
+    fun acceptHorizontal(right: Boolean, startX: Float, velocityX: Float): Boolean {
+        val outgoing = foreground ?: return false
+        val bitmap = latestBitmap ?: return false
+        if (departing || returning || newestPhoto != outgoing ||
+            newestLeftName != displayLeftName || newestRightName != displayRightName) return false
+        val next = latestNext
+        val prior = latestPrevious
+        val target = maxOf(abs(startX), swipeCardExitDistance(cardWidthPx, cardHeightPx))
+        val end = if (right) target else -target
+        if (!(if (right) latestRight() else latestLeft())) return false
+        visiblePhoto = outgoing
+        visibleNext = next
+        visiblePrevious = prior
+        visibleLeftName = displayLeftName
+        visibleRightName = displayRightName
+        choiceOwner = Triple(outgoing, displayLeftName, displayRightName)
+        val exit = HorizontalSwipeExit(startX, end, swipeReleaseSlope(startX, end, velocityX))
+        horizontalExit = exit
+        retiringBitmap = bitmap
+        departing = true
+        latestRetiring(outgoing)
+        dragX = 0f
+        dragY = 0f
+        dragAxis = null
+        scope.launch {
+            val started = android.os.SystemClock.uptimeMillis()
+            var samples = 0
+            var firstMs = -1L
+            var middleMs = -1L
+            val sampleTimes = if (debugMotion) LongArray(16) else null
+            val sampleProgress = if (debugMotion) FloatArray(16) else null
+            try {
+                animateVisibleProgress(SWIPE_RELEASE_MS) {
+                    exit.progress = it
+                    if (debugMotion) {
+                        val elapsed = android.os.SystemClock.uptimeMillis() - started
+                        if (samples < 16) {
+                            sampleTimes!![samples] = elapsed
+                            sampleProgress!![samples] = it
+                        }
+                        samples++
+                        if (firstMs < 0 && it > 0f) firstMs = elapsed
+                        if (middleMs < 0 && it >= .5f) middleMs = elapsed
+                    }
+                }
+            } finally {
+                if (debugMotion) android.util.Log.i("SPC_M07_GESTURE",
+                    "real-release clock right=$right frames=$samples firstMs=$firstMs " +
+                        "middleMs=$middleMs elapsedMs=" +
+                        (android.os.SystemClock.uptimeMillis() - started) +
+                        " completed=" + (exit.progress >= 1f) +
+                        " timeline=" + (0 until minOf(samples, 16)).joinToString(",") {
+                            "${sampleTimes!![it]}:${sampleProgress!![it]}"
+                        })
+                // Rebind the live photo and clear the whole visual
+                // transaction together, with no opaque reset frame.
+                exit.progress = 1f
+                departing = false
+                horizontalExit = null
+                retiringBitmap = null
+                latestRetiring(null)
+            }
+        }
+        return true
+    }
+    val latestAcceptHorizontal by rememberUpdatedState<(Boolean, Float, Float) -> Boolean>(
+        { right, start, velocity -> acceptHorizontal(right, start, velocity) }
+    )
+
+    // Observe the actual position in the drawing/layer phases, not three
+    // separate animation clocks. Drive the same curves on drag, return and exit.
     val activeExit = horizontalExit
     val effectiveX = activeExit?.start
         ?: ((if (dragAxis == SwipeAxis.HORIZONTAL) dragX else 0f) + release.value)
-    val cornerShape = remember(effectiveX, cardWidthPx) {
-        RoundedCornerShape((18f * (abs(effectiveX) / (cardWidthPx.coerceAtLeast(1f) * .10f)).coerceIn(0f, 1f)).dp)
-    }
-    val horizontalFeedback = abs(effectiveX) > 12f &&
-        (departing || returning || dragAxis == SwipeAxis.HORIZONTAL)
-    val neighborDefocus = if (offsetY == 0f && zoom <= 1f && horizontalFeedback)
-        swipeNeighborDefocus(effectiveX, cardWidthPx) else 0f
-
+    fun horizontalOffset(): Float = activeExit?.let {
+        it.start + (it.end - it.start) * swipeReleaseTravel(it.progress, it.initialSlope)
+    } ?: effectiveX
+    val horizontalSession = activeExit != null || dragAxis == SwipeAxis.HORIZONTAL ||
+        (returning && effectiveX != 0f)
+    val ownerMatches = choiceOwner?.let {
+        it.first == foreground && it.second == displayLeftName && it.third == displayRightName
+    } == true
+    val horizontalFeedback = horizontalSession && offsetY == 0f && zoom <= 1f &&
+        latestBitmap != null && ownerMatches
+    fun currentSwipeProgress(): Float =
+        if (horizontalFeedback) swipeProgress(horizontalOffset(), cardWidthPx, cardHeightPx) else 0f
+    val roundedCard = remember { RoundedCornerShape(18.dp) }
 
     var viewportTop by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
@@ -879,7 +954,7 @@ fun SwipePhoto(
             // RenderEffect and rebuild the full-screen blur on every frame.
             val neighborBitmap = neighborDecoded.bitmap
             val radiusPx = with(density) { SWIPE_NEXT_BLUR_DP.dp.toPx() }
-            val defocus = neighborDefocus > 0f && android.os.Build.VERSION.SDK_INT >= 31
+            val defocus = horizontalFeedback && android.os.Build.VERSION.SDK_INT >= 31
             Box(Modifier.fillMaxSize().graphicsLayer {
                 translationY = when {
                     offsetY < 0f -> offsetY + size.height
@@ -891,7 +966,7 @@ fun SwipePhoto(
                     ContentScale.Fit, kind = neighbor.kind)
                 if (defocus && neighborBitmap != null) {
                     SwipeDefocusedCopy(neighborBitmap, radiusPx, viewport) {
-                        neighborDefocus * (activeExit?.let { swipeReleaseDefocusOpacity(it.progress) } ?: 1f)
+                        swipeNeighborBlurOpacity(currentSwipeProgress())
                     }
                 }
             }
@@ -899,16 +974,10 @@ fun SwipePhoto(
         // Derive the visible title and the stable viewport's accessible drag
         // state from one owner-checked value. The moving Text may be omitted
         // from Android's clipped/rotated virtual accessibility subtree.
-        val isRight = effectiveX > 0f
+        val isRight = (activeExit?.end ?: effectiveX) > 0f
         val tint = if (!keepTrashMode) PairDestinationTint else if (isRight) Color(0xFF126E40) else Color(0xFFB32632)
-        val ownerMatches = choiceOwner?.let {
-            it.first == foreground && it.second == displayLeftName && it.third == displayRightName
-        } == true
-        val choiceAlpha = if (horizontalFeedback && offsetY == 0f && zoom <= 1f &&
-            latestBitmap != null && ownerMatches) {
-            swipeChoiceOpacity(effectiveX, cardWidthPx)
-        } else 0f
-        val activeChoiceName = if (choiceAlpha > 0f) {
+        val activeChoiceName = if (horizontalFeedback &&
+            (activeExit != null || currentSwipeProgress() > 0f)) {
             if (isRight) displayRightName else displayLeftName
         } else null
         if (foreground != null) Box(
@@ -945,10 +1014,10 @@ fun SwipePhoto(
                         })
                         if (zoom <= 1f) {
                             add(CustomAccessibilityAction("Swipe left: $displayLeftName") {
-                                actionable() && latestBitmap != null && latestLeft()
+                                actionable() && dragAxis == null && latestAcceptHorizontal(false, 0f, 0f)
                             })
                             add(CustomAccessibilityAction("Swipe right: $displayRightName") {
-                                actionable() && latestBitmap != null && latestRight()
+                                actionable() && dragAxis == null && latestAcceptHorizontal(true, 0f, 0f)
                             })
                             if (latestNext != null) add(CustomAccessibilityAction("Next photo") {
                                 actionable() && latestNextBrowse()
@@ -991,67 +1060,7 @@ fun SwipePhoto(
                                     SwipeRelease.LEFT, SwipeRelease.RIGHT -> {
                                         val right = action == SwipeRelease.RIGHT
                                         val startX = dragX
-                                        val exitDistance = maxOf(abs(startX), swipeCardExitDistance(
-                                            size.width.toFloat(), size.height.toFloat()
-                                        ))
-                                        val targetX = if (right) exitDistance else -exitDistance
-                                        // Never queue an image the user could not see at gesture start.
-                                        val accepted = decodedAtStart && latestBitmap != null &&
-                                            if (right) latestRight() else latestLeft()
-                                        if (accepted) {
-                                            visiblePhoto = foreground
-                                            visibleNext = latestNext
-                                            visiblePrevious = latestPrevious
-                                            visibleLeftName = displayLeftName
-                                            visibleRightName = displayRightName
-                                            val exit = HorizontalSwipeExit(startX, targetX, swipeReleaseSlope(startX, targetX, velocity.x))
-                                            horizontalExit = exit
-                                            retiringBitmap = latestBitmap
-                                            departing = true
-                                            latestRetiring(foreground)
-                                            dragX = 0f
-                                            dragY = 0f
-                                            dragAxis = null
-                                            scope.launch {
-                                                val started = android.os.SystemClock.uptimeMillis()
-                                                var samples = 0
-                                                var firstMs = -1L
-                                                var middleMs = -1L
-                                                val sampleTimes = if (debugMotion) LongArray(16) else null
-                                                val sampleProgress = if (debugMotion) FloatArray(16) else null
-                                                try {
-                                                    animateVisibleProgress(SWIPE_RELEASE_MS) {
-                                                        exit.progress = it
-                                                        if (debugMotion) {
-                                                            val elapsed = android.os.SystemClock.uptimeMillis() - started
-                                                            if (samples < 16) {
-                                                                sampleTimes!![samples] = elapsed
-                                                                sampleProgress!![samples] = it
-                                                            }
-                                                            samples++
-                                                            if (firstMs < 0 && it > 0f) firstMs = elapsed
-                                                            if (middleMs < 0 && it >= .5f) middleMs = elapsed
-                                                        }
-                                                    }
-                                                } finally {
-                                                    if (debugMotion) android.util.Log.i("SPC_M07_GESTURE",
-                                                        "real-release clock right=$right frames=$samples firstMs=$firstMs " +
-                                                            "middleMs=$middleMs elapsedMs=" +
-                                                            (android.os.SystemClock.uptimeMillis() - started) +
-                                                            " completed=" + (exit.progress >= 1f) +
-                                                            " timeline=" + (0 until minOf(samples, 16)).joinToString(",") {
-                                                                "${sampleTimes!![it]}:${sampleProgress!![it]}"
-                                                            })
-                                                    // Rebind the live photo and clear the whole visual
-                                                    // transaction together, with no opaque reset frame.
-                                                    exit.progress = 1f
-                                                    departing = false
-                                                    horizontalExit = null
-                                                    retiringBitmap = null
-                                                    latestRetiring(null)
-                                                }
-                                            }
-                                        } else {
+                                        if (!(decodedAtStart && latestAcceptHorizontal(right, startX, velocity.x))) {
                                             settleBack(velocity)
                                         }
                                     }
@@ -1120,19 +1129,16 @@ fun SwipePhoto(
             Box(
                 Modifier.fillMaxSize()
                     .graphicsLayer {
-                        val offset = activeExit?.let {
-                            it.start + (it.end - it.start) * swipeReleaseTravel(it.progress, it.initialSlope)
-                        } ?: effectiveX
+                        val offset = horizontalOffset()
                         translationX = offset
                         translationY = offsetY
                         rotationZ = (offset / size.width.coerceAtLeast(1f) * SWIPE_CARD_MAX_TILT_DEGREES)
                             .coerceIn(-SWIPE_CARD_MAX_TILT_DEGREES, SWIPE_CARD_MAX_TILT_DEGREES)
-                        // One composited layer fades image, letterbox, tint and
-                        // label together only after the classification was accepted.
-                        alpha = activeExit?.let { swipeDepartureOpacity(it.progress) } ?: 1f
-                        clip = effectiveX != 0f
-                        // Radius grows from zero rather than snapping at the first pixel.
-                        shape = cornerShape
+                        alpha = swipeCardOpacity(currentSwipeProgress())
+                        clip = offset != 0f
+                        val cornerFraction = (abs(offset) / (size.width.coerceAtLeast(1f) * .10f)).coerceIn(0f, 1f)
+                        shape = if (cornerFraction >= 1f) roundedCard
+                            else RoundedCornerShape((18f * cornerFraction).dp)
                     }
                     .background(PhotoStage)
             ) {
@@ -1148,25 +1154,33 @@ fun SwipePhoto(
                         Modifier.align(Alignment.BottomCenter))
                 }
                 val image = displayDecoded.bitmap
-                if (choiceAlpha > 0f && image != null) {
-                    val strength = choiceAlpha * (abs(effectiveX) / (cardWidthPx * .30f)).coerceIn(0f, 1f)
-                    Box(Modifier.fillMaxSize().drawBehind {
+                if (horizontalFeedback && image != null) {
+                    // Preserve the original gradient palette and stops. Cache
+                    // the brushes; only the shared-progress blend changes.
+                    Box(Modifier.fillMaxSize().drawWithCache {
                         val fit = swipeImageBounds(size.width, size.height, image.width, image.height)
-                            ?: return@drawBehind
-                        val top = Offset(fit.left, fit.top)
-                        val extent = DrawSize(fit.width, fit.height)
-                        val end = fit.top + fit.height
-                        drawRect(Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = .26f * strength),
-                            .30f to Color.Black.copy(alpha = .05f * strength),
-                            .55f to Color.Transparent, startY = fit.top, endY = end
-                        ), topLeft = top, size = extent)
-                        drawRect(Brush.verticalGradient(
-                            0f to tint.copy(alpha = .65f * strength),
-                            .20f to tint.copy(alpha = .42f * strength),
-                            .48f to tint.copy(alpha = .10f * strength),
-                            .65f to Color.Transparent, startY = fit.top, endY = end
-                        ), topLeft = top, size = extent)
+                        if (fit == null) onDrawBehind { }
+                        else {
+                            val top = Offset(fit.left, fit.top)
+                            val extent = DrawSize(fit.width, fit.height)
+                            val end = fit.top + fit.height
+                            val shade = Brush.verticalGradient(
+                                0f to Color.Black.copy(alpha = .32f),
+                                .30f to Color.Black.copy(alpha = .06f),
+                                .55f to Color.Transparent, startY = fit.top, endY = end
+                            )
+                            val color = Brush.verticalGradient(
+                                0f to tint.copy(alpha = .88f),
+                                .20f to tint.copy(alpha = .62f),
+                                .48f to tint.copy(alpha = .16f),
+                                .70f to Color.Transparent, startY = fit.top, endY = end
+                            )
+                            onDrawBehind {
+                                val strength = swipeTintStrength(currentSwipeProgress())
+                                drawRect(shade, topLeft = top, size = extent, alpha = strength)
+                                drawRect(color, topLeft = top, size = extent, alpha = strength)
+                            }
+                        }
                     })
                 }
                 // The exact name is painted ON the card. Its width/type do not
@@ -1177,24 +1191,18 @@ fun SwipePhoto(
                     val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
                     val corner = if (isRight == ltr) Alignment.TopStart else Alignment.TopEnd
                     val maxWidth = with(LocalDensity.current) { (cardWidthPx * 0.52f).toDp() }
-                    val labelTop = with(density) {
-                        val fit = latestBitmap?.let { swipeImageBounds(cardWidthPx, cardHeightPx, it.width, it.height) }
-                        // Keep the name near the image for wide photos, while retaining
-                        // the trailing card corner and the status-bar-safe lower bound.
-                        maxOf(titleTop, (fit?.top ?: 0f).toDp() - 36.dp)
-                    }
                     Text(
                         name,
                         color = Color.White,
-                        style = MaterialTheme.typography.titleLarge.copy(
+                        style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 5f)
                         ),
                         textAlign = if (isRight) TextAlign.Left else TextAlign.Right,
                         modifier = Modifier.align(corner)
-                            .padding(top = labelTop, start = 16.dp, end = 16.dp)
+                            .padding(top = titleTop, start = 16.dp, end = 16.dp)
                             .widthIn(max = minOf(280.dp, maxWidth))
-                            .graphicsLayer { alpha = choiceAlpha }
+                            .graphicsLayer { alpha = swipeTintStrength(currentSwipeProgress()) }
                             .testTag("sortChoice:${foreground.uri}"),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis

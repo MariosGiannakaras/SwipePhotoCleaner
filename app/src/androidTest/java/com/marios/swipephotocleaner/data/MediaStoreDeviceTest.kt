@@ -4015,7 +4015,19 @@ class MediaStoreDeviceTest {
         val sender = MediaStore.createTrashRequest(resolver, listOf(uri), true).intentSender
         assertEquals(Activity.RESULT_OK, confirmSystemDialog(sender, approve = true))
         assertTrue("Android must mark the image as trashed", isTrashed(uri))
-        val outcome = MediaOperations(context, db.dao()).executeAfterConsent(listOf(item), true)
+        val initialReceipt = BatchReceipt(batchId = "atomic-trash-" + System.nanoTime(), isTrash = true, total = 1)
+        db.dao().saveBatchReceipt(initialReceipt)
+        val outcome = MediaOperations(context, db.dao()).executeAfterConsent(listOf(item), true,
+            trashReceipt = initialReceipt) { checked, verified ->
+            // The verification journal, receipt and history must survive
+            // independently of the observer notification callback.
+            assertEquals(1, checked)
+            assertEquals(1, verified)
+            assertNull(db.dao().pendingFor(uri.toString()))
+            assertEquals(1, db.dao().lastBatchReceipt()?.processed)
+            assertEquals(1, db.dao().lastBatchReceipt()?.verified)
+            assertEquals(1, db.dao().operationFor(initialReceipt.batchId)?.verified)
+        }
         assertEquals("System trash verification failed: ${outcome.lastError}",
             1, outcome.completed)
         assertNull(db.dao().pendingFor(uri.toString()))
@@ -4038,7 +4050,13 @@ class MediaStoreDeviceTest {
         println("M06_SYSTEM_WRITE_APPROVED verified")
     }
 
-    @Test fun approvedForeignBatchContinuesAfterActivityClosesAndReportsNotification() = runBlocking<Unit> {
+    @Test fun approvedForeignBatchContinuesAfterActivityClosesAndReportsNotification() =
+        backgroundBatchContinuesAfterActivityCloses(isTrash = false)
+
+    @Test fun approvedForeignTrashContinuesAfterTaskRemovalAndReportsNotification() =
+        backgroundBatchContinuesAfterActivityCloses(isTrash = true)
+
+    private fun backgroundBatchContinuesAfterActivityCloses(isTrash: Boolean) = runBlocking<Unit> {
         val token = System.nanoTime()
         val target = "Pictures/BackgroundBatch$token/"
         val owner = Uri.parse("content://com.marios.swipephotocleaner.m06fixture")
@@ -4050,7 +4068,15 @@ class MediaStoreDeviceTest {
         val dao = AppDatabase.get(context).dao()
         val oldReceipt = dao.lastBatchReceipt()?.batchId
         val pair = FolderPair(leftPath = "Pictures/BackgroundOther$token/", rightPath = target)
-        val pairId = dao.savePair(pair)
+        val pairId = if (isTrash) null else dao.savePair(pair)
+        val progressLabel = if (isTrash) "background-trash-progress" else "background-operation-progress"
+        val resultLabel = if (isTrash) "background-trash-result" else "background-operation-result"
+        val progressTitle = if (isTrash) "Verifying photo trash" else "Moving photos"
+        val progressText = if (isTrash) "0% checked · 0/${photos.size} trashed"
+            else "0/${photos.size} checked"
+        val resultTitle = if (isTrash) "Photo trash completed" else "Photo operation completed"
+        val resultText = if (isTrash) "${photos.size}/${photos.size} trashed · 0 failed checks"
+            else "${photos.size} of ${photos.size} verified"
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         var receiptId: String? = null
         var scenario: ActivityScenario<MainActivity>? = null
@@ -4062,17 +4088,19 @@ class MediaStoreDeviceTest {
                     it.getString(0)
                 }
                 assertEquals("com.marios.swipephotocleaner.m06fixture", actualOwner)
-                dao.savePending(decision(photo, target))
+                dao.savePending(if (isTrash) decision(photo).copy(target = "trash", destinationPath = null)
+                    else decision(photo, target))
             }
             val activity = ActivityScenario.launch(MainActivity::class.java)
             scenario = activity
-            awaitStableHomeControl(device, By.res("folderPreview:$target"), "Background batch destination").click()
+            awaitStableHomeControl(device, if (isTrash) By.res("homePendingTrash") else By.res("folderPreview:$target"),
+                "Background batch destination").click()
             requireNotNull(device.wait(Until.findObject(By.text("Select")), 12_000)).click()
             requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 12_000)).click()
-            clickReviewExecute(device, isTrash = false, count = photos.size)
+            clickReviewExecute(device, isTrash = isTrash, count = photos.size)
             requireNotNull(device.wait(Until.findObject(By.text("Continue")), 12_000)).click()
             val approve = device.wait(Until.findObject(By.res("android", "button1")), 12_000)
-                ?: requireNotNull(device.wait(Until.findObject(By.text("Allow")), 8_000))
+                ?: requireNotNull(device.wait(Until.findObject(By.text(if (isTrash) "Move to trash" else "Allow")), 8_000))
             val notifications = requireNotNull(context.getSystemService(android.app.NotificationManager::class.java))
             notifications.cancel(MediaBatchService.NOTIFICATION)
             notifications.createNotificationChannel(android.app.NotificationChannel(
@@ -4131,12 +4159,18 @@ class MediaStoreDeviceTest {
                         ongoing.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS_MAX))
                     assertEquals(0, ongoing.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS))
                 }
+                if (isTrash) {
+                    assertEquals(progressText, ongoing.notification.extras
+                        .getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString())
+                    // Removing the actual task, rather than only navigating,
+                    // exercises stopWithTask=false while the service is reserved.
+                    activity.onActivity { it.finishAndRemoveTask() }
+                }
                 // The production grant must remain valid after Activity destruction.
                 activity.close()
                 device.pressHome()
                 assertTrue("Operation still reserved after Activity closes", MediaBatchRuntime.busy.value)
-                captureNotificationEvidence(device, "Moving photos", "0/${photos.size} checked",
-                    "background-operation-progress")
+                captureNotificationEvidence(device, progressTitle, progressText, progressLabel)
             } finally {
                 MediaBatchRuntime.queueLock.unlock()
             }
@@ -4158,26 +4192,26 @@ class MediaStoreDeviceTest {
                 summary = active.firstOrNull { it.id == MediaBatchService.RESULT_NOTIFICATION }
                     ?.notification?.extras?.getCharSequence(android.app.Notification.EXTRA_TEXT).toString()
                 if (!MediaBatchRuntime.busy.value && !progressPresent &&
-                    summary.contains("${photos.size} of ${photos.size} verified")) break
+                    summary.contains(resultText)) break
                 SystemClock.sleep(100)
             }
-            if (progressPresent || !summary.contains("${photos.size} of ${photos.size} verified")) {
+            if (progressPresent || !summary.contains(resultText)) {
                 val active = notifications.activeNotifications.filter {
                     it.id == MediaBatchService.NOTIFICATION || it.id == MediaBatchService.RESULT_NOTIFICATION
                 }.map { "${it.id}: title=${it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)} " +
                     "text=${it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)} flags=${it.notification.flags}" }
                 android.util.Log.i("SPC_BATCH_NOTIFICATION",
                     "stale terminal observation: records=$active busy=${MediaBatchRuntime.busy.value}")
-                runCatching { captureVisualEvidence("background-operation-result-diagnostic", awaitIdle = false) }
+                runCatching { captureVisualEvidence("$resultLabel-diagnostic", awaitIdle = false) }
             }
             assertFalse("Final result must retire the old foreground progress record", progressPresent)
             assertFalse("Approved batch must release the runtime reservation", MediaBatchRuntime.busy.value)
             assertTrue("Final notification must show verified count: $summary",
-                summary.contains("${photos.size} of ${photos.size} verified"))
+                summary.contains(resultText))
             val finalNotification = requireNotNull(notifications.activeNotifications
                 .firstOrNull { it.id == MediaBatchService.RESULT_NOTIFICATION }).notification
             assertEquals("Final notification must contain the actual completion title",
-                "Photo operation completed", finalNotification.extras
+                resultTitle, finalNotification.extras
                     .getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString())
             assertFalse("Completed batch must stop requesting Live Update",
                 finalNotification.extras.getBoolean(
@@ -4187,16 +4221,19 @@ class MediaStoreDeviceTest {
                     android.app.Notification.FLAG_FOREGROUND_SERVICE))
             // Keep the shade open across the real ongoing-to-completed transition.
             // Capture the final native row before the potentially lengthy per-file checks.
-            captureNotificationEvidence(device, "Photo operation completed",
-                "${photos.size} of ${photos.size} verified", "background-operation-result")
+            captureNotificationEvidence(device, resultTitle, resultText, resultLabel)
             device.executeShellCommand("cmd statusbar collapse")
             photos.forEach {
                 assertNull(dao.pendingFor(it.toString()))
-                assertEquals(target, metadata(it).path)
-                assertEquals(originals[it], hash(it))
+                if (isTrash) {
+                    assertTrue("A completed trash row must still exist in system trash", isTrashed(it))
+                } else {
+                    assertEquals(target, metadata(it).path)
+                    assertEquals(originals[it], hash(it))
+                }
             }
             // The two real native states must not be duplicate launcher frames.
-            val notificationFrames = listOf("background-operation-progress", "background-operation-result")
+            val notificationFrames = listOf(progressLabel, resultLabel)
                 .map { label ->
                     val sha = device.executeShellCommand(
                         "sha256sum /data/local/tmp/SwipePhotoCleanerM07/$label.png"
@@ -4226,7 +4263,7 @@ class MediaStoreDeviceTest {
                 SystemClock.sleep(100)
             check(!MediaBatchRuntime.busy.value) { "Foreground operation did not stop" }
             dao.removePending(ids.toList())
-            dao.deletePair(pair.copy(id = pairId))
+            pairId?.let { dao.deletePair(pair.copy(id = it)) }
             receiptId?.let { dao.clearBatchReceipt(it) }
             photos.forEach { photo ->
                 requireNotNull(resolver.call(owner, "cleanup", photo.toString(), null))

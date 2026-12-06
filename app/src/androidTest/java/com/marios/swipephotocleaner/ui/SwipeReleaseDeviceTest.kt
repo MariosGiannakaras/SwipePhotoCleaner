@@ -28,6 +28,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.doubleClick
@@ -191,8 +193,23 @@ class SwipeReleaseDeviceTest {
             current.value = first
         }
         waitForDecoded(1)
-        release(right = true, label = "Right destination", emptyAfter = true)
-        compose.runOnIdle { assertEquals(3, accepted) }
+        // An explicit action must have the same retiring identity and moving
+        // overlay as a finger release, not jump directly to the empty state.
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithTag("sortPhoto:${first.uri}").performSemanticsAction(SemanticsActions.CustomActions) {
+                actions -> assertTrue(actions.single { it.label == "Swipe right: Right destination" }.action())
+            }
+            compose.mainClock.advanceTimeBy(48)
+            compose.onNodeWithText("Right destination").assertExists()
+            compose.runOnIdle { assertEquals(first, retiring); assertEquals(3, accepted) }
+            compose.mainClock.advanceTimeBy(400)
+            compose.onAllNodesWithText("Right destination").assertCountEquals(0)
+            compose.onNodeWithText("No photos to sort").assertExists()
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.runOnIdle { assertEquals(null, retiring); assertEquals(3, accepted) }
     }
 
     @Test fun verticalPagingShowsBothAdjacentPhotosAndCancelsWithoutDecisions() {

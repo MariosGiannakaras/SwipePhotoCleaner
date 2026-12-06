@@ -16,6 +16,7 @@ import com.marios.swipephotocleaner.MainActivity
 import com.marios.swipephotocleaner.R
 import com.marios.swipephotocleaner.core.ConsentBatch
 import com.marios.swipephotocleaner.core.ConsentRow
+import com.marios.swipephotocleaner.core.trashNotificationPresentation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,25 +59,27 @@ class MediaBatchService : Service() {
 
     private fun notification(receipt: BatchReceipt): Notification {
         val ongoing = receipt.status == "running"
-        val title = when {
+        val trashPresentation = if (receipt.isTrash) trashNotificationPresentation(
+            receipt.total, receipt.processed, receipt.verified, receipt.status) else null
+        val title = trashPresentation?.title ?: when {
             receipt.status == "interrupted" -> "Photo operation interrupted"
             !ongoing && receipt.verified < receipt.total -> "Photo operation needs review"
             !ongoing -> "Photo operation completed"
-            receipt.isTrash -> "Verifying system trash"
             else -> "Moving photos"
         }
-        val checked = receipt.processed.coerceIn(0, receipt.total)
+        val checked = trashPresentation?.checked ?: receipt.processed.coerceIn(0, receipt.total)
         val verified = receipt.verified
         val summary = "$checked/${receipt.total} checked · $verified verified · " +
             "${receipt.total - verified} not yet verified"
         val finalSummary = "$verified of ${receipt.total} verified · ${receipt.total - verified} need review"
+        val text = trashPresentation?.text ?: if (ongoing) summary else finalSummary
         val open = PendingIntent.getActivity(this, 0,
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(title)
-            .setContentText(if (ongoing) summary else finalSummary)
+            .setContentText(text)
             .setContentIntent(open)
             .setOnlyAlertOnce(true)
             .setOngoing(ongoing)
@@ -84,6 +87,9 @@ class MediaBatchService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setShowWhen(!ongoing)
             .setProgress(if (ongoing) receipt.total else 0, if (ongoing) checked else 0, false)
+        if (ongoing && receipt.isTrash) {
+            builder.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        }
         if (ongoing && receipt.total > 0 && Build.VERSION.SDK_INT >= 36) {
             // Android 16+ native progress UI. The ordinary progress extras are
             // still set for compatible listeners. A Live Update is a request,
@@ -97,7 +103,7 @@ class MediaBatchService : Service() {
             }
         } else {
             builder.setStyle(NotificationCompat.BigTextStyle()
-                .bigText(if (ongoing) summary else finalSummary))
+                .bigText(text))
         }
         return builder.build()
     }
@@ -170,10 +176,13 @@ class MediaBatchService : Service() {
                     } else {
                         var lastUpdate = SystemClock.elapsedRealtime()
                         val outcome = MediaOperations(applicationContext, database)
-                            .executeAfterConsent(queue, ticket.trash) { processed, verified ->
+                            .executeAfterConsent(queue, ticket.trash,
+                                trashReceipt = receipt.takeIf { ticket.trash }) { processed, verified ->
                                 receipt = receipt.copy(processed = processed, verified = verified,
                                     updatedAt = System.currentTimeMillis())
-                                database.saveBatchReceipt(receipt)
+                                // Trash rows atomically committed both the media
+                                // journal and receipt before this callback.
+                                if (!ticket.trash) database.saveBatchReceipt(receipt)
                                 val now = SystemClock.elapsedRealtime()
                                 // Record every row durably but never enqueue a 100%
                                 // running update immediately before the final summary.
@@ -200,7 +209,16 @@ class MediaBatchService : Service() {
                 // Best-effort receipt only; if the process is killed, the next
                 // launch marks a running receipt interrupted. Never auto-resume.
                 if (persisted && receipt.status == "interrupted") withContext(NonCancellable + Dispatchers.IO) {
-                    runCatching { dao?.saveBatchReceipt(receipt.copy(updatedAt = System.currentTimeMillis())) }
+                    runCatching {
+                        // Cancellation may arrive after an atomic trash row
+                        // commits but before its presentation callback runs.
+                        if (ticket.trash) {
+                            val durable = dao?.lastBatchReceipt()?.takeIf { it.batchId == ticket.id }
+                            if (durable != null && durable.processed > receipt.processed)
+                                receipt = durable.copy(status = "interrupted")
+                        }
+                        dao?.saveBatchReceipt(receipt.copy(updatedAt = System.currentTimeMillis()))
+                    }
                 }
                 try {
                     // Retire the promoted progress record entirely. Posting a new
