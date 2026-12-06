@@ -101,6 +101,15 @@ internal fun swipeNeighborBlurOpacity(swipeProgress: Float): Float {
     return 1f - p * p * (3f - 2f * p)
 }
 
+/** Restore the earlier legible, on-card destination label independently of
+ * the decorative tint intensity. It reveals smoothly near neutral and reaches
+ * full local opacity early; the parent's shared card opacity still fades it
+ * with the photo on exit. No second clock or direction-specific state. */
+internal fun swipeChoiceLabelOpacity(swipeProgress: Float): Float {
+    val reveal = (normalizedSwipeProgress(swipeProgress) / .10f).coerceIn(0f, 1f)
+    return reveal * reveal * (3f - 2f * reveal)
+}
+
 /** Static bounded decorative GPU blur mixed over the exact sharp neighbor.
  * Only its blend weight changes, not its radius or allocation per frame. */
 internal const val SWIPE_NEXT_BLUR_DP = 6f

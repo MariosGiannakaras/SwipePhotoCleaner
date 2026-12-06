@@ -113,6 +113,24 @@ class SwipeGesturePolicyTest {
             assertTrue(swipeNeighborBlurOpacity(p) < swipeNeighborBlurOpacity(previous))
             assertTrue(swipeReleaseTravel(p) > swipeReleaseTravel(previous))
         }
+        // An early, smooth label reveal is separate from the decorative tint;
+        // it must remain legible at the native held positions even while the
+        // parent card itself fades on the same spatial progress.
+        assertEquals(0f, swipeChoiceLabelOpacity(0f), 0f)
+        assertEquals(.5f, swipeChoiceLabelOpacity(.05f), .00001f)
+        assertEquals(1f, swipeChoiceLabelOpacity(.10f), 0f)
+        for (i in 1..100) {
+            assertTrue(swipeChoiceLabelOpacity(i / 100f) >=
+                swipeChoiceLabelOpacity((i - 1) / 100f))
+        }
+        for (sign in listOf(-1f, 1f)) {
+            for (dragFraction in listOf(.225f, .315f)) {
+                val heldProgress = swipeProgress(sign * 1080f * dragFraction, 1080f, 1661f)
+                assertEquals(1f, swipeChoiceLabelOpacity(heldProgress), 0f)
+                // Opaque white label over black has a conservative lower bound.
+                assertTrue(255f * swipeCardOpacity(heldProgress) * swipeChoiceLabelOpacity(heldProgress) >= 230f)
+            }
+        }
         // Pure geometry: portrait, tall, landscape, square, and panorama.
         for ((w, h) in listOf(320 to 560, 560 to 320, 1000 to 1000, 4000 to 100)) {
             val bounds = requireNotNull(swipeImageBounds(1080f, 1800f, w, h))
@@ -161,11 +179,13 @@ class SwipeGesturePolicyTest {
         assertEquals(.5875f, swipeReleaseTravel(.5f, 1.35f), .00001f)
         for (progress in listOf(Float.NaN, Float.NEGATIVE_INFINITY, -1f, 0f)) {
             assertEquals(0f, swipeTintStrength(progress), 0f)
+            assertEquals(0f, swipeChoiceLabelOpacity(progress), 0f)
             assertEquals(1f, swipeCardOpacity(progress), 0f)
             assertEquals(1f, swipeNeighborBlurOpacity(progress), 0f)
         }
         for (progress in listOf(1f, 2f)) {
             assertEquals(1f, swipeTintStrength(progress), 0f)
+            assertEquals(1f, swipeChoiceLabelOpacity(progress), 0f)
             assertEquals(0f, swipeCardOpacity(progress), 0f)
             assertEquals(0f, swipeNeighborBlurOpacity(progress), 0f)
         }

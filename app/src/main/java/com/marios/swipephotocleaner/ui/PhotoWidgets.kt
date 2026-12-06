@@ -86,6 +86,7 @@ import com.marios.swipephotocleaner.core.swipeDefocusRasterRadius
 import com.marios.swipephotocleaner.core.swipeReleaseTravel
 import com.marios.swipephotocleaner.core.swipeProgress
 import com.marios.swipephotocleaner.core.swipeTintStrength
+import com.marios.swipephotocleaner.core.swipeChoiceLabelOpacity
 import com.marios.swipephotocleaner.core.swipeCardOpacity
 import com.marios.swipephotocleaner.core.swipeNeighborBlurOpacity
 import com.marios.swipephotocleaner.core.SWIPE_RELEASE_MS
@@ -1202,7 +1203,7 @@ fun SwipePhoto(
                         modifier = Modifier.align(corner)
                             .padding(top = titleTop, start = 16.dp, end = 16.dp)
                             .widthIn(max = minOf(280.dp, maxWidth))
-                            .graphicsLayer { alpha = swipeTintStrength(currentSwipeProgress()) }
+                            .graphicsLayer { alpha = swipeChoiceLabelOpacity(currentSwipeProgress()) }
                             .testTag("sortChoice:${foreground.uri}"),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
