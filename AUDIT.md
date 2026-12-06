@@ -1,12 +1,16 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PENDING
-WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 2
-RUNTIME_EVIDENCE: INCOMPLETE
-VISUAL_EVIDENCE: INCOMPLETE
-REGRESSION_EVIDENCE: INCOMPLETE
-AUDITED_SOURCE_COMMIT: NOT_RUN
+AUDIT_STATUS: PASS
+WHOLE_APP_REAUDIT: VERIFIED
+OPEN_BLOCKING_FINDINGS: 0
+RUNTIME_EVIDENCE: VERIFIED
+VISUAL_EVIDENCE: VERIFIED
+REGRESSION_EVIDENCE: VERIFIED
+AUDITED_SOURCE_COMMIT: bebce775fcf799d403812cb581cc83b519cae15a
+
+## 2026-12-06 — #218 independent Phase 3 PASS
+
+[Fresh whole-app re-audit, v0.1.15](docs/whole-app-reaudit-v0.1.15.md): exact #218 source, all 4 lanes, 211 JVM, 74 native, 9 recovery stages, 167 actual images individually reviewed, 79 production files and all state owners. No open actionable findings. Historical failures below; Phase 4 signed release pending.
 
 ## 2026-12-06 — #217 actual physical right-release blend shortfall
 
