@@ -2,6 +2,7 @@ package com.marios.swipephotocleaner.ui
 
 import android.content.ContentUris
 import android.content.ContentValues
+import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
@@ -159,6 +161,11 @@ class RealSwipeReleaseDeviceTest {
             val acceptedAt = AtomicLong(0L)
             val acceptedMarker = mutableStateOf(false)
             val composeScale = AtomicReference<Float?>()
+            val scaleReady = CountDownLatch(1)
+            val scaleChanges = AtomicInteger()
+            val scaleObserver = object : ContentObserver(handler) {
+                override fun onChange(selfChange: Boolean) { scaleChanges.incrementAndGet() }
+            }
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
                 lateinit var window: Window
                 scenario.onActivity { activity ->
@@ -168,6 +175,12 @@ class RealSwipeReleaseDeviceTest {
                         // Settings provider (whose observer can update later).
                         LaunchedEffect(Unit) {
                             val motion = coroutineContext[MotionDurationScale]
+                            // Access the real scale first: AndroidX may start observing
+                            // lazily. Publish readiness only after two real window frames.
+                            composeScale.set(motion?.scaleFactor)
+                            withFrameNanos { }
+                            withFrameNanos { }
+                            scaleReady.countDown()
                             while (true) {
                                 composeScale.set(motion?.scaleFactor)
                                 delay(32)
@@ -197,39 +210,46 @@ class RealSwipeReleaseDeviceTest {
                         }
                     }
                 }
-                fun awaitScale(expected: Float, phase: String) {
+                fun awaitScale(expected: Float, phase: String, afterChange: Int? = null) {
                     val deadline = SystemClock.uptimeMillis() + 8_000
-                    while ((providerScale() != expected || composeScale.get() != expected) &&
+                    fun observedChange() = afterChange == null || scaleChanges.get() > afterChange
+                    while ((providerScale() != expected || composeScale.get() != expected || !observedChange()) &&
                         SystemClock.uptimeMillis() < deadline) {
                         SystemClock.sleep(32)
                     }
                     val provider = providerScale()
                     val inherited = composeScale.get()
                     android.util.Log.i("SPC_M07_GESTURE",
-                        "real-release scale phase=$phase provider=$provider inherited=$inherited expected=$expected")
-                    check(provider == expected && inherited == expected) {
-                        "Compose motion context $phase: provider=$provider inherited=$inherited expected=$expected"
+                        "real-release scale phase=$phase provider=$provider inherited=$inherited expected=$expected " +
+                            "observerChanges=${scaleChanges.get()} afterChange=$afterChange")
+                    check(provider == expected && inherited == expected && observedChange()) {
+                        "Compose motion context $phase: provider=$provider inherited=$inherited expected=$expected " +
+                            "observerChanges=${scaleChanges.get()} afterChange=$afterChange"
                     }
                 }
                 fun changeScale(value: Float, phase: String) {
                     // Observe a real setting change, not a same-value write.
                     check(providerScale() != value) { "No system motion change for $phase" }
+                    val before = scaleChanges.get()
                     device.executeShellCommand("settings put global animator_duration_scale $value")
-                    awaitScale(value, phase)
+                    awaitScale(value, phase, afterChange = before)
                 }
+                // Independent provider observer distinguishes a missing settings
+                // notification from a stale inherited Compose context. No manual
+                // notification, context override, or repeat write on failure.
+                resolver.registerContentObserver(
+                    Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, scaleObserver
+                )
                 try {
                     // The initial real pixels and inherited context precede
                     // the write. Keep this same window/subscription alive
                     // through activation, both gestures and restoration.
                     awaitFrame(window) { it.blue > it.total / 2 }
-                    val deadline = SystemClock.uptimeMillis() + 8_000
-                    while (composeScale.get() == null && SystemClock.uptimeMillis() < deadline) {
-                        SystemClock.sleep(32)
-                    }
-                    check(composeScale.get() != null) { "No inherited window MotionDurationScale" }
-                    android.util.Log.i("SPC_M07_GESTURE",
-                        "real-release scale phase=initial provider=${providerScale()} inherited=${composeScale.get()}")
-                    if (providerScale() == 1f) changeScale(0f, "reduced")
+                    check(scaleReady.await(8, TimeUnit.SECONDS)) { "No inherited window MotionDurationScale frame readiness" }
+                    instrumentation.waitForIdleSync()
+                    val initial = providerScale()
+                    awaitScale(initial, "initial")
+                    if (initial != 0f) changeScale(0f, "reduced")
                     changeScale(1f, "normal")
                     fun awaitHost(direction: String, phase: String, expected: String, timeoutMs: Long) {
                         val deadline = SystemClock.uptimeMillis() + timeoutMs
@@ -322,8 +342,12 @@ class RealSwipeReleaseDeviceTest {
                         }
                     }
                 } finally {
-                    restoreScale()
-                    if (composeScale.get() != null) awaitScale(originalMotionScale, "restored")
+                    try {
+                        restoreScale()
+                        if (composeScale.get() != null) awaitScale(originalMotionScale, "restored")
+                    } finally {
+                        resolver.unregisterContentObserver(scaleObserver)
+                    }
                 }
             }
         } finally {
