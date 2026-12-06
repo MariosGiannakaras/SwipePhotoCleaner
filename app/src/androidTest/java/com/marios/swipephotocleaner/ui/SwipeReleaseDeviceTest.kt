@@ -28,7 +28,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -197,9 +196,10 @@ class SwipeReleaseDeviceTest {
         // overlay as a finger release, not jump directly to the empty state.
         compose.mainClock.autoAdvance = false
         try {
-            compose.onNodeWithTag("sortPhoto:${first.uri}").performSemanticsAction(SemanticsActions.CustomActions) {
-                actions -> assertTrue(actions.single { it.label == "Swipe right: Right destination" }.action())
-            }
+            val rightAction = compose.onNodeWithTag("sortPhoto:${first.uri}")
+                .fetchSemanticsNode().config[SemanticsActions.CustomActions]
+                .single { it.label == "Swipe right: Right destination" }
+            compose.runOnIdle { assertTrue(rightAction.action()) }
             compose.mainClock.advanceTimeBy(48)
             compose.onNodeWithText("Right destination").assertExists()
             compose.runOnIdle { assertEquals(first, retiring); assertEquals(3, accepted) }
