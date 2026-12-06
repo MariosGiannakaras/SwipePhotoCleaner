@@ -1,12 +1,16 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PENDING
-WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 1
-RUNTIME_EVIDENCE: INCOMPLETE
-VISUAL_EVIDENCE: INCOMPLETE
-REGRESSION_EVIDENCE: INCOMPLETE
-AUDITED_SOURCE_COMMIT: NOT_RUN
+AUDIT_STATUS: PASS
+WHOLE_APP_REAUDIT: VERIFIED
+OPEN_BLOCKING_FINDINGS: 0
+RUNTIME_EVIDENCE: VERIFIED
+VISUAL_EVIDENCE: VERIFIED
+REGRESSION_EVIDENCE: VERIFIED
+AUDITED_SOURCE_COMMIT: d6c3ccfcaaae3b8a793f52946155455c2d7333a1
+
+## 2026-12-06 — D18 Phase 3 exact-source sign-off
+
+[Whole-app independent review v0.1.14](docs/whole-app-reaudit-v0.1.14.md) records current state-owner coverage (56 Kotlin, 18 resource XML, manifest, three notices), source comparison, adversarial chains, findings and actual visual review. [CI #213](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/47661002723) SUCCESS on `d6c3ccfcaaae3b8a793f52946155455c2d7333a1`: compile/Room/lint, exact 209/209 JVM, 41+31+1/73 native, nine recovery stages, calibrated launch and both physical swipes. All 165 actual WebPs decoded and visually reviewed (152 official +13 supplemental); no new actionable defect confirmed. D18 CLOSED, Phases 1–3 PASS, no open blocking findings. Physical endpoint selected samples have tolerance-bounded edge traces, final recorded frame passes; right guest cadence uneven, 653ms elapsed, left 367ms. No uniform 300ms wall-clock, Samsung or large real-catalog performance claim. Fresh v0.1.13 baseline digest and candidate absence confirmed. Signed release still requires mechanical current-main gate, actual pinned prior download, signer/install/upgrade and asset verification. No APK produced yet.
 
 ## v0.1.14 — D18 focused field finding and initial source correction (2026-12-06)
 
