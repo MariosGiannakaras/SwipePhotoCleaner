@@ -1,5 +1,10 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-06 — D18 field Swipe refinement
+
+Supersedes D15's earlier-fade/travel balance, not the underlying behavior. The full-size opaque direct card retains moving text, with actual image-bounded top gradient (letterbox stays neutral), stable trailing label close to the fitted image, gradually rounded corners, and a subtler defocus overlay on the sharp next image. During the accepted 300 ms exit, travel carries bounded same-direction release velocity and alpha declines more gradually (61.25% at midpoint rather than 25%). The frozen outgoing bitmap and metadata retire together. Native controls remain semantically disabled during persistence but avoid brief full-chrome grey flashes for previously available actions. Keep photo-only viewport unchanged, reserve consistent video metadata/control height in mixed-media mode, no decorative entrance or animated count. No new UI controls or changed decision/consent behavior. Implementation needs actual physical-frame and mixed-aspect verification.
+
+
 ## 2026-12-05 — D17 approved extended startup animation
 
 Based on the user's `SwipePhotoCleaner_Startup_Android.zip` idea, retain the established existing app icon rather than importing a different drawing. Centered white photo stays stable; the two colored cards fan from behind it 0–700 ms, two outward arrows draw 400–1400 ms, their stroke opacity settles into the exact final icon at 1700 ms. Native system logo exits with the existing lift/scale/fade style over 300 ms; four Home groups still enter after actual removal. Use only the remaining native icon animation time if content is ready early (bounded, never a new activity or second splash); no post-motion artificial pause. Disabled animations, interrupted/restored entries and API 30 keep their existing fallback. The source-derived frame review is illustrative, not Android execution evidence.

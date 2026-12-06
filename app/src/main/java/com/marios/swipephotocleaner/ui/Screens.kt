@@ -1105,6 +1105,8 @@ internal fun SortDeckScreen(
     var cursorAttempt by remember(modeKey) { mutableIntStateOf(0) }
     var localQueued by remember(modeKey) { mutableStateOf(setOf<String>()) }
     var isCommitting by remember(modeKey) { mutableStateOf(false) }
+    var decisionCommit by remember(modeKey) { mutableStateOf(false) }
+    var retiringPhoto by remember(modeKey, permissionRevision) { mutableStateOf<GalleryPhoto?>(null) }
     LaunchedEffect(modeKey, scopeReady, cursorAttempt) {
         cursorLoaded = false
         cursorFailed = false
@@ -1176,14 +1178,21 @@ internal fun SortDeckScreen(
         remaining.filter { scope.containsFolder(it.volume, it.path) }
     }
     val similarityOptions = remember(baseOptions) { baseOptions.filter { it.kind == MediaKind.PHOTO } }
-    val similarityEligible = remember(similarityOptions) { similarityOptions.toHashSet() }
+    // Only the open similarity sheet needs the expensive membership set.
+    val similarityEligible = remember(showSimilarity, similarityOptions) {
+        if (showSimilarity) similarityOptions.toHashSet() else emptySet()
+    }
     val options = remember(baseOptions, groupPhotos, scope.order) {
         val items = if (groupPhotos == null) baseOptions else baseOptions.filter { it in groupPhotos }
         if (scope.order == SortOrder.NEWEST) items else items.sortedWith(
             compareByDescending<GalleryPhoto> { it.sortKey(scope.order).captureMs }
                 .thenByDescending { it.id }.thenByDescending { it.volume })
     }
-    val albums = remember(visibleSources, remaining, scope.includeSubfolders) { sourceAlbums(visibleSources, remaining, scope.includeSubfolders) }
+    // Exact album aggregates are only needed for a visible sheet or a selected label.
+    val needsAlbums = showAlbums || scope.folders.size == 1
+    val albums = remember(needsAlbums, visibleSources, remaining, scope.includeSubfolders) {
+        if (needsAlbums) sourceAlbums(visibleSources, remaining, scope.includeSubfolders) else emptyList()
+    }
     // Show exact current classifications plus verified historical work for
     // this scope. A moved photo still visible here counts only once.
     val pendingByUri = remember(pending) { pending.associateBy { it.photoUri } }
@@ -1281,6 +1290,7 @@ internal fun SortDeckScreen(
         }
         val nextCursor = next?.let { it.sortKey(scope.order) } ?: SortCursor.END
         isCommitting = true
+        decisionCommit = true
         localQueued = localQueued + photo.uri.toString()
         anchor = nextCursor
         // Room commits the decision and cursor atomically. Roll back optimistic UI on failure.
@@ -1289,6 +1299,7 @@ internal fun SortDeckScreen(
                 localQueued = localQueued - photo.uri.toString()
                 anchor = photo.sortKey(scope.order)
             }
+            decisionCommit = false
             isCommitting = false
         }
         return true
@@ -1302,7 +1313,20 @@ internal fun SortDeckScreen(
         }
     }
     val pendingCount = queues.sumOf { it.second }
-    val canUndo = undoEvent != null && undoBelongsToMode(undoEvent.modeKey, baseMode) && !isCommitting
+    val undoAvailable = undoEvent != null && undoBelongsToMode(undoEvent.modeKey, baseMode)
+    val canUndo = undoAvailable && !isCommitting
+    // Preserve the normal appearance across brief decision persistence only;
+    // native enabled semantics and all actual input guards remain unchanged.
+    val holdChrome = decisionCommit || retiringPhoto != null
+    val tonal = MaterialTheme.colorScheme
+    val stableTonal = ButtonDefaults.filledTonalButtonColors(
+        disabledContainerColor = tonal.secondaryContainer,
+        disabledContentColor = tonal.onSecondaryContainer
+    )
+    val defaultTonal = ButtonDefaults.filledTonalButtonColors()
+    val filterAvailable = !scopeSaving && cursorLoaded
+    val sourceAvailable = filterAvailable && scopeGalleryReady
+    val similarityAvailable = sourceAvailable && (activeGroup != null || similarityOptions.size > 1)
     fun undo(event: DecisionEvent) {
         isCommitting = true
         viewModel.undoLast(event, permissionRevision) { result ->
@@ -1357,7 +1381,10 @@ internal fun SortDeckScreen(
                     style = MaterialTheme.typography.bodySmall)
             }
             Box {
-                FilledTonalIconButton(enabled = !isCommitting, onClick = {
+                FilledTonalIconButton(enabled = !isCommitting, colors = if (holdChrome)
+                    IconButtonDefaults.filledTonalIconButtonColors(disabledContainerColor = tonal.secondaryContainer,
+                        disabledContentColor = tonal.onSecondaryContainer)
+                    else IconButtonDefaults.filledTonalIconButtonColors(), onClick = {
                     if (pendingTrash) onReview(null, true) else showQueues = true
                 }, modifier = Modifier.size(48.dp).testTag("sortPending")) {
                     BadgedBox(badge = {
@@ -1385,7 +1412,8 @@ internal fun SortDeckScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             itemVerticalAlignment = Alignment.CenterVertically) {
             Box {
-                FilledTonalButton(enabled = !isCommitting && !scopeSaving && cursorLoaded,
+                FilledTonalButton(enabled = !isCommitting && filterAvailable,
+                    colors = if (holdChrome && filterAvailable) stableTonal else defaultTonal,
                     onClick = { showDates = true },
                     modifier = Modifier.testTag("sortTimeFilter"),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
@@ -1413,7 +1441,8 @@ internal fun SortDeckScreen(
                 }
             }
             Box {
-                FilledTonalButton(enabled = !isCommitting && !scopeSaving && cursorLoaded,
+                FilledTonalButton(enabled = !isCommitting && filterAvailable,
+                    colors = if (holdChrome && filterAvailable) stableTonal else defaultTonal,
                     onClick = { showTypes = true },
                     modifier = Modifier.testTag("sortMediaTypeFilter"),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
@@ -1445,8 +1474,8 @@ internal fun SortDeckScreen(
                 ) { Text(if (canCompare) "Compare A/B" else "Compare (2+ needed)") }
             }
             if (scope.mediaType != MediaTypeFilter.VIDEOS) FilledTonalButton(
-                enabled = !isCommitting && !scopeSaving && cursorLoaded && scopeGalleryReady &&
-                    (activeGroup != null || similarityOptions.size > 1),
+                enabled = !isCommitting && similarityAvailable,
+                colors = if (holdChrome && similarityAvailable) stableTonal else defaultTonal,
                 onClick = { if (activeGroup != null) { activeGroup = null; groupState.closeComparison() } else { scanPhotos = similarityOptions; showSimilarity = true } },
                 modifier = Modifier.testTag("sortSimilarPhotos"),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
@@ -1474,18 +1503,18 @@ internal fun SortDeckScreen(
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (pair?.isSingleDestination() == true) {
-                Text("←", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("←", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(folderDisplayName(pair.leftPath, aliases), Modifier.weight(1f), maxLines = 1,
                     overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("→", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("→", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
             Text("← " + (pair?.leftPath?.let { folderDisplayName(it, aliases) } ?: "Trash"),
                 Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text((pair?.rightPath?.let { folderDisplayName(it, aliases) } ?: "Keep") + " →",
                 Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
-                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().background(PhotoStage)) {
@@ -1502,6 +1531,7 @@ internal fun SortDeckScreen(
                     onPrevious = { previous?.let { rememberPhoto(it) } == true },
                     previousPhoto = previous,
                     keepTrashMode = pair == null,
+                    onRetiringPhoto = { retiringPhoto = it },
                     onInfo = { photo ->
                         if (!isCommitting && viewModel.isGalleryPhotoCurrent(photo, permissionRevision))
                             infoPhoto = photo
@@ -1570,15 +1600,21 @@ internal fun SortDeckScreen(
                 )
             }
         }
-        current?.let { photo ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        // Retirement metadata belongs to the current authorized/ready deck only.
+        (retiringPhoto ?: current)?.takeIf {
+            scopeReady && cursorLoaded && !cursorFailed && scopeGalleryReady && !scopeSaving
+        }?.let { photo ->
+            // Reserve the video action height only in the mixed/media filter,
+            // so changing media kind cannot resize the gesture viewport.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                .heightIn(min = if (scope.mediaType == MediaTypeFilter.ALL) 48.dp else 0.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(if (photo.size > 0L) Formatter.formatShortFileSize(context, photo.size) else "Size unknown",
                     Modifier.weight(1f).padding(vertical = 3.dp),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (photo.kind == MediaKind.VIDEO) {
-                    TextButton(enabled = !isCommitting, onClick = {
-                        if (viewModel.isGalleryPhotoCurrent(photo, permissionRevision)) playingVideo = photo
+                    TextButton(enabled = !isCommitting && retiringPhoto == null, onClick = {
+                        if (retiringPhoto == null && viewModel.isGalleryPhotoCurrent(photo, permissionRevision)) playingVideo = photo
                     }) { Text("Play video" + (photo.durationMs?.let { " · " + durationLabel(it) } ?: "")) }
                 }
             }
@@ -1595,14 +1631,15 @@ internal fun SortDeckScreen(
                 colors = IconButtonDefaults.iconButtonColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    disabledContainerColor = if (holdChrome && undoAvailable) tonal.surfaceContainerHigh else tonal.surfaceContainerLow,
+                    disabledContentColor = if (holdChrome && undoAvailable) tonal.onSurface else tonal.onSurface.copy(alpha = 0.38f)
                 ),
                 modifier = Modifier.size(48.dp)
             ) { Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo") }
             Spacer(Modifier.width(12.dp))
             FilledTonalButton(onClick = { showAlbums = true },
-                enabled = !isCommitting && !scopeSaving && cursorLoaded && scopeGalleryReady,
+                enabled = !isCommitting && sourceAvailable,
+                colors = if (holdChrome && sourceAvailable) stableTonal else defaultTonal,
                 modifier = Modifier.weight(1f).testTag("sortSourceAlbums")) {
                 Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -1610,7 +1647,9 @@ internal fun SortDeckScreen(
                 Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
             }
             Box {
-                IconButton(onClick = { showDecisionMenu = true }, enabled = !isCommitting) {
+                IconButton(onClick = { showDecisionMenu = true }, enabled = !isCommitting,
+                    colors = if (holdChrome) IconButtonDefaults.iconButtonColors(disabledContentColor = tonal.onSurfaceVariant)
+                    else IconButtonDefaults.iconButtonColors()) {
                     Icon(Icons.Default.MoreVert, contentDescription = "Local decisions")
                 }
                 DropdownMenu(showDecisionMenu, onDismissRequest = { showDecisionMenu = false }) {

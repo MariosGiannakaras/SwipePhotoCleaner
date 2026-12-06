@@ -19,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -61,7 +63,7 @@ class SwipeReleaseDeviceTest {
         ownedFixtures.forEach { runCatching { resolver.delete(it, null, null) } }
     }
 
-    private fun decodedFixture(name: String, shade: Int): GalleryPhoto {
+    private fun decodedFixture(name: String, shade: Int, imageWidth: Int = 320, imageHeight: Int = 560): GalleryPhoto {
         val resolver = InstrumentationRegistry.getInstrumentation().targetContext.contentResolver
         val path = "Pictures/SwipePhotoCleanerIdentity/"
         val uri = requireNotNull(resolver.insert(
@@ -74,7 +76,7 @@ class SwipeReleaseDeviceTest {
             }
         ))
         ownedFixtures += uri
-        val bitmap = Bitmap.createBitmap(320, 560, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(imageWidth, imageHeight, Bitmap.Config.ARGB_8888)
         try {
             bitmap.eraseColor(shade)
             resolver.openOutputStream(uri, "w")!!.use {
@@ -105,10 +107,11 @@ class SwipeReleaseDeviceTest {
 
     @Test fun acceptedSwipeRetainsOverlayUntilReleaseEndsIncludingLastPhoto() {
         val first = decodedFixture("animation-blue.jpg", android.graphics.Color.BLUE)
-        val second = decodedFixture("animation-yellow.jpg", android.graphics.Color.YELLOW)
+        val second = decodedFixture("animation-yellow.jpg", android.graphics.Color.YELLOW, 560, 320)
         val current = mutableStateOf<GalleryPhoto?>(first)
         val next = mutableStateOf<GalleryPhoto?>(second)
         var accepted = 0
+        var retiring: GalleryPhoto? = null
         fun accept(): Boolean {
             accepted++
             current.value = next.value
@@ -127,6 +130,7 @@ class SwipeReleaseDeviceTest {
                     onNext = { false },
                     onPrevious = { false },
                     modifier = Modifier.fillMaxSize().testTag("release-deck"),
+                    onRetiringPhoto = { retiring = it },
                     emptyContent = {
                         Text("No photos to sort", Modifier.align(Alignment.Center), color = Color.White)
                     }
@@ -135,6 +139,7 @@ class SwipeReleaseDeviceTest {
         }
         waitForDecoded(2)
         fun release(right: Boolean, label: String, emptyAfter: Boolean) {
+            val outgoing = current.value
             compose.mainClock.autoAdvance = false
             try {
                 compose.onNodeWithTag("release-deck").performTouchInput {
@@ -145,6 +150,7 @@ class SwipeReleaseDeviceTest {
                 // Advance only a few animation frames, not the complete exit.
                 compose.mainClock.advanceTimeBy(48)
                 compose.onNodeWithText(label).assertExists()
+                compose.runOnIdle { assertEquals(outgoing, retiring) }
                 compose.mainClock.advanceTimeBy(400)
                 compose.onAllNodesWithText(label).assertCountEquals(0)
                 compose.onAllNodesWithText("No photos to sort")
@@ -153,10 +159,32 @@ class SwipeReleaseDeviceTest {
                 compose.mainClock.autoAdvance = true
             }
             compose.waitForIdle()
+            compose.runOnIdle { assertEquals(null, retiring) }
         }
         release(right = true, label = "Right destination", emptyAfter = false)
         compose.runOnIdle { assertEquals(1, accepted) }
         waitForDecoded(1)
+        // Actual held landscape: directional tint must not stain the top letterbox.
+        val deck = compose.onNodeWithTag("release-deck")
+        deck.performTouchInput {
+            down(Offset(width * .78f, height * .52f))
+            moveTo(Offset(width * .45f, height * .52f), delayMillis = 180)
+        }
+        compose.waitForIdle()
+        val pixels = deck.captureToImage().toPixelMap()
+        val neutral = pixels[(pixels.width * .20f).toInt(), (pixels.height * .12f).toInt()]
+        assertTrue("Landscape letterbox must stay neutral: $neutral", neutral.red < .15f && neutral.green < .15f && neutral.blue < .15f)
+        // Sample near the top of the fitted landscape image, away from title/edges.
+        val fit = requireNotNull(com.marios.swipephotocleaner.core.swipeImageBounds(
+            pixels.width.toFloat(), pixels.height.toFloat(), 560, 320))
+        val tinted = pixels[(pixels.width * .20f).toInt(), (fit.top + fit.height * .20f).toInt()]
+        assertTrue("Landscape photo should still show the direction tint: $tinted", tinted.red > .45f && tinted.red - tinted.green > .10f)
+        deck.performTouchInput {
+            moveTo(Offset(width * .78f, height * .52f), delayMillis = 180)
+            up()
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(1, accepted); assertEquals(null, retiring) }
         release(right = false, label = "Left destination", emptyAfter = true)
         compose.runOnIdle {
             assertEquals(2, accepted)

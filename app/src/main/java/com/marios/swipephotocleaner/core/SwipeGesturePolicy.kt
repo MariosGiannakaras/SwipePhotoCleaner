@@ -67,21 +67,44 @@ fun swipeCardExitDistance(width: Float, height: Float): Float {
  * the uncommitted drag always retains full opacity. */
 internal const val SWIPE_RELEASE_MS = 300
 
-// Release progress is linear in time; initially keep more of the departing
-// card in the viewport while reducing its opacity. There is no hold phase.
-internal fun swipeReleaseTravel(progress: Float): Float {
+// Keep release travel continuous and monotonic. A held drag starts promptly;
+// a same-direction flick carries bounded momentum without changing classification.
+internal fun swipeReleaseSlope(start: Float, end: Float, velocityPxPerSecond: Float): Float {
+    val distance = end - start
+    if (!distance.isFinite() || abs(distance) < 1f || !velocityPxPerSecond.isFinite()) return .8f
+    val aligned = velocityPxPerSecond / distance * (SWIPE_RELEASE_MS / 1000f)
+    return aligned.coerceIn(.8f, 1.35f)
+}
+
+internal fun swipeReleaseTravel(progress: Float, initialSlope: Float = .8f): Float {
     val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
-    return p * (.35f + .65f * p)
+    val slope = if (initialSlope.isFinite()) initialSlope.coerceIn(.8f, 1.35f) else .8f
+    return p * (1f + (slope - 1f) * (1f - p))
 }
 
 internal fun swipeDepartureOpacity(progress: Float): Float {
-    val remaining = if (progress.isFinite()) 1f - progress.coerceIn(0f, 1f) else 1f
-    return remaining * remaining
+    val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+    // Keep the image legible rather than revealing a second image too early.
+    return (1f - p * (.55f + .45f * p)).coerceIn(0f, 1f)
 }
 
-/** Interactively reveal a softly defocused next card. The bounded radius
- * follows the drag and returns to zero at rest or during accepted release. */
+/** A static low-resolution decorative blur over the exact sharp neighbor.
+ * Animate only its alpha, not the radius or allocation on each drag frame. */
 internal const val SWIPE_NEXT_BLUR_DP = 6f
+internal const val SWIPE_NEXT_DEFOCUS_MAX_ALPHA = .52f
+
+/** Physical fitted image bounds, matching the centered ContentScale.Fit canvas.
+ * Letterbox pixels are neutral and never part of the directional gradient. */
+internal data class SwipeImageBounds(val left: Float, val top: Float, val width: Float, val height: Float)
+internal fun swipeImageBounds(viewWidth: Float, viewHeight: Float, imageWidth: Int, imageHeight: Int): SwipeImageBounds? {
+    if (!viewWidth.isFinite() || !viewHeight.isFinite() || viewWidth <= 0f || viewHeight <= 0f ||
+        imageWidth <= 0 || imageHeight <= 0) return null
+    val fit = min(viewWidth / imageWidth, viewHeight / imageHeight)
+    val width = imageWidth * fit
+    val height = imageHeight * fit
+    return SwipeImageBounds((viewWidth - width) / 2f, (viewHeight - height) / 2f, width, height)
+}
+
 // Bound the decorative effect's raster by the physical blur radius. At
 // small radii retain finer sampling; at a fully accepted swipe the radius
 // safely allows a quarter-size plane (1/16 pixels). The exact sharp image
@@ -99,9 +122,9 @@ internal fun swipeDefocusRasterExtent(extent: Int, radiusPx: Float): Int {
 internal fun swipeDefocusRasterRadius(radius: Float, extent: Int): Float =
     if (!radius.isFinite() || radius <= 0f || extent <= 0) 0f
     else radius * swipeDefocusRasterExtent(extent, radius).toFloat() / extent
-internal fun swipeNeighborBlur(offsetX: Float, width: Float): Float =
+internal fun swipeNeighborDefocus(offsetX: Float, width: Float): Float =
     if (!offsetX.isFinite() || !width.isFinite() || width <= 0f) 0f
-    else SWIPE_NEXT_BLUR_DP * (abs(offsetX) / (width * .20f)).coerceIn(0f, 1f)
+    else SWIPE_NEXT_DEFOCUS_MAX_ALPHA * swipeChoiceOpacity(offsetX, width)
 
 /** Blend a single bounded defocused layer back onto the sharp decoded image.
  * The release must not rebuild its GPU blur effect on every frame. */

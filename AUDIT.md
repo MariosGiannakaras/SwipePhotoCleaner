@@ -1,12 +1,30 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-WHOLE_APP_REAUDIT: VERIFIED
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: febd91140c02fc30dbc0a322810d53f2a09a3941
+AUDIT_STATUS: PENDING
+WHOLE_APP_REAUDIT: PENDING
+OPEN_BLOCKING_FINDINGS: 1
+RUNTIME_EVIDENCE: INCOMPLETE
+VISUAL_EVIDENCE: INCOMPLETE
+REGRESSION_EVIDENCE: INCOMPLETE
+AUDITED_SOURCE_COMMIT: NOT_RUN
+
+## v0.1.14 — D18 focused field finding and initial source correction (2026-12-06)
+
+D18 HIGH (core repeated interaction): 25.35 s device recording inspected frame by frame: ~1.580–1.647 s hard visible handoff, ~22.117 s two-image ghosting, disproportionate landscape letterbox tint, metadata/badge and control-state changes during releases. Exact pointer-up timestamps, installed version and OEM/frame-clock cause not established by video alone. Current source had 25% retiring opacity at half progress, 33.75% travel and no velocity handoff; full-viewport tint and fully opaque decorative blur; optimistic cursor updated metadata before visual retirement; per-commit chrome disabled style and expensive unopened album/similarity membership work. Implemented bounded velocity travel (no classification change), 61.25% midpoint alpha, fixed 6dp decorative effect with at most .52 alpha, neutral fitted-image letterbox and larger attached labels, frozen retirement bitmap/metadata, brief stable chrome with actual input guards, conditional aggregate building. Existing motion, cancel, queue and data-safety gates unchanged. Extend existing unit and device methods to assert curve, fit bounds, mixed-aspect actual held pixels, cancellation and retiring identity; no test inventory count or visual labels altered. Required: version/release-baseline preflight, changed-source detailed pre-CI audit, exact integrated CI (#212 is historical), independent physical/blend and whole-app review. No new APK or device claim yet. The user's recording is not stored in Git or CI.
+
+
+### D18 checkpoint — changed-scope pre-CI review and release-chain preflight
+
+| Boundary | Causal review / source correction | Evidence still required |
+|---|---|---|
+| Pointer arbitration and decision identity | Exact distance-only 22% horizontal acceptance and existing axis lock preserved. Velocity only affects a bounded accepted exit or inward cancel; no velocity-only choice. Multi-touch, zoom, stale callbacks, unreadable image, rejected queue and pointer cancellation retain the previous guards. | Exact JVM and native gesture/persistence tests; both physical releases. |
+| Retiring card and viewport | Outgoing bitmap/identity retained until departure cleanup, including last card and vertical browsing; title/tint remain attached, neutral letterbox. Mixed-mode footer reserves video action height; permission/mode keyed retirement and readiness gate prevent stale footer identity. Existing frame-clock and system duration scale remain authoritative. | Controlled clock, held landscape pixels, cancel, empty-deck, reduced scale, large-font and actual visual review. |
+| Room/post-action/UI | Existing optimistic cursor and localQueued rollback, actual isCommitting guards, undo membership, consent boundary, physical move/trash and schema unchanged. Only visual disabled colors are held briefly for controls that otherwise could be enabled. Video playback cannot launch from a retiring footer. | Existing cross-mode, restart, failure, permission and recovery lanes. |
+| Large gallery and other routes | Source album aggregation deferred unless sheet or single selected label needs it; similarity eligible set materialized only for open sheet with live membership check. No indexing, scan contents, exclusions, sort order, routes, model or permissions changed. | Actual timing/memory on large catalog is unmeasured; album and similarity regression tests still necessary. |
+| Release inputs | Candidate 0.1.14/code 15, unchanged Room schema 13. Both release workflows, signer, upgrade harness, instrumented stage/verify markers and mocks reconcile to previously distributed v0.1.13/code 14. Prior tag e247d8d60067251cc07e2e80c799ceac54864025 verified through remote refs; APK digest pinned from last verified publication 61ba679c7543f969aeb98385bc45e2a7042845ef6854c0bc7152f767715f09b9. Candidate tag absent; no release attempted. | Fresh exact-source release preflight only after Phase 3; actual upgrade and signing remain NOT_RUN. |
+
+Local host suites: 164/164 PASS (14 suites), including existing motion/evidence, upgrade/signer/manifest agreement, source inventory and audit-gate regressions. Initial manifest pin check identified stale versionCode assertions in both native upgrade methods; corrected both, preserving schema 13, and manifest suite re-passed 19/19. Bash and Python syntax, whitespace and source call-site review passed. No local Kotlin, Gradle or Android SDK; compilation/JVM/connected/lint and physical/visual review NOT_RUN. These host checks validate the evidence harnesses and source contracts, not actual Android rendering. Full required pre-CI audit and runtime gates remain pending. Direct main update was denied by execution authorization before compilation; only isolated swipe-d18-refinement work branch is eligible for preservation, no CI/release ref advance.
+
 
 ## v0.1.13 — CI #212 and independent whole-app sign-off PASS (2026-12-05)
 

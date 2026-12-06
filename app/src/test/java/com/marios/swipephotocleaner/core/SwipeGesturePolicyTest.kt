@@ -86,15 +86,15 @@ class SwipeGesturePolicyTest {
     @Test fun acceptedReleaseFadesAndRefocusesTogetherWithoutChangingGesturePolicy() {
         for (width in listOf(320f, 1080f, 1920f)) {
             for (sign in listOf(-1f, 1f)) {
-                assertEquals(0f, swipeNeighborBlur(0f, width), 0f)
-                assertEquals(3f, swipeNeighborBlur(.10f * width * sign, width), .00001f)
-                val radius = swipeNeighborBlur(.30f * width * sign, width)
-                assertEquals(SWIPE_NEXT_BLUR_DP, radius, 0f)
+                assertEquals(0f, swipeNeighborDefocus(0f, width), 0f)
+                assertTrue(swipeNeighborDefocus(.10f * width * sign, width) in 0f..SWIPE_NEXT_DEFOCUS_MAX_ALPHA)
+                val radius = swipeNeighborDefocus(.30f * width * sign, width)
+                assertEquals(SWIPE_NEXT_DEFOCUS_MAX_ALPHA, radius, 0f)
                 for (i in 0..100) {
                     val progress = i / 100f
-                    assertEquals((1f - progress) * (1f - progress), swipeDepartureOpacity(progress), .00001f)
+                    assertEquals(1f - progress * (.55f + .45f * progress), swipeDepartureOpacity(progress), .00001f)
                     val travel = swipeReleaseTravel(progress)
-                    assertTrue(travel in 0f..progress)
+                    assertTrue(travel in 0f..1f)
                     if (i > 0) {
                         val previous = (i - 1) / 100f
                         assertTrue(travel > swipeReleaseTravel(previous))
@@ -107,6 +107,29 @@ class SwipeGesturePolicyTest {
                 assertEquals(SwipeRelease.CANCEL, SwipeGesturePolicy.classify(.18f * width * sign, 0f, width, 2400f))
             }
         }
+        // Pure geometry: portrait, tall, landscape, square, and panorama.
+        for ((w, h) in listOf(320 to 560, 560 to 320, 1000 to 1000, 4000 to 100)) {
+            val bounds = requireNotNull(swipeImageBounds(1080f, 1800f, w, h))
+            assertTrue(bounds.left >= -0.001f && bounds.top >= -0.001f)
+            assertEquals(1080f, bounds.width + bounds.left * 2f, .001f)
+            assertEquals(1800f, bounds.height + bounds.top * 2f, .001f)
+            assertEquals(w.toFloat() / h, bounds.width / bounds.height, .001f)
+        }
+        assertEquals(null, swipeImageBounds(0f, 1000f, 320, 560))
+        assertEquals(null, swipeImageBounds(1000f, 1000f, 0, 560))
+        for (sign in listOf(-1f, 1f)) {
+            val start = 300f * sign
+            val end = 1100f * sign
+            assertEquals(.8f, swipeReleaseSlope(start, end, -2000f * sign), 0f)
+            assertEquals(1.35f, swipeReleaseSlope(start, end, 9000f * sign), 0f)
+            val slope = swipeReleaseSlope(start, end, 3000f * sign)
+            assertTrue(slope in .8f..1.35f)
+            for (i in 1..100) {
+                val progress = i / 100f
+                assertTrue(swipeReleaseTravel(progress, slope) > swipeReleaseTravel((i - 1) / 100f, slope))
+            }
+        }
+        assertEquals(.8f, swipeReleaseSlope(100f, 100f, 200f), 0f)
         for (extent in listOf(1, 2, 3, 4, 319, 540, 1080, 2401, Int.MAX_VALUE)) {
             for ((radius, divisor) in listOf(.5f to 1, 2.99f to 1, 3f to 2,
                 5.99f to 2, 6f to 4, 7.875f to 4, 16f to 4)) {
@@ -128,10 +151,11 @@ class SwipeGesturePolicyTest {
         assertEquals(0f, swipeReleaseTravel(-1f), 0f)
         assertEquals(1f, swipeReleaseTravel(2f), 0f)
         assertEquals(0f, swipeReleaseTravel(Float.NaN), 0f)
-        assertEquals(.25f, swipeDepartureOpacity(.5f), 0f)
-        assertEquals(.3375f, swipeReleaseTravel(.5f), .00001f)
-        assertEquals(0f, swipeNeighborBlur(Float.NaN, 1080f), 0f)
-        assertEquals(0f, swipeNeighborBlur(100f, 0f), 0f)
+        assertEquals(.6125f, swipeDepartureOpacity(.5f), .00001f)
+        assertEquals(.45f, swipeReleaseTravel(.5f), .00001f)
+        assertEquals(.5875f, swipeReleaseTravel(.5f, 1.35f), .00001f)
+        assertEquals(0f, swipeNeighborDefocus(Float.NaN, 1080f), 0f)
+        assertEquals(0f, swipeNeighborDefocus(100f, 0f), 0f)
         assertEquals(1f, swipeDepartureOpacity(Float.NaN), 0f)
         assertEquals(0f, swipeReleaseDefocusOpacity(Float.NaN), 0f)
         assertEquals(1f, swipeReleaseDefocusOpacity(-1f), 0f)

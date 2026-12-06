@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 
 private enum class PhotoGesture { CANCEL, TAP, SWIPE, TRANSFORM, DELEGATE }
 
@@ -21,7 +22,7 @@ internal suspend fun PointerInputScope.detectPhotoGestures(
     delegateFitDrag: Boolean,
     onSwipeStart: () -> Unit = {},
     onSwipeMotion: (Offset) -> Unit = {},
-    onSwipeRelease: () -> Unit = {},
+    onSwipeRelease: (Offset) -> Unit = {},
     onSwipeCancel: () -> Unit = {},
     onSwipeInterrupted: () -> Unit = {},
     onTransform: (Offset, Float, Offset) -> Unit,
@@ -101,6 +102,8 @@ internal suspend fun PointerInputScope.detectPhotoGestures(
         var swipeActive = action == PhotoGesture.SWIPE
         var firstSwipeDelta = swipeActive
         var released = false
+        val velocity = VelocityTracker()
+        if (swipeActive) velocity.addPosition(down.uptimeMillis, down.position)
         if (swipeActive) onSwipeStart()
         try {
             while (canStart()) {
@@ -111,7 +114,11 @@ internal suspend fun PointerInputScope.detectPhotoGestures(
                     event.changes.forEach { it.consume() }
                     if (swipeActive) {
                         released = true
-                        onSwipeRelease()
+                        event.changes.firstOrNull { it.id == down.id }?.let {
+                            velocity.addPosition(it.uptimeMillis, it.position)
+                        }
+                        val speed = velocity.calculateVelocity()
+                        onSwipeRelease(Offset(speed.x, speed.y))
                     }
                     break
                 }
@@ -124,6 +131,7 @@ internal suspend fun PointerInputScope.detectPhotoGestures(
                 if (swipeActive) {
                     val change = event.changes.firstOrNull { it.id == down.id && it.pressed }
                         ?: break
+                    velocity.addPosition(change.uptimeMillis, change.position)
                     val delta = if (firstSwipeDelta) {
                         firstSwipeDelta = false
                         val total = change.position - down.position
