@@ -426,8 +426,11 @@ internal fun SimilaritySheet(
                                     if (onGroup != null) FilledTonalButton(
                                         enabled = eligibleCount >= 2,
                                         onClick = { onGroup(group) },
-                                        modifier = Modifier.weight(1f).testTag("similaritySort:${group.id}")) {
-                                        Text(if (group.kind == SimilarityKind.BURST) "Sort individually" else "Sort group")
+                                        modifier = Modifier.weight(1f).testTag("similaritySort:${group.id}"),
+                                        contentPadding = if (group.kind == SimilarityKind.BURST)
+                                            PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                                        else ButtonDefaults.ContentPadding) {
+                                        Text(if (group.kind == SimilarityKind.BURST) "Sort frames" else "Sort group")
                                     }
                                 }
                             }
