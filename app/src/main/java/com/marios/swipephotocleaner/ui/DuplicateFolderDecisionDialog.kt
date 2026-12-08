@@ -9,13 +9,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.data.DuplicateFolderPair
 import com.marios.swipephotocleaner.data.hasQueueIdentity
 
 /** Four explicit choices; every affected exact copy is named by its source
  * pair. The mixed decisions are saved together, with no direct file mutation. */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun DuplicateFolderDecisionDialog(pair: DuplicateFolderPair, actions: ComparisonActions, onClose: () -> Unit) {
     var choice by remember(pair) { mutableStateOf<Pair<Boolean, Boolean>?>(null) }
@@ -50,8 +54,8 @@ internal fun DuplicateFolderDecisionDialog(pair: DuplicateFolderPair, actions: C
                 Text("Second: ${pair.second.path} · ${pair.second.volume} (${pair.secondCount} photos)")
                 Text("${pair.exactSets.size} groups of byte-identical photos. Only matching copies in these two folders are affected.",
                     style = MaterialTheme.typography.bodySmall)
-                options.forEach { (value, label) ->
-                    Row(Modifier.fillMaxWidth().selectable(selected = value == choice, enabled = !busy,
+                options.forEachIndexed { index, (value, label) ->
+                    Row(Modifier.fillMaxWidth().testTag("duplicateKeep:$index").semantics { testTagsAsResourceId = true }.selectable(selected = value == choice, enabled = !busy,
                         role = Role.RadioButton, onClick = { choice = value; failed = false }),
                         verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = value == choice, enabled = !busy, onClick = null)
@@ -73,7 +77,7 @@ internal fun DuplicateFolderDecisionDialog(pair: DuplicateFolderPair, actions: C
         confirmButton = {
             if (saved) TextButton(onClick = { onClose(); if (trashCount > 0) actions.openReview(null, true) }) {
                 Text(if (trashCount > 0) "Review trash" else "Done")
-            } else TextButton(enabled = canApply && !busy, modifier = Modifier.testTag("applyDuplicateFolders"), onClick = {
+            } else TextButton(enabled = canApply && !busy, modifier = Modifier.testTag("applyDuplicateFolders").semantics { testTagsAsResourceId = true }, onClick = {
                 val selected = choice ?: return@TextButton
                 val apply = actions.applyDuplicateFolders ?: return@TextButton
                 busy = true

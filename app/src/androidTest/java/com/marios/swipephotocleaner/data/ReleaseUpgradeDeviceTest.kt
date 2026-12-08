@@ -14,8 +14,8 @@ import org.junit.runner.RunWith
 import java.security.MessageDigest
 
 /**
- * Only runs on the signed v0.1.15 candidate after in-place upgrade.
- * The legacy Java test stages v0.1.14 without candidate dependencies.
+ * Only runs on the signed v0.1.16 candidate after in-place upgrade.
+ * The legacy Java test stages v0.1.15 without candidate dependencies.
  * No release APK includes instrumentation code or synthetic fixture images.
  */
 @RunWith(AndroidJUnit4::class)
@@ -28,10 +28,12 @@ class ReleaseUpgradeDeviceTest {
 
     @Test fun signedUpgradePreservesPairAndPendingPhoto() {
         assertEquals("verify", InstrumentationRegistry.getArguments().getString("spc_release_upgrade"))
-        assertEquals(16L, context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode)
+        assertEquals(17L, context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode)
         assertTrue(pref.contains("uri"))
         runBlocking {
-            val dao = AppDatabase.get(context).dao()
+            val database = AppDatabase.get(context)
+            assertEquals(14, database.openHelper.writableDatabase.version)
+            val dao = database.dao()
             val uri = Uri.parse(requireNotNull(pref.getString("uri", null)))
             val pairId = pref.getLong("pairId", -1)
             assertTrue(pairId > 0)
@@ -55,6 +57,17 @@ class ReleaseUpgradeDeviceTest {
                 status = "completed", updatedAt = pref.getLong("createdAt", -1)),
                 dao.observeOperationHistory().first().single())
             assertTrue(dao.observeUndoEvent().first().isEmpty())
+            val journalId = pref.getLong("journalId", -1)
+            assertTrue(journalId > 0)
+            val historical = requireNotNull(dao.eventFor(journalId))
+            assertEquals(uri.toString(), historical.photoUri)
+            assertEquals("legacy-upgrade-journal", historical.identity)
+            assertEquals("folder", historical.action)
+            assertEquals("pair:$pairId", historical.modeKey)
+            assertEquals(pref.getLong("createdAt", -1), historical.createdAt)
+            assertEquals("undone", historical.state)
+            assertNull(historical.decisionBatchId)
+            assertNull(historical.undoOrderId)
             val pending = dao.allPending().single()
             assertEquals(uri.toString(), pending.photoUri)
             assertEquals(destination, pending.destinationPath)
@@ -75,7 +88,7 @@ class ReleaseUpgradeDeviceTest {
             // Only this fixture exists in the disposable emulator; leave
             // its unchanged state for final release launch evidence.
         }
-        Log.i("SPC_RELEASE_UPGRADE", "RELEASE_UPGRADE_VERIFY_PASS version=16 fixture=preserved")
+        Log.i("SPC_RELEASE_UPGRADE", "RELEASE_UPGRADE_VERIFY_PASS version=17 fixture=preserved")
     }
 
     private data class Metadata(val path: String, val name: String, val size: Long, val modifiedMs: Long)

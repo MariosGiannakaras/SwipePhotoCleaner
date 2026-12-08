@@ -93,12 +93,174 @@ class SimilarityDeviceTest {
             owned.forEach { (uri, bytes) ->
                 assertArrayEquals(bytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
             }
+            verifyGroupedWorkflows(photos, pair, unique, owned)
             // Even a changed member of one atom prevents applying the whole pair.
             requireNotNull(resolver.openOutputStream(b1, "wt")).use { it.write(blue) }
             assertFalse(verifyDuplicateSets(resolver, pair))
         } finally {
             owned.keys.forEach { resolver.delete(it, null, null) }
         }
+    }
+
+    /** Exercise the real Sort and Similarity controls and their actual durable
+     * Room results with the same five provider originals. No system deletion. */
+    private suspend fun verifyGroupedWorkflows(
+        photos: List<GalleryPhoto>, duplicatePair: DuplicateFolderPair, unique: Uri,
+        originals: Map<Uri, ByteArray>
+    ) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val dao = AppDatabase.get(context).dao()
+        val device = UiDevice.getInstance(instrumentation)
+        val burst = burstGroups(photos).single()
+        val burstUris = burst.photos.map { it.uri.toString() }.toSet()
+        val allUris = photos.map { it.uri.toString() }.toSet()
+        val before = dao.allPending().toSet()
+        val prefs = context.getSharedPreferences("sort_scopes", android.content.Context.MODE_PRIVATE)
+        val source = burst.photos.first()
+        val sourceKeys = photos.map { SortScope.folderKey(it.volume, it.path) }.toSet()
+        val pairs = mutableListOf<FolderPair>()
+        fun node(label: String) = requireNotNull(device.wait(Until.findObject(By.text(label)), 30_000)) {
+            "Missing actual grouped UI: $label; " + nativeWindowEvidence("similarity", "duplicate", "sort")
+        }
+        fun tap(tag: String, label: String) {
+            val (x, y) = awaitNativeAction(device, tag, label, enabled = true, timeoutMs = 30_000, stableForMs = 300)
+            assertTrue(device.click(x, y))
+        }
+        fun capture(label: String) {
+            device.waitForIdle()
+            val dir = "/data/local/tmp/SwipePhotoCleanerM07"
+            device.executeShellCommand("mkdir -p $dir")
+            device.executeShellCommand("screencap -p $dir/$label.png")
+            assertTrue(device.executeShellCommand("ls -l $dir/$label.png").contains("$label.png"))
+        }
+        suspend fun setup(label: String, folders: Set<String>): FolderPair {
+            val pair = FolderPair(leftPath = "Pictures/SPCGroupLeft_${System.nanoTime()}/",
+                rightPath = "Pictures/SPCGroupRight_${System.nanoTime()}/", name = label)
+            val id = requireNotNull(dao.savePairWithOrder(pair))
+            return pair.copy(id = id).also {
+                pairs += it
+                assertTrue(prefs.edit().putStringSet("pair:$id:folders", folders).commit())
+            }
+        }
+        fun openPair(pair: FolderPair) {
+            findVisibleListNode(device, "homeList", By.res("pairSort:${pair.id}"), pair.name ?: "Grouped pair").click()
+        }
+        fun readyBounds(uri: Uri): Rect {
+            val tag = "sortPhoto:$uri"
+            val deadline = SystemClock.uptimeMillis() + 30_000
+            var previous: Rect? = null
+            fun inspect(n: AccessibilityNodeInfo): Rect? {
+                if (n.viewIdResourceName == tag && n.refresh() && n.viewIdResourceName == tag &&
+                    n.isVisibleToUser && n.isEnabled && n.stateDescription?.toString() == "Ready to swipe") {
+                    val bounds = Rect()
+                    n.getBoundsInScreen(bounds)
+                    if (!bounds.isEmpty && bounds.left >= 0 && bounds.right <= device.displayWidth &&
+                        bounds.top >= 0 && bounds.bottom <= device.displayHeight) return bounds
+                }
+                for (i in 0 until n.childCount) {
+                    val child = n.getChild(i) ?: continue
+                    try { inspect(child)?.let { return it } } finally { child.recycle() }
+                }
+                return null
+            }
+            do {
+                val root = freshNativeRoot(instrumentation.uiAutomation)
+                val bounds = try { root?.let(::inspect) } finally { root?.recycle() }
+                if (bounds != null && bounds == previous) return bounds
+                previous = bounds
+                SystemClock.sleep(150)
+            } while (SystemClock.uptimeMillis() < deadline)
+            error("Burst representative did not become swipe ready: " + nativeWindowEvidence("sortPhoto:"))
+        }
+        try {
+            val first = setup("Burst native validation", setOf(SortScope.folderKey(source.volume, source.path)))
+            val second = setup("Duplicates native validation", sourceKeys)
+            val representative = sortGallery(burst.photos).first()
+            ActivityScenario.launch(MainActivity::class.java).use {
+                openPair(first)
+                node("Burst · 3 photos")
+                node("Swipe sorts all 3")
+                readyBounds(representative.uri)
+                capture("sort-burst-card")
+                tap("sortBurstOpen", "Review individually")
+                requireNotNull(device.wait(Until.findObject(By.textStartsWith("Burst shots · 3 remaining")), 30_000))
+                assertFalse(device.hasObject(By.res("sortBurstOpen")))
+                tap("sortSimilarPhotos", "Clear group")
+                node("Burst · 3 photos")
+                val bounds = readyBounds(representative.uri)
+                assertTrue(device.swipe(bounds.left + bounds.width() / 4, bounds.centerY(),
+                    bounds.left + bounds.width() * 3 / 4, bounds.centerY(), 20))
+                node("Sorting completed")
+                // Wait for the post-commit actionable pending control; the
+                // optimistic deck alone is not evidence of a saved transaction.
+                awaitNativeAction(device, "sortPending", "Pending folders (3)", enabled = true, stableForMs = 300)
+                val queued = dao.allPending().toSet() - before
+                assertEquals(burstUris, queued.map { row -> row.photoUri }.toSet())
+                assertTrue(queued.all { row -> row.target == "folder" && row.destinationPath == first.rightPath })
+                val latest = requireNotNull(dao.latestUndoEvent())
+                val batch = requireNotNull(latest.decisionBatchId)
+                assertEquals(burstUris, dao.activeDecisionBatch(batch).map { e -> e.photoUri }.toSet())
+                requireNotNull(device.wait(Until.findObject(By.desc("Undo").enabled(true)), 30_000)).click()
+                node("Burst · 3 photos")
+                readyBounds(representative.uri)
+                awaitNativeAction(device, "sortPending", "Pending folders (0)", enabled = true, stableForMs = 300)
+                assertEquals(before, dao.allPending().toSet())
+                assertTrue(dao.activeDecisionBatch(batch).isEmpty())
+                tap("sortSimilarPhotos", "Find similar")
+                tap("similarityCategory:BURST", "Burst shots (1)")
+                node("Recognized burst sequences in accessible, included sources · no image analysis.")
+                capture("similarity-burst-results")
+                node("Done").click()
+                requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 30_000)).click()
+                openPair(second)
+                tap("sortSimilarPhotos", "Find similar")
+                tap("similarityCategory:DUPLICATE_FOLDERS", "Duplicates by folder")
+                node("2 matching files · 4 copies")
+                capture("similarity-duplicate-folders")
+                val choices = listOf(
+                    (true to false) to "Keep first folder",
+                    (false to true) to "Keep second folder",
+                    (true to true) to "Keep both folders",
+                    (false to false) to "Keep neither folder"
+                )
+                for ((index, option) in choices.withIndex()) {
+                    tap("manageDuplicateFolders", "Choose folders to keep")
+                    tap("duplicateKeep:$index", option.second)
+                    if (index == 0) capture("similarity-duplicate-choice")
+                    tap("applyDuplicateFolders", "Save decisions")
+                    node("Duplicate decisions saved")
+                    val expected = duplicatePair.decisions(option.first.first, option.first.second)
+                    val expectedTrash = expected.filterValues { it == "trash" }.keys.map { p -> p.uri.toString() }.toSet()
+                    val expectedKeep = expected.filterValues { it == "keep" }.keys.map { p -> p.uri.toString() }.toSet()
+                    val newQueue = dao.allPending().toSet() - before
+                    assertEquals(expectedTrash, newQueue.map { row -> row.photoUri }.toSet())
+                    assertTrue(newQueue.all { row -> row.target == "trash" })
+                    val kept = mutableSetOf<String>()
+                    for (uri in allUris) if (dao.keptFor(uri) != null) kept += uri
+                    assertEquals(expectedKeep, kept)
+                    assertNull(dao.activeEventFor(unique.toString()))
+                    originals.forEach { (uri, bytes) ->
+                        assertArrayEquals(bytes, requireNotNull(context.contentResolver.openInputStream(uri)).use { stream -> stream.readBytes() })
+                    }
+                    node("Close").click()
+                }
+            }
+        } finally {
+            // Only our disposable fixture's local decisions and pair rows.
+            dao.removePending(allUris.toList())
+            for (uri in allUris) {
+                dao.removeKept(uri)
+                dao.activeEventFor(uri)?.let { dao.closeEvent(it.id, "invalid") }
+            }
+            pairs.forEach {
+                dao.clearPairProgress("pair:${it.id}")
+                dao.deletePair(it)
+                prefs.edit().remove("pair:${it.id}:folders").commit()
+            }
+        }
+        assertEquals(before, dao.allPending().toSet())
+        android.util.Log.i("SPC_SIMILARITY", "burst_and_duplicate_ui_verified")
     }
 
     @Test fun bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia() = runBlocking<Unit> {
