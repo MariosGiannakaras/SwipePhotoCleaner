@@ -1,12 +1,25 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-WHOLE_APP_REAUDIT: VERIFIED
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: bebce775fcf799d403812cb581cc83b519cae15a
+AUDIT_STATUS: PENDING
+WHOLE_APP_REAUDIT: PENDING
+OPEN_BLOCKING_FINDINGS: PENDING
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+AUDITED_SOURCE_COMMIT: PENDING
+
+## 2026-12-08 — new scope pre-CI analysis (Burst and duplicates)
+
+| Boundary / failure family | Changed-scope control / planned evidence |
+| --- | --- |
+| Ambiguous camera sequence, same name elsewhere, video, dated/albums filter, pending/kept members | Exact recognized filename/date convention, unique ordinal, volume/path grouping; representative first in real sort order and only eligible members. JVM synthetic 100-frame, collision/volume/folder/filter cases added. Native MediaStore fixture added. |
+| Group swipe, restart, transaction failure, cursor, local Undo | Each exact member revalidated, atomic DAO set, persisted nullable batch ID and one representative cursor, grouped rollback on failure; only active local events reversed. Migration and 100-member undo rollback/restore tests added. |
+| Independent similarity routes, permission/exclusion changes | Burst is independent of scan, exact current scope is authoritative for Sort; duplicate input current date/folder plus exclusions, preview/decision identities checked. UI state and lifecycle review pending runtime. |
+| Duplicate groups with unique files/third folders, visual-only copies, same display names on different volumes, many albums | Known-size SHA-256 scan without AI, exact atoms intersect two stable path/volume sources; four explicit keep decisions; preview and counts; limit pair enumeration by selecting first folder for large sets. Byte rehash and source identity verification before one mixed local transaction. JVM policy/membership and actual provider byte tests added. |
+| Prior local pending/Keep, partial and concurrent errors, Android physical consent | Expected pending/review snapshots and lock checks plus full transaction rollback; no physical write through grouping path. Review/Android consent unchanged. Missing/unavailable or changed bytes reject entire choice. |
+| Legacy user upgrade and audit | Room 13→14 nullable indexed grouping ID; full legacy migration test updated. Actual signed prior-APK upgrade and full post-CI audit still mandatory. |
+
+Host evidence: tools/test-summarize-ci-evidence.py 14/14 PASS and static diff whitespace PASS. No local Android compiler or emulator. Prior #218 is historical only. New compile, device results, actual UI and whole-app review PENDING; until then no APK or current-source audit PASS. Samsung/OEM burst nomenclature and performance at very large real catalog sizes remain unverified.
 
 ## 2026-12-06 — #218 independent Phase 3 PASS
 

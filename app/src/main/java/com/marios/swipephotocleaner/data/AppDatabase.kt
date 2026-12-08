@@ -584,7 +584,7 @@ interface OrganizerDao {
             // restoration is not a newer intentional user decision. Carry the
             // original insertion order across repeated verified moves.
             insertEvent(previous.copy(id = 0, identity = movedIdentity, state = "active",
-                undoOrderId = previous.undoOrderId ?: previous.id,
+                undoOrderId = previous.undoOrderId ?: previous.id, decisionBatchId = null,
                 previousCaptureMs = null, previousId = null, previousVolume = null,
                 expectedCaptureMs = null, expectedId = null, expectedVolume = null))
             markKept(KeepReview(uri, previous.createdAt))
@@ -653,6 +653,29 @@ interface OrganizerDao {
             return LocalUndoResult.RESTORED
         }
         return LocalUndoResult.CURSOR_UNCHANGED
+    }
+
+    @Query("SELECT * FROM decision_events WHERE decisionBatchId = :batchId AND state = 'active' ORDER BY id DESC")
+    suspend fun activeDecisionBatch(batchId: String): List<DecisionEvent>
+
+    /** Undo all still-active members of one explicit local operation. A
+     * processed or subsequently corrected member is never physically undone.
+     * Throw on a failed member to roll back every earlier reversal. */
+    @Transaction
+    suspend fun undoDecisionBatch(batchId: String, expected: Map<Long, String>,
+        unavailableNewer: Set<Long>): LocalUndoResult {
+        val members = activeDecisionBatch(batchId)
+        if (members.isEmpty() || members.map { it.id }.toSet() != expected.keys)
+            return LocalUndoResult.STALE
+        var restored = false
+        members.forEach { event ->
+            val result = undoRecorded(event.id, expected[event.id], unavailableNewer)
+            check(result == LocalUndoResult.RESTORED || result == LocalUndoResult.CURSOR_UNCHANGED) {
+                "Grouped decision is no longer reversible"
+            }
+            if (result == LocalUndoResult.RESTORED) restored = true
+        }
+        return if (restored) LocalUndoResult.RESTORED else LocalUndoResult.CURSOR_UNCHANGED
     }
 
     @Query("SELECT * FROM batch_receipt WHERE id = 1")
@@ -740,7 +763,7 @@ interface OrganizerDao {
         OperationReceipt::class,
         DecisionPredecessor::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -765,7 +788,7 @@ abstract class AppDatabase : RoomDatabase() {
                 DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7,
                 DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10,
                 DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12,
-                DatabaseMigrations.MIGRATION_12_13).build().also { INSTANCE = it }
+                DatabaseMigrations.MIGRATION_12_13, DatabaseMigrations.MIGRATION_13_14).build().also { INSTANCE = it }
         }
     }
 }

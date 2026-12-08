@@ -37,6 +37,70 @@ import java.io.ByteArrayOutputStream
 
 @RunWith(AndroidJUnit4::class)
 class SimilarityDeviceTest {
+    /** Native provider regression on disposable, app-owned originals.
+     * Exact scan does not decode an image or load the AI model. */
+    private suspend fun verifyBurstAndFolderDuplicates(context: android.content.Context) {
+        val resolver = context.contentResolver
+        val root = "Pictures/SPCGrouped_${System.nanoTime()}/"
+        val owned = linkedMapOf<Uri, ByteArray>()
+        fun encoded(color: Int): ByteArray {
+            val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+            return try {
+                bitmap.eraseColor(color)
+                ByteArrayOutputStream().use { out ->
+                    check(bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out))
+                    out.toByteArray()
+                }
+            } finally { bitmap.recycle() }
+        }
+        fun create(folder: String, name: String, bytes: ByteArray): Uri {
+            val uri = requireNotNull(resolver.insert(
+                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, root + folder + "/")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }))
+            owned[uri] = bytes
+            requireNotNull(resolver.openOutputStream(uri)).use { it.write(bytes) }
+            assertEquals(1, resolver.update(uri, ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }, null, null))
+            return uri
+        }
+        try {
+            val red = encoded(Color.RED)
+            val blue = encoded(Color.BLUE)
+            val green = encoded(Color.GREEN)
+            val a1 = create("A", "20261208_131415_001.jpg", red)
+            val a2 = create("A", "20261208_131415_002.jpg", blue)
+            val unique = create("A", "20261208_131415_003.jpg", green)
+            val b1 = create("B", "renamed.jpg", red)
+            val b2 = create("B", "different-name.jpg", blue)
+            val photos = MediaCatalog(context).loadPhotos().filter { it.uri in owned }
+            assertEquals(5, photos.size)
+            assertEquals(setOf(a1, a2, unique), burstGroups(photos).single().photos.map { it.uri }.toSet())
+            val result = scanDuplicateFolders(context, photos) { _, _ -> }
+            assertEquals(0, result.skipped)
+            val pair = duplicateFolderPairs(result.groups).single()
+            assertEquals(2, pair.exactSets.size)
+            assertEquals(setOf(a1,a2,b1,b2), pair.photos.map { it.uri }.toSet())
+            assertTrue(verifyDuplicateSets(resolver, pair))
+            val choices = pair.decisions(true, false)
+            assertEquals(2, choices.values.count { it == "keep" })
+            assertEquals(2, choices.values.count { it == "trash" })
+            owned.forEach { (uri, bytes) ->
+                assertArrayEquals(bytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+            }
+            // Even a changed member of one atom prevents applying the whole pair.
+            requireNotNull(resolver.openOutputStream(b1, "wt")).use { it.write(blue) }
+            assertFalse(verifyDuplicateSets(resolver, pair))
+        } finally {
+            owned.keys.forEach { resolver.delete(it, null, null) }
+        }
+    }
+
     @Test fun bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia() = runBlocking<Unit> {
         fun phase(name: String) { android.util.Log.i("SPC_SIMILARITY", name) }
         phase("begin")
@@ -44,6 +108,8 @@ class SimilarityDeviceTest {
         val context = instrumentation.targetContext
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_VIDEO)
+        verifyBurstAndFolderDuplicates(context)
+        phase("burst_and_duplicate_provider_verified")
         val resolver = context.contentResolver
         val directory = "Pictures/SPCSimilarity_${System.nanoTime()}/"
         val owned = mutableListOf<Uri>()
@@ -584,10 +650,12 @@ class SimilarityDeviceTest {
                 // expected counts, then assert every category's exact label.
                 node("Possible matches only. Compare before sorting.")
                 requireNotNull(device.wait(Until.findObject(By.res("similarityCategory:EXACT")), 30_000))
-                for (category in SimilarityKind.entries) {
+                for (category in listOf(SimilarityKind.EXACT, SimilarityKind.VISUAL, SimilarityKind.SIMILAR)) {
                     val count = result.groups.count { it.kind == category }
                     similarityAction("similarityCategory:${category.name}", "${category.label} ($count)", click = false)
                 }
+                similarityAction("similarityCategory:BURST", "Burst shots (0)", click = false)
+                similarityAction("similarityCategory:DUPLICATE_FOLDERS", "Duplicates by folder", click = false)
             } catch (failure: Throwable) {
                 runCatching { capture("similarity-results-transition-diagnostic") }
                 throw failure

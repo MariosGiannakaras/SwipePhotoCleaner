@@ -1,0 +1,123 @@
+package com.marios.swipephotocleaner.data
+
+import kotlinx.coroutines.ensureActive
+/** A pair of exact MediaStore albums, not just their possibly equal display names. */
+data class DuplicateAlbum(val volume: String, val path: String) : Comparable<DuplicateAlbum> {
+    override fun compareTo(other: DuplicateAlbum): Int =
+        compareValuesBy(this, other, DuplicateAlbum::volume, DuplicateAlbum::path)
+}
+
+data class DuplicateFolderPair(
+    val first: DuplicateAlbum,
+    val second: DuplicateAlbum,
+    val exactSets: List<List<GalleryPhoto>>
+) {
+    val photos: List<GalleryPhoto> = exactSets.flatten().distinctBy { it.uri }
+    val firstCount = photos.count { it.volume == first.volume && it.path == first.path }
+    val secondCount = photos.size - firstCount
+
+    fun decisions(keepFirst: Boolean, keepSecond: Boolean): Map<GalleryPhoto, String> =
+        photos.associateWith { photo ->
+            if (if (photo.volume == first.volume && photo.path == first.path) keepFirst else keepSecond)
+                "keep" else "trash"
+        }
+}
+
+/** Exact SHA-256 atoms are available even inside visual/semantic groups.
+ * Only cross-folder matches are included; unique files and third albums
+ * are never affected by a two-folder choice. */
+fun duplicateAlbums(groups: List<SimilarityGroup>): List<DuplicateAlbum> =
+    groups.flatMap { group -> group.photos.map { DuplicateAlbum(it.volume, it.path) } }.distinct().sorted()
+
+fun duplicateFolderPairs(groups: List<SimilarityGroup>, anchor: DuplicateAlbum? = null): List<DuplicateFolderPair> {
+    val byPair = linkedMapOf<Pair<DuplicateAlbum, DuplicateAlbum>, MutableList<List<GalleryPhoto>>>()
+    for (group in groups) {
+        val byUri = group.photos.associateBy { it.uri.toString() }
+        for (exact in group.exactSets) {
+            val albums = exact.mapNotNull(byUri::get).groupBy { DuplicateAlbum(it.volume, it.path) }
+            val keys = albums.keys.sorted()
+            fun append(first: DuplicateAlbum, second: DuplicateAlbum) {
+                val pair = if (first < second) first to second else second to first
+                byPair.getOrPut(pair) { mutableListOf() }.add(albums.getValue(pair.first) + albums.getValue(pair.second))
+            }
+            if (anchor != null) {
+                if (anchor in albums) keys.filter { it != anchor }.forEach { append(anchor, it) }
+            } else for (i in keys.indices) for (j in i + 1 until keys.size) append(keys[i], keys[j])
+        }
+    }
+    return byPair.map { (pair, sets) -> DuplicateFolderPair(pair.first, pair.second, sets) }
+        .sortedWith(compareByDescending<DuplicateFolderPair> { it.photos.size }.thenBy { it.first }.thenBy { it.second })
+}
+
+/** Hash only known-size candidates shared by two folders, without image
+ * decoding or the AI model. Unreadable/changed photos are not published. */
+data class DuplicateFolderScan(val groups: List<SimilarityGroup>, val skipped: Int)
+
+suspend fun scanDuplicateFolders(context: android.content.Context, photos: List<GalleryPhoto>,
+    progress: suspend (Int, Int) -> Unit): DuplicateFolderScan =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val catalog = MediaCatalog(context)
+        val candidates = photos.filter { it.sizeKnown && it.size > 0L }.groupBy { it.size }
+            .values.filter { bucket -> bucket.map { DuplicateAlbum(it.volume, it.path) }.distinct().size > 1 }
+            .flatten()
+        val byHash = linkedMapOf<Pair<Long, String>, MutableList<GalleryPhoto>>()
+        val buffer = ByteArray(64 * 1024)
+        var skipped = photos.count { !it.sizeKnown || it.size <= 0L }
+        progress(0, candidates.size)
+        candidates.forEachIndexed { index, photo ->
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            try {
+                check(catalog.matchesCurrent(photo))
+                val hash = requireNotNull(hashPhoto(context.contentResolver, photo, buffer))
+                check(catalog.matchesCurrent(photo))
+                byHash.getOrPut(photo.size to hash) { mutableListOf() }.add(photo)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { skipped++ }
+            if (index % 16 == 15 || index == candidates.lastIndex) progress(index + 1, candidates.size)
+        }
+        val groups = byHash.values.filter { bucket ->
+            bucket.map { DuplicateAlbum(it.volume, it.path) }.distinct().size > 1
+        }.map { bucket ->
+            SimilarityGroup(com.marios.swipephotocleaner.core.SimilarityKind.EXACT, bucket,
+                exactSets = listOf(bucket.map { it.uri.toString() }.toSet()))
+        }
+        DuplicateFolderScan(groups, skipped)
+    }
+
+private suspend fun hashPhoto(resolver: android.content.ContentResolver, photo: GalleryPhoto, buffer: ByteArray): String? {
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    var length = 0L
+    (resolver.openInputStream(photo.uri) ?: return null).use { stream ->
+        while (true) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            val count = stream.read(buffer)
+            if (count < 0) break
+            length += count
+            if (length > photo.size) return null
+            digest.update(buffer, 0, count)
+        }
+    }
+    if (length != photo.size) return null
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+/** Fail closed if any exact atom has changed bytes, lost access, or no longer
+ * spans these two folders. The caller also checks provider identities. */
+suspend fun verifyDuplicateSets(resolver: android.content.ContentResolver, pair: DuplicateFolderPair): Boolean =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val seen = HashSet<String>()
+        val buffer = ByteArray(64 * 1024)
+        for (set in pair.exactSets) {
+            if (set.size < 2 || set.map { DuplicateAlbum(it.volume, it.path) }.toSet() != setOf(pair.first, pair.second))
+                return@withContext false
+            var expected: String? = null
+            for (photo in set) {
+                if (!seen.add(photo.uri.toString()) || !photo.sizeKnown || photo.size <= 0L)
+                    return@withContext false
+                val hash = hashPhoto(resolver, photo, buffer) ?: return@withContext false
+                if (expected != null && hash != expected) return@withContext false
+                expected = hash
+            }
+        }
+        seen.isNotEmpty()
+    }

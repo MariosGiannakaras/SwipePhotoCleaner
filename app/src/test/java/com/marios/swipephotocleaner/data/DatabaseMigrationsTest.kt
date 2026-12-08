@@ -68,24 +68,27 @@ class DatabaseMigrationsTest {
                 db.version = 12
             }
             val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
-                .name(name).callback(object : SupportSQLiteOpenHelper.Callback(13) {
+                .name(name).callback(object : SupportSQLiteOpenHelper.Callback(14) {
                     override fun onCreate(db: SupportSQLiteDatabase) = error("Unexpected fresh DB")
                     override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
                         DatabaseMigrations.MIGRATION_12_13.migrate(db)
+                        DatabaseMigrations.MIGRATION_13_14.migrate(db)
                     }
                 }).build()
             val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
             try {
-                helper.writableDatabase.query("SELECT id, identity, createdAt, undoOrderId FROM decision_events ORDER BY COALESCE(undoOrderId, id) DESC").use {
+                helper.writableDatabase.query("SELECT id, identity, createdAt, undoOrderId, decisionBatchId FROM decision_events ORDER BY COALESCE(undoOrderId, id) DESC").use {
                     assertTrue(it.moveToFirst())
                     assertEquals(4L, it.getLong(0))
                     assertEquals("b", it.getString(1))
                     assertEquals(100L, it.getLong(2))
                     assertTrue(it.isNull(3))
+                    assertTrue(it.isNull(4))
                     assertTrue(it.moveToNext())
                     assertEquals(3L, it.getLong(0))
                     assertEquals("a", it.getString(1))
                     assertTrue(it.isNull(3))
+                    assertTrue(it.isNull(4))
                     assertFalse(it.moveToNext())
                 }
             } finally { helper.close() }
@@ -161,7 +164,7 @@ class DatabaseMigrationsTest {
             }
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
                 .addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
-                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5, DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7, DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10, DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12, DatabaseMigrations.MIGRATION_12_13)
+                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5, DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7, DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10, DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12, DatabaseMigrations.MIGRATION_12_13, DatabaseMigrations.MIGRATION_13_14)
                 .allowMainThreadQueries()
                 .build()
             try {

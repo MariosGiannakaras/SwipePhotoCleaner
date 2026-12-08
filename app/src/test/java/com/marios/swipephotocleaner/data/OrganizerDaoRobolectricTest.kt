@@ -333,6 +333,42 @@ class OrganizerDaoRobolectricTest {
         expectedCaptureMs = after, expectedId = after, expectedVolume = "external_primary", createdAt = 100
     )
 
+    @Test fun groupedDecisionsAreAtomicAndUndoRestoresEveryMemberAndCursor() = runBlocking {
+        val rows = (1..100).map { pending("burst-$it").copy(target = "trash", destinationPath = null) }
+        val events = rows.mapIndexed { index, row ->
+            if (index == rows.lastIndex) event(row.photoUri, "trash", row, "keep-trash", 100, 99)
+            else event(row.photoUri, "trash", row, "keep-trash")
+        }.map { it.copy(decisionBatchId = "batch") }
+        assertTrue(dao.recordDecisionSet(events, rows))
+        val active = dao.activeDecisionBatch("batch")
+        assertEquals(100, active.size)
+        assertEquals(100, dao.allPending().size)
+        val proof = active.associate { it.id to it.identity }
+        // A bad final identity must roll back preceding Undo operations.
+        try {
+            dao.undoDecisionBatch("batch", proof + (active.last().id to "stale"), emptySet())
+            fail("Expected transaction rollback")
+        } catch (_: IllegalStateException) {}
+        assertEquals(100, dao.allPending().size)
+        assertEquals(99L, dao.progressFor("keep-trash")?.anchorId)
+        assertEquals(LocalUndoResult.RESTORED, dao.undoDecisionBatch("batch", proof, emptySet()))
+        assertTrue(dao.allPending().isEmpty())
+        assertTrue(dao.activeDecisionBatch("batch").isEmpty())
+        assertEquals(100L, dao.progressFor("keep-trash")?.anchorId)
+
+        val keep = event("duplicate-a", "keep").copy(decisionBatchId = "copies")
+        val trash = pending("duplicate-b").copy(target = "trash", destinationPath = null)
+        val discard = event(trash.photoUri, "trash", trash).copy(decisionBatchId = "copies")
+        assertTrue(dao.correctDecisionSet(listOf(keep, discard), listOf(trash), emptyMap(), emptyMap()))
+        assertNotNull(dao.keptFor(keep.photoUri))
+        assertNotNull(dao.pendingFor(trash.photoUri))
+        val copies = dao.activeDecisionBatch("copies")
+        assertEquals(LocalUndoResult.CURSOR_UNCHANGED,
+            dao.undoDecisionBatch("copies", copies.associate { it.id to it.identity }, emptySet()))
+        assertNull(dao.keptFor(keep.photoUri))
+        assertNull(dao.pendingFor(trash.photoUri))
+    }
+
     @Test fun durableUndoUnwindsMultipleDecisionsAcrossModesWithoutOverwritingNewCursors() = runBlocking {
         val a = pending("photo-a")
         val b = pending("photo-b").copy(target = "trash", destinationPath = null)

@@ -3,7 +3,8 @@ package com.marios.swipephotocleaner.core
 import kotlin.math.*
 
 enum class SimilarityKind(val label: String) {
-    EXACT("Exact files"), VISUAL("Visual duplicates"), SIMILAR("Similar shots")
+    EXACT("Exact files"), VISUAL("Visual duplicates"), SIMILAR("Similar shots"),
+    BURST("Burst shots"), DUPLICATE_FOLDERS("Duplicates by folder")
 }
 
 /** Independently implemented DCT perceptual hash (not cryptographic identity). */

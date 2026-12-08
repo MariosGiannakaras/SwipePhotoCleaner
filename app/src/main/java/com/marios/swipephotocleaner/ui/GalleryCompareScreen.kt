@@ -154,7 +154,7 @@ internal fun GalleryCompareScreen(
                 }
                 val findSimilar: @Composable (Modifier) -> Unit = { modifier ->
                     FilledTonalButton(onClick = { closeKeyboard(); scanning = true },
-                        enabled = galleryReady && scopedPhotos.size > 1,
+                        enabled = galleryReady && photos.size > 1,
                         modifier = modifier.testTag("galleryCompareSimilar")) { Text("Find similar") }
                 }
                 if (compact) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -319,5 +319,5 @@ internal fun GalleryCompareScreen(
         onApply = { keys, none -> savedFolders = ArrayList(keys); noAlbumsSelected = none; showAlbums = false }, onDismiss = { showAlbums = false },
         aliases = aliases)
     if (scanning && galleryReady) SimilaritySheet(scopedPhotos, onClose = { scanning = false; session?.closeComparison(); session?.closePreview() },
-        isCurrent = isCurrent, wholeGallery = range == SortRange.ALL && folders.isEmpty() && !noAlbumsSelected, actions = actions, session = session)
+        isCurrent = isCurrent, wholeGallery = range == SortRange.ALL && folders.isEmpty() && !noAlbumsSelected, actions = actions, session = session, burstPhotos = photos)
 }

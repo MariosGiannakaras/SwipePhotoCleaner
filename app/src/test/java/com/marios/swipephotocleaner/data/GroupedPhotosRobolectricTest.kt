@@ -1,0 +1,74 @@
+package com.marios.swipephotocleaner.data
+
+import android.net.Uri
+import com.marios.swipephotocleaner.core.MediaKind
+import com.marios.swipephotocleaner.core.SimilarityKind
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class GroupedPhotosRobolectricTest {
+    private fun photo(id: Long, name: String, path: String = "DCIM/Camera/", volume: String = "external_primary") =
+        GalleryPhoto(id, Uri.parse("content://media/$volume/images/media/$id"), volume, path, name, 1_800_000L, 1_800_000L, 100)
+
+    @Test fun hundredFrameBurstUsesOneCardAndNeverWidensLiveScope() {
+        val frames = (1L..100).map {
+            photo(it, "20261208_131415_${it.toString().padStart(3, '0')}.jpg")
+        }
+        val single = photo(101, "ordinary.jpg")
+        val unrelated = photo(102, "20261208_131415_001.jpg", "Pictures/Other/")
+        val otherVolume = photo(103, "20261208_131415_001.jpg", volume = "other")
+        val video = photo(104, "20261208_131415_101.jpg").copy(kind = MediaKind.VIDEO)
+        val groups = burstGroups(frames + listOf(single, unrelated, otherVolume, video))
+        assertEquals(frames, groups.single().photos)
+        val filtered = frames.drop(10).reversed() + single
+        val deck = burstDeckMembers(filtered, groups)
+        assertEquals(filtered.first(), deck.keys.single())
+        assertEquals(filtered.dropLast(1), deck.values.single())
+        assertEquals(emptyMap<GalleryPhoto, List<GalleryPhoto>>(), burstDeckMembers(listOf(frames.last(), single), groups))
+        assertTrue(burstGroups(frames + photo(105, frames.first().name)).isEmpty())
+    }
+
+    @Test fun folderChoicesIncludeOnlyExactMatchesAndAllFourKeepPolicies() {
+        val a = photo(1, "a.jpg", "Pictures/A/")
+        val b = photo(2, "renamed.jpg", "Pictures/B/")
+        val c = photo(3, "third.jpg", "Pictures/C/")
+        val a2 = photo(4, "a2.jpg", "Pictures/A/")
+        val b2 = photo(5, "a2-copy.jpg", "Pictures/B/")
+        val similarOnly = photo(6, "similar.jpg", "Pictures/B/")
+        val unrelated = photo(7, "unrelated.jpg", "Pictures/A/")
+        val groups = listOf(
+            SimilarityGroup(SimilarityKind.VISUAL, listOf(a,b,c,similarOnly),
+                exactSets = listOf(setOf(a.uri.toString(), b.uri.toString(), c.uri.toString()))),
+            SimilarityGroup(SimilarityKind.EXACT, listOf(a2,b2), exactSets = listOf(setOf(a2.uri.toString(), b2.uri.toString()))),
+            SimilarityGroup(SimilarityKind.SIMILAR, listOf(unrelated,similarOnly))
+        )
+        val pair = duplicateFolderPairs(groups).first()
+        assertEquals("Pictures/A/", pair.first.path)
+        assertEquals("Pictures/B/", pair.second.path)
+        assertEquals(2, pair.exactSets.size)
+        assertEquals(setOf(a,b,a2,b2), pair.photos.toSet())
+        for (first in listOf(false,true)) for (second in listOf(false,true)) {
+            val decisions = pair.decisions(first,second)
+            assertEquals(setOf(a,b,a2,b2), decisions.keys)
+            assertEquals(if (first) "keep" else "trash", decisions[a])
+            assertEquals(if (first) "keep" else "trash", decisions[a2])
+            assertEquals(if (second) "keep" else "trash", decisions[b])
+            assertEquals(if (second) "keep" else "trash", decisions[b2])
+        }
+    }
+
+    @Test fun duplicateAlbumsAreSeparatedByMediaStoreVolume() {
+        val a = photo(1, "one.jpg")
+        val b = photo(1, "one.jpg", volume = "card")
+        val sameAlbum = photo(2, "two.jpg")
+        val pair = duplicateFolderPairs(listOf(SimilarityGroup(SimilarityKind.EXACT, listOf(a,b,sameAlbum),
+            exactSets = listOf(setOf(a.uri.toString(), b.uri.toString(), sameAlbum.uri.toString()))))).single()
+        assertEquals(setOf("card", "external_primary"), setOf(pair.first.volume, pair.second.volume))
+        assertEquals(3, pair.photos.size)
+    }
+}

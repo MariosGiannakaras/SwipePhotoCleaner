@@ -682,7 +682,10 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                         kept.associateBy { it.photoUri }, exclusions.asFolderRules(), knownPaths, photos, aliases,
                                         { vm.isGalleryPhotoCurrent(it, permissionRefresh) },
                                         { items, action, path, rows, reviews, done -> vm.comparisonAction(items, action, path, permissionRefresh, rows, reviews, done) },
-                                        ::openReview
+                                        ::openReview,
+                                        { folders, first, second, rows, reviews, done ->
+                                            vm.decideDuplicateFolders(folders, first, second, permissionRefresh, rows, reviews, done)
+                                        }
                                     )
                                 )
                             }

@@ -621,6 +621,55 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /** Classify exactly the visible burst members, with one journal transaction
+     * and one durable cursor write. Provider operations still require Review. */
+    fun decideBurst(photos: List<GalleryPhoto>, destination: String?, isKeepTrash: Boolean,
+        right: Boolean, modeKey: String, nextCursor: SortKey, permissionRevision: Int,
+        order: SortOrder, onResult: (Boolean) -> Unit) {
+        if (photos.size < 2 || photos.map { it.uri }.distinct().size != photos.size ||
+            com.marios.swipephotocleaner.data.burstGroups(photos).singleOrNull()?.photos?.toSet() != photos.toSet()) {
+            onResult(false); return
+        }
+        val action = if (isKeepTrash && right) "keep" else if (isKeepTrash) "trash" else "folder"
+        viewModelScope.launch {
+            val saved = try {
+                queueLock.withLock {
+                    progressLock.withLock {
+                        val rules = dao.allExclusions().asFolderRules()
+                        val pair = if (isKeepTrash) null else modeKey.substringAfter("pair:", "")
+                            .substringBefore(':').toLongOrNull()?.let { dao.pairFor(it) }
+                        if (_working.value || !modeStillExists(modeKey) ||
+                            (!isKeepTrash && (pair == null || destination == null || pair.destinationForSwipe(right) != destination)) ||
+                            photos.any { photo ->
+                                photo.kind != MediaKind.PHOTO || !photo.hasDecisionIdentity() ||
+                                    (action != "keep" && !photo.hasQueueIdentity()) ||
+                                    photo.uri.toString() in MediaBatchRuntime.awaitingConsent.value ||
+                                    FolderRules.isExcluded(photo.path, rules) ||
+                                    (pair != null && (!FolderRules.isVisibleSource(photo.path, pair.leftPath, pair.rightPath,
+                                        pair.showLeftSource, pair.showRightSource, rules) ||
+                                        FolderRules.sameDirectory(photo.path, destination!!))) ||
+                                    !verifyDecisionSource(photo, permissionRevision)
+                            } || photos.any { !isGalleryPhotoCurrent(it, permissionRevision) }
+                        ) false else {
+                            val batch = java.util.UUID.randomUUID().toString()
+                            val progress = SortProgress(modeKey, nextCursor.captureMs, nextCursor.id, nextCursor.volume)
+                            // The representative is inserted last so Undo first restores the cursor.
+                            val (events, items) = (photos.drop(1) + photos.first()).map { photo ->
+                                val (event, item) = buildLocalDecision(photo, action, destination, modeKey,
+                                    progress.takeIf { photo == photos.first() }, order)
+                                event.copy(decisionBatchId = batch) to item
+                            }.unzip()
+                            dao.recordDecisionSet(events, items.filterNotNull())
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { false }
+            if (!saved) report("Burst access, identity or decision changed. No photos were classified.")
+            onResult(saved)
+        }
+    }
+
     /** Called while holding queueLock and progressLock. Compare and Sort
      * share the same transaction; comparison deliberately supplies no cursor. */
     private suspend fun saveLocalDecision(photo: GalleryPhoto, action: String,
@@ -748,6 +797,47 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /** A folder comparison is one atomic mixed Keep/Trash decision. Its
+     * exact sets are rehashed from the provider, not inferred from similarity. */
+    fun decideDuplicateFolders(pair: com.marios.swipephotocleaner.data.DuplicateFolderPair,
+        keepFirst: Boolean, keepSecond: Boolean, permissionRevision: Int,
+        expectedPending: Map<String, PendingDecision>, expectedReviews: Map<String, DecisionEvent>,
+        onResult: (Boolean) -> Unit) {
+        val decisions = pair.decisions(keepFirst, keepSecond)
+        viewModelScope.launch {
+            val saved = try {
+                queueLock.withLock {
+                    progressLock.withLock {
+                        val rules = dao.allExclusions().asFolderRules()
+                        val photos = decisions.keys
+                        if (_working.value || pair.first == pair.second || pair.exactSets.isEmpty() ||
+                            photos.isEmpty() || photos.any {
+                                it.kind != MediaKind.PHOTO || !it.hasDecisionIdentity() ||
+                                    (decisions[it] == "trash" && !it.hasQueueIdentity()) ||
+                                    it.uri.toString() in MediaBatchRuntime.awaitingConsent.value ||
+                                    FolderRules.isExcluded(it.path, rules) ||
+                                    expectedPending[it.uri.toString()]?.matchesSource(it) == false ||
+                                    !verifyDecisionSource(it, permissionRevision)
+                            } || !com.marios.swipephotocleaner.data.verifyDuplicateSets(
+                                getApplication<Application>().contentResolver, pair) ||
+                            photos.any { !verifyDecisionSource(it, permissionRevision) }
+                        ) false else {
+                            val batch = java.util.UUID.randomUUID().toString()
+                            val (events, items) = decisions.map { (photo, action) ->
+                                val (event, item) = buildLocalDecision(photo, action, null, null, null)
+                                event.copy(decisionBatchId = batch) to item
+                            }.unzip()
+                            dao.correctDecisionSet(events, items.filterNotNull(), expectedPending, expectedReviews)
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { false }
+            if (!saved) report("Duplicate files, access or decisions changed. No decision was saved.")
+            onResult(saved)
+        }
+    }
+
     fun revisit(photo: GalleryPhoto, permissionRevision: Int, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             val success = try {
@@ -788,16 +878,31 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         if (_working.value || event.photoUri in MediaBatchRuntime.awaitingConsent.value) LocalUndoResult.UNAVAILABLE
                         else {
                             val available = _gallerySnapshot.value.photos.associateBy { it.uri.toString() }
-                            val unresolved = dao.newerActiveEvents(event.id).filter { newer ->
-                                val candidate = available[newer.photoUri]
-                                newer.photoUri in MediaBatchRuntime.awaitingConsent.value ||
-                                    dao.pendingFor(newer.photoUri)?.operationLocked == true ||
-                                    candidate == null || !newer.matches(candidate) ||
-                                    !verifyDecisionSource(candidate, permissionRevision)
-                            }.map { it.id }.toSet()
-                            val photo = available[event.photoUri]?.takeIf { event.matches(it) &&
-                                verifyDecisionSource(it, permissionRevision) }
-                            dao.undoRecorded(event.id, photo?.decisionIdentity(), unresolved)
+                            suspend fun verified(candidate: DecisionEvent): String? {
+                                val photo = available[candidate.photoUri]
+                                return if (candidate.photoUri in MediaBatchRuntime.awaitingConsent.value ||
+                                    dao.pendingFor(candidate.photoUri)?.operationLocked == true ||
+                                    photo == null || !candidate.matches(photo) ||
+                                    !verifyDecisionSource(photo, permissionRevision)) null else photo.decisionIdentity()
+                            }
+                            val members = event.decisionBatchId?.let { dao.activeDecisionBatch(it) } ?: listOf(event)
+                            if (members.isEmpty() || members.first().id != event.id) LocalUndoResult.STALE
+                            else {
+                                val identities = members.associate { it.id to verified(it) }
+                                if (identities.values.any { it == null }) LocalUndoResult.UNAVAILABLE
+                                else {
+                                    val newer = dao.newerActiveEvents(event.id)
+                                    val unavailable = mutableSetOf<Long>()
+                                    for (group in newer.groupBy { it.decisionBatchId ?: "single:${it.id}" }.values) {
+                                        val complete = group.first().decisionBatchId?.let { dao.activeDecisionBatch(it) } ?: group
+                                        if (complete.any { verified(it) == null }) unavailable += group.map { it.id }
+                                    }
+                                    if (event.decisionBatchId == null)
+                                        dao.undoRecorded(event.id, identities[event.id], unavailable)
+                                    else dao.undoDecisionBatch(event.decisionBatchId,
+                                        identities.mapValues { it.value!! }, unavailable)
+                                }
+                            }
                         }
                     }
                 }

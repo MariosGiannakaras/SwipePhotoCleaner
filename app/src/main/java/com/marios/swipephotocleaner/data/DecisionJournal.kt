@@ -9,7 +9,7 @@ import java.security.MessageDigest
 /** A local classification event is never a receipt for a provider mutation.
  * The snapshot hash is length-framed so unusual file names cannot alias fields.
  */
-@Entity(tableName = "decision_events", indices = [Index(value = ["photoUri", "state"]), Index(value = ["state", "id"])])
+@Entity(tableName = "decision_events", indices = [Index(value = ["photoUri", "state"]), Index(value = ["state", "id"]), Index(value = ["decisionBatchId"])])
 data class DecisionEvent(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val photoUri: String,
@@ -26,7 +26,8 @@ data class DecisionEvent(
     val createdAt: Long,
     val state: String = "active", // active, undone, invalid, revisited
     // Only an automatic post-move Keep retains the original intentional order.
-    val undoOrderId: Long? = null
+    val undoOrderId: Long? = null,
+    val decisionBatchId: String? = null
 ) {
     fun expectedCursor(): SortProgress? = if (modeKey != null && expectedCaptureMs != null && expectedId != null)
         SortProgress(modeKey, expectedCaptureMs, expectedId, expectedVolume) else null

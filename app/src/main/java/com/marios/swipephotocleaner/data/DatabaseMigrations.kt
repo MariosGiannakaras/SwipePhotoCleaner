@@ -101,4 +101,11 @@ object DatabaseMigrations {
             db.execSQL("ALTER TABLE decision_events ADD COLUMN undoOrderId INTEGER")
         }
     }
+    val MIGRATION_13_14 = object : Migration(13, 14) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE decision_events ADD COLUMN decisionBatchId TEXT")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_decision_events_decisionBatchId ON decision_events(decisionBatchId)")
+        }
+    }
+
 }

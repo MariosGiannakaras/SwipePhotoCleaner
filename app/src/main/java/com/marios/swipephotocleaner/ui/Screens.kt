@@ -1,6 +1,9 @@
 package com.marios.swipephotocleaner.ui
 
 import com.marios.swipephotocleaner.data.operationLocked
+import com.marios.swipephotocleaner.data.burstGroups
+import com.marios.swipephotocleaner.data.burstDeckMembers
+import com.marios.swipephotocleaner.core.SimilarityKind
 import com.marios.swipephotocleaner.data.archivedUnresolved
 import android.net.Uri
 import androidx.compose.ui.text.style.TextAlign
@@ -1107,6 +1110,7 @@ internal fun SortDeckScreen(
     var isCommitting by remember(modeKey) { mutableStateOf(false) }
     var decisionCommit by remember(modeKey) { mutableStateOf(false) }
     var retiringPhoto by remember(modeKey, permissionRevision) { mutableStateOf<GalleryPhoto?>(null) }
+    var retiringBurstSize by remember(modeKey, permissionRevision) { mutableIntStateOf(0) }
     LaunchedEffect(modeKey, scopeReady, cursorAttempt) {
         cursorLoaded = false
         cursorFailed = false
@@ -1119,16 +1123,27 @@ internal fun SortDeckScreen(
     // Browsing changes only the anchor; do not rebuild the deck on every frame.
     val undoPhotos = remember(photos) { photos.associateBy { it.uri.toString() } }
     val undoPending = remember(pending) { pending.associateBy { it.photoUri } }
-    val undoEvent = remember(undoEvents, undoPhotos, undoPending) { undoEvents.firstOrNull { event ->
-        undoPhotos[event.photoUri]?.let(event::matches) == true &&
-            undoPending[event.photoUri]?.operationLocked != true
-    } }
+    val undoBatches = remember(undoEvents) {
+        undoEvents.groupBy { it.decisionBatchId ?: "single:${it.id}" }
+    }
+    val undoEvent = remember(undoEvents, undoPhotos, undoPending, undoBatches) {
+        undoEvents.firstOrNull { event ->
+            val batch = undoBatches.getValue(event.decisionBatchId ?: "single:${event.id}")
+            batch.first() == event && batch.all { member ->
+                undoPhotos[member.photoUri]?.let(member::matches) == true &&
+                    undoPending[member.photoUri]?.operationLocked != true
+            }
+        }
+    }
     val reviewByUri = remember(localReviews) { localReviews.associateBy { it.photoUri } }
     val comparisonActions = ComparisonActions(
         remember(pending) { pending.associateBy { it.photoUri } }, reviewByUri,
         remember(kept) { kept.associateBy { it.photoUri } }, exclusions, remember(photos) { photos.map { it.path }.distinct() }, photos, aliases,
         { viewModel.isGalleryPhotoCurrent(it, permissionRevision) },
-        { items, action, path, rows, reviews, done -> viewModel.comparisonAction(items, action, path, permissionRevision, rows, reviews, done) }, onReview
+        { items, action, path, rows, reviews, done -> viewModel.comparisonAction(items, action, path, permissionRevision, rows, reviews, done) }, onReview,
+        { folders, first, second, rows, reviews, done ->
+            viewModel.decideDuplicateFolders(folders, first, second, permissionRevision, rows, reviews, done)
+        }
     )
     val reviewedUris = remember(photos, reviewByUri, pair) { photos.mapNotNull { photo ->
         val uri = photo.uri.toString()
@@ -1188,6 +1203,18 @@ internal fun SortDeckScreen(
             compareByDescending<GalleryPhoto> { it.sortKey(scope.order).captureMs }
                 .thenByDescending { it.id }.thenByDescending { it.volume })
     }
+    // Recognize full accessible sequences before applying the live deck
+    // filter; never silently fold a collision hidden by an earlier decision.
+    val allBursts = remember(photos, exclusions) {
+        burstGroups(photos.filter { !FolderRules.isExcluded(it.path, exclusions) })
+    }
+    val deckBursts = remember(options, allBursts, activeGroup) {
+        if (activeGroup == null) burstDeckMembers(options, allBursts) else emptyMap()
+    }
+    val foldedMembers = remember(deckBursts) {
+        deckBursts.values.flatMap { it.drop(1) }.toHashSet()
+    }
+    val deckOptions = remember(options, foldedMembers) { options.filterNot { it in foldedMembers } }
     // Exact album aggregates are only needed for a visible sheet or a selected label.
     val needsAlbums = showAlbums || scope.folders.size == 1
     val albums = remember(needsAlbums, visibleSources, remaining, scope.includeSubfolders) {
@@ -1229,13 +1256,19 @@ internal fun SortDeckScreen(
             }
         }
     }
-    val cursorKeys = remember(options, scope.order) { options.map { it.sortKey(scope.order) } }
-    val index = remember(cursorKeys, anchor) { SortCursor.nextIndex(cursorKeys, anchor) }
+    val cursorKeys = remember(deckOptions, scope.order) { deckOptions.map { it.sortKey(scope.order) } }
+    val index = remember(cursorKeys, anchor, deckBursts, scope.order) {
+        val representative = deckBursts.entries.firstOrNull { (_, members) ->
+            members.any { it.sortKey(scope.order) == anchor }
+        }?.key
+        SortCursor.nextIndex(cursorKeys, representative?.sortKey(scope.order) ?: anchor)
+    }
     // Never show the first image as an actionable swipe before saved progress loads.
-    val current = if (scopeReady && cursorLoaded && scopeGalleryReady && !scopeSaving) options.getOrNull(index) else null
-    val next = if (scopeReady && cursorLoaded && scopeGalleryReady && !scopeSaving) options.getOrNull(index + 1) else null
-    val previous = if (cursorLoaded && current != null && index > 0) options.getOrNull(index - 1) else null
+    val current = if (scopeReady && cursorLoaded && scopeGalleryReady && !scopeSaving) deckOptions.getOrNull(index) else null
+    val next = if (scopeReady && cursorLoaded && scopeGalleryReady && !scopeSaving) deckOptions.getOrNull(index + 1) else null
+    val previous = if (cursorLoaded && current != null && index > 0) deckOptions.getOrNull(index - 1) else null
 
+    val currentBurst = deckBursts[current].orEmpty()
     // The route owns the exact comparison across a temporary Review handoff.
     var comparison by groupState::comparison
     val requested = comparison
@@ -1288,20 +1321,25 @@ internal fun SortDeckScreen(
                 else "Photo already belongs to that folder. Choose the other side.")
             return false
         }
+        val members = currentBurst.ifEmpty { listOf(photo) }
+        val uris = members.map { it.uri.toString() }.toSet()
         val nextCursor = next?.let { it.sortKey(scope.order) } ?: SortCursor.END
         isCommitting = true
         decisionCommit = true
-        localQueued = localQueued + photo.uri.toString()
+        localQueued = localQueued + uris
         anchor = nextCursor
-        // Room commits the decision and cursor atomically. Roll back optimistic UI on failure.
-        viewModel.decide(photo, destination, pair == null, right, modeKey, nextCursor, permissionRevision, scope.order) { saved ->
+        // Room commits every member and the cursor atomically.
+        val complete: (Boolean) -> Unit = { saved ->
             if (!saved) {
-                localQueued = localQueued - photo.uri.toString()
+                localQueued = localQueued - uris
                 anchor = photo.sortKey(scope.order)
             }
             decisionCommit = false
             isCommitting = false
         }
+        if (members.size > 1)
+            viewModel.decideBurst(members, destination, pair == null, right, modeKey, nextCursor, permissionRevision, scope.order, complete)
+        else viewModel.decide(photo, destination, pair == null, right, modeKey, nextCursor, permissionRevision, scope.order, complete)
         return true
     }
 
@@ -1336,12 +1374,13 @@ internal fun SortDeckScreen(
     )
     val filterAvailable = !scopeSaving && cursorLoaded
     val sourceAvailable = filterAvailable && scopeGalleryReady
-    val similarityAvailable = sourceAvailable && (activeGroup != null || similarityOptions.size > 1)
+    val similarityAvailable = sourceAvailable && (activeGroup != null || similarityOptions.size > 1 || allBursts.isNotEmpty() ||
+        scoped.count { it.kind == MediaKind.PHOTO } > 1)
     fun undo(event: DecisionEvent) {
         isCommitting = true
         viewModel.undoLast(event, permissionRevision) { result ->
             if (result == LocalUndoResult.RESTORED || result == LocalUndoResult.CURSOR_UNCHANGED) {
-                localQueued = localQueued - event.photoUri
+                localQueued = localQueued - undoBatches.getValue(event.decisionBatchId ?: "single:${event.id}").map { it.photoUri }.toSet()
                 if (result == LocalUndoResult.RESTORED && event.modeKey == modeKey) {
                     event.previousCursor()?.let { anchor = SortKey(it.anchorCaptureMs, it.anchorId, it.anchorVolume) }
                 }
@@ -1524,6 +1563,18 @@ internal fun SortDeckScreen(
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        val shownBurstSize = if (retiringPhoto != null) retiringBurstSize else currentBurst.size
+        if (shownBurstSize > 1) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Burst · $shownBurstSize photos", style = MaterialTheme.typography.titleSmall)
+                    Text("Swipe sorts all $shownBurstSize", style = MaterialTheme.typography.labelSmall)
+                }
+                TextButton(enabled = !isCommitting && retiringPhoto == null, onClick = {
+                    activeGroup = SimilarityGroup(SimilarityKind.BURST, currentBurst)
+                }, modifier = Modifier.testTag("sortBurstOpen")) { Text("Review individually") }
+            }
+        }
         Box(Modifier.weight(1f).fillMaxWidth().background(PhotoStage)) {
             // A scope/permission switch cancels the old pointer and bitmap composition.
             key(modeKey, permissionRevision) {
@@ -1538,7 +1589,10 @@ internal fun SortDeckScreen(
                     onPrevious = { previous?.let { rememberPhoto(it) } == true },
                     previousPhoto = previous,
                     keepTrashMode = pair == null,
-                    onRetiringPhoto = { retiringPhoto = it },
+                    onRetiringPhoto = {
+                        retiringBurstSize = if (it == null) 0 else deckBursts[it]?.size ?: 0
+                        retiringPhoto = it
+                    },
                     onInfo = { photo ->
                         if (!isCommitting && viewModel.isGalleryPhotoCurrent(photo, permissionRevision))
                             infoPhoto = photo
@@ -1578,7 +1632,7 @@ internal fun SortDeckScreen(
                             } else if (ready) {
                                 when (presentation.reason) {
                                     SortEmptyReason.CURSOR_END -> TextButton(enabled = !isCommitting,
-                                        onClick = { rememberPhoto(options.first()) }) {
+                                        onClick = { rememberPhoto(deckOptions.first()) }) {
                                         Text(if (scope.order == SortOrder.NEWEST) "Start from newest" else "Start from beginning", color = Color.White)
                                     }
                                     SortEmptyReason.NO_ALBUMS -> TextButton(enabled = !isCommitting,
@@ -1675,8 +1729,8 @@ internal fun SortDeckScreen(
                         })
                     DropdownMenuItem(text = { Text("Session summary") },
                         onClick = { showDecisionMenu = false; showSummary = true })
-                    DropdownMenuItem(text = { Text("Defer current media") },
-                        enabled = current != null && scopeGalleryReady,
+                    DropdownMenuItem(text = { Text(if (currentBurst.size > 1) "Defer individually in burst review" else "Defer current media") },
+                        enabled = current != null && scopeGalleryReady && currentBurst.size <= 1,
                         onClick = { showDecisionMenu = false; deferCurrent() })
                     DropdownMenuItem(text = { Text("Revisit kept or deferred media") },
                         onClick = { showDecisionMenu = false; showReviewed = true })
@@ -1725,7 +1779,7 @@ internal fun SortDeckScreen(
         AlertDialog(onDismissRequest = { confirmUndo = null },
             title = { Text("Undo last local decision?") },
             text = { Text("${undoWorkflowLabel(event.modeKey, baseMode, pair?.let { pairDisplayName(it, aliases) })} · " +
-                "${photo?.name ?: "Media unavailable"} · ${event.action}. " +
+                (if (event.decisionBatchId != null) "${undoBatches[event.decisionBatchId]?.size ?: 0} photos · grouped decision. " else "${photo?.name ?: "Media unavailable"} · ${event.action}. ") +
                 (if (event != undoEvents.firstOrNull()) "Newer unavailable decisions are retained. " else "") +
                 "This does not reverse any completed file operation.") },
             confirmButton = { TextButton(enabled = !isCommitting && event == undoEvent,
@@ -1814,6 +1868,10 @@ internal fun SortDeckScreen(
         val current = datedSources.filter { scope.containsFolder(it.volume, it.path) }.toHashSet()
         scanPhotos.filter { it in current }
     }
+    val duplicatePhotos = remember(showSimilarity, datedSources, scope) {
+        if (showSimilarity) datedSources.filter { it.kind == MediaKind.PHOTO && scope.containsFolder(it.volume, it.path) }
+        else emptyList()
+    }
     if (showSimilarity && scopeGalleryReady) SimilaritySheet(currentScanPhotos, onGroup = { group ->
         // The current filtered snapshot is authoritative. Never widen it with
         // expired results or change the ordinary chronological cursor.
@@ -1825,7 +1883,7 @@ internal fun SortDeckScreen(
             showSimilarity = false
         } else viewModel.report("At least two currently eligible photos are required to sort a group.")
     }, sortEligible = similarityEligible, onClose = { showSimilarity = false; similaritySession.closeComparison(); similaritySession.closePreview() },
-        isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }, actions = comparisonActions, session = similaritySession)
+        isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }, actions = comparisonActions, session = similaritySession, burstPhotos = allBursts.flatMap { it.photos }, duplicatePhotos = duplicatePhotos)
     if (showAlbums) SourceAlbumSheet(albums, scope.folders, remaining.size, scopeGalleryReady,
         galleryFailed = scopeGalleryFailed, onRetryGallery = onRetryGallery, aliases = aliases,
         allLabel = scope.mediaType.allSourcesLabel,
