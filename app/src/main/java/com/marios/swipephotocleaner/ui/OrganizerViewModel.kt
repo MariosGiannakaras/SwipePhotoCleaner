@@ -1013,6 +1013,30 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     fun removeDecisions(uris: Set<String>, expected: List<PendingDecision>? = null) =
         editReview(uris, { reversibleReviewChange(uris, "remove", null, expected) }, {})
 
+    /** Explicit queue-only cleanup. Absence is not a physical deletion
+     * receipt; a changed or in-flight record must never be silently removed. */
+    fun removeUnavailableDecisions(expected: List<PendingDecision>, revision: Int) {
+        val uris = expected.map { it.photoUri }.toSet()
+        editReview(uris, {
+            val snapshot = _gallerySnapshot.value
+            val current = revision > 0 && revision == activePermissionRevision &&
+                revision == permissionSequence.get() && snapshot.permissionRevision == revision &&
+                snapshot.batchRevision == MediaBatchRuntime.mediaRevision.value
+            val photos = if (current) snapshot.photos.associateBy { it.uri.toString() } else emptyMap()
+            val app = getApplication<Application>()
+            if (expected.size != uris.size || expected.any { row ->
+                    val kind = mediaKindForUri(android.net.Uri.parse(row.photoUri))
+                    val permission = kind?.let { mediaReadAccess(app, it) } ?: MediaAccess.DENIED
+                    reviewAvailability(row, permission, current,
+                        if (kind == MediaKind.VIDEO) snapshot.videoFailed else snapshot.photoFailed,
+                        pendingPhoto(row, photos) != null) != ReviewAvailability.UNAVAILABLE
+                }) QueueEditResult.SELECTION_CHANGED
+            else dao.removeSelected(uris, expected)
+        }) { saved ->
+            if (saved) report("Removed ${uris.size} unavailable pending entries. No files were changed.")
+        }
+    }
+
     /** Local correction only. Restore exact predecessors on Undo. Legacy or
      * inaccessible rows may be removed as metadata, but cannot be retargeted. */
     private suspend fun reversibleReviewChange(uris: Set<String>, action: String, rawPath: String?, expected: List<PendingDecision>?): QueueEditResult {
@@ -1032,7 +1056,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 verifyDecisionSource(it, revision) }?.let { row to it }
         }
         if (verified.size != changed.size) {
-            if (action == "remove" && verified.isEmpty()) return dao.removeSelected(uris)
+            if (action == "remove" && verified.isEmpty()) return dao.removeSelected(uris, rows)
             return QueueEditResult.SELECTION_CHANGED
         }
         if (verified.any { (_, photo) -> !isGalleryPhotoCurrent(photo, revision) })
@@ -1068,7 +1092,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         } catch (error: Exception) {
             _message.value = "Android consent not requested; all selected photos remain pending. " +
                 (error.message ?: "Photo access changed.") +
-                " Undo pending decisions and requeue changed photos, or restore photo access before retrying."
+                " Refreshing media availability. Review the remaining available entries before retrying."
+            refreshPhotos()
             return null
         } finally {
             _working.value = false

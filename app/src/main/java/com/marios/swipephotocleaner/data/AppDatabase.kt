@@ -241,9 +241,10 @@ interface OrganizerDao {
     }
 
     @Transaction
-    suspend fun removeSelected(uris: Set<String>): QueueEditResult {
+    suspend fun removeSelected(uris: Set<String>, expected: List<PendingDecision>? = null): QueueEditResult {
         val rows = allPending().filter { it.photoUri in uris }
-        if (uris.isEmpty() || rows.size != uris.size || rows.any { it.operationLocked })
+        if (uris.isEmpty() || rows.size != uris.size || rows.any { it.operationLocked } ||
+            (expected != null && (expected.size != uris.size || rows.toSet() != expected.toSet())))
             return QueueEditResult.SELECTION_CHANGED
         removePending(uris.toList())
         return QueueEditResult.APPLIED

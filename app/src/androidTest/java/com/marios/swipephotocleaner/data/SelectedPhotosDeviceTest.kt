@@ -185,21 +185,19 @@ class SelectedPhotosDeviceTest {
             assertTrue(device.click(reviewX, reviewY))
             assertNotNull(device.wait(Until.findObject(By.text("All pending")), 12_000))
             try {
-                // The heading can render before the disk-backed pending row.
-                // Never click a transient disabled Select or accept an empty
-                // selection as evidence that provider execution is disabled.
-                val (selectX, selectY) = awaitNativeAction(device, "reviewSelectionToggle",
-                    "Select", enabled = true, stableForMs = 300)
-                assertTrue(device.click(selectX, selectY))
-                awaitNativeAction(device, "reviewSelectionToggle", "Done", enabled = true, stableForMs = 300)
-                val (allX, allY) = awaitNativeAction(device, "reviewSelectAll", "Select all",
-                    enabled = true, expectedState = "None selected", stableForMs = 300)
-                assertTrue(device.click(allX, allY))
-                awaitNativeAction(device, "reviewSelectAll", "Select all", enabled = true,
-                    expectedState = "All selected", stableForMs = 300)
-                // Confirm the actual selected count as well as disabled status.
-                awaitNativeAction(device, "reviewExecute:move", "Move (1)", enabled = false,
+                // Denied access is not deletion. The record is hidden from
+                // execution but remains inspectable and explicitly removable.
+                assertNotNull(device.wait(Until.findObject(By.text("1 unavailable entry")), 12_000))
+                assertNotNull(device.wait(Until.findObject(By.text("No available pending media")), 12_000))
+                awaitNativeAction(device, "reviewSelectionToggle", "Select", enabled = false,
                     stableForMs = 300)
+                requireNotNull(device.wait(Until.findObject(By.res("reviewToggleUnavailable")), 8_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.text("Unavailable")), 8_000))
+                assertFalse(device.hasObject(By.res("reviewExecute:move")))
+                assertNotNull(device.wait(Until.findObject(By.res("reviewRemoveUnavailable")), 8_000))
+                // No cleanup confirmation here; regrant must still restore
+                // the exact original durable pending decision.
+
             } catch (failure: AssertionError) {
                 // Capture before the ActivityScenario closes; post-test
                 // launcher pixels would not diagnose the actual Review state.

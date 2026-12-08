@@ -101,7 +101,13 @@ class OrganizerDaoRobolectricTest {
         assertEquals(first.originalName, changed.originalName)
         assertEquals(flight, dao.pendingFor(flight.photoUri))
         assertEquals(trash, dao.pendingFor(trash.photoUri))
-        assertEquals(QueueEditResult.APPLIED, dao.removeSelected(setOf(first.photoUri, second.photoUri)))
+        // A bulk cleanup confirmation must bind exact rows, not just reused URIs.
+        assertEquals(QueueEditResult.SELECTION_CHANGED,
+            dao.removeSelected(setOf(first.photoUri, second.photoUri), listOf(first, second)))
+        assertEquals(changed, dao.pendingFor(first.photoUri))
+        assertEquals(QueueEditResult.APPLIED,
+            dao.removeSelected(setOf(first.photoUri, second.photoUri),
+                listOf(changed, requireNotNull(dao.pendingFor(second.photoUri)))))
         assertNull(dao.pendingFor(first.photoUri))
         assertNull(dao.pendingFor(second.photoUri))
         assertEquals(flight, dao.pendingFor(flight.photoUri))

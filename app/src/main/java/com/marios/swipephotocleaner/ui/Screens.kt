@@ -1905,7 +1905,7 @@ internal fun SortDeckScreen(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun ReviewScreen(
     path: String?,
@@ -1937,7 +1937,14 @@ fun ReviewScreen(
     canExecute: (PendingDecision) -> Boolean = { true },
     onScrollChanged: (Int, Int) -> Unit = { _, _ -> },
     onRetryVerification: () -> Unit = {},
-    onArchiveUnresolved: (List<PendingDecision>) -> Unit = {}
+    onArchiveUnresolved: (List<PendingDecision>) -> Unit = {},
+    unavailableRows: List<PendingDecision> = emptyList(),
+    showUnavailable: Boolean = false,
+    onToggleUnavailable: () -> Unit = {},
+    eligibleSelection: Set<String>? = null,
+    checkingAvailability: Boolean = false,
+    availabilityCheckFailed: Boolean = false,
+    onRemoveUnavailable: (List<PendingDecision>) -> Unit = {}
 ) {
     val reviewTitle = if (isTrash) "Pending trash" else
         (path?.let { folderDisplayName(it, aliases) } ?: when (filter.target) {
@@ -1967,12 +1974,13 @@ fun ReviewScreen(
     var confirmTrashQueue by remember { mutableStateOf<List<PendingDecision>?>(null) }
     var confirmKeep by remember { mutableStateOf<List<PendingDecision>?>(null) }
     var confirmRemove by remember { mutableStateOf<List<PendingDecision>?>(null) }
+    var confirmUnavailable by remember { mutableStateOf<List<PendingDecision>?>(null) }
     val includesVideo = remember(queue) { queue.any { mediaKindForUri(Uri.parse(it.photoUri)) == MediaKind.VIDEO } }
     // Empty queues must render browse state immediately, even before the root's
     // asynchronous selection reconciliation effect has run.
     val showSelection = selectionMode && queue.isNotEmpty()
     var pressedUri by remember(queue) { mutableStateOf<String?>(null) }
-    val selectableUris = remember(queue) {
+    val selectableUris = eligibleSelection ?: remember(queue) {
         queue.filter { !it.operationLocked }.map { it.photoUri }.toSet()
     }
     val allSelected = selectableUris.isNotEmpty() && selected.containsAll(selectableUris)
@@ -2013,7 +2021,7 @@ fun ReviewScreen(
             }
             TextButton(
                 onClick = onToggleMode,
-                enabled = selectableUris.isNotEmpty(),
+                enabled = showSelection || selectableUris.isNotEmpty(),
                 modifier = Modifier.testTag("reviewSelectionToggle")
             ) {
                 Text(if (showSelection) "Done" else "Select")
@@ -2055,6 +2063,28 @@ fun ReviewScreen(
             }
         }
         BatchStatusStrip(batchReceipt, onDismissBatchReceipt)
+        if (unavailableRows.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                Text("${unavailableRows.size} unavailable " + if (unavailableRows.size == 1) "entry" else "entries",
+                    Modifier.testTag("reviewUnavailableCount"), style = MaterialTheme.typography.bodyMedium)
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = onToggleUnavailable, enabled = !busy,
+                        modifier = Modifier.testTag("reviewToggleUnavailable")) {
+                        Text(if (showUnavailable) "Hide unavailable" else "Show unavailable")
+                    }
+                    TextButton(onClick = { confirmUnavailable = unavailableRows }, enabled = !busy,
+                        modifier = Modifier.testTag("reviewRemoveUnavailable")) { Text("Remove unavailable") }
+                }
+            }
+        }
+        if (checkingAvailability) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (availabilityCheckFailed) "Some media could not be verified. No decisions were removed."
+                    else "Checking media access. Only verified entries can be selected.",
+                    Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                if (availabilityCheckFailed) TextButton(onClick = onRetryVerification, enabled = !busy) { Text("Retry") }
+            }
+        }
         if (showSelection && selectedBlocked) Text(
             "Some selected items are unavailable or lack required access. Deselect them, restore access, or undo and requeue changed items separately.",
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("reviewBlockedSelection"),
@@ -2078,7 +2108,9 @@ fun ReviewScreen(
         }
         if (queue.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(if (wholeQueue.isNotEmpty()) "No pending media match these filters" else "No pending photos")
+                Text(if (checkingAvailability) "Waiting for media verification"
+                    else if (unavailableRows.isNotEmpty()) "No available pending media"
+                    else if (wholeQueue.isNotEmpty()) "No pending media match these filters" else "No pending photos")
             }
         } else {
             LazyVerticalGrid(
@@ -2263,6 +2295,17 @@ fun ReviewScreen(
                 }
             }
         }
+    }
+    confirmUnavailable?.let { rows ->
+        val currentUnavailable = remember(unavailableRows) { unavailableRows.toHashSet() }
+        val stillUnavailable = rows.isNotEmpty() && rows.all { it in currentUnavailable && !it.operationLocked }
+        AlertDialog(onDismissRequest = { confirmUnavailable = null },
+            title = { Text("Remove ${rows.size} unavailable entries?") },
+            text = { Text("Remove these pending decisions from SwipePhotoCleaner only. Files may be missing, changed or inaccessible. No files are deleted. Other pending decisions and their selections are unchanged.") },
+            confirmButton = { TextButton(enabled = !busy && stillUnavailable,
+                modifier = Modifier.testTag("reviewRemoveUnavailableConfirm").semantics { testTagsAsResourceId = true },
+                onClick = { confirmUnavailable = null; onRemoveUnavailable(rows) }) { Text("Remove entries") } },
+            dismissButton = { TextButton(onClick = { confirmUnavailable = null }) { Text("Cancel") } })
     }
     confirmRemove?.let { rows ->
         AlertDialog(onDismissRequest = { confirmRemove = null }, title = { Text("Undo ${rows.size} decisions?") },

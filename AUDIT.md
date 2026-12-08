@@ -8,6 +8,13 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-08 — field correction: unavailable Review rows block valid subset
+
+- Evidence: private field screenshot Pending trash 707 selected, unavailable timestamp-sequence entries after user deleted some externally; execute disabled. Failure family applies to any folder/trash/unified queue, changed/reused IDs, missing files, partial/denied access, stale provider catalog, and selection restoration. Existing select-all selected every unlocked Room row while execution demanded every selected item be available. Existing mixed verified/unverified Undo rejected the set. Do not infer permanent deletion from an absent row.
+- Fix: one availability classification from exact source identity, relevant collection permission and current catalog snapshot plus locked journal guard. Default hides unavailable/unchecked, counts unavailable and offers explicit show/hide, safe filtered bulk removal. Only verified-ready entries contribute to gesture, select-all, selected bytes/count and consent; exact keys held during temporary refresh, known unavailable keys removed. Provider query failure provides retry instead of labeling everything deleted. When a consent preflight fails, refresh and require explicit reconfirmation, never silently change submitted membership. Exact expected pending-row snapshot checked atomically under queue lock, remove only unlocked unavailable local metadata with no provider mutation or prior physical receipt. Locked in-flight/quarantined states retain protected recovery behavior. Existing available Undo/Keep and physical operation guards unchanged.
+- Regressions: new single JVM matrix ready, limited/full, denied, absent, malformed target, loading/query failure, failed retryable and locked/unexpected states; DAO exact-set stale confirmation rejection; extended actual MediaStore partial-move fixture with one external deletion and one rename, verified-only selection still enabled, explicit show, cancel, confirmed cleanup, surviving selection and original bytes; post-consent stale failed row hidden/non-retryable until explicit correction; real permission revocation shows durable unavailable metadata but never executes and remains recoverable after regrant. Same native test/visual label inventory; 217 JVM. Local host inventories 14/14 + 8/8 and whitespace PASS; exact Android compile/emulator/captures and full post-CI audit PENDING. Older CI #219 source not this candidate. No release.
+
+
 ## 2026-12-08 — new scope pre-CI analysis (Burst and duplicates)
 
 | Boundary / failure family | Changed-scope control / planned evidence |

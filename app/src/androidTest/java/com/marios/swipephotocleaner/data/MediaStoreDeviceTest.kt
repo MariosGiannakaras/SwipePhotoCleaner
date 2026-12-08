@@ -2662,11 +2662,12 @@ class MediaStoreDeviceTest {
         val valid = Uri.parse(requireNotNull(requireNotNull(
             resolver.call(fixture, "create", null, null)).getString("uri")))
         val stale = create("m07_result_stale_$token.jpg", shade = Color.YELLOW)
+        val deleted = create("m07_result_deleted_$token.jpg", shade = Color.GREEN)
         val right = "Pictures/M07Results$token/"
         val pair = FolderPair(leftPath = "Pictures/M07Other$token/", rightPath = right)
         val dao = AppDatabase.get(context).dao()
         val pairId = dao.savePair(pair)
-        val ids = listOf(valid.toString(), stale.toString())
+        val ids = listOf(valid.toString(), stale.toString(), deleted.toString())
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         try {
             val owner = requireNotNull(resolver.query(valid,
@@ -2682,6 +2683,10 @@ class MediaStoreDeviceTest {
             val firstStale = decision(stale, right)
             dao.savePending(firstValid)
             dao.savePending(firstStale)
+            val firstDeleted = decision(deleted, right)
+            dao.savePending(firstDeleted)
+            assertEquals(1, resolver.delete(deleted, null, null))
+            fixtures.remove(deleted)
             fun renameOwned(name: String) {
                 assertEquals(1, resolver.update(stale, ContentValues().apply {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -2697,21 +2702,47 @@ class MediaStoreDeviceTest {
                 assertNotNull(device.wait(Until.findObject(By.text("2 selected")), 8_000))
             }
 
-            // A change before consent must block the entire stale selection.
+            // External rename and deletion must not block a verified subset;
+            // bulk cleanup removes only the two unavailable local decisions.
             renameOwned("m07_result_preflight_$token.jpg")
             ActivityScenario.launch(MainActivity::class.java).use {
-                selectBoth()
-                assertNotNull(device.wait(Until.findObject(By.text("Unavailable")), 12_000))
-                awaitReviewExecute(device, isTrash = false, count = 2, enabled = false)
-                assertNotNull(device.wait(Until.findObject(By.res("reviewBlockedSelection")), 8_000))
-                assertTrue("Stale selection cannot enter provider consent",
+                awaitStableHomeControl(device, By.res("folderPreview:$right"), "Exact result fixture destination").click()
+                assertNotNull(device.wait(Until.findObject(By.text("2 unavailable entries")), 12_000))
+                assertNotNull(device.wait(Until.findObject(By.text("1 pending photo")), 12_000))
+                assertFalse(device.hasObject(By.text("Unavailable")))
+                requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
+                requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.text("1 selected")), 8_000))
+                awaitReviewExecute(device, isTrash = false, count = 1, enabled = true)
+                // Showing unavailable rows must not implicitly include them.
+                requireNotNull(device.wait(Until.findObject(By.res("reviewToggleUnavailable")), 8_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.text("Unavailable")), 8_000))
+                assertNotNull(device.wait(Until.findObject(By.text("1 selected")), 8_000))
+                awaitReviewExecute(device, isTrash = false, count = 1, enabled = true)
+                assertTrue("A direct stale request still fails closed",
                     runCatching {
                         MediaOperations(context, dao).prepareConsentRequest(listOf(firstValid, firstStale), false, right)
                     }.isFailure)
                 assertEquals(firstValid, dao.pendingFor(valid.toString()))
                 assertEquals(firstStale, dao.pendingFor(stale.toString()))
+                assertEquals(firstDeleted, dao.pendingFor(deleted.toString()))
+                requireNotNull(device.wait(Until.findObject(By.res("reviewRemoveUnavailable")), 8_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.text("Remove 2 unavailable entries?")), 8_000))
+                requireNotNull(device.wait(Until.findObject(By.text("Cancel")), 8_000)).click()
+                assertEquals(firstDeleted, dao.pendingFor(deleted.toString()))
+                requireNotNull(device.wait(Until.findObject(By.res("reviewRemoveUnavailable")), 8_000)).click()
+                requireNotNull(device.wait(Until.findObject(By.res("reviewRemoveUnavailableConfirm")), 8_000)).click()
+                kotlinx.coroutines.withTimeout(10_000L) {
+                    dao.observePending().first { rows ->
+                        rows.none { it.photoUri == stale.toString() || it.photoUri == deleted.toString() }
+                    }
+                }
+                assertEquals(firstValid, dao.pendingFor(valid.toString()))
                 assertEquals(validBefore, metadata(valid))
                 assertEquals(origin, metadata(stale).path)
+                assertEquals(staleHash, hash(stale))
+                assertNotNull(device.wait(Until.findObject(By.text("1 selected")), 8_000))
+                awaitReviewExecute(device, isTrash = false, count = 1, enabled = true)
             }
 
             // Recreate the test fixture with an explicitly newly inspected
@@ -2757,15 +2788,18 @@ class MediaStoreDeviceTest {
                 assertEquals(1, receipt.verified)
                 assertFalse(receipt.isTrash)
                 assertEquals(right, dao.operationFor(receipt.batchId)?.destinationPath)
-                assertNotNull(device.wait(Until.findObject(By.text("1 pending photo")), 10_000))
-                assertNotNull(device.wait(Until.findObject(By.text("1 selected")), 10_000))
-                assertNotNull(device.wait(Until.findObject(By.text("1 needs attention")), 10_000))
+                assertNotNull(device.wait(Until.findObject(By.text("1 unavailable entry")), 10_000))
+                assertNotNull(device.wait(Until.findObject(By.text("No available pending media")), 10_000))
+                assertFalse("Stale row must not remain selected", device.hasObject(By.text("1 selected")))
                 captureVisualEvidence("review-partial-result")
                 requireNotNull(device.wait(Until.findObject(By.text("Dismiss")), 8_000)).click()
-                // Retain the failed metadata selection, but don't re-authorize a
-                // different file from its old snapshot. A new decision is needed.
-                awaitReviewExecute(device, isTrash = false, count = 1, enabled = false)
-                assertNotNull(device.wait(Until.findObject(By.res("reviewBlockedSelection")), 8_000))
+                // Explicit inspection exposes the failed record and details,
+                // but cannot re-authorize the changed source or block another row.
+                requireNotNull(device.wait(Until.findObject(By.res("reviewToggleUnavailable")), 8_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.text("1 needs attention")), 8_000))
+                assertNotNull(device.wait(Until.findObject(By.text("Unavailable")), 8_000))
+                val execute = device.findObject(By.res("reviewExecute:move"))
+                assertTrue("Unavailable source cannot be executed", execute == null || !execute.isEnabled)
                 captureVisualEvidence("review-partial-retry")
                 assertNull(dao.pendingFor(valid.toString()))
                 assertEquals("failed", dao.pendingFor(stale.toString())?.operationState)

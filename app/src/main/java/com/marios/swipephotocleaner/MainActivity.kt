@@ -488,27 +488,55 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     var confirmationRemaining by remember { mutableIntStateOf(0) }
     var reviewFilter by rememberSaveable(stateSaver = ReviewFilter.Saver) { mutableStateOf(ReviewFilter()) }
     var reviewOpened by rememberSaveable { mutableStateOf(false) }
-    val filteredReview = remember(pending, reviewPath, reviewTrash, reviewFilter) {
+    var showUnavailableReview by rememberSaveable { mutableStateOf(false) }
+    val metadataReview = remember(pending, reviewPath, reviewTrash, reviewFilter) {
         reviewFilter.apply(reviewQueue(pending, reviewPath, reviewTrash))
     }
-    val selectionCandidates = remember(filteredReview) {
-        filteredReview.filter { !it.operationLocked }
+    val reviewAvailabilityByUri = remember(metadataReview, galleryByUri, galleryCurrent,
+        snapshot.photoFailed, snapshot.videoFailed, access, videoAccess) {
+        metadataReview.associate { row ->
+            val kind = mediaKindForUri(Uri.parse(row.photoUri))
+            val permission = when (kind) {
+                MediaKind.PHOTO -> access
+                MediaKind.VIDEO -> videoAccess
+                null -> MediaAccess.DENIED
+            }
+            row.photoUri to reviewAvailability(row, permission, galleryCurrent,
+                if (kind == MediaKind.VIDEO) snapshot.videoFailed else snapshot.photoFailed,
+                pendingPhoto(row, galleryByUri) != null)
+        }
+    }
+    val unavailableReview = remember(metadataReview, reviewAvailabilityByUri) {
+        metadataReview.filter { reviewAvailabilityByUri[it.photoUri] == ReviewAvailability.UNAVAILABLE }
+    }
+    val filteredReview = remember(metadataReview, reviewAvailabilityByUri, showUnavailableReview) {
+        metadataReview.filter {
+            when (reviewAvailabilityByUri[it.photoUri]) {
+                ReviewAvailability.READY, ReviewAvailability.LOCKED -> true
+                ReviewAvailability.UNAVAILABLE -> showUnavailableReview
+                else -> false
+            }
+        }
+    }
+    val selectionCandidates = remember(metadataReview, reviewAvailabilityByUri) {
+        metadataReview.filter { reviewAvailabilityByUri[it.photoUri] == ReviewAvailability.READY }
+            .associate { it.photoUri to it.selectionFingerprint() }
+    }
+    // Preserve exact saved checks during a temporary catalog refresh, but
+    // never expose them as executable until the matching snapshot arrives.
+    val retainedSelectionCandidates = remember(metadataReview, reviewAvailabilityByUri) {
+        metadataReview.filter { reviewAvailabilityByUri[it.photoUri] in
+            setOf(ReviewAvailability.READY, ReviewAvailability.UNCHECKED) }
             .associate { it.photoUri to it.selectionFingerprint() }
     }
     val selected = remember(selectionCandidates, selectedKeys) {
         selectedKeys.filter { (uri, fingerprint) -> selectionCandidates[uri] == fingerprint }.keys
     }
     val consentScope = rememberCoroutineScope()
-
-    // Retain failed selections in this Review, but drop decisions that have left
-    // its queue. Cancellation leaves the queue and selection unchanged.
-    LaunchedEffect(pendingState, route, reviewPath, reviewTrash, reviewFilter, approvedUris.isEmpty()) {
+    LaunchedEffect(pendingState, route, retainedSelectionCandidates, metadataReview, approvedUris.isEmpty()) {
         if (route == "review" && pendingState != null) {
-            val queue = filteredReview
-            // Failed but retryable entries stay selected. An unverified journal
-            // must never remain checked or block the retry of a safe subset.
-            selectedKeys = selectedKeys.filter { (uri, fingerprint) -> selectionCandidates[uri] == fingerprint }
-            if (queue.isEmpty()) selectionMode = false
+            selectedKeys = selectedKeys.filter { (uri, fingerprint) -> retainedSelectionCandidates[uri] == fingerprint }
+            if (metadataReview.isEmpty()) selectionMode = false
         }
     }
 
@@ -525,6 +553,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
         reviewTrash = isTrash
         if (!sameQueue) {
             reviewFilter = ReviewFilter()
+            showUnavailableReview = false
             selectedKeys = emptyMap()
             selectionMode = false
             reviewScroll = 0
@@ -537,6 +566,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
         val requested = ReviewFilter(target = target)
         if (reviewFilter != requested) {
             reviewFilter = requested
+            showUnavailableReview = false
             selectedKeys = emptyMap()
             selectionMode = false
             reviewScroll = 0
@@ -778,7 +808,16 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 pending = pending, photos = photos,
                                 filter = reviewFilter,
                                 visibleQueue = filteredReview,
-                                onFilter = { reviewFilter = it; selectedKeys = emptyMap(); reviewScroll = 0; reviewScrollOffset = 0 },
+                                unavailableRows = unavailableReview,
+                                showUnavailable = showUnavailableReview,
+                                onToggleUnavailable = { showUnavailableReview = !showUnavailableReview },
+                                eligibleSelection = selectionCandidates.keys,
+                                checkingAvailability = reviewAvailabilityByUri.values.any { it == ReviewAvailability.UNCHECKED },
+                                availabilityCheckFailed = galleryCurrent && reviewAvailabilityByUri.values.any { it == ReviewAvailability.UNCHECKED },
+                                onRemoveUnavailable = { rows ->
+                                    vm.removeUnavailableDecisions(rows, permissionRefresh)
+                                },
+                                onFilter = { reviewFilter = it; showUnavailableReview = false; selectedKeys = emptyMap(); reviewScroll = 0; reviewScrollOffset = 0 },
                                 onScrollChanged = { index, offset -> reviewScroll = index; reviewScrollOffset = offset },
                                 onRetryVerification = { renewPermissionRevision() },
                                 onArchiveUnresolved = vm::archiveUnresolvedOperations,
@@ -795,24 +834,21 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     if (!selectionMode) selectedKeys = emptyMap()
                                 },
                                 onToggle = { uri ->
-                                    if (filteredReview.none { it.photoUri == uri && !it.operationLocked }) {
-                                        vm.report("This photo has an unverified operation. Inspect its details first.")
+                                    if (uri !in selectionCandidates) {
+                                        vm.report("This entry is not ready to execute. Inspect unavailable entries or operation details.")
                                     } else {
                                         selectionMode = true
                                         selectRows(if (uri in selected) selected - uri else selected + uri)
                                     }
                                 },
                                 onSelectAll = {
-                                    val queue = filteredReview
-                                    val selectable = queue.filter { !it.operationLocked }
-                                        .map { it.photoUri }.toSet()
+                                    val selectable = selectionCandidates.keys
                                     selectRows(if (selectable.isNotEmpty() && selected.containsAll(selectable))
                                         emptySet() else selectable)
                                 },
                                 onSetSelection = { requested ->
                                     // Revalidate against the current authoritative Review queue.
-                                    val eligible = filteredReview.filter { !it.operationLocked }
-                                        .map { it.photoUri }.toSet()
+                                    val eligible = selectionCandidates.keys
                                     selectionMode = true
                                     selectRows(requested.intersect(eligible))
                                 },
@@ -842,13 +878,10 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     if (saved) { selectedKeys = selectedKeys - uris; if (selectedKeys.isEmpty()) selectionMode = false }
                                 } },
                                 canExecute = { item ->
-                                    val kind = mediaKindForUri(Uri.parse(item.photoUri))
-                                    val permission = kind?.let { mediaReadAccess(context, it) } ?: MediaAccess.DENIED
-                                    pendingPhoto(item, galleryByUri) != null &&
-                                        (if (item.target == "trash") permission != MediaAccess.DENIED else permission == MediaAccess.FULL)
+                                    reviewAvailabilityByUri[item.photoUri] == ReviewAvailability.READY
                                 },
                                 onExecute = { uris ->
-                                    val rows = filteredReview.filter { it.photoUri in uris && !it.operationLocked }
+                                    val rows = filteredReview.filter { it.photoUri in uris && it.photoUri in selectionCandidates }
                                     val groups = rows.groupBy { it.target to it.destinationPath }
                                     if (rows.size != uris.size || groups.size != 1) {
                                         vm.report("Select one destination or the trash queue at a time for system consent.")
@@ -982,6 +1015,9 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                             } else if (entries.any { it.operationLocked }) {
                                 confirmation = null
                                 vm.report("Unverified in-flight photos cannot be submitted again. Check Review details.")
+                            } else if (entries.any { reviewAvailabilityByUri[it.photoUri] == ReviewAvailability.UNAVAILABLE }) {
+                                confirmation = null
+                                vm.report("Media availability changed. Select the remaining available entries again.")
                             } else if (!confirmationTrash && entries.any {
                                 val kind = mediaKindForUri(Uri.parse(it.photoUri))
                                 kind == null || mediaReadAccess(context, kind) != MediaAccess.FULL
