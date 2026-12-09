@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-09 consolidated pre-CI checkpoint, Phase 1/4, 4/12 current-scope milestones.** Approved D21 source implementation complete; pre-CI delta state-owner/failure-family matrix recorded in AUDIT.md. Added actual independent Home Duplicates two-album scope, exact cover preview/Back, unchanged queue/bytes checks to existing native method and focused capture. Programmatic inventory: 149 unique connected IDs, 63 unique extra subset, primary 86, expected 161 official + 13 temporal; native/JVM method identities unchanged. Local GitHub DNS failure reproduced, Gradle/SDK unavailable; no Android/host-suite PASS claimed. M03/M04 source presence complete; M05/M06 current-source CI pending. D21-01/02 remain runtime evidence gates. First unfinished checkpoint: deliberate exact-source integrated ci-emulator fast-forward and retrieve all four actual lane results. No dependencies or final APK. User action: None required.
+
 **ACTIVE — 2026-12-09 eighteenth source checkpoint, Phase 1/4, 2/12 current-scope milestones.** Fixed shared Sort duplicate category label/count to use canonical exact content sets, including same-folder copies, instead of folder pair projections; defer pair expansion until By folder. Existing native test asserts two exact groups in both views, all previous decisions/bytes remain covered. Programmatically counted 148 distinct official connected capture IDs and 62 distinct extra IDs; source-only, Android/runtime/visual NOT_RUN. Local recheck confirms GitHub DNS unavailable; standalone Kotlin compiler present but no SDK/Gradle. D21-01 and D21-02 runtime evidence pending. Next finish current delta pre-CI source/evidence reconciliation, deliberate consolidated run only after gate. No dependencies, CI/APK. User action: None required.
 
 **ACTIVE — 2026-12-09 seventeenth source checkpoint, Phase 1/4, 2/12 current-scope milestones.** Pre-CI audit found a stale-membership divergence (D21-02): the general similarity scanner narrowed late-invalidated groups while preserving their original exact atom metadata; dedicated duplicate scanner already withheld whole stale sets. General scanner now withholds complete affected groups and counts withheld members, leaving unaffected groups intact. Extended existing grouped JVM regression for missing member of mixed exact/visual group, unchanged and unaffected groups. No changed test identity, no local Android compile/JVM run, runtime evidence NOT_RUN. D21-01 remains OPEN. Next complete current delta audit across route/access, exclusion and evidence paths, then one deliberate integrated CI. No dependencies, CI/APK. User action: None required.
@@ -929,8 +931,8 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | --- | --- | --- | --- |
 | M01 | 1/4 | Approved product and repository workflow instructions | [x] |
 | M02 | 1/4 | Android/Compose module and entry point committed | [x] |
-| M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [ ] |
-| M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [ ] |
+| M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
+| M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
 | M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [ ] |
 | M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
 | M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
@@ -944,7 +946,7 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
-- **2026-12-09 — Active, Phase 1/4, 2/12:** new approved compact Duplicates/Compare/exclusions scope. Source covers checkpoint committed with unexecuted regression assertions; implement shared exact-set scanner/planner and UI as above before final batch. Historical v0.1.16 release remains valid; no dependency work, no CI/APK yet.
+- **2026-12-09 — Active, Phase 1/4, 4/12:** approved compact Duplicates/Compare/exclusions source and pre-CI delta audit committed. Next deliberate exact-source integrated ci-emulator run; verify compile/217 JVM/74 native/nine recovery/161 official captures + 13 temporal, then full visual and fresh whole-app audit. Historical v0.1.16 remains valid; no dependency work or final APK.
 
 - **2026-12-08 — Complete: 12/12, v0.1.16 signed APK published and verified.** [Download APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.16/SwipePhotoCleaner-0.1.16.apk), [release and checksum](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.16), [Build APK #20](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/48124599835), exact release source `180f67eae76b7369c5e806a9a4891ecd8c2b294b`. No remaining approved checkpoint, no user action required. Do not start another release or integrated CI without new scope/evidence; preserve existing release tags and signing identity. Physical Samsung Burst behavior remains unverified.
 

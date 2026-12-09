@@ -119,7 +119,7 @@ class CompactVisualTest(unittest.TestCase):
             with patch.object(sys, "argv", args), contextlib.redirect_stdout(io.StringIO()) as output:
                 runpy.run_path(str(script), run_name="__main__")
                 evidence = output.getvalue()
-        self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/62", evidence)
+        self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/63", evidence)
         for name in names:
             label = name.upper().replace("-", "_")
             self.assertIn(f"M07_DIAGNOSTIC_{label}_WEBP_BASE64_END", evidence)
@@ -161,7 +161,7 @@ class CompactVisualTest(unittest.TestCase):
                 runpy.run_path(str(script), run_name="__main__")
                 evidence = output.getvalue()
             self.assertIn("M07_PARTIAL_CAPTURE_MISSING=folder-picker-editor", evidence)
-            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/62", evidence)
+            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/63", evidence)
             for name in ("PAIR_EDITOR_NAVIGATION", "PAIR_EDITOR_FIELDS", "REVIEW_SELECT_ALL", "REVIEW_EXECUTE", "SIMILARITY_ZOOM_A", "SIMILARITY_ZOOM_B", "SIMILARITY_IDENTITY", "COMPARISON_CONFIRM", "REVIEW_CHECKED_TILES", "GALLERY_COMPARE_SPLIT"):
                 self.assertIn(f"M07_DIAGNOSTIC_{name}_WEBP_BASE64_END", evidence)
                 self.assertNotIn(f"M07_{name}_WEBP_BASE64_END", evidence)

@@ -402,6 +402,43 @@ class SimilarityDeviceTest {
                 }
                 node("Close").click()
                 android.util.Log.i("SPC_SIMILARITY", "exact_file_priority_and_undo_verified")
+
+                // Verify the independent Home entry, not only the Sort sheet.
+                // Select exactly the two fixture albums before inspecting.
+                node("Done").click()
+                requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 15_000)).click()
+                node("SwipePhotoCleaner")
+                findVisibleListNode(device, "homeList", By.res("homeDuplicates"), "Home Duplicates").click()
+                requireNotNull(device.wait(Until.findObject(By.res("galleryDuplicates")), 15_000))
+                requireNotNull(device.wait(Until.findObject(By.res("galleryCompareAlbums")), 15_000)).click()
+                node("Source albums")
+                val field = requireNotNull(device.wait(Until.findObject(By.res("sourceAlbumSearch")), 15_000))
+                field.text = source.path.trimEnd('/').substringBeforeLast('/')
+                requireNotNull(device.wait(Until.findObject(By.res("sourceAlbumAll")), 15_000)).click()
+                for (key in sourceKeys.sorted()) {
+                    findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbum:$key"), "Fixture duplicate album").click()
+                }
+                tap("applySourceAlbums", "Apply")
+                node("2 albums")
+                node("2 groups · 4 copies")
+                assertFalse(device.hasObject(By.res("galleryCompareGrid")))
+                assertFalse(device.hasObject(By.text("Sort group")))
+                findVisibleListNode(device, "duplicateFileList", By.res("duplicateFile:${firstCover.uri}"), "Scoped exact group")
+                capture("gallery-duplicates-results")
+                findVisibleListNode(device, "duplicateFileList", By.res("duplicateFilePreview:${firstCover.uri}"), "Scoped exact preview").click()
+                requireNotNull(device.wait(Until.findObject(By.res("galleryPhotoPreview")), 15_000))
+                node(firstCover.name)
+                device.pressBack()
+                requireNotNull(device.wait(Until.findObject(By.res("galleryDuplicates")), 15_000))
+                node("2 groups · 4 copies")
+                assertEquals(beforePriority, dao.allPending().toSet())
+                assertNull(dao.activeEventFor(unique.toString()))
+                originals.forEach { (uri, bytes) ->
+                    assertArrayEquals(bytes, requireNotNull(context.contentResolver.openInputStream(uri)).use { stream -> stream.readBytes() })
+                }
+                device.pressBack()
+                node("SwipePhotoCleaner")
+                android.util.Log.i("SPC_SIMILARITY", "standalone_duplicates_scope_and_preview_verified")
             }
         } finally {
             // Only our disposable fixture's local decisions and pair rows.
