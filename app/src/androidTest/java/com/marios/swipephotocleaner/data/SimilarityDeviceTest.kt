@@ -35,6 +35,7 @@ import com.marios.swipephotocleaner.core.PhotoSimilarity
 import com.marios.swipephotocleaner.core.SimilarityKind
 import com.marios.swipephotocleaner.core.SortScope
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.delay
@@ -569,6 +570,107 @@ class SimilarityDeviceTest {
         }
     }
 
+    /** Observe actual NotificationManager records, not just a synthetic progress model.
+     * The grant is for the disposable CI installation only; revoking a runtime
+     * permission from the instrumentation target can terminate that process. */
+    private suspend fun verifyOrdinaryOperationNotifications(context: android.content.Context) =
+        kotlinx.coroutines.coroutineScope {
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                instrumentation.uiAutomation.grantRuntimePermission(context.packageName,
+                    Manifest.permission.POST_NOTIFICATIONS)
+            }
+            val manager = requireNotNull(context.getSystemService(android.app.NotificationManager::class.java))
+            assertTrue("CI notification permission must actually be enabled", manager.areNotificationsEnabled())
+            val prefix = "SPC notification fixture " + System.nanoTime()
+            fun active() = manager.activeNotifications.filter {
+                it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)
+                    ?.toString()?.startsWith(prefix) == true
+            }
+            suspend fun awaitRecord(title: String, predicate: (android.app.Notification) -> Boolean):
+                android.service.notification.StatusBarNotification =
+                withTimeout(15_000) {
+                    var found: android.service.notification.StatusBarNotification? = null
+                    while (found == null) {
+                        found = active().firstOrNull {
+                            it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)
+                                ?.toString() == title && predicate(it.notification)
+                        }
+                        if (found == null) delay(50)
+                    }
+                    requireNotNull(found)
+                }
+            fun ongoing(n: android.app.Notification) =
+                n.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0
+            fun text(n: android.app.Notification) =
+                n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString()
+            val first = "$prefix first"
+            val second = "$prefix second"
+            val quick = "$prefix quick"
+            val failed = "$prefix failure"
+            val firstGate = CompletableDeferred<Unit>()
+            val secondGate = CompletableDeferred<Unit>()
+            val failureGate = CompletableDeferred<Unit>()
+            try {
+                assertEquals(7, notifiedOperation(context, quick, { "Quick complete" }) { 7 })
+                assertTrue(active().isEmpty())
+                val a = async {
+                    notifiedOperation(context, first, { "Verified 3 of 4" }) { notice ->
+                        notice.progress("Hashing candidates", 1, 4)
+                        firstGate.await()
+                        3
+                    }
+                }
+                val b = async {
+                    notifiedOperation(context, second, { "Unexpected completion" }) { notice ->
+                        notice.progress("Checking media")
+                        secondGate.await()
+                    }
+                }
+                val runningA = awaitRecord(first) { ongoing(it) && text(it) == "Hashing candidates · 1/4" }
+                val runningB = awaitRecord(second) { ongoing(it) && text(it) == "Checking media" }
+                assertNotEquals(runningA.tag, runningB.tag)
+                assertEquals(4, runningA.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS_MAX))
+                assertEquals(1, runningA.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS))
+                assertTrue(runningB.notification.extras.getBoolean(android.app.Notification.EXTRA_PROGRESS_INDETERMINATE))
+                assertEquals(android.app.Notification.VISIBILITY_PRIVATE, runningA.notification.visibility)
+                firstGate.complete(Unit)
+                assertEquals(3, a.await())
+                val done = awaitRecord(first) { !ongoing(it) && text(it) == "Verified 3 of 4" }
+                assertEquals(runningA.tag, done.tag)
+                assertTrue(done.notification.flags and android.app.Notification.FLAG_AUTO_CANCEL != 0)
+                assertTrue(active().any { it.tag == runningB.tag && ongoing(it.notification) })
+                b.cancel()
+                b.join()
+                val cancelled = awaitRecord(second) { !ongoing(it) && text(it) == "Operation cancelled" }
+                assertEquals(runningB.tag, cancelled.tag)
+                val error = async {
+                    runCatching {
+                        notifiedOperation(context, failed, { _: Unit -> "Unexpected completion" }) {
+                            failureGate.await()
+                            throw IllegalStateException("synthetic failure")
+                        }
+                    }
+                }
+                val runningError = awaitRecord(failed) { ongoing(it) }
+                failureGate.complete(Unit)
+                assertTrue(error.await().exceptionOrNull() is IllegalStateException)
+                val terminalError = awaitRecord(failed) { !ongoing(it) && text(it) == "Operation failed" }
+                assertEquals(runningError.tag, terminalError.tag)
+                assertTrue(active().none { ongoing(it.notification) })
+                assertTrue(active().none {
+                    it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString() == quick
+                })
+            } finally {
+                // Release suspended fixtures even if an assertion fails; coroutineScope
+                // cancels children on failure. Only remove notifications owned by this test.
+                firstGate.complete(Unit)
+                secondGate.complete(Unit)
+                failureGate.complete(Unit)
+                active().forEach { manager.cancel(it.tag, it.id) }
+            }
+        }
+
     @Test fun bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia() = runBlocking<Unit> {
         fun phase(name: String) { android.util.Log.i("SPC_SIMILARITY", name) }
         phase("begin")
@@ -788,6 +890,8 @@ class SimilarityDeviceTest {
             owned.forEach { resolver.delete(it, null, null) }
             phase("fixture_cleanup_complete")
         }
+        verifyOrdinaryOperationNotifications(context)
+        phase("ordinary_operation_notifications_verified")
     }
 
     // Deterministic nonprivate camera-scene fixture used to exercise the actual
