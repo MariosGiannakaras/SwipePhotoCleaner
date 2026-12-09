@@ -848,7 +848,9 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                                 expectedPending[it.uri.toString()]?.matchesSource(it) == false
                         } || !isGalleryPhotoCurrent(photos.first(), permissionRevision) ||
                             photos.any { !verifyDecisionSource(it, permissionRevision) } ||
-                            photos.any { !isGalleryPhotoCurrent(it, permissionRevision) }) false
+                            photos.any { !isGalleryPhotoCurrent(it, permissionRevision) ||
+                                it.uri.toString() in MediaBatchRuntime.awaitingConsent.value } ||
+                            _working.value) false
                         else {
                             val (events, items) = photos.map {
                                 buildLocalDecision(it, action, path, null, null)
@@ -936,6 +938,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                             photos.any { !verifyDecisionSource(it, permissionRevision) } ||
                             usableOutside.any { !verifyDecisionSource(it, permissionRevision) } ||
                             (initiallyGranted && !originalGranted()) ||
+                            _working.value ||
                             photos.any { !isGalleryPhotoCurrent(it, permissionRevision) ||
                                 it.uri.toString() in MediaBatchRuntime.awaitingConsent.value } ||
                             outside.any { !isGalleryPhotoCurrent(it, permissionRevision) } ||
@@ -951,10 +954,18 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                                 requireNotNull(verified), decisions, usableOutside, java.time.ZoneId.systemDefault(),
                                 System.currentTimeMillis())
                             val evidenceUris = dateEvidence.map { it.photoUri }.toSet()
+                            val consent = MediaBatchRuntime.awaitingConsent.value
+                            val requiredOutsideSurvivors = pair?.canonicalSets.orEmpty().mapNotNull { whole ->
+                                val touched = whole.filter { it in decisions }
+                                if (whole.size == touched.size || touched.any { decisions[it] == "keep" }) null
+                                else whole.filter { it !in decisions && it in usableOutside &&
+                                    it.uri.toString() !in consent }
+                                    .associate { it.uri.toString() to it.path }
+                            }
                             dao.correctDecisionSet(events, items.filterNotNull(), expectedPending, expectedReviews,
                                 photos.associate { it.uri.toString() to it.path }, dateEvidence,
                                 usableOutside.filter { it.uri.toString() in evidenceUris }
-                                    .associate { it.uri.toString() to it.path })
+                                    .associate { it.uri.toString() to it.path }, requiredOutsideSurvivors)
                         }
                     }
                 }

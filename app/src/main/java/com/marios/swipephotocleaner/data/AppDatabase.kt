@@ -463,7 +463,8 @@ interface OrganizerDao {
         expectedPending: Map<String, PendingDecision>, expectedReviews: Map<String, DecisionEvent>,
         includedSourcePaths: Map<String, String>? = null,
         dateEvidence: List<DuplicateDateEvidence> = emptyList(),
-        outsideEvidencePaths: Map<String, String> = emptyMap()): Boolean {
+        outsideEvidencePaths: Map<String, String> = emptyMap(),
+        requiredOutsideSurvivors: List<Map<String, String>> = emptyList()): Boolean {
         val eventUris = events.mapTo(HashSet(events.size)) { it.photoUri }
         val byUri = items.associateBy { it.photoUri }
         if (events.isEmpty() || eventUris.size != events.size || events.any { it.modeKey != null } ||
@@ -476,6 +477,22 @@ interface OrganizerDao {
             val rules = allExclusions().asFolderRules()
             if (includedSourcePaths.values.any { FolderRules.isExcluded(it, rules) } ||
                 items.any { includedSourcePaths[it.photoUri] != it.originalPath }) return false
+        }
+        // A larger exact set may rely on a copy outside the two selected
+        // folders. Check every such set inside this transaction, independently
+        // of optional date evidence (including equal-date or undated copies).
+        if (requiredOutsideSurvivors.isNotEmpty()) {
+            if (includedSourcePaths == null) return false
+            val rules = allExclusions().asFolderRules()
+            val seen = HashSet<String>()
+            for (group in requiredOutsideSurvivors) {
+                if (group.isEmpty() || group.keys.any { it in eventUris || !seen.add(it) }) return false
+                var available = false
+                for ((uri, path) in group) {
+                    if (!FolderRules.isExcluded(path, rules) && pendingFor(uri) == null) available = true
+                }
+                if (!available) return false
+            }
         }
         if (dateEvidence.isNotEmpty() || outsideEvidencePaths.isNotEmpty()) {
             if (includedSourcePaths == null || dateEvidence.map { it.photoUri }.distinct().size != dateEvidence.size ||

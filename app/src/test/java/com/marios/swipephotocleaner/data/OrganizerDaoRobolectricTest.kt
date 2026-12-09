@@ -490,6 +490,49 @@ class OrganizerDaoRobolectricTest {
             dao.undoDecisionBatch("copies", copies.associate { it.id to it.identity }, emptySet()))
         assertNull(dao.keptFor(keep.photoUri))
         assertNull(dao.pendingFor(trash.photoUri))
+
+        // Equal/unknown capture dates produce no date evidence, but an
+        // overlapping pair must still have a live outside survivor per set.
+        val outside = pending("duplicate-outside").copy(target = "trash", destinationPath = null)
+        val alternate = pending("duplicate-alternate")
+        val thirdPath = "Pictures/Third/"
+        val alternatePath = "Pictures/Fourth/"
+        val survivors = listOf(mapOf(outside.photoUri to thirdPath, alternate.photoUri to alternatePath))
+        val allTrash = pending("duplicate-a").copy(target = "trash", destinationPath = null,
+            originalPath = keptSource)
+        val allTrashEvents = listOf(event(allTrash.photoUri, "trash", allTrash), discard)
+        val allTrashRows = listOf(allTrash, trash)
+        suspend fun submit(groups: List<Map<String, String>>) = dao.correctDecisionSet(
+            allTrashEvents, allTrashRows, emptyMap(), emptyMap(), sourcePaths,
+            requiredOutsideSurvivors = groups)
+        val before = dao.decisionSnapshot()
+        assertFalse(submit(listOf(emptyMap())))
+        assertFalse(submit(listOf(mapOf(trash.photoUri to trash.originalPath))))
+        assertFalse(submit(survivors + survivors))
+        assertEquals(before, dao.decisionSnapshot())
+        dao.savePending(outside)
+        dao.savePending(alternate)
+        assertFalse(submit(survivors))
+        assertEquals(outside, dao.pendingFor(outside.photoUri))
+        assertEquals(alternate, dao.pendingFor(alternate.photoUri))
+        dao.removePendingChunk(listOf(alternate.photoUri))
+        dao.setFolderExcluded(alternatePath, true)
+        assertFalse(submit(survivors))
+        assertNull(dao.pendingFor(allTrash.photoUri))
+        assertNull(dao.pendingFor(trash.photoUri))
+        dao.setFolderExcluded(alternatePath, false)
+        // One valid alternative is sufficient; a separate group without
+        // any survivor must still fail the complete transaction.
+        dao.setFolderExcluded(thirdPath, true)
+        assertFalse(submit(survivors + listOf(mapOf("other-survivor" to thirdPath))))
+        assertNull(dao.pendingFor(allTrash.photoUri))
+        assertNull(dao.pendingFor(trash.photoUri))
+        dao.setFolderExcluded(thirdPath, false)
+        assertTrue(submit(survivors))
+        assertEquals(allTrash, dao.pendingFor(allTrash.photoUri))
+        assertEquals(trash, dao.pendingFor(trash.photoUri))
+        assertEquals(outside, dao.pendingFor(outside.photoUri))
+        assertNull(dao.pendingFor(alternate.photoUri))
     }
 
     @Test fun durableUndoUnwindsMultipleDecisionsAcrossModesWithoutOverwritingNewCursors() = runBlocking {
