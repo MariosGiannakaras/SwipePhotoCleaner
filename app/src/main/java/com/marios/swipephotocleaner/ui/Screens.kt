@@ -1144,6 +1144,9 @@ internal fun SortDeckScreen(
         { items, action, path, rows, reviews, done -> viewModel.comparisonAction(items, action, path, permissionRevision, rows, reviews, done) }, onReview,
         { folders, first, second, rows, reviews, done ->
             viewModel.decideDuplicateFolders(folders, first, second, permissionRevision, rows, reviews, done)
+        },
+        { plan, rows, reviews, done ->
+            viewModel.decideExactDuplicates(plan, permissionRevision, rows, reviews, done)
         }
     )
     val reviewedUris = remember(photos, reviewByUri, pair) { photos.mapNotNull { photo ->
@@ -1870,7 +1873,7 @@ internal fun SortDeckScreen(
         scanPhotos.filter { it in current }
     }
     val duplicatePhotos = remember(showSimilarity, datedSources, scope) {
-        if (showSimilarity) datedSources.filter { it.kind == MediaKind.PHOTO && scope.containsFolder(it.volume, it.path) }
+        if (showSimilarity) datedSources.filter { scope.containsFolder(it.volume, it.path) }
         else emptyList()
     }
     if (showSimilarity && scopeGalleryReady) SimilaritySheet(currentScanPhotos, onGroup = { group ->

@@ -797,30 +797,65 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    /** A folder comparison is one atomic mixed Keep/Trash decision. Its
-     * exact sets are rehashed from the provider, not inferred from similarity. */
+    /** Existing explicit two-folder choices preserve their exact pair scope. */
     fun decideDuplicateFolders(pair: com.marios.swipephotocleaner.data.DuplicateFolderPair,
         keepFirst: Boolean, keepSecond: Boolean, permissionRevision: Int,
         expectedPending: Map<String, PendingDecision>, expectedReviews: Map<String, DecisionEvent>,
         onResult: (Boolean) -> Unit) {
-        val decisions = pair.decisions(keepFirst, keepSecond)
+        saveDuplicateDecisions(pair.decisions(keepFirst, keepSecond), permissionRevision,
+            expectedPending, expectedReviews, onResult) { resolver ->
+            com.marios.swipephotocleaner.data.verifyDuplicateSets(resolver, pair)
+        }
+    }
+
+    /** File/priority choices must retain at least one original in each touched set. */
+    fun decideExactDuplicates(plan: com.marios.swipephotocleaner.data.DuplicateKeepPlan,
+        permissionRevision: Int, expectedPending: Map<String, PendingDecision>,
+        expectedReviews: Map<String, DecisionEvent>, onResult: (Boolean) -> Unit) {
+        val frozen = try {
+            com.marios.swipephotocleaner.data.DuplicateKeepPlan(
+                plan.sets.map { com.marios.swipephotocleaner.data.ExactDuplicateSet(it.copies.toList()) },
+                plan.keepUris.toSet())
+        } catch (_: IllegalArgumentException) {
+            report("Invalid duplicate selection. No decision was saved.")
+            onResult(false)
+            return
+        }
+        saveDuplicateDecisions(frozen.decisions, permissionRevision, expectedPending, expectedReviews,
+            onResult) { resolver ->
+            com.marios.swipephotocleaner.data.verifyExactDuplicatePlan(resolver, frozen)
+        }
+    }
+
+    /** Shared atomic local mixed decision; no provider write or consent. */
+    private fun saveDuplicateDecisions(decisions: Map<GalleryPhoto, String>, permissionRevision: Int,
+        expectedPending: Map<String, PendingDecision>, expectedReviews: Map<String, DecisionEvent>,
+        onResult: (Boolean) -> Unit,
+        verifyBytes: suspend (android.content.ContentResolver) -> Boolean) {
         viewModelScope.launch {
             val saved = try {
                 queueLock.withLock {
                     progressLock.withLock {
                         val rules = dao.allExclusions().asFolderRules()
                         val photos = decisions.keys
-                        if (_working.value || pair.first == pair.second || pair.exactSets.isEmpty() ||
-                            photos.isEmpty() || photos.any {
-                                it.kind != MediaKind.PHOTO || !it.hasDecisionIdentity() ||
+                        val context = getApplication<Application>()
+                        fun originalGranted() = context.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
+                            android.content.pm.PackageManager.PERMISSION_GRANTED
+                        val initiallyGranted = originalGranted()
+                        if (_working.value || photos.isEmpty() ||
+                            photos.map { it.uri }.distinct().size != photos.size ||
+                            decisions.values.any { it != "keep" && it != "trash" } || photos.any {
+                                !it.hasDecisionIdentity() ||
                                     (decisions[it] == "trash" && !it.hasQueueIdentity()) ||
                                     it.uri.toString() in MediaBatchRuntime.awaitingConsent.value ||
                                     FolderRules.isExcluded(it.path, rules) ||
                                     expectedPending[it.uri.toString()]?.matchesSource(it) == false ||
                                     !verifyDecisionSource(it, permissionRevision)
-                            } || !com.marios.swipephotocleaner.data.verifyDuplicateSets(
-                                getApplication<Application>().contentResolver, pair) ||
-                            photos.any { !verifyDecisionSource(it, permissionRevision) }
+                            } || !verifyBytes(context.contentResolver) ||
+                            photos.any { !verifyDecisionSource(it, permissionRevision) } ||
+                            (initiallyGranted && !originalGranted()) ||
+                            photos.any { !isGalleryPhotoCurrent(it, permissionRevision) ||
+                                it.uri.toString() in MediaBatchRuntime.awaitingConsent.value }
                         ) false else {
                             val batch = java.util.UUID.randomUUID().toString()
                             val (events, items) = decisions.map { (photo, action) ->

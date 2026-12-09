@@ -715,6 +715,9 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                         ::openReview,
                                         { folders, first, second, rows, reviews, done ->
                                             vm.decideDuplicateFolders(folders, first, second, permissionRefresh, rows, reviews, done)
+                                        },
+                                        { plan, rows, reviews, done ->
+                                            vm.decideExactDuplicates(plan, permissionRefresh, rows, reviews, done)
                                         }
                                     )
                                 )

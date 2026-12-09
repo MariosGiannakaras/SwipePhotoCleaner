@@ -195,15 +195,14 @@ internal suspend fun hashOriginalMedia(resolver: ContentResolver, photo: Gallery
     catch (_: Exception) { null }
 }
 
-/** Fail closed if any exact atom has changed bytes, lost access, or no longer
- * spans these two folders. The caller also checks provider identities. */
-suspend fun verifyDuplicateSets(resolver: android.content.ContentResolver, pair: DuplicateFolderPair): Boolean =
+/** Rehash every copy in every touched exact set, without narrowing scope.
+ * The caller additionally revalidates current provider and Room identities. */
+private suspend fun verifyOriginalSets(resolver: ContentResolver, sets: List<List<GalleryPhoto>>): Boolean =
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val seen = HashSet<String>()
         val buffer = ByteArray(64 * 1024)
-        for (set in pair.exactSets) {
-            if (set.size < 2 || set.any { it.size != set.first().size } ||
-                set.map { DuplicateAlbum(it.volume, it.path) }.toSet() != setOf(pair.first, pair.second))
+        for (set in sets) {
+            if (set.size < 2 || set.any { it.size != set.first().size })
                 return@withContext false
             var expected: String? = null
             for (photo in set) {
@@ -216,3 +215,13 @@ suspend fun verifyDuplicateSets(resolver: android.content.ContentResolver, pair:
         }
         seen.isNotEmpty()
     }
+
+/** A pair must affect exactly its two named folders, never a third folder. */
+suspend fun verifyDuplicateSets(resolver: ContentResolver, pair: DuplicateFolderPair): Boolean =
+    pair.first != pair.second && pair.exactSets.all { set ->
+        set.map { DuplicateAlbum(it.volume, it.path) }.toSet() == setOf(pair.first, pair.second)
+    } && verifyOriginalSets(resolver, pair.exactSets)
+
+/** Canonical file/priority plan verification has the same exact byte gate. */
+suspend fun verifyExactDuplicatePlan(resolver: ContentResolver, plan: DuplicateKeepPlan): Boolean =
+    verifyOriginalSets(resolver, plan.sets.map { it.copies })

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.data.DecisionEvent
 import com.marios.swipephotocleaner.data.DuplicateFolderPair
+import com.marios.swipephotocleaner.data.DuplicateKeepPlan
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.KeepReview
 import com.marios.swipephotocleaner.data.PendingDecision
@@ -43,6 +44,8 @@ internal data class ComparisonActions(
     val apply: (List<GalleryPhoto>, String, String?, Map<String, PendingDecision>, Map<String, DecisionEvent>, (Boolean) -> Unit) -> Unit,
     val openReview: (String?, Boolean) -> Unit,
     val applyDuplicateFolders: ((DuplicateFolderPair, Boolean, Boolean, Map<String, PendingDecision>,
+        Map<String, DecisionEvent>, (Boolean) -> Unit) -> Unit)? = null,
+    val applyExactDuplicates: ((DuplicateKeepPlan, Map<String, PendingDecision>,
         Map<String, DecisionEvent>, (Boolean) -> Unit) -> Unit)? = null
 ) {
     fun status(photo: GalleryPhoto): String {

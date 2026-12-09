@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — atomic duplicate plan source checkpoint
+
+Both pair and canonical exact-set plans now use one ViewModel queueLock→progressLock transaction with unique identities, exclusion/consent-lock/source checks before and after fresh original byte rehash, original-access revoke check, exact expected pending/review rows in DAO, one local batch ID. Canonical plan re-created from a frozen membership/keep snapshot, refuses all-copy trash and overlap. Video allowed by the same provider identity/queue guards; Sort's duplicate input follows its existing media/date/folder filters. No provider mutation, automatic physical trash, new database schema or dependency changes. Source path reviewed, compile and chained native stale/Undo/partial permission tests not yet run.
+
 ## 2026-12-09 — original-byte source checkpoint
 
 Android API reference: https://developer.android.com/reference/android/provider/MediaStore (setRequireOriginal, EXTRA_ACCEPT_ORIGINAL_MEDIA_FORMAT). Original reader requests original URI and original format on API31+, bounds streaming to known exact length, rejects any unavailable/transformed read without fallback. Similarity scanner refreshes original SHA-256 on each scan instead of trusting cache, dedicated duplicate scan uses same reader and allows same-folder matches. Runtime permission is optional and user-initiated only in duplicate UI, no coordinates extracted/stored; grant changes invalidate in-memory results and fresh rehash before folder save remains mandatory. Third-party deny/grant/revoke, same-size metadata difference and video fixtures, compile/native/visual validation remain OPEN, no release authorization.
