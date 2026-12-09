@@ -20,3 +20,8 @@ internal fun reviewAvailability(row: PendingDecision, permission: MediaAccess,
     !exactSource -> ReviewAvailability.UNAVAILABLE
     else -> ReviewAvailability.READY
 }
+
+/** The already-open confirmation must use the same verified subset as Review.
+ * Retained selection keys during refresh are not an execution authorization. */
+internal fun reviewConfirmationReady(uris: Set<String>, availability: Map<String, ReviewAvailability>): Boolean =
+    uris.isNotEmpty() && uris.all { availability[it] == ReviewAvailability.READY }

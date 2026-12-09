@@ -28,5 +28,15 @@ class ReviewAvailabilityTest {
         assertEquals(ReviewAvailability.LOCKED, status(row = trash.copy(operationState = "in_flight"), access = MediaAccess.DENIED))
         assertEquals(ReviewAvailability.LOCKED, status(row = trash.copy(operationState = "quarantined"), exact = false))
         assertEquals(ReviewAvailability.LOCKED, status(row = trash.copy(operationState = "unexpected"), exact = false))
+
+        val chosen = setOf("a", "b")
+        val verified = mapOf("a" to ReviewAvailability.READY, "b" to ReviewAvailability.READY)
+        assertEquals(true, reviewConfirmationReady(chosen, verified))
+        assertEquals(false, reviewConfirmationReady(emptySet(), verified))
+        assertEquals(false, reviewConfirmationReady(chosen, verified - "b"))
+        for (blocked in ReviewAvailability.entries.filter { it != ReviewAvailability.READY }) {
+            assertEquals(false, reviewConfirmationReady(chosen, verified + ("b" to blocked)))
+        }
+        assertEquals(true, reviewConfirmationReady(chosen, verified + ("other" to ReviewAvailability.LOCKED)))
     }
 }

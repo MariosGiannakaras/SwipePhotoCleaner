@@ -1089,6 +1089,8 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
         }
         if (confirmation != null) {
             val chosen = confirmation.orEmpty()
+            val confirmationReady = reviewConfirmationReady(chosen, reviewAvailabilityByUri)
+            val checkingConfirmation = chosen.any { reviewAvailabilityByUri[it] == ReviewAvailability.UNCHECKED }
             val includesVideo = chosen.any { mediaKindForUri(Uri.parse(it)) == MediaKind.VIDEO }
             val singular = if (includesVideo) "item" else "photo"
             val plural = if (includesVideo) "items" else "photos"
@@ -1103,13 +1105,19 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                         else "Move to: " + (confirmationPath ?: "Unknown") + ".") +
                         (if (mediaManagementGranted) " Android may still ask for confirmation if access changes or the device requires it."
                         else " Android will request permission before the operation.") +
-                        (if (confirmationRemaining > 0) " The remaining $confirmationRemaining items stay pending for a separate explicit consent." else ""))
+                        (if (confirmationRemaining > 0) " The remaining $confirmationRemaining items stay pending for a separate explicit consent." else "") +
+                        (if (confirmationReady) "" else if (checkingConfirmation)
+                            "\n\nChecking media availability…" else
+                            "\n\nSelection changed. Cancel and review the available items again."))
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = roomReady && !reviewBusy && approvedUris.isEmpty(),
+                        enabled = roomReady && !reviewBusy && approvedUris.isEmpty() &&
+                            preparingConsent.isEmpty() && confirmationReady,
                         modifier = Modifier.testTag("reviewConfirmContinue"),
                         onClick = {
+                            if (preparingConsent.isNotEmpty() || approvedUris.isNotEmpty() ||
+                                !reviewConfirmationReady(chosen, reviewAvailabilityByUri)) return@TextButton
                             val entries = pending.filter { it.photoUri in chosen &&
                                 (if (confirmationTrash) it.target == "trash"
                                     else it.target == "folder" && it.destinationPath == confirmationPath) }
@@ -1119,7 +1127,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                             } else if (entries.any { it.operationLocked }) {
                                 confirmation = null
                                 vm.report("Unverified in-flight photos cannot be submitted again. Check Review details.")
-                            } else if (entries.any { reviewAvailabilityByUri[it.photoUri] == ReviewAvailability.UNAVAILABLE }) {
+                            } else if (!reviewConfirmationReady(chosen, reviewAvailabilityByUri)) {
                                 confirmation = null
                                 vm.report("Media availability changed. Select the remaining available entries again.")
                             } else if (!confirmationTrash && entries.any {
@@ -1138,8 +1146,14 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 preparingConsent = chosen
                                 vm.markConsentPending(chosen)
                                 consentScope.launch {
-                                    val request = vm.prepareConsent(chosen, trash, destination, entries.associate { it.photoUri to it.decisionFingerprint() })
-                                    preparingConsent = emptySet()
+                                    val request = try {
+                                        vm.prepareConsent(chosen, trash, destination, entries.associate { it.photoUri to it.decisionFingerprint() })
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                        vm.clearConsentPending()
+                                        throw cancelled
+                                    } finally {
+                                        preparingConsent = emptySet()
+                                    }
                                     if (confirmation != chosen || request == null) {
                                         vm.clearConsentPending()
                                         confirmation = null

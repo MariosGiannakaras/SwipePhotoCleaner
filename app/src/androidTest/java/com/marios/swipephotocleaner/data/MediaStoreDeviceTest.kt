@@ -6637,13 +6637,19 @@ class MediaStoreDeviceTest {
                     pendingEntry, dao.pendingFor(uri.toString()))
                 assertEquals(origin, metadata(uri).path)
                 assertArrayEquals(initialBytes, bytes(uri))
-                // An uncertain journal may become visible while Review is open.
-                // It remains pending, but must not trap a checked item inside a
-                // batch that can never be submitted again.
+                // A previously opened app confirmation cannot submit a row
+                // that becomes locked while the dialog is still displayed.
+                clickReviewExecute(device, isTrash = false, count = 1)
+                awaitNativeAction(device, "reviewConfirmContinue", "Continue", enabled = true)
                 dao.savePending(pendingEntry.copy(
                     operationState = "in_flight",
                     errorMessage = "Previous operation cannot be verified."
                 ))
+                awaitNativeAction(device, "reviewConfirmContinue", "Continue", enabled = false)
+                assertNotNull(device.wait(Until.findObject(By.textContains(
+                    "Selection changed. Cancel and review the available items again.")), 8_000))
+                val lockedCancel = awaitNativeAction(device, "reviewConfirmCancel", "Cancel", enabled = true)
+                assertTrue(device.click(lockedCancel.first, lockedCancel.second))
                 assertNotNull("Unverified entry must leave the checked subset",
                     device.wait(Until.findObject(By.text("0 selected")), 12_000))
                 awaitReviewExecute(device, isTrash = false, count = 0)

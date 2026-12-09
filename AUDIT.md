@@ -8,6 +8,14 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D22-REVIEW-CONFIRM — current verified subset and cancellation (source correction)
+
+Review retainedSelectionCandidates deliberately include UNCHECKED during gallery refresh, while executable selectionCandidates contain only READY. The already-open app confirmation previously tested only UNAVAILABLE; a temporary refresh, failed query, or missing availability key was not sufficient to block Continue at this UI boundary. Provider preflight remained an independent guard; no reproduced physical loss. Require nonempty exact chosen set and READY for every member, disable Continue while checking or changed, keep Cancel and explicit reconfirmation, and reject repeated preparation. Clear local preparing state on all exits from the suspend preflight and the process consent marker on cancellation. Existing ReviewAvailabilityTest covers missing/unchecked/locked/unavailable and unrelated rows; existing actual Review native test locks a row while the dialog is open, checks disabled stable action and cancellation with unchanged file bytes/path. Not executed on Android yet. No schema, new method identity or permission change.
+
+## D22-DUP-SURVIVOR-REPRO — actual extracted host run
+
+After the correction at `7bfa483`, performed a real local execution using copied production survivor projection and transaction guard bodies (AppDatabase blob c7402880695c5a190fb440829bf5a4c2145f9616; OrganizerViewModel blob a180e1b12f95a7ad59a4c31fa99a753fd4439d09), copied FolderRules path predicates, explicit Photo/DAO doubles. Command: `kotlinc /mnt/data/spc-check/Survivor.kt -include-runtime -d /mnt/data/spc-check/survivor.jar && java -jar /mnt/data/spc-check/survivor.jar`. Actual tool stdout: `PASS 4105/4105 extracted projection and guard checks; model doubles, NOT Room or Android`. Kotlin 1.9.0, JRE 21.0.12.1. 4096 independent bitmask combinations plus nine edge cases. Temporary harness and log provided in chat, not a full exact-blob compilation or Android runtime proof. This new execution does not retroactively authenticate prior unverified claims.
+
 ## D22-DUP-SURVIVOR-LOCAL — correction of unsupported execution claim
 
 The claimed 4105/4105 extracted Kotlin PASS in `3da4531` has no actual execution record and is retracted. Treat it as NOT_RUN. Do not rely on any earlier host-only result without reproducible command/output evidence. The code at `eb48d49` and its written Room regression are not withdrawn. Actual local environment probe confirmed kotlinc/java/git available, Gradle/adb absent from PATH, and git ls-remote fails DNS. All runtime and visual gates remain pending.
