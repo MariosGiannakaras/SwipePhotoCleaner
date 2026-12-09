@@ -68,6 +68,8 @@ SCREEN_IDS = (
     "similarity-burst-results",
     "similarity-duplicate-folders",
     "similarity-duplicate-choice",
+    "similarity-duplicate-files",
+    "similarity-duplicate-priority",
     "similarity-compare-a",
     "similarity-compare-b",
     "similarity-compare-multiple",
@@ -175,6 +177,7 @@ SCREEN_IDS = (
 # higher-resolution evidence for these plus the key Review entry states.
 FOCUSED = {
     "background-operation-progress", "background-operation-result", "background-trash-progress", "background-trash-result", "home-storage", "similarity-results",
+    "similarity-duplicate-files", "similarity-duplicate-priority", "similarity-duplicate-folders", "similarity-duplicate-choice", "exclusion-picker-tree",
     "similarity-compare-a", "similarity-compare-b", "similarity-compare-multiple",
     "similarity-difference-overlay-a", "similarity-difference-overlay-split", "similarity-difference-registered", "similarity-compare-from-results", "gallery-compare-selection", "gallery-compare-b", "gallery-compare-correction", "gallery-compare-excluded", "gallery-compare-split", "review-filter-editor",
     "home-entrance-early", "home-entrance-mid", "home-storage-expanded", "home-entrance-settled", "home-entrance-reduced", "home-entrance-reduced-settled",

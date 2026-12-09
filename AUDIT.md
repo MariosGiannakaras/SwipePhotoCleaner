@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — native duplicate and exclusion regression expansion
+
+Existing grouped native method now drives real folder priority and per-file Keep/Trash, asserts exact Room membership, disallows no-kept canonical plans, verifies active batch and atomic Undo plus untouched originals. Exclusion picker test drives live three-state rules then retains prior Settings/subtree/recreation/media oracles. Two official extra-lane captures added (148 connected, 160 total with recovery/motion; native method count unchanged), focused changed-surface frames. Host inventory and actual Android execution pending. No new release or gate pass.
+
 ## 2026-12-09 — native Compare test migration checkpoint
 
 Replaced removed manual-gallery control test paths with actual Home group scan and exact album scope, unique group preview, A/B hold/split/accessibility/zoom, actual queue correction/Undo, exclusion invalidation and recreation. Exact no-difference remains asserted through actual Sort exact group. Deliberately unrelated and geometric-registration fixtures render the same production comparator in a test-only Activity composition, retaining rendered-pixel and status assertions without reintroducing a product route or falsely claiming unrelated groups. Existing capture IDs and actual event markers preserved; new result/exclusion screenshots represent changed states. No runtime evidence yet, source test migration alone does not pass M05/M06.

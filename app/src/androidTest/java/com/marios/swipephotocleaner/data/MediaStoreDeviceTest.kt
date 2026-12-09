@@ -3210,12 +3210,20 @@ class MediaStoreDeviceTest {
                     Until.findObject(By.res("folderPickerPath:$root")), 12_000)) {
                     "Parent tree row missing: " + foregroundSnapshot(device)
                 }
-                // Capture before choosing, then reacquire the node after the frame settles.
-                captureVisualEvidence("exclusion-picker-tree")
+                // The picker remains open and updates the effective state.
+                label("Included")
                 requireNotNull(device.findObject(By.res("folderPickerPath:$root"))).click()
                 waitForRule(root, true)
-                exclusionAction(restored, include = true, click = true)
+                label("Excluded by parent")
+                findVisibleListNode(device, "folderPickerList", By.res("folderPickerPath:$restored"),
+                    "Inherited exclusion row").click()
                 waitForRule(restored, false)
+                label("Included")
+                label("Excluded")
+                label("Excluded by parent")
+                captureVisualEvidence("exclusion-picker-tree")
+                clickNavigateBack(device)
+                assertTrue(device.wait(Until.gone(By.res("folderPickerSearch")), 12_000) == true)
                 exclusionAction(restored, include = false)
                 assertTrue(FolderRules.isExcluded(root, dao.allExclusions().asFolderRules()))
                 assertTrue(FolderRules.isExcluded(other, dao.allExclusions().asFolderRules()))

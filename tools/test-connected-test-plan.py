@@ -67,7 +67,7 @@ class ConnectedPlanTest(unittest.TestCase):
         a, b, c = (set(screen_shard(self.screens, lane)) for lane in LANES)
         self.assertFalse(c)
         self.assertEqual(len(a), 86)
-        self.assertEqual(len(b), 60)
+        self.assertEqual(len(b), 62)
         self.assertIn("sort-svg-preview", b)
         self.assertTrue({"background-trash-progress", "background-trash-result"} <= a)
         self.assertFalse(a & b)
@@ -76,7 +76,7 @@ class ConnectedPlanTest(unittest.TestCase):
         self.assertTrue({"review-scrolled-return", "sort-classified-empty", "sort-deferred-empty", "preview-correction-context", "preview-correction-neighbor"} <= a)
         self.assertTrue({"home-single", "editor-single", "date-month-picker", "date-range-picker"} <= a)
         self.assertIn("review-expanded-selected", b)
-        self.assertTrue({"sort-burst-card", "similarity-burst-results", "similarity-duplicate-folders", "similarity-duplicate-choice"} <= b)
+        self.assertTrue({"sort-burst-card", "similarity-burst-results", "similarity-duplicate-folders", "similarity-duplicate-choice", "similarity-duplicate-files", "similarity-duplicate-priority"} <= b)
         self.assertIn("similarity-difference-registered", b)
         self.assertTrue({"similarity-compare-a", "similarity-compare-b", "similarity-compare-multiple", "similarity-compare-from-results", "gallery-compare-selection", "gallery-compare-b", "gallery-compare-correction", "gallery-compare-excluded", "gallery-compare-split", "review-filter-editor"} <= b)
         with self.assertRaises(ValueError):

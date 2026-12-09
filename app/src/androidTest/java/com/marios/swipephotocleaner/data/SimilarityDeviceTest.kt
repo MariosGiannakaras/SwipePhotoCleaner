@@ -244,6 +244,7 @@ class SimilarityDeviceTest {
                 node("2 groups · 4 copies")
                 val firstCover = duplicatePair.exactSets.first().minByOrNull { it.uri.toString() }!!
                 findVisibleListNode(device, "duplicateFileList", By.res("duplicateFile:${firstCover.uri}"), "One exact file cover")
+                capture("similarity-duplicate-files")
                 tap("duplicateByFolder", "By folder")
                 node("2 matching files · 4 copies")
                 capture("similarity-duplicate-folders")
@@ -278,6 +279,61 @@ class SimilarityDeviceTest {
                     }
                     node("Close").click()
                 }
+                // Priority must operate once across complete sets, replacing
+                // only the inspected existing local states. Keep neither was
+                // the previous explicit pair policy; Undo restores it exactly.
+                val beforePriority = dao.allPending().toSet()
+                tap("duplicateFolderPriority", "Folder priority")
+                val priorityTag = "duplicatePriority:${duplicatePair.second.volume}:${duplicatePair.second.path}"
+                findVisibleListNode(device, "exactPlanList", By.res(priorityTag), "Rank second folder").click()
+                node("2 files · 2 Keep · 2 Trash")
+                findVisibleListNode(device, "exactPlanList", By.text("Affected files"), "Affected exact contents")
+                capture("similarity-duplicate-priority")
+                tap("applyExactDuplicatePlan", "Save decisions")
+                node("Duplicate decisions saved")
+                val expectedPriority = duplicatePair.decisions(false, true)
+                assertEquals(expectedPriority.filterValues { it == "trash" }.keys.map { it.uri.toString() }.toSet(),
+                    (dao.allPending().toSet() - before).map { it.photoUri }.toSet())
+                for ((photo, action) in expectedPriority) assertEquals(action == "keep", dao.keptFor(photo.uri.toString()) != null)
+                assertNull(dao.activeEventFor(unique.toString()))
+                val priorityBatch = requireNotNull(requireNotNull(dao.latestUndoEvent()).decisionBatchId)
+                val priorityMembers = dao.activeDecisionBatch(priorityBatch)
+                assertEquals(duplicatePair.photos.map { it.uri.toString() }.toSet(), priorityMembers.map { it.photoUri }.toSet())
+                assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoDecisionBatch(priorityBatch,
+                    priorityMembers.associate { it.id to it.identity }, emptySet()))
+                assertEquals(beforePriority, dao.allPending().toSet())
+                node("Close").click()
+                tap("duplicateByFile", "By file")
+                val set = duplicatePair.exactSets.first()
+                findVisibleListNode(device, "duplicateFileList", By.res("manageDuplicateFile:${firstCover.uri}"), "Choose one exact content")
+                tap("manageDuplicateFile:${firstCover.uri}", "Choose")
+                for (photo in set) {
+                    findVisibleListNode(device, "exactPlanList", By.res("keepExactCopy:${photo.uri}"), "Individual physical copy").click()
+                }
+                node("Keep at least one copy.")
+                awaitNativeAction(device, "applyExactDuplicatePlan", "Save decisions", enabled = false)
+                val keepTag = "keepDuplicateAlbum:${duplicatePair.first.volume}:${duplicatePair.first.path}"
+                findVisibleListNode(device, "exactPlanList", By.res(keepTag), "Keep this file's first folder").click()
+                node("1 file · 1 Keep · 1 Trash")
+                tap("applyExactDuplicatePlan", "Save decisions")
+                node("Duplicate decisions saved")
+                val kept = set.single { it.volume == duplicatePair.first.volume && it.path == duplicatePair.first.path }
+                assertNotNull(dao.keptFor(kept.uri.toString()))
+                assertNull(dao.pendingFor(kept.uri.toString()))
+                assertEquals(beforePriority.filter { it.photoUri != kept.uri.toString() }.map { it.photoUri }.toSet(),
+                    dao.allPending().map { it.photoUri }.toSet())
+                val fileBatch = requireNotNull(requireNotNull(dao.latestUndoEvent()).decisionBatchId)
+                val fileMembers = dao.activeDecisionBatch(fileBatch)
+                assertEquals(set.map { it.uri.toString() }.toSet(), fileMembers.map { it.photoUri }.toSet())
+                assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoDecisionBatch(fileBatch,
+                    fileMembers.associate { it.id to it.identity }, emptySet()))
+                assertEquals(beforePriority, dao.allPending().toSet())
+                assertNull(dao.activeEventFor(unique.toString()))
+                originals.forEach { (uri, bytes) ->
+                    assertArrayEquals(bytes, requireNotNull(context.contentResolver.openInputStream(uri)).use { it.readBytes() })
+                }
+                node("Close").click()
+                android.util.Log.i("SPC_SIMILARITY", "exact_file_priority_and_undo_verified")
             }
         } finally {
             // Only our disposable fixture's local decisions and pair rows.

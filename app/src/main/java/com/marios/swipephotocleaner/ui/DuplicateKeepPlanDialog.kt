@@ -88,7 +88,10 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
     val context = LocalContext.current
     val copies = remember(sets) { sets.flatMap { it.copies } }
     val allUris = remember(copies) { copies.map { it.uri.toString() }.toSet() }
-    val albums = remember(sets) { sets.flatMap { it.albums.keys }.distinct().sorted() }
+    val albums = remember(sets, priorityMode) {
+        (if (priorityMode) sets.filter { it.albums.size > 1 } else sets)
+            .flatMap { it.albums.keys }.distinct().sorted()
+    }
     var keepUris by remember(sets) { mutableStateOf(allUris) }
     var priority by remember(sets) { mutableStateOf(emptyList<DuplicateAlbum>()) }
     var busy by remember(sets) { mutableStateOf(false) }
@@ -150,7 +153,7 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
                         }
                     }
                 }
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp).testTag("exactPlanList"),
+                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 260.dp).testTag("exactPlanList"),
                     verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (priorityMode) {
                         items(priority + albums.filter { it !in priority }, key = { it.volume + ":" + it.path }) { album ->
@@ -227,7 +230,7 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
                     else "Keep at least one copy.", color = if (priorityMode) MaterialTheme.colorScheme.onSurfaceVariant
                     else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 else {
-                    Text("${plan.sets.size} files · ${plan.decisions.size - plan.trashCount} Keep · ${plan.trashCount} Trash",
+                    Text("${plan.sets.size} ${if (plan.sets.size == 1) "file" else "files"} · ${plan.decisions.size - plan.trashCount} Keep · ${plan.trashCount} Trash",
                         style = MaterialTheme.typography.bodyMedium)
                     Text("Potential reclaimable: " + Formatter.formatShortFileSize(context, plan.reclaimableBytes),
                         style = MaterialTheme.typography.bodySmall)
