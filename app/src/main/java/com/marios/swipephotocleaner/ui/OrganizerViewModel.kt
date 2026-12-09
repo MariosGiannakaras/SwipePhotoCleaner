@@ -847,7 +847,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         val proposed = pair.decisions(keepFirst, keepSecond)
         saveDuplicateDecisions(proposed, permissionRevision,
             expectedPending, expectedReviews, onResult, pair = pair) { resolver ->
-            com.marios.swipephotocleaner.data.verifyDuplicateSets(resolver, pair)
+            com.marios.swipephotocleaner.data.verifiedDuplicateSets(resolver, pair)
         }
     }
 
@@ -866,7 +866,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
         saveDuplicateDecisions(frozen.decisions, permissionRevision, expectedPending, expectedReviews,
             onResult) { resolver ->
-            com.marios.swipephotocleaner.data.verifyExactDuplicatePlan(resolver, frozen)
+            com.marios.swipephotocleaner.data.verifiedExactDuplicatePlan(resolver, frozen)
         }
     }
 
@@ -875,7 +875,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         expectedPending: Map<String, PendingDecision>, expectedReviews: Map<String, DecisionEvent>,
         onResult: (Boolean) -> Unit,
         pair: com.marios.swipephotocleaner.data.DuplicateFolderPair? = null,
-        verifyBytes: suspend (android.content.ContentResolver) -> Boolean) {
+        verifyBytes: suspend (android.content.ContentResolver) -> List<com.marios.swipephotocleaner.data.VerifiedOriginalSet>?) {
         viewModelScope.launch {
             val saved = notifiedOperation(getApplication<Application>(), "Verifying duplicate decisions", ::localOperationResult) {
             try {
@@ -895,6 +895,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                                 !FolderRules.isExcluded(photo.path, rules) &&
                                 verifyDecisionSource(photo, permissionRevision)) usableOutside += photo
                         }
+                        var verified: List<com.marios.swipephotocleaner.data.VerifiedOriginalSet>? = null
                         if (_working.value || photos.isEmpty() ||
                             pair?.preservesOtherCopies(decisions) { it in usableOutside } == false ||
                             photos.map { it.uri }.distinct().size != photos.size ||
@@ -905,8 +906,9 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                                     FolderRules.isExcluded(it.path, rules) ||
                                     expectedPending[it.uri.toString()]?.matchesSource(it) == false ||
                                     !verifyDecisionSource(it, permissionRevision)
-                            } || !verifyBytes(context.contentResolver) ||
+                            } || verifyBytes(context.contentResolver).also { verified = it } == null ||
                             photos.any { !verifyDecisionSource(it, permissionRevision) } ||
+                            usableOutside.any { !verifyDecisionSource(it, permissionRevision) } ||
                             (initiallyGranted && !originalGranted()) ||
                             photos.any { !isGalleryPhotoCurrent(it, permissionRevision) ||
                                 it.uri.toString() in MediaBatchRuntime.awaitingConsent.value } ||
@@ -919,8 +921,14 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                                 val (event, item) = buildLocalDecision(photo, action, null, null, null)
                                 event.copy(decisionBatchId = batch) to item
                             }.unzip()
+                            val dateEvidence = com.marios.swipephotocleaner.data.duplicateDateEvidence(
+                                requireNotNull(verified), decisions, usableOutside, java.time.ZoneId.systemDefault(),
+                                System.currentTimeMillis())
+                            val evidenceUris = dateEvidence.map { it.photoUri }.toSet()
                             dao.correctDecisionSet(events, items.filterNotNull(), expectedPending, expectedReviews,
-                                photos.associate { it.uri.toString() to it.path })
+                                photos.associate { it.uri.toString() to it.path }, dateEvidence,
+                                usableOutside.filter { it.uri.toString() in evidenceUris }
+                                    .associate { it.uri.toString() to it.path })
                         }
                     }
                 }

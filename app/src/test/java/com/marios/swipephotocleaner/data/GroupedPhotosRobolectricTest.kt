@@ -76,6 +76,33 @@ class GroupedPhotosRobolectricTest {
         assertNull(duplicatePriorityPlan(exact, listOf(DuplicateAlbum(a.volume, "Pictures/Other/"))))
         assertTrue(runCatching { DuplicateKeepPlan(exact, setOf(a.uri.toString())) }.isFailure)
         assertTrue(runCatching { duplicatePriorityPlan(exact + exact.first(), listOf(DuplicateAlbum(b.volume, b.path))) }.isFailure)
+        val now = 1767225600000L
+        val old = 1593561600000L
+        val kept = a.copy(captureMs = now, databaseVersion = "fixture", addedGeneration = 1L, generation = 1L)
+        val discarded = b.copy(captureMs = old, databaseVersion = "fixture", addedGeneration = 2L, generation = 1L)
+        val third = c.copy(captureMs = now, databaseVersion = "fixture", addedGeneration = 3L, generation = 1L)
+        val verified = listOf(VerifiedOriginalSet(listOf(kept, discarded, third), "a".repeat(64)))
+        val zone = java.time.ZoneId.of("UTC")
+        val evidence = duplicateDateEvidence(verified, mapOf(kept to "keep", discarded to "trash"),
+            setOf(third), zone, now)
+        assertEquals(setOf(kept.uri.toString(), third.uri.toString()), evidence.map { it.photoUri }.toSet())
+        assertTrue(evidence.all { it.valid() && it.captureValues() == listOf(old) && it.differsFrom(now, zone) })
+        assertTrue(evidence.none { it.differsFrom(old, zone) })
+        assertTrue(duplicateDateEvidence(verified, mapOf(kept to "keep", discarded to "keep"),
+            emptySet(), zone, now).isEmpty())
+        assertTrue(duplicateDateEvidence(verified, mapOf(kept to "trash", discarded to "trash"),
+            emptySet(), zone, now).isEmpty())
+        val sameDay = discarded.copy(captureMs = now + 60_000)
+        assertTrue(duplicateDateEvidence(listOf(VerifiedOriginalSet(listOf(kept, sameDay), "a".repeat(64))),
+            mapOf(kept to "keep", sameDay to "trash"), emptySet(), zone, now).isEmpty())
+        val importOnly = discarded.copy(captureMs = null, modifiedMs = old)
+        assertTrue(duplicateDateEvidence(listOf(VerifiedOriginalSet(listOf(kept, importOnly), "a".repeat(64))),
+            mapOf(kept to "keep", importOnly to "trash"), emptySet(), zone, now).isEmpty())
+        val firstHint = evidence.first()
+        val secondHint = firstHint.copy(captureCandidates = (old - 86_400_000).toString())
+        assertEquals(listOf(old, old - 86_400_000), mergeDuplicateDateEvidence(firstHint, secondHint).captureValues())
+        assertEquals(secondHint.copy(originalSha256 = "b".repeat(64)),
+            mergeDuplicateDateEvidence(firstHint, secondHint.copy(originalSha256 = "b".repeat(64))))
         val sameFolder = ExactDuplicateSet(listOf(a, a2))
         assertNull(duplicatePriorityPlan(listOf(sameFolder), listOf(DuplicateAlbum(a.volume, a.path))))
         val oneKept = DuplicateKeepPlan(listOf(sameFolder), setOf(a.uri.toString()))

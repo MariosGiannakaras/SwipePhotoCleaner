@@ -116,6 +116,11 @@ object DatabaseMigrations {
                 beforeCaptureMs INTEGER, beforeModifiedMs INTEGER,
                 afterCaptureMs INTEGER, afterModifiedMs INTEGER,
                 zoneId TEXT NOT NULL, observedAt INTEGER NOT NULL)""".trimIndent())
+            db.execSQL("""CREATE TABLE IF NOT EXISTS duplicate_date_evidence (
+                photoUri TEXT NOT NULL PRIMARY KEY, sourceVersion TEXT NOT NULL,
+                sourceAddedGeneration INTEGER NOT NULL, originalSha256 TEXT NOT NULL,
+                captureCandidates TEXT NOT NULL, truncated INTEGER NOT NULL,
+                observedAt INTEGER NOT NULL)""".trimIndent())
         }
     }
 

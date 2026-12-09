@@ -367,15 +367,24 @@ class OrganizerDaoRobolectricTest {
         val discard = event(trash.photoUri, "trash", trash).copy(decisionBatchId = "copies")
         val keptSource = "Pictures/DuplicateRetained/"
         val sourcePaths = mapOf(keep.photoUri to keptSource, discard.photoUri to trash.originalPath)
+        val dateEvidence = DuplicateDateEvidence(keep.photoUri, "fixture", 1, "a".repeat(64),
+            "1593561600000", false, 1767225600000)
         dao.setFolderExcluded(keptSource, true)
-        assertFalse(dao.correctDecisionSet(listOf(keep, discard), listOf(trash), emptyMap(), emptyMap(), sourcePaths))
+        assertFalse(dao.correctDecisionSet(listOf(keep, discard), listOf(trash), emptyMap(), emptyMap(), sourcePaths,
+            listOf(dateEvidence)))
+        assertNull(dao.duplicateDateEvidenceFor(keep.photoUri))
         assertTrue(dao.activeDecisionBatch("copies").isEmpty())
         assertNull(dao.keptFor(keep.photoUri))
         assertNull(dao.pendingFor(trash.photoUri))
         dao.setFolderExcluded(keptSource, false)
         assertFalse(dao.correctDecisionSet(listOf(keep, discard), listOf(trash), emptyMap(), emptyMap(),
             sourcePaths - discard.photoUri))
-        assertTrue(dao.correctDecisionSet(listOf(keep, discard), listOf(trash), emptyMap(), emptyMap(), sourcePaths))
+        assertFalse(dao.correctDecisionSet(listOf(keep, discard), listOf(trash), emptyMap(), emptyMap(), sourcePaths,
+            listOf(dateEvidence.copy(photoUri = discard.photoUri))))
+        assertTrue(dao.correctDecisionSet(listOf(keep, discard), listOf(trash), emptyMap(), emptyMap(), sourcePaths,
+            listOf(dateEvidence)))
+        assertEquals(dateEvidence, dao.duplicateDateEvidenceFor(keep.photoUri))
+        assertNull(dao.duplicateDateEvidenceFor(discard.photoUri))
         assertNotNull(dao.keptFor(keep.photoUri))
         assertNotNull(dao.pendingFor(trash.photoUri))
         val copies = dao.activeDecisionBatch("copies")

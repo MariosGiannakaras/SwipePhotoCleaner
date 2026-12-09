@@ -30,7 +30,8 @@ internal data class DateRepairRow(
     val photo: GalleryPhoto, val effectiveMs: Long?, val evidence: List<CaptureEvidence>,
     val assessment: DateRepairAssessment?, val status: DateMetadataStatus,
     val descriptorModifiedMs: Long? = null, val xmpIncomplete: Boolean = false,
-    val moveHistory: MoveDateEvidence? = null
+    val moveHistory: MoveDateEvidence? = null,
+    val duplicateHistory: DuplicateDateEvidence? = null
 )
 internal data class DateRepairScan(
     val rows: List<DateRepairRow>, val excludedOutsideRange: Int, val excludedUndated: Int,
@@ -57,7 +58,9 @@ internal class DateRepairReader(private val context: Context) {
                 else if (effective == null) undated++ else outside++
             }
             // Load local metadata once, never open media outside the bounded scope.
-            val history = AppDatabase.get(context).dao().allMoveDateEvidence().associateBy { it.photoUri }
+            val dao = AppDatabase.get(context).dao()
+            val history = dao.allMoveDateEvidence().associateBy { it.photoUri }
+            val duplicateHistory = dao.allDuplicateDateEvidence().associateBy { it.photoUri }
             val rows = ArrayList<DateRepairRow>(candidates.size)
             progress(0, candidates.size)
             for ((index, item) in candidates.withIndex()) {
@@ -80,11 +83,17 @@ internal class DateRepairReader(private val context: Context) {
                             baseline.takeIf { hashReadableMediaView(context.contentResolver, photo.uri) == it.streamSha256 }
                         } catch (cancelled: CancellationException) { throw cancelled }
                         catch (_: Exception) { null }
+                        val duplicate = duplicateHistory[photo.uri.toString()]?.takeIf {
+                            it.sourceVersion == photo.databaseVersion && it.sourceAddedGeneration == photo.addedGeneration &&
+                                it.differsFrom(effective, zone)
+                        }
+                        val verifiedDuplicate = if (duplicate == null) null else
+                            duplicate.takeIf { hashOriginalMedia(context.contentResolver, photo) == it.originalSha256 }
                         job.ensureActive()
                         if (!catalog.matchesCurrent(photo)) stale(photo, effective)
                         else DateRepairRow(photo, effective, evidence,
                             assessCaptureDay(effective, evidence, zone), DateMetadataStatus.READ,
-                            metadata.descriptorModifiedMs, metadata.xmpIncomplete, verifiedHistory)
+                            metadata.descriptorModifiedMs, metadata.xmpIncomplete, verifiedHistory, verifiedDuplicate)
                     }
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) {

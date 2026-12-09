@@ -209,23 +209,27 @@ internal suspend fun hashOriginalMedia(resolver: ContentResolver, photo: Gallery
 
 /** Rehash every copy in every touched exact set, without narrowing scope.
  * The caller additionally revalidates current provider and Room identities. */
-private suspend fun verifyOriginalSets(resolver: ContentResolver, sets: List<List<GalleryPhoto>>): Boolean =
+internal data class VerifiedOriginalSet(val copies: List<GalleryPhoto>, val sha256: String)
+
+private suspend fun verifiedOriginalSets(resolver: ContentResolver, sets: List<List<GalleryPhoto>>): List<VerifiedOriginalSet>? =
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val seen = HashSet<String>()
+        val verified = ArrayList<VerifiedOriginalSet>(sets.size)
         val buffer = ByteArray(64 * 1024)
         for (set in sets) {
             if (set.size < 2 || set.any { it.size != set.first().size })
-                return@withContext false
+                return@withContext null
             var expected: String? = null
             for (photo in set) {
                 if (!seen.add(photo.uri.toString()) || !photo.sizeKnown || photo.size <= 0L)
-                    return@withContext false
-                val hash = hashOriginalMedia(resolver, photo, buffer) ?: return@withContext false
-                if (expected != null && hash != expected) return@withContext false
+                    return@withContext null
+                val hash = hashOriginalMedia(resolver, photo, buffer) ?: return@withContext null
+                if (expected != null && hash != expected) return@withContext null
                 expected = hash
             }
+            verified += VerifiedOriginalSet(set.toList(), requireNotNull(expected))
         }
-        seen.isNotEmpty()
+        verified.takeIf { it.isNotEmpty() }
     }
 
 /** Validate the pair projection and protect the remaining copy in a larger
@@ -246,12 +250,18 @@ fun DuplicateFolderPair.preservesOtherCopies(proposed: Map<GalleryPhoto, String>
 }
 
 /** A pair must affect exactly its two named folders, never a third folder. */
-suspend fun verifyDuplicateSets(resolver: ContentResolver, pair: DuplicateFolderPair): Boolean =
-    pair.first != pair.second && pair.exactSets.all { set ->
+internal suspend fun verifiedDuplicateSets(resolver: ContentResolver, pair: DuplicateFolderPair): List<VerifiedOriginalSet>? =
+    if (pair.first != pair.second && pair.exactSets.all { set ->
         set.map { DuplicateAlbum(it.volume, it.path) }.toSet() == setOf(pair.first, pair.second)
-    } && pair.preservesOtherCopies(pair.decisions(true, true)) { true } &&
-        verifyOriginalSets(resolver, pair.canonicalSets)
+    } && pair.preservesOtherCopies(pair.decisions(true, true)) { true })
+        verifiedOriginalSets(resolver, pair.canonicalSets) else null
+
+suspend fun verifyDuplicateSets(resolver: ContentResolver, pair: DuplicateFolderPair): Boolean =
+    verifiedDuplicateSets(resolver, pair) != null
 
 /** Canonical file/priority plan verification has the same exact byte gate. */
+internal suspend fun verifiedExactDuplicatePlan(resolver: ContentResolver, plan: DuplicateKeepPlan): List<VerifiedOriginalSet>? =
+    verifiedOriginalSets(resolver, plan.sets.map { it.copies })
+
 suspend fun verifyExactDuplicatePlan(resolver: ContentResolver, plan: DuplicateKeepPlan): Boolean =
-    verifyOriginalSets(resolver, plan.sets.map { it.copies })
+    verifiedExactDuplicatePlan(resolver, plan) != null

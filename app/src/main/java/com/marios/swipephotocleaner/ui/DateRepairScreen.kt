@@ -32,6 +32,7 @@ import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.core.effectiveGalleryDate
 import com.marios.swipephotocleaner.data.DateMetadataStatus
 import com.marios.swipephotocleaner.data.DateRepairRow
+import com.marios.swipephotocleaner.data.captureValues
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.MediaAccess
 import java.time.Instant
@@ -179,6 +180,9 @@ internal fun DateRepairScreen(
                 val historicalChanges = remember(result) { result.rows.count { it.moveHistory != null } }
                 if (historicalChanges > 0) Text("$historicalChanges differ from an earlier indexed date",
                     style = MaterialTheme.typography.labelSmall)
+                val duplicateChanges = remember(result) { result.rows.count { it.duplicateHistory != null } }
+                if (duplicateChanges > 0) Text("$duplicateChanges have alternative exact-copy dates",
+                    style = MaterialTheme.typography.labelSmall)
                 if (result.excludedOutsideRange + result.excludedUndated > 0)
                     Text("${result.excludedOutsideRange} outside dates · ${result.excludedUndated} undated excluded",
                         style = MaterialTheme.typography.labelSmall)
@@ -262,6 +266,8 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                     style = MaterialTheme.typography.labelSmall)
                 if (current && row.moveHistory != null)
                     Text("Earlier indexed date differs", style = MaterialTheme.typography.labelSmall)
+                if (current && row.duplicateHistory != null)
+                    Text("Alternative exact-copy date", style = MaterialTheme.typography.labelSmall)
                 Text(photo.path, maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelSmall)
                 TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
@@ -291,6 +297,13 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                         Text("Earlier indexed modified: ${date(history.beforeModifiedMs)}", style = MaterialTheme.typography.bodySmall)
                         Text("Indexed capture after last verified move: ${date(history.afterCaptureMs)}", style = MaterialTheme.typography.bodySmall)
                         Text("Same readable content; the earlier index is not proof of original capture.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (current) row.duplicateHistory?.let { history ->
+                        Text("Indexed capture dates observed in exact copies: " +
+                            history.captureValues().map(::date).distinct().joinToString(", ") +
+                            if (history.truncated) " (more omitted)" else "", style = MaterialTheme.typography.bodySmall)
+                        Text("Identical original bytes, different index records. No original date inferred.",
+                            style = MaterialTheme.typography.bodySmall)
                     }
                     if (current && row.xmpIncomplete) Text("Some XMP metadata could not be checked.", style = MaterialTheme.typography.bodySmall)
                     if (proposal != null) Text("Proposed field: indexed capture date. Direct writes are unsupported.",

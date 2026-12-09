@@ -113,3 +113,16 @@ data class MoveDateEvidence(
     val zoneId: String,
     val observedAt: Long
 )
+
+// Read-only original-byte-linked observations saved with an explicit duplicate
+// decision before Android trash. One bounded record per surviving URI.
+@Entity(tableName = "duplicate_date_evidence")
+data class DuplicateDateEvidence(
+    @PrimaryKey val photoUri: String,
+    val sourceVersion: String,
+    val sourceAddedGeneration: Long,
+    val originalSha256: String,
+    val captureCandidates: String,
+    val truncated: Boolean,
+    val observedAt: Long
+)

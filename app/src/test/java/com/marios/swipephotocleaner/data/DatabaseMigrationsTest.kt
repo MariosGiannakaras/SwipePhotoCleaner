@@ -171,6 +171,7 @@ class DatabaseMigrationsTest {
                 val uri = "content://media/external_primary/images/media/9"
                 val original = requireNotNull(migrated.dao().pendingFor(uri))
                 assertNull(migrated.dao().moveDateEvidenceFor(uri))
+                assertNull(migrated.dao().duplicateDateEvidenceFor(uri))
                 assertNull(migrated.dao().lastBatchReceipt())
                 assertTrue(migrated.dao().observeLocalReviews().first().isEmpty())
                 assertTrue(migrated.dao().observeUndoEvent().first().isEmpty())

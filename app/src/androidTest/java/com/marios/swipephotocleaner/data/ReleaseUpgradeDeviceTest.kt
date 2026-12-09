@@ -36,6 +36,7 @@ class ReleaseUpgradeDeviceTest {
             val dao = database.dao()
             val uri = Uri.parse(requireNotNull(pref.getString("uri", null)))
             assertNull(dao.moveDateEvidenceFor(uri.toString()))
+            assertNull(dao.duplicateDateEvidenceFor(uri.toString()))
             val pairId = pref.getLong("pairId", -1)
             assertTrue(pairId > 0)
             val pair = dao.observePairs().first().single()

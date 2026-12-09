@@ -439,7 +439,9 @@ interface OrganizerDao {
     @Transaction
     suspend fun correctDecisionSet(events: List<DecisionEvent>, items: List<PendingDecision>,
         expectedPending: Map<String, PendingDecision>, expectedReviews: Map<String, DecisionEvent>,
-        includedSourcePaths: Map<String, String>? = null): Boolean {
+        includedSourcePaths: Map<String, String>? = null,
+        dateEvidence: List<DuplicateDateEvidence> = emptyList(),
+        outsideEvidencePaths: Map<String, String> = emptyMap()): Boolean {
         val eventUris = events.mapTo(HashSet(events.size)) { it.photoUri }
         val byUri = items.associateBy { it.photoUri }
         if (events.isEmpty() || eventUris.size != events.size || events.any { it.modeKey != null } ||
@@ -452,6 +454,17 @@ interface OrganizerDao {
             val rules = allExclusions().asFolderRules()
             if (includedSourcePaths.values.any { FolderRules.isExcluded(it, rules) } ||
                 items.any { includedSourcePaths[it.photoUri] != it.originalPath }) return false
+        }
+        if (dateEvidence.isNotEmpty() || outsideEvidencePaths.isNotEmpty()) {
+            if (includedSourcePaths == null || dateEvidence.map { it.photoUri }.distinct().size != dateEvidence.size ||
+                dateEvidence.any { !it.valid() }) return false
+            val keeps = events.filter { it.action == "keep" }.map { it.photoUri }.toSet()
+            val evidenceUris = dateEvidence.map { it.photoUri }.toSet()
+            val rules = allExclusions().asFolderRules()
+            if (outsideEvidencePaths.keys.any { it in eventUris || it !in evidenceUris } ||
+                outsideEvidencePaths.values.any { FolderRules.isExcluded(it, rules) } ||
+                dateEvidence.any { it.photoUri !in keeps && it.photoUri !in outsideEvidencePaths }) return false
+            for (uri in outsideEvidencePaths.keys) if (pendingFor(uri) != null) return false
         }
         events.forEach { event ->
             val uri = event.photoUri
@@ -475,6 +488,9 @@ interface OrganizerDao {
             if (pending != null || review != null)
                 savePredecessor(DecisionPredecessor(new.id, validOld?.id,
                     kept?.reviewedAt?.takeIf { review?.action == "keep" }, pending))
+        }
+        for (evidence in dateEvidence) {
+            saveDuplicateDateEvidence(mergeDuplicateDateEvidence(duplicateDateEvidenceFor(evidence.photoUri), evidence))
         }
         return true
     }
@@ -583,6 +599,15 @@ interface OrganizerDao {
         if (entry != null) savePending(entry)
         saveBatchReceipt(receipt)
     }
+
+    @Query("SELECT * FROM duplicate_date_evidence WHERE photoUri = :uri LIMIT 1")
+    suspend fun duplicateDateEvidenceFor(uri: String): DuplicateDateEvidence?
+
+    @Query("SELECT * FROM duplicate_date_evidence")
+    suspend fun allDuplicateDateEvidence(): List<DuplicateDateEvidence>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveDuplicateDateEvidence(evidence: DuplicateDateEvidence)
 
     @Query("SELECT * FROM move_date_evidence WHERE photoUri = :uri LIMIT 1")
     suspend fun moveDateEvidenceFor(uri: String): MoveDateEvidence?
@@ -787,7 +812,8 @@ interface OrganizerDao {
         DecisionEvent::class,
         OperationReceipt::class,
         DecisionPredecessor::class,
-        MoveDateEvidence::class
+        MoveDateEvidence::class,
+        DuplicateDateEvidence::class
     ],
     version = 15,
     exportSchema = false
