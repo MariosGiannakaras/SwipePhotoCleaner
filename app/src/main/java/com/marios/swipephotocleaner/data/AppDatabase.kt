@@ -617,6 +617,9 @@ interface OrganizerDao {
     @Query("SELECT * FROM duplicate_date_evidence")
     suspend fun allDuplicateDateEvidence(): List<DuplicateDateEvidence>
 
+    @Query("SELECT * FROM duplicate_date_evidence WHERE photoUri IN (:uris)")
+    suspend fun duplicateDateEvidenceForUris(uris: List<String>): List<DuplicateDateEvidence>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveDuplicateDateEvidence(evidence: DuplicateDateEvidence)
 
@@ -625,6 +628,9 @@ interface OrganizerDao {
 
     @Query("SELECT * FROM move_date_evidence")
     suspend fun allMoveDateEvidence(): List<MoveDateEvidence>
+
+    @Query("SELECT * FROM move_date_evidence WHERE photoUri IN (:uris)")
+    suspend fun moveDateEvidenceForUris(uris: List<String>): List<MoveDateEvidence>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveMoveDateEvidence(evidence: MoveDateEvidence)

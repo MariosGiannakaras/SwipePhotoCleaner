@@ -168,6 +168,20 @@ class OrganizerDaoRobolectricTest {
         assertEquals(queued, dao.pendingFor(queued.photoUri))
         assertEquals(flight, dao.pendingFor(flight.photoUri))
         assertEquals(receipt, dao.lastBatchReceipt())
+
+        val dateUris = listOf("synthetic:date-selected", "synthetic:date-outside")
+        val move = dateUris.map { uri -> MoveDateEvidence(uri, "v", 1, "a".repeat(64),
+            100L, 200L, 300L, 400L, "UTC", 500L) }
+        val duplicate = dateUris.map { uri -> DuplicateDateEvidence(uri, "v", 1, "b".repeat(64),
+            "100,200", false, 500L) }
+        move.forEach { dao.saveMoveDateEvidence(it) }
+        duplicate.forEach { dao.saveDuplicateDateEvidence(it) }
+        assertEquals(listOf(move.first()), dao.moveDateEvidenceForUris(listOf(dateUris.first(), "missing")))
+        assertEquals(listOf(duplicate.first()), dao.duplicateDateEvidenceForUris(listOf(dateUris.first(), "missing")))
+        assertTrue(dao.moveDateEvidenceForUris(listOf("missing")).isEmpty())
+        assertTrue(dao.duplicateDateEvidenceForUris(listOf("missing")).isEmpty())
+        assertEquals(move.toSet(), dao.allMoveDateEvidence().toSet())
+        assertEquals(duplicate.toSet(), dao.allDuplicateDateEvidence().toSet())
     }
 
     @Test fun largePendingRemovalIsChunkedAndLeavesUnselectedRows() = runBlocking {

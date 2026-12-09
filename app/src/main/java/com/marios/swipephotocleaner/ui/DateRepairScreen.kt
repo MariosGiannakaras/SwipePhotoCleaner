@@ -65,6 +65,7 @@ private fun DateRepairRow.reason(): String = when (assessment?.reason) {
     DateRepairReason.UNKNOWN_OFFSET_OR_TIME -> "Original time or offset uncertain"
     DateRepairReason.NO_RELIABLE_ORIGINAL -> "No verified original date"
     DateRepairReason.INCOMPLETE_ORIGINAL_METADATA -> "Original metadata could not be fully checked"
+    DateRepairReason.FUTURE_ORIGINAL_DATE -> "Original date is in the future"
     null -> if (status == DateMetadataStatus.STALE) "File changed; rescan" else "Metadata unavailable"
 }
 

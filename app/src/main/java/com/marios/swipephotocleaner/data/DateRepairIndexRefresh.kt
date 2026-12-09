@@ -30,7 +30,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
  * provider column updates, copy/delete, grant acquisition or automatic retry.
  * Caller must serialize with media mutations, reject pending/locked sources,
  * require a freshly reviewed selection and refresh the gallery afterward.
- * Not exposed to the UI until those boundaries and native evidence exist. */
+ * Native and release evidence remains required before distribution. */
 internal class DateRepairIndexRefresh(private val context: Context) {
     private val catalog = MediaCatalog(context)
     private val resolver = context.contentResolver
@@ -56,7 +56,8 @@ internal class DateRepairIndexRefresh(private val context: Context) {
                 val original = hashOriginalMedia(resolver, photo)
                     ?: return@withContext IndexRefreshResult.STALE_OR_UNAVAILABLE
                 // Re-read original metadata instead of trusting a displayed proposal.
-                val fresh = DateRepairReader(context).scan(listOf(photo), DateRepairScope(), zone) { _, _ -> }
+                val fresh = DateRepairReader(context).scan(listOf(photo), DateRepairScope(), zone,
+                    includeHistory = false) { _, _ -> }
                     .rows.singleOrNull()
                 if (fresh == null || fresh.status != DateMetadataStatus.READ ||
                     indexRefreshTarget(fresh.assessment, fresh.xmpIncomplete) != expected ||

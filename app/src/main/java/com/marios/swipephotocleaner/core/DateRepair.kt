@@ -46,7 +46,8 @@ internal data class CaptureEvidence(
 internal enum class DateRepairCategory { SUGGESTED, NEEDS_REVIEW, IGNORED, UNCHANGED }
 internal enum class DateRepairReason {
     MATCHING_DAY, LEGITIMATE_ZONE_DAY, ORIGINAL_DAY_DIFFERS, CONFLICTING_ORIGINAL,
-    UNKNOWN_GALLERY_DATE, UNKNOWN_OFFSET_OR_TIME, NO_RELIABLE_ORIGINAL, INCOMPLETE_ORIGINAL_METADATA
+    UNKNOWN_GALLERY_DATE, UNKNOWN_OFFSET_OR_TIME, NO_RELIABLE_ORIGINAL, INCOMPLETE_ORIGINAL_METADATA,
+    FUTURE_ORIGINAL_DATE
 }
 
 internal data class DateRepairAssessment(
@@ -62,11 +63,20 @@ internal data class DateRepairAssessment(
  * numerically oldest import/edit time or a visual match. A known offset can
  * explain midnight crossings; missing offsets never auto-select a repair. */
 internal fun assessCaptureDay(
-    effectiveMs: Long?, evidence: List<CaptureEvidence>, galleryZone: ZoneId
+    effectiveMs: Long?, evidence: List<CaptureEvidence>, galleryZone: ZoneId,
+    today: LocalDate = LocalDate.now(galleryZone)
 ): DateRepairAssessment {
     val originals = evidence.filter { it.source.reliable }
     if (originals.isEmpty()) return DateRepairAssessment(DateRepairCategory.NEEDS_REVIEW,
         DateRepairReason.NO_RELIABLE_ORIGINAL)
+    // A corrupt camera clock may contain syntactically valid future dates.
+    // Compare the known instant's gallery day, not its remote civil day:
+    // an offset across midnight alone is not a future-capture error.
+    val future = originals.firstOrNull {
+        (it.instant?.atZone(galleryZone)?.toLocalDate() ?: it.day).isAfter(today)
+    }
+    if (future != null) return DateRepairAssessment(DateRepairCategory.NEEDS_REVIEW,
+        DateRepairReason.FUTURE_ORIGINAL_DATE, future)
     val day = effectiveMs?.takeIf { it > 0L }?.let {
         Instant.ofEpochMilli(it).atZone(galleryZone).toLocalDate()
     }

@@ -19,6 +19,7 @@ import com.marios.swipephotocleaner.core.filenameCaptureHint
 import com.marios.swipephotocleaner.core.parseContainerDate
 import com.marios.swipephotocleaner.core.parseExifCapture
 import java.time.ZoneId
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -44,6 +45,7 @@ internal data class DateRepairScan(
 internal class DateRepairReader(private val context: Context) {
     private val catalog = MediaCatalog(context)
     suspend fun scan(photos: List<GalleryPhoto>, scope: DateRepairScope, zone: ZoneId,
+                     includeHistory: Boolean = true,
                      progress: suspend (done: Int, total: Int) -> Unit): DateRepairScan =
         withContext(Dispatchers.IO) {
             val job = currentCoroutineContext()
@@ -57,12 +59,24 @@ internal class DateRepairReader(private val context: Context) {
                 if (scope.includes(effective, zone)) candidates += photo to effective
                 else if (effective == null) undated++ else outside++
             }
-            // Load local metadata once, never open media outside the bounded scope.
-            val dao = AppDatabase.get(context).dao()
-            val history = dao.allMoveDateEvidence().associateBy { it.photoUri }
-            val duplicateHistory = dao.allDuplicateDateEvidence().associateBy { it.photoUri }
-            val rows = ArrayList<DateRepairRow>(candidates.size)
             progress(0, candidates.size)
+            if (candidates.isEmpty()) return@withContext DateRepairScan(emptyList(), outside, undated, zone)
+            // Bound both the metadata I/O and historical lookups to the actual
+            // scan scope. Keep chunks below SQLite's conservative bind limit;
+            // original-only preflight never reads unrelated date history.
+            val history = HashMap<String, MoveDateEvidence>()
+            val duplicateHistory = HashMap<String, DuplicateDateEvidence>()
+            if (includeHistory) {
+                val dao = AppDatabase.get(context).dao()
+                for (chunk in candidates.chunked(400)) {
+                    job.ensureActive()
+                    val uris = chunk.map { it.first.uri.toString() }
+                    dao.moveDateEvidenceForUris(uris).forEach { history[it.photoUri] = it }
+                    dao.duplicateDateEvidenceForUris(uris).forEach { duplicateHistory[it.photoUri] = it }
+                }
+            }
+            val today = LocalDate.now(zone)
+            val rows = ArrayList<DateRepairRow>(candidates.size)
             for ((index, item) in candidates.withIndex()) {
                 job.ensureActive()
                 val (photo, effective) = item
@@ -90,7 +104,7 @@ internal class DateRepairReader(private val context: Context) {
                         val verifiedDuplicate = if (duplicate == null) null else
                             duplicate.takeIf { hashOriginalMedia(context.contentResolver, photo) == it.originalSha256 }
                         job.ensureActive()
-                        val assessment = assessCaptureDay(effective, evidence, zone).let {
+                        val assessment = assessCaptureDay(effective, evidence, zone, today).let {
                             if (metadata.xmpIncomplete && it.suggestedInstant != null)
                                 it.copy(category = com.marios.swipephotocleaner.core.DateRepairCategory.NEEDS_REVIEW,
                                     reason = com.marios.swipephotocleaner.core.DateRepairReason.INCOMPLETE_ORIGINAL_METADATA)

@@ -192,7 +192,10 @@ class SimilarityDeviceTest {
                 assertArrayEquals(bytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
             }
             verifyGroupedWorkflows(photos, pair, unique, owned)
-            verifyDateRepairUi(context, photos.filter { it.uri in setOf(b1, b2) }, owned)
+            // Fresh baseline after the preceding workflow and its provider
+            // refreshes, not a catalog snapshot from before those actions.
+            val dateInput = MediaCatalog(context).loadPhotos().filter { it.uri in setOf(b1, b2) }
+            verifyDateRepairUi(context, dateInput, owned)
             // Extend the real provider fixture after the existing four-policy UI
             // case: one same-folder exact set and one cross-folder three-way set.
             val same = create("A", "unique-copy.jpg", green)
