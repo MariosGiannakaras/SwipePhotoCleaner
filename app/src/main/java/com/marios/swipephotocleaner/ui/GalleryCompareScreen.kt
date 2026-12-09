@@ -71,9 +71,7 @@ internal fun GalleryCompareScreen(
     // but never clear a valid comparison during a temporary gallery refresh.
     LaunchedEffect(galleryReady, scoped, session) {
         if (galleryReady && scoped.size < 2) {
-            session?.cancelIncomplete()
-            session?.closeComparison()
-            session?.closePreview()
+            session?.invalidateScope()
         }
     }
     BackHandler { onClose() }
@@ -91,7 +89,12 @@ internal fun GalleryCompareScreen(
                             DropdownMenuItem(text = { Text(item.label) }, onClick = {
                                 showDates = false
                                 if (item == SortRange.CUSTOM) showCustomPeriod = true
-                                else { range = item; periodStart = null; periodEnd = null; compareStarted = true; onRequestOperationNotifications() }
+                                else {
+                                    if (range != item || periodStart != null || periodEnd != null)
+                                        session?.invalidateScope()
+                                    range = item; periodStart = null; periodEnd = null
+                                    compareStarted = true; onRequestOperationNotifications()
+                                }
                             })
                         }
                     }
@@ -145,6 +148,8 @@ internal fun GalleryCompareScreen(
             onDismiss = { showCustomPeriod = false },
             onApply = { chosen ->
                 val (start, end) = chosen.bounds(zone)
+                if (range != SortRange.CUSTOM || periodStart != start || periodEnd != end)
+                    session?.invalidateScope()
                 periodStart = start; periodEnd = end; range = SortRange.CUSTOM
                 compareStarted = true
                 showCustomPeriod = false
@@ -155,7 +160,11 @@ internal fun GalleryCompareScreen(
         allLabel = if (duplicates) "All media" else "All photos",
         galleryFailed = galleryFailed, onRetryGallery = onRetry,
         noAlbumsSelected = noAlbumsSelected,
-        onApply = { keys, none -> savedFolders = ArrayList(keys); noAlbumsSelected = none; compareStarted = true; showAlbums = false; onRequestOperationNotifications() },
+        onApply = { keys, none ->
+            if (keys.toSet() != folders || none != noAlbumsSelected) session?.invalidateScope()
+            savedFolders = ArrayList(keys); noAlbumsSelected = none
+            compareStarted = true; showAlbums = false; onRequestOperationNotifications()
+        },
         onDismiss = { showAlbums = false }, aliases = aliases,
         countSuffix = if (duplicates) "available items" else "available photos")
 }

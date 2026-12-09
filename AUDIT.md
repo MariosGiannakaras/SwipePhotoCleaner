@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — retained scan scope invalidation
+
+**D22-SCAN-01 (actionable medium; source corrected, runtime pending).** The retained start guard correctly preserved exact input through lifecycle changes, but only the currently active scan category invoked start; the inactive category could keep hashing/embedding obsolete inputs when a scope changed. A standalone filter applied while gallery readiness was temporarily false also did not immediately cancel. Invalidate both current verified keys irrespective of category; explicit changed album/date scope resets both jobs/results and inspection state without touching media or Room. Verified fewer-than-two scope drops retained old results. Keep equal input and transient not-ready refresh behavior; never promise process-death survival. Existing native lifecycle test now observes matching-key retention, actual cancellation on mismatch and absence of stale result. Reconcile actual gallery/filter transitions, inactive category, permission loss and new result with exact source CI; this finding alone is not full scan or app audit closure.
+
 ## 2026-12-09 — special-access write request regression
 
 Extended the existing normal foreign-UID write test (same connected identity) with a new separate fixture and actual optional MANAGE_MEDIA AppOp. A stale name must still reject before request; exact MediaOperations.prepareConsentRequest must leave provider and Room unchanged. Accept only the actual ConsentProbeActivity result, or explicitly approve a visible system sheet if present, with bounded timeout and distinct observed-path logs. Neither path bypasses real RESULT_OK, actual move, original-byte hash verification or fixture owner cleanup. Restore denied/default special access before ordinary subsequent tests. This is native test source, not a passed result, proof of no-dialog behavior on Samsung, or substitute for existing MainActivity explicit app confirmation and actual consent/recovery gates. No added test method or broader permission. Pending integrated validation.

@@ -97,6 +97,10 @@ internal class RetainedScan<R, P> {
         if (result == null) reset()
     }
 
+    fun invalidateInput(current: ScanInput) {
+        if (input != null && input != current) reset()
+    }
+
     fun invalidateAccess(photo: MediaAccess, video: MediaAccess, original: Boolean) {
         val key = input ?: return
         if (key.photoAccess != photo || key.videoAccess != video || key.originalAccess != original) reset()
@@ -122,7 +126,11 @@ internal class SimilaritySession(val scope: CoroutineScope? = null) {
     val previewSession = GalleryPreviewSession()
     fun closePreview() { preview = null; previewSession.clear() }
     fun closeComparison() { comparing = null; comparisonView.clear() }
-    fun clear() { matches.reset(); duplicates.reset(); category = null; index = 0; offset = 0; closeComparison(); closePreview() }
+    fun invalidateScope() {
+        matches.reset(); duplicates.reset(); index = 0; offset = 0
+        closeComparison(); closePreview()
+    }
+    fun clear() { invalidateScope(); category = null }
 }
 
 /** Lives with the root sorting route while Review temporarily replaces the deck. */
@@ -213,6 +221,12 @@ internal fun SimilaritySheet(
         ScanInput(duplicateInput.toHashSet(), originalAccess, photoAccess, videoAccess)
     }
     val duplicateScan = interaction.duplicates
+    // A changed verified input also invalidates the currently hidden category.
+    // STOP/START with identical input must keep both retained jobs/results.
+    LaunchedEffect(matchKey, duplicateKey, interaction) {
+        matchScan.invalidateInput(matchKey)
+        duplicateScan.invalidateInput(duplicateKey)
+    }
     val duplicateResult = duplicateScan.result.takeIf { duplicateScan.input == duplicateKey }
     val duplicateProgress = duplicateScan.progress.takeIf { duplicateScan.input == duplicateKey } ?: (0 to 0)
     val duplicateFailed = duplicateScan.input == duplicateKey && duplicateScan.failed

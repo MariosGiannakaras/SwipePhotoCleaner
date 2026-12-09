@@ -575,6 +575,44 @@ class SimilarityDeviceTest {
                     assertNull(scan.result)
                     assertNull(scan.input)
                 }
+                // The inactive category must not keep running after an input
+                // change, even if its own start() is never called again.
+                val obsoleteStarted = CompletableDeferred<Unit>()
+                val obsoleteCancelled = CompletableDeferred<Unit>()
+                val obsoleteGate = CompletableDeferred<Unit>()
+                val changed = key.copy(originalAccess = true)
+                scenario.onActivity { activity ->
+                    val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                    scan.start(requireNotNull(vm.compareSession.scope), key, 0) { update ->
+                        try {
+                            update(1)
+                            obsoleteStarted.complete(Unit)
+                            obsoleteGate.await()
+                            "obsolete"
+                        } finally { obsoleteCancelled.complete(Unit) }
+                    }
+                }
+                try {
+                    withTimeout(10_000) { obsoleteStarted.await() }
+                    scenario.onActivity {
+                        scan.invalidateInput(key)
+                        assertEquals(key, scan.input)
+                        assertEquals(1, scan.progress ?: -1)
+                        scan.invalidateInput(changed)
+                        assertNull(scan.input)
+                        assertNull(scan.progress)
+                        assertNull(scan.result)
+                    }
+                    withTimeout(10_000) { obsoleteCancelled.await() }
+                    obsoleteGate.complete(Unit)
+                    scenario.onActivity {
+                        assertNull(scan.result)
+                        assertNull(scan.input)
+                    }
+                } finally {
+                    obsoleteGate.complete(Unit)
+                    scenario.onActivity { scan.reset() }
+                }
                 android.util.Log.i("SPC_SIMILARITY", "retained_scan_viewmodel_lifecycle_verified")
             } finally { gate.complete(Unit); scenario.onActivity { scan.reset() } }
         }
