@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D22-DATE-21 — mandatory-owner exact-source host recheck
+
+At `aa30ac6` exact local `git hash-object DateRepairIndexRefresh.kt` = `f0d36623c0f84490da7c6b8f6670732cfd6a2d2b`, matching connector blob. Actual kotlinc 1.9.0/JRE 21 compilation and standalone Java harness with real coroutines and explicit test doubles: **68/68 PASS**, extending prior 65 assertions with invalid owner refused, zero scanner dispatch, existing active lease unchanged. This rechecks adapter source signatures and modeled behavior, not native A05 or Android API implementation. No full Android build, native correction, visual or Room execution. The 331-assertion runtime result remains applicable to the unchanged runtime blob. Missing Android callback/current-process mutation pause and post-process-death provider race remain explicit limitations. No CI or APK.
+
 ## D22-DATE-20 — mandatory scanner owner and native fixture cleanup boundary
 
 Source review found native A05 could invoke the adapter without the runtime owner (and clean its synthetic file while the OS callback was still outstanding). Remove the optional owner/approval defaults; every adapter caller must supply a live approval and an exact lease at dispatch. Native A05 now reserves the real owner, verifies refusal of an invalid token on an actual eligible row, uses the same guarded adapter as production, observes any outstanding response with one bounded wait (no re-dispatch), and leaves that synthetic URI for disposal of a failed ephemeral emulator if the response remains unknown. Evidence marker distinguishes eligibility from reaching the request boundary and actual verified outcome. Do not equate any source assertion or already-correct provider row with successful stale-index repair. No extra test identity, permission or schema. Android compile/native not run; exact-source adapter recheck and integrated validation still required.
