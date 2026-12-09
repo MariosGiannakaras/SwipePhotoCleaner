@@ -38,21 +38,79 @@ import com.marios.swipephotocleaner.core.SimilarityKind
 import com.marios.swipephotocleaner.data.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 
-/** In-memory exact-input result. Narrowing a complete-link partition can
- * expose a different valid group, so regroup from reusable fingerprints. */
-internal class SimilaritySession {
-    private var input: Set<GalleryPhoto> = emptySet()
-    private var cached: SimilarityResult? = null
-    private var duplicateInput: Set<GalleryPhoto> = emptySet()
-    private var cachedDuplicates: DuplicateFolderScan? = null
-    private var duplicateOriginalAccess: Boolean? = null
-    fun duplicatesFor(photos: List<GalleryPhoto>, originalAccess: Boolean): DuplicateFolderScan? =
-        cachedDuplicates?.takeIf { photos.toHashSet() == duplicateInput && duplicateOriginalAccess == originalAccess }
-    fun saveDuplicates(photos: List<GalleryPhoto>, result: DuplicateFolderScan, originalAccess: Boolean) {
-        duplicateInput = photos.toHashSet(); cachedDuplicates = result; duplicateOriginalAccess = originalAccess
+/** Main-thread owned scan state. The ViewModel owns the actual job so
+ * temporary composition removal and Activity STOP/START cannot restart it. */
+internal data class ScanInput(val photos: Set<GalleryPhoto>, val originalAccess: Boolean,
+    val photoAccess: MediaAccess, val videoAccess: MediaAccess)
+
+internal class RetainedScan<R, P> {
+    var input by mutableStateOf<ScanInput?>(null)
+        private set
+    var result by mutableStateOf<R?>(null)
+        private set
+    var progress by mutableStateOf<P?>(null)
+        private set
+    var failed by mutableStateOf(false)
+        private set
+    private var job: Job? = null
+    private var generation = 0L
+
+    fun start(scope: CoroutineScope, key: ScanInput, initial: P,
+        scan: suspend (suspend (P) -> Unit) -> R) {
+        if (input == key && (job?.isActive == true || result != null || failed)) return
+        reset()
+        input = key
+        progress = initial
+        val token = generation
+        job = scope.launch {
+            try {
+                val value = scan { next ->
+                    withContext(Dispatchers.Main.immediate) {
+                        if (generation == token) progress = next
+                    }
+                }
+                if (generation == token) result = value
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { if (generation == token) failed = true }
+            catch (_: LinkageError) { if (generation == token) failed = true }
+            catch (_: OutOfMemoryError) { if (generation == token) failed = true }
+        }
+    }
+
+    fun reset() {
+        generation++
+        job?.cancel()
+        job = null
+        input = null
+        result = null
+        progress = null
+        failed = false
+    }
+
+    fun cancelIncomplete() {
+        if (result == null) reset()
+    }
+
+    fun invalidateAccess(photo: MediaAccess, video: MediaAccess, original: Boolean) {
+        val key = input ?: return
+        if (key.photoAccess != photo || key.videoAccess != video || key.originalAccess != original) reset()
+    }
+}
+
+/** Completed and running exact-input scans are retained together. */
+internal class SimilaritySession(val scope: CoroutineScope? = null) {
+    val matches = RetainedScan<SimilarityResult, SimilarityProgress>()
+    val duplicates = RetainedScan<DuplicateFolderScan, Pair<Int, Int>>()
+    fun cancelIncomplete() { matches.cancelIncomplete(); duplicates.cancelIncomplete() }
+    fun invalidateAccess(photo: MediaAccess, video: MediaAccess, original: Boolean) {
+        matches.invalidateAccess(photo, video, original)
+        duplicates.invalidateAccess(photo, video, original)
     }
     var category: SimilarityKind? = null
     var duplicateByFile: Boolean = true
@@ -63,37 +121,31 @@ internal class SimilaritySession {
     var preview by mutableStateOf<Pair<SimilarityGroup, GalleryPhoto>?>(null)
     val previewSession = GalleryPreviewSession()
     fun closePreview() { preview = null; previewSession.clear() }
-    private var matchOriginalAccess: Boolean? = null
-    fun resultFor(photos: List<GalleryPhoto>, originalAccess: Boolean): SimilarityResult? {
-        val result = cached ?: return null
-        val current = photos.toHashSet()
-        return result.takeIf { current == input && matchOriginalAccess == originalAccess }
-    }
-    fun save(photos: List<GalleryPhoto>, result: SimilarityResult, originalAccess: Boolean) {
-        input = photos.toHashSet(); cached = result; matchOriginalAccess = originalAccess
-    }
     fun closeComparison() { comparing = null; comparisonView.clear() }
-    fun clear() { input = emptySet(); cached = null; duplicateInput = emptySet(); cachedDuplicates = null; category = null; index = 0; offset = 0; closeComparison(); closePreview() }
+    fun clear() { matches.reset(); duplicates.reset(); category = null; index = 0; offset = 0; closeComparison(); closePreview() }
 }
 
 /** Lives with the root sorting route while Review temporarily replaces the deck. */
-internal class SortSimilarityState {
+internal class SortSimilarityState(scope: CoroutineScope? = null) {
     var activeGroup by mutableStateOf<SimilarityGroup?>(null)
     var showSimilarity by mutableStateOf(false)
     var scanPhotos by mutableStateOf(emptyList<GalleryPhoto>())
-    val session = SimilaritySession()
+    val session = SimilaritySession(scope)
     var comparison by mutableStateOf<Pair<GalleryPhoto, List<GalleryPhoto>>?>(null)
     val comparisonView = ComparisonViewState()
     fun closeComparison() { comparison = null; comparisonView.clear() }
 }
-internal class SortSimilarityRoute {
+internal class SortSimilarityRoute(private val scope: CoroutineScope? = null) {
     private var key: String? = null
-    private var state = SortSimilarityState()
+    private var state = SortSimilarityState(scope)
     fun stateFor(scopeKey: String): SortSimilarityState {
-        if (key != scopeKey) { key = scopeKey; state = SortSimilarityState() }
+        if (key != scopeKey) { state.session.clear(); key = scopeKey; state = SortSimilarityState(scope) }
         return state
     }
-    fun clear() { key = null; state = SortSimilarityState() }
+    fun cancelIncomplete() = state.session.cancelIncomplete()
+    fun invalidateAccess(photo: MediaAccess, video: MediaAccess, original: Boolean) =
+        state.session.invalidateAccess(photo, video, original)
+    fun clear() { state.session.clear(); key = null; state = SortSimilarityState(scope) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
@@ -120,10 +172,21 @@ internal fun SimilaritySheet(
     val requestOriginal = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         originalAccess = granted && originalGranted()
     }
+    val localScope = rememberCoroutineScope()
+    val localSession = remember { SimilaritySession(localScope) }
+    val interaction = session ?: localSession
+    val jobScope = interaction.scope ?: localScope
+    val photoAccess = mediaReadAccess(context, com.marios.swipephotocleaner.core.MediaKind.PHOTO)
+    val videoAccess = mediaReadAccess(context, com.marios.swipephotocleaner.core.MediaKind.VIDEO)
+    val matchKey = remember(photos, originalAccess, photoAccess, videoAccess) {
+        ScanInput(photos.toHashSet(), originalAccess, photoAccess, videoAccess)
+    }
     var attempt by remember { mutableIntStateOf(0) }
-    var progress by remember(photos, attempt) { mutableStateOf(SimilarityProgress("Checking photos", 0, photos.size)) }
-    var result by remember(photos, attempt, originalAccess) { mutableStateOf(session?.resultFor(photos, originalAccess)) }
-    var failed by remember(photos, attempt, originalAccess) { mutableStateOf(false) }
+    val matchScan = interaction.matches
+    val result = matchScan.result.takeIf { matchScan.input == matchKey }
+    val failed = matchScan.input == matchKey && matchScan.failed
+    val progress = matchScan.progress.takeIf { matchScan.input == matchKey }
+        ?: SimilarityProgress("Checking photos", 0, photos.size)
     val compareOnly = standalone == SimilarityKind.VISUAL
     val duplicateOnly = standalone == SimilarityKind.DUPLICATE_FOLDERS
     val categories = if (compareOnly) listOf(SimilarityKind.VISUAL, SimilarityKind.SIMILAR)
@@ -138,8 +201,6 @@ internal fun SimilaritySheet(
         snapshotFlow { resultListState.firstVisibleItemIndex to resultListState.firstVisibleItemScrollOffset }
             .collect { (index, offset) -> session?.index = index; session?.offset = offset }
     }
-    val localSession = remember { SimilaritySession() }
-    val interaction = session ?: localSession
     var comparing by interaction::comparing
     val bursts = remember(burstPhotos) { burstGroups(burstPhotos) }
     val duplicateInput = remember(duplicatePhotos, actions?.exclusions) {
@@ -147,11 +208,13 @@ internal fun SimilaritySheet(
             !com.marios.swipephotocleaner.core.FolderRules.isExcluded(it.path, actions.exclusions) }
     }
     var duplicateAttempt by remember { mutableIntStateOf(0) }
-    var duplicateResult by remember(duplicateInput, duplicateAttempt, originalAccess) {
-        mutableStateOf(session?.duplicatesFor(duplicateInput, originalAccess).takeIf { duplicateAttempt == 0 })
+    val duplicateKey = remember(duplicateInput, originalAccess, photoAccess, videoAccess) {
+        ScanInput(duplicateInput.toHashSet(), originalAccess, photoAccess, videoAccess)
     }
-    var duplicateProgress by remember(duplicateInput, duplicateAttempt) { mutableStateOf(0 to 0) }
-    var duplicateFailed by remember(duplicateInput, duplicateAttempt, originalAccess) { mutableStateOf(false) }
+    val duplicateScan = interaction.duplicates
+    val duplicateResult = duplicateScan.result.takeIf { duplicateScan.input == duplicateKey }
+    val duplicateProgress = duplicateScan.progress.takeIf { duplicateScan.input == duplicateKey } ?: (0 to 0)
+    val duplicateFailed = duplicateScan.input == duplicateKey && duplicateScan.failed
     val duplicateSets = remember(duplicateResult) { exactDuplicateSets(duplicateResult?.groups.orEmpty()) }
     val verifiedDuplicateMembers = remember(duplicateSets) {
         duplicateSets.flatMap { it.copies }.toHashSet()
@@ -178,43 +241,34 @@ internal fun SimilaritySheet(
         SimilarityKind.DUPLICATE_FOLDERS -> availableDuplicates
         else -> available
     }
-    LaunchedEffect(duplicateInput, duplicateAttempt, foreground, originalAccess, kind == SimilarityKind.DUPLICATE_FOLDERS) {
-        if (!foreground || kind != SimilarityKind.DUPLICATE_FOLDERS || duplicateResult != null || duplicateFailed)
-            return@LaunchedEffect
-        try {
-            val scanned = scanDuplicateFolders(context.applicationContext, duplicateInput) { done, total ->
-                withContext(Dispatchers.Main.immediate) { duplicateProgress = done to total }
-            }
-            duplicateResult = scanned
-            session?.saveDuplicates(duplicateInput, scanned, originalAccess)
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { duplicateFailed = true }
-        catch (_: OutOfMemoryError) { duplicateFailed = true }
+    LaunchedEffect(duplicateKey, duplicateAttempt, foreground, kind == SimilarityKind.DUPLICATE_FOLDERS) {
+        if (!foreground || kind != SimilarityKind.DUPLICATE_FOLDERS) return@LaunchedEffect
+        val app = context.applicationContext
+        val frozen = duplicateInput.toList()
+        duplicateScan.start(jobScope, duplicateKey, 0 to 0) { update ->
+            scanDuplicateFolders(app, frozen) { done, total -> update(done to total) }
+        }
     }
     var selectedDuplicatePair by remember(duplicateResult, originalAccess) { mutableStateOf<DuplicateFolderPair?>(null) }
     var selectedDuplicateSet by remember(duplicateResult, originalAccess) { mutableStateOf<ExactDuplicateSet?>(null) }
     var showPriority by remember(duplicateResult, originalAccess) { mutableStateOf(false) }
     var actionGroup by remember { mutableStateOf<SimilarityGroup?>(null) }
     var preview by interaction::preview
-    // Backgrounding pauses analysis without dismissing the user's route.
-    // On resume the root still renews and revalidates the MediaStore snapshot;
-    // exact cached results/selection are reusable only for the same input.
+    // Start only from a foreground, verified gallery; the retained job can
+    // finish while the Activity is stopped or its gallery is being refreshed.
     val matching = kind != SimilarityKind.BURST && kind != SimilarityKind.DUPLICATE_FOLDERS
-    LaunchedEffect(photos, attempt, foreground, originalAccess, matching) {
-        if (!foreground || !matching || result != null || failed) return@LaunchedEffect
-        try {
-            val scanned = SimilarityScanner(context.applicationContext).scan(photos) {
-                withContext(Dispatchers.Main.immediate) { progress = it }
-            }
-            result = scanned
-            session?.save(photos, scanned, originalAccess)
-            if (kind != SimilarityKind.BURST && kind != SimilarityKind.DUPLICATE_FOLDERS)
-                kind = categories.firstOrNull { k -> scanned.groups.any { it.kind == k } }
-                    ?: categories.first()
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { failed = true }
-        catch (_: LinkageError) { failed = true }
-        catch (_: OutOfMemoryError) { failed = true }
+    LaunchedEffect(matchKey, attempt, foreground, matching) {
+        if (!foreground || !matching) return@LaunchedEffect
+        val app = context.applicationContext
+        val frozen = photos.toList()
+        matchScan.start(jobScope, matchKey, SimilarityProgress("Checking photos", 0, frozen.size)) { update ->
+            SimilarityScanner(app).scan(frozen, update)
+        }
+    }
+    LaunchedEffect(result) {
+        val scanned = result ?: return@LaunchedEffect
+        if (matching && (session?.category == null || scanned.groups.none { it.kind == kind }))
+            kind = categories.firstOrNull { k -> scanned.groups.any { it.kind == k } } ?: categories.first()
     }
     // Keep the result/cached scan alive while comparing. Returning does not
     // trigger a second scan or mutate the active sorting group's cursor.
@@ -305,7 +359,7 @@ internal fun SimilaritySheet(
                 // Independent byte scan, deliberately no image model.
             } else if (failed) {
                 Text("Unable to complete scan. Your photos and decisions are unchanged.")
-                TextButton(onClick = { session?.clear(); attempt++ }) { Text("Retry scan") }
+                TextButton(onClick = { interaction.clear(); attempt++ }) { Text("Retry scan") }
             } else if (current == null) {
                 Text("${progress.stage} · ${progress.done} / ${progress.total}",
                     Modifier.organizerEntrance(progress.stage))
@@ -328,7 +382,7 @@ internal fun SimilaritySheet(
                     style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { session?.clear(); attempt++ }) { Text("Rescan") }
+                    TextButton(onClick = { interaction.clear(); attempt++ }) { Text("Rescan") }
                     FilterChip(selected = showQuality, onClick = { showQuality = !showQuality },
                         label = { Text("Quality hints") })
                 }
@@ -362,7 +416,7 @@ internal fun SimilaritySheet(
                 when {
                     duplicateFailed -> {
                         Text("Unable to complete duplicate scan. No files changed.")
-                        TextButton(onClick = { duplicateAttempt++ }) { Text("Retry duplicates") }
+                        TextButton(onClick = { duplicateScan.reset(); duplicateAttempt++ }) { Text("Retry duplicates") }
                     }
                     duplicateResult == null -> {
                         Text("Checking file bytes · ${duplicateProgress.first} / ${duplicateProgress.second}")
@@ -380,7 +434,7 @@ internal fun SimilaritySheet(
                                 TextButton(onClick = { showPriority = true }, modifier = Modifier.testTag("duplicateFolderPriority")) {
                                     Text("Folder priority")
                                 }
-                            TextButton(onClick = { duplicateAttempt++ }) { Text("Rescan") }
+                            TextButton(onClick = { duplicateScan.reset(); duplicateAttempt++ }) { Text("Rescan") }
                         }
                         duplicateResult?.skipped?.takeIf { it > 0 }?.let {
                             Text("$it files could not be verified.", style = MaterialTheme.typography.bodySmall)

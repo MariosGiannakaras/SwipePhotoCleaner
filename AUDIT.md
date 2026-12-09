@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — field background scan regression
+
+Confirmed cause: SimilaritySheet LaunchedEffect keyed on foreground, and on resume the root invalidates/reloads the catalog, unmounting the sheet; only completed results were cached. Replaced with ViewModel-scope RetainedScan exact-input/access ownership, progress and generation token to reject late results. Foreground-only initiation, explicit cancellation/reset, access-change invalidation, existing fresh-gallery gate and provider/Room checks preserved. No service, wake lock, process death guarantee or automatic media mutation. Pending native regression must start a sufficiently long scan, observe real nonterminal progress, switch to another Activity/app, return, prove no new job for identical scope and progress continuity, then change source/access and verify cancellation/no stale results. Compilation and native tests NOT_RUN.
+
 ## 2026-12-09 — field follow-up scope reopened
 
 The released v0.1.17 sign-off and #21 evidence remain historical. User approved all field-review corrections. Official Android MediaStore MANAGE_MEDIA special access (API 31+, system Settings ACTION_REQUEST_MANAGE_MEDIA, canManageMedia), docs https://developer.android.com/training/data-storage/shared/media#media-management-permission. Still launch createTrashRequest/createWriteRequest and require actual Activity result; never bypass or fabricate approval. Older devices/denial/revocation/limited access retain native consent and existing checks. No MANAGE_EXTERNAL_STORAGE or network. First source edits cover permission settings and explicit Compare start/filter labels. Fresh native permission grant/revoke with separate-UID media, actual confirmation behavior, denied/limited controls, current result counts and scope cancellation must be verified before release. Product decisions and remaining implementation in PLAN/STATUS. No current compile or native PASS.

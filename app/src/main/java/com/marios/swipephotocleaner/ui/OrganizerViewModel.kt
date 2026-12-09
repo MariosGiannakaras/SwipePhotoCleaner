@@ -78,6 +78,9 @@ data class GallerySnapshot(
 }
 
 class OrganizerViewModel(application: Application) : AndroidViewModel(application) {
+    internal val compareSession = SimilaritySession(viewModelScope)
+    internal val duplicateSession = SimilaritySession(viewModelScope)
+    internal val sortSimilarityRoute = SortSimilarityRoute(viewModelScope)
     private val database = AppDatabase.get(application)
     private val dao = database.dao()
     // Only the non-authoritative UI scope lives in preferences. Queue, Keep,

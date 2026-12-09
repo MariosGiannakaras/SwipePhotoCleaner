@@ -70,6 +70,7 @@ internal fun GalleryCompareScreen(
     // but never clear a valid comparison during a temporary gallery refresh.
     LaunchedEffect(galleryReady, scoped, session) {
         if (galleryReady && scoped.size < 2) {
+            session?.cancelIncomplete()
             session?.closeComparison()
             session?.closePreview()
         }

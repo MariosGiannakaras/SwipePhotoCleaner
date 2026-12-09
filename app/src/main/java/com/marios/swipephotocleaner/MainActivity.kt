@@ -478,10 +478,18 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     val editorStateHolder = rememberSaveableStateHolder()
     var editorGateExit by rememberSaveable { mutableStateOf<String?>(null) }
     val showAccessGate = !anyMediaAccess && (!metadataMode || route in setOf("sort", "compare", "preview"))
-    val compareSession = remember { SimilaritySession() }
-    val duplicateSession = remember { SimilaritySession() }
+    val compareSession = vm.compareSession
+    val duplicateSession = vm.duplicateSession
     var duplicateEntry by rememberSaveable { mutableStateOf(false) }
-    val sortSimilarityRoute = remember { SortSimilarityRoute() }
+    val sortSimilarityRoute = vm.sortSimilarityRoute
+    // Access changes invalidate a retained scan even if the corresponding UI
+    // is currently hidden by the permission gate. A normal resume does not.
+    LaunchedEffect(permissionRefresh, access, videoAccess) {
+        val original = granted(Manifest.permission.ACCESS_MEDIA_LOCATION)
+        compareSession.invalidateAccess(access, videoAccess, original)
+        duplicateSession.invalidateAccess(access, videoAccess, original)
+        sortSimilarityRoute.invalidateAccess(access, videoAccess, original)
+    }
     // Chrome follows the chosen theme; only the fitted image stage is neutral dark.
     SideEffect {
         (context as? Activity)?.window?.let { window ->
@@ -610,6 +618,10 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
             else closeEditorToHome()
             return
         }
+        if (route == "compare") {
+            (if (duplicateEntry) duplicateSession else compareSession).cancelIncomplete()
+        }
+        if (route == "sort") sortSimilarityRoute.cancelIncomplete()
         // Leaving for Home is not an explicit Clear group / Clear picks.
         // The scope key and exact current identity checks determine whether
         // the saved selection/group is reusable when re-entering.
