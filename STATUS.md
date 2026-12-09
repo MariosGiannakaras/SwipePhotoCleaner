@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-09 lifecycle/rescan native regression source, Phase 1/4, 2/12.** Extended existing connected similarity case with controlled ViewModel lifecycle/progress continuity and fresh actual provider rescan after same-length different bytes plus added/removed exact copy; adapted stable list actions for redesigned modal. No additional @Test count or dependencies. Native execution NOT_RUN; remaining notification/permission regression, version/upgrade pins and pre-CI audit. No CI dispatch or APK. User action: None required.
+
 **ACTIVE — 2026-12-09 permission prompt timing, Phase 1/4, 2/12.** Notification permission now offered once on actual Compare scan/filter apply and configuration entry, not simply opening Compare; existing Duplicates/Sort/physical Review initiation stays covered. Pair status explicitly applies to shown copies, not whole canonical content. Native selector/regression changes, permission and notification proof, release pins and pre-CI audit remain. No compilation or runtime PASS. User action: None required.
 
 **ACTIVE — 2026-12-09 modal disposition, Phase 1/4, 2/12.** New folder is an inline page within the full-screen picker (Back/Cancel return to list), comparison decision dialog uses one bounded scrollable list. App modal inventory in AUDIT; required native safety gates retained. Pending native selector updates, lifecycle/rescan/notification/permission regressions, candidate version and pre-CI audit. No dependency change, compile/runtime evidence, CI dispatch or APK. User action: None required.

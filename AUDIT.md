@@ -14,6 +14,10 @@ Field requests for notifications for every long operation and all-modal logical 
 
 Rescan finding: scanDuplicateFolders groups known positive sizes, hashes only repeated-size buckets, and reports candidates.size; different originals may share a size. Prior explicit retry reused catalog input. Source changes reset duplicate scan, invoke the existing fresh gallery callback in both routes and label candidates distinctly, with verification stage and empty-scope refresh. Existing native fixture progress assertion added; no compile or runtime evidence yet. Field count 24 may be correct candidates or stale metadata; cannot determine without device state. Regression must verify external changes, equal-length nonidentical files, no groups, exact results, unchanged permission/identity protections and no duplicate background job. No release gate changes.
 
+## 2026-12-09 — lifecycle and Rescan native regression source
+
+Extended existing connected similarity case with a controlled read-only task across actual Activity lifecycle (not a claim of full background scan after process kill), actual provider addition/removal and equal-size distinct bytes while Duplicates stays open, plus scroll-aware stable modal selectors. Android tests NOT_RUN. Preserve existing source-to-case count; no new dependencies.
+
 ## 2026-12-09 — field modal inventory and disposition
 
 Reviewed app-authored AlertDialog/Dialog/ModalBottomSheet owners and associated native transitions. Decisions, not blanket modal removal:

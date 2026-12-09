@@ -35,6 +35,13 @@ import com.marios.swipephotocleaner.core.PhotoSimilarity
 import com.marios.swipephotocleaner.core.SimilarityKind
 import com.marios.swipephotocleaner.core.SortScope
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.delay
+import androidx.lifecycle.ViewModelProvider
+import com.marios.swipephotocleaner.ui.OrganizerViewModel
+import com.marios.swipephotocleaner.ui.RetainedScan
+import com.marios.swipephotocleaner.ui.ScanInput
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -362,7 +369,7 @@ class SimilarityDeviceTest {
                 tap("duplicateFolderPriority", "Folder priority")
                 val priorityTag = "duplicatePriority:${duplicatePair.second.volume}:${duplicatePair.second.path}"
                 findVisibleListNode(device, "exactPlanList", By.res(priorityTag), "Rank second folder").click()
-                node("2 files · 2 Keep · 2 Trash")
+                findVisibleListNode(device, "exactPlanList", By.text("2 files · 2 Keep · 2 Trash"), "Exact proposal summary")
                 findVisibleListNode(device, "exactPlanList", By.text("Affected files"), "Affected exact contents")
                 capture("similarity-duplicate-priority")
                 tap("applyExactDuplicatePlan", "Save decisions")
@@ -386,7 +393,7 @@ class SimilarityDeviceTest {
                 for (photo in set) {
                     findVisibleListNode(device, "exactPlanList", By.res("keepExactCopy:${photo.uri}"), "Individual physical copy").click()
                 }
-                node("Keep at least one copy.")
+                findVisibleListNode(device, "exactPlanList", By.text("Keep at least one copy."), "Last-copy warning")
                 awaitNativeAction(device, "applyExactDuplicatePlan", "Save decisions", enabled = false)
                 val keepTag = "keepDuplicateAlbum:${duplicatePair.first.volume}:${duplicatePair.first.path}"
                 findVisibleListNode(device, "exactPlanList", By.res(keepTag), "Keep this file's first folder").click()
@@ -444,6 +451,49 @@ class SimilarityDeviceTest {
                 originals.forEach { (uri, bytes) ->
                     assertArrayEquals(bytes, requireNotNull(context.contentResolver.openInputStream(uri)).use { stream -> stream.readBytes() })
                 }
+                // Provider changes while Duplicates stays open. Equal length
+                // is not exact content. Explicit Rescan must refresh both.
+                val original = requireNotNull(originals[firstCover.uri])
+                val resolver = context.contentResolver
+                fun insertRescanFixture(name: String, bytes: ByteArray): Uri {
+                    val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.getContentUri(firstCover.volume),
+                        ContentValues().apply {
+                            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                            put(MediaStore.Images.Media.RELATIVE_PATH, firstCover.path)
+                            put(MediaStore.Images.Media.IS_PENDING, 1)
+                        }))
+                    try {
+                        requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                        assertEquals(1, resolver.update(uri, ContentValues().apply {
+                            put(MediaStore.Images.Media.IS_PENDING, 0)
+                        }, null, null))
+                        return uri
+                    } catch (failure: Throwable) {
+                        resolver.delete(uri, null, null)
+                        throw failure
+                    }
+                }
+                val different = original.copyOf().also { bytes ->
+                    bytes[bytes.lastIndex] = (bytes.last().toInt() xor 1).toByte()
+                }
+                val distinctUri = insertRescanFixture("rescan-distinct-${System.nanoTime()}.jpg", different)
+                var copiedUri: Uri? = null
+                try {
+                    val exactUri = insertRescanFixture("rescan-exact-${System.nanoTime()}.jpg", original)
+                    copiedUri = exactUri
+                    tap("duplicateRescan", "Rescan")
+                    node("2 groups · 5 copies")
+                    assertEquals(1, resolver.delete(exactUri, null, null))
+                    copiedUri = null
+                    tap("duplicateRescan", "Rescan")
+                    node("2 groups · 4 copies")
+                    assertEquals(beforePriority, dao.allPending().toSet())
+                    android.util.Log.i("SPC_SIMILARITY", "duplicate_rescan_fresh_provider_and_equal_size_distinct_verified")
+                } finally {
+                    copiedUri?.let { resolver.delete(it, null, null) }
+                    resolver.delete(distinctUri, null, null)
+                }
                 device.pressBack()
                 node("SwipePhotoCleaner")
                 android.util.Log.i("SPC_SIMILARITY", "standalone_duplicates_scope_and_preview_verified")
@@ -465,6 +515,60 @@ class SimilarityDeviceTest {
         android.util.Log.i("SPC_SIMILARITY", "burst_and_duplicate_ui_verified")
     }
 
+    /** Controlled read-only work tests the actual Activity/ViewModel lifetime
+     * independent of scan speed. Actual provider and UI scans are exercised
+     * separately in this same connected case. */
+    private suspend fun verifyRetainedScanLifecycle() {
+        val scan = RetainedScan<String, Int>()
+        val gate = CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Unit>()
+        val key = ScanInput(emptySet(), false, MediaAccess.FULL, MediaAccess.FULL)
+        var starts = 0
+        var owner: OrganizerViewModel? = null
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            try {
+                scenario.onActivity { activity ->
+                    val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                    owner = vm
+                    scan.start(requireNotNull(vm.compareSession.scope), key, 0) { update ->
+                        starts++
+                        update(1)
+                        started.complete(Unit)
+                        gate.await()
+                        update(2)
+                        "finished"
+                    }
+                }
+                withTimeout(10_000) { started.await() }
+                scenario.moveToState(Lifecycle.State.CREATED)
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                scenario.onActivity { activity ->
+                    val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                    assertSame(owner, vm)
+                    assertEquals(1, scan.progress ?: -1)
+                    scan.start(requireNotNull(vm.compareSession.scope), key, 0) { starts++; "incorrect restart" }
+                    assertEquals(1, starts)
+                }
+                gate.complete(Unit)
+                withTimeout(10_000) {
+                    var value: String? = null
+                    while (value == null) {
+                        scenario.onActivity { value = scan.result }
+                        if (value == null) delay(50)
+                    }
+                    assertEquals("finished", value)
+                }
+                scenario.onActivity {
+                    assertEquals(2, scan.progress ?: -1)
+                    scan.invalidateAccess(MediaAccess.DENIED, MediaAccess.FULL, false)
+                    assertNull(scan.result)
+                    assertNull(scan.input)
+                }
+                android.util.Log.i("SPC_SIMILARITY", "retained_scan_viewmodel_lifecycle_verified")
+            } finally { gate.complete(Unit); scenario.onActivity { scan.reset() } }
+        }
+    }
+
     @Test fun bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia() = runBlocking<Unit> {
         fun phase(name: String) { android.util.Log.i("SPC_SIMILARITY", name) }
         phase("begin")
@@ -472,6 +576,7 @@ class SimilarityDeviceTest {
         val context = instrumentation.targetContext
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_VIDEO)
+        verifyRetainedScanLifecycle()
         verifyForeignOriginalDuplicates(context)
         verifyBurstAndFolderDuplicates(context)
         phase("burst_and_duplicate_provider_verified")
@@ -1296,7 +1401,7 @@ class SimilarityDeviceTest {
                 // survive that very change, and Back restores the comparison.
                 node("A · Actions").click()
                 node("Choose photo decisions")
-                node("Queue trash").click()
+                findVisibleListNode(device, "comparisonDecisionList", By.text("Queue trash"), "Queue local trash").click()
                 val queueConfirm = awaitNativeAction(device, "confirmComparisonDecision", "Confirm 1", enabled = true)
                 assertTrue(device.click(queueConfirm.first, queueConfirm.second))
                 node("Local decision saved")
@@ -1447,7 +1552,7 @@ class SimilarityDeviceTest {
                 node("Side by side").click()
                 node("Hold view")
                 node("A · Actions").click()
-                node("Queue trash").click()
+                findVisibleListNode(device, "comparisonDecisionList", By.text("Queue trash"), "Queue local trash").click()
                 val handoffConfirm = awaitNativeAction(device, "confirmComparisonDecision", "Confirm 1", enabled = true)
                 assertTrue(device.click(handoffConfirm.first, handoffConfirm.second))
                 node("Local decision saved")
