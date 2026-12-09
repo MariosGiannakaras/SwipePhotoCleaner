@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D22-INTEGRATED-DISPATCH — exact ref advanced, evidence pending
+
+After source gate checkpoint, checked main `b90565f11db5e831022b5b453f8006a6fc9d2a82`, ci-emulator f4abad07f0a9792cc77dd8d6e4b467d1739bbc5f, compare 67 ahead/0 behind, no active CI/open PR, source checkpoint delta only AUDIT.md and STATUS.md, release/whole-app/visual/runtime/regression audit directives still PENDING. Nonforce expected-head update returned success and branch read confirms exact candidate. GitHub run #226 (48383041054) observed in_progress, exact head SHA verified. No execution success or compiled test evidence inferred from branch advancement. Require exact full four-lane results and independent post-CI audit before final APK; no further dispatch until actual result or verified dispatch failure.
+
 ## D22-PRECI-FINAL — cumulative changed-workflow source gate, native evidence pending
 
 Reviewed the current change set against the actually distributed v0.1.17 `b0b2e4f9f4c22a80ade8d9230d0ca6265bde77e4` at exact candidate `340c5a2e21c13c23964c0c4a3d08cc52d544501d`: GitHub compare actual 62 ahead, 0 behind, 65 changed paths. The 33 production Kotlin files are grouped below, preserving the previous audited/released baseline for unchanged code, not claiming a fresh Phase 3 whole-app audit. Reconciles D22 scan/modal/notification/consent records, Date Repair 01–24, configuration/review/survivor corrections and latest capture/real import test definitions. The source-stage fixes are committed and all identified actionable changed-workflow source findings have a disposition. Full Android compiler, Room, instrumentation, actual visual capture, provider capability and independent audit remain NOT_RUN/PENDING. No reliance on unsupported prior local PASS claims. Current local environment probe confirmed Kotlin/JRE but no Gradle/adb in PATH and GitHub remote DNS failure.
