@@ -587,6 +587,9 @@ interface OrganizerDao {
     @Query("SELECT * FROM move_date_evidence WHERE photoUri = :uri LIMIT 1")
     suspend fun moveDateEvidenceFor(uri: String): MoveDateEvidence?
 
+    @Query("SELECT * FROM move_date_evidence")
+    suspend fun allMoveDateEvidence(): List<MoveDateEvidence>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveMoveDateEvidence(evidence: MoveDateEvidence)
 

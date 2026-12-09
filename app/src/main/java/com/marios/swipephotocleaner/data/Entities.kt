@@ -97,8 +97,9 @@ data class OperationReceipt(
     val updatedAt: Long
 )
 
-/** Non-authorizing observation of an indexed date discrepancy on a verified
- * physical move. Never interpret these external timestamps as original capture evidence. */
+/** Non-authorizing baseline from a verified physical move, retained even if
+ * immediate index dates match so a later rescan can detect a change. Never
+ * interpret external timestamps as original capture evidence. One per URI. */
 @Entity(tableName = "move_date_evidence")
 data class MoveDateEvidence(
     @PrimaryKey val photoUri: String,

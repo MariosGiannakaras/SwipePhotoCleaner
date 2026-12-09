@@ -14,6 +14,7 @@ import com.marios.swipephotocleaner.core.DateRepairScope
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.core.assessCaptureDay
 import com.marios.swipephotocleaner.core.effectiveGalleryDate
+import com.marios.swipephotocleaner.core.indexedDayChangedAfterMove
 import com.marios.swipephotocleaner.core.filenameCaptureHint
 import com.marios.swipephotocleaner.core.parseContainerDate
 import com.marios.swipephotocleaner.core.parseExifCapture
@@ -28,7 +29,8 @@ internal enum class DateMetadataStatus { READ, UNAVAILABLE, STALE }
 internal data class DateRepairRow(
     val photo: GalleryPhoto, val effectiveMs: Long?, val evidence: List<CaptureEvidence>,
     val assessment: DateRepairAssessment?, val status: DateMetadataStatus,
-    val descriptorModifiedMs: Long? = null, val xmpIncomplete: Boolean = false
+    val descriptorModifiedMs: Long? = null, val xmpIncomplete: Boolean = false,
+    val moveHistory: MoveDateEvidence? = null
 )
 internal data class DateRepairScan(
     val rows: List<DateRepairRow>, val excludedOutsideRange: Int, val excludedUndated: Int,
@@ -54,6 +56,8 @@ internal class DateRepairReader(private val context: Context) {
                 if (scope.includes(effective, zone)) candidates += photo to effective
                 else if (effective == null) undated++ else outside++
             }
+            // Load local metadata once, never open media outside the bounded scope.
+            val history = AppDatabase.get(context).dao().allMoveDateEvidence().associateBy { it.photoUri }
             val rows = ArrayList<DateRepairRow>(candidates.size)
             progress(0, candidates.size)
             for ((index, item) in candidates.withIndex()) {
@@ -64,11 +68,23 @@ internal class DateRepairReader(private val context: Context) {
                     else {
                         val metadata = readMetadata(photo)
                         val evidence = metadata.evidence + listOfNotNull(filenameCaptureHint(photo.name))
+                        val baseline = history[photo.uri.toString()]?.takeIf {
+                            it.sourceVersion == photo.databaseVersion && it.sourceAddedGeneration == photo.addedGeneration &&
+                                indexedDayChangedAfterMove(it.beforeCaptureMs, it.beforeModifiedMs,
+                                    photo.captureMs, photo.modifiedMs, zone)
+                        }
+                        // A prior external date is never auto-promoted to capture.
+                        // Hash only changed-date candidates; inaccessible or different
+                        // readable content cannot corroborate historical observations.
+                        val verifiedHistory = if (baseline == null) null else try {
+                            baseline.takeIf { hashReadableMediaView(context.contentResolver, photo.uri) == it.streamSha256 }
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { null }
                         job.ensureActive()
                         if (!catalog.matchesCurrent(photo)) stale(photo, effective)
                         else DateRepairRow(photo, effective, evidence,
                             assessCaptureDay(effective, evidence, zone), DateMetadataStatus.READ,
-                            metadata.descriptorModifiedMs, metadata.xmpIncomplete)
+                            metadata.descriptorModifiedMs, metadata.xmpIncomplete, verifiedHistory)
                     }
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) {

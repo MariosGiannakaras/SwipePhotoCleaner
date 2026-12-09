@@ -24,7 +24,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.security.MessageDigest
 import java.util.Locale
 
 data class BatchOutcome(val completed: Int, val total: Int, val lastError: String?,
@@ -178,21 +177,7 @@ class MediaOperations(
         }
     }.getOrNull()
 
-    private suspend fun sha256(uri: Uri): String {
-        val operation = currentCoroutineContext()
-        val digest = MessageDigest.getInstance("SHA-256")
-        val stream = resolver.openInputStream(uri) ?: error("Cannot read the original image.")
-        stream.use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                operation.ensureActive()
-                val n = input.read(buffer)
-                if (n < 0) break
-                digest.update(buffer, 0, n)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
+    private suspend fun sha256(uri: Uri): String = hashReadableMediaView(resolver, uri)
 
     // A URI-specific write grant is not full gallery read access. A limited
     // catalog could hide destination occupants, even when the source is readable.
@@ -248,10 +233,20 @@ class MediaOperations(
         val zone = ZoneId.systemDefault()
         val discrepancy = indexedDayChangedAfterMove(entry.captureMs, entry.modifiedMs,
             current.captureMs, current.modifiedMs, zone)
-        val evidence = if (discrepancy) MoveDateEvidence(entry.photoUri,
-            requireNotNull(entry.sourceVersion), requireNotNull(entry.sourceAddedGeneration),
-            requireNotNull(entry.expectedSha256), entry.captureMs, entry.modifiedMs,
-            current.captureMs, current.modifiedMs, zone.id, System.currentTimeMillis()) else null
+        // Keep a pre-move baseline even when the immediate indexed date is
+        // unchanged: the provider may reindex later. Do not lose earlier
+        // evidence on a second move of the same readable content/incarnation.
+        val version = requireNotNull(entry.sourceVersion)
+        val added = requireNotNull(entry.sourceAddedGeneration)
+        val hash = requireNotNull(entry.expectedSha256)
+        val prior = dao.moveDateEvidenceFor(entry.photoUri)?.takeIf {
+            it.sourceVersion == version && it.sourceAddedGeneration == added && it.streamSha256 == hash &&
+                (it.beforeCaptureMs != null || it.beforeModifiedMs != null)
+        }
+        val evidence = MoveDateEvidence(entry.photoUri, version, added, hash,
+            if (prior != null) prior.beforeCaptureMs else entry.captureMs,
+            if (prior != null) prior.beforeModifiedMs else entry.modifiedMs,
+            current.captureMs, current.modifiedMs, prior?.zoneId ?: zone.id, System.currentTimeMillis())
         dao.completeVerifiedMove(entry.photoUri, photo.takeIf { it.hasDecisionIdentity() }?.decisionIdentity(), evidence)
         return discrepancy
     }

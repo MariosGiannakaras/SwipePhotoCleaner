@@ -178,7 +178,10 @@ class MediaOperationsRobolectricTest {
         assertArrayEquals(beforeBytes, provider.items.getValue(101).file.readBytes())
         assertEquals(1, provider.updateCount)
         assertEquals(0, result.dateDiscrepancies)
-        assertNull(database.dao().moveDateEvidenceFor(item.photoUri))
+        val unchanged = requireNotNull(database.dao().moveDateEvidenceFor(item.photoUri))
+        assertEquals(item.modifiedMs, unchanged.beforeModifiedMs)
+        assertEquals(item.modifiedMs, unchanged.afterModifiedMs)
+        assertNull(unchanged.beforeCaptureMs)
 
         val changed = photo(111).copy(captureMs = 1593561600000L)
         val source = provider.items.getValue(111)
@@ -202,6 +205,22 @@ class MediaOperationsRobolectricTest {
         assertEquals(MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) },
             evidence.streamSha256)
 
+        // A later move must not overwrite the earlier timestamp with the
+        // now-misdated provider value when readable content/incarnation agree.
+        val again = changed.copy(originalPath = source.path, captureMs = source.captureMs,
+            destinationPath = "Pictures/Again/")
+        source.changeCaptureOnMove = false
+        database.dao().savePending(again)
+        val secondMove = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" })
+            .executeAfterConsent(listOf(again), false)
+        assertEquals(secondMove.lastError, 1, secondMove.completed)
+        assertEquals(0, secondMove.dateDiscrepancies)
+        val retainedEvidence = requireNotNull(database.dao().moveDateEvidenceFor(again.photoUri))
+        assertEquals(changed.captureMs, retainedEvidence.beforeCaptureMs)
+        assertEquals(source.captureMs, retainedEvidence.afterCaptureMs)
+        assertEquals(evidence.streamSha256, retainedEvidence.streamSha256)
+        assertArrayEquals(bytes, source.file.readBytes())
+
         val stale = photo(112).copy(captureMs = 1593561600000L)
         provider.items.getValue(112).captureMs = 1767225600000L
         database.dao().savePending(stale)
@@ -211,7 +230,7 @@ class MediaOperationsRobolectricTest {
         assertTrue(staleResult.lastError.orEmpty().contains("capture date changed"))
         assertNull(database.dao().moveDateEvidenceFor(stale.photoUri))
         assertNotNull(database.dao().pendingFor(stale.photoUri))
-        assertEquals(2, provider.updateCount)
+        assertEquals(3, provider.updateCount)
     }
 
     @Test fun cancelledConsentDoesNotCallExecutorAndPreservesDecision() = runBlocking {

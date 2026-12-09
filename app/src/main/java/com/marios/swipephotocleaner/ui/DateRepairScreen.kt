@@ -176,6 +176,9 @@ internal fun DateRepairScreen(
                 val counts = remember(result) { result.rows.groupingBy { it.group() }.eachCount() }
                 Text("${result.rows.size - (counts[DateRows.UNREAD] ?: 0)} checked · ${counts[DateRows.SUGGESTED] ?: 0} suggested · ${counts[DateRows.REVIEW] ?: 0} need review",
                     style = MaterialTheme.typography.bodyMedium)
+                val historicalChanges = remember(result) { result.rows.count { it.moveHistory != null } }
+                if (historicalChanges > 0) Text("$historicalChanges differ from an earlier indexed date",
+                    style = MaterialTheme.typography.labelSmall)
                 if (result.excludedOutsideRange + result.excludedUndated > 0)
                     Text("${result.excludedOutsideRange} outside dates · ${result.excludedUndated} undated excluded",
                         style = MaterialTheme.typography.labelSmall)
@@ -257,6 +260,8 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                     if (proposed != null) "$before → $proposed" else before, style = MaterialTheme.typography.titleSmall)
                 Text(row.reason() + (original?.let { " · ${it.source.name.replace('_', ' ').lowercase(java.util.Locale.ROOT)}" } ?: ""),
                     style = MaterialTheme.typography.labelSmall)
+                if (current && row.moveHistory != null)
+                    Text("Earlier indexed date differs", style = MaterialTheme.typography.labelSmall)
                 Text(photo.path, maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelSmall)
                 TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
@@ -280,6 +285,12 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                         }
                         Text("$label: ${hint.time ?: hint.day}${hint.offset?.let { " $it" } ?: ""}",
                             style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (current) row.moveHistory?.let { history ->
+                        Text("Earlier indexed capture: ${date(history.beforeCaptureMs)}", style = MaterialTheme.typography.bodySmall)
+                        Text("Earlier indexed modified: ${date(history.beforeModifiedMs)}", style = MaterialTheme.typography.bodySmall)
+                        Text("Indexed capture after last verified move: ${date(history.afterCaptureMs)}", style = MaterialTheme.typography.bodySmall)
+                        Text("Same readable content; the earlier index is not proof of original capture.", style = MaterialTheme.typography.bodySmall)
                     }
                     if (current && row.xmpIncomplete) Text("Some XMP metadata could not be checked.", style = MaterialTheme.typography.bodySmall)
                     if (proposal != null) Text("Proposed field: indexed capture date. Direct writes are unsupported.",
