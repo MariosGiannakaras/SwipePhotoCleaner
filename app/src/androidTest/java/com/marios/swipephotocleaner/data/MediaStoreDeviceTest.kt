@@ -6839,8 +6839,17 @@ class MediaStoreDeviceTest {
             val document = File(context.cacheDir, "config-recreation-${System.nanoTime()}.json")
             try {
                 val priorAppearance = AppearancePreferences.read(context)
-                val incoming = OrganizerConfig(emptyList(), emptyList(), emptyList(),
+                val incoming = OrganizerConfig(
+                    listOf(FolderPair(leftPath = "Pictures/PreviewLeft/", rightPath = "Pictures/PreviewRight/",
+                        showLeftSource = true, name = "Preview pair")),
+                    listOf(ExcludedFolder("Pictures/PreviewPrivate/")),
+                    listOf(DestinationAlias("pictures/previewleft/", "Preview alias")),
                     if (priorAppearance == Appearance.DARK) "LIGHT" else "DARK")
+                fun configurationRows() = runBlocking {
+                    val dao = AppDatabase.get(context).dao()
+                    Triple(dao.allPairs(), dao.allExclusions(), dao.allAliases())
+                }
+                val beforeRows = configurationRows()
                 document.writeText(incoming.encode())
                 var owner: com.marios.swipephotocleaner.ui.ConfigTransferSession? = null
                 scenario.onActivity { activity ->
@@ -6863,12 +6872,16 @@ class MediaStoreDeviceTest {
                 scenario.onActivity { activity ->
                     val vm = androidx.lifecycle.ViewModelProvider(activity)[OrganizerViewModel::class.java]
                     assertSame(owner, vm.configTransfer)
-                    assertEquals(incoming, vm.configTransfer.preview)
+                    // Export intentionally omits creation times and database IDs.
+                    assertEquals(incoming.encode(), vm.configTransfer.preview?.encode())
                     assertEquals(priorAppearance, vm.appearance)
                 }
+                assertNotNull("Reviewed alias must be visible after recreation",
+                    device.wait(Until.findObject(By.text("Alias: Preview alias · pictures/previewleft/")), 8_000))
                 requireNotNull(device.wait(Until.findObject(By.text("Cancel")), 8_000)).click()
                 assertNotNull(device.wait(Until.findObject(By.text("Configuration backup")), 8_000))
                 assertEquals(priorAppearance, AppearancePreferences.read(context))
+                assertEquals(beforeRows, configurationRows())
             } finally { document.delete() }
             requireNotNull(device.wait(Until.findObject(By.text("Done")), 8_000)).click()
             findVisibleListNode(device, "settingsList", By.text("Operation history"), "Operation history").click()

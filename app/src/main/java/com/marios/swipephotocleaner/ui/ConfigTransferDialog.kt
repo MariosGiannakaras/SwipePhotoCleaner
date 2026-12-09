@@ -160,10 +160,24 @@ internal fun ConfigTransferDialog(session: ConfigTransferSession,
             } else preview?.let { incoming ->
                 Text("${incoming.pairs.size} pairs · ${incoming.exclusions.size} exclusion settings · ${incoming.aliases.size} aliases")
                 Text("Appearance: ${incoming.appearance.lowercase()}. Existing pairs, aliases and explicit folder rules will not be replaced.")
-                incoming.pairs.take(50).forEach { Text(if (it.isSingleDestination()) "${it.leftPath} · Both swipes"
-                    else "${it.leftPath} ↔ ${it.rightPath}", style = MaterialTheme.typography.bodySmall) }
+                incoming.aliases.take(50).forEach {
+                    Text("Alias: ${it.name} · ${it.pathKey}", style = MaterialTheme.typography.bodySmall)
+                }
+                incoming.pairs.take(50).forEach { pair ->
+                    val destinations = if (pair.isSingleDestination()) "${pair.leftPath} · Both swipes"
+                        else "${pair.leftPath} ↔ ${pair.rightPath}"
+                    val sources = when {
+                        pair.showLeftSource && pair.showRightSource -> if (pair.isSingleDestination()) "Include destination as source" else "Include both destinations as sources"
+                        pair.showLeftSource -> "Include left destination as source"
+                        pair.showRightSource -> "Include right destination as source"
+                        else -> "Exclude destinations as sources"
+                    }
+                    val name = pair.name?.takeIf { it.isNotBlank() }?.let { "$it · " }.orEmpty()
+                    Text("$name$destinations\n$sources", style = MaterialTheme.typography.bodySmall)
+                }
                 incoming.exclusions.take(50).forEach { Text("${if (it.excluded) "Exclude" else "Include"}: ${it.path}", style = MaterialTheme.typography.bodySmall) }
-                if (incoming.pairs.size > 50 || incoming.exclusions.size > 50) Text("Additional entries not shown; totals include every entry.")
+                if (incoming.pairs.size > 50 || incoming.exclusions.size > 50 || incoming.aliases.size > 50)
+                    Text("At most 50 entries per category shown; import includes all entries.")
             }
             session.message?.let { Text(it) }
             if (session.running) LinearProgressIndicator(Modifier.fillMaxWidth())
