@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — exact inventory and original-recovery host boundary
+
+Comparing released v0.1.16 to current candidate, all eight changed JVM/native/upgrade/recovery test files retain identical annotated JUnit method identities (9+3+43 JVM, 55+1+1+1+1 native including isolated phases); no changed test file removed or added an identity. Existing totals remain expected 217 JVM / 74 connected (42+31+1); changed capture definitions retain 86+62 connected plus 7 recovery and 5 motion. Found actual host-mock gap: old revocation mock could not represent new original-access phases or stopped process/markers. Expanded the same host test across success, transport, assertion, false OK, missing/duplicate markers, and no subsequent regrant/retry. Production phase guard now requires exactly one JUnit success line with no failure marker, exact unique original assertion before next action, and transport-safe stopped-process query. No app/runtime PASS inferred. Host execution NOT_RUN pending local extracted check. D21-01 remains OPEN.
+
 ## 2026-12-09 — release candidate version/baseline preflight
 
 Candidate v0.1.17/code18; v0.1.16 tag independently reconciled against released commit `180f67eae76b7369c5e806a9a4891ecd8c2b294b` (identical compare), previous asset SHA-256 `8132c581f3710e83b5350f2ee67163efc83587c164095e81a35339aec9ce0474` from verified #20 signed release record. Current integrated manifest checks, release signer and publication, actual code17→18 upgrade and platform-only legacy stage all aligned. Baseline/current schema14; preserve same fixture, unchanged bytes, pending row, journal null batch/undo IDs, exclusions, receipts, cursor and pair; no destructive migration or changed signing key. Mock host expectations updated without weakening failure boundaries. Source literals reviewed only, host/Android runtime NOT_RUN (checkout DNS unavailable). Release/whole-app audit still PENDING; no gate bypass.

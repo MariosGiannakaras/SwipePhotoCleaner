@@ -171,43 +171,65 @@ exec "$FAKE_PYTHON" "$@"
                                      lane != "motion" and exit_code != 0)
 
     def test_revocation_failure_never_regrants_or_retries(self):
-        # No Android, no media, no Pillow needed: use fake commands and assert
-        # a failed diagnostic transport cannot turn a denied-phase failure
-        # into success or allow a later mutation of the fixture.
+        # Synthetic commands only. Each original-access assertion must pass
+        # before regrant, cleanup or the next mutation is allowed.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             scripts = {
                 "adb": '''#!/bin/bash
 echo "$*" >> "$CALLS"
 case "$*" in
+  *"pidof '"*) if [[ "$MODE" == stop-transport ]]; then exit 1; fi;;
   *"pidof "*) echo 1234;;
-  *"m06_revoke_phase denied "*) if [[ "$FAIL_DENIED" == 1 ]]; then echo "FAILURES!!!"; else echo "OK (1 test)"; fi;;
-  *"m06_revoke_phase "*) echo "OK (1 test)";;
+  *"m06_revoke_phase "*)
+    phase="${*#*m06_revoke_phase }"; phase="${phase%% *}"
+    if [[ "$MODE" == "$phase" ]]; then echo "FAILURES!!!"
+    elif [[ "$MODE" == "$phase-false-ok" ]]; then printf '%s\\n' "OK (1 test)" "FAILURES!!!"
+    else echo "OK (1 test)"; fi
+    if [[ "$phase" == original_* ]]; then
+      marker="M06_ORIGINAL_ACCESS_${phase^^}_PASS"
+      if [[ "$MODE" != "$phase-missing" ]]; then echo "$marker" >> "$MARKERS"; fi
+      if [[ "$MODE" == "$phase-duplicate" ]]; then echo "$marker" >> "$MARKERS"; fi
+    fi;;
+  "logcat -c") : > "$MARKERS";;
+  "logcat -d "*) cat "$MARKERS";;
 esac
 ''',
-                "python3": "#!/bin/bash\necho synthetic diagnostic unavailable\nexit 1\n",
+                "python3": "#!/bin/bash\\necho synthetic diagnostic unavailable\\nexit 1\\n",
             }
             for name, script in scripts.items():
                 target = root / name
                 target.write_text(script)
                 target.chmod(0o755)
-            for fail in (False, True):
-                with self.subTest(fail=fail):
-                    trace = root / f"calls-{fail}"
+            for mode in ("ok", "denied", "original_stage", "original_stage-missing",
+                         "stop-transport", "original_denied", "original_denied-false-ok",
+                         "original_denied-missing", "original_denied-duplicate",
+                         "original_restored", "original_restored-missing"):
+                with self.subTest(mode=mode):
+                    trace = root / f"calls-{mode}"
                     result = subprocess.run(
                         ["bash", "tools/verify-m06-permission-revocation.sh"],
                         cwd=TOOLS.parent, capture_output=True, text=True, timeout=15,
                         env=dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"],
-                                 CALLS=str(trace), FAIL_DENIED=str(int(fail))))
+                                 CALLS=str(trace), MODE=mode, MARKERS=str(root / f"markers-{mode}")))
                     calls = trace.read_text()
-                    self.assertEqual(result.returncode, int(fail), result.stdout + result.stderr)
+                    self.assertEqual(result.returncode == 0, mode == "ok", result.stdout + result.stderr)
                     self.assertEqual(calls.count("m06_revoke_phase stage "), 1)
                     self.assertEqual(calls.count("m06_revoke_phase denied "), 1)
-                    self.assertEqual(calls.count("m06_revoke_phase restored "), 0 if fail else 1)
+                    self.assertEqual(calls.count("m06_revoke_phase restored "), int(mode != "denied"))
                     self.assertEqual(calls.count(
                         "pm grant com.marios.swipephotocleaner android.permission.READ_MEDIA_IMAGES"),
-                        1 if fail else 2)
-                    self.assertEqual("synthetic diagnostic unavailable" in result.stdout, fail)
+                        1 if mode == "denied" else 2)
+                    self.assertEqual("synthetic diagnostic unavailable" in result.stdout, mode == "denied")
+                    denied_reached = mode not in ("denied", "original_stage", "original_stage-missing", "stop-transport")
+                    restored_reached = mode == "ok" or mode.startswith("original_restored")
+                    self.assertEqual(calls.count("m06_revoke_phase original_stage "), int(mode != "denied"))
+                    self.assertEqual(calls.count("m06_revoke_phase original_denied "), int(denied_reached))
+                    self.assertEqual(calls.count("m06_revoke_phase original_restored "), int(restored_reached))
+                    self.assertEqual(calls.count(
+                        "pm grant com.marios.swipephotocleaner android.permission.ACCESS_MEDIA_LOCATION"),
+                        int(mode != "denied") + int(restored_reached))
+                    self.assertEqual("M06_ORIGINAL_ACCESS_REVOKE_REGRANT_VERIFIED" in result.stdout, mode == "ok")
 
     def test_motion_lane_independent_launch_and_calibration_preserve_gate(self):
         # All commands are synthetic; never install/erase an actual package.
