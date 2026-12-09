@@ -463,6 +463,8 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     var editorGateExit by rememberSaveable { mutableStateOf<String?>(null) }
     val showAccessGate = !anyMediaAccess && (!metadataMode || route in setOf("sort", "compare", "preview"))
     val compareSession = remember { SimilaritySession() }
+    val duplicateSession = remember { SimilaritySession() }
+    var duplicateEntry by rememberSaveable { mutableStateOf(false) }
     val sortSimilarityRoute = remember { SortSimilarityRoute() }
     // Chrome follows the chosen theme; only the fitted image stage is neutral dark.
     SideEffect {
@@ -674,7 +676,8 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onReviewMoves = { openHomePending("folder") },
                                 onReorder = vm::reorderPairs,
                                 onSettings = { route = "settings" },
-                                onCompare = { route = "compare" },
+                                onCompare = { duplicateEntry = false; route = "compare" },
+                                onDuplicates = { duplicateEntry = true; route = "compare" },
                                 progressKeys = progressKeys.orEmpty().toSet(),
                                 batchReceipt = batchReceipt,
                                 onDismissBatchReceipt = vm::dismissBatchReceipt,
@@ -696,16 +699,25 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                         ::allowPhotoAccess, ::allowVideoAccess, ::renewPermissionRevision)
                                 }
                             )
-                            "compare" -> compareStateHolder.SaveableStateProvider(COMPARE_STATE_KEY) {
+                            "compare" -> compareStateHolder.SaveableStateProvider(if (duplicateEntry) "duplicates" else COMPARE_STATE_KEY) {
+                                val failed = if (duplicateEntry)
+                                    (access != MediaAccess.DENIED && snapshot.photoFailed) ||
+                                        (videoAccess != MediaAccess.DENIED && snapshot.videoFailed) || !anyMediaAccess
+                                    else snapshot.photoFailed || access == MediaAccess.DENIED
                                 GalleryCompareScreen(
                                     aliases = aliases,
-                                    photos = photoOnly,
-                                    galleryReady = galleryCurrent && !snapshot.photoFailed && access != MediaAccess.DENIED,
-                                    galleryFailed = galleryCurrent && (snapshot.photoFailed || access == MediaAccess.DENIED),
+                                    photos = if (duplicateEntry) photos else photoOnly,
+                                    galleryReady = galleryCurrent && !failed,
+                                    galleryFailed = galleryCurrent && failed,
                                     isCurrent = { vm.isGalleryPhotoCurrent(it, permissionRefresh) },
-                                    onRetry = if (access == MediaAccess.DENIED) ::allowPhotoAccess else ::renewPermissionRevision,
+                                    onRetry = if (access == MediaAccess.DENIED && (!duplicateEntry || !anyMediaAccess))
+                                        ::allowPhotoAccess else ::renewPermissionRevision,
                                     onClose = ::back,
-                                    session = compareSession,
+                                    session = if (duplicateEntry) duplicateSession else compareSession,
+                                    duplicates = duplicateEntry,
+                                    accessNotice = if (duplicateEntry && (access != MediaAccess.FULL || videoAccess != MediaAccess.FULL))
+                                        "Only accessible photos and videos are checked."
+                                    else if (!duplicateEntry && access != MediaAccess.FULL) "Only accessible photos are checked." else null,
                                     actions = ComparisonActions(
                                         pending.associateBy { it.photoUri },
                                         localReviewState.orEmpty().associateBy { it.photoUri },

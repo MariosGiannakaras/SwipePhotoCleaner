@@ -109,7 +109,8 @@ internal fun SimilaritySheet(
     actions: ComparisonActions? = null,
     session: SimilaritySession? = null,
     burstPhotos: List<GalleryPhoto> = photos,
-    duplicatePhotos: List<GalleryPhoto> = photos
+    duplicatePhotos: List<GalleryPhoto> = photos,
+    standalone: SimilarityKind? = null
 ) {
     val context = LocalContext.current
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -124,8 +125,14 @@ internal fun SimilaritySheet(
     var progress by remember(photos, attempt) { mutableStateOf(SimilarityProgress("Checking photos", 0, photos.size)) }
     var result by remember(photos, attempt, originalAccess) { mutableStateOf(session?.resultFor(photos, originalAccess)) }
     var failed by remember(photos, attempt, originalAccess) { mutableStateOf(false) }
-    var showQuality by remember { mutableStateOf(true) }
-    var kind by remember { mutableStateOf(session?.category ?: result?.groups?.firstOrNull()?.kind ?: SimilarityKind.EXACT) }
+    val compareOnly = standalone == SimilarityKind.VISUAL
+    val duplicateOnly = standalone == SimilarityKind.DUPLICATE_FOLDERS
+    val categories = if (compareOnly) listOf(SimilarityKind.VISUAL, SimilarityKind.SIMILAR)
+        else if (duplicateOnly) listOf(SimilarityKind.DUPLICATE_FOLDERS) else SimilarityKind.entries
+    var showQuality by remember(standalone) { mutableStateOf(standalone == null) }
+    var kind by remember(standalone) { mutableStateOf(
+        session?.category?.takeIf { it in categories }
+            ?: standalone ?: result?.groups?.firstOrNull()?.kind ?: SimilarityKind.EXACT) }
     val resultListState = rememberLazyListState(session?.index ?: 0, session?.offset ?: 0)
     LaunchedEffect(kind, resultListState, session) {
         session?.category = kind
@@ -200,8 +207,8 @@ internal fun SimilaritySheet(
             result = scanned
             session?.save(photos, scanned, originalAccess)
             if (kind != SimilarityKind.BURST && kind != SimilarityKind.DUPLICATE_FOLDERS)
-                kind = SimilarityKind.entries.firstOrNull { k -> scanned.groups.any { it.kind == k } }
-                    ?: SimilarityKind.EXACT
+                kind = categories.firstOrNull { k -> scanned.groups.any { it.kind == k } }
+                    ?: categories.first()
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { failed = true }
         catch (_: LinkageError) { failed = true }
@@ -209,11 +216,17 @@ internal fun SimilaritySheet(
     }
     // Keep the result/cached scan alive while comparing. Returning does not
     // trigger a second scan or mutate the active sorting group's cursor.
+    fun verifiedGroup(group: SimilarityGroup): Boolean = when (group.kind) {
+        SimilarityKind.BURST -> group in bursts
+        SimilarityKind.DUPLICATE_FOLDERS -> duplicateResult != null &&
+            group.photos.all { photo -> duplicateSets.any { photo in it.copies } }
+        else -> group in result?.groups.orEmpty() && group.kind in categories
+    }
     comparing?.let { group ->
         val anchor = group.photos.first()
         val available = availableFor(group)
         val references = remember(group, available) { group.photos.drop(1).filter { it in available } }
-        if (anchor in available && isCurrent(anchor) && references.isNotEmpty()) {
+        if (verifiedGroup(group) && group.photos.all { it in available && isCurrent(it) } && references.isNotEmpty()) {
             Dialog(onDismissRequest = interaction::closeComparison,
                 properties = DialogProperties(usePlatformDefaultWidth = false,
                     decorFitsSystemWindows = false)) {
@@ -228,7 +241,7 @@ internal fun SimilaritySheet(
     }
     preview?.let { (group, opened) ->
         val available = availableFor(group)
-        if (opened in available) {
+        if (verifiedGroup(group) && group.photos.all { it in available && isCurrent(it) } && opened in available) {
             GalleryPhotoPreview(remember(group, available) { group.photos.filter { it in available } }, opened,
                 isCurrent, onClose = { interaction.closePreview() }, session = interaction.previewSession)
             return
@@ -236,7 +249,7 @@ internal fun SimilaritySheet(
         LaunchedEffect(opened) { interaction.closePreview() }
     }
     if (actions != null) actionGroup?.let { group ->
-        if (group.photos.all { it in available }) {
+        if (verifiedGroup(group) && group.photos.all { it in available && isCurrent(it) }) {
             ComparisonActionDialog(group.photos, actions, emptySet(), onClose = { actionGroup = null })
             return
         }
@@ -262,24 +275,17 @@ internal fun SimilaritySheet(
     }
     // Reserve the status-bar region above the sheet. Its own window uses
     // contrast appropriate to the dimmed theme chrome behind it.
-    ModalBottomSheet(onDismissRequest = onClose,
-        modifier = Modifier.statusBarsPadding(),
-        scrimColor = OrganizerPhotoSheetScrim,
-        properties = ModalBottomSheetProperties(
-            isAppearanceLightStatusBars = !LocalOrganizerDark.current,
-            isAppearanceLightNavigationBars = !LocalOrganizerDark.current),
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        // A modal owns a separate accessibility tree; expose the result
-        // identifiers here as well as on the underlying sorting route.
-        Column(Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }
-            .padding(horizontal = 16.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+    val resultsContent: @Composable () -> Unit = {
+        val surfaceModifier = if (standalone != null) Modifier.fillMaxSize()
+            else Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding()
+        Column(surfaceModifier.semantics { testTagsAsResourceId = true },
+            verticalArrangement = Arrangement.spacedBy(if (standalone != null) 4.dp else 8.dp)) {
+            if (standalone == null) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Find similar photos", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 TextButton(onClick = onClose) { Text(if (matching && result == null && !failed) "Cancel" else "Done") }
             }
             val current = result
-            if (current == null || failed || !matching) {
+            if (standalone == null && (current == null || failed || !matching)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = matching, onClick = { kind = SimilarityKind.EXACT },
                         label = { Text("Find matches") })
@@ -313,7 +319,8 @@ internal fun SimilaritySheet(
                     else "Checking only the current source and time filters. No photos are changed.",
                     style = MaterialTheme.typography.bodySmall)
             } else {
-                Text(if (wholeGallery) "Possible matches only. Compare to inspect; nothing is sorted."
+                Text(if (compareOnly) "Related photos only. Compare before choosing."
+                    else if (wholeGallery) "Possible matches only. Compare to inspect; nothing is sorted."
                     else "Possible matches only. Compare before sorting.",
                     modifier = Modifier.organizerEntrance("similarity-result-summary"),
                     style = MaterialTheme.typography.bodySmall)
@@ -324,7 +331,7 @@ internal fun SimilaritySheet(
                         label = { Text("Quality hints") })
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SimilarityKind.entries.forEach { category ->
+                    categories.forEach { category ->
                         val count = when (category) {
                             SimilarityKind.BURST -> bursts.size
                             SimilarityKind.DUPLICATE_FOLDERS -> duplicatePairs.size
@@ -380,7 +387,7 @@ internal fun SimilaritySheet(
                             if (duplicateSets.isEmpty()) Text("No verified duplicates found.")
                         } else if (chooseDuplicateAlbum && duplicateAnchor == null) {
                             Text("Choose a folder to see all other folders with matching copies.")
-                            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)) {
+                            LazyColumn(Modifier.fillMaxWidth().then(if (standalone != null) Modifier.weight(1f) else Modifier.heightIn(max = 400.dp))) {
                                 items(duplicateSourceAlbums) { album ->
                                     TextButton(onClick = { duplicateAnchor = album }, modifier = Modifier.fillMaxWidth()) {
                                         Text("${album.path} · ${album.volume}")
@@ -397,7 +404,7 @@ internal fun SimilaritySheet(
                     val coverGroup = remember(duplicateSets) {
                         SimilarityGroup(SimilarityKind.DUPLICATE_FOLDERS, duplicateSets.map { it.cover })
                     }
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp).testTag("duplicateFileList"),
+                    LazyColumn(Modifier.fillMaxWidth().then(if (standalone != null) Modifier.weight(1f) else Modifier.heightIn(max = 400.dp)).testTag("duplicateFileList"),
                         state = duplicateFileListState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(duplicateSets, key = { it.cover.uri.toString() }) { set ->
                             DuplicateFileResult(set, onPreview = { photo ->
@@ -406,7 +413,7 @@ internal fun SimilaritySheet(
                         }
                     }
                 }
-                if (duplicateResult != null && !duplicateByFile && duplicatePairs.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)
+                if (duplicateResult != null && !duplicateByFile && duplicatePairs.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().then(if (standalone != null) Modifier.weight(1f) else Modifier.heightIn(max = 400.dp))
                     .testTag("duplicateFolderPairs"), state = duplicateListState,
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(duplicatePairs) { pair ->
@@ -451,7 +458,7 @@ internal fun SimilaritySheet(
             } else if (kind == SimilarityKind.BURST || current != null) {
                 val groups = if (kind == SimilarityKind.BURST) bursts else current?.groups.orEmpty().filter { it.kind == kind }
                 if (groups.isEmpty()) Text(if (kind == SimilarityKind.BURST) "No recognized burst sequences found." else "No matches found in this category.")
-                else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)
+                else LazyColumn(Modifier.fillMaxWidth().then(if (standalone != null) Modifier.weight(1f) else Modifier.heightIn(max = 400.dp))
                     .testTag("similarityResultsList"), state = resultListState,
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(groups, key = { it.id }) { group ->
@@ -462,8 +469,8 @@ internal fun SimilaritySheet(
                         }
                         OutlinedCard(modifier = Modifier.fillMaxWidth()
                             .testTag("similarityGroup:${group.id}")) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(if (compareOnly) 8.dp else 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (compareOnly) 4.dp else 8.dp)) {
                                 Text("${group.photos.size} photos", style = MaterialTheme.typography.titleMedium)
                                 if (onGroup != null) Text(
                                     "$eligibleCount eligible to sort" + if (eligibleCount < 2) " · at least 2 required" else "",
@@ -477,7 +484,7 @@ internal fun SimilaritySheet(
                                     Text("${first.path} · ${first.volume}", style = MaterialTheme.typography.bodySmall)
                                     Text("Burst frames may differ; inspect individual photos before discarding.",
                                         style = MaterialTheme.typography.bodySmall)
-                                } else Text("Potential reclaimable size: " + Formatter.formatShortFileSize(context, group.potentialBytes) +
+                                } else if (!compareOnly) Text("Potential reclaimable size: " + Formatter.formatShortFileSize(context, group.potentialBytes) +
                                     if (group.unknownSizes) " + unknown sizes" else "",
                                     style = MaterialTheme.typography.bodySmall)
                                 if (group.kind != SimilarityKind.EXACT && group.exactCopies > 0)
@@ -529,4 +536,12 @@ internal fun SimilaritySheet(
             Spacer(Modifier.height(12.dp))
         }
     }
+    if (standalone != null) resultsContent()
+    else ModalBottomSheet(onDismissRequest = onClose,
+        modifier = Modifier.statusBarsPadding(),
+        scrimColor = OrganizerPhotoSheetScrim,
+        properties = ModalBottomSheetProperties(
+            isAppearanceLightStatusBars = !LocalOrganizerDark.current,
+            isAppearanceLightNavigationBars = !LocalOrganizerDark.current),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { resultsContent() }
 }

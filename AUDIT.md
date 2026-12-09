@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — group-first Compare and separate duplicate entry
+
+Home Compare and Duplicates open one existing route owner with separate session/filter keys. No unfiltered gallery selection or unrelated manual A/B. Compare is visual/similar groups only, within current included/date/album scope; exact-only groups are in Duplicates. Existing Sort group and Burst paths remain. Embedded list uses available viewport; group preview/actions require current result and complete membership. Partial collection access disclosed, failed accessible collection prevents scan. Source changes need native test migration, screenshot/geometry, access and pre-CI audit before dispatch. Old direct A/B native test references are an explicit open validation blocker, not evidence.
+
 ## 2026-12-09 — duplicate presentation source checkpoint
 
 By file and By folder share the original scan, one cover per exact content set, folder/volume/count and distinct physical names. Explicit priority ordering resolves once over complete atoms; a proposal displays affected covers and exact count/bytes, checks live statuses and captured Room rows, all changes require save then existing Review/Android consent. Full-screen unique-content video viewer uses existing VideoPlaybackDialog. No preselection of trash in by-file (initial Keep all), no implicit all-copy deletion; existing pair Keep neither remains explicit. Source only; compactness, actual previews, many-folder state, priority/save/Undo, permission and provider evidence remain pending. Existing native pair path adjusted to use actual By folder filter after file-cover assertion.

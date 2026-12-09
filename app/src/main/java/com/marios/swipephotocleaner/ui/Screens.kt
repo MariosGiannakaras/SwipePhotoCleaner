@@ -196,6 +196,7 @@ fun HomeScreen(
     batchReceipt: BatchReceipt? = null,
     onDismissBatchReceipt: (String) -> Unit = {},
     onCompare: () -> Unit = {},
+    onDuplicates: () -> Unit = {},
     progressKeys: Set<String> = emptySet(),
     aliases: Map<String, String> = emptyMap(),
     storageHeader: @Composable () -> Unit = {},
@@ -244,28 +245,23 @@ fun HomeScreen(
                     val density = LocalDensity.current
                     val measurer = rememberTextMeasurer()
                     val titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                    val badgeStyle = MaterialTheme.typography.labelMedium
                     fun textWidth(text: String, style: androidx.compose.ui.text.TextStyle) =
                         with(density) { measurer.measure(AnnotatedString(text), style = style,
                             softWrap = false, maxLines = 1).size.width.toDp() }
                     val available = maxWidth - 8.dp
-                    val keepRequired = textWidth("Keep / Trash", titleStyle) + textWidth("$trashCount pending", badgeStyle) + 70.dp
-                    val compareRequired = textWidth("Compare A/B", titleStyle) + 41.dp
-                    val compact = density.fontScale <= 1.2f &&
-                        available * 0.6f >= keepRequired && available * 0.4f >= compareRequired
-                    if (compact) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            HomeMode(Modifier.weight(1.5f), "Keep / Trash", Icons.Default.Swipe,
-                                "homeKeepTrash", { onSort(null) }, trashCount) { onReview(null, true) }
-                            HomeMode(Modifier.weight(1f), "Compare A/B", Icons.Default.Compare,
-                                "homeCompare", onCompare)
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            HomeMode(Modifier.fillMaxWidth(), "Keep / Trash", Icons.Default.Swipe,
-                                "homeKeepTrash", { onSort(null) }, trashCount) { onReview(null, true) }
-                            HomeMode(Modifier.fillMaxWidth(), "Compare A/B", Icons.Default.Compare,
-                                "homeCompare", onCompare)
+                    val compareRequired = textWidth("Compare", titleStyle) + 41.dp
+                    val duplicateRequired = textWidth("Duplicates", titleStyle) + 41.dp
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        HomeMode(Modifier.fillMaxWidth(), "Keep / Trash", Icons.Default.Swipe,
+                            "homeKeepTrash", { onSort(null) }, trashCount) { onReview(null, true) }
+                        if (density.fontScale <= 1.2f && available / 2 >= maxOf(compareRequired, duplicateRequired)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                HomeMode(Modifier.weight(1f), "Compare", Icons.Default.Compare, "homeCompare", onCompare)
+                                HomeMode(Modifier.weight(1f), "Duplicates", Icons.Default.Collections, "homeDuplicates", onDuplicates)
+                            }
+                        } else {
+                            HomeMode(Modifier.fillMaxWidth(), "Compare", Icons.Default.Compare, "homeCompare", onCompare)
+                            HomeMode(Modifier.fillMaxWidth(), "Duplicates", Icons.Default.Collections, "homeDuplicates", onDuplicates)
                         }
                     }
                 }
