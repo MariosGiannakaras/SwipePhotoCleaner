@@ -89,6 +89,7 @@ SCREEN_IDS = (
     "similarity-difference-overlay-split",
     "similarity-difference-registered",
     "configuration-backup",
+    "configuration-import-review",
     "home-reordered-pairs",
     "sort-photo",
     "sort-undo",
@@ -111,6 +112,7 @@ SCREEN_IDS = (
     "preview",
     "review-selected",
     "move-confirmation",
+    "review-confirmation-blocked",
     "home-long-name",
     "review-long-name",
     "review-error-details",
@@ -182,6 +184,7 @@ SCREEN_IDS = (
 # Current UI changes affect Home, Sort, Preview and Pair editor. Preserve
 # higher-resolution evidence for these plus the key Review entry states.
 FOCUSED = {
+    "configuration-import-review", "review-confirmation-blocked",
     "date-repair-scope-light",
     "date-repair-before-light",
     "date-repair-after-light",
@@ -255,7 +258,7 @@ diagnostic_frames = {
     "connected": ("background-operation-progress", "background-operation-result",
                   "background-trash-progress", "background-trash-result",
                   "appearance-navigation", "review-execute", "video-frame", "home-cover", "sort-held-choice", "sort-ready-stage", "editor-single",
-                  "home-initial", "home-awaiting", "home-armed"),
+                  "home-initial", "home-awaiting", "home-armed", "review-scrolled-return"),
     "connected-extra": ("pair-editor-navigation", "pair-editor-fields", "review-expanded-selected", "review-compact-confirmation", "review-select-all", "review-execute",
                         "similarity-zoom-a", "similarity-zoom-b", "similarity-identity", "comparison-confirm", "review-checked-tiles", "gallery-compare-split", "gallery-compare-back",
                         "similarity-heatmap-back", "similarity-heatmap-home", "similarity-results-transition", "similarity-difference-state", "similarity-hold-release"),

@@ -6317,10 +6317,10 @@ class MediaStoreDeviceTest {
                 // Require the exact same raw pixels and viewport coordinates,
                 // including partial rows. Bounded wait permits fresh bitmap
                 // delivery, not an approximate or shifted restoration.
-                captureVisualEvidence("review-scrolled-return")
+                captureVisualEvidence("review-scrolled-return-diagnostic")
                 val after = awaitReviewGridFrame(device, shades, before)
-                captureVisualEvidence("review-scrolled-return")
                 assertEquals("Exact decoded grid must survive Preview", before, after)
+                captureVisualEvidence("review-scrolled-return")
                 assertNotNull(device.wait(Until.findObject(By.text("Select")), 8_000))
             }
             entries.forEach { assertEquals(it, dao.pendingFor(it.photoUri)) }
@@ -6648,6 +6648,7 @@ class MediaStoreDeviceTest {
                 awaitNativeAction(device, "reviewConfirmContinue", "Continue", enabled = false)
                 assertNotNull(device.wait(Until.findObject(By.textContains(
                     "Selection changed. Cancel and review the available items again.")), 8_000))
+                captureVisualEvidence("review-confirmation-blocked")
                 val lockedCancel = awaitNativeAction(device, "reviewConfirmCancel", "Cancel", enabled = true)
                 assertTrue(device.click(lockedCancel.first, lockedCancel.second))
                 assertNotNull("Unverified entry must leave the checked subset",
@@ -6884,6 +6885,7 @@ class MediaStoreDeviceTest {
                 }
                 assertNotNull("Reviewed alias must be visible after recreation",
                     device.wait(Until.findObject(By.text("Alias: Preview alias · pictures/previewleft/")), 8_000))
+                captureVisualEvidence("configuration-import-review")
                 scenario.onActivity { activity ->
                     val session = androidx.lifecycle.ViewModelProvider(activity)[OrganizerViewModel::class.java].configTransfer
                     session.importReviewed { _, _ -> error("synthetic dispatcher failure before submission") }
