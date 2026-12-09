@@ -12,11 +12,17 @@ import java.util.Locale
  * for an unzoned EXIF value or silently normalize invalid calendar dates. */
 private val exifDateTime = DateTimeFormatter.ofPattern("uuuu:MM:dd HH:mm:ss", Locale.ROOT)
     .withResolverStyle(ResolverStyle.STRICT)
+private val exifDay = DateTimeFormatter.ofPattern("uuuu:MM:dd", Locale.ROOT)
+    .withResolverStyle(ResolverStyle.STRICT)
 private val filenameDay = Regex("^(?:IMG|VID|PXL|DSC|Screenshot)[_-](\\d{4})[-_]?(\\d{2})[-_]?(\\d{2})(?=[_ .T-])", RegexOption.IGNORE_CASE)
 
 internal fun parseExifCapture(raw: String?, offsetRaw: String?, fractionRaw: String?): CaptureEvidence? {
-    val time = raw?.trim()?.let { runCatching { LocalDateTime.parse(it, exifDateTime) }.getOrNull() }
+    val value = raw?.trim()?.takeIf { it.length in 10..32 } ?: return null
+    val day = runCatching { LocalDate.parse(value.take(10), exifDay) }.getOrNull()
         ?.takeIf { it.year in 1..9999 } ?: return null
+    if (value.length > 10 && value[10] != ' ') return null
+    val time = runCatching { LocalDateTime.parse(value, exifDateTime) }.getOrNull()
+        ?: return CaptureEvidence(day, null, null, CaptureEvidenceSource.EXIF_ORIGINAL)
     val fraction = fractionRaw?.trim()?.takeIf { it.isNotEmpty() }
     // Invalid precision cannot authorize an exact repair. Preserve the known day.
     if (fraction != null && (fraction.length > 9 || fraction.any { it !in '0'..'9' }))
@@ -53,3 +59,9 @@ internal fun filenameCaptureHint(name: String): CaptureEvidence? {
         ?.takeIf { it.year in 1..9999 } ?: return null
     return CaptureEvidence(date, null, null, CaptureEvidenceSource.FILENAME)
 }
+
+/** Only explicit XMP date claims are extracted; never promote them to verified
+ * capture metadata on their own, and never treat edit dates as original. */
+internal fun parseXmpDateHint(raw: String?, originalClaim: Boolean): CaptureEvidence? =
+    parseContainerDate(raw)?.copy(source = if (originalClaim)
+        CaptureEvidenceSource.XMP_ORIGINAL_HINT else CaptureEvidenceSource.XMP_UNVERIFIED)

@@ -26,7 +26,7 @@ internal fun effectiveGalleryDate(captureMs: Long?, modifiedMs: Long?): Long? =
 
 internal enum class CaptureEvidenceSource(val reliable: Boolean) {
     EXIF_ORIGINAL(true), VIDEO_ORIGINAL(true), CORROBORATED_ORIGINAL(true),
-    FILENAME(false), VIDEO_CONTAINER_DATE(false), XMP_UNVERIFIED(false), IMPORT_OR_MODIFIED(false)
+    FILENAME(false), VIDEO_CONTAINER_DATE(false), XMP_ORIGINAL_HINT(false), XMP_UNVERIFIED(false), IMPORT_OR_MODIFIED(false)
 }
 
 /** A missing offset or missing time stays missing; do not manufacture midnight.
@@ -80,6 +80,16 @@ internal fun assessCaptureDay(
     if (projectedDays.size > 1 || (complete.isEmpty() && civilDays.size > 1) ||
         unzonedDays.any { unknown -> unknown !in complete.map { it.day }.toSet() && unknown !in projectedDays } && complete.isNotEmpty())
         return DateRepairAssessment(DateRepairCategory.NEEDS_REVIEW, DateRepairReason.CONFLICTING_ORIGINAL)
+
+    // An explicit XMP original-capture claim is not sufficient on its own,
+    // but a contradictory civil day must not silently authorize a proposal.
+    val conflictingXmp = evidence.any { hint ->
+        hint.source == CaptureEvidenceSource.XMP_ORIGINAL_HINT &&
+            hint.day !in civilDays && hint.day !in projectedDays &&
+            hint.instant?.atZone(galleryZone)?.toLocalDate() !in (civilDays + projectedDays)
+    }
+    if (conflictingXmp) return DateRepairAssessment(DateRepairCategory.NEEDS_REVIEW,
+        DateRepairReason.CONFLICTING_ORIGINAL)
 
     val original = complete.firstOrNull() ?: originals.first()
     if (day == null) return DateRepairAssessment(DateRepairCategory.NEEDS_REVIEW,

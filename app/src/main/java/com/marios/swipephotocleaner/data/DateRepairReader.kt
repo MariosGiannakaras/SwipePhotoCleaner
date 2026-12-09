@@ -5,6 +5,8 @@ import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.system.Os
+import android.system.OsConstants
 import androidx.exifinterface.media.ExifInterface
 import com.marios.swipephotocleaner.core.CaptureEvidence
 import com.marios.swipephotocleaner.core.DateRepairAssessment
@@ -25,7 +27,8 @@ import kotlinx.coroutines.withContext
 internal enum class DateMetadataStatus { READ, UNAVAILABLE, STALE }
 internal data class DateRepairRow(
     val photo: GalleryPhoto, val effectiveMs: Long?, val evidence: List<CaptureEvidence>,
-    val assessment: DateRepairAssessment?, val status: DateMetadataStatus
+    val assessment: DateRepairAssessment?, val status: DateMetadataStatus,
+    val descriptorModifiedMs: Long? = null, val xmpIncomplete: Boolean = false
 )
 internal data class DateRepairScan(
     val rows: List<DateRepairRow>, val excludedOutsideRange: Int, val excludedUndated: Int,
@@ -59,11 +62,13 @@ internal class DateRepairReader(private val context: Context) {
                 val row = try {
                     if (!catalog.matchesCurrent(photo)) stale(photo, effective)
                     else {
-                        val evidence = readMetadata(photo) + listOfNotNull(filenameCaptureHint(photo.name))
+                        val metadata = readMetadata(photo)
+                        val evidence = metadata.evidence + listOfNotNull(filenameCaptureHint(photo.name))
                         job.ensureActive()
                         if (!catalog.matchesCurrent(photo)) stale(photo, effective)
                         else DateRepairRow(photo, effective, evidence,
-                            assessCaptureDay(effective, evidence, zone), DateMetadataStatus.READ)
+                            assessCaptureDay(effective, evidence, zone), DateMetadataStatus.READ,
+                            metadata.descriptorModifiedMs, metadata.xmpIncomplete)
                     }
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) {
@@ -79,7 +84,10 @@ internal class DateRepairReader(private val context: Context) {
     private fun stale(photo: GalleryPhoto, effective: Long?) =
         DateRepairRow(photo, effective, emptyList(), null, DateMetadataStatus.STALE)
 
-    private fun readMetadata(photo: GalleryPhoto): List<CaptureEvidence> {
+    private data class MetadataRead(val evidence: List<CaptureEvidence>,
+        val descriptorModifiedMs: Long?, val xmpIncomplete: Boolean = false)
+
+    private fun readMetadata(photo: GalleryPhoto): MetadataRead {
         val resolver = context.contentResolver
         // Request original media FORMAT without requiring unredacted location.
         // EXIF date fields are not location metadata. Never read GPS tags.
@@ -88,6 +96,13 @@ internal class DateRepairReader(private val context: Context) {
             resolver.openTypedAssetFileDescriptor(photo.uri, "*/*", options)
         } else resolver.openAssetFileDescriptor(photo.uri, "r")
         return requireNotNull(asset) { "Media descriptor unavailable" }.use { descriptor ->
+            // Descriptor stat may represent a provider view, not an independently
+            // proven original file. Never use mtime as original capture evidence.
+            val modified = runCatching {
+                val stat = Os.fstat(descriptor.fileDescriptor)
+                if (OsConstants.S_ISREG(stat.st_mode) && stat.st_mtime > 0L)
+                    Math.multiplyExact(stat.st_mtime, 1000L) else null
+            }.getOrNull()
             if (photo.kind == MediaKind.VIDEO) {
                 val retriever = MediaMetadataRetriever()
                 try {
@@ -97,14 +112,17 @@ internal class DateRepairReader(private val context: Context) {
                         require(descriptor.startOffset == 0L)
                         retriever.setDataSource(descriptor.fileDescriptor)
                     }
-                    listOfNotNull(parseContainerDate(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)))
+                    MetadataRead(listOfNotNull(parseContainerDate(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE))), modified)
                 } finally { retriever.release() }
             } else descriptor.createInputStream().use { input ->
                 val exif = ExifInterface(input)
-                listOfNotNull(parseExifCapture(
+                val original = parseExifCapture(
                     exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL),
                     exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL),
-                    exif.getAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL)))
+                    exif.getAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL))
+                val xmp = exif.getAttributeBytes(ExifInterface.TAG_XMP)
+                val hints = if (xmp == null) emptyList() else readXmpDateHints(xmp)
+                MetadataRead(listOfNotNull(original) + hints.orEmpty(), modified, hints == null)
             }
         }
     }

@@ -87,5 +87,5 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
     }
 
     fun clearSelection() { selected = emptySet() }
-    fun setAfter(value: Boolean) { after = value }
+    fun showAfter(value: Boolean) { after = value }
 }

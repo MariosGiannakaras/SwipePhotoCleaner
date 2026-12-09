@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -22,6 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import com.marios.swipephotocleaner.core.CalendarRange
+import com.marios.swipephotocleaner.core.CaptureEvidenceSource
 import com.marios.swipephotocleaner.core.DateRepairCategory
 import com.marios.swipephotocleaner.core.DateRepairReason
 import com.marios.swipephotocleaner.core.DateRepairScope
@@ -88,8 +90,14 @@ internal fun DateRepairScreen(
     var dateMenu by remember { mutableStateOf(false) }
     var albumMenu by remember { mutableStateOf(false) }
     var category by remember(session.scan.result) { mutableStateOf(DateRows.ALL) }
-    val count = remember(albumPhotos, scope, zone) {
-        albumPhotos.count { scope.includes(effectiveGalleryDate(it.captureMs, it.modifiedMs), zone) }
+    val (count, undatedExcluded) = remember(albumPhotos, scope, zone) {
+        var included = 0
+        var undated = 0
+        for (photo in albumPhotos) {
+            val date = effectiveGalleryDate(photo.captureMs, photo.modifiedMs)
+            if (scope.includes(date, zone)) included++ else if (date == null) undated++
+        }
+        included to undated
     }
     val sameInput = session.scan.input == key
     val result = session.scan.result.takeIf { galleryReady && sameInput }
@@ -153,6 +161,8 @@ internal fun DateRepairScreen(
             } else if (result == null) {
                 Text(if (failed) "Unable to complete scan. Retry when the gallery is available."
                     else "$count available items", style = MaterialTheme.typography.bodyMedium)
+                if (undatedExcluded > 0) Text("$undatedExcluded undated items excluded",
+                    style = MaterialTheme.typography.labelSmall)
                 Text("Compare original capture dates with current gallery dates. No files are changed.",
                     style = MaterialTheme.typography.bodySmall)
                 Button(enabled = foreground && count > 0, onClick = {
@@ -164,7 +174,7 @@ internal fun DateRepairScreen(
                 if (count == 0) TextButton(onClick = onRetry) { Text("Refresh gallery") }
             } else {
                 val counts = remember(result) { result.rows.groupingBy { it.group() }.eachCount() }
-                Text("${result.rows.size} checked · ${counts[DateRows.SUGGESTED] ?: 0} suggested · ${counts[DateRows.REVIEW] ?: 0} need review",
+                Text("${result.rows.size - (counts[DateRows.UNREAD] ?: 0)} checked · ${counts[DateRows.SUGGESTED] ?: 0} suggested · ${counts[DateRows.REVIEW] ?: 0} need review",
                     style = MaterialTheme.typography.bodyMedium)
                 if (result.excludedOutsideRange + result.excludedUndated > 0)
                     Text("${result.excludedOutsideRange} outside dates · ${result.excludedUndated} undated excluded",
@@ -176,9 +186,9 @@ internal fun DateRepairScreen(
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.Center) {
-                    FilterChip(selected = !session.after, onClick = { session.setAfter(false) },
+                    FilterChip(selected = !session.after, onClick = { category = DateRows.ALL; session.showAfter(false) },
                         label = { Text("Before") }, modifier = Modifier.testTag("dateRepairBefore"))
-                    FilterChip(selected = session.after, onClick = { session.setAfter(true) },
+                    FilterChip(selected = session.after, onClick = { category = DateRows.ALL; session.showAfter(true) },
                         label = { Text("After") }, modifier = Modifier.testTag("dateRepairAfter"))
                     TextButton(onClick = {
                         session.selectAll(result.rows.filter { it.photo in currentSet && isCurrent(it.photo) })
@@ -186,7 +196,7 @@ internal fun DateRepairScreen(
                     TextButton(onClick = session::clearSelection, enabled = selected.isNotEmpty()) { Text("Clear") }
                     TextButton(onClick = { session.resetScan(); onRetry() }) { Text("Rescan") }
                 }
-                Text("${selected.size} selected · Simulated gallery order only. No metadata will be written.",
+                Text("${selected.size} selected · Simulated gallery order only. Android indexed dates are read-only.",
                     style = MaterialTheme.typography.labelSmall)
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(rows, key = { it.photo.uri.toString() }) { row ->
@@ -226,9 +236,13 @@ internal fun DateRepairScreen(
 private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: Boolean,
                                 zone: ZoneId, after: Boolean, onToggle: () -> Unit) {
     val photo = row.photo
+    var expanded by rememberSaveable(photo.uri.toString()) { mutableStateOf(false) }
     val proposal = row.assessment?.suggestedInstant
     val original = row.assessment?.original
-    val before = row.effectiveMs?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate().toString() } ?: "Unknown"
+    fun date(value: Long?): String = value?.takeIf { it > 0L }?.let {
+        Instant.ofEpochMilli(it).atZone(zone).toLocalDate().toString()
+    } ?: "Unknown"
+    val before = date(row.effectiveMs)
     val proposed = proposal?.atZone(zone)?.toLocalDate()?.toString()
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically,
@@ -243,7 +257,34 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                     if (proposed != null) "$before → $proposed" else before, style = MaterialTheme.typography.titleSmall)
                 Text(row.reason() + (original?.let { " · ${it.source.name.replace('_', ' ').lowercase(java.util.Locale.ROOT)}" } ?: ""),
                     style = MaterialTheme.typography.labelSmall)
-                Text(photo.path, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                Text(photo.path, maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall)
+                TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
+                    Text(if (expanded) "Hide date sources" else "Date sources")
+                }
+                if (expanded) {
+                    Text("Indexed capture: ${date(photo.captureMs)}", style = MaterialTheme.typography.bodySmall)
+                    Text("Indexed modified: ${date(photo.modifiedMs)}", style = MaterialTheme.typography.bodySmall)
+                    Text("Imported: ${date(photo.addedMs)}", style = MaterialTheme.typography.bodySmall)
+                    row.descriptorModifiedMs?.let { Text("Provider file modified: ${date(it)}", style = MaterialTheme.typography.bodySmall) }
+                    if (current) row.evidence.forEach { hint ->
+                        val label = when (hint.source) {
+                            CaptureEvidenceSource.EXIF_ORIGINAL -> "EXIF original"
+                            CaptureEvidenceSource.VIDEO_ORIGINAL -> "Original video"
+                            CaptureEvidenceSource.CORROBORATED_ORIGINAL -> "Corroborated original"
+                            CaptureEvidenceSource.FILENAME -> "Filename hint"
+                            CaptureEvidenceSource.VIDEO_CONTAINER_DATE -> "Video container date (unverified)"
+                            CaptureEvidenceSource.XMP_ORIGINAL_HINT -> "XMP original claim (unverified)"
+                            CaptureEvidenceSource.XMP_UNVERIFIED -> "XMP date (unverified)"
+                            CaptureEvidenceSource.IMPORT_OR_MODIFIED -> "Import or modification"
+                        }
+                        Text("$label: ${hint.time ?: hint.day}${hint.offset?.let { " $it" } ?: ""}",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (current && row.xmpIncomplete) Text("Some XMP metadata could not be checked.", style = MaterialTheme.typography.bodySmall)
+                    if (proposal != null) Text("Proposed field: indexed capture date. Direct writes are unsupported.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
             }
             if (proposal != null) Checkbox(checked = selected, onCheckedChange = { onToggle() },
                 enabled = current, modifier = Modifier.semantics { contentDescription = "Select date suggestion for ${photo.name}" })
