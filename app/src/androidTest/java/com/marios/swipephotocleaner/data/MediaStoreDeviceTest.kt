@@ -6843,20 +6843,27 @@ class MediaStoreDeviceTest {
             captureVisualEvidence("configuration-backup")
             // Synthetic app-cache document tests the real decoder and
             // retained UI owner without relying on a particular SAF UI.
-            val document = File(context.cacheDir, "config-recreation-${System.nanoTime()}.json")
+            val token = System.nanoTime().toString(36)
+            val root = "Pictures/ConfigPreview-$token/"
+            val document = File(context.cacheDir, "config-recreation-$token.json")
+            val priorAppearance = AppearancePreferences.read(context)
+            val fixturePair = FolderPair(leftPath = root + "Left/", rightPath = root + "Right/",
+                showLeftSource = true, name = "Preview pair")
+            val fixtureRule = ExcludedFolder(root + "Private/")
+            val fixtureAlias = DestinationAlias(FolderRules.directoryKey(fixturePair.leftPath), "Preview alias")
+            val incoming = OrganizerConfig(listOf(fixturePair), listOf(fixtureRule), listOf(fixtureAlias),
+                if (priorAppearance == Appearance.DARK) "LIGHT" else "DARK")
+            val configDao = AppDatabase.get(context).dao()
+            fun configurationRows() = runBlocking {
+                Triple(configDao.allPairs(), configDao.allExclusions(), configDao.allAliases())
+            }
+            val beforeRows = configurationRows()
+            val beforeDecisions = runBlocking { configDao.decisionSnapshot() }
+            val beforeCursors = runBlocking { configDao.observeProgressKeys().first().toSet() }
+            assertFalse(beforeRows.first.any { it.leftPath == fixturePair.leftPath || it.rightPath == fixturePair.rightPath })
+            assertFalse(beforeRows.second.any { it.path == fixtureRule.path })
+            assertFalse(beforeRows.third.any { it.pathKey == fixtureAlias.pathKey })
             try {
-                val priorAppearance = AppearancePreferences.read(context)
-                val incoming = OrganizerConfig(
-                    listOf(FolderPair(leftPath = "Pictures/PreviewLeft/", rightPath = "Pictures/PreviewRight/",
-                        showLeftSource = true, name = "Preview pair")),
-                    listOf(ExcludedFolder("Pictures/PreviewPrivate/")),
-                    listOf(DestinationAlias("pictures/previewleft/", "Preview alias")),
-                    if (priorAppearance == Appearance.DARK) "LIGHT" else "DARK")
-                fun configurationRows() = runBlocking {
-                    val dao = AppDatabase.get(context).dao()
-                    Triple(dao.allPairs(), dao.allExclusions(), dao.allAliases())
-                }
-                val beforeRows = configurationRows()
                 document.writeText(incoming.encode())
                 var owner: com.marios.swipephotocleaner.ui.ConfigTransferSession? = null
                 scenario.onActivity { activity ->
@@ -6884,7 +6891,7 @@ class MediaStoreDeviceTest {
                     assertEquals(priorAppearance, vm.appearance)
                 }
                 assertNotNull("Reviewed alias must be visible after recreation",
-                    device.wait(Until.findObject(By.text("Alias: Preview alias · pictures/previewleft/")), 8_000))
+                    device.wait(Until.findObject(By.text("Alias: Preview alias · ${fixtureAlias.pathKey}")), 8_000))
                 captureVisualEvidence("configuration-import-review")
                 scenario.onActivity { activity ->
                     val session = androidx.lifecycle.ViewModelProvider(activity)[OrganizerViewModel::class.java].configTransfer
@@ -6909,7 +6916,59 @@ class MediaStoreDeviceTest {
                 assertNotNull(device.wait(Until.findObject(By.text("Configuration backup")), 8_000))
                 assertEquals(priorAppearance, AppearancePreferences.read(context))
                 assertEquals(beforeRows, configurationRows())
-            } finally { document.delete() }
+
+                // Repeat the explicit document selection, then exercise the
+                // real app Import action and actual Room/preference owners.
+                scenario.onActivity { activity ->
+                    val session = androidx.lifecycle.ViewModelProvider(activity)[OrganizerViewModel::class.java].configTransfer
+                    session.launchImportPicker { }
+                    session.receiveImport(Uri.fromFile(document))
+                }
+                assertNotNull(device.wait(Until.findObject(By.text("Review configuration import")), 20_000))
+                val importButton = requireNotNull(device.wait(Until.findObject(By.text("Import").enabled(true)), 8_000))
+                importButton.click()
+                val completed = "Added 1 pairs, 1 rules and 1 aliases."
+                assertNotNull("Real configuration import did not complete",
+                    device.wait(Until.findObject(By.text(completed)), 20_000))
+                scenario.recreate()
+                assertNotNull("Import result must survive Activity recreation",
+                    device.wait(Until.findObject(By.text(completed)), 20_000))
+                val imported = configurationRows()
+                val pairRow = imported.first.single { it.leftPath == fixturePair.leftPath && it.rightPath == fixturePair.rightPath }
+                assertEquals(fixturePair.copy(id = pairRow.id, createdAt = pairRow.createdAt, sortOrder = pairRow.sortOrder), pairRow)
+                assertEquals(beforeRows.first.toSet() + pairRow, imported.first.toSet())
+                assertEquals(beforeRows.second.toSet() + fixtureRule, imported.second.toSet())
+                assertEquals(beforeRows.third.toSet() + fixtureAlias, imported.third.toSet())
+                val expectedAppearance = Appearance.valueOf(incoming.appearance)
+                assertEquals(expectedAppearance, AppearancePreferences.read(context))
+                scenario.onActivity { activity ->
+                    assertEquals(expectedAppearance,
+                        androidx.lifecycle.ViewModelProvider(activity)[OrganizerViewModel::class.java].appearance)
+                }
+                assertEquals(beforeDecisions, runBlocking { configDao.decisionSnapshot() })
+                assertEquals(beforeCursors, runBlocking { configDao.observeProgressKeys().first().toSet() })
+                println("M06_CONFIG_IMPORT_UI_COMMIT verified additive rows, preference, retained result and unchanged decisions")
+            } finally {
+                // Remove only this test's unique, synthetic configuration;
+                // never clear the database or unrelated organizer records.
+                try {
+                    runBlocking {
+                        configDao.allPairs().filter { it.leftPath == fixturePair.leftPath &&
+                            it.rightPath == fixturePair.rightPath }.forEach { configDao.deletePair(it) }
+                        configDao.allExclusions().filter { it.path == fixtureRule.path }
+                            .forEach { configDao.removeExclusion(it) }
+                        configDao.clearDestinationAlias(fixtureAlias.pathKey)
+                    }
+                } finally {
+                    try {
+                        scenario.onActivity { activity ->
+                            androidx.lifecycle.ViewModelProvider(activity)[OrganizerViewModel::class.java].setAppearance(priorAppearance)
+                        }
+                        assertTrue(AppearancePreferences.writeChecked(context, priorAppearance))
+                    } finally { document.delete() }
+                }
+            }
+            assertEquals(beforeRows, configurationRows())
             requireNotNull(device.wait(Until.findObject(By.text("Done")), 8_000)).click()
             findVisibleListNode(device, "settingsList", By.text("Operation history"), "Operation history").click()
             assertNotNull(device.wait(Until.findObject(By.text("Operation history")), 8_000))
