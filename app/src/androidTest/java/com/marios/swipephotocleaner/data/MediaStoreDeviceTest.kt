@@ -6834,6 +6834,33 @@ class MediaStoreDeviceTest {
             assertNotNull(device.wait(Until.findObject(By.text("Export configuration")), 8_000))
             assertNotNull(device.wait(Until.findObject(By.text("Import configuration")), 8_000))
             captureVisualEvidence("configuration-backup")
+            // Synthetic app-cache document tests the real decoder and
+            // retained UI owner without relying on a particular SAF UI.
+            val document = File(context.cacheDir, "config-recreation-${System.nanoTime()}.json")
+            try {
+                val priorAppearance = AppearancePreferences.read(context)
+                val incoming = OrganizerConfig(emptyList(), emptyList(), emptyList(),
+                    if (priorAppearance == Appearance.DARK) "LIGHT" else "DARK")
+                document.writeText(incoming.encode())
+                var owner: com.marios.swipephotocleaner.ui.ConfigTransferSession? = null
+                scenario.onActivity { activity ->
+                    val vm = androidx.lifecycle.ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                    owner = vm.configTransfer
+                    vm.configTransfer.receiveImport(Uri.fromFile(document))
+                }
+                assertNotNull(device.wait(Until.findObject(By.text("Review configuration import")), 20_000))
+                scenario.recreate()
+                assertNotNull(device.wait(Until.findObject(By.text("Review configuration import")), 20_000))
+                scenario.onActivity { activity ->
+                    val vm = androidx.lifecycle.ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                    assertSame(owner, vm.configTransfer)
+                    assertEquals(incoming, vm.configTransfer.preview)
+                    assertEquals(priorAppearance, vm.appearance)
+                }
+                requireNotNull(device.wait(Until.findObject(By.text("Cancel")), 8_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.text("Configuration backup")), 8_000))
+                assertEquals(priorAppearance, AppearancePreferences.read(context))
+            } finally { document.delete() }
             requireNotNull(device.wait(Until.findObject(By.text("Done")), 8_000)).click()
             findVisibleListNode(device, "settingsList", By.text("Operation history"), "Operation history").click()
             assertNotNull(device.wait(Until.findObject(By.text("Operation history")), 8_000))

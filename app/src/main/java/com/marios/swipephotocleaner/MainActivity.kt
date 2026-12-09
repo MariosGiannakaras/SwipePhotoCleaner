@@ -249,7 +249,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                    launchPresentation: LaunchPresentation) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
-    var appearance by remember { mutableStateOf(AppearancePreferences.read(context)) }
+    val appearance = vm.appearance
     val darkTheme = when (appearance) {
         Appearance.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
         Appearance.LIGHT -> false
@@ -827,20 +827,9 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 aliases = aliases,
                                 configuration = OrganizerConfig(pairs, exclusions, aliasState.orEmpty(), appearance.name),
                                 history = operationHistory.orEmpty(),
-                                onImportConfiguration = { incoming, done ->
-                                    vm.importConfiguration(incoming) { result ->
-                                        if (result != null) {
-                                            val nextAppearance = Appearance.valueOf(incoming.appearance)
-                                            AppearancePreferences.write(context, nextAppearance)
-                                            appearance = nextAppearance
-                                        }
-                                        done(result)
-                                    }
-                                },
-                                onAppearanceChange = { choice ->
-                                    AppearancePreferences.write(context, choice)
-                                    appearance = choice
-                                },
+                                configTransfer = vm.configTransfer,
+                                onImportConfiguration = vm::importConfiguration,
+                                onAppearanceChange = vm::setAppearance,
                                 onBack = ::back
                             )
                             "sort" -> ResolvedPairRoute(pairId, pair, ::back, authoritative = true) { resolved ->

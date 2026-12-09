@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.marios.swipephotocleaner.core.FolderRules
@@ -85,6 +87,14 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     internal val compareSession = SimilaritySession(viewModelScope)
     internal val duplicateSession = SimilaritySession(viewModelScope)
     internal val sortSimilarityRoute = SortSimilarityRoute(viewModelScope)
+    internal val configTransfer = ConfigTransferSession(application, viewModelScope)
+    var appearance by mutableStateOf(AppearancePreferences.read(application))
+        private set
+
+    fun setAppearance(choice: Appearance) {
+        AppearancePreferences.write(getApplication<Application>(), choice)
+        appearance = choice
+    }
     private val database = AppDatabase.get(application)
     private val dao = database.dao()
     // Only the non-authoritative UI scope lives in preferences. Queue, Keep,
@@ -1061,6 +1071,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             catch (_: Exception) { null }
             }
             if (result == null) report("Configuration could not be imported. Existing data remains.")
+            else setAppearance(Appearance.valueOf(config.appearance))
             onResult(result)
         }
     }

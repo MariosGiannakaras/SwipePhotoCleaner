@@ -815,7 +815,7 @@ private fun PairDestinationEditor(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun SettingsScreen(
+internal fun SettingsScreen(
     exclusions: List<ExcludedFolder>,
     knownPaths: List<String>,
     photos: List<GalleryPhoto>,
@@ -830,6 +830,7 @@ fun SettingsScreen(
     onAppearanceChange: (Appearance) -> Unit = {},
     aliases: Map<String, String> = emptyMap(),
     configuration: OrganizerConfig? = null,
+    configTransfer: ConfigTransferSession,
     history: List<OperationReceipt> = emptyList(),
     onImportConfiguration: (OrganizerConfig, (ConfigImportResult?) -> Unit) -> Unit = { _, done -> done(null) },
     mediaManagementSupported: Boolean = false,
@@ -849,7 +850,6 @@ fun SettingsScreen(
         }
     }
     var showPicker by rememberSaveable { mutableStateOf(false) }
-    var showConfig by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     val rules = remember(exclusions) { exclusions.asFolderRules() }
     val rows = remember(knownPaths, exclusions) {
@@ -981,7 +981,7 @@ fun SettingsScreen(
                 Spacer(Modifier.height(12.dp))
                 Text("Backup and history", style = MaterialTheme.typography.titleLarge)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(enabled = configuration != null, onClick = { showConfig = true; onRequestOperationNotifications() }, modifier = Modifier.weight(1f)) {
+                    FilledTonalButton(enabled = configuration != null, onClick = { configTransfer.open(); onRequestOperationNotifications() }, modifier = Modifier.weight(1f)) {
                         Text("Export / import")
                     }
                     FilledTonalButton(onClick = { showHistory = true }, modifier = Modifier.weight(1f)) {
@@ -1004,8 +1004,8 @@ fun SettingsScreen(
             }
         }
     }
-    if (showConfig && configuration != null) ConfigTransferDialog(configuration,
-        onClose = { showConfig = false }, onImport = onImportConfiguration)
+    if (configTransfer.visible && configuration != null) ConfigTransferDialog(configuration,
+        session = configTransfer, onImport = onImportConfiguration)
     if (showHistory) AlertDialog(onDismissRequest = { showHistory = false }, title = { Text("Operation history") },
         text = {
             if (history.isEmpty()) Text("No recorded operations.")

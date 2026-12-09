@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — configuration transfer lifecycle
+
+**D22-CONFIG-01 (medium; source corrected, runtime pending):** configuration read/export jobs and import preview lived in a composition scope. Activity recreation could cancel writing a chosen document or discard reviewed input; an import callback could update obsolete Activity theme state. Retain one session in the Activity ViewModel with bounded strict existing JSON read and explicit user-picked export, picker-in-flight exclusion, state/result and preview through transient recreation. No URI/grant/draft persisted, no replay after process death. Import remains explicit additive Room merge; appearance applies through retained owner after successful Room result. Export failure does not promise the external file is intact. Existing native Settings method now uses a synthetic cache JSON to check decoder/actual dialog recreation, same VM state and Cancel leaves appearance unchanged; no claim of native SAF picker execution. Confirm real SAF cancel/export/read failure, process death, theme and accessibility at integrated/independent gate. No new method identity or dependency.
+
 D22-CONSENT-01 targeted host evidence: exact Git blob `c52884f10beb7afe5557244acf8d2658ce393d47` at `f91a4b35c6e3e5106b8c3f861453f17aa2eb8bbc` compiled using local `kotlinc ConsentBatch.kt Check.kt -include-runtime -d check.jar`; `java -jar check.jar` returned `PASS 24 standalone Kotlin assertions`. Local harness checked valid reordered and exact set, missing/duplicate/locked rows, contradictory trash destination, bounds, malformed digest and pack/unpack/equality for 1, 2, 100, 2000 digests. Not the full project Gradle/JUnit suite; provider/VM/Compose integration and Android evidence still NOT_RUN.
 
 ## 2026-12-09 — consent boundary and refusal handling
