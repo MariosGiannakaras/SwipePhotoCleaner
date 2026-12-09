@@ -26,7 +26,7 @@ internal fun effectiveGalleryDate(captureMs: Long?, modifiedMs: Long?): Long? =
 
 internal enum class CaptureEvidenceSource(val reliable: Boolean) {
     EXIF_ORIGINAL(true), VIDEO_ORIGINAL(true), CORROBORATED_ORIGINAL(true),
-    FILENAME(false), XMP_UNVERIFIED(false), IMPORT_OR_MODIFIED(false)
+    FILENAME(false), VIDEO_CONTAINER_DATE(false), XMP_UNVERIFIED(false), IMPORT_OR_MODIFIED(false)
 }
 
 /** A missing offset or missing time stays missing; do not manufacture midnight.

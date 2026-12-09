@@ -1,0 +1,111 @@
+package com.marios.swipephotocleaner.data
+
+import android.content.Context
+import android.media.MediaMetadataRetriever
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import androidx.exifinterface.media.ExifInterface
+import com.marios.swipephotocleaner.core.CaptureEvidence
+import com.marios.swipephotocleaner.core.DateRepairAssessment
+import com.marios.swipephotocleaner.core.DateRepairScope
+import com.marios.swipephotocleaner.core.MediaKind
+import com.marios.swipephotocleaner.core.assessCaptureDay
+import com.marios.swipephotocleaner.core.effectiveGalleryDate
+import com.marios.swipephotocleaner.core.filenameCaptureHint
+import com.marios.swipephotocleaner.core.parseContainerDate
+import com.marios.swipephotocleaner.core.parseExifCapture
+import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+
+internal enum class DateMetadataStatus { READ, UNAVAILABLE, STALE }
+internal data class DateRepairRow(
+    val photo: GalleryPhoto, val effectiveMs: Long?, val evidence: List<CaptureEvidence>,
+    val assessment: DateRepairAssessment?, val status: DateMetadataStatus
+)
+internal data class DateRepairScan(
+    val rows: List<DateRepairRow>, val excludedOutsideRange: Int, val excludedUndated: Int,
+    val zone: ZoneId
+)
+
+/** Scope the expensive reads before touching any file. Caller supplies the
+ * accessible album snapshot; this reader does not bypass catalog permissions.
+ * No grants, mutations, metadata persistence, or location parsing. */
+internal class DateRepairReader(private val context: Context) {
+    private val catalog = MediaCatalog(context)
+    suspend fun scan(photos: List<GalleryPhoto>, scope: DateRepairScope, zone: ZoneId,
+                     progress: (done: Int, total: Int) -> Unit): DateRepairScan =
+        withContext(Dispatchers.IO) {
+            val job = currentCoroutineContext()
+            require(photos.map { it.uri }.distinct().size == photos.size) { "Duplicate scan input" }
+            val candidates = ArrayList<Pair<GalleryPhoto, Long?>>()
+            var outside = 0
+            var undated = 0
+            for (photo in photos) {
+                job.ensureActive()
+                val effective = effectiveGalleryDate(photo.captureMs, photo.modifiedMs)
+                if (scope.includes(effective, zone)) candidates += photo to effective
+                else if (effective == null) undated++ else outside++
+            }
+            val rows = ArrayList<DateRepairRow>(candidates.size)
+            progress(0, candidates.size)
+            for ((index, item) in candidates.withIndex()) {
+                job.ensureActive()
+                val (photo, effective) = item
+                val row = try {
+                    if (!catalog.matchesCurrent(photo)) stale(photo, effective)
+                    else {
+                        val evidence = readMetadata(photo) + listOfNotNull(filenameCaptureHint(photo.name))
+                        job.ensureActive()
+                        if (!catalog.matchesCurrent(photo)) stale(photo, effective)
+                        else DateRepairRow(photo, effective, evidence,
+                            assessCaptureDay(effective, evidence, zone), DateMetadataStatus.READ)
+                    }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) {
+                    DateRepairRow(photo, effective, emptyList(), null, DateMetadataStatus.UNAVAILABLE)
+                }
+                rows += row
+                progress(index + 1, candidates.size)
+            }
+            job.ensureActive()
+            DateRepairScan(rows, outside, undated, zone)
+        }
+
+    private fun stale(photo: GalleryPhoto, effective: Long?) =
+        DateRepairRow(photo, effective, emptyList(), null, DateMetadataStatus.STALE)
+
+    private fun readMetadata(photo: GalleryPhoto): List<CaptureEvidence> {
+        val resolver = context.contentResolver
+        // Request original media FORMAT without requiring unredacted location.
+        // EXIF date fields are not location metadata. Never read GPS tags.
+        val asset = if (Build.VERSION.SDK_INT >= 31) {
+            val options = Bundle().apply { putBoolean(MediaStore.EXTRA_ACCEPT_ORIGINAL_MEDIA_FORMAT, true) }
+            resolver.openTypedAssetFileDescriptor(photo.uri, "*/*", options)
+        } else resolver.openAssetFileDescriptor(photo.uri, "r")
+        return requireNotNull(asset) { "Media descriptor unavailable" }.use { descriptor ->
+            if (photo.kind == MediaKind.VIDEO) {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    if (descriptor.length >= 0L)
+                        retriever.setDataSource(descriptor.fileDescriptor, descriptor.startOffset, descriptor.length)
+                    else {
+                        require(descriptor.startOffset == 0L)
+                        retriever.setDataSource(descriptor.fileDescriptor)
+                    }
+                    listOfNotNull(parseContainerDate(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)))
+                } finally { retriever.release() }
+            } else descriptor.createInputStream().use { input ->
+                val exif = ExifInterface(input)
+                listOfNotNull(parseExifCapture(
+                    exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL),
+                    exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL),
+                    exif.getAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL)))
+            }
+        }
+    }
+}
