@@ -55,6 +55,25 @@ class GroupedPhotosRobolectricTest {
         assertEquals(listOf(a, a2), pair.previewPhotos)
         assertEquals(pair.exactSets.size, pair.previewPhotos.size)
         assertFalse(pair.previewPhotos.any { it == c || it == similarOnly || it == unrelated })
+        val exact = exactDuplicateSets(groups)
+        assertEquals(2, exact.size)
+        assertEquals(setOf(a, b, c, a2, b2), exact.flatMap { it.copies }.toSet())
+        val priority = requireNotNull(duplicatePriorityPlan(exact,
+            listOf(DuplicateAlbum(b.volume, b.path), DuplicateAlbum(a.volume, a.path))))
+        assertEquals(setOf(b, b2), priority.decisions.filterValues { it == "keep" }.keys)
+        assertEquals(setOf(a, a2, c), priority.decisions.filterValues { it == "trash" }.keys)
+        assertEquals(3, priority.trashCount)
+        assertEquals(300L, priority.reclaimableBytes)
+        assertNull(duplicatePriorityPlan(exact, listOf(DuplicateAlbum(a.volume, "Pictures/Other/"))))
+        assertTrue(runCatching { DuplicateKeepPlan(exact, setOf(a.uri.toString())) }.isFailure)
+        assertTrue(runCatching { duplicatePriorityPlan(exact + exact.first(), listOf(DuplicateAlbum(b.volume, b.path))) }.isFailure)
+        val sameFolder = ExactDuplicateSet(listOf(a, a2))
+        assertNull(duplicatePriorityPlan(listOf(sameFolder), listOf(DuplicateAlbum(a.volume, a.path))))
+        val oneKept = DuplicateKeepPlan(listOf(sameFolder), setOf(a.uri.toString()))
+        assertEquals(mapOf(a to "keep", a2 to "trash"), oneKept.decisions)
+        val stale = SimilarityGroup(SimilarityKind.EXACT, listOf(a, b),
+            exactSets = listOf(setOf(a.uri.toString(), b.uri.toString(), c.uri.toString())))
+        assertTrue(exactDuplicateSets(listOf(stale)).isEmpty())
         for (first in listOf(false,true)) for (second in listOf(false,true)) {
             val decisions = pair.decisions(first,second)
             assertEquals(setOf(a,b,a2,b2), decisions.keys)
@@ -74,5 +93,9 @@ class GroupedPhotosRobolectricTest {
         assertEquals(setOf("card", "external_primary"), setOf(pair.first.volume, pair.second.volume))
         assertEquals(3, pair.photos.size)
         assertEquals(listOf(b), pair.previewPhotos)
+        val set = ExactDuplicateSet(listOf(a, b, sameAlbum))
+        val keepPrimary = requireNotNull(duplicatePriorityPlan(listOf(set), listOf(DuplicateAlbum(a.volume, a.path))))
+        assertEquals(setOf(a, sameAlbum), keepPrimary.decisions.filterValues { it == "keep" }.keys)
+        assertEquals(setOf(b), keepPrimary.decisions.filterValues { it == "trash" }.keys)
     }
 }

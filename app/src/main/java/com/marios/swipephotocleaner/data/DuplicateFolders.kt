@@ -7,6 +7,76 @@ data class DuplicateAlbum(val volume: String, val path: String) : Comparable<Dup
         compareValuesBy(this, other, DuplicateAlbum::volume, DuplicateAlbum::path)
 }
 
+/** Canonical full-content set. A representative is presentation only; decisions
+ * always address the original copies by exact provider identity. */
+data class ExactDuplicateSet(val copies: List<GalleryPhoto>) {
+    init {
+        require(copies.size >= 2 && copies.map { it.uri }.distinct().size == copies.size)
+        require(copies.all { it.sizeKnown && it.size > 0L && it.size == copies.first().size })
+    }
+    val cover: GalleryPhoto = copies.minByOrNull { it.uri.toString() }!!
+    val albums: Map<DuplicateAlbum, List<GalleryPhoto>> =
+        copies.groupBy { DuplicateAlbum(it.volume, it.path) }
+}
+
+/** Extract only complete verified atoms, never visually similar neighbors.
+ * A stale/incomplete atom is omitted rather than silently narrowing its scope.
+ * Overlapping atoms fail closed instead of allowing contradictory decisions. */
+fun exactDuplicateSets(groups: List<SimilarityGroup>): List<ExactDuplicateSet> {
+    val result = mutableListOf<ExactDuplicateSet>()
+    val seen = hashSetOf<String>()
+    for (group in groups) {
+        val byUri = group.photos.associateBy { it.uri.toString() }
+        for (atom in group.exactSets) {
+            val copies = atom.mapNotNull(byUri::get)
+            if (copies.size < 2 || copies.size != atom.size) continue
+            val exact = ExactDuplicateSet(copies.sortedBy { it.uri.toString() })
+            require(atom.all { seen.add(it) }) { "Overlapping exact sets" }
+            result += exact
+        }
+    }
+    return result.sortedBy { it.cover.uri.toString() }
+}
+
+/** Explicit, reviewable proposal only; this does not write Room or media.
+ * Every touched set must keep at least one copy, and every URI appears once. */
+class DuplicateKeepPlan(val sets: List<ExactDuplicateSet>, val keepUris: Set<String>) {
+    private val photos = sets.flatMap { it.copies }
+    init {
+        val uris = photos.map { it.uri.toString() }.toSet()
+        require(sets.isNotEmpty() && uris.size == photos.size && keepUris.all { it in uris })
+        require(sets.all { set -> set.copies.any { it.uri.toString() in keepUris } })
+    }
+    val decisions: Map<GalleryPhoto, String> = photos.associateWith {
+        if (it.uri.toString() in keepUris) "keep" else "trash"
+    }
+    val trashCount: Int = decisions.values.count { it == "trash" }
+    val reclaimableBytes: Long = decisions.entries.fold(0L) { total, (photo, action) ->
+        if (action != "trash") total else if (Long.MAX_VALUE - total < photo.size) Long.MAX_VALUE else total + photo.size
+    }
+}
+
+/** Resolve folder priority once per content set. Keep all copies in the first
+ * ranked folder present in that set, propose trash for its other copies only.
+ * Sets with no ranked folder or no other-folder copies remain untouched.
+ * Same-folder duplicate selection is explicit by-file, not an implicit tie-break. */
+fun duplicatePriorityPlan(sets: List<ExactDuplicateSet>, priority: List<DuplicateAlbum>): DuplicateKeepPlan? {
+    require(priority.distinct().size == priority.size)
+    val allUris = sets.flatMap { set -> set.copies.map { it.uri } }
+    require(allUris.distinct().size == allUris.size) { "Overlapping exact sets" }
+    val ranks = priority.withIndex().associate { it.value to it.index }
+    val chosen = mutableListOf<ExactDuplicateSet>()
+    val keep = linkedSetOf<String>()
+    for (set in sets) {
+        val winner = set.albums.keys.filter { it in ranks }.minByOrNull { ranks.getValue(it) } ?: continue
+        val winners = set.albums.getValue(winner)
+        if (winners.size == set.copies.size) continue
+        chosen += set
+        keep += winners.map { it.uri.toString() }
+    }
+    return if (chosen.isEmpty()) null else DuplicateKeepPlan(chosen, keep)
+}
+
 data class DuplicateFolderPair(
     val first: DuplicateAlbum,
     val second: DuplicateAlbum,
