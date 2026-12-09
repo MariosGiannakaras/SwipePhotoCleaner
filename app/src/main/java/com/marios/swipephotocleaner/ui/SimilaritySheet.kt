@@ -116,6 +116,8 @@ internal class SimilaritySession(val scope: CoroutineScope? = null) {
         matches.invalidateAccess(photo, video, original)
         duplicates.invalidateAccess(photo, video, original)
     }
+    var scopeRevision by mutableLongStateOf(0L)
+        private set
     var category: SimilarityKind? = null
     var duplicateByFile: Boolean = true
     var index: Int = 0
@@ -127,6 +129,10 @@ internal class SimilaritySession(val scope: CoroutineScope? = null) {
     fun closePreview() { preview = null; previewSession.clear() }
     fun closeComparison() { comparing = null; comparisonView.clear() }
     fun invalidateScope() {
+        // A distinct explicit scope can contain exactly the same files. In
+        // that case the composition's input key is equal, so invalidate the
+        // effect generation too rather than leave an idle progress surface.
+        scopeRevision++
         matches.reset(); duplicates.reset(); index = 0; offset = 0
         closeComparison(); closePreview()
     }
@@ -266,7 +272,7 @@ internal fun SimilaritySheet(
         SimilarityKind.DUPLICATE_FOLDERS -> availableDuplicates
         else -> available
     }
-    LaunchedEffect(duplicateKey, duplicateAttempt, foreground, kind == SimilarityKind.DUPLICATE_FOLDERS) {
+    LaunchedEffect(duplicateKey, duplicateAttempt, interaction.scopeRevision, foreground, kind == SimilarityKind.DUPLICATE_FOLDERS) {
         if (!foreground || kind != SimilarityKind.DUPLICATE_FOLDERS) return@LaunchedEffect
         val app = context.applicationContext
         val frozen = duplicateInput.toList()
@@ -290,7 +296,7 @@ internal fun SimilaritySheet(
     // Start only from a foreground, verified gallery; the retained job can
     // finish while the Activity is stopped or its gallery is being refreshed.
     val matching = kind != SimilarityKind.BURST && kind != SimilarityKind.DUPLICATE_FOLDERS
-    LaunchedEffect(matchKey, attempt, foreground, matching) {
+    LaunchedEffect(matchKey, attempt, interaction.scopeRevision, foreground, matching) {
         if (!foreground || !matching) return@LaunchedEffect
         val app = context.applicationContext
         val frozen = photos.toList()

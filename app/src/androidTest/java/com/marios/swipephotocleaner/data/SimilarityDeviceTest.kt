@@ -557,6 +557,11 @@ class SimilarityDeviceTest {
                     val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
                     assertSame(owner, vm)
                     assertEquals(1, scan.progress ?: -1)
+                    // Explicitly changed scope may still contain identical
+                    // media; its effect revision must be distinct anyway.
+                    val before = vm.compareSession.scopeRevision
+                    vm.compareSession.invalidateScope()
+                    assertEquals(before + 1, vm.compareSession.scopeRevision)
                     scan.start(requireNotNull(vm.compareSession.scope), key, 0) { starts++; "incorrect restart" }
                     assertEquals(1, starts)
                 }

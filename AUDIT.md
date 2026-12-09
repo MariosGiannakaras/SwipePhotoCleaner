@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — equal-member explicit filter restart guard
+
+D22-SCAN-01 follow-up: a different explicit date/album filter can produce an equal ScanInput set. Without an explicit restart generation, invalidateScope would clear the result and cancel the job while the unchanged LaunchedEffect key could leave progress idle. Both scan effects now observe a scope revision incremented by explicit invalidation; ordinary identical input/resume is unchanged. Existing lifecycle test checks revision; add actual same-membership UI/scan observation before full acceptance. Source corrected, runtime pending.
+
 ## 2026-12-09 — retained scan scope invalidation
 
 **D22-SCAN-01 (actionable medium; source corrected, runtime pending).** The retained start guard correctly preserved exact input through lifecycle changes, but only the currently active scan category invoked start; the inactive category could keep hashing/embedding obsolete inputs when a scope changed. A standalone filter applied while gallery readiness was temporarily false also did not immediately cancel. Invalidate both current verified keys irrespective of category; explicit changed album/date scope resets both jobs/results and inspection state without touching media or Room. Verified fewer-than-two scope drops retained old results. Keep equal input and transient not-ready refresh behavior; never promise process-death survival. Existing native lifecycle test now observes matching-key retention, actual cancellation on mismatch and absence of stale result. Reconcile actual gallery/filter transitions, inactive category, permission loss and new result with exact source CI; this finding alone is not full scan or app audit closure.
