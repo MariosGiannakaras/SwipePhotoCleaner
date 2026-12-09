@@ -663,6 +663,82 @@ class MediaStoreDeviceTest {
             assertEquals("Foreign test JPEG must be removed by its creator",
                 1, cleaned.getInt("deleted"))
         }
+        verifySpecialMediaWriteConsent(fixture)
+    }
+
+    /** Even with the optional AppOp, the exact production preflight and an
+     * actual Android write result remain mandatory. No fake consent; the
+     * provider's own UI may still be necessary on this API/OEM. */
+    private suspend fun verifySpecialMediaWriteConsent(fixture: Uri) {
+        if (android.os.Build.VERSION.SDK_INT < 31) return
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val packageName = context.packageName
+        assertFalse("Normal consent tests must not inherit special access", MediaStore.canManageMedia(context))
+        val created = requireNotNull(resolver.call(fixture, "create", null, null))
+        val photo = Uri.parse(requireNotNull(created.getString("uri")))
+        fun mode(value: String) {
+            val result = device.executeShellCommand("cmd appops set $packageName MANAGE_MEDIA $value").trim()
+            assertTrue("Cannot change disposable MANAGE_MEDIA AppOp: $result", result.isEmpty())
+        }
+        suspend fun awaitGrant(expected: Boolean) = kotlinx.coroutines.withTimeout(10_000) {
+            while (MediaStore.canManageMedia(context) != expected) kotlinx.coroutines.delay(50)
+        }
+        try {
+            val owner = requireNotNull(resolver.query(photo,
+                arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME), null, null, null)).use {
+                check(it.moveToFirst())
+                it.getString(0)
+            }
+            assertEquals(fixture.authority, owner)
+            val queued = decision(photo)
+            val prior = metadata(photo)
+            val originalHash = hash(photo)
+            db.dao().savePending(queued)
+            val operations = MediaOperations(context, db.dao())
+            mode("allow")
+            awaitGrant(true)
+            // Special access cannot waive stale/invalid source identity.
+            val rejected = runCatching {
+                operations.prepareConsentRequest(listOf(queued.copy(originalName = "stale-name.jpg")),
+                    false, destination)
+            }.exceptionOrNull()
+            assertNotNull("Stale source must fail before native request", rejected)
+            assertEquals(queued, db.dao().pendingFor(photo.toString()))
+            assertEquals(prior, metadata(photo))
+            assertEquals(originalHash, hash(photo))
+
+            val request = operations.prepareConsentRequest(listOf(queued), false, destination)
+            assertEquals(queued, db.dao().pendingFor(photo.toString()))
+            assertEquals(prior, metadata(photo))
+            // A real result may arrive without a sheet. If Android does show a
+            // sheet, approve only the actual visible system action for this
+            // isolated synthetic photo. The result is never synthesized.
+            val result = confirmSystemDialog(request.intentSender, approve = true, allowImmediateResult = true)
+            assertEquals(Activity.RESULT_OK, result)
+            assertEquals(queued, db.dao().pendingFor(photo.toString()))
+            assertEquals(prior, metadata(photo))
+            assertEquals(originalHash, hash(photo))
+            val outcome = operations.executeAfterConsent(listOf(queued), false)
+            assertEquals("Special-access move failed: ${outcome.lastError}", 1, outcome.completed)
+            assertNull(outcome.lastError)
+            assertNull(db.dao().pendingFor(photo.toString()))
+            assertEquals(destination, metadata(photo).path)
+            assertEquals(prior.name, metadata(photo).name)
+            assertEquals(prior.size, metadata(photo).size)
+            assertEquals(originalHash, hash(photo))
+            Log.i("SPC_CONSENT_STATE", "SPC_SPECIAL_MEDIA_ACTUAL_WRITE_RESULT_PASS")
+        } finally {
+            // Always return to normal confirmation policy before the other
+            // test cases. The separate owner alone cleans up synthetic media.
+            try {
+                mode("default")
+                awaitGrant(false)
+            } finally {
+                db.dao().removePending(listOf(photo.toString()))
+                val cleaned = requireNotNull(resolver.call(fixture, "cleanup", photo.toString(), null))
+                assertEquals(1, cleaned.getInt("deleted"))
+            }
+        }
     }
 
     @Test fun foreignOwnerTwoOfThreeWriteConsentMovesOnlyApprovedSubset() = runBlocking {
@@ -3980,7 +4056,8 @@ class MediaStoreDeviceTest {
         return "foreground=$foreground; buttons=$buttons; labels=$labels"
     }
 
-    private fun confirmSystemDialog(sender: IntentSender, approve: Boolean, evidence: String? = null): Int {
+    private fun confirmSystemDialog(sender: IntentSender, approve: Boolean, evidence: String? = null,
+        allowImmediateResult: Boolean = false): Int {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         ConsentProbeActivity.results.clear()
         // launch(Class) can resolve against the separate .test APK package under
@@ -3991,6 +4068,27 @@ class MediaStoreDeviceTest {
         try {
             scenario.onActivity { activity -> activity.ask(sender) }
             val desired = if (approve) "button1" else "button2"
+            if (allowImmediateResult) {
+                require(approve && evidence == null)
+                val deadline = SystemClock.uptimeMillis() + 20_000
+                while (SystemClock.uptimeMillis() < deadline) {
+                    ConsentProbeActivity.results.poll()?.let {
+                        Log.i("SPC_CONSENT_STATE", "SPC_SPECIAL_MEDIA_RESULT_WITHOUT_OBSERVED_SHEET")
+                        return it
+                    }
+                    val actual = device.findObject(By.res("android", desired))
+                        ?: device.findObject(By.text("Allow"))
+                    if (actual != null && device.currentPackageName != context.packageName && actual.isEnabled) {
+                        actual.click()
+                        Log.i("SPC_CONSENT_STATE", "SPC_SPECIAL_MEDIA_ACTUAL_SHEET_APPROVED")
+                        return requireNotNull(ConsentProbeActivity.results.poll(18, TimeUnit.SECONDS)) {
+                            "No Android result after special-access system approval; " + foregroundSnapshot(device)
+                        }
+                    }
+                    SystemClock.sleep(100)
+                }
+                throw AssertionError("Neither actual Android result nor consent sheet observed; " + foregroundSnapshot(device))
+            }
             val button = device.wait(Until.findObject(By.res("android", desired)), 12_000)
                 ?: device.wait(Until.findObject(By.text(if (approve) "Allow" else "Cancel")), 4_000)
                 ?: device.wait(Until.findObject(By.text(if (approve) "Move to trash" else "Don't allow")), 4_000)
