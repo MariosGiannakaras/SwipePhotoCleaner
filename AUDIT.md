@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D22-CI-230-RESULT — exact provider fixture synchronization
+
+Actual run #230 (48408075485), exact 41ebfa706ef541e2613ae1c3fc48f6749df8a95a: host, compilation/lint, 218/218 JVM PASS; ordinary 41/42, extra 31/31, motion 1/1, all nine recovery stages PASS. Both previously failing background Move/Trash native history checks now PASS. Only A05 MediaPerformanceDeviceTest failed, line 240, expected READ but got STALE for synthetic JPEG edited after publication. A05 provider/decode/verified move metrics were emitted before this failure; A05 overall FAIL and ordinary official screenshot stage NOT_RUN. Production reader rejects exact provider identity mismatch before or after metadata reads; logs do not establish which check or field changed. The fixture waited for only one matching catalog query after post-publication EXIF editing, leaving a plausible asynchronous reindexing race. Require bounded 1.5s unchanged coherent exact row observation within 15s before one read-only scan, independent of indexed date/result; no scan/repair retries, no production safety change. Add explicit stale-generation reader rejection with no evidence/assessment, unchanged original bytes, bounded synthetic-only revision and outcome logging; capture dedicated fixture tag in existing CI trace without altering performance parser or motion evidence. Source-only correction until exact integrated rerun. M05/M06/M07 pending; no APK. Date Repair issue #1 remains open.
+
 ## D22-HEADER-CORRECTION-DISPATCH — exact candidate
 
 Verified four exact corrected Kotlin blobs on 41ebfa706ef541e2613ae1c3fc48f6749df8a95a, identical affected native test method inventories (55 + 1), fixed header/list tag linkage and exact singular review text. Compared ci-emulator 2 ahead/0 behind with only four Kotlin files and AUDIT/STATUS changed. No open PRs, active or queued runs at preflight. Nonforce expected-head update succeeded; branch read verified exact candidate. Screenshots run #230 (48408075485) observed in_progress; conclusion pending. Fresh compile and integrated validation pending. No APK.

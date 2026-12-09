@@ -205,16 +205,37 @@ class MediaPerformanceDeviceTest {
         val zone = ZoneOffset.UTC
         val expected = Instant.parse("2020-07-01T22:30:00.125Z").toEpochMilli()
         val reader = DateRepairReader(context)
-        // Allow a provider observer to finish publishing a coherent row;
-        // never retry a scanner request or wait for a preferred repair result.
-        val photo = withTimeout(10_000L) {
-            var current = catalog.loadPhotos().single { it.uri == uri }
-            while (!catalog.matchesCurrent(current)) {
-                delay(100)
-                current = catalog.loadPhotos().single { it.uri == uri }
+        // The test's post-publication EXIF write can schedule asynchronous
+        // provider reindexing after descriptor close. One matching query is
+        // not quiescence. Observe an unchanged exact row over a bounded
+        // quiet interval before starting the single read-only scan; accept
+        // either indexed date, never wait for a preferred repair outcome.
+        fun revision(photo: GalleryPhoto): String =
+            "generation=${photo.generation} added=${photo.addedGeneration} " +
+                "capture=${photo.captureMs} modified=${photo.modifiedMs} size=${photo.size}"
+        val photo = withTimeout(15_000L) {
+            var previous: GalleryPhoto? = null
+            var stableSince = 0L
+            var settled: GalleryPhoto? = null
+            while (settled == null) {
+                val current = catalog.loadPhotos().single { it.uri == uri }
+                val coherent = catalog.matchesCurrent(current)
+                val now = SystemClock.elapsedRealtime()
+                if (!coherent || current != previous) {
+                    if (current != previous) {
+                        Log.i("SPC_DATE_REPAIR_FIXTURE", "row revision: ${revision(current)} coherent=$coherent")
+                    }
+                    previous = if (coherent) current else null
+                    stableSince = now
+                } else if (now - stableSince >= 1_500L) {
+                    settled = current
+                }
+                if (settled == null) delay(100)
             }
-            current
+            requireNotNull(settled)
         }
+        Log.i("SPC_DATE_REPAIR_FIXTURE", "settled: ${revision(photo)}")
+        assertArrayEquals(originalBytes, digest(uri))
         val day = Instant.ofEpochMilli(requireNotNull(
             com.marios.swipephotocleaner.core.effectiveGalleryDate(photo.captureMs, photo.modifiedMs)))
             .atZone(zone).toLocalDate()
@@ -237,12 +258,26 @@ class MediaPerformanceDeviceTest {
             assertTrue(done in 0..total)
         }
         val row = scan.rows.single()
-        assertEquals(DateMetadataStatus.READ, row.status)
+        if (row.status != DateMetadataStatus.READ) {
+            val current = catalog.loadPhotos().singleOrNull { it.uri == uri }
+            Log.i("SPC_DATE_REPAIR_FIXTURE",
+                "scan status=${row.status} before=${revision(photo)} after=${current?.let(::revision)} " +
+                    "sameRow=${current == photo} currentMatches=${catalog.matchesCurrent(photo)}")
+        }
+        assertEquals("Single scan must read the settled exact provider row", DateMetadataStatus.READ, row.status)
         assertEquals(photo, row.photo)
         assertEquals(0, scan.excludedOutsideRange)
         val capture = row.evidence.single { it.source == CaptureEvidenceSource.EXIF_ORIGINAL }
         assertEquals(Instant.ofEpochMilli(expected), capture.instant)
         assertEquals(LocalDate.parse("2020-07-01"), capture.day)
+        // Explicitly prove the reader still refuses a stale snapshot; the
+        // fixture readiness observation must never weaken production checks.
+        val staleSnapshot = photo.copy(generation = if (photo.generation == 1L) 2L else 1L)
+        val staleRead = reader.scan(listOf(staleSnapshot), DateRepairScope(), zone) { _, _ -> }.rows.single()
+        assertEquals(DateMetadataStatus.STALE, staleRead.status)
+        assertTrue(staleRead.evidence.isEmpty())
+        assertNull(staleRead.assessment)
+        assertArrayEquals(originalBytes, digest(uri))
         val engine = DateRepairIndexRefresh(context)
         val actualTarget = indexRefreshTarget(row.assessment, row.xmpIncomplete)
         val owner = requireNotNull(MediaBatchRuntime.reserveIndexRefresh())
@@ -308,7 +343,7 @@ class MediaPerformanceDeviceTest {
         }
         // This is an outcome marker, not a promise of actual index correction.
         val requestBoundaryReached = result !in setOf(IndexRefreshResult.NOT_ELIGIBLE, IndexRefreshResult.STALE_OR_UNAVAILABLE)
-        Log.i("SPC_DATE_REPAIR", "DATE_REPAIR_PROVIDER_FIXTURE eligible=${actualTarget != null} request_boundary=$requestBoundaryReached outcome=$result " +
+        Log.i("SPC_DATE_REPAIR_FIXTURE", "DATE_REPAIR_PROVIDER_FIXTURE eligible=${actualTarget != null} request_boundary=$requestBoundaryReached outcome=$result " +
             "before=${photo.captureMs} after=${after.captureMs} original=$expected bytes_unchanged=true")
     }
 }
