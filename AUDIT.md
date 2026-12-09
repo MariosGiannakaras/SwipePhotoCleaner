@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — #225 current-source intermediate build/JVM evidence
+
+Exact integrated source f4abad07f0a9792cc77dd8d6e4b467d1739bbc5f, [#225 primary job](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/48290878589/job/148257715572): Jobs API confirms successful host suites, compile/lint, merged release manifest, compiled AndroidJUnit method signatures, JVM 217 tests zero failures/errors/skips and inventory expected=217 actual=217 missing=0 unexpected=0 duplicates=0 integrity=PASS. M05 source evidence complete; native/recovery/motion/visual and fresh whole-app audit still pending. No audit gate status or D21 closure inferred from partial result.
+
 ## 2026-12-09 — CI #224 actual evidence and batched corrections
 
 [Run #224](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/48276872918), exact source bef84aef153069690f623614a64b42a540f84739. All four actual logs retrieved (148208831227 / 148208830597 / 148208831208 / 148208831424). Host suites, compile and lint succeeded; exact JVM 217/217, native 41/42 + 30/31 + 1/1 = 72/74, zero missing/extra/duplicate identities. All nine recovery stages PASS, including actual foreign original access denial/grant/metadata/video and separate externally revoked/regranted original-byte access marker. Swipe calibration/actual both directions PASS; independent launch INCOMPLETE. Partial capture inventory 71/86 primary and 61/63 extra; no current full visual PASS. D21-01 original access evidence achieved on this source; final current-source regression still required. D21-02 grouped JVM regression PASS on this source.
