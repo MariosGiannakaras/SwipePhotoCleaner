@@ -29,6 +29,7 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.marios.swipephotocleaner.MainActivity
 import com.marios.swipephotocleaner.core.FolderRules
+import com.marios.swipephotocleaner.core.ConsentBatch
 import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.ui.OrganizerViewModel
 import com.marios.swipephotocleaner.ui.Appearance
@@ -873,6 +874,19 @@ class MediaStoreDeviceTest {
                 val refusal = runCatching { operations.prepareTrashRequest(listOf(incomplete)) }.exceptionOrNull()
                 assertNotNull("Incomplete identity must reject before native trash consent", refusal)
                 assertTrue(refusal?.message.orEmpty().contains("metadata is incomplete"))
+                assertEquals(decision, db.dao().pendingFor(photo.toString()))
+                assertEquals(hashBefore, hash(photo))
+                assertFalse(isTrashed(photo))
+            }
+            // Rejection belongs to the provider preflight too, not only
+            // MainActivity or the ViewModel's selection guard.
+            for (invalid in listOf(listOf(decision, decision),
+                List(ConsentBatch.MAX_CONSENT_ITEMS + 1) { index ->
+                    decision.copy(photoUri = "content://media/external_primary/images/media/" + (Long.MAX_VALUE - index))
+                })) {
+                val refusal = runCatching { operations.prepareTrashRequest(invalid) }.exceptionOrNull()
+                assertTrue("Malformed batch must fail at selection validation",
+                    refusal is IllegalArgumentException && refusal.message.orEmpty().contains("Selection changed"))
                 assertEquals(decision, db.dao().pendingFor(photo.toString()))
                 assertEquals(hashBefore, hash(photo))
                 assertFalse(isTrashed(photo))

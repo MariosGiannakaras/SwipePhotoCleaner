@@ -52,7 +52,8 @@ object ConsentBatch {
 
     /** Bind consent to complete decision snapshots, not only URI/destination. */
     fun sameSnapshots(approved: Map<String, String>, current: Map<String, String>): Boolean =
-        isWithinLimit(approved.size) && approved == current && approved.values.all { it.length == 64 }
+        isWithinLimit(approved.size) && approved == current &&
+            approved.values.all { digest -> digest.length == DIGEST_BYTES * 2 && digest.all { it in HEX } }
 
     fun isUnchanged(
         approvedUris: Set<String>,
@@ -60,7 +61,8 @@ object ConsentBatch {
         approvedDestination: String?,
         current: List<ConsentRow>
     ): Boolean {
-        if (!isWithinLimit(approvedUris.size) || current.size != approvedUris.size) return false
+        if (!isWithinLimit(approvedUris.size) || current.size != approvedUris.size ||
+            (forTrash != (approvedDestination == null))) return false
         if (current.any { it.photoUri !in approvedUris ||
                 (it.operationState != "pending" && it.operationState != "failed") }) return false
         if (current.map { it.photoUri }.toSet() != approvedUris) return false

@@ -9,6 +9,8 @@ import android.os.Bundle
 import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
 import com.marios.swipephotocleaner.core.CollisionNames
+import com.marios.swipephotocleaner.core.ConsentBatch
+import com.marios.swipephotocleaner.core.ConsentRow
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.core.MediaSafety
 import com.marios.swipephotocleaner.core.QueuedMediaSource
@@ -133,10 +135,12 @@ class MediaOperations(
     suspend fun prepareConsentRequest(queue: List<PendingDecision>, trash: Boolean, destination: String?): PendingIntent =
         operationLock.withLock {
             withContext(Dispatchers.IO) {
-                require(queue.isNotEmpty() && (trash == (destination == null)) && queue.all {
-                    it.target == (if (trash) "trash" else "folder") && it.destinationPath == destination &&
-                        !it.operationLocked
-                }) { "Selection changed. Review it again." }
+                // The provider boundary independently rejects duplicate URIs,
+                // oversized batches, wrong destinations and locked rows before
+                // reading a single file or creating a native intent sender.
+                require(ConsentBatch.isUnchanged(queue.map { it.photoUri }.toSet(), trash, destination,
+                    queue.map { ConsentRow(it.photoUri, it.target, it.destinationPath, it.operationState) }
+                )) { "Selection changed or exceeds the Android batch limit. Review it again." }
                 for (entry in queue) {
                     val uri = Uri.parse(entry.photoUri)
                     val kind = mediaKindForUri(uri) ?: error("Invalid MediaStore row.")

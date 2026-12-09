@@ -66,6 +66,7 @@ class ConsentBatchTest {
         assertTrue(ConsentBatch.isUnchanged(uris, true, null, trash))
         assertFalse(ConsentBatch.isUnchanged(uris, true, null, listOf(one, trash.last())))
         assertFalse(ConsentBatch.isUnchanged(uris, false, "Pictures/Keep/", trash))
+        assertFalse(ConsentBatch.isUnchanged(uris, true, "Pictures/Keep/", trash))
     }
 
     @Test fun consentBatchLimitsEnforceOneTwoThousandAndRejectTwoThousandOne() {
@@ -97,5 +98,9 @@ class ConsentBatchTest {
         assertFalse(ConsentBatch.sameSnapshots(approved, mapOf("content://media/one" to "b".repeat(64))))
         assertFalse(ConsentBatch.sameSnapshots(approved, emptyMap()))
         assertFalse(ConsentBatch.sameSnapshots(emptyMap(), emptyMap()))
+        for (invalid in listOf("g".repeat(64), "A".repeat(64), "0".repeat(63), " ".repeat(64))) {
+            val malformed = mapOf("content://media/one" to invalid)
+            assertFalse(ConsentBatch.sameSnapshots(malformed, malformed))
+        }
     }
 }

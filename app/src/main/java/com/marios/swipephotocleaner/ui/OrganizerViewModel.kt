@@ -1165,7 +1165,10 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         prepareConsent(uris, true, null, fingerprints)
 
     suspend fun prepareConsent(uris: Set<String>, trash: Boolean, destination: String?, fingerprints: Map<String, String>): PendingIntent? {
-        if (uris.isEmpty() || !_working.compareAndSet(false, true)) return null
+        if (!ConsentBatch.isWithinLimit(uris.size) || !_working.compareAndSet(false, true)) {
+            report("Cannot request Android consent for this selection. Wait for the current operation or review the batch.")
+            return null
+        }
         try {
             return notifiedOperation(getApplication<Application>(), "Checking selected media",
                 { _: PendingIntent -> "Selection checked · waiting for Android result" }) {
@@ -1193,7 +1196,11 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun executeApproved(uris: Set<String>, isTrash: Boolean, approvedDestination: String?, fingerprints: Map<String, String>) {
-        if (uris.isEmpty() || _working.value) return
+        if (uris.isEmpty() || _working.value) {
+            report("Android returned a result, but the operation could not start. Review pending media; do not assume files are unchanged.")
+            if (isTrash) refreshPhotos()
+            return
+        }
         // Start while the approved Activity is visible, passing temporary URI
         // grants to a private service. No persistent job can replay a consent.
         val id = MediaBatchRuntime.launch(getApplication<Application>(), uris, isTrash, approvedDestination, fingerprints)
