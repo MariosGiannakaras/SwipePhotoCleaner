@@ -14,6 +14,39 @@ Field requests for notifications for every long operation and all-modal logical 
 
 Rescan finding: scanDuplicateFolders groups known positive sizes, hashes only repeated-size buckets, and reports candidates.size; different originals may share a size. Prior explicit retry reused catalog input. Source changes reset duplicate scan, invoke the existing fresh gallery callback in both routes and label candidates distinctly, with verification stage and empty-scope refresh. Existing native fixture progress assertion added; no compile or runtime evidence yet. Field count 24 may be correct candidates or stale metadata; cannot determine without device state. Regression must verify external changes, equal-length nonidentical files, no groups, exact results, unchanged permission/identity protections and no duplicate background job. No release gate changes.
 
+## 2026-12-09 — field modal inventory and disposition
+
+Reviewed app-authored AlertDialog/Dialog/ModalBottomSheet owners and associated native transitions. Decisions, not blanket modal removal:
+
+| Surface | Disposition |
+|---|---|
+| PairEditor discard draft; root editor access-gate exit | Retain: unsaved changes can be lost. Separate owner when editor unmounted. |
+| PairEditor remove pair/single | Retain exact consequences and pending preservation. |
+| Settings history | Retain bounded lazy read-only view. Old successful receipt removed from Home; history stays. |
+| Sort order | Replaced separate alert with submenu in existing local-decisions menu. |
+| Sort session summary | Retain on-demand detail and direct Review action. |
+| Sort cross-workflow/older Undo | Retain different scope/group and non-reversal warning. Ordinary in-scope Undo direct. |
+| Revisit kept/deferred and processed | Retain bounded lists with explicit individual choice. |
+| Review unavailable removal; archive unresolved | Retain metadata-only consequences, exact stale/locked/history guards. |
+| Review bulk Undo/Keep/queue trash | Retain exact selection and prior-decision warning; no physical work. |
+| Review filter | Retain draft/apply/cancel and scroll/keyboard. |
+| Review error details | Retain on-demand inspection/retry/archive. |
+| Review destination change | Retain exact selection/new destination review, scroll/IME corrected. |
+| Root Review physical move/trash | Retain one explicit app confirmation and actual Android request/result. MANAGE_MEDIA optional OS suppression. |
+| AlbumPreview single local correction | Retain previous/new action distinction and exact identity guard. |
+| Calendar range | Retain one scrollable date chooser, Apply/Cancel. |
+| Comparison local group decisions | One bounded lazy list instead of nested scroll, selection/action/overwrite notice, saving indicator; direct Review outcome. |
+| Exact file/priority plan | One bounded lazy list including full path and summary, last-copy guard. |
+| Duplicate folder-pair choice | Retain exact scope, path disclosure, canonical survivor guard, explicit acknowledgment for two-folder-only neither. |
+| Folder picker | Retain searchable full-screen picker; New folder inline form, Back/Cancel returns to picker. |
+| Source album chooser | Retain bottom sheet, draft selection and Apply; available counts. |
+| Similarity Sort sheet and A/B, exact photo preview | Retain contextual/full-screen inspection to avoid losing scope or zoom; no file mutations. |
+| Photo/video information and playback | Retain read-only sheet/full-screen viewer and safe access. |
+| Configuration transfer/import preview | Retain chooser and explicit import review; provider document permission/native picker separate. |
+| Native gallery/original access, special MANAGE_MEDIA, notifications, SAF, MediaStore intent sender | Platform-owned, no fabricated approval. |
+
+Native compact/large-font/keyboard/back/rotation and exact semantics checks required. No Android execution yet.
+
 ## 2026-12-09 — refresh, receipt and modal layout source checkpoint
 
 Explicit user gallery refresh and pending verification use delayed notification wrapper; automatic resume/observer refresh remains quiet. Old-process ordinary ongoing notifications are cleared on startup without deleting terminal or foreground service records. Match Rescan also invalidates catalog before restarting. Successful receipts not persistently displayed on Home; Review matches queue and actual destination including unified filter, running remains visible globally and completed success visible only during ephemeral result message. Sort order moved to existing menu; duplicate plan has one bounded scrollable list, including its summary, instead of squeezed nested weighted content; destination editor scrolls with IME; compact full path disclosure. Extended existing grouped Robolectric case with full canonical membership, blocked overlapping all-copy proposal, valid outside survivor and explicit pair-only compatibility. No test execution claimed. Full modal inventory and native verification pending.

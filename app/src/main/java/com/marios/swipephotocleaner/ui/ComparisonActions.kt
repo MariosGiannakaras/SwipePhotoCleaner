@@ -115,14 +115,14 @@ internal fun ComparisonActionDialog(
         title = { Text(if (success) "Local decision saved" else "Choose photo decisions") },
         text = {
             if (success) Text("${chosen.size} photos updated locally. No files have been changed.")
-            else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp).testTag("comparisonDecisionList"),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "selection") { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("${chosen.size} selected", Modifier.weight(1f))
                     TextButton(enabled = !busy && eligibleUris.isNotEmpty(), onClick = {
                         selected = if (selected.containsAll(eligibleUris)) emptySet() else eligibleUris
                     }) { Text("Select eligible") }
-                }
-                LazyColumn(Modifier.heightIn(max = 200.dp)) {
+                } }
                     items(photos.size, key = { photos[it].uri.toString() }) { index ->
                         val photo = photos[index]
                         val uri = photo.uri.toString()
@@ -136,7 +136,7 @@ internal fun ComparisonActionDialog(
                             }
                         }
                     }
-                }
+                item(key = "action") { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val choices = listOf("keep" to "Keep", "trash" to "Queue trash",
                     "folder" to "Queue folder", "defer" to "Defer")
                 Column {
@@ -160,6 +160,8 @@ internal fun ComparisonActionDialog(
                     Text("Confirming replaces the selected existing local decisions. It does not change files.")
                 Text("No media changes until you review a queue and approve the system operation.",
                     style = MaterialTheme.typography.bodySmall)
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                } }
             }
         },
         confirmButton = {

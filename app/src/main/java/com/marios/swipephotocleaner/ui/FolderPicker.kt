@@ -4,6 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -99,9 +101,15 @@ fun FolderPicker(
             else choose(path)
         }
     }
-    // A full-screen single-choice surface keeps the list searchable and
-    // leaves path creation in a separate, cancellable dialog.
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(
+    // New paths are entered in the same full-screen picker, not another window.
+    fun back() {
+        if (showNewFolder) {
+            focusManager.clearFocus(force = true)
+            keyboard?.hide()
+            showNewFolder = false
+        } else onClose()
+    }
+    Dialog(onDismissRequest = ::back, properties = DialogProperties(
         usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
       OrganizerFullscreenDialogBars()
       Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -109,10 +117,10 @@ fun FolderPicker(
             .safeDrawingPadding().imePadding().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                NavigateBackButton(onClose)
-                Text("Choose folder", style = MaterialTheme.typography.titleLarge,
+                NavigateBackButton(::back)
+                Text(if (showNewFolder) "New folder" else "Choose folder", style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f))
-                TextButton(onClick = {
+                if (!showNewFolder) TextButton(onClick = {
                     focusManager.clearFocus(force = true)
                     keyboard?.hide()
                     runCatching { browser.launch(null) }.onFailure {
@@ -124,6 +132,23 @@ fun FolderPicker(
                     Text("Browse")
                 }
             }
+            if (showNewFolder) {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(newFolder, { newFolder = it }, singleLine = true,
+                        label = { Text("Folder path") },
+                        placeholder = { Text("Pictures/Sorted") },
+                        modifier = Modifier.fillMaxWidth().testTag("folderPickerNew"))
+                    Text(if (exclusions) "Applies on all storage volumes." else "Same storage volume as the photo.",
+                        style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = ::back) { Text("Cancel") }
+                        Button(onClick = { FolderRules.normalize(newFolder)?.let { choose(it) } },
+                            enabled = FolderRules.normalize(newFolder) != null,
+                            modifier = Modifier.testTag("folderPickerUseNew")) { Text("Use folder") }
+                    }
+                }
+            } else {
             Text(if (exclusions) "Tap to include or exclude. Applies on all storage volumes."
                 else "Destinations are relative to each photo's current storage volume; no cross-volume moves.",
                 style = MaterialTheme.typography.bodySmall)
@@ -208,28 +233,8 @@ fun FolderPicker(
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(Modifier.width(8.dp)); Text("New folder")
             }
+            }
         }
-        if (showNewFolder) AlertDialog(
-            onDismissRequest = { showNewFolder = false },
-            title = { Text("New folder") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(newFolder, { newFolder = it }, singleLine = true,
-                        label = { Text("Folder path") },
-                        placeholder = { Text("Pictures/Sorted") },
-                        modifier = Modifier.fillMaxWidth().testTag("folderPickerNew"))
-                    Text(if (exclusions) "Applies on all storage volumes." else "Same storage volume as the photo.",
-                        style = MaterialTheme.typography.bodySmall)
-                }
-            },
-            dismissButton = { TextButton(onClick = { showNewFolder = false }) { Text("Cancel") } },
-            confirmButton = {
-                Button(onClick = { FolderRules.normalize(newFolder)?.let { choose(it) } },
-                    enabled = FolderRules.normalize(newFolder) != null,
-                    modifier = Modifier.testTag("folderPickerUseNew")) { Text("Use folder") }
-            },
-            modifier = Modifier.semantics { testTagsAsResourceId = true }
-        )
       }
     }
 }
