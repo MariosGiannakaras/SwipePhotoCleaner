@@ -49,7 +49,8 @@ internal fun DuplicateLocalSummary(copies: List<GalleryPhoto>, actions: Comparis
     Text("$kept Keep · $trash Pending trash · $other other/unclassified",
         style = MaterialTheme.typography.labelSmall)
     if (kept > 0 && kept + trash == copies.size)
-        Text("Locally resolved · trash not yet executed", style = MaterialTheme.typography.labelSmall)
+        Text(if (trash > 0) "Decisions complete · trash pending" else "All copies kept",
+            style = MaterialTheme.typography.labelSmall)
 }
 
 /** Compact overview: one actual thumbnail per exact content set. */
@@ -171,10 +172,14 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
         text = {
             val saved = savedPlan
             if (saved != null) Text("${saved.decisions.size - saved.trashCount} kept · ${saved.trashCount} queued for trash. No files changed.")
-            else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (priorityMode) Text("Rank folders to keep. Each matching file keeps its copies in the first ranked folder where it exists.",
-                    style = MaterialTheme.typography.bodySmall)
-                if (!priorityMode && covers.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().testTag("exactPlanPreviews"),
+            else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp).testTag("exactPlanList"),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (priorityMode) item(key = "priorityHelp") {
+                    Text("Rank folders to keep. Each matching file keeps its copies in the first ranked folder where it exists.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                if (!priorityMode && covers.isNotEmpty()) item(key = "previews") {
+                    LazyRow(Modifier.fillMaxWidth().testTag("exactPlanPreviews"),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(covers, key = { it.uri.toString() }) { photo ->
                         Box(Modifier.size(60.dp).clip(RoundedCornerShape(8.dp))
@@ -183,9 +188,8 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
                             GalleryImage(photo.uri, Modifier.fillMaxSize(), 256, ContentScale.Crop, photo)
                         }
                     }
+                    }
                 }
-                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 260.dp).testTag("exactPlanList"),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (priorityMode) {
                         items(priority + albums.filter { it !in priority }, key = { it.volume + ":" + it.path }) { album ->
                             val index = priority.indexOf(album)
@@ -195,9 +199,8 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
                                     failed = false
                                 }, modifier = Modifier.testTag("duplicatePriority:${album.volume}:${album.path}"))
                                 Column(Modifier.weight(1f)) {
-                                    Text(if (index >= 0) "${index + 1}. ${album.path}" else album.path,
-                                        style = MaterialTheme.typography.bodySmall)
-                                    Text(album.volume, style = MaterialTheme.typography.labelSmall)
+                                    DuplicateAlbumDetails(album, sets.sumOf { it.albums[album]?.size ?: 0 },
+                                        if (index >= 0) "${index + 1}. " else "")
                                 }
                                 if (index >= 0) {
                                     IconButton(onClick = { shift(album, -1) }, enabled = !busy && index > 0) {
@@ -255,7 +258,8 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
                             item(key = "divider:${album.volume}:${album.path}") { HorizontalDivider() }
                         }
                     }
-                }
+                item(key = "planSummary") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (plan == null) Text(if (priorityMode) "Choose a folder with matches in other folders."
                     else "Keep at least one copy.", color = if (priorityMode) MaterialTheme.colorScheme.onSurfaceVariant
                     else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -270,6 +274,8 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text("Trash requires separate Review and Android confirmation.", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
             }
         },
         confirmButton = {

@@ -22,8 +22,23 @@ import java.util.UUID
  * promise. Only a genuinely slow operation posts; each invocation has its
  * own identity. All notification state is confined to Main. */
 internal class OperationNotification(context: Context, private val title: String) {
+    companion object {
+        private val processPrefix = "operation:" + UUID.randomUUID() + ":"
+        /** A killed process cannot finish its ordinary progress record. Only
+         * retire old-process ongoing records, never completed results or the
+         * separate physical-operation foreground service. */
+        fun clearInterrupted(context: Context) {
+            runCatching {
+                val manager = context.getSystemService(NotificationManager::class.java) ?: return
+                manager.activeNotifications.filter {
+                    it.tag?.startsWith("operation:") == true && !it.tag.startsWith(processPrefix) &&
+                        it.notification.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0
+                }.forEach { manager.cancel(it.tag, it.id) }
+            }
+        }
+    }
     private val app = context.applicationContext
-    private val tag = "operation:" + UUID.randomUUID()
+    private val tag = processPrefix + UUID.randomUUID()
     private val manager get() = app.getSystemService(NotificationManager::class.java)
     private var visible = false
     private var finished = false
@@ -92,11 +107,11 @@ internal class OperationNotification(context: Context, private val title: String
  * Cancellation always retires the running notification. Does not swallow
  * operation failure or change the caller's existing transaction/guards. */
 internal suspend fun <T> notifiedOperation(context: Context, title: String,
-    completion: (T) -> String, work: suspend (OperationNotification) -> T): T =
+    completion: (T) -> String, enabled: Boolean = true, work: suspend (OperationNotification) -> T): T =
     withContext(Dispatchers.Main.immediate) {
         coroutineScope {
             val notice = OperationNotification(context, title)
-            val timer = launch { delay(1_500L); notice.show() }
+            val timer = if (enabled) launch { delay(1_500L); notice.show() } else null
             var terminal = "Operation failed"
             try {
                 val value = work(notice)
@@ -106,7 +121,7 @@ internal suspend fun <T> notifiedOperation(context: Context, title: String,
                 terminal = "Operation cancelled"
                 throw cancelled
             } finally {
-                timer.cancel()
+                timer?.cancel()
                 withContext(NonCancellable + Dispatchers.Main.immediate) { notice.finish(terminal) }
             }
         }

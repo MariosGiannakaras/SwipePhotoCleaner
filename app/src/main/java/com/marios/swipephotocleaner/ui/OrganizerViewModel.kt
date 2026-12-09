@@ -50,6 +50,7 @@ import com.marios.swipephotocleaner.data.SortProgress
 import com.marios.swipephotocleaner.data.preservesOtherCopies
 import com.marios.swipephotocleaner.data.notifiedOperation
 import com.marios.swipephotocleaner.data.localOperationResult
+import com.marios.swipephotocleaner.data.OperationNotification
 import com.marios.swipephotocleaner.data.QueueEditResult
 import com.marios.swipephotocleaner.data.MediaBatchRuntime
 import com.marios.swipephotocleaner.data.recoverableRoomRows
@@ -249,6 +250,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     init {
+        OperationNotification.clearInterrupted(application)
         val initialResultId = MediaBatchRuntime.result.value?.id
         viewModelScope.launch {
             MediaBatchRuntime.result.filterNotNull().collect { result ->
@@ -305,13 +307,20 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         false // Notification preferences must not block media operations.
     }
 
+    private var userRefreshRevision: Int? = null
+    fun markUserRefresh(revision: Int) { userRefreshRevision = revision }
+
     fun refreshPhotos(permissionRevision: Int = activePermissionRevision) {
         if (permissionRevision <= 0 || permissionRevision != permissionSequence.get()) return
         if (permissionRevision != activePermissionRevision) invalidatePhotos(permissionRevision)
         val generation = refreshGeneration.incrementAndGet()
         val batchRevision = MediaBatchRuntime.mediaRevision.value
         galleryRefresh?.cancel()
+        val userInitiated = userRefreshRevision == permissionRevision
+        userRefreshRevision = null
         galleryRefresh = viewModelScope.launch {
+            notifiedOperation(getApplication<Application>(), "Refreshing gallery",
+                { result: String -> result }, enabled = userInitiated) { notice ->
             try {
                 val app = getApplication<Application>()
                 val photoAccess = mediaReadAccess(app, MediaKind.PHOTO)
@@ -324,7 +333,9 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { emptyList<GalleryPhoto>() to true }
                 }
+                notice.progress("Reading photos")
                 val (images, photoFailed) = read(photoAccess, catalog::loadPhotos)
+                notice.progress("Reading videos")
                 val (videos, videoFailed) = read(videoAccess, catalog::loadVideos)
                 // MediaStore IDs are shared by collections in a volume. If an
                 // external type conversion races the separate queries, discard
@@ -340,21 +351,27 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 if (generation != refreshGeneration.get() ||
                     permissionRevision != permissionSequence.get() ||
-                    batchRevision != MediaBatchRuntime.mediaRevision.value) return@launch
+                    batchRevision != MediaBatchRuntime.mediaRevision.value) return@notifiedOperation "Gallery changed · refresh superseded"
                 _gallerySnapshot.value = readySnapshot
                 // Reconciliation must not turn a revoked provider into an empty gallery.
                 viewModelScope.launch {
                     try {
                         // Reconciliation must not resurrect a decision concurrently
                         // removed through Undo, Review or a system-approved batch.
+                        notifiedOperation(getApplication<Application>(), "Verifying pending media",
+                            { verified: Boolean -> if (verified) "Verification finished · review pending for unresolved items" else "Verification deferred" },
+                            enabled = userInitiated) {
                         queueLock.withLock {
                             // A returning Android trash dialog may already have
                             // changed MediaStore. Do not consume its exact rows
                             // before the approved callback can verify its batch.
-                            if (!_working.value)
+                            if (!_working.value) {
                                 operations.reconcileInterrupted { uri ->
                                     _working.value || uri in MediaBatchRuntime.awaitingConsent.value
                                 }
+                                true
+                            } else false
+                        }
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -363,6 +380,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                             (failure.message ?: "access error")
                     }
                 }
+                if (photoFailed || videoFailed) "Gallery refreshed with unavailable media"
+                else "${readySnapshot.photos.size} accessible items"
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -374,6 +393,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     _message.value = "Unable to read gallery: " +
                         (failure.message ?: "access error")
                 }
+                "Gallery refresh failed"
+            }
             }
         }
     }

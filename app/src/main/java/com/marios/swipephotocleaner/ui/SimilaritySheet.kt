@@ -217,9 +217,14 @@ internal fun SimilaritySheet(
     val duplicateProgress = duplicateScan.progress.takeIf { duplicateScan.input == duplicateKey } ?: (0 to 0)
     val duplicateFailed = duplicateScan.input == duplicateKey && duplicateScan.failed
     fun rescanDuplicates() {
+        onRefreshGallery()
         duplicateScan.reset()
         duplicateAttempt++
+    }
+    fun rescanMatches() {
         onRefreshGallery()
+        interaction.clear()
+        attempt++
     }
     val duplicateSets = remember(duplicateResult) { exactDuplicateSets(duplicateResult?.groups.orEmpty()) }
     val verifiedDuplicateMembers = remember(duplicateSets) {
@@ -380,7 +385,7 @@ internal fun SimilaritySheet(
                 // Independent byte scan, deliberately no image model.
             } else if (failed) {
                 Text("Unable to complete scan. Your photos and decisions are unchanged.")
-                TextButton(onClick = { interaction.clear(); attempt++ }) { Text("Retry scan") }
+                TextButton(onClick = { rescanMatches() }) { Text("Retry scan") }
             } else if (current == null) {
                 Text("${progress.stage} · ${progress.done} / ${progress.total}",
                     Modifier.organizerEntrance(progress.stage))
@@ -403,7 +408,7 @@ internal fun SimilaritySheet(
                     style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { interaction.clear(); attempt++ }) { Text("Rescan") }
+                    TextButton(onClick = { rescanMatches() }) { Text("Rescan") }
                     FilterChip(selected = showQuality, onClick = { showQuality = !showQuality },
                         label = { Text("Quality hints") })
                 }

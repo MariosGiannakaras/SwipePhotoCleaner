@@ -263,6 +263,12 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
         vm.invalidatePhotos(revision)
         permissionRefresh = revision
     }
+    fun refreshGalleryForUser() {
+        val revision = vm.nextPermissionRevision()
+        vm.markUserRefresh(revision)
+        vm.invalidatePhotos(revision)
+        permissionRefresh = revision
+    }
     val permissions = remember {
         when {
             Build.VERSION.SDK_INT >= 34 -> arrayOf(
@@ -714,7 +720,9 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onCompare = { duplicateEntry = false; route = "compare"; requestOperationNotifications() },
                                 onDuplicates = { duplicateEntry = true; route = "compare"; requestOperationNotifications() },
                                 progressKeys = progressKeys.orEmpty().toSet(),
-                                batchReceipt = batchReceipt,
+                                batchReceipt = batchReceipt?.takeIf {
+                                    it.status != "completed" || it.verified != it.total
+                                },
                                 onDismissBatchReceipt = vm::dismissBatchReceipt,
                                 aliases = aliases,
                                 animateEntrance = !homeEntrancePlayed,
@@ -731,7 +739,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 storageHeader = {
                                     StorageUsageHeader(storageUsage, access, videoAccess,
                                         galleryCurrent && snapshot.photoFailed, galleryCurrent && snapshot.videoFailed,
-                                        ::allowPhotoAccess, ::allowVideoAccess, ::renewPermissionRevision)
+                                        ::allowPhotoAccess, ::allowVideoAccess, ::refreshGalleryForUser)
                                 }
                             )
                             "compare" -> compareStateHolder.SaveableStateProvider(if (duplicateEntry) "duplicates" else COMPARE_STATE_KEY) {
@@ -746,7 +754,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     galleryFailed = galleryCurrent && failed,
                                     isCurrent = { vm.isGalleryPhotoCurrent(it, permissionRefresh) },
                                     onRetry = if (access == MediaAccess.DENIED && (!duplicateEntry || !anyMediaAccess))
-                                        ::allowPhotoAccess else ::renewPermissionRevision,
+                                        ::allowPhotoAccess else ::refreshGalleryForUser,
                                     onClose = ::back,
                                     session = if (duplicateEntry) duplicateSession else compareSession,
                                     duplicates = duplicateEntry,
@@ -848,7 +856,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     photoFailed = galleryCurrent && snapshot.photoFailed,
                                     videoFailed = galleryCurrent && snapshot.videoFailed,
                                     onGrantPhoto = ::allowPhotoAccess, onGrantVideo = ::allowVideoAccess,
-                                    onRetryGallery = ::renewPermissionRevision,
+                                    onRetryGallery = ::refreshGalleryForUser,
                                     onRequestOperationNotifications = ::requestOperationNotifications,
                                     onReview = ::openReview,
                                     aliases = aliases,
@@ -873,13 +881,21 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 },
                                 onFilter = { reviewFilter = it; showUnavailableReview = false; selectedKeys = emptyMap(); reviewScroll = 0; reviewScrollOffset = 0 },
                                 onScrollChanged = { index, offset -> reviewScroll = index; reviewScrollOffset = offset },
-                                onRetryVerification = { renewPermissionRevision() },
+                                onRetryVerification = ::refreshGalleryForUser,
                                 onArchiveUnresolved = vm::archiveUnresolvedOperations,
                                 selectionMode = selectionMode, selected = selected,
                                 busy = reviewBusy,
-                                batchReceipt = batchReceipt?.takeIf { reviewPath == null && !reviewTrash &&
-                                    (reviewFilter.target == "all" || (reviewFilter.target == "trash") == it.isTrash) || reviewTrash && it.isTrash ||
-                                    reviewPath != null && !reviewTrash && !it.isTrash && currentOperation?.destinationPath == reviewPath },
+                                batchReceipt = batchReceipt?.takeIf { receipt ->
+                                    val matchesTarget = (reviewTrash && receipt.isTrash) ||
+                                        (reviewPath != null && !reviewTrash && !receipt.isTrash &&
+                                            currentOperation?.destinationPath == reviewPath) ||
+                                        (reviewPath == null && !reviewTrash &&
+                                            (reviewFilter.target == "all" || (reviewFilter.target == "trash") == receipt.isTrash) &&
+                                            (reviewFilter.destination == null || !receipt.isTrash &&
+                                                currentOperation?.destinationPath == reviewFilter.destination))
+                                    val successful = receipt.status == "completed" && receipt.verified == receipt.total
+                                    receipt.status == "running" || (matchesTarget && (!successful || successMessage != null))
+                                },
                                 onDismissBatchReceipt = vm::dismissBatchReceipt,
                                 initialScroll = reviewScroll,
                                 initialScrollOffset = reviewScrollOffset,

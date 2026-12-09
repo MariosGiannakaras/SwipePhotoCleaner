@@ -223,8 +223,7 @@ fun HomeScreen(
     Column(Modifier.semantics { testTagsAsResourceId = true }) {
         Header("SwipePhotoCleaner", onSettings = onSettings, onReviewAll = onReviewAll)
         // Running and unresolved outcomes must stay prominent even when the list scrolls.
-        val successfulReceipt = batchReceipt?.let { it.status == "completed" && it.verified == it.total } == true
-        if (!successfulReceipt) BatchStatusStrip(batchReceipt, onDismissBatchReceipt)
+        BatchStatusStrip(batchReceipt?.takeIf { it.status != "completed" || it.verified != it.total }, onDismissBatchReceipt)
         LazyColumn(
             Modifier.fillMaxSize().testTag("homeList").pairReorderGestures(reorder),
             state = listState,
@@ -235,9 +234,6 @@ fun HomeScreen(
                 Box(Modifier.fillMaxWidth().then(
                     if (animateStorage) Modifier.homeEntrance(entrance, 0) else Modifier
                 )) { storageHeader() }
-            }
-            if (successfulReceipt) item(key = "last-success") {
-                BatchStatusStrip(batchReceipt, onDismissBatchReceipt)
             }
             item(key = "whole-gallery-modes") {
                 val trashCount = actionablePending.count { it.target == "trash" }
@@ -1727,7 +1723,15 @@ internal fun SortDeckScreen(
                     colors = if (holdChrome) stableMoreIcon else defaultMoreIcon) {
                     Icon(Icons.Default.MoreVert, contentDescription = "Local decisions")
                 }
-                DropdownMenu(showDecisionMenu, onDismissRequest = { showDecisionMenu = false }) {
+                DropdownMenu(showDecisionMenu || showOrder, onDismissRequest = { showDecisionMenu = false; showOrder = false }) {
+                    if (showOrder) {
+                        SortOrder.entries.forEach { order ->
+                            DropdownMenuItem(text = { Text(order.label) },
+                                leadingIcon = { RadioButton(scope.order == order, onClick = null) },
+                                onClick = { showOrder = false; showDecisionMenu = false; setScope(scope.copy(order = order)) })
+                        }
+                        DropdownMenuItem(text = { Text("Back") }, onClick = { showOrder = false; showDecisionMenu = true })
+                    } else {
                     if (undoEvent != null && !undoBelongsToMode(undoEvent.modeKey, baseMode)) {
                         DropdownMenuItem(text = { Text("Undo previous workflow decision") },
                             enabled = !isCommitting,
@@ -1751,6 +1755,7 @@ internal fun SortDeckScreen(
                         onClick = { showDecisionMenu = false; showReviewed = true })
                     DropdownMenuItem(text = { Text("Revisit processed media") },
                         onClick = { showDecisionMenu = false; showProcessed = true })
+                    }
                 }
             }
         }
@@ -1761,13 +1766,6 @@ internal fun SortDeckScreen(
             color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
         )
     }
-    if (showOrder) AlertDialog(onDismissRequest = { showOrder = false }, title = { Text("Sort order") },
-        text = { Column { SortOrder.entries.forEach { order ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(scope.order == order, onClick = { showOrder = false; setScope(scope.copy(order = order)) })
-                Text(order.label)
-            }
-        } } }, confirmButton = { TextButton(onClick = { showOrder = false }) { Text("Cancel") } })
     if (showCustomPeriod) {
         val zone = ZoneId.systemDefault()
         CalendarRangeDialog(initial = scope.calendarRange(zone), zone = zone,
@@ -2439,7 +2437,7 @@ fun ReviewScreen(
             onDismissRequest = { changeDestination = false },
             title = { Text("Change destination") },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState()).imePadding()) {
                     Text("${destinationRows.size} selected items. Previous: " + previousDecisions(destinationRows) +
                         ". No files change until Android consent.")
                     OutlinedTextField(destinationText, { destinationText = it },
