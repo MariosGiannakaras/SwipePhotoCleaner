@@ -252,7 +252,15 @@ internal fun SimilaritySheet(
         val app = context.applicationContext
         val frozen = duplicateInput.toList()
         duplicateScan.start(jobScope, duplicateKey, 0 to 0) { update ->
-            scanDuplicateFolders(app, frozen) { done, total -> update(done to total) }
+            notifiedOperation(app, "Checking duplicates", { result: DuplicateFolderScan ->
+                "${exactDuplicateSets(result.groups).size} verified groups · ${result.skipped} files not verified"
+            }) { notice ->
+                scanDuplicateFolders(app, frozen) { done, total ->
+                    update(done to total)
+                    notice.progress(if (total > 0 && done == total) "Verifying matches" else "Checking candidate files",
+                        done, total)
+                }
+            }
         }
     }
     var selectedDuplicatePair by remember(duplicateResult, originalAccess) { mutableStateOf<DuplicateFolderPair?>(null) }
@@ -268,7 +276,14 @@ internal fun SimilaritySheet(
         val app = context.applicationContext
         val frozen = photos.toList()
         matchScan.start(jobScope, matchKey, SimilarityProgress("Checking photos", 0, frozen.size)) { update ->
-            SimilarityScanner(app).scan(frozen, update)
+            notifiedOperation(app, "Comparing photos", { result: SimilarityResult ->
+                "${result.groups.count { it.kind in listOf(SimilarityKind.VISUAL, SimilarityKind.SIMILAR) }} related groups · ${result.skipped} photos not fully checked"
+            }) { notice ->
+                SimilarityScanner(app).scan(frozen) { progress ->
+                    update(progress)
+                    notice.progress(progress.stage, progress.done, progress.total)
+                }
+            }
         }
     }
     LaunchedEffect(result) {

@@ -87,7 +87,7 @@ class MediaBatchService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setShowWhen(!ongoing)
             .setProgress(if (ongoing) receipt.total else 0, if (ongoing) checked else 0, false)
-        if (ongoing && receipt.isTrash) {
+        if (ongoing) {
             builder.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         }
         if (ongoing && receipt.total > 0 && Build.VERSION.SDK_INT >= 36) {

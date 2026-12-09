@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.data.ConfigImportResult
 import com.marios.swipephotocleaner.data.OrganizerConfig
+import com.marios.swipephotocleaner.data.notifiedOperation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -35,10 +36,12 @@ internal fun ConfigTransferDialog(config: OrganizerConfig, onClose: () -> Unit,
         if (uri != null) scope.launch {
             busy = true
             try {
+                notifiedOperation(context, "Exporting configuration", { _: Unit -> "Configuration exported" }) {
                 withContext(Dispatchers.IO) {
                     val bytes = latestConfig.encode().toByteArray(Charsets.UTF_8)
                     require(bytes.size <= OrganizerConfig.MAX_BYTES)
                     requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                }
                 }
                 message = "Configuration exported. It contains no media or pending decisions."
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -50,7 +53,8 @@ internal fun ConfigTransferDialog(config: OrganizerConfig, onClose: () -> Unit,
         if (uri != null) scope.launch {
             busy = true; preview = null
             try {
-                preview = withContext(Dispatchers.IO) {
+                preview = notifiedOperation(context, "Reading configuration", { _: OrganizerConfig -> "Configuration ready for review" }) {
+                    withContext(Dispatchers.IO) {
                     val bytes = ByteArrayOutputStream()
                     requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
                         val buffer = ByteArray(8192)
@@ -65,6 +69,7 @@ internal fun ConfigTransferDialog(config: OrganizerConfig, onClose: () -> Unit,
                         }
                     }
                     OrganizerConfig.decode(Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes.toByteArray())).toString())
+                    }
                 }
                 message = null
             } catch (cancelled: CancellationException) { throw cancelled }

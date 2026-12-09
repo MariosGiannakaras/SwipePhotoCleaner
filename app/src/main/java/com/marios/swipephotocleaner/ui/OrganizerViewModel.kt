@@ -48,6 +48,8 @@ import com.marios.swipephotocleaner.data.PendingDecision
 import com.marios.swipephotocleaner.data.MediaOperations
 import com.marios.swipephotocleaner.data.SortProgress
 import com.marios.swipephotocleaner.data.preservesOtherCopies
+import com.marios.swipephotocleaner.data.notifiedOperation
+import com.marios.swipephotocleaner.data.localOperationResult
 import com.marios.swipephotocleaner.data.QueueEditResult
 import com.marios.swipephotocleaner.data.MediaBatchRuntime
 import com.marios.swipephotocleaner.data.recoverableRoomRows
@@ -636,7 +638,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
         val action = if (isKeepTrash && right) "keep" else if (isKeepTrash) "trash" else "folder"
         viewModelScope.launch {
-            val saved = try {
+            val saved = notifiedOperation(getApplication<Application>(), "Saving burst decisions", ::localOperationResult) {
+            try {
                 queueLock.withLock {
                     progressLock.withLock {
                         val rules = dao.allExclusions().asFolderRules()
@@ -669,6 +672,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { false }
+            }
             if (!saved) report("Burst access, identity or decision changed. No photos were classified.")
             onResult(saved)
         }
@@ -773,7 +777,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             onResult(false); return
         }
         viewModelScope.launch {
-            val saved = try {
+            val saved = notifiedOperation(getApplication<Application>(), "Saving comparison decisions", ::localOperationResult) {
+            try {
                 queueLock.withLock {
                     progressLock.withLock {
                         val rules = dao.allExclusions().asFolderRules()
@@ -796,6 +801,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { false }
+            }
             if (!saved) report("Selection, access or decision changed. Nothing was queued; inspect the selected photos.")
             onResult(saved)
         }
@@ -839,7 +845,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         pair: com.marios.swipephotocleaner.data.DuplicateFolderPair? = null,
         verifyBytes: suspend (android.content.ContentResolver) -> Boolean) {
         viewModelScope.launch {
-            val saved = try {
+            val saved = notifiedOperation(getApplication<Application>(), "Verifying duplicate decisions", ::localOperationResult) {
+            try {
                 queueLock.withLock {
                     progressLock.withLock {
                         val rules = dao.allExclusions().asFolderRules()
@@ -887,6 +894,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { false }
+            }
             if (!saved) report("Duplicate files, access or decisions changed. No decision was saved.")
             onResult(saved)
         }
@@ -926,7 +934,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun undoLast(event: DecisionEvent, permissionRevision: Int, onResult: (LocalUndoResult) -> Unit) {
         viewModelScope.launch {
-            val result = try {
+            val result = notifiedOperation(getApplication<Application>(), "Undoing local decisions", { result: LocalUndoResult -> if (result == LocalUndoResult.STALE || result == LocalUndoResult.UNAVAILABLE) "Undo unavailable" else "Undo completed" }) {
+            try {
                 queueLock.withLock {
                     progressLock.withLock {
                         if (_working.value || event.photoUri in MediaBatchRuntime.awaitingConsent.value) LocalUndoResult.UNAVAILABLE
@@ -962,6 +971,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { LocalUndoResult.UNAVAILABLE }
+            }
             when (result) {
                 LocalUndoResult.STALE -> report("That local decision has changed; it cannot be undone.")
                 LocalUndoResult.UNAVAILABLE -> report("Undo unavailable: media access, identity or an active operation prevents reversal.")
@@ -981,7 +991,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
         _reviewEditing.value = true
         viewModelScope.launch {
-            val success = try {
+            val success = notifiedOperation(getApplication<Application>(), "Updating pending decisions", ::localOperationResult) {
+            try {
                 queueLock.withLock {
                     if (_working.value || uris.any { it in MediaBatchRuntime.awaitingConsent.value }) {
                         report("Wait for the current media operation to finish.")
@@ -1012,19 +1023,22 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             } finally {
                 _reviewEditing.value = false
             }
+            }
             onResult(success)
         }
     }
 
     fun importConfiguration(config: OrganizerConfig, onResult: (ConfigImportResult?) -> Unit) {
         viewModelScope.launch {
-            val result = try {
+            val result = notifiedOperation(getApplication<Application>(), "Importing configuration", { result: ConfigImportResult? -> if (result == null) "Import not saved" else "Configuration imported" }) {
+            try {
                 queueLock.withLock {
                     if (_working.value || _pairSaving.value || _reviewEditing.value) null
                     else dao.importConfiguration(config)
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { null }
+            }
             if (result == null) report("Configuration could not be imported. Existing data remains.")
             onResult(result)
         }
@@ -1132,7 +1146,9 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     suspend fun prepareConsent(uris: Set<String>, trash: Boolean, destination: String?, fingerprints: Map<String, String>): PendingIntent? {
         if (uris.isEmpty() || !_working.compareAndSet(false, true)) return null
         try {
-            return queueLock.withLock {
+            return notifiedOperation(getApplication<Application>(), "Checking selected media",
+                { _: PendingIntent -> "Selection checked · awaiting Android confirmation" }) {
+                queueLock.withLock {
                 val queue = dao.allPending().filter { it.photoUri in uris }
                 val unchanged = ConsentBatch.isUnchanged(uris, trash, destination,
                     queue.map { ConsentRow(it.photoUri, it.target, it.destinationPath, it.operationState) })
@@ -1140,6 +1156,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     error("Selection changed or exceeds the Android batch limit.")
                 }
                 operations.prepareConsentRequest(queue, trash, destination)
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

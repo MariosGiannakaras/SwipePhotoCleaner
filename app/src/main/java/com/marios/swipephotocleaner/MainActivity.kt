@@ -291,6 +291,13 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     ) { grantedNotification ->
         if (!grantedNotification) vm.report("Notifications are off. Progress is still available inside the app.")
     }
+    fun requestOperationNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS) &&
+            vm.shouldPromptForOperationNotifications()) {
+            runCatching { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                .onFailure { vm.report("Notification permission unavailable; you can still continue.") }
+        }
+    }
     var selectedKeys by vm.reviewSelection
     val systemConsent = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
@@ -704,8 +711,8 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onReviewMoves = { openHomePending("folder") },
                                 onReorder = vm::reorderPairs,
                                 onSettings = { route = "settings" },
-                                onCompare = { duplicateEntry = false; route = "compare" },
-                                onDuplicates = { duplicateEntry = true; route = "compare" },
+                                onCompare = { duplicateEntry = false; route = "compare"; requestOperationNotifications() },
+                                onDuplicates = { duplicateEntry = true; route = "compare"; requestOperationNotifications() },
                                 progressKeys = progressKeys.orEmpty().toSet(),
                                 batchReceipt = batchReceipt,
                                 onDismissBatchReceipt = vm::dismissBatchReceipt,
@@ -842,6 +849,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     videoFailed = galleryCurrent && snapshot.videoFailed,
                                     onGrantPhoto = ::allowPhotoAccess, onGrantVideo = ::allowVideoAccess,
                                     onRetryGallery = ::renewPermissionRevision,
+                                    onRequestOperationNotifications = ::requestOperationNotifications,
                                     onReview = ::openReview,
                                     aliases = aliases,
                                     similarityRoute = sortSimilarityRoute
@@ -938,12 +946,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     confirmationRemaining = (rows.size - ConsentBatch.MAX_CONSENT_ITEMS).coerceAtLeast(0)
                                     confirmationRows = rows.take(ConsentBatch.MAX_CONSENT_ITEMS)
                                     confirmation = confirmationRows.map { it.photoUri }.toSet()
-                                    if (Build.VERSION.SDK_INT >= 33 &&
-                                        !granted(Manifest.permission.POST_NOTIFICATIONS) &&
-                                        vm.shouldPromptForOperationNotifications()) {
-                                        runCatching { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
-                                            .onFailure { vm.report("Notification permission unavailable; you can still continue.") }
-                                    }
+                                    requestOperationNotifications()
                                     }
                                 },
                                 onBack = ::back

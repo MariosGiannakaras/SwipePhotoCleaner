@@ -1053,6 +1053,7 @@ internal fun SortDeckScreen(
     onGrantPhoto: () -> Unit = {},
     onGrantVideo: () -> Unit = {},
     onRetryGallery: () -> Unit = {},
+    onRequestOperationNotifications: () -> Unit = {},
     onReview: (String?, Boolean) -> Unit = { _, _ -> },
     aliases: Map<String, String> = emptyMap(),
     similarityRoute: SortSimilarityRoute = SortSimilarityRoute(),
@@ -1536,7 +1537,7 @@ internal fun SortDeckScreen(
             if (scope.mediaType != MediaTypeFilter.VIDEOS) FilledTonalButton(
                 enabled = !isCommitting && similarityAvailable,
                 colors = if (holdChrome && similarityAvailable) stableTonal else defaultTonal,
-                onClick = { if (activeGroup != null) { activeGroup = null; groupState.closeComparison() } else { scanPhotos = similarityOptions; showSimilarity = true } },
+                onClick = { if (activeGroup != null) { activeGroup = null; groupState.closeComparison() } else { scanPhotos = similarityOptions; showSimilarity = true; onRequestOperationNotifications() } },
                 modifier = Modifier.testTag("sortSimilarPhotos"),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
             ) {

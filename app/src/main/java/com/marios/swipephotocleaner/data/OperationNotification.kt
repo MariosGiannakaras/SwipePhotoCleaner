@@ -1,0 +1,116 @@
+package com.marios.swipephotocleaner.data
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import androidx.core.app.NotificationCompat
+import com.marios.swipephotocleaner.MainActivity
+import com.marios.swipephotocleaner.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+/** Ordinary task notifications, not a foreground-service or process-survival
+ * promise. Only a genuinely slow operation posts; each invocation has its
+ * own identity. All notification state is confined to Main. */
+internal class OperationNotification(context: Context, private val title: String) {
+    private val app = context.applicationContext
+    private val tag = "operation:" + UUID.randomUUID()
+    private val manager get() = app.getSystemService(NotificationManager::class.java)
+    private var visible = false
+    private var finished = false
+    private var lastUpdate = 0L
+    private var stage = "Working…"
+    private var done = 0
+    private var total = 0
+
+    private fun publish(terminal: String? = null): Boolean = runCatching {
+        val notificationManager = manager ?: return@runCatching false
+        if (!notificationManager.areNotificationsEnabled()) return@runCatching false
+        notificationManager.createNotificationChannel(NotificationChannel(
+            "long_operations", "Analysis and other operations", NotificationManager.IMPORTANCE_LOW))
+        val open = PendingIntent.getActivity(app, 0,
+            Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val determinate = total > 0 && done < total
+        val builder = NotificationCompat.Builder(app, "long_operations")
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(title)
+            .setContentText(terminal ?: if (determinate) "$stage · $done/$total" else stage)
+            .setContentIntent(open)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setOnlyAlertOnce(true)
+            .setOngoing(terminal == null)
+            .setAutoCancel(terminal != null)
+            .setShowWhen(terminal != null)
+            .setProgress(if (terminal == null && determinate) total else 0,
+                if (terminal == null && determinate) done else 0, terminal == null && !determinate)
+        notificationManager.notify(tag, 720, builder.build())
+        true
+    }.getOrDefault(false)
+
+    internal fun show() {
+        if (finished || visible) return
+        visible = publish()
+        lastUpdate = SystemClock.elapsedRealtime()
+    }
+
+    suspend fun progress(stage: String, done: Int = 0, total: Int = 0) = withContext(Dispatchers.Main.immediate) {
+        if (finished) return@withContext
+        this@OperationNotification.stage = stage
+        this@OperationNotification.total = total.coerceAtLeast(0)
+        this@OperationNotification.done = done.coerceIn(0, this@OperationNotification.total)
+        val now = SystemClock.elapsedRealtime()
+        if (visible && now - lastUpdate >= 1_000L) {
+            // If dismissed, do not resurrect an ordinary progress record.
+            val active = runCatching { manager?.activeNotifications?.any {
+                it.tag == tag && it.id == 720
+            } == true }.getOrDefault(false)
+            if (active) publish()
+            lastUpdate = now
+        }
+    }
+
+    internal fun finish(summary: String) {
+        if (finished) return
+        finished = true
+        if (visible) {
+            if (!publish(summary)) runCatching { manager?.cancel(tag, 720) }
+        }
+    }
+}
+
+/** Delayed progress, throttled updates, truthful result-specific terminal.
+ * Cancellation always retires the running notification. Does not swallow
+ * operation failure or change the caller's existing transaction/guards. */
+internal suspend fun <T> notifiedOperation(context: Context, title: String,
+    completion: (T) -> String, work: suspend (OperationNotification) -> T): T =
+    withContext(Dispatchers.Main.immediate) {
+        coroutineScope {
+            val notice = OperationNotification(context, title)
+            val timer = launch { delay(1_500L); notice.show() }
+            var terminal = "Operation failed"
+            try {
+                val value = work(notice)
+                terminal = completion(value)
+                value
+            } catch (cancelled: CancellationException) {
+                terminal = "Operation cancelled"
+                throw cancelled
+            } finally {
+                timer.cancel()
+                withContext(NonCancellable + Dispatchers.Main.immediate) { notice.finish(terminal) }
+            }
+        }
+    }
+
+internal fun localOperationResult(saved: Boolean): String =
+    if (saved) "Local decisions saved" else "Not saved · review required"
