@@ -47,6 +47,7 @@ import com.marios.swipephotocleaner.data.sortGallery
 import com.marios.swipephotocleaner.data.PendingDecision
 import com.marios.swipephotocleaner.data.MediaOperations
 import com.marios.swipephotocleaner.data.SortProgress
+import com.marios.swipephotocleaner.data.preservesOtherCopies
 import com.marios.swipephotocleaner.data.QueueEditResult
 import com.marios.swipephotocleaner.data.MediaBatchRuntime
 import com.marios.swipephotocleaner.data.recoverableRoomRows
@@ -805,8 +806,9 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         keepFirst: Boolean, keepSecond: Boolean, permissionRevision: Int,
         expectedPending: Map<String, PendingDecision>, expectedReviews: Map<String, DecisionEvent>,
         onResult: (Boolean) -> Unit) {
-        saveDuplicateDecisions(pair.decisions(keepFirst, keepSecond), permissionRevision,
-            expectedPending, expectedReviews, onResult) { resolver ->
+        val proposed = pair.decisions(keepFirst, keepSecond)
+        saveDuplicateDecisions(proposed, permissionRevision,
+            expectedPending, expectedReviews, onResult, pair = pair) { resolver ->
             com.marios.swipephotocleaner.data.verifyDuplicateSets(resolver, pair)
         }
     }
@@ -834,6 +836,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     private fun saveDuplicateDecisions(decisions: Map<GalleryPhoto, String>, permissionRevision: Int,
         expectedPending: Map<String, PendingDecision>, expectedReviews: Map<String, DecisionEvent>,
         onResult: (Boolean) -> Unit,
+        pair: com.marios.swipephotocleaner.data.DuplicateFolderPair? = null,
         verifyBytes: suspend (android.content.ContentResolver) -> Boolean) {
         viewModelScope.launch {
             val saved = try {
@@ -845,7 +848,16 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         fun originalGranted() = context.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
                             android.content.pm.PackageManager.PERMISSION_GRANTED
                         val initiallyGranted = originalGranted()
+                        val outside = pair?.canonicalSets.orEmpty().flatten().filter { it !in photos }
+                        val usableOutside = mutableSetOf<GalleryPhoto>()
+                        for (photo in outside) {
+                            val row = dao.pendingFor(photo.uri.toString())
+                            if (row == null && photo.uri.toString() !in MediaBatchRuntime.awaitingConsent.value &&
+                                !FolderRules.isExcluded(photo.path, rules) &&
+                                verifyDecisionSource(photo, permissionRevision)) usableOutside += photo
+                        }
                         if (_working.value || photos.isEmpty() ||
+                            pair?.preservesOtherCopies(decisions) { it in usableOutside } == false ||
                             photos.map { it.uri }.distinct().size != photos.size ||
                             decisions.values.any { it != "keep" && it != "trash" } || photos.any {
                                 !it.hasDecisionIdentity() ||
@@ -858,7 +870,10 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                             photos.any { !verifyDecisionSource(it, permissionRevision) } ||
                             (initiallyGranted && !originalGranted()) ||
                             photos.any { !isGalleryPhotoCurrent(it, permissionRevision) ||
-                                it.uri.toString() in MediaBatchRuntime.awaitingConsent.value }
+                                it.uri.toString() in MediaBatchRuntime.awaitingConsent.value } ||
+                            outside.any { !isGalleryPhotoCurrent(it, permissionRevision) } ||
+                            pair?.preservesOtherCopies(decisions) { it in usableOutside &&
+                                it.uri.toString() !in MediaBatchRuntime.awaitingConsent.value } == false
                         ) false else {
                             val batch = java.util.UUID.randomUUID().toString()
                             val (events, items) = decisions.map { (photo, action) ->

@@ -482,7 +482,7 @@ internal fun SimilaritySheet(
                         items(duplicateSets, key = { it.cover.uri.toString() }) { set ->
                             DuplicateFileResult(set, onPreview = { photo ->
                                 if (photo in availableDuplicates && isCurrent(photo)) preview = coverGroup to photo
-                            }, canManage = actions?.applyExactDuplicates != null, onManage = { selectedDuplicateSet = set })
+                            }, canManage = actions?.applyExactDuplicates != null, onManage = { selectedDuplicateSet = set }, actions = actions)
                         }
                     }
                 }
@@ -499,10 +499,9 @@ internal fun SimilaritySheet(
                             Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("${pair.exactSets.size} matching files · ${pair.photos.size} copies",
                                     style = MaterialTheme.typography.titleSmall)
-                                Text("${pair.first.path} · ${pair.first.volume} · ${pair.firstCount} copies",
-                                    style = MaterialTheme.typography.bodySmall)
-                                Text("${pair.second.path} · ${pair.second.volume} · ${pair.secondCount} copies",
-                                    style = MaterialTheme.typography.bodySmall)
+                                DuplicateAlbumDetails(pair.first, pair.firstCount)
+                                DuplicateAlbumDetails(pair.second, pair.secondCount)
+                                if (actions != null) DuplicateLocalSummary(pair.photos, actions)
                                 // Lazy, horizontally browsable, one representative per exact set.
                                 LazyRow(Modifier.fillMaxWidth().testTag("duplicateCoverStrip"),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -26,11 +26,37 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.data.*
 
+/** Keep the primary-volume label out of compact rows, retain exact paths. */
+@Composable
+internal fun DuplicateAlbumDetails(album: DuplicateAlbum, count: Int, prefix: String = "") {
+    var expanded by remember(album) { mutableStateOf(false) }
+    val name = album.path.trimEnd('/').substringAfterLast('/')
+    TextButton(onClick = { expanded = !expanded },
+        contentPadding = PaddingValues(horizontal = 4.dp)) {
+        Text(prefix + name + (if (album.volume == "external_primary") "" else " · ${album.volume}") +
+            " · $count " + if (count == 1) "copy" else "copies",
+            style = MaterialTheme.typography.bodySmall)
+    }
+    if (expanded) Text("${album.path} · ${album.volume}", style = MaterialTheme.typography.labelSmall)
+}
+
+@Composable
+internal fun DuplicateLocalSummary(copies: List<GalleryPhoto>, actions: ComparisonActions) {
+    val states = copies.map { actions.status(it) }
+    val kept = states.count { it == "Kept" }
+    val trash = states.count { it.startsWith("Pending trash") }
+    val other = states.size - kept - trash
+    Text("$kept Keep · $trash Pending trash · $other other/unclassified",
+        style = MaterialTheme.typography.labelSmall)
+    if (kept > 0 && kept + trash == copies.size)
+        Text("Locally resolved · trash not yet executed", style = MaterialTheme.typography.labelSmall)
+}
+
 /** Compact overview: one actual thumbnail per exact content set. */
 @Composable
 internal fun DuplicateFileResult(set: ExactDuplicateSet, onPreview: (GalleryPhoto) -> Unit,
     canManage: Boolean, onManage: () -> Unit,
-    decisions: Map<GalleryPhoto, String>? = null) {
+    decisions: Map<GalleryPhoto, String>? = null, actions: ComparisonActions? = null) {
     val context = LocalContext.current
     var expanded by remember(set) { mutableStateOf(false) }
     val albums = remember(set) { set.albums.entries.sortedBy { it.key } }
@@ -56,8 +82,13 @@ internal fun DuplicateFileResult(set: ExactDuplicateSet, onPreview: (GalleryPhot
                     contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Choose") }
             }
             (if (expanded) albums else albums.take(3)).forEach { (album, copies) ->
-                Text("${album.path} · ${album.volume} · ${copies.size} " +
-                    if (copies.size == 1) "copy" else "copies", style = MaterialTheme.typography.labelSmall)
+                DuplicateAlbumDetails(album, copies.size)
+                if (actions != null) {
+                    DuplicateLocalSummary(copies, actions)
+                    if (expanded) copies.forEach { photo ->
+                        Text("${photo.name} · ${actions.status(photo)}", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
                 if (decisions != null) {
                     val kept = copies.count { decisions[it] == "keep" }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -72,8 +103,8 @@ internal fun DuplicateFileResult(set: ExactDuplicateSet, onPreview: (GalleryPhot
                     }
                 }
             }
-            if (albums.size > 3 || decisions != null) TextButton(onClick = { expanded = !expanded }) {
-                Text(if (expanded) "Show less" else if (decisions != null) "Show all copies" else "+${albums.size - 3} folders")
+            if (albums.size > 3 || decisions != null || actions != null) TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Show less" else if (decisions != null || actions != null) "Show all copies" else "+${albums.size - 3} folders")
             }
         }
     }
@@ -196,8 +227,7 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
                             item(key = "folder:${album.volume}:${album.path}") {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(album.path, style = MaterialTheme.typography.titleSmall)
-                                        Text("${album.volume} · ${members.size} copies", style = MaterialTheme.typography.labelSmall)
+                                        DuplicateAlbumDetails(album, members.size)
                                     }
                                     TextButton(enabled = !busy, onClick = {
                                         keepUris = members.map { it.uri.toString() }.toSet()

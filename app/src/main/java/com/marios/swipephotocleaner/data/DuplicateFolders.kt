@@ -85,7 +85,8 @@ fun duplicatePriorityPlan(sets: List<ExactDuplicateSet>, priority: List<Duplicat
 data class DuplicateFolderPair(
     val first: DuplicateAlbum,
     val second: DuplicateAlbum,
-    val exactSets: List<List<GalleryPhoto>>
+    val exactSets: List<List<GalleryPhoto>>,
+    val canonicalSets: List<List<GalleryPhoto>> = exactSets
 ) {
     val photos: List<GalleryPhoto> = exactSets.flatten().distinctBy { it.uri }
     val firstCount = photos.count { it.volume == first.volume && it.path == first.path }
@@ -112,18 +113,20 @@ fun duplicateAlbums(groups: List<SimilarityGroup>): List<DuplicateAlbum> =
 
 fun duplicateFolderPairs(groups: List<SimilarityGroup>, anchor: DuplicateAlbum? = null): List<DuplicateFolderPair> {
     val byPair = linkedMapOf<Pair<DuplicateAlbum, DuplicateAlbum>, MutableList<List<GalleryPhoto>>>()
+    val canonical = linkedMapOf<Pair<DuplicateAlbum, DuplicateAlbum>, MutableList<List<GalleryPhoto>>>()
     for (set in exactDuplicateSets(groups)) {
         val albums = set.albums
         val keys = albums.keys.sorted()
         fun append(first: DuplicateAlbum, second: DuplicateAlbum) {
             val pair = if (first < second) first to second else second to first
             byPair.getOrPut(pair) { mutableListOf() }.add(albums.getValue(pair.first) + albums.getValue(pair.second))
+            canonical.getOrPut(pair) { mutableListOf() }.add(set.copies)
         }
         if (anchor != null) {
             if (anchor in albums) keys.filter { it != anchor }.forEach { append(anchor, it) }
         } else for (i in keys.indices) for (j in i + 1 until keys.size) append(keys[i], keys[j])
     }
-    return byPair.map { (pair, sets) -> DuplicateFolderPair(pair.first, pair.second, sets) }
+    return byPair.map { (pair, sets) -> DuplicateFolderPair(pair.first, pair.second, sets, canonical.getValue(pair)) }
         .sortedWith(compareByDescending<DuplicateFolderPair> { it.photos.size }.thenBy { it.first }.thenBy { it.second })
 }
 
@@ -225,11 +228,29 @@ private suspend fun verifyOriginalSets(resolver: ContentResolver, sets: List<Lis
         seen.isNotEmpty()
     }
 
+/** Validate the pair projection and protect the remaining copy in a larger
+ * canonical set. A deliberately acknowledged two-folder-only Keep neither
+ * remains available; overlapping pairs may not silently exhaust a set. */
+fun DuplicateFolderPair.preservesOtherCopies(proposed: Map<GalleryPhoto, String>,
+    usableOutsidePair: (GalleryPhoto) -> Boolean): Boolean {
+    if (canonicalSets.size != exactSets.size || proposed.keys != photos.toSet()) return false
+    val all = canonicalSets.flatten()
+    if (all.map { it.uri }.distinct().size != all.size) return false
+    return canonicalSets.zip(exactSets).all { (whole, projection) ->
+        val inPair = whole.filter { DuplicateAlbum(it.volume, it.path) in setOf(first, second) }
+        inPair.toSet() == projection.toSet() && inPair.size == projection.size &&
+            (whole.size == projection.size || whole.any {
+                proposed[it] == "keep" || (it !in proposed && usableOutsidePair(it))
+            })
+    }
+}
+
 /** A pair must affect exactly its two named folders, never a third folder. */
 suspend fun verifyDuplicateSets(resolver: ContentResolver, pair: DuplicateFolderPair): Boolean =
     pair.first != pair.second && pair.exactSets.all { set ->
         set.map { DuplicateAlbum(it.volume, it.path) }.toSet() == setOf(pair.first, pair.second)
-    } && verifyOriginalSets(resolver, pair.exactSets)
+    } && pair.preservesOtherCopies(pair.decisions(true, true)) { true } &&
+        verifyOriginalSets(resolver, pair.canonicalSets)
 
 /** Canonical file/priority plan verification has the same exact byte gate. */
 suspend fun verifyExactDuplicatePlan(resolver: ContentResolver, plan: DuplicateKeepPlan): Boolean =

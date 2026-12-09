@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.data.DuplicateFolderPair
 import com.marios.swipephotocleaner.data.hasQueueIdentity
+import com.marios.swipephotocleaner.data.preservesOtherCopies
 
 /** Four explicit choices; every affected exact copy is named by its source
  * pair. The mixed decisions are saved together, with no direct file mutation. */
@@ -47,7 +48,10 @@ internal fun DuplicateFolderDecisionDialog(pair: DuplicateFolderPair, actions: C
     val decisions = remember(pair, choice) { choice?.let { pair.decisions(it.first, it.second) }.orEmpty() }
     val trashCount = decisions.values.count { it == "trash" }
     val neither = choice == (false to false)
-    val canApply = eligible && choice != null && (!neither || acknowledgeNeither) &&
+    val preservesCopies = choice == null || pair.preservesOtherCopies(decisions) {
+        actions.eligible(it) && it.uri.toString() !in actions.pending
+    }
+    val canApply = eligible && preservesCopies && choice != null && (!neither || acknowledgeNeither) &&
         decisions.all { (photo, action) -> action != "trash" || photo.hasQueueIdentity() }
     val options = listOf(
         (true to false) to "Keep first folder",
@@ -69,8 +73,8 @@ internal fun DuplicateFolderDecisionDialog(pair: DuplicateFolderPair, actions: C
         text = {
             if (saved) Text("${decisions.size - trashCount} kept · $trashCount queued for trash. No files have been changed.")
             else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("First: ${pair.first.path} · ${pair.first.volume} (${pair.firstCount} copies)", style = MaterialTheme.typography.bodySmall)
-                Text("Second: ${pair.second.path} · ${pair.second.volume} (${pair.secondCount} copies)", style = MaterialTheme.typography.bodySmall)
+                DuplicateAlbumDetails(pair.first, pair.firstCount, "First: ")
+                DuplicateAlbumDetails(pair.second, pair.secondCount, "Second: ")
                 LazyRow(Modifier.fillMaxWidth().testTag("pairDecisionPreviews"),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(pair.previewPhotos, key = { it.uri.toString() }) { photo ->
@@ -104,6 +108,8 @@ internal fun DuplicateFolderDecisionDialog(pair: DuplicateFolderPair, actions: C
                 }
                 if (originalPending.isNotEmpty() || originalReviews.isNotEmpty())
                     Text("Existing local decisions for these copies will be replaced.", style = MaterialTheme.typography.bodySmall)
+                if (!preservesCopies) Text("This would leave no available copy in a larger duplicate group. Keep a copy or use By file.",
+                    color = MaterialTheme.colorScheme.error)
                 if (!eligible || failed) Text("Some copies or their decisions changed or are unavailable. Nothing was saved.",
                     color = MaterialTheme.colorScheme.error)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
