@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D22-CI-228-DISPATCH — corrected candidate
+
+Preflight exact main d8f70f916eb74e115f5186066519999e8304ba6f: 2 ahead/0 behind vs prior ci-emulator, only ViewModel, compact visual host tests and AUDIT/STATUS changed; independent screenshot plan has 68 extra labels, 88 ordinary (156 total), all three diagnostic assertions now match; both workflow and host JVM pins remain 218. Targeted static scan of 16 related tool/workflow files found no additional stale diagnostic pins. Verified public appearance getter and both private state updates. No open PRs or active runs at initial inspection. Nonforce expected-head update succeeded and branch read confirmed exact candidate. Screenshots run #228 (48391956714) observed in_progress; conclusion pending. No execution PASS inferred; M05 remains unfinished, no APK.
+
 ## D22-CI-227-RESULT — JVM setter collision and visual inventory drift
 
 Actual run #227 (48384033827), exact candidate 7c3a454b1a8092336161bbeb51ff482f74dc9602, completed FAILURE in all lanes. All four passed the host evidence summary tests (14); ordinary job 148589488885 failed :app:compileDebugKotlin because delegated var appearance generates a JVM setter colliding with fun setAppearance(Appearance). Use private delegated appearanceState and public read-only appearance getter; keep both existing mutation paths and public method. Extra 148589488705, recovery 148589489136 and motion 148589489013 failed the first visual host suite (13 tests, 3 failures): stale diagnostic-only denominator pins 63/86 versus current 68/88. Reconcile all three assertions without changing diagnostic exclusion or required capture labels. No native test, JVM execution, lint completion or capture PASS. No release APK. Both fixes are source-only until actual CI; M05 remains first unfinished.
