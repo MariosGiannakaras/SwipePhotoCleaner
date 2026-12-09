@@ -341,6 +341,10 @@ class SimilarityDeviceTest {
                 for ((index, option) in choices.withIndex()) {
                     tap("manageDuplicateFolders", "Choose folders to keep")
                     tap("duplicateKeep:$index", option.second)
+                    val pairImpact = requireNotNull(device.wait(Until.findObject(By.res("duplicatePairImpact")), 15_000))
+                    assertEquals(if (index < 2) "2 Keep · 2 Queue trash" else if (index == 2) "4 Keep · 0 Queue trash" else "0 Keep · 4 Queue trash", pairImpact.text)
+                    if (index > 0) assertNotNull(device.wait(Until.findObject(
+                        By.res("duplicatePairReplacement").text("Replaces existing local decisions.")), 15_000))
                     if (index == 3) {
                         awaitNativeAction(device, "applyDuplicateFolders", "Save decisions", enabled = false)
                         requireNotNull(device.wait(Until.findObject(By.res("acknowledgeDuplicateNeither")), 15_000)).click()
@@ -370,8 +374,14 @@ class SimilarityDeviceTest {
                 tap("duplicateFolderPriority", "Folder priority")
                 val priorityTag = "duplicatePriority:${duplicatePair.second.volume}:${duplicatePair.second.path}"
                 findVisibleListNode(device, "exactPlanList", By.res(priorityTag), "Rank second folder").click()
-                findVisibleListNode(device, "exactPlanList", By.text("2 files · 2 Keep · 2 Trash"), "Exact proposal summary")
+                fun exactImpact(expected: String) {
+                    assertNotNull(device.wait(Until.findObject(By.res("exactPlanImpact").text(expected)), 15_000))
+                    assertNotNull(device.wait(Until.findObject(
+                        By.res("exactPlanReplacement").text("Replaces existing local decisions.")), 15_000))
+                }
+                exactImpact("2 files · 2 Keep · 2 Queue trash")
                 findVisibleListNode(device, "exactPlanList", By.text("Affected files"), "Affected exact contents")
+                exactImpact("2 files · 2 Keep · 2 Queue trash")
                 capture("similarity-duplicate-priority")
                 tap("applyExactDuplicatePlan", "Save decisions")
                 node("Duplicate decisions saved")
@@ -398,7 +408,7 @@ class SimilarityDeviceTest {
                 awaitNativeAction(device, "applyExactDuplicatePlan", "Save decisions", enabled = false)
                 val keepTag = "keepDuplicateAlbum:${duplicatePair.first.volume}:${duplicatePair.first.path}"
                 findVisibleListNode(device, "exactPlanList", By.res(keepTag), "Keep this file's first folder").click()
-                node("1 file · 1 Keep · 1 Trash")
+                exactImpact("1 file · 1 Keep · 1 Queue trash")
                 tap("applyExactDuplicatePlan", "Save decisions")
                 node("Duplicate decisions saved")
                 val kept = set.single { it.volume == duplicatePair.first.volume && it.path == duplicatePair.first.path }

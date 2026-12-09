@@ -69,7 +69,18 @@ internal fun DuplicateFolderDecisionDialog(pair: DuplicateFolderPair, actions: C
     AlertDialog(
         modifier = Modifier.semantics { testTagsAsResourceId = true },
         onDismissRequest = { if (!busy) onClose() },
-        title = { Text(if (saved) "Duplicate decisions saved" else "Choose folders to keep") },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(if (saved) "Duplicate decisions saved" else "Choose folders to keep")
+                if (!saved && choice != null) {
+                    Text("${decisions.size - trashCount} Keep · $trashCount Queue trash",
+                        modifier = Modifier.testTag("duplicatePairImpact"), style = MaterialTheme.typography.bodyMedium)
+                    if (originalPending.isNotEmpty() || originalReviews.isNotEmpty())
+                        Text("Replaces existing local decisions.",
+                            modifier = Modifier.testTag("duplicatePairReplacement"), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
         text = {
             if (saved) Text("${decisions.size - trashCount} kept · $trashCount queued for trash. No files have been changed.")
             else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -101,13 +112,9 @@ internal fun DuplicateFolderDecisionDialog(pair: DuplicateFolderPair, actions: C
                     Text("No copy will be kept in either folder. I understand the last copy may be lost.",
                         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
-                choice?.let {
-                    Text("${decisions.size - trashCount} Keep · $trashCount Queue trash")
-                    if (trashCount > 0) Text("Trash requires a separate Review and Android confirmation.",
+                if (choice != null && trashCount > 0)
+                    Text("Trash requires a separate Review and Android confirmation.",
                         style = MaterialTheme.typography.bodySmall)
-                }
-                if (originalPending.isNotEmpty() || originalReviews.isNotEmpty())
-                    Text("Existing local decisions for these copies will be replaced.", style = MaterialTheme.typography.bodySmall)
                 if (!preservesCopies) Text("This would leave no available copy in a larger duplicate group. Keep a copy or use By file.",
                     color = MaterialTheme.colorScheme.error)
                 if (!eligible || failed) Text("Some copies or their decisions changed or are unavailable. Nothing was saved.",

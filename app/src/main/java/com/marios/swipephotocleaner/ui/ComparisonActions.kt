@@ -101,6 +101,9 @@ internal fun ComparisonActionDialog(
     }
     val chosen = remember(photos, selected) { photos.filter { it.uri.toString() in selected } }
     val allChosenEligible = remember(chosen, eligibleUris) { chosen.all { it.uri.toString() in eligibleUris } }
+    val replacesExisting = chosen.any {
+        originalPending.containsKey(it.uri.toString()) || originalReviews[it.uri.toString()]?.matches(it) == true
+    }
     val valid = chosen.isNotEmpty() && allChosenEligible &&
         (action !in listOf("folder", "trash") || chosen.all { it.hasQueueIdentity() }) &&
         (action != "folder" || folder != null && chosen.none { FolderRules.sameDirectory(it.path, folder!!) })
@@ -112,7 +115,14 @@ internal fun ComparisonActionDialog(
     }
     AlertDialog(onDismissRequest = { if (!busy) onClose() },
         modifier = Modifier.semantics { testTagsAsResourceId = true },
-        title = { Text(if (success) "Local decision saved" else "Choose photo decisions") },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(if (success) "Local decision saved" else "Choose photo decisions")
+                if (!success && replacesExisting)
+                    Text("Replaces existing local decisions. Files are not changed.",
+                        modifier = Modifier.testTag("comparisonReplacement"), style = MaterialTheme.typography.bodySmall)
+            }
+        },
         text = {
             if (success) Text("${chosen.size} photos updated locally. No files have been changed.")
             else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp).testTag("comparisonDecisionList"),
@@ -156,8 +166,6 @@ internal fun ComparisonActionDialog(
                 if (failed || !allChosenEligible) Text(
                     "Selection or access changed. No decision was saved; refresh your selection.",
                     color = MaterialTheme.colorScheme.error)
-                if (chosen.any { originalPending.containsKey(it.uri.toString()) || originalReviews[it.uri.toString()]?.matches(it) == true })
-                    Text("Confirming replaces the selected existing local decisions. It does not change files.")
                 Text("No media changes until you review a queue and approve the system operation.",
                     style = MaterialTheme.typography.bodySmall)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())

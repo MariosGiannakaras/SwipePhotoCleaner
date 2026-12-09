@@ -146,6 +146,9 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
                 (action != "trash" || photo.hasQueueIdentity())
         }
     }
+    val replacesExisting = plan?.decisions?.keys?.any {
+        it.uri.toString() in originalPending || it.uri.toString() in originalReviews
+    } == true
     val covers = remember(plan, priorityMode, sets) {
         (if (priorityMode) plan?.sets.orEmpty() else sets).map { it.cover }
     }
@@ -167,8 +170,18 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
     AlertDialog(
         onDismissRequest = { if (!busy) onClose() },
         modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("exactDuplicatePlan"),
-        title = { Text(if (savedPlan != null) "Duplicate decisions saved"
-            else if (priorityMode) "Folder priority" else "Choose copies to keep") },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(if (savedPlan != null) "Duplicate decisions saved"
+                    else if (priorityMode) "Folder priority" else "Choose copies to keep")
+                if (savedPlan == null && plan != null) {
+                    Text("${plan.sets.size} ${if (plan.sets.size == 1) "file" else "files"} · ${plan.decisions.size - plan.trashCount} Keep · ${plan.trashCount} Queue trash",
+                        modifier = Modifier.testTag("exactPlanImpact"), style = MaterialTheme.typography.bodyMedium)
+                    if (replacesExisting) Text("Replaces existing local decisions.",
+                        modifier = Modifier.testTag("exactPlanReplacement"), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
         text = {
             val saved = savedPlan
             if (saved != null) Text("${saved.decisions.size - saved.trashCount} kept · ${saved.trashCount} queued for trash. No files changed.")
@@ -264,12 +277,8 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
                     else "Keep at least one copy.", color = if (priorityMode) MaterialTheme.colorScheme.onSurfaceVariant
                     else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 else {
-                    Text("${plan.sets.size} ${if (plan.sets.size == 1) "file" else "files"} · ${plan.decisions.size - plan.trashCount} Keep · ${plan.trashCount} Trash",
-                        style = MaterialTheme.typography.bodyMedium)
                     Text("Potential reclaimable: " + Formatter.formatShortFileSize(context, plan.reclaimableBytes),
                         style = MaterialTheme.typography.bodySmall)
-                    if (plan.decisions.keys.any { it.uri.toString() in originalPending || it.uri.toString() in originalReviews })
-                        Text("Existing decisions for these copies will be replaced.", style = MaterialTheme.typography.bodySmall)
                     if (!eligible || failed) Text("Files, access or decisions changed. Nothing was saved.", color = MaterialTheme.colorScheme.error)
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
