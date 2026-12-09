@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-09 — Date Repair issue #1
+
+Requested scope: one entry in existing navigation, compact date/album controls with explicit scan, retained progress/results, grouped thumbnail rows with current → proposed calendar date and reason, review-only uncertain evidence, selection/exclusion and manual exceptions, Before/After simulated chronological ordering from the same scope, explicit final review before supported metadata writes. Reuse existing calendar, source picker, thumbnail, preview, theme, notification and error components; avoid modal per row or gratuitous top-level navigation. Exact placement and geometry still require implementation and visual review; no new mockup or device evidence claimed.
+
 ## 2026-12-09 — field follow-up
 
 Compact existing duplicate cards with explicit local decision state and expandable full paths, distinguish pending from physically resolved. Keep batch proposal and prior-decision warnings clear; no silent replacement or implicit removal of the last copy across overlapping groups. Add a single optional media-management permission action under Settings / Access, current Android-granted state, no automatic grant and no fabricated approval. Keep the existing app confirmation and native system request. Compare starts only after explicit Find matches or applied scope, source albums show available counts. Avoid stale successful operation messages during unrelated work; history remains accessible.
