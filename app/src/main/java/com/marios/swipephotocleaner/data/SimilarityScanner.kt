@@ -33,6 +33,12 @@ data class SimilarityGroup(val kind: SimilarityKind, val photos: List<GalleryPho
         .joinToString("") { "${it.length}:$it" })
 }
 
+/** Do not silently narrow a previously classified group after an external
+ * edit or permission change. In particular, its original exact atoms and
+ * suggested representative must not outlive their verified membership. */
+internal fun fullyCurrentSimilarityGroups(groups: List<SimilarityGroup>, current: Set<android.net.Uri>): List<SimilarityGroup> =
+    groups.filter { group -> group.photos.size > 1 && group.photos.all { it.uri in current } }
+
 data class SimilarityResult(
     val groups: List<SimilarityGroup>,
     val skipped: Int,
@@ -311,11 +317,11 @@ class SimilarityScanner(private val context: Context) {
             if (index % 16 == 15 || index == matched.lastIndex)
                 progress(SimilarityProgress("Verifying results", index + 1, matched.size))
         }
-        skipped += matched.filter { it.uri !in stillCurrent }.map { it.uri.toString() }
-        val verified = groups.mapNotNull { group ->
-            val available = group.photos.filter { it.uri in stillCurrent }
-            if (available.size > 1) group.copy(photos = available) else null
-        }.sortedWith(compareByDescending<SimilarityGroup> { it.potentialBytes }.thenBy { it.id })
+        val verified = fullyCurrentSimilarityGroups(groups, stillCurrent)
+            .sortedWith(compareByDescending<SimilarityGroup> { it.potentialBytes }.thenBy { it.id })
+        // A whole invalidated group is withheld, not just its changed member.
+        val published = verified.flatMap { it.photos }.mapTo(HashSet()) { it.uri }
+        skipped += matched.filter { it.uri !in published }.map { it.uri.toString() }
         if (cache != null && !cacheUnavailable) try { cache.trim() }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { cacheUnavailable = true }

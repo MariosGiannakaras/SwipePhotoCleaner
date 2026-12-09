@@ -75,6 +75,12 @@ class GroupedPhotosRobolectricTest {
             exactSets = listOf(setOf(a.uri.toString(), b.uri.toString(), c.uri.toString())))
         assertTrue(exactDuplicateSets(listOf(stale)).isEmpty())
         assertTrue(duplicateFolderPairs(listOf(stale)).isEmpty())
+        // A late disappearance must not turn a verified three-copy atom
+        // or a mixed visual group into an apparently verified smaller set.
+        val current = setOf(a.uri, b.uri, a2.uri, b2.uri, similarOnly.uri, unrelated.uri)
+        assertEquals(groups.drop(1), fullyCurrentSimilarityGroups(groups, current))
+        assertEquals(groups, fullyCurrentSimilarityGroups(groups, current + c.uri))
+        assertTrue(fullyCurrentSimilarityGroups(groups, setOf(a.uri)).isEmpty())
         assertEquals(setOf(a, c), duplicateFolderPairs(groups, DuplicateAlbum(c.volume, c.path))
             .single { it.first.path == a.path }.photos.toSet())
         for (first in listOf(false,true)) for (second in listOf(false,true)) {
