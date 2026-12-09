@@ -326,7 +326,11 @@ internal fun DateRepairScreen(
                         Column {
                             Text("${row.photo.name} · ${day ?: "Unknown"}", style = MaterialTheme.typography.bodySmall)
                             Text("${row.photo.volume} · ${row.photo.path}" +
-                                if (row.photo in candidatePhotos) " · Request index refresh" else " · Preview only",
+                                when {
+                                    row.photo in candidatePhotos -> " · Request index refresh"
+                                    row.indexProtected -> " · Preview only (saved sorting state)"
+                                    else -> " · Preview only"
+                                },
                                 style = MaterialTheme.typography.labelSmall)
                         }
                     }
@@ -402,6 +406,8 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                 if (manualDay != null) Text("Manual day only · time and offset not assumed", style = MaterialTheme.typography.labelSmall)
                 Text(row.reason() + (original?.let { " · ${it.source.name.replace('_', ' ').lowercase(java.util.Locale.ROOT)}" } ?: ""),
                     style = MaterialTheme.typography.labelSmall)
+                if (current && row.indexProtected)
+                    Text("Preview only · saved sorting state", style = MaterialTheme.typography.labelSmall)
                 if (current && row.moveHistory != null)
                     Text("Earlier indexed date differs", style = MaterialTheme.typography.labelSmall)
                 if (current && row.duplicateHistory != null)
@@ -447,9 +453,11 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                             style = MaterialTheme.typography.bodySmall)
                     }
                     if (current && row.xmpIncomplete) Text("Some XMP metadata could not be checked.", style = MaterialTheme.typography.bodySmall)
-                    if (proposal != null) Text(if (row.canRefreshIndex())
-                        "Proposed field: indexed capture date. Android refresh may be attempted after review."
-                        else "Proposed field: indexed capture date. Preview only.",
+                    if (proposal != null) Text(when {
+                        row.indexProtected -> "Saved sorting state protected at scan time. No index change proposed; rescan after state changes."
+                        row.canRefreshIndex() -> "Proposed field: indexed capture date. Android refresh may be attempted after review."
+                        else -> "Proposed field: indexed capture date. Preview only."
+                    },
                         style = MaterialTheme.typography.bodySmall)
                     if (current && row.status == DateMetadataStatus.READ && row.assessment?.category == DateRepairCategory.NEEDS_REVIEW) {
                         TextButton(onClick = onChooseManual, modifier = Modifier.testTag("dateRepairManual:${photo.uri}"),

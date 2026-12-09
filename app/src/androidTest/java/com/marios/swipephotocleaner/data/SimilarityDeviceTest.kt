@@ -719,21 +719,21 @@ class SimilarityDeviceTest {
         val result = CompletableDeferred<Boolean>()
         val queued = CompletableDeferred<Boolean>()
         var owner: String? = null
-        MediaBatchRuntime.queueLock.lock()
         try {
-            scenario.onActivity { activity ->
-                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
-                assertFalse(MediaBatchRuntime.busy.value)
-                vm.setFolderExcluded(path, true)
-                vm.saveProgress(mode, fixture, revision, onResult = { result.complete(it) })
-                assertFalse(result.isCompleted)
-                owner = requireNotNull(MediaBatchRuntime.reserveIndexRefresh())
-                // Also refuse an immediate action while the lease is active.
-                vm.saveProgress(mode, fixture, revision, onResult = { queued.complete(it) })
-                vm.setFolderExcluded(path, true)
-            }
-        } finally { MediaBatchRuntime.queueLock.unlock() }
-        try {
+            MediaBatchRuntime.queueLock.lock()
+            try {
+                scenario.onActivity { activity ->
+                    val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                    assertFalse(MediaBatchRuntime.busy.value)
+                    vm.setFolderExcluded(path, true)
+                    vm.saveProgress(mode, fixture, revision, onResult = { result.complete(it) })
+                    assertFalse(result.isCompleted)
+                    owner = requireNotNull(MediaBatchRuntime.reserveIndexRefresh())
+                    // Also refuse an immediate action while the lease is active.
+                    vm.saveProgress(mode, fixture, revision, onResult = { queued.complete(it) })
+                    vm.setFolderExcluded(path, true)
+                }
+            } finally { MediaBatchRuntime.queueLock.unlock() }
             assertFalse(withTimeout(10_000L) { queued.await() })
             assertFalse(withTimeout(10_000L) { result.await() })
             // Both launches were issued in this order on Main. Drain any
@@ -884,6 +884,17 @@ class SimilarityDeviceTest {
             }
         }
         try {
+            val protectedRows = rows.mapIndexed { i, row -> if (i == 0) row.copy(indexProtected = true) else row }
+            publish(scanResult.copy(rows = protectedRows))
+            scenario.onActivity { activity ->
+                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                session.selectAll(protectedRows)
+                assertEquals(rows.take(2).map { it.photo }.toSet(), session.selected)
+                assertEquals(listOf(protectedRows[1]), requireNotNull(session.approval()).rows)
+                session.toggle(protectedRows[1], true)
+                assertNull(session.approval())
+                assertEquals(setOf(protectedRows.first().photo), session.selected)
+            }
             publish(scanResult)
             scenario.onActivity { activity ->
                 val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession

@@ -148,6 +148,17 @@ class OrganizerDaoRobolectricTest {
         assertFalse(dao.hasDateRefreshConflict("synthetic:anchor", 14, "other"))
         assertTrue(dao.hasDateRefreshConflict("synthetic:legacy-anchor", 15, "other"))
         assertFalse(dao.hasDateRefreshConflict("synthetic:unrelated", 16, "external_primary"))
+        val checkedUris = listOf(queued.photoUri, flight.photoUri, keep, "synthetic:unrelated") +
+            listOf("active", "processed", "processed_revisited", "unresolved", "undone", "invalid", "revisited")
+                .map { "synthetic:event-$it" }
+        val protected = dao.dateRefreshProtectedUris(checkedUris).toSet()
+        assertEquals(checkedUris.filter { dao.hasDateRefreshConflict(it, 16, "external_primary") }.toSet(), protected)
+        assertTrue(dao.dateRefreshProtectedUris(listOf("synthetic:missing")).isEmpty())
+        val anchors = dao.dateRefreshProtectedAnchors(listOf(14L, 15L, 16L))
+        assertEquals(setOf(dao.progressFor("pair:date-a"), dao.progressFor("pair:date-b")), anchors.toSet())
+        for (id in 14L..16L) for (volume in listOf("external_primary", "other"))
+            assertEquals(dao.hasDateRefreshConflict("synthetic:unrelated", id, volume),
+                anchors.any { it.anchorId == id && (it.anchorVolume == null || it.anchorVolume == volume) })
         val revision = MediaBatchRuntime.mediaRevision.value
         try {
             MediaBatchRuntime.awaitingConsent.value = setOf(queued.photoUri)

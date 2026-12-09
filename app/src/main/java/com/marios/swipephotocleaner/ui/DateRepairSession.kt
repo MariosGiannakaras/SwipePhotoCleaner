@@ -8,8 +8,6 @@ import com.marios.swipephotocleaner.core.DateRepairScope
 import com.marios.swipephotocleaner.core.DateRepairCategory
 import com.marios.swipephotocleaner.core.dateRepairPreviewStamp
 import com.marios.swipephotocleaner.core.IndexRefreshResult
-import com.marios.swipephotocleaner.core.indexRefreshTarget
-import com.marios.swipephotocleaner.core.MediaKind
 import java.time.LocalDate
 import com.marios.swipephotocleaner.data.DateRepairReader
 import com.marios.swipephotocleaner.data.DateRepairRow
@@ -47,8 +45,7 @@ internal data class DateRefreshOutcome(val requested: List<GalleryPhoto>,
 }
 
 internal fun DateRepairRow.canRefreshIndex(): Boolean =
-    status == DateMetadataStatus.READ && photo.kind == MediaKind.PHOTO &&
-        photo.sizeKnown && photo.size > 0L && indexRefreshTarget(assessment, xmpIncomplete) != null
+    !indexProtected && hasIndexRefreshEvidence()
 
 /** Activity ViewModel owns the scan, simulation and in-memory progress.
  * No file write or durable authorization. Explicit exit/scope changes cancel

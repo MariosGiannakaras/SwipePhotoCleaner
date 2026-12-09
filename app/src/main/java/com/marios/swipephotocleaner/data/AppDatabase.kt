@@ -141,6 +141,17 @@ interface OrganizerDao {
             AND (anchorVolume IS NULL OR anchorVolume = :volume)))""")
     suspend fun hasDateRefreshConflict(uri: String, id: Long, volume: String): Boolean
 
+    // Advisory pre-review snapshot; the single-row conflict query remains
+    // authoritative inside queueLock immediately before dispatch.
+    @Query("""SELECT photoUri FROM pending_decisions WHERE photoUri IN (:uris)
+        UNION SELECT photoUri FROM keep_reviews WHERE photoUri IN (:uris)
+        UNION SELECT photoUri FROM decision_events WHERE photoUri IN (:uris)
+            AND state IN ('active', 'processed', 'processed_revisited', 'unresolved')""")
+    suspend fun dateRefreshProtectedUris(uris: List<String>): List<String>
+
+    @Query("SELECT * FROM sort_progress WHERE anchorId IN (:ids)")
+    suspend fun dateRefreshProtectedAnchors(ids: List<Long>): List<SortProgress>
+
     @Query("SELECT * FROM pending_decisions WHERE photoUri = :uri LIMIT 1")
     suspend fun pendingFor(uri: String): PendingDecision?
 

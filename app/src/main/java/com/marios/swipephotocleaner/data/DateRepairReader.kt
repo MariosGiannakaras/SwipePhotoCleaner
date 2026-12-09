@@ -15,6 +15,7 @@ import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.core.assessCaptureDay
 import com.marios.swipephotocleaner.core.effectiveGalleryDate
 import com.marios.swipephotocleaner.core.indexedDayChangedAfterMove
+import com.marios.swipephotocleaner.core.indexRefreshTarget
 import com.marios.swipephotocleaner.core.filenameCaptureHint
 import com.marios.swipephotocleaner.core.parseContainerDate
 import com.marios.swipephotocleaner.core.parseExifCapture
@@ -32,8 +33,13 @@ internal data class DateRepairRow(
     val assessment: DateRepairAssessment?, val status: DateMetadataStatus,
     val descriptorModifiedMs: Long? = null, val xmpIncomplete: Boolean = false,
     val moveHistory: MoveDateEvidence? = null,
-    val duplicateHistory: DuplicateDateEvidence? = null
-)
+    val duplicateHistory: DuplicateDateEvidence? = null,
+    val indexProtected: Boolean = false
+) {
+    fun hasIndexRefreshEvidence(): Boolean =
+        status == DateMetadataStatus.READ && photo.kind == MediaKind.PHOTO &&
+            photo.sizeKnown && photo.size > 0L && indexRefreshTarget(assessment, xmpIncomplete) != null
+}
 internal data class DateRepairScan(
     val rows: List<DateRepairRow>, val excludedOutsideRange: Int, val excludedUndated: Int,
     val zone: ZoneId
@@ -121,6 +127,29 @@ internal class DateRepairReader(private val context: Context) {
                 }
                 rows += row
                 progress(index + 1, candidates.size)
+            }
+            // Keep protected rows visible and selectable for simulation, but
+            // do not present them as actionable refreshes in the review.
+            // Query only proposed rows, not all gallery/decision history.
+            // 200 * three URI bind lists stays below 999 SQLite variables.
+            if (includeHistory) {
+                val proposed = rows.indices.filter { rows[it].hasIndexRefreshEvidence() }
+                if (proposed.isNotEmpty()) {
+                    val dao = AppDatabase.get(context).dao()
+                    for (chunk in proposed.chunked(200)) {
+                        job.ensureActive()
+                        val photos = chunk.map { rows[it].photo }
+                        val protectedUris = dao.dateRefreshProtectedUris(photos.map { it.uri.toString() }).toHashSet()
+                        val anchors = dao.dateRefreshProtectedAnchors(photos.map { it.id }.distinct())
+                            .groupBy { it.anchorId }
+                        for (index in chunk) {
+                            val row = rows[index]
+                            if (row.photo.uri.toString() in protectedUris ||
+                                anchors[row.photo.id].orEmpty().any { it.anchorVolume == null || it.anchorVolume == row.photo.volume })
+                                rows[index] = row.copy(indexProtected = true)
+                        }
+                    }
+                }
             }
             job.ensureActive()
             DateRepairScan(rows, outside, undated, zone)
