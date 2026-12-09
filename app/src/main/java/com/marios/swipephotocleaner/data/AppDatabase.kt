@@ -130,6 +130,17 @@ interface OrganizerDao {
     @Query("SELECT * FROM pending_decisions")
     suspend fun allPending(): List<PendingDecision>
 
+    // An index change affects decision fingerprints and chronological cursors.
+    // Until durable identity migration is supported, do not invalidate local
+    // history, pending operations, or a cursor anchored to this physical row.
+    @Query("""SELECT (EXISTS(SELECT 1 FROM pending_decisions WHERE photoUri = :uri)
+        OR EXISTS(SELECT 1 FROM keep_reviews WHERE photoUri = :uri)
+        OR EXISTS(SELECT 1 FROM decision_events WHERE photoUri = :uri
+            AND state IN ('active', 'processed', 'processed_revisited', 'unresolved'))
+        OR EXISTS(SELECT 1 FROM sort_progress WHERE anchorId = :id
+            AND (anchorVolume IS NULL OR anchorVolume = :volume)))""")
+    suspend fun hasDateRefreshConflict(uri: String, id: Long, volume: String): Boolean
+
     @Query("SELECT * FROM pending_decisions WHERE photoUri = :uri LIMIT 1")
     suspend fun pendingFor(uri: String): PendingDecision?
 

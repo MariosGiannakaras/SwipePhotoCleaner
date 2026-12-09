@@ -36,6 +36,13 @@ internal object MediaBatchRuntime {
         }
     }
 
+    /** Separate, non-transferable reservation for explicitly reviewed
+     * index-only work. No service ticket or media write grant is created. */
+    @Synchronized fun reserveIndexRefresh(): String? {
+        if (awaitingConsent.value.isNotEmpty() || !busy.compareAndSet(false, true)) return null
+        return UUID.randomUUID().toString().also { activeId = it }
+    }
+
     /** Called synchronously only after Activity.RESULT_OK. Transfer the exact
      * write grants using ClipData so finishing the Activity does not lose them. */
     fun launch(context: Context, uris: Set<String>, trash: Boolean, destination: String?, fingerprints: Map<String, String>): String? {

@@ -55,6 +55,9 @@ import com.marios.swipephotocleaner.data.localOperationResult
 import com.marios.swipephotocleaner.data.OperationNotification
 import com.marios.swipephotocleaner.data.QueueEditResult
 import com.marios.swipephotocleaner.data.MediaBatchRuntime
+import com.marios.swipephotocleaner.data.DateRepairIndexRefresh
+import com.marios.swipephotocleaner.core.IndexRefreshResult
+import java.time.ZoneId
 import com.marios.swipephotocleaner.data.recoverableRoomRows
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
@@ -1230,6 +1233,76 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
         // Every current/recreated ViewModel observes the process-wide result.
         // Its media revision withdraws any pre-operation snapshot immediately.
+    }
+
+    /** Called only by the explicit review action. The shared process-wide
+     * busy reservation excludes other provider work; queueLock excludes local
+     * decisions and reconciliation. The original scan is consumed once. */
+    internal fun refreshSelectedDates(approval: DateRefreshApproval, revision: Int) {
+        val context = getApplication<Application>()
+        fun originalGranted() = context.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (dateRepairSession.approval() != approval || _storageFaults.value.isNotEmpty() ||
+            _reviewEditing.value || _pairSaving.value || !originalGranted() ||
+            approval.rows.any { !isGalleryPhotoCurrent(it.photo, revision) }) {
+            report("Date selection or access changed. Review the current scan again.")
+            return
+        }
+        viewModelScope.launch {
+            val id = MediaBatchRuntime.reserveIndexRefresh()
+            if (id == null) { report("Another media operation is active. Review dates again afterward."); return@launch }
+            var outcome = DateRefreshOutcome(approval.rows.size)
+            var started = false
+            try {
+                if (!dateRepairSession.beginRefresh(approval)) {
+                    report("Date selection changed. Review the current scan again.")
+                    return@launch
+                }
+                started = true
+                val engine = DateRepairIndexRefresh(context)
+                val zone = approval.scan.zone
+                notifiedOperation(context, "Refreshing capture date index",
+                    { _: Unit -> outcome.summary }) { notice ->
+                    queueLock.withLock {
+                        // Do not change any existing queue, Keep, Undo or cursor
+                        // identity. These cases are explicitly unavailable until
+                        // a durable identity-migration protocol is verified.
+                        for (row in approval.rows) {
+                            val photo = row.photo
+                            fun live(): Boolean = originalGranted() &&
+                                mediaReadAccess(context, MediaKind.PHOTO) == MediaAccess.FULL &&
+                                MediaBatchRuntime.awaitingConsent.value.isEmpty() &&
+                                _storageFaults.value.isEmpty() && ZoneId.systemDefault() == zone &&
+                                isGalleryPhotoCurrent(photo, revision)
+                            if (!live()) break
+                            val conflict = dao.hasDateRefreshConflict(photo.uri.toString(), photo.id, photo.volume) ||
+                                FolderRules.isExcluded(photo.path, dao.allExclusions().asFolderRules())
+                            val result = if (conflict) IndexRefreshResult.STALE_OR_UNAVAILABLE
+                                else engine.refresh(row, zone, ::live)
+                            outcome = outcome.record(result)
+                            dateRepairSession.updateRefresh(outcome)
+                            notice.progress("Checking indexed capture dates", outcome.checked, outcome.total)
+                            // A timed-out/mismatched callback may still be active
+                            // in the OS. Do not start another scanner request.
+                            if (result == IndexRefreshResult.REQUEST_UNVERIFIED) break
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Unexpected interruption: never label the unrecorded suffix
+                // successful or replay an index request.
+                if (started && outcome.checked < outcome.total)
+                    outcome = outcome.record(IndexRefreshResult.REQUEST_UNVERIFIED)
+            } finally {
+                if (started) dateRepairSession.finishRefresh(outcome)
+                // Existing runtime result/revision invalidates old gallery,
+                // thumbnails and cached scan input even after partial failure.
+                MediaBatchRuntime.finish(id, if (started) outcome.summary else "Date refresh not started",
+                    started && outcome.verified == outcome.total)
+            }
+        }
     }
 
     fun report(message: String) { _message.value = message }
