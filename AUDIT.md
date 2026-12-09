@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D22-CI-227 — corrected candidate registered
+
+After actual #226 failure and pin correction 7c3a454, verified both workflow pins and independent host count equal 218, connected inventory remains 156. Preflight found 2 ahead/0 behind, changed paths exactly the two pin files and AUDIT/STATUS, no active runs or open PRs. Nonforce expected-head update succeeded; exact branch read and run #227 (48384033827) confirm candidate 7c3a454b1a8092336161bbeb51ff482f74dc9602, queued at observation. No execution PASS inferred; require actual results and independent Phase 3 review. Release remains PENDING.
+
 ## D22-CI-226 — independent JVM inventory pins drifted
 
 Actual GitHub Actions run #226 (48383041054), head b90565f11db5e831022b5b453f8006a6fc9d2a82, terminal FAILURE in ordinary, extra, recovery and motion. Retrieved all four job logs: each `Test compact CI evidence summaries (no APK)` ran 14 host tests with four failures: `test_jvm_exact_inventory_accepts_complete_report_and_rejects_omissions_or_replacements`, `test_jvm_gate_rejects_misleading_aggregate_and_child_failure_or_skip`, `test_jvm_gate_rejects_only_two_audit_tests`, `test_jvm_workflows_require_exact_inventory`. Actual inventory 218 versus stale independent expected 217 (and missing 216 vs expected 215). No product/native failure established; compile/lint/Android JVM/instrumentation/capture NOT_RUN. Prior source preflight checked screenshots workflow count but missed the independent host test constant and build-apk workflow count. Fix both 217 → 218, with exact count and independent inventory gate intact. Actual static exact-blob scan of 54 files under tools and workflows found no additional stale pins for these inventories. Require actual host tests on next integrated batch. Future inventory changes must reconcile both workflow pins, independent host expectation and native/capture plans before dispatch. M03/M04 source checkpoints remain complete; M05 onward PENDING.
