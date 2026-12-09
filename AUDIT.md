@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — targeted host verification and pre-CI handoff
+
+Exact source `378349b0eecba2d8eb2cbdb5cc4f7ea73ba5458f`: selected-photo recovery script locally reconstructed and verified against Git blob `471ba21dbfe107ee7541ad39d2882095a14a7487`. `bash -n` PASS; five mocked adb cases PASS (all required fresh markers, failed POST_NOTIFICATIONS revoke prevents instrumentation launch, nonzero instrumentation despite OK rejected, logcat failure rejected, missing denied-notification marker rejected). Mocked output is not Android evidence. Compared exact source-declared @Test names in all changed test files against released v0.1.17: MediaStoreDeviceTest 55, ReleaseUpgradeDeviceTest 1, ReleaseUpgradeLegacyStageTest 1, SelectedPhotosDeviceTest 1, SimilarityDeviceTest 1, GroupedPhotosRobolectricTest 3; identical identities. No APK, no test execution of Android methods, no changed test-count pins. Direct GitHub clone DNS unavailable in local executor; Gradle and adb absent. Pre-CI review remains open; next reconcile full delta across gallery/scan inputs, exact-byte/canonical decisions/Room journal, scoped receipts, physical consent/recovery, config transfer, folder/exclusion and UI/back/large-font states, release/upgrade pins; resolve remaining actionable findings before deliberate exact-source integrated dispatch. Phase 3 independent full audit remains mandatory.
+
 D22-SCAN-01 evidence follow-up: the existing standalone native Duplicates fixture now applies Last 7 days to fresh synthetic media already in exactly two selected albums, verifies same ScanInput, distinct newly completed result and incremented explicit revision from the real Activity ViewModel, then verifies counts and unchanged queue before the existing external-change Rescan. No new method identity or screenshot label. Runtime/compile pending.
 
 ## 2026-12-09 — equal-member explicit filter restart guard
