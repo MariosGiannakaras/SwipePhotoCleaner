@@ -464,7 +464,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     LaunchedEffect(route) { if (route != "home") homeEntrancePlayed = true }
     // Observe only idle foreground Home. Coalesce provider bursts; never
     // invalidate an active comparison, consent or review transaction.
-    val observeHome = route in setOf("home", "review", "preview") && anyMediaAccess && !reviewBusy &&
+    val observeHome = route in setOf("home", "review", "preview", "dateRepair") && anyMediaAccess && !reviewBusy &&
         approvedUris.isEmpty() && preparingConsent.isEmpty()
     val refreshHome by rememberUpdatedState { renewPermissionRevision() }
     // Home's observer is intentionally detached on other routes. Refresh on
@@ -500,9 +500,10 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     var metadataMode by rememberSaveable { mutableStateOf(false) }
     val editorStateHolder = rememberSaveableStateHolder()
     var editorGateExit by rememberSaveable { mutableStateOf<String?>(null) }
-    val showAccessGate = !anyMediaAccess && (!metadataMode || route in setOf("sort", "compare", "preview"))
+    val showAccessGate = !anyMediaAccess && (!metadataMode || route in setOf("sort", "compare", "preview", "dateRepair"))
     val compareSession = vm.compareSession
     val duplicateSession = vm.duplicateSession
+    val dateRepairSession = vm.dateRepairSession
     var duplicateEntry by rememberSaveable { mutableStateOf(false) }
     val sortSimilarityRoute = vm.sortSimilarityRoute
     // Access changes invalidate a retained scan even if the corresponding UI
@@ -511,6 +512,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
         val original = granted(Manifest.permission.ACCESS_MEDIA_LOCATION)
         compareSession.invalidateAccess(access, videoAccess, original)
         duplicateSession.invalidateAccess(access, videoAccess, original)
+        dateRepairSession.invalidateAccess(access, videoAccess)
         sortSimilarityRoute.invalidateAccess(access, videoAccess, original)
     }
     // Chrome follows the chosen theme; only the fitted image stage is neutral dark.
@@ -645,6 +647,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
             (if (duplicateEntry) duplicateSession else compareSession).cancelIncomplete()
         }
         if (route == "sort") sortSimilarityRoute.cancelIncomplete()
+        if (route == "dateRepair") dateRepairSession.clear()
         // Leaving for Home is not an explicit Clear group / Clear picks.
         // The scope key and exact current identity checks determine whether
         // the saved selection/group is reusable when re-entering.
@@ -729,6 +732,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onSettings = { route = "settings" },
                                 onCompare = { duplicateEntry = false; route = "compare" },
                                 onDuplicates = { duplicateEntry = true; route = "compare"; requestOperationNotifications() },
+                                onDateRepair = { route = "dateRepair" },
                                 progressKeys = progressKeys.orEmpty().toSet(),
                                 batchReceipt = batchReceipt?.takeIf {
                                     it.status != "completed" || it.verified != it.total
@@ -787,6 +791,14 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                         }
                                     )
                                 )
+                            }
+                            "dateRepair" -> {
+                                val failed = (access != MediaAccess.DENIED && snapshot.photoFailed) ||
+                                    (videoAccess != MediaAccess.DENIED && snapshot.videoFailed) || !anyMediaAccess
+                                DateRepairScreen(photos, galleryCurrent && !failed && anyMediaAccess,
+                                    galleryCurrent && failed, access, videoAccess, exclusions.asFolderRules(), aliases,
+                                    dateRepairSession, { vm.isGalleryPhotoCurrent(it, permissionRefresh) },
+                                    ::refreshGalleryForUser, ::back, ::requestOperationNotifications)
                             }
                             "editor" -> RetainedPairEditorRoute(editorStateHolder, pairId, pair, ::back) { resolved ->
                                 PairEditorScreen(

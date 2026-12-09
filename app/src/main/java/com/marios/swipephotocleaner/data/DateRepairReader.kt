@@ -38,7 +38,7 @@ internal data class DateRepairScan(
 internal class DateRepairReader(private val context: Context) {
     private val catalog = MediaCatalog(context)
     suspend fun scan(photos: List<GalleryPhoto>, scope: DateRepairScope, zone: ZoneId,
-                     progress: (done: Int, total: Int) -> Unit): DateRepairScan =
+                     progress: suspend (done: Int, total: Int) -> Unit): DateRepairScan =
         withContext(Dispatchers.IO) {
             val job = currentCoroutineContext()
             require(photos.map { it.uri }.distinct().size == photos.size) { "Duplicate scan input" }

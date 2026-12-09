@@ -47,7 +47,9 @@ import kotlinx.coroutines.withContext
 /** Main-thread owned scan state. The ViewModel owns the actual job so
  * temporary composition removal and Activity STOP/START cannot restart it. */
 internal data class ScanInput(val photos: Set<GalleryPhoto>, val originalAccess: Boolean,
-    val photoAccess: MediaAccess, val videoAccess: MediaAccess)
+    val photoAccess: MediaAccess, val videoAccess: MediaAccess,
+    val dateScope: com.marios.swipephotocleaner.core.DateRepairScope? = null,
+    val dateZone: java.time.ZoneId? = null)
 
 internal class RetainedScan<R, P> {
     var input by mutableStateOf<ScanInput?>(null)

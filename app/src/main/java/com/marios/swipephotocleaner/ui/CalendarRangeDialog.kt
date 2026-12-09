@@ -41,7 +41,8 @@ internal fun CalendarRangeDialog(
     initial: CalendarRange?,
     zone: ZoneId,
     onDismiss: () -> Unit,
-    onApply: (CalendarRange) -> Unit
+    onApply: (CalendarRange) -> Unit,
+    singleDay: Boolean = false
 ) {
     val today = LocalDate.now(zone)
     val latest = YearMonth.from(today)
@@ -49,7 +50,7 @@ internal fun CalendarRangeDialog(
     val seed = initial?.start?.let(YearMonth::from)?.coerceIn(earliest, latest) ?: latest
     var year by rememberSaveable { mutableIntStateOf(seed.year) }
     var month by rememberSaveable { mutableIntStateOf(seed.monthValue) }
-    var monthMode by rememberSaveable { mutableStateOf(initial == CalendarRange.month(seed)) }
+    var monthMode by rememberSaveable { mutableStateOf(!singleDay && initial == CalendarRange.month(seed)) }
     var startDay by rememberSaveable { mutableStateOf(initial?.start?.toEpochDay()) }
     var endDay by rememberSaveable { mutableStateOf(initial?.end?.toEpochDay()) }
     var choosingEnd by rememberSaveable { mutableStateOf(false) }
@@ -65,7 +66,9 @@ internal fun CalendarRangeDialog(
     val draft = if (monthMode) CalendarRange.month(shown)
         else start?.let { CalendarRange(it, end ?: it) }
     fun select(day: LocalDate) {
-        if (choosingEnd && start != null) {
+        if (singleDay) {
+            startDay = day.toEpochDay(); endDay = day.toEpochDay(); choosingEnd = false
+        } else if (choosingEnd && start != null) {
             startDay = minOf(start, day).toEpochDay()
             endDay = maxOf(start, day).toEpochDay()
             choosingEnd = false
@@ -80,8 +83,8 @@ internal fun CalendarRangeDialog(
             shape = MaterialTheme.shapes.extraLarge, tonalElevation = 6.dp) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Custom dates", style = MaterialTheme.typography.titleLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (singleDay) "Choose date" else "Custom dates", style = MaterialTheme.typography.titleLarge)
+                if (!singleDay) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = !monthMode, onClick = { monthMode = false },
                         label = { Text("Date range") }, modifier = Modifier.testTag("dateRangeMode"))
                     FilterChip(selected = monthMode, onClick = { monthMode = true },
@@ -89,7 +92,7 @@ internal fun CalendarRangeDialog(
                 }
                 Text(draft?.label() ?: "Select a start date", Modifier.testTag("dateDraftLabel"),
                     style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                Text(if (monthMode) "Choose a month" else if (choosingEnd) "Select an end date, or apply for one day" else "Select a start date",
+                Text(if (singleDay) "Select a date" else if (monthMode) "Choose a month" else if (choosingEnd) "Select an end date, or apply for one day" else "Select a start date",
                     style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {

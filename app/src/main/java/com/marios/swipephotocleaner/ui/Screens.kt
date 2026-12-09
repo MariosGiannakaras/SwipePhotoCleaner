@@ -207,7 +207,8 @@ fun HomeScreen(
     entranceAwaitingCallback: Boolean = false,
     entranceSuppressed: Boolean = false,
     animateStorage: Boolean = true,
-    onEntranceStarted: () -> Unit = {}
+    onEntranceStarted: () -> Unit = {},
+    onDateRepair: () -> Unit = {}
 ) {
     val entrance = rememberHomeEntrance(animateEntrance, entranceReady, onEntranceStarted,
         awaitingCallback = entranceAwaitingCallback, suppressed = entranceSuppressed)
@@ -259,6 +260,7 @@ fun HomeScreen(
                             HomeMode(Modifier.fillMaxWidth(), "Compare", Icons.Default.Compare, "homeCompare", onCompare)
                             HomeMode(Modifier.fillMaxWidth(), "Duplicates", Icons.Default.Collections, "homeDuplicates", onDuplicates)
                         }
+                        HomeMode(Modifier.fillMaxWidth(), "Date Repair", Icons.Default.DateRange, "homeDateRepair", onDateRepair)
                     }
                 }
             }

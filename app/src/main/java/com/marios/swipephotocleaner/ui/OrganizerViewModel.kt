@@ -86,6 +86,7 @@ data class GallerySnapshot(
 class OrganizerViewModel(application: Application) : AndroidViewModel(application) {
     internal val compareSession = SimilaritySession(viewModelScope)
     internal val duplicateSession = SimilaritySession(viewModelScope)
+    internal val dateRepairSession = DateRepairSession(application, viewModelScope)
     internal val sortSimilarityRoute = SortSimilarityRoute(viewModelScope)
     internal val configTransfer = ConfigTransferSession(application, viewModelScope)
     var appearance by mutableStateOf(AppearancePreferences.read(application))
