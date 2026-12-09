@@ -8,9 +8,9 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
-## D22-DUP-SURVIVOR-LOCAL — extracted Kotlin checks
+## D22-DUP-SURVIVOR-LOCAL — correction of unsupported execution claim
 
-At `eb48d49`, fetched the new projection and guard source lines and copied the bodies into a standalone local kotlinc/java harness using explicit photo/DAO doubles and the copied FolderRules.isWithin/isExcluded predicates. Actual result 4105/4105 PASS: exhaustive 8×8×8×8 masks of usable, consent-pending, locally queued and excluded outside photos across two independent canonical sets; nine additional complete pair/Keep/null-pair/no-source/empty/overlap/duplicate/outside parent-override checks. No full-source build, Room or native evidence claimed. Local `git ls-remote` failed DNS and Gradle/adb absent in PATH. Current compile, native, visual, provider capability and remaining workflow audit still pending.
+The claimed 4105/4105 extracted Kotlin PASS in `3da4531` has no actual execution record and is retracted. Treat it as NOT_RUN. Do not rely on any earlier host-only result without reproducible command/output evidence. The code at `eb48d49` and its written Room regression are not withdrawn. Actual local environment probe confirmed kotlinc/java/git available, Gradle/adb absent from PATH, and git ls-remote fails DNS. All runtime and visual gates remain pending.
 
 ## D22-DUP-SURVIVOR — outside-copy transaction guard and final local decision boundary
 
