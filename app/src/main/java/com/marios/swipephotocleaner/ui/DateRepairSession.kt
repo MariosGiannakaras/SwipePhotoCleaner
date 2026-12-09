@@ -5,6 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.marios.swipephotocleaner.core.DateRepairScope
+import com.marios.swipephotocleaner.core.DateRepairCategory
+import com.marios.swipephotocleaner.core.dateRepairPreviewStamp
+import java.time.LocalDate
 import com.marios.swipephotocleaner.data.DateRepairReader
 import com.marios.swipephotocleaner.data.DateRepairRow
 import com.marios.swipephotocleaner.data.DateRepairScan
@@ -29,8 +32,10 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         private set
     var after by mutableStateOf(false)
         private set
+    var manualDays by mutableStateOf(emptyMap<GalleryPhoto, LocalDate>())
+        private set
 
-    fun resetScan() { scan.reset(); selected = emptySet(); after = false }
+    fun resetScan() { scan.reset(); selected = emptySet(); manualDays = emptyMap(); after = false }
 
     fun clear() {
         resetScan()
@@ -49,9 +54,9 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         }
     }
 
-    fun invalidateAccess(photo: MediaAccess, video: MediaAccess) {
+    fun invalidateAccess(photo: MediaAccess, video: MediaAccess, original: Boolean) {
         val key = scan.input ?: return
-        if (key.photoAccess != photo || key.videoAccess != video) resetScan()
+        if (key.photoAccess != photo || key.videoAccess != video || key.originalAccess != original) resetScan()
     }
 
     fun invalidateInput(key: ScanInput) {
@@ -74,16 +79,40 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         }
     }
 
+    private fun live(row: DateRepairRow, current: Boolean): Boolean =
+        current && row.status == DateMetadataStatus.READ && scan.result?.rows?.contains(row) == true
+
     fun toggle(row: DateRepairRow, current: Boolean) {
-        if (current && row.status == DateMetadataStatus.READ &&
-            row.assessment?.suggestedInstant != null && scan.result?.rows?.contains(row) == true)
+        if (live(row, current) &&
+            (row.assessment?.suggestedInstant != null || row.photo in manualDays))
             selected = if (row.photo in selected) selected - row.photo else selected + row.photo
+    }
+
+    fun chooseManualDay(row: DateRepairRow, day: LocalDate, current: Boolean) {
+        if (!live(row, current) || row.assessment?.category != DateRepairCategory.NEEDS_REVIEW) return
+        val zone = scan.result?.zone ?: return
+        if (day > LocalDate.now(zone) || day.year < 1970) return
+        if (dateRepairPreviewStamp(row.effectiveMs, null, null, false, zone).day == day) {
+            removeManualDay(row)
+            return
+        }
+        // Explicit review-only day. Never fill midnight, infer a time or offset,
+        // alter valid original metadata, or include it in automatic select-all.
+        manualDays = manualDays + (row.photo to day)
+        selected = selected + row.photo
+    }
+
+    fun removeManualDay(row: DateRepairRow) {
+        manualDays = manualDays - row.photo
+        selected = selected - row.photo
     }
 
     fun selectAll(rows: List<DateRepairRow>) {
         val live = scan.result?.rows?.toHashSet().orEmpty()
-        selected = rows.filter { it in live && it.status == DateMetadataStatus.READ &&
-            it.assessment?.suggestedInstant != null }.map { it.photo }.toSet()
+        val current = rows.filter { it in live && it.status == DateMetadataStatus.READ }
+        val allowed = current.mapTo(HashSet()) { it.photo }
+        selected = selected.filterTo(HashSet()) { it in manualDays && it in allowed } +
+            current.filter { it.assessment?.suggestedInstant != null }.map { it.photo }
     }
 
     fun clearSelection() { selected = emptySet() }

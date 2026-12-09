@@ -46,7 +46,7 @@ internal data class CaptureEvidence(
 internal enum class DateRepairCategory { SUGGESTED, NEEDS_REVIEW, IGNORED, UNCHANGED }
 internal enum class DateRepairReason {
     MATCHING_DAY, LEGITIMATE_ZONE_DAY, ORIGINAL_DAY_DIFFERS, CONFLICTING_ORIGINAL,
-    UNKNOWN_GALLERY_DATE, UNKNOWN_OFFSET_OR_TIME, NO_RELIABLE_ORIGINAL
+    UNKNOWN_GALLERY_DATE, UNKNOWN_OFFSET_OR_TIME, NO_RELIABLE_ORIGINAL, INCOMPLETE_ORIGINAL_METADATA
 }
 
 internal data class DateRepairAssessment(
@@ -117,4 +117,16 @@ internal fun indexedDayChangedAfterMove(beforeCaptureMs: Long?, beforeModifiedMs
     if (after == null) return true
     return Instant.ofEpochMilli(before).atZone(zone).toLocalDate() !=
         Instant.ofEpochMilli(after).atZone(zone).toLocalDate()
+}
+
+/** A day-only manual draft deliberately has no instant. In a chronological
+ * day group put unknown-time drafts after known times, then use stable IDs. */
+internal data class DateRepairPreviewStamp(val day: LocalDate?, val instantMs: Long?)
+
+internal fun dateRepairPreviewStamp(effectiveMs: Long?, suggested: Instant?, manualDay: LocalDate?,
+    selectedAfter: Boolean, zone: ZoneId): DateRepairPreviewStamp {
+    if (selectedAfter && manualDay != null) return DateRepairPreviewStamp(manualDay, null)
+    val instant = if (selectedAfter && suggested != null) suggested else
+        effectiveMs?.takeIf { it > 0L }?.let(Instant::ofEpochMilli)
+    return DateRepairPreviewStamp(instant?.atZone(zone)?.toLocalDate(), instant?.toEpochMilli())
 }

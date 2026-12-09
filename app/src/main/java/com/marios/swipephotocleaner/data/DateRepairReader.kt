@@ -90,9 +90,15 @@ internal class DateRepairReader(private val context: Context) {
                         val verifiedDuplicate = if (duplicate == null) null else
                             duplicate.takeIf { hashOriginalMedia(context.contentResolver, photo) == it.originalSha256 }
                         job.ensureActive()
+                        val assessment = assessCaptureDay(effective, evidence, zone).let {
+                            if (metadata.xmpIncomplete && it.suggestedInstant != null)
+                                it.copy(category = com.marios.swipephotocleaner.core.DateRepairCategory.NEEDS_REVIEW,
+                                    reason = com.marios.swipephotocleaner.core.DateRepairReason.INCOMPLETE_ORIGINAL_METADATA)
+                            else it
+                        }
                         if (!catalog.matchesCurrent(photo)) stale(photo, effective)
                         else DateRepairRow(photo, effective, evidence,
-                            assessCaptureDay(effective, evidence, zone), DateMetadataStatus.READ,
+                            assessment, DateMetadataStatus.READ,
                             metadata.descriptorModifiedMs, metadata.xmpIncomplete, verifiedHistory, verifiedDuplicate)
                     }
                 } catch (cancelled: CancellationException) { throw cancelled }

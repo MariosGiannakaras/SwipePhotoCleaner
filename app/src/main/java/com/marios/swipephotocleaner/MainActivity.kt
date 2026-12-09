@@ -512,7 +512,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
         val original = granted(Manifest.permission.ACCESS_MEDIA_LOCATION)
         compareSession.invalidateAccess(access, videoAccess, original)
         duplicateSession.invalidateAccess(access, videoAccess, original)
-        dateRepairSession.invalidateAccess(access, videoAccess)
+        dateRepairSession.invalidateAccess(access, videoAccess, original)
         sortSimilarityRoute.invalidateAccess(access, videoAccess, original)
     }
     // Chrome follows the chosen theme; only the fitted image stage is neutral dark.
@@ -796,7 +796,8 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 val failed = (access != MediaAccess.DENIED && snapshot.photoFailed) ||
                                     (videoAccess != MediaAccess.DENIED && snapshot.videoFailed) || !anyMediaAccess
                                 DateRepairScreen(photos, galleryCurrent && !failed && anyMediaAccess,
-                                    galleryCurrent && failed, access, videoAccess, exclusions.asFolderRules(), aliases,
+                                    galleryCurrent && failed, access, videoAccess,
+                                    granted(Manifest.permission.ACCESS_MEDIA_LOCATION), exclusions.asFolderRules(), aliases,
                                     dateRepairSession, { vm.isGalleryPhotoCurrent(it, permissionRefresh) },
                                     ::refreshGalleryForUser, ::back, ::requestOperationNotifications)
                             }
