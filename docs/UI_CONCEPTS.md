@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-09 — compact Duplicates / Compare / exclusion refinement
+
+Use existing Material colors and components, not external Gallery chrome. Show one real cover per exact content set, horizontally scrollable in folder pairs; tap to inspect the unique contents in the current pair at full size. Show actual volume/path and copy counts, existing mass folder selection. Next use compact By file and By folder results sharing one scan, explicit folder priority and per-copy local decisions, no repeated preview, no auto-trash. Compare opens related-photo groups rather than full catalog. Exclusion rows use semantic Included/Excluded/Excluded by parent states (green/red/amber plus text/icon). Preserve 48 dp targets, large text, light/dark, full path on inspection, filtered scope and all existing consent boundaries. New designs are proposals for implementation, not Android screenshots; no private images committed.
+
 ## 2026-12-06 — D19/D20 user-approved focused refinement
 
 D19 restores the pre-D18 directional label typography, top placement, gradient palette and Material toolbar colors without returning transient disabled flashes. Preserve the neutral letterboxes and frozen outgoing identity; no new visible decision buttons or layout. One spatial progress drives distinct tint, active composite opacity, and static blurred-neighbor blend on horizontal movement and return/exit; sharp neighbor at rest, vertical browsing unaffected. Existing accessibility actions use the same departure path. D20 uses Android's native progress row and ordinary terminal notification (no new in-app UI), directly reporting checked percentage and confirmed trashed/failed-check counts. The OS owns actual trash consent/execution. No permanent delete or artificial progress.

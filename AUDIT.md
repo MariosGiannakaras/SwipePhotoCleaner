@@ -1,12 +1,16 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-WHOLE_APP_REAUDIT: VERIFIED
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: 1ee2f91fea2d69741b22650112e952e506aaaffb
+AUDIT_STATUS: PENDING
+WHOLE_APP_REAUDIT: PENDING
+OPEN_BLOCKING_FINDINGS: 1
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+AUDITED_SOURCE_COMMIT: PENDING
+
+## 2026-12-09 — newly approved source scope, audit pending
+
+Prior v0.1.16 evidence below is historical. New scope implementation and verification are blocking; do not dispatch CI or APK until appropriate gate. First checkpoint adds read-only exact-set covers and preview in existing pair list; pair decision authority, SHA-256/rehash and provider/consent path unchanged. Source regression assertions added; not compiled/executed. Remaining exact same-folder/video, per-copy/multi-folder conflict and stale-state planning, UI, full pre-CI and post-CI audit per PLAN/STATUS.
 
 ## 2026-12-08 — #222 independent Phase 3 PASS
 

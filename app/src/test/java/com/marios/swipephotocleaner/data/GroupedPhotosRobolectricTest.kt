@@ -52,6 +52,9 @@ class GroupedPhotosRobolectricTest {
         assertEquals("Pictures/B/", pair.second.path)
         assertEquals(2, pair.exactSets.size)
         assertEquals(setOf(a,b,a2,b2), pair.photos.toSet())
+        assertEquals(listOf(a, a2), pair.previewPhotos)
+        assertEquals(pair.exactSets.size, pair.previewPhotos.size)
+        assertFalse(pair.previewPhotos.any { it == c || it == similarOnly || it == unrelated })
         for (first in listOf(false,true)) for (second in listOf(false,true)) {
             val decisions = pair.decisions(first,second)
             assertEquals(setOf(a,b,a2,b2), decisions.keys)
@@ -70,5 +73,6 @@ class GroupedPhotosRobolectricTest {
             exactSets = listOf(setOf(a.uri.toString(), b.uri.toString(), sameAlbum.uri.toString()))))).single()
         assertEquals(setOf("card", "external_primary"), setOf(pair.first.volume, pair.second.volume))
         assertEquals(3, pair.photos.size)
+        assertEquals(listOf(b), pair.previewPhotos)
     }
 }

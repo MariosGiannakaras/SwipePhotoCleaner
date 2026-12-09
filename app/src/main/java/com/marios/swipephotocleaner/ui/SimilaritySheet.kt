@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
@@ -23,6 +24,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -138,6 +140,8 @@ internal fun SimilaritySheet(
         if (chooseDuplicateAlbum && duplicateAnchor == null) emptyList()
         else duplicateFolderPairs(duplicateResult?.groups.orEmpty(), duplicateAnchor)
     }
+    // Keep the pair-list scroll anchor while the full-screen preview or decision dialog is open.
+    val duplicateListState = rememberLazyListState()
     val available = remember(photos) { photos.toHashSet() }
     val availableBursts = remember(burstPhotos) { burstPhotos.toHashSet() }
     val availableDuplicates = remember(duplicateInput) { duplicateInput.toHashSet() }
@@ -340,22 +344,43 @@ internal fun SimilaritySheet(
                     }
                 }
                 if (duplicateResult != null && duplicatePairs.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)
-                    .testTag("duplicateFolderPairs"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    .testTag("duplicateFolderPairs"), state = duplicateListState,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(duplicatePairs) { pair ->
+                        val covers = pair.previewPhotos
+                        val previewGroup = remember(pair) { SimilarityGroup(SimilarityKind.DUPLICATE_FOLDERS, covers) }
+                        fun openCover(photo: GalleryPhoto) {
+                            if (photo in availableDuplicates && isCurrent(photo)) preview = previewGroup to photo
+                        }
                         OutlinedCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("${pair.exactSets.size} matching files · ${pair.photos.size} copies",
-                                    style = MaterialTheme.typography.titleMedium)
-                                Text("${pair.first.path} · ${pair.first.volume} · ${pair.firstCount} photos")
-                                Text("${pair.second.path} · ${pair.second.volume} · ${pair.secondCount} photos")
-                                TextButton(onClick = {
-                                    val group = SimilarityGroup(SimilarityKind.DUPLICATE_FOLDERS, pair.photos)
-                                    pair.photos.firstOrNull()?.takeIf(isCurrent)?.let { preview = group to it }
-                                }) { Text("Inspect matching copies") }
-                                if (actions?.applyDuplicateFolders != null) Button(
-                                    onClick = { selectedDuplicatePair = pair },
-                                    modifier = Modifier.fillMaxWidth().testTag("manageDuplicateFolders")
-                                ) { Text("Choose folders to keep") }
+                                    style = MaterialTheme.typography.titleSmall)
+                                Text("${pair.first.path} · ${pair.first.volume} · ${pair.firstCount} copies",
+                                    style = MaterialTheme.typography.bodySmall)
+                                Text("${pair.second.path} · ${pair.second.volume} · ${pair.secondCount} copies",
+                                    style = MaterialTheme.typography.bodySmall)
+                                // Lazy, horizontally browsable, one representative per exact set.
+                                LazyRow(Modifier.fillMaxWidth().testTag("duplicateCoverStrip"),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    items(covers, key = { it.uri.toString() }) { photo ->
+                                        Box(Modifier.size(64.dp).clip(RoundedCornerShape(8.dp))
+                                            .testTag("duplicatePreview:${photo.uri}")
+                                            .semantics { contentDescription = "Preview ${photo.name}" }
+                                            .clickable { openCover(photo) }) {
+                                            GalleryImage(photo.uri, Modifier.fillMaxSize(), 256, ContentScale.Crop, photo)
+                                        }
+                                    }
+                                }
+                                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    TextButton(onClick = { covers.firstOrNull()?.let { openCover(it) } }) {
+                                        Text("Inspect matching copies")
+                                    }
+                                    if (actions?.applyDuplicateFolders != null) FilledTonalButton(
+                                        onClick = { selectedDuplicatePair = pair },
+                                        modifier = Modifier.testTag("manageDuplicateFolders")
+                                    ) { Text("Choose folders to keep") }
+                                }
                             }
                         }
                     }

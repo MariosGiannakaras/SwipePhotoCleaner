@@ -16,6 +16,12 @@ data class DuplicateFolderPair(
     val firstCount = photos.count { it.volume == first.volume && it.path == first.path }
     val secondCount = photos.size - firstCount
 
+    /** One stable cover per verified content set, not one per physical copy. */
+    val previewPhotos: List<GalleryPhoto> = exactSets.mapNotNull { copies ->
+        copies.minWithOrNull(compareBy<GalleryPhoto> { it.volume != first.volume || it.path != first.path }
+            .thenBy { it.uri.toString() })
+    }
+
     fun decisions(keepFirst: Boolean, keepSecond: Boolean): Map<GalleryPhoto, String> =
         photos.associateWith { photo ->
             if (if (photo.volume == first.volume && photo.path == first.path) keepFirst else keepSecond)
