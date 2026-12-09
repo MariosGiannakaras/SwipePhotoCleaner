@@ -323,7 +323,8 @@ internal fun SimilarityComparison(
             verticalAlignment = Alignment.CenterVertically) {
             NavigateBackButton(onClose, onDarkSurface = false)
             Column(Modifier.weight(1f)) {
-                Text("Compare photos", style = MaterialTheme.typography.titleMedium)
+                Text("Compare photos", color = MaterialTheme.colorScheme.onBackground,
+                    style = MaterialTheme.typography.titleMedium)
                 Text(if (showingReference) "B · reference ${referenceIndex + 1}/${references.size}" else currentLabel,
                     color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium)
                 Text(displayed.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -331,7 +332,8 @@ internal fun SimilarityComparison(
             }
             Box {
                 IconButton(onClick = { showInfoMenu = true }) {
-                    Icon(Icons.Default.Info, contentDescription = "A/B photo information")
+                    Icon(Icons.Default.Info, contentDescription = "A/B photo information",
+                        tint = MaterialTheme.colorScheme.onBackground)
                 }
                 DropdownMenu(showInfoMenu, onDismissRequest = { showInfoMenu = false }) {
                     DropdownMenuItem(text = { Text("A info") },
@@ -597,7 +599,8 @@ private fun ComparisonSidePane(photo: GalleryPhoto, label: String, transform: Co
         (if (latestTransform.zoom > 1f) 1f else 2.5f) / latestTransform.zoom, Offset.Zero)
     Column(modifier) {
         Text("$label · ${photo.name}", modifier = Modifier.padding(4.dp), maxLines = 1,
-            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+            overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.labelMedium)
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(PhotoStage)
             .testTag("comparisonSplit:$label:${photo.uri}")
             .onSizeChanged { viewport = it }

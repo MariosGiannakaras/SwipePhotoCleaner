@@ -40,6 +40,25 @@ import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.data.GalleryPhoto
 
+/** Shared text/icon/color treatment: an inherited rule is not an explicit exclusion. */
+@Composable
+internal fun FolderExclusionStateLabel(state: FolderRules.ExclusionState,
+    modifier: Modifier = Modifier, mixed: Boolean = false) {
+    val (base, icon, color) = when (state) {
+        FolderRules.ExclusionState.INCLUDED -> Triple("Included", Icons.Default.Check, MaterialTheme.colorScheme.tertiary)
+        FolderRules.ExclusionState.EXCLUDED -> Triple("Excluded", Icons.Default.Close, MaterialTheme.colorScheme.error)
+        FolderRules.ExclusionState.INHERITED -> Triple("Excluded by parent", Icons.Default.Warning,
+            if (LocalOrganizerDark.current) Color(0xFFD9AC68) else Color(0xFF80500C))
+    }
+    val label = base + if (mixed) " · exceptions" else ""
+    Row(modifier.semantics { stateDescription = label },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+        Text(label, color = color, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
 /** Destination/exclusion paths deliberately remain volume-relative, unlike
  * exact source-album identities. The browser chooses only a local directory. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
@@ -202,18 +221,8 @@ fun FolderPicker(
                                     if (exclusions) " in branch" else "",
                                     style = MaterialTheme.typography.labelSmall)
                                 if (exclusionState != null) {
-                                    val (label, icon, color) = when (exclusionState) {
-                                        FolderRules.ExclusionState.INCLUDED -> Triple("Included", Icons.Default.Check, MaterialTheme.colorScheme.tertiary)
-                                        FolderRules.ExclusionState.EXCLUDED -> Triple("Excluded", Icons.Default.Close, MaterialTheme.colorScheme.error)
-                                        FolderRules.ExclusionState.INHERITED -> Triple("Excluded by parent", Icons.Default.Warning,
-                                            if (LocalOrganizerDark.current) Color(0xFFD9AC68) else Color(0xFF80500C))
-                                    }
-                                    Row(verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                        modifier = Modifier.testTag("folderExclusionState:$path")) {
-                                        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
-                                        Text(label, color = color, style = MaterialTheme.typography.labelSmall)
-                                    }
+                                    FolderExclusionStateLabel(exclusionState,
+                                        modifier = Modifier.testTag("folderExclusionState:$path"))
                                 }
                             }
                         }

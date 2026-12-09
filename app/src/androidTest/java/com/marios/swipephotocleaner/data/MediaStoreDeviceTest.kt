@@ -272,7 +272,7 @@ class MediaStoreDeviceTest {
                     findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbum:$folder"),
                         "Theme fixture source album").click()
                     node(By.res("applySourceAlbums").enabled(true)).click()
-                    node(By.text("1 albums"))
+                    node(By.text("1 album"))
                     node(By.text("Related photos only. Compare before choosing."))
                     val compareTag = "similarityCompare:${related.id}"
                     findVisibleListNode(device, "similarityResultsList", By.res(compareTag),
@@ -3359,6 +3359,24 @@ class MediaStoreDeviceTest {
                 captureVisualEvidence("exclusion-picker-tree")
                 clickNavigateBack(device)
                 assertTrue(device.wait(Until.gone(By.res("folderPickerSearch")), 12_000) == true)
+                fun settingsState(path: String, expected: String) {
+                    val tag = "settingsExclusionState:$path"
+                    findVisibleListNode(device, "settingsList", By.res(tag), "Settings exclusion state $path")
+                    val deadline = SystemClock.uptimeMillis() + 12_000
+                    var stable = 0
+                    while (SystemClock.uptimeMillis() < deadline) {
+                        val observed = freshNativeNodes(setOf(tag))[tag]
+                        stable = if (observed?.stateDescription == expected) stable + 1 else 0
+                        if (stable >= 2) return
+                        SystemClock.sleep(150)
+                    }
+                    error("Missing Settings state $expected for $path: " + foregroundSnapshot(device))
+                }
+                settingsState(root, "Excluded · exceptions")
+                settingsState(restored, "Included")
+                settingsState(nested, "Included")
+                settingsState(other, "Excluded by parent")
+                settingsState(third, "Excluded by parent")
                 exclusionAction(restored, include = false)
                 assertTrue(FolderRules.isExcluded(root, dao.allExclusions().asFolderRules()))
                 assertTrue(FolderRules.isExcluded(other, dao.allExclusions().asFolderRules()))
@@ -6970,7 +6988,7 @@ class MediaStoreDeviceTest {
                 val (importX, importY) = awaitNativeAction(device, "configTransferImport", "Import",
                     enabled = true, timeoutMs = 15_000, stableForMs = 300)
                 assertTrue(device.click(importX, importY))
-                val completed = "Added 1 pairs, 1 rules and 1 aliases."
+                val completed = "Added 1 pair, 1 rule and 1 alias."
                 assertNotNull("Real configuration import did not complete",
                     device.wait(Until.findObject(By.text(completed)), 20_000))
                 scenario.recreate()

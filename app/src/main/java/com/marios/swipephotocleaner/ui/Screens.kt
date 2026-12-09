@@ -818,7 +818,7 @@ private fun PairDestinationEditor(
     }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsScreen(
     exclusions: List<ExcludedFolder>,
@@ -898,11 +898,15 @@ internal fun SettingsScreen(
                         Text(if (row.depth == 0 && folderDisplayName(row.path, aliases) == row.path.trimEnd('/').substringAfterLast('/')) row.path else folderDisplayName(row.path, aliases),
                             style = MaterialTheme.typography.bodyMedium)
                         if (FolderRules.directoryKey(row.path) in aliases) Text(row.path, style = MaterialTheme.typography.bodySmall)
-                        Text((if (FolderRules.directoryKey(row.path) in mixedBranches)
-                            (if (hidden) "Excluded · exceptions" else "Included · exceptions")
-                            else if (hidden) "Excluded" else "Included") + " · " +
-                            "${summary?.count ?: 0} $branchLabel in branch", style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.Center) {
+                            FolderExclusionStateLabel(FolderRules.exclusionState(row.path, rules),
+                                modifier = Modifier.testTag("settingsExclusionState:${row.path}"),
+                                mixed = FolderRules.directoryKey(row.path) in mixedBranches)
+                            Text("${summary?.count ?: 0} $branchLabel in branch",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                     val action = if (hidden) "Include" else "Exclude"
                     TextButton(

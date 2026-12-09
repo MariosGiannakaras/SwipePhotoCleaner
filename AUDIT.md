@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D22-V231-VISUAL-REMEDIATION — source fixes, recapture pending
+
+V231-01/02/03 source corrections: reuse one FolderExclusionStateLabel in picker and Settings, exact inherited vs explicit rule, semantic green/red/amber with icon, label and mixed-branch exceptions; preserve toggle, paths, count, source/destination logic. Existing tree instrumentation now observes five exact tagged Settings states (root with exceptions, included child/nested, inherited siblings). Compare single album and Configuration Import summary/receipt singular/plural corrected, matching existing JVM and Android assertions. Comparator title/info/split labels explicitly use background foreground color; isolated dark Differences fixture now uses production-equivalent Surface and actual window bar flags; no photo transformation or motion thresholds changed. Existing exact test method inventories intended unchanged (218 JVM, 74 connected); fresh compile/runtime and capture review needed. M05/M06/M07 achieved on #231 prior source, reopen exact-source gate on this Kotlin delta; M08 first visual remediation pending after rerun. No APK. Remaining fresh whole-app Phase 3 audit after visual gate.
+
 ## D22-CI-231-VISUAL — all official and supplemental captures reviewed
 
 Exact-source visual inspection of #231 (32450e9d6ddb8be5b1e040fef7da587d564629f0): individually decoded and viewed all 168 official WebP log proxies (ordinary 88/88, extra 68/68, recovery 7/7, launch 5/5), plus all 13 supplemental brand/release frames. Compared the actual captures against the current grouped Home reference and revised 02–12 boards in docs/design-references, applying newer written decisions (related-only Compare, standalone Duplicates, Date Repair, current receipt/selection logic). Proxy sizes vary; this is actual visual review, not pixel-perfect full-resolution accessibility or Samsung validation.

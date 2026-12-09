@@ -23,11 +23,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
+private fun countLabel(count: Int, singular: String, plural: String = singular + "s"): String =
+    "$count ${if (count == 1) singular else plural}"
+
 /** Room merge and preference persistence have different storage owners. */
 internal data class ConfigImportCompletion(val rows: ConfigImportResult, val appearanceSaved: Boolean) {
     val notificationSummary: String get() = if (appearanceSaved) "Configuration imported"
         else "Folder settings imported · appearance not confirmed"
-    val message: String get() = "Added ${rows.pairs} pairs, ${rows.exclusions} rules and ${rows.aliases} aliases." +
+    val message: String get() = "Added ${countLabel(rows.pairs, "pair")}, ${countLabel(rows.exclusions, "rule")} and ${countLabel(rows.aliases, "alias", "aliases")}." +
         if (appearanceSaved) "" else " Appearance could not be confirmed as saved. Check Settings."
 }
 
@@ -186,7 +189,9 @@ internal fun ConfigTransferDialog(session: ConfigTransferSession,
                 OutlinedButton(enabled = !busy, onClick = onExport) { Text("Export configuration") }
                 OutlinedButton(enabled = !busy, onClick = onRead) { Text("Import configuration") }
             } else preview?.let { incoming ->
-                Text("${incoming.pairs.size} pairs · ${incoming.exclusions.size} exclusion settings · ${incoming.aliases.size} aliases")
+                Text("${countLabel(incoming.pairs.size, "pair")} · " +
+                    "${countLabel(incoming.exclusions.size, "exclusion setting")} · " +
+                    countLabel(incoming.aliases.size, "alias", "aliases"))
                 Text("Appearance: ${incoming.appearance.lowercase()}. Existing pairs, aliases and explicit folder rules will not be replaced.")
                 incoming.aliases.take(50).forEach {
                     Text("Alias: ${it.name} · ${it.pathKey}", style = MaterialTheme.typography.bodySmall)

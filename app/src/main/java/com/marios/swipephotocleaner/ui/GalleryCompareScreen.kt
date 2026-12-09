@@ -100,7 +100,7 @@ internal fun GalleryCompareScreen(
                     }
                 }
                 TextButton(onClick = { showAlbums = true }, modifier = Modifier.testTag("galleryCompareAlbums")) {
-                    Text(if (noAlbumsSelected) "No albums selected" else if (folders.isEmpty()) "All albums" else "${folders.size} albums")
+                    Text(if (noAlbumsSelected) "No albums selected" else if (folders.isEmpty()) "All albums" else if (folders.size == 1) "1 album" else "${folders.size} albums")
                 }
             }
             accessNotice?.let { Text(it, style = MaterialTheme.typography.labelSmall,

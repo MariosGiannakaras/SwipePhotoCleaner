@@ -13,6 +13,11 @@ import android.view.MotionEvent
 import android.view.InputDevice
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.core.view.WindowCompat
 import androidx.compose.runtime.key
 import com.marios.swipephotocleaner.ui.Appearance
 import com.marios.swipephotocleaner.ui.OrganizerTheme
@@ -1518,12 +1523,21 @@ class SimilarityDeviceTest {
                 val first = fixture.getValue(firstUri)
                 val second = fixture.getValue(secondUri)
                 scenario.onActivity { activity ->
+                    // Mirror the production dark Surface and Activity bar
+                    // ownership; this component fixture replaces MainActivity content.
+                    WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
+                        isAppearanceLightStatusBars = false
+                        isAppearanceLightNavigationBars = false
+                    }
                     activity.setContent {
                         OrganizerTheme(Appearance.DARK) {
-                            key(firstUri, secondUri) {
-                                SimilarityComparison(first, listOf(second),
-                                    isCurrent = { it == first || it == second },
-                                    onClose = { activity.finish() }, currentLabel = "A · first photo")
+                            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background,
+                                contentColor = MaterialTheme.colorScheme.onBackground) {
+                                key(firstUri, secondUri) {
+                                    SimilarityComparison(first, listOf(second),
+                                        isCurrent = { it == first || it == second },
+                                        onClose = { activity.finish() }, currentLabel = "A · first photo")
+                                }
                             }
                         }
                     }
@@ -2392,7 +2406,7 @@ class SimilarityDeviceTest {
         val key = SortScope.folderKey(photo.volume, photo.path)
         findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbum:$key"), "Exact test source album").click()
         requireNotNull(device.wait(Until.findObject(By.res("applySourceAlbums").enabled(true)), 15_000)).click()
-        requireNotNull(device.wait(Until.findObject(By.text("1 albums")), 15_000))
+        requireNotNull(device.wait(Until.findObject(By.text("1 album")), 15_000))
     }
 
     private fun awaitComparisonAction(

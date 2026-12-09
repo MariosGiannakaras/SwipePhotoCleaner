@@ -15,7 +15,7 @@ class OrganizerThemeTest {
         val complete = ConfigImportCompletion(rows, true)
         val partial = ConfigImportCompletion(rows, false)
         assertEquals("Configuration imported", complete.notificationSummary)
-        assertEquals("Added 1 pairs, 2 rules and 3 aliases.", complete.message)
+        assertEquals("Added 1 pair, 2 rules and 3 aliases.", complete.message)
         assertEquals("Folder settings imported · appearance not confirmed", partial.notificationSummary)
         assertTrue(partial.message.startsWith(complete.message))
         assertTrue(partial.message.contains("Appearance could not be confirmed as saved"))
