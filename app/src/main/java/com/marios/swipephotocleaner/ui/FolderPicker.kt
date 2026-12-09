@@ -11,6 +11,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.*
@@ -35,7 +39,7 @@ import com.marios.swipephotocleaner.data.GalleryPhoto
 
 /** Destination/exclusion paths deliberately remain volume-relative, unlike
  * exact source-album identities. The browser chooses only a local directory. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun FolderPicker(
     paths: List<String>,
@@ -43,7 +47,9 @@ fun FolderPicker(
     exclusions: Boolean = false,
     onChoose: (String) -> Unit,
     onClose: () -> Unit,
-    aliases: Map<String, String> = emptyMap()
+    aliases: Map<String, String> = emptyMap(),
+    exclusionRules: Map<String, Boolean> = emptyMap(),
+    onToggleExclusion: ((String, Boolean) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("recent_folders", android.content.Context.MODE_PRIVATE) }
@@ -59,8 +65,8 @@ fun FolderPicker(
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val mediaLabel = if (photos.any { it.kind == MediaKind.VIDEO }) "items" else "photos"
     val grouped = remember(photos) { photos.groupBy { it.path } }
-    val rows = remember(paths, exclusions, recent) {
-        if (exclusions) FolderRules.directoryTree(paths)
+    val rows = remember(paths, exclusions, recent, exclusionRules.keys) {
+        if (exclusions) FolderRules.directoryTree(paths + exclusionRules.keys)
         else (recent + paths.sorted()).distinct().map { FolderRules.DirectoryRow(it, 0) }
     }
     val visible = remember(rows, query, aliases) {
@@ -117,7 +123,7 @@ fun FolderPicker(
                     Text("Browse")
                 }
             }
-            Text(if (exclusions) "Exclusion paths apply on all storage volumes."
+            Text(if (exclusions) "Tap to include or exclude. Applies on all storage volumes."
                 else "Destinations are relative to each photo's current storage volume; no cross-volume moves.",
                 style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(query, { query = it }, singleLine = true,
@@ -132,8 +138,18 @@ fun FolderPicker(
                     val path = row.path
                     val images = grouped[path].orEmpty()
                     val summary = summaries[FolderRules.directoryKey(path)]
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                        .testTag("folderPickerPath:$path").organizerClickable(role = Role.Button) { choose(path) }
+                    val exclusionState = if (exclusions) FolderRules.exclusionState(path, exclusionRules) else null
+                    val nextExcluded = exclusionState == FolderRules.ExclusionState.INCLUDED
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+                        .testTag("folderPickerPath:$path").organizerClickable(role = Role.Button,
+                            label = if (exclusions && onToggleExclusion != null)
+                                if (nextExcluded) "Exclude folder" else "Include folder" else null) {
+                            if (exclusions && onToggleExclusion != null) {
+                                focusManager.clearFocus(force = true)
+                                keyboard?.hide()
+                                onToggleExclusion(path, nextExcluded)
+                            } else choose(path)
+                        }
                         .padding(vertical = 4.dp, horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         FolderTreeIndent(row.depth)
@@ -148,9 +164,26 @@ fun FolderPicker(
                                 style = MaterialTheme.typography.bodySmall)
                             if (!exclusions && path in recent) Text("Recent", style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary)
-                            Text("${if (exclusions) summary?.count ?: 0 else images.size} accessible $mediaLabel" +
-                                if (exclusions) " in branch" else "",
-                                style = MaterialTheme.typography.labelSmall)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.Center) {
+                                Text("${if (exclusions) summary?.count ?: 0 else images.size} accessible $mediaLabel" +
+                                    if (exclusions) " in branch" else "",
+                                    style = MaterialTheme.typography.labelSmall)
+                                if (exclusionState != null) {
+                                    val (label, icon, color) = when (exclusionState) {
+                                        FolderRules.ExclusionState.INCLUDED -> Triple("Included", Icons.Default.Check, MaterialTheme.colorScheme.tertiary)
+                                        FolderRules.ExclusionState.EXCLUDED -> Triple("Excluded", Icons.Default.Close, MaterialTheme.colorScheme.error)
+                                        FolderRules.ExclusionState.INHERITED -> Triple("Excluded by parent", Icons.Default.Warning,
+                                            if (LocalOrganizerDark.current) Color(0xFFD9AC68) else Color(0xFF80500C))
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        modifier = Modifier.testTag("folderExclusionState:$path")) {
+                                        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+                                        Text(label, color = color, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

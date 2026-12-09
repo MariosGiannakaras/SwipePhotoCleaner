@@ -1016,10 +1016,11 @@ fun SettingsScreen(
                 }
             }
         }, confirmButton = { TextButton(onClick = { showHistory = false }) { Text("Done") } })
-    if (showPicker) FolderPicker(knownPaths, photos, exclusions = true, aliases = aliases, onChoose = {
-        onSetExcluded(it, true)
-        showPicker = false
-    }, onClose = { showPicker = false })
+    if (showPicker) FolderPicker(knownPaths, photos, exclusions = true, aliases = aliases,
+        exclusionRules = rules, onToggleExclusion = onSetExcluded, onChoose = {
+            onSetExcluded(it, true)
+            showPicker = false
+        }, onClose = { showPicker = false })
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)

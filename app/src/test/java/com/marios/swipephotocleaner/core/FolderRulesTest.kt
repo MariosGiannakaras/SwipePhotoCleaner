@@ -46,6 +46,15 @@ class FolderRulesTest {
         assertTrue(FolderRules.isExcluded("Pictures/Family/Private/Trip/", rules))
         assertTrue(FolderRules.isExcluded("Pictures/Family2/", rules))
         assertFalse(FolderRules.isExcluded("Pictures2/Family/", rules))
+        assertEquals(FolderRules.ExclusionState.EXCLUDED, FolderRules.exclusionState("pictures/", rules))
+        assertEquals(FolderRules.ExclusionState.INHERITED, FolderRules.exclusionState("Pictures/Screenshots/", rules))
+        assertEquals(FolderRules.ExclusionState.INCLUDED, FolderRules.exclusionState("pictures/FAMILY/", rules))
+        assertEquals(FolderRules.ExclusionState.INCLUDED, FolderRules.exclusionState("Pictures/Family/New/Trip/", rules))
+        assertEquals(FolderRules.ExclusionState.EXCLUDED, FolderRules.exclusionState("Pictures/Family/Private/", rules))
+        assertEquals(FolderRules.ExclusionState.INHERITED, FolderRules.exclusionState("Pictures/Family/Private/Trip/", rules))
+        assertEquals(FolderRules.ExclusionState.INCLUDED, FolderRules.exclusionState("Pictures2/Family/", rules))
+        assertEquals(FolderRules.ExclusionState.EXCLUDED, FolderRules.exclusionState("pictures/family/",
+            mapOf("Pictures/Family/" to false, "PICTURES/FAMILY/" to true)))
         assertFalse(FolderRules.isVisibleSource("Pictures/Family/New/", "Pictures/Family/",
             "DCIM/Other/", false, false, rules))
         assertTrue(FolderRules.isVisibleSource("Pictures/Family/New/", "Pictures/Family/",

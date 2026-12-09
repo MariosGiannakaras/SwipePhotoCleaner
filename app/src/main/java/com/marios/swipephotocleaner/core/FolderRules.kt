@@ -69,6 +69,15 @@ object FolderRules {
         return excluded
     }
 
+    enum class ExclusionState { INCLUDED, EXCLUDED, INHERITED }
+
+    /** Same effective rule as sorting; a direct include can override an excluded parent. */
+    fun exclusionState(path: String, rules: Map<String, Boolean>): ExclusionState = when {
+        !isExcluded(path, rules) -> ExclusionState.INCLUDED
+        rules.any { (directory, excluded) -> excluded && sameDirectory(directory, path) } -> ExclusionState.EXCLUDED
+        else -> ExclusionState.INHERITED
+    }
+
     fun directoryKey(path: String): String = (path.trimEnd('/') + "/").lowercase(Locale.ROOT)
 
     /** Include the actual directory and all volume-relative ancestors. */

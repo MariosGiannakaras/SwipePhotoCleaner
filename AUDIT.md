@@ -2,11 +2,19 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 1
+OPEN_BLOCKING_FINDINGS: 2
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## 2026-12-09 — D21-01 original-byte identity (HIGH, OPEN)
+
+[Android MediaStore.setRequireOriginal](https://developer.android.com/reference/android/provider/MediaStore#setRequireOriginal(android.net.Uri)) and [shared-media guide](https://developer.android.com/training/data-storage/shared/media#location-information-photographs) document default EXIF location redaction and original-byte URI access. Current duplicate hash reads normal provider URI and checks size, which does not establish that all underlying original metadata bytes were visible. The manifest currently has no ACCESS_MEDIA_LOCATION. User specifically requires exact original files rather than visually identical ones. Do not silently call redacted matches exact or use them for duplicate decisions. Require unredacted original-byte read when hashing photos, explicit scoped optional permission UX if needed, deny/revoke/unavailable fail closed with skipped counts, verify video original format/bytes too. Do not extract/store coordinates, expand general permissions, or change ordinary preview/Sort access. Regression fixtures: same-size files differing only in location metadata, true copies, same-folder and multi-volume exact sets, permission deny/grant/revoke, changed provider content and revalidation before atomic local decision save. This is a verified platform/API limitation, not yet a reproduced Samsung defect. New source and native validation required before release.
+
+## 2026-12-09 — exclusion state source checkpoint
+
+FolderRules.exclusionState delegates effective exclusion to existing most-specific rule and differentiates explicit from inherited. FolderPicker receives live Settings rules, includes persisted rule paths, shows semantic green/red/amber text and icon inline; rows use existing include/exclude callback and remain open. No destination-picker policy or physical file changes. Source assertions cover explicit, inherited, overrides, unrelated prefixes and legacy ties. Android build/runtime/visual evidence NOT_RUN; add real picker toggle and state assertions in integrated validation.
 
 ## 2026-12-09 — newly approved source scope, audit pending
 
