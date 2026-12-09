@@ -182,7 +182,7 @@ case "$*" in
   *"pidof '"*) if [[ "$MODE" == stop-transport ]]; then exit 1; fi;;
   *"pidof "*) echo 1234;;
   *"m06_revoke_phase "*)
-    phase="${*#*m06_revoke_phase }"; phase="${phase%% *}"
+    joined="$*"; phase="${joined#*m06_revoke_phase }"; phase="${phase%% *}"
     if [[ "$MODE" == "$phase" ]]; then echo "FAILURES!!!"
     elif [[ "$MODE" == "$phase-false-ok" ]]; then printf '%s\\n' "OK (1 test)" "FAILURES!!!"
     else echo "OK (1 test)"; fi

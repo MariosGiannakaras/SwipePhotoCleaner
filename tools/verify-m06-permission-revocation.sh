@@ -8,7 +8,7 @@ runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
 case_name="$app.data.SelectedPhotosDeviceTest#realUserSelectedOnlyOneForeignJpegIsVisible"
 phase() {
   local name="$1"
-  adb shell am instrument -w -e class "$case_name" -e m06_revoke_phase "$name" "$runner" | tee "/tmp/m06-permission-$name.log" || return 1
+  adb shell am instrument -w -e class "$case_name" -e m06_revoke_phase "$name" "$runner" | tr -d '\r' | tee "/tmp/m06-permission-$name.log" || return 1
   [[ "$(grep -Fxc "OK (1 test)" "/tmp/m06-permission-$name.log" || true)" == 1 ]] || return 1
   if grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=|Process crashed' "/tmp/m06-permission-$name.log"; then
     return 1
