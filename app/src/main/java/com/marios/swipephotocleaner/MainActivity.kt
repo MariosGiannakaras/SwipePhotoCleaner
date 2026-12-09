@@ -717,7 +717,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onReviewMoves = { openHomePending("folder") },
                                 onReorder = vm::reorderPairs,
                                 onSettings = { route = "settings" },
-                                onCompare = { duplicateEntry = false; route = "compare"; requestOperationNotifications() },
+                                onCompare = { duplicateEntry = false; route = "compare" },
                                 onDuplicates = { duplicateEntry = true; route = "compare"; requestOperationNotifications() },
                                 progressKeys = progressKeys.orEmpty().toSet(),
                                 batchReceipt = batchReceipt?.takeIf {
@@ -758,6 +758,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     onClose = ::back,
                                     session = if (duplicateEntry) duplicateSession else compareSession,
                                     duplicates = duplicateEntry,
+                                    onRequestOperationNotifications = ::requestOperationNotifications,
                                     accessNotice = if (duplicateEntry && (access != MediaAccess.FULL || videoAccess != MediaAccess.FULL))
                                         "Only accessible photos and videos are checked."
                                     else if (!duplicateEntry && access != MediaAccess.FULL) "Only accessible photos are checked." else null,
@@ -821,6 +822,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onManageMedia = ::openMediaManagementSettings,
                                 notificationEnabled = operationNotificationsEnabled,
                                 onManageNotifications = ::openNotificationSettings,
+                                onRequestOperationNotifications = ::requestOperationNotifications,
                                 appearance = appearance,
                                 aliases = aliases,
                                 configuration = OrganizerConfig(pairs, exclusions, aliasState.orEmpty(), appearance.name),

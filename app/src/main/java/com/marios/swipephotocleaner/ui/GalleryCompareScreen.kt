@@ -39,7 +39,8 @@ internal fun GalleryCompareScreen(
     actions: ComparisonActions? = null,
     session: SimilaritySession? = null,
     duplicates: Boolean = false,
-    accessNotice: String? = null
+    accessNotice: String? = null,
+    onRequestOperationNotifications: () -> Unit = {}
 ) {
     var range by rememberSaveable { mutableStateOf(SortRange.ALL) }
     var periodStart by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -90,7 +91,7 @@ internal fun GalleryCompareScreen(
                             DropdownMenuItem(text = { Text(item.label) }, onClick = {
                                 showDates = false
                                 if (item == SortRange.CUSTOM) showCustomPeriod = true
-                                else { range = item; periodStart = null; periodEnd = null; compareStarted = true }
+                                else { range = item; periodStart = null; periodEnd = null; compareStarted = true; onRequestOperationNotifications() }
                             })
                         }
                     }
@@ -123,7 +124,7 @@ internal fun GalleryCompareScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("${scoped.size} available photos", style = MaterialTheme.typography.bodyMedium)
                         Text("Choose albums or dates before scanning.", style = MaterialTheme.typography.bodySmall)
-                        Button(onClick = { compareStarted = true },
+                        Button(onClick = { compareStarted = true; onRequestOperationNotifications() },
                             modifier = Modifier.testTag("galleryCompareStart")) { Text("Find matches") }
                     }
                 }
@@ -147,13 +148,14 @@ internal fun GalleryCompareScreen(
                 periodStart = start; periodEnd = end; range = SortRange.CUSTOM
                 compareStarted = true
                 showCustomPeriod = false
+                onRequestOperationNotifications()
             })
     }
     if (showAlbums) SourceAlbumSheet(albums, folders, eligible.size, galleryReady,
         allLabel = if (duplicates) "All media" else "All photos",
         galleryFailed = galleryFailed, onRetryGallery = onRetry,
         noAlbumsSelected = noAlbumsSelected,
-        onApply = { keys, none -> savedFolders = ArrayList(keys); noAlbumsSelected = none; compareStarted = true; showAlbums = false },
+        onApply = { keys, none -> savedFolders = ArrayList(keys); noAlbumsSelected = none; compareStarted = true; showAlbums = false; onRequestOperationNotifications() },
         onDismiss = { showAlbums = false }, aliases = aliases,
         countSuffix = if (duplicates) "available items" else "available photos")
 }

@@ -49,7 +49,7 @@ internal fun DuplicateLocalSummary(copies: List<GalleryPhoto>, actions: Comparis
     Text("$kept Keep · $trash Pending trash · $other other/unclassified",
         style = MaterialTheme.typography.labelSmall)
     if (kept > 0 && kept + trash == copies.size)
-        Text(if (trash > 0) "Decisions complete · trash pending" else "All copies kept",
+        Text(if (trash > 0) "These copies classified · trash pending" else "All shown copies kept",
             style = MaterialTheme.typography.labelSmall)
 }
 

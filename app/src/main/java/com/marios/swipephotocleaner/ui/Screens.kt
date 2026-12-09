@@ -825,6 +825,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     notificationEnabled: Boolean = false,
     onManageNotifications: () -> Unit = {},
+    onRequestOperationNotifications: () -> Unit = {},
     appearance: Appearance = Appearance.SYSTEM,
     onAppearanceChange: (Appearance) -> Unit = {},
     aliases: Map<String, String> = emptyMap(),
@@ -980,7 +981,7 @@ fun SettingsScreen(
                 Spacer(Modifier.height(12.dp))
                 Text("Backup and history", style = MaterialTheme.typography.titleLarge)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(enabled = configuration != null, onClick = { showConfig = true }, modifier = Modifier.weight(1f)) {
+                    FilledTonalButton(enabled = configuration != null, onClick = { showConfig = true; onRequestOperationNotifications() }, modifier = Modifier.weight(1f)) {
                         Text("Export / import")
                     }
                     FilledTonalButton(onClick = { showHistory = true }, modifier = Modifier.weight(1f)) {
