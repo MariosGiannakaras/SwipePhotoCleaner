@@ -55,6 +55,7 @@ internal class SimilaritySession {
         duplicateInput = photos.toHashSet(); cachedDuplicates = result; duplicateOriginalAccess = originalAccess
     }
     var category: SimilarityKind? = null
+    var duplicateByFile: Boolean = true
     var index: Int = 0
     var offset: Int = 0
     var comparing by mutableStateOf<SimilarityGroup?>(null)
@@ -145,7 +146,13 @@ internal fun SimilaritySheet(
     }
     var duplicateProgress by remember(duplicateInput, duplicateAttempt) { mutableStateOf(0 to 0) }
     var duplicateFailed by remember(duplicateInput, duplicateAttempt, originalAccess) { mutableStateOf(false) }
-    val duplicateSourceAlbums = remember(duplicateResult) { duplicateAlbums(duplicateResult?.groups.orEmpty()) }
+    val duplicateSets = remember(duplicateResult) { exactDuplicateSets(duplicateResult?.groups.orEmpty()) }
+    val duplicateSourceAlbums = remember(duplicateSets) {
+        duplicateSets.filter { it.albums.size > 1 }.flatMap { it.albums.keys }.distinct().sorted()
+    }
+    var duplicateByFile by remember { mutableStateOf(session?.duplicateByFile ?: true) }
+    LaunchedEffect(duplicateByFile) { session?.duplicateByFile = duplicateByFile }
+    val duplicateFileListState = rememberLazyListState()
     var duplicateAnchor by remember(duplicateResult) { mutableStateOf<DuplicateAlbum?>(null) }
     val chooseDuplicateAlbum = duplicateSourceAlbums.size > 32
     val duplicatePairs = remember(duplicateResult, duplicateAnchor) {
@@ -176,6 +183,8 @@ internal fun SimilaritySheet(
         catch (_: OutOfMemoryError) { duplicateFailed = true }
     }
     var selectedDuplicatePair by remember(duplicateResult, originalAccess) { mutableStateOf<DuplicateFolderPair?>(null) }
+    var selectedDuplicateSet by remember(duplicateResult, originalAccess) { mutableStateOf<ExactDuplicateSet?>(null) }
+    var showPriority by remember(duplicateResult, originalAccess) { mutableStateOf(false) }
     var actionGroup by remember { mutableStateOf<SimilarityGroup?>(null) }
     var preview by interaction::preview
     // Backgrounding pauses analysis without dismissing the user's route.
@@ -232,6 +241,17 @@ internal fun SimilaritySheet(
             return
         }
         LaunchedEffect(group) { actionGroup = null }
+    }
+    if (showPriority || selectedDuplicateSet != null) {
+        val sets = if (showPriority) duplicateSets else listOfNotNull(selectedDuplicateSet)
+        if (actions?.applyExactDuplicates != null && sets.isNotEmpty() &&
+            sets.all { set -> set.copies.all { it in availableDuplicates } }) {
+            DuplicateKeepPlanDialog(sets, showPriority, actions, onClose = {
+                showPriority = false; selectedDuplicateSet = null
+            })
+            return
+        }
+        LaunchedEffect(sets) { showPriority = false; selectedDuplicateSet = null }
     }
     selectedDuplicatePair?.let { pair ->
         if (actions?.applyDuplicateFolders != null && pair.photos.all { it in availableDuplicates }) {
@@ -340,11 +360,25 @@ internal fun SimilaritySheet(
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                     else -> {
-                        TextButton(onClick = { duplicateAttempt++ }) { Text("Rescan duplicates") }
+                        Text("${duplicateSets.size} groups · ${duplicateSets.sumOf { it.copies.size }} copies",
+                            style = MaterialTheme.typography.bodySmall)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            FilterChip(selected = duplicateByFile, onClick = { duplicateByFile = true },
+                                modifier = Modifier.testTag("duplicateByFile"), label = { Text("By file") })
+                            FilterChip(selected = !duplicateByFile, onClick = { duplicateByFile = false },
+                                modifier = Modifier.testTag("duplicateByFolder"), label = { Text("By folder") })
+                            if (actions?.applyExactDuplicates != null && duplicateSourceAlbums.isNotEmpty())
+                                TextButton(onClick = { showPriority = true }, modifier = Modifier.testTag("duplicateFolderPriority")) {
+                                    Text("Folder priority")
+                                }
+                            TextButton(onClick = { duplicateAttempt++ }) { Text("Rescan") }
+                        }
                         duplicateResult?.skipped?.takeIf { it > 0 }?.let {
                             Text("$it files could not be verified.", style = MaterialTheme.typography.bodySmall)
                         }
-                        if (chooseDuplicateAlbum && duplicateAnchor == null) {
+                        if (duplicateByFile) {
+                            if (duplicateSets.isEmpty()) Text("No verified duplicates found.")
+                        } else if (chooseDuplicateAlbum && duplicateAnchor == null) {
                             Text("Choose a folder to see all other folders with matching copies.")
                             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)) {
                                 items(duplicateSourceAlbums) { album ->
@@ -359,7 +393,20 @@ internal fun SimilaritySheet(
                         }
                     }
                 }
-                if (duplicateResult != null && duplicatePairs.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)
+                if (duplicateResult != null && duplicateByFile && duplicateSets.isNotEmpty()) {
+                    val coverGroup = remember(duplicateSets) {
+                        SimilarityGroup(SimilarityKind.DUPLICATE_FOLDERS, duplicateSets.map { it.cover })
+                    }
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp).testTag("duplicateFileList"),
+                        state = duplicateFileListState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(duplicateSets, key = { it.cover.uri.toString() }) { set ->
+                            DuplicateFileResult(set, onPreview = { photo ->
+                                if (photo in availableDuplicates && isCurrent(photo)) preview = coverGroup to photo
+                            }, canManage = actions?.applyExactDuplicates != null, onManage = { selectedDuplicateSet = set })
+                        }
+                    }
+                }
+                if (duplicateResult != null && !duplicateByFile && duplicatePairs.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)
                     .testTag("duplicateFolderPairs"), state = duplicateListState,
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(duplicatePairs) { pair ->

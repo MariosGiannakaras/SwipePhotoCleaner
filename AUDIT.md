@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — duplicate presentation source checkpoint
+
+By file and By folder share the original scan, one cover per exact content set, folder/volume/count and distinct physical names. Explicit priority ordering resolves once over complete atoms; a proposal displays affected covers and exact count/bytes, checks live statuses and captured Room rows, all changes require save then existing Review/Android consent. Full-screen unique-content video viewer uses existing VideoPlaybackDialog. No preselection of trash in by-file (initial Keep all), no implicit all-copy deletion; existing pair Keep neither remains explicit. Source only; compactness, actual previews, many-folder state, priority/save/Undo, permission and provider evidence remain pending. Existing native pair path adjusted to use actual By folder filter after file-cover assertion.
+
 ## 2026-12-09 — atomic duplicate plan source checkpoint
 
 Both pair and canonical exact-set plans now use one ViewModel queueLock→progressLock transaction with unique identities, exclusion/consent-lock/source checks before and after fresh original byte rehash, original-access revoke check, exact expected pending/review rows in DAO, one local batch ID. Canonical plan re-created from a frozen membership/keep snapshot, refuses all-copy trash and overlap. Video allowed by the same provider identity/queue guards; Sort's duplicate input follows its existing media/date/folder filters. No provider mutation, automatic physical trash, new database schema or dependency changes. Source path reviewed, compile and chained native stale/Undo/partial permission tests not yet run.

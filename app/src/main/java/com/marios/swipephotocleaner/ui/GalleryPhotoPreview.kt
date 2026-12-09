@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.marios.swipephotocleaner.data.GalleryPhoto
+import com.marios.swipephotocleaner.core.MediaKind
 
 /** Transient gallery-style viewer; a tap opens an image without a decision.
  * The exact filtered context is captured by the caller, never silently widened. */
@@ -56,7 +57,9 @@ internal fun GalleryPhotoPreview(
         val pager = rememberPagerState(initialPage = initial) { available.size }
         var zoomed by remember { mutableStateOf<GalleryPhoto?>(null) }
         var info by session::info
+        var playingVideo by remember { mutableStateOf<GalleryPhoto?>(null) }
         val current = available.getOrNull(pager.currentPage)
+        LaunchedEffect(current) { if (playingVideo != current) playingVideo = null }
         if (current == null || !isCurrent(current)) {
             LaunchedEffect(current) { onClose() }
         } else {
@@ -85,10 +88,16 @@ internal fun GalleryPhotoPreview(
                         modifier = Modifier.size(48.dp).testTag("galleryPreviewInfo").semantics {
                             contentDescription = "Photo information"
                         }) { Icon(Icons.Default.Info, contentDescription = null) }
+                    if (current.kind == MediaKind.VIDEO) TextButton(onClick = { playingVideo = current }) {
+                        Text("Play video")
+                    }
                     if (onSelect != null) TextButton(enabled = canSelect(current), onClick = {
                         if (isCurrent(current) && canSelect(current)) onSelect(current)
                     }) { Text("Select for A/B") }
                 }
+            }
+            playingVideo?.takeIf { it == current && isCurrent(it) }?.let { video ->
+                VideoPlaybackDialog(video) { playingVideo = null }
             }
             info?.takeIf(isCurrent)?.let { PhotoInfoSheet(it) { info = null } }
         }

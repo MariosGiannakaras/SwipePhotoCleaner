@@ -88,7 +88,8 @@ internal fun GalleryCompareScreen(
         } }
     } }
     val validPicks = slots.filterNotNull()
-    val albums = remember(photos) { sourceAlbums(photos, photos) }
+    val allMedia = actions?.allPhotos ?: photos
+    val albums = remember(allMedia) { sourceAlbums(allMedia, allMedia) }
     val scopedPhotos = remember(photos, dateScope, folders, noAlbumsSelected) {
         val now = Instant.now()
         val zone = ZoneId.systemDefault()
@@ -318,6 +319,14 @@ internal fun GalleryCompareScreen(
         noAlbumsSelected = noAlbumsSelected,
         onApply = { keys, none -> savedFolders = ArrayList(keys); noAlbumsSelected = none; showAlbums = false }, onDismiss = { showAlbums = false },
         aliases = aliases)
+    val duplicateMedia = remember(allMedia, dateScope, folders, noAlbumsSelected) {
+        val now = Instant.now()
+        val zone = ZoneId.systemDefault()
+        allMedia.filter {
+            !noAlbumsSelected && (folders.isEmpty() || SortScope.folderKey(it.volume, it.path) in folders) &&
+                dateScope.matchesTime(it.captureMs, it.modifiedMs, now, zone)
+        }
+    }
     if (scanning && galleryReady) SimilaritySheet(scopedPhotos, onClose = { scanning = false; session?.closeComparison(); session?.closePreview() },
-        isCurrent = isCurrent, wholeGallery = range == SortRange.ALL && folders.isEmpty() && !noAlbumsSelected, actions = actions, session = session, burstPhotos = photos)
+        isCurrent = isCurrent, wholeGallery = range == SortRange.ALL && folders.isEmpty() && !noAlbumsSelected, actions = actions, session = session, burstPhotos = photos, duplicatePhotos = duplicateMedia)
 }

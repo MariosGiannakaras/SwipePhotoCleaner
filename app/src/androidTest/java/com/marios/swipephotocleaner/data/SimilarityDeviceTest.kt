@@ -221,6 +221,10 @@ class SimilarityDeviceTest {
                 openPair(second)
                 tap("sortSimilarPhotos", "Find similar")
                 tap("similarityCategory:DUPLICATE_FOLDERS", "Duplicates by folder")
+                node("2 groups · 4 copies")
+                val firstCover = duplicatePair.exactSets.first().minByOrNull { it.uri.toString() }!!
+                findVisibleListNode(device, "duplicateFileList", By.res("duplicateFile:${firstCover.uri}"), "One exact file cover")
+                tap("duplicateByFolder", "By folder")
                 node("2 matching files · 4 copies")
                 capture("similarity-duplicate-folders")
                 val choices = listOf(
