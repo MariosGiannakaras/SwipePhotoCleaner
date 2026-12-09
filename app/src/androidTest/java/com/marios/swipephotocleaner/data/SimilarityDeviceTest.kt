@@ -51,6 +51,8 @@ import com.marios.swipephotocleaner.core.IndexRefreshResult
 import com.marios.swipephotocleaner.core.assessCaptureDay
 import java.time.Instant
 import java.time.LocalDateTime
+import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
 import org.junit.Assert.*
 import org.junit.Test
@@ -190,6 +192,7 @@ class SimilarityDeviceTest {
                 assertArrayEquals(bytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
             }
             verifyGroupedWorkflows(photos, pair, unique, owned)
+            verifyDateRepairUi(context, photos.filter { it.uri in setOf(b1, b2) }, owned)
             // Extend the real provider fixture after the existing four-policy UI
             // case: one same-folder exact set and one cross-folder three-way set.
             val same = create("A", "unique-copy.jpg", green)
@@ -570,6 +573,120 @@ class SimilarityDeviceTest {
         }
         assertEquals(before, dao.allPending().toSet())
         android.util.Log.i("SPC_SIMILARITY", "burst_and_duplicate_ui_verified")
+    }
+
+    /** Actual Home route, real provider read-only scan and calendar/selection
+     * actions over two owned JPEGs with no original EXIF. No fake index write
+     * or date proposal, no private media. The scope is seeded by the fixture
+     * to isolate its two files; user-facing scope controls remain unchanged. */
+    private suspend fun verifyDateRepairUi(context: android.content.Context, input: List<GalleryPhoto>,
+        originals: Map<Uri, ByteArray>) {
+        assertEquals(2, input.size)
+        val dao = AppDatabase.get(context).dao()
+        val before = dao.decisionSnapshot()
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val zone = ZoneId.systemDefault()
+        val expectedManual = LocalDate.now(zone).minusMonths(1).withDayOfMonth(1)
+        fun tap(tag: String, label: String) {
+            val (x, y) = awaitNativeAction(device, tag, label, enabled = true, timeoutMs = 30_000, stableForMs = 300)
+            assertTrue(device.click(x, y))
+        }
+        fun node(selector: androidx.test.uiautomator.BySelector) =
+            requireNotNull(device.wait(Until.findObject(selector), 30_000)) {
+                "Date Repair UI unavailable: " + nativeWindowEvidence("dateRepair", "calendarRangeDialog")
+            }
+        fun capture(label: String) {
+            device.waitForIdle()
+            val dir = "/data/local/tmp/SwipePhotoCleanerM07"
+            device.executeShellCommand("mkdir -p $dir")
+            device.executeShellCommand("screencap -p $dir/$label.png")
+            assertTrue(device.executeShellCommand("ls -l $dir/$label.png").contains("$label.png"))
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            var appearance: Appearance? = null
+            try {
+                scenario.onActivity { activity ->
+                    val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                    appearance = vm.appearance
+                    vm.setAppearance(Appearance.LIGHT)
+                    vm.dateRepairSession.changeAlbums(input.map { SortScope.folderKey(it.volume, it.path) }.toSet(), false)
+                }
+                findVisibleListNode(device, "homeList", By.res("homeDateRepair"), "Date Repair").click()
+                node(By.res("dateRepairScreen"))
+                val (scanX, scanY) = awaitNativeAction(device, "dateRepairStart", "Scan dates",
+                    enabled = true, timeoutMs = 30_000, stableForMs = 300)
+                node(By.text("2 available items"))
+                capture("date-repair-scope-light")
+                assertTrue(device.click(scanX, scanY))
+                val summary = "2 checked · 0 suggested · 2 need review"
+                node(By.text(summary))
+                var newest: GalleryPhoto? = null
+                scenario.onActivity { activity ->
+                    val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                    val rows = requireNotNull(session.scan.result).rows
+                    assertEquals(input.map { it.uri }.toSet(), rows.map { it.photo.uri }.toSet())
+                    assertTrue(rows.all { it.status == DateMetadataStatus.READ &&
+                        it.assessment?.suggestedInstant == null })
+                    assertTrue(session.selected.isEmpty())
+                    newest = rows.sortedWith(compareByDescending<DateRepairRow> { it.effectiveMs ?: 0L }
+                        .thenByDescending { it.photo.id }.thenByDescending { it.photo.volume }).first().photo
+                }
+                val chosen = requireNotNull(newest)
+                val uri = chosen.uri
+                node(By.res("dateRepairRow:$uri"))
+                capture("date-repair-before-light")
+                findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSources:$uri"), "Date sources").click()
+                findVisibleListNode(device, "dateRepairResults", By.res("dateRepairManual:$uri"), "Choose preview date").click()
+                node(By.res("calendarRangeDialog"))
+                node(By.desc("Previous month").enabled(true)).click()
+                node(By.res("dateCell:$expectedManual").enabled(true)).click()
+                tap("dateRangeApply", "Apply")
+                node(By.text("1 selected · Simulated until verified"))
+                scenario.onActivity { activity ->
+                    val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                    assertEquals(mapOf(chosen to expectedManual), session.manualDays)
+                    assertEquals(setOf(chosen), session.selected)
+                    assertNull(session.approval())
+                }
+                findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSources:$uri"), "Hide date sources").click()
+                tap("dateRepairAfter", "After")
+                findVisibleListNode(device, "dateRepairResults", By.text("$expectedManual (simulated)"), "Selected simulated day")
+                capture("date-repair-after-light")
+                tap("dateRepairReview", "Review selected")
+                node(By.res("dateRepairReviewImpact").text("1 proposals · 0 index refresh candidates · 1 preview only"))
+                assertFalse(device.hasObject(By.res("dateRepairConfirmRefresh")))
+                node(By.text("Preview only. No file or indexed date will be changed."))
+                capture("date-repair-review-light")
+                node(By.text("Close").enabled(true)).click()
+                scenario.onActivity { activity ->
+                    ViewModelProvider(activity)[OrganizerViewModel::class.java].setAppearance(Appearance.DARK)
+                }
+                node(By.text("$expectedManual (simulated)"))
+                capture("date-repair-after-dark")
+                tap("dateRepairClear", "Clear")
+                node(By.text("0 selected · Simulated until verified"))
+                scenario.onActivity { activity ->
+                    val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                    assertTrue(session.selected.isEmpty())
+                    assertEquals(expectedManual, session.manualDays[chosen])
+                    assertNull(session.approval())
+                }
+                device.pressBack()
+                node(By.text("SwipePhotoCleaner"))
+            } finally {
+                scenario.onActivity { activity ->
+                    val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                    vm.dateRepairSession.clear()
+                    appearance?.let(vm::setAppearance)
+                }
+            }
+        }
+        assertEquals(before, dao.decisionSnapshot())
+        val after = MediaCatalog(context).loadPhotos().filter { item -> input.any { it.uri == item.uri } }
+        assertEquals(input.toSet(), after.toSet())
+        for (photo in after) assertArrayEquals(requireNotNull(originals[photo.uri]),
+            requireNotNull(context.contentResolver.openInputStream(photo.uri)).use { it.readBytes() })
+        android.util.Log.i("SPC_DATE_REPAIR", "DATE_REPAIR_NATIVE_PREVIEW bytes_unchanged=true review_only=true")
     }
 
     /** Controlled read-only work tests the actual Activity/ViewModel lifetime

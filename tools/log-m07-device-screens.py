@@ -70,6 +70,11 @@ SCREEN_IDS = (
     "similarity-duplicate-choice",
     "similarity-duplicate-files",
     "similarity-duplicate-priority",
+    "date-repair-scope-light",
+    "date-repair-before-light",
+    "date-repair-after-light",
+    "date-repair-review-light",
+    "date-repair-after-dark",
     "gallery-duplicates-results",
     "similarity-compare-a",
     "similarity-compare-b",
@@ -177,6 +182,11 @@ SCREEN_IDS = (
 # Current UI changes affect Home, Sort, Preview and Pair editor. Preserve
 # higher-resolution evidence for these plus the key Review entry states.
 FOCUSED = {
+    "date-repair-scope-light",
+    "date-repair-before-light",
+    "date-repair-after-light",
+    "date-repair-review-light",
+    "date-repair-after-dark",
     "background-operation-progress", "background-operation-result", "background-trash-progress", "background-trash-result", "home-storage", "similarity-results",
     "similarity-duplicate-files", "similarity-duplicate-priority", "gallery-duplicates-results", "similarity-duplicate-folders", "similarity-duplicate-choice", "exclusion-picker-tree",
     "similarity-compare-a", "similarity-compare-b", "similarity-compare-multiple",
