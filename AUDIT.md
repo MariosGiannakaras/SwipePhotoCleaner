@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — exclusion transaction and stale-route audit
+
+Confirmed by source inspection: previous duplicate transaction read folder exclusions before asynchronous original-byte verification, while Settings writes exclusions independently. Corrected with optional exact source-path map checked inside Room's atomic correction before any write, including the retained copy and pending source path consistency. Extended existing rollback/Undo regression and canonical incomplete/anchor pair checks. Standalone empty-scope invalidation and live duplicate membership guards corrected. Android SDK/Gradle not available in current container; compilation and native assertions not yet run. Original-access revocation and release preflight remain open.
+
 ## 2026-12-09 — foreign original-byte fixture checkpoint
 
 Separate synthetic fixture UID writes deterministic JPEGs with equal-size but different GPS metadata, plus two copies of its existing synthetic MP4. Fixture returns source digest/length independently of app reader. Native test requires fresh denied original access to skip GPS originals, explicit grant to match exact original digests, rejects metadata-only false duplicate, verifies image/video exact plan and unchanged bytes. No location extraction by app, no new dependency, no real media. Test is source-only; actual grant/deny/video evidence and external revoke still pending, D21-01 remains OPEN.

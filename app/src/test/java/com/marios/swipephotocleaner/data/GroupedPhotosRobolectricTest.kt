@@ -74,6 +74,9 @@ class GroupedPhotosRobolectricTest {
         val stale = SimilarityGroup(SimilarityKind.EXACT, listOf(a, b),
             exactSets = listOf(setOf(a.uri.toString(), b.uri.toString(), c.uri.toString())))
         assertTrue(exactDuplicateSets(listOf(stale)).isEmpty())
+        assertTrue(duplicateFolderPairs(listOf(stale)).isEmpty())
+        assertEquals(setOf(a, c), duplicateFolderPairs(groups, DuplicateAlbum(c.volume, c.path))
+            .single { it.first.path == a.path }.photos.toSet())
         for (first in listOf(false,true)) for (second in listOf(false,true)) {
             val decisions = pair.decisions(first,second)
             assertEquals(setOf(a,b,a2,b2), decisions.keys)

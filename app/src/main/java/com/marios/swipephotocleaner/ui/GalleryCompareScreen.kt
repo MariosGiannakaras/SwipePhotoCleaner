@@ -64,6 +64,15 @@ internal fun GalleryCompareScreen(
                 dateScope.matchesTime(it.captureMs, it.modifiedMs, now, zone, it.addedMs)
         }
     }
+    // When filters or exclusions remove the entire result surface, the
+    // sheet cannot reconcile its retained identities itself. Do it here,
+    // but never clear a valid comparison during a temporary gallery refresh.
+    LaunchedEffect(galleryReady, scoped, session) {
+        if (galleryReady && scoped.size < 2) {
+            session?.closeComparison()
+            session?.closePreview()
+        }
+    }
     BackHandler { onClose() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
         .semantics { testTagsAsResourceId = true }.testTag(if (duplicates) "galleryDuplicates" else "galleryCompare")) {

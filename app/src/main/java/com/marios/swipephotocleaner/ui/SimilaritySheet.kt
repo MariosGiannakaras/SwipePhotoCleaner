@@ -60,8 +60,7 @@ internal class SimilaritySession {
     var offset: Int = 0
     var comparing by mutableStateOf<SimilarityGroup?>(null)
     val comparisonView = ComparisonViewState()
-    val directComparisonView = ComparisonViewState()
-    var preview by mutableStateOf<Pair<SimilarityGroup, GalleryPhoto>?>(null)
+     var preview by mutableStateOf<Pair<SimilarityGroup, GalleryPhoto>?>(null)
     val previewSession = GalleryPreviewSession()
     fun closePreview() { preview = null; previewSession.clear() }
     private var matchOriginalAccess: Boolean? = null
@@ -261,7 +260,7 @@ internal fun SimilaritySheet(
     if (showPriority || selectedDuplicateSet != null) {
         val sets = if (showPriority) duplicateSets else listOfNotNull(selectedDuplicateSet)
         if (actions?.applyExactDuplicates != null && sets.isNotEmpty() &&
-            sets.all { set -> set.copies.all { it in availableDuplicates } }) {
+            sets.all { set -> set.copies.all { it in availableDuplicates && isCurrent(it) } }) {
             DuplicateKeepPlanDialog(sets, showPriority, actions, onClose = {
                 showPriority = false; selectedDuplicateSet = null
             })
@@ -270,7 +269,7 @@ internal fun SimilaritySheet(
         LaunchedEffect(sets) { showPriority = false; selectedDuplicateSet = null }
     }
     selectedDuplicatePair?.let { pair ->
-        if (actions?.applyDuplicateFolders != null && pair.photos.all { it in availableDuplicates }) {
+        if (actions?.applyDuplicateFolders != null && pair.photos.all { it in availableDuplicates && isCurrent(it) }) {
             DuplicateFolderDecisionDialog(pair, actions, onClose = { selectedDuplicatePair = null })
             return
         }

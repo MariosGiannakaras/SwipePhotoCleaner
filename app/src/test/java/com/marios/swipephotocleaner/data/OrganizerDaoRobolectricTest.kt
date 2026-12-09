@@ -365,7 +365,17 @@ class OrganizerDaoRobolectricTest {
         val keep = event("duplicate-a", "keep").copy(decisionBatchId = "copies")
         val trash = pending("duplicate-b").copy(target = "trash", destinationPath = null)
         val discard = event(trash.photoUri, "trash", trash).copy(decisionBatchId = "copies")
-        assertTrue(dao.correctDecisionSet(listOf(keep, discard), listOf(trash), emptyMap(), emptyMap()))
+        val keptSource = "Pictures/DuplicateRetained/"
+        val sourcePaths = mapOf(keep.photoUri to keptSource, discard.photoUri to trash.originalPath)
+        dao.setFolderExcluded(keptSource, true)
+        assertFalse(dao.correctDecisionSet(listOf(keep, discard), listOf(trash), emptyMap(), emptyMap(), sourcePaths))
+        assertTrue(dao.activeDecisionBatch("copies").isEmpty())
+        assertNull(dao.keptFor(keep.photoUri))
+        assertNull(dao.pendingFor(trash.photoUri))
+        dao.setFolderExcluded(keptSource, false)
+        assertFalse(dao.correctDecisionSet(listOf(keep, discard), listOf(trash), emptyMap(), emptyMap(),
+            sourcePaths - discard.photoUri))
+        assertTrue(dao.correctDecisionSet(listOf(keep, discard), listOf(trash), emptyMap(), emptyMap(), sourcePaths))
         assertNotNull(dao.keptFor(keep.photoUri))
         assertNotNull(dao.pendingFor(trash.photoUri))
         val copies = dao.activeDecisionBatch("copies")

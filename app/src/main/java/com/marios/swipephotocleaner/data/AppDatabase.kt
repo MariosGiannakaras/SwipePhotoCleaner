@@ -438,12 +438,21 @@ interface OrganizerDao {
      * succeed or the transaction rolls back. No provider mutation/cursor write. */
     @Transaction
     suspend fun correctDecisionSet(events: List<DecisionEvent>, items: List<PendingDecision>,
-        expectedPending: Map<String, PendingDecision>, expectedReviews: Map<String, DecisionEvent>): Boolean {
+        expectedPending: Map<String, PendingDecision>, expectedReviews: Map<String, DecisionEvent>,
+        includedSourcePaths: Map<String, String>? = null): Boolean {
         val eventUris = events.mapTo(HashSet(events.size)) { it.photoUri }
         val byUri = items.associateBy { it.photoUri }
         if (events.isEmpty() || eventUris.size != events.size || events.any { it.modeKey != null } ||
             byUri.size != items.size || !eventUris.containsAll(byUri.keys) ||
             !eventUris.containsAll(expectedPending.keys) || !eventUris.containsAll(expectedReviews.keys)) return false
+        // Duplicate classification must still respect the live effective rules
+        // at the actual Room transaction boundary, not just before byte I/O.
+        if (includedSourcePaths != null) {
+            if (includedSourcePaths.keys != eventUris) return false
+            val rules = allExclusions().asFolderRules()
+            if (includedSourcePaths.values.any { FolderRules.isExcluded(it, rules) } ||
+                items.any { includedSourcePaths[it.photoUri] != it.originalPath }) return false
+        }
         events.forEach { event ->
             val uri = event.photoUri
             val pending = pendingFor(uri)

@@ -862,7 +862,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                                 val (event, item) = buildLocalDecision(photo, action, null, null, null)
                                 event.copy(decisionBatchId = batch) to item
                             }.unzip()
-                            dao.correctDecisionSet(events, items.filterNotNull(), expectedPending, expectedReviews)
+                            dao.correctDecisionSet(events, items.filterNotNull(), expectedPending, expectedReviews,
+                                photos.associate { it.uri.toString() to it.path })
                         }
                     }
                 }
