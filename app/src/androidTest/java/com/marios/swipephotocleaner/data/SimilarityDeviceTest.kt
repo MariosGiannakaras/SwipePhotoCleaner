@@ -676,6 +676,7 @@ class SimilarityDeviceTest {
                 }
                 device.pressBack()
                 node(By.text("SwipePhotoCleaner"))
+                verifyDateRefreshMutationBoundary(scenario, dao, input.first())
             } finally {
                 scenario.onActivity { activity ->
                     val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
@@ -690,6 +691,62 @@ class SimilarityDeviceTest {
         for (photo in after) assertArrayEquals(requireNotNull(originals[photo.uri]),
             requireNotNull(context.contentResolver.openInputStream(photo.uri)).use { it.readBytes() })
         android.util.Log.i("SPC_DATE_REPAIR", "DATE_REPAIR_NATIVE_PREVIEW bytes_unchanged=true review_only=true")
+    }
+
+    /** A navigation cursor and exclusion update are source mutations too.
+     * Hold the real process queue lock until both UI-owner actions are
+     * queued, then acquire the date lease. Neither may sneak through after
+     * the conflict/selection boundary is reserved. No provider scan here. */
+    private suspend fun verifyDateRefreshMutationBoundary(
+        scenario: ActivityScenario<MainActivity>, dao: OrganizerDao, fixture: GalleryPhoto
+    ) {
+        val mode = "keep-trash:date-guard-test"
+        val path = "Pictures/SPCDateGuard_${System.nanoTime()}/"
+        val cursorBefore = dao.progressFor(mode)
+        val rulesBefore = dao.allExclusions()
+        var revision = -1
+        withTimeout(10_000L) {
+            while (revision < 0) {
+                scenario.onActivity { activity ->
+                    val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                    val snapshot = vm.gallerySnapshot.value
+                    if (vm.isGalleryPhotoCurrent(fixture, snapshot.permissionRevision))
+                        revision = snapshot.permissionRevision
+                }
+                if (revision < 0) delay(50)
+            }
+        }
+        val result = CompletableDeferred<Boolean>()
+        val queued = CompletableDeferred<Boolean>()
+        var owner: String? = null
+        MediaBatchRuntime.queueLock.lock()
+        try {
+            scenario.onActivity { activity ->
+                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                assertFalse(MediaBatchRuntime.busy.value)
+                vm.setFolderExcluded(path, true)
+                vm.saveProgress(mode, fixture, revision, onResult = { result.complete(it) })
+                assertFalse(result.isCompleted)
+                owner = requireNotNull(MediaBatchRuntime.reserveIndexRefresh())
+                // Also refuse an immediate action while the lease is active.
+                vm.saveProgress(mode, fixture, revision, onResult = { queued.complete(it) })
+                vm.setFolderExcluded(path, true)
+            }
+        } finally { MediaBatchRuntime.queueLock.unlock() }
+        try {
+            assertFalse(withTimeout(10_000L) { queued.await() })
+            assertFalse(withTimeout(10_000L) { result.await() })
+            // Both launches were issued in this order on Main. Drain any
+            // queued writer under the same mutex before inspecting Room.
+            MediaBatchRuntime.queueLock.lock()
+            try {
+                assertEquals(cursorBefore, dao.progressFor(mode))
+                assertEquals(rulesBefore.toSet(), dao.allExclusions().toSet())
+            } finally { MediaBatchRuntime.queueLock.unlock() }
+        } finally {
+            owner?.let { MediaBatchRuntime.finish(it, "Synthetic date guard completed") }
+        }
+        android.util.Log.i("SPC_DATE_REPAIR", "DATE_REPAIR_MUTATION_BOUNDARY cursor_and_exclusions_unchanged=true")
     }
 
     /** Controlled read-only work tests the actual Activity/ViewModel lifetime

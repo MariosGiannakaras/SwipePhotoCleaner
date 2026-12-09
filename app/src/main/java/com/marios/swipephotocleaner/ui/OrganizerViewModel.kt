@@ -536,9 +536,19 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             _message.value = "Choose a valid folder."
             return
         }
+        if (_working.value) {
+            report("Wait for the current media operation to finish.")
+            return
+        }
         viewModelScope.launch {
             try {
-                dao.setFolderExcluded(normalized, excluded)
+                // A folder rule is part of the approval boundary for Compare,
+                // Duplicates and Date Repair. Do not edit it concurrently with
+                // a validated source set or an outstanding Android scan.
+                queueLock.withLock {
+                    if (_working.value) report("Wait for the current media operation to finish.")
+                    else dao.setFolderExcluded(normalized, excluded)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -569,20 +579,32 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             report("Gallery access or photo information changed. Review the photo again.")
             return false
         }
+        fun rejectBusy(): Boolean {
+            report("Wait for the current media operation to finish.")
+            return false
+        }
+        if (_working.value) {
+            onResult(rejectBusy())
+            return
+        }
         if (!isGalleryPhotoCurrent(photo, permissionRevision)) {
             onResult(rejectStale())
             return
         }
         viewModelScope.launch {
             val saved = try {
-                progressLock.withLock {
-                    // Waiting for another swipe/Undo can suspend this action.
-                    // The target itself, not merely its old cursor, must still
-                    // belong to this exact permission and media revision.
-                    if (!isGalleryPhotoCurrent(photo, permissionRevision) || !modeStillExists(modeKey)) return@withLock rejectStale()
-                    val cursor = if (atEnd) SortCursor.END else photo.sortKey(order)
-                    dao.saveProgress(SortProgress(modeKey, cursor.captureMs, cursor.id, cursor.volume))
-                    true
+                // Use the same lock order as Sort/Undo and Date Repair. An
+                // index refresh must not acquire a new cursor dependency after
+                // checking hasDateRefreshConflict, even during navigation.
+                queueLock.withLock {
+                    progressLock.withLock progress@{
+                        if (_working.value) return@progress rejectBusy()
+                        if (!isGalleryPhotoCurrent(photo, permissionRevision) || !modeStillExists(modeKey))
+                            return@progress rejectStale()
+                        val cursor = if (atEnd) SortCursor.END else photo.sortKey(order)
+                        dao.saveProgress(SortProgress(modeKey, cursor.captureMs, cursor.id, cursor.volume))
+                        true
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
