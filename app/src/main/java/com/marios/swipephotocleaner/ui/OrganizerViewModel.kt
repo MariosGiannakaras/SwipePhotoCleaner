@@ -1251,8 +1251,9 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val id = MediaBatchRuntime.reserveIndexRefresh()
             if (id == null) { report("Another media operation is active. Review dates again afterward."); return@launch }
-            var outcome = DateRefreshOutcome(approval.rows.size)
+            var outcome = DateRefreshOutcome(approval.rows.map { it.photo })
             var started = false
+            var inFlight: GalleryPhoto? = null
             try {
                 if (!dateRepairSession.beginRefresh(approval)) {
                     report("Date selection changed. Review the current scan again.")
@@ -1277,9 +1278,11 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                             if (!live()) break
                             val conflict = dao.hasDateRefreshConflict(photo.uri.toString(), photo.id, photo.volume) ||
                                 FolderRules.isExcluded(photo.path, dao.allExclusions().asFolderRules())
+                            inFlight = photo
                             val result = if (conflict) IndexRefreshResult.STALE_OR_UNAVAILABLE
                                 else engine.refresh(row, zone, ::live)
-                            outcome = outcome.record(result)
+                            outcome = outcome.record(photo, result)
+                            inFlight = null
                             dateRepairSession.updateRefresh(outcome)
                             notice.progress("Checking indexed capture dates", outcome.checked, outcome.total)
                             // A timed-out/mismatched callback may still be active
@@ -1291,11 +1294,12 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                // Unexpected interruption: never label the unrecorded suffix
-                // successful or replay an index request.
-                if (started && outcome.checked < outcome.total)
-                    outcome = outcome.record(IndexRefreshResult.REQUEST_UNVERIFIED)
+                // No replay; the current request (if any) remains unknown.
             } finally {
+                inFlight?.let { photo ->
+                    if (photo !in outcome.results)
+                        outcome = outcome.record(photo, IndexRefreshResult.REQUEST_UNVERIFIED)
+                }
                 if (started) dateRepairSession.finishRefresh(outcome)
                 // Existing runtime result/revision invalidates old gallery,
                 // thumbnails and cached scan input even after partial failure.

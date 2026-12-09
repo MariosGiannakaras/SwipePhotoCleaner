@@ -366,6 +366,15 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
         else requestVideoAccess.launch(permissions)
     }
     fun allowPhotoAccess() { requestAccess.launch(permissions) }
+    // Register the original-format permission at the stable Activity owner.
+    // Granting it invalidates a prior scan; it never submits a date repair.
+    val requestDateOriginalAccess = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { renewPermissionRevision() }
+    fun allowDateOriginalAccess() {
+        runCatching { requestDateOriginalAccess.launch(Manifest.permission.ACCESS_MEDIA_LOCATION) }
+            .onFailure { vm.report("Original photo access is unavailable.") }
+    }
     fun openAppSettings() {
         // RequestMultiplePermissions immediately succeeds for already-granted
         // access, so it cannot act as the Settings "Manage access" action.
@@ -799,7 +808,10 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     galleryCurrent && failed, access, videoAccess,
                                     granted(Manifest.permission.ACCESS_MEDIA_LOCATION), exclusions.asFolderRules(), aliases,
                                     dateRepairSession, { vm.isGalleryPhotoCurrent(it, permissionRefresh) },
-                                    ::refreshGalleryForUser, ::back, ::requestOperationNotifications)
+                                    ::refreshGalleryForUser, ::back, ::requestOperationNotifications,
+                                    operationBusy = reviewBusy || approvedUris.isNotEmpty() || preparingConsent.isNotEmpty(),
+                                    onOriginalAccess = ::allowDateOriginalAccess, onManageAccess = ::openAppSettings,
+                                    onRefreshIndex = { vm.refreshSelectedDates(it, permissionRefresh) })
                             }
                             "editor" -> RetainedPairEditorRoute(editorStateHolder, pairId, pair, ::back) { resolved ->
                                 PairEditorScreen(

@@ -27,6 +27,7 @@ import com.marios.swipephotocleaner.core.CaptureEvidenceSource
 import com.marios.swipephotocleaner.core.DateRepairCategory
 import com.marios.swipephotocleaner.core.DateRepairReason
 import com.marios.swipephotocleaner.core.DateRepairScope
+import com.marios.swipephotocleaner.core.IndexRefreshResult
 import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.core.effectiveGalleryDate
@@ -74,10 +75,14 @@ internal fun DateRepairScreen(
     photoAccess: MediaAccess, videoAccess: MediaAccess, originalAccess: Boolean,
     exclusions: Map<String, Boolean>, aliases: Map<String, String>, session: DateRepairSession,
     isCurrent: (GalleryPhoto) -> Boolean, onRetry: () -> Unit, onClose: () -> Unit,
-    onNotifications: () -> Unit
+    onNotifications: () -> Unit, operationBusy: Boolean,
+    onOriginalAccess: () -> Unit, onManageAccess: () -> Unit,
+    onRefreshIndex: (DateRefreshApproval) -> Unit
 ) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val foreground = lifecycle.isAtLeast(Lifecycle.State.STARTED)
+    val refreshing = session.refreshProgress
+    val busy = operationBusy || refreshing != null
     val zone = ZoneId.systemDefault()
     val scope = session.dateScope
     val eligible = remember(photos, exclusions) { photos.filter { !FolderRules.isExcluded(it.path, exclusions) } }
@@ -104,7 +109,7 @@ internal fun DateRepairScreen(
         included to undated
     }
     val sameInput = session.scan.input == key
-    val result = session.scan.result.takeIf { galleryReady && sameInput }
+    val result = session.scan.result.takeIf { galleryReady && sameInput && !busy }
     val failed = galleryReady && sameInput && session.scan.failed
     val progress = session.scan.progress.takeIf { sameInput }
     val running = galleryReady && sameInput && progress != null && result == null && !failed
@@ -136,7 +141,7 @@ internal fun DateRepairScreen(
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box {
-                    TextButton(onClick = { dateMenu = true }, modifier = Modifier.testTag("dateRepairDates")) {
+                    TextButton(onClick = { dateMenu = true }, enabled = !busy, modifier = Modifier.testTag("dateRepairDates")) {
                         Text(dateLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     DropdownMenu(dateMenu, onDismissRequest = { dateMenu = false }) {
@@ -149,14 +154,51 @@ internal fun DateRepairScreen(
                         }
                     }
                 }
-                TextButton(onClick = { albumMenu = true }, modifier = Modifier.testTag("dateRepairAlbums")) {
+                TextButton(onClick = { albumMenu = true }, enabled = !busy, modifier = Modifier.testTag("dateRepairAlbums")) {
                     Text(if (session.noAlbums) "No albums" else if (session.folders.isEmpty()) "All albums"
                         else "${session.folders.size} albums")
                 }
             }
             if (photoAccess != MediaAccess.FULL || videoAccess != MediaAccess.FULL)
                 Text("Only accessible photos and videos are checked.", style = MaterialTheme.typography.labelSmall)
-            if (!galleryReady) {
+            if (refreshing != null) {
+                Text("Refreshing capture date index · ${refreshing.checked} / ${refreshing.total}",
+                    style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("dateRepairRefreshProgress"))
+                LinearProgressIndicator(progress = { refreshing.checked.toFloat() / refreshing.total },
+                    modifier = Modifier.fillMaxWidth())
+                Text(refreshing.summary, style = MaterialTheme.typography.bodySmall)
+                Text("Android may leave indexed dates unchanged. You can return Home; no further repair is started automatically.",
+                    style = MaterialTheme.typography.bodySmall)
+            } else if (busy) {
+                Text("Another media operation is active.", style = MaterialTheme.typography.bodySmall)
+            } else if (session.refreshOutcome != null) {
+                val outcome = requireNotNull(session.refreshOutcome)
+                Text("Index refresh result", style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.testTag("dateRepairRefreshOutcome"))
+                Text(outcome.summary, style = MaterialTheme.typography.bodyMedium)
+                Text("Verified means the indexed capture timestamp matched the original. Other gallery apps may order items differently.",
+                    style = MaterialTheme.typography.bodySmall)
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(outcome.requested, key = { it.uri.toString() }) { photo ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Text(photo.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(photo.path, style = MaterialTheme.typography.labelSmall)
+                            Text(when (outcome.results[photo]) {
+                                IndexRefreshResult.VERIFIED -> "Indexed capture verified"
+                                IndexRefreshResult.UNCHANGED -> "Android left the index unchanged"
+                                IndexRefreshResult.DATE_MATCHES_TIME_UNVERIFIED -> "Day matches; original time not verified"
+                                IndexRefreshResult.DIFFERENT_DATE -> "Indexed date still differs"
+                                IndexRefreshResult.REQUEST_UNVERIFIED -> "Request outcome unknown; check current gallery"
+                                IndexRefreshResult.NOT_ELIGIBLE, IndexRefreshResult.STALE_OR_UNAVAILABLE ->
+                                    "Unavailable · access, changed file or saved sorting decision"
+                                null -> "Not attempted"
+                            }, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                TextButton(onClick = { session.dismissRefreshOutcome(); onRetry() },
+                    modifier = Modifier.testTag("dateRepairReturnToScan")) { Text("Back to scan") }
+            } else if (!galleryReady) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     if (galleryFailed) TextButton(onClick = onRetry) { Text("Retry gallery") }
                     else CircularProgressIndicator()
@@ -213,7 +255,7 @@ internal fun DateRepairScreen(
                     TextButton(onClick = { session.resetScan(); onRetry() }) { Text("Rescan") }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${selected.size} selected · Preview only", Modifier.weight(1f),
+                    Text("${selected.size} selected · Simulated until verified", Modifier.weight(1f),
                         style = MaterialTheme.typography.labelSmall)
                     TextButton(onClick = { reviewOpen = true },
                         enabled = selected.isNotEmpty(), modifier = Modifier.testTag("dateRepairReview")) {
@@ -235,25 +277,51 @@ internal fun DateRepairScreen(
     }
     if (reviewOpen && result != null) {
         val reviewed = result.rows.filter { it.photo in selected && isCurrent(it.photo) }
+        val candidates = reviewed.filter { it.photo !in manualDays && it.canRefreshIndex() }
+        val exact = reviewed.size == selected.size
+        val approval = session.approval()?.takeIf { exact && it.rows == candidates && foreground }
+        val candidatePhotos = candidates.mapTo(HashSet()) { it.photo }
         AlertDialog(onDismissRequest = { reviewOpen = false },
             title = { Text("Review date proposals") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${reviewed.size} proposals · No files will be changed.")
-                    Text("Android indexed dates are read-only. Original metadata remains unchanged. Manual dates are day-only.",
+                    Text("${reviewed.size} proposals · ${candidates.size} index refresh candidates · ${reviewed.size - candidates.size} preview only")
+                    Text("Refresh asks Android to re-read existing original EXIF. No file or timestamp is edited. Android may leave the index unchanged. Saved sorting decisions are protected.",
                         style = MaterialTheme.typography.bodySmall)
-                    LazyColumn(Modifier.heightIn(max = 260.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    when {
+                        !exact -> Text("Selection changed. Rescan before applying.", style = MaterialTheme.typography.bodySmall)
+                        candidates.size > DATE_REFRESH_BATCH_LIMIT -> Text("Select at most $DATE_REFRESH_BATCH_LIMIT refresh candidates per request.", style = MaterialTheme.typography.bodySmall)
+                        candidates.isNotEmpty() && photoAccess != MediaAccess.FULL -> TextButton(onClick = {
+                            reviewOpen = false; onManageAccess()
+                        }) { Text("Manage photo access") }
+                        candidates.isNotEmpty() && !originalAccess -> {
+                            Text("Original access is needed for byte verification. No location is collected. Rescan after granting.",
+                                style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { reviewOpen = false; onOriginalAccess() },
+                                modifier = Modifier.testTag("dateRepairOriginalAccess")) { Text("Allow original access") }
+                        }
+                    }
+                    LazyColumn(Modifier.heightIn(max = 240.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(reviewed, key = { it.photo.uri.toString() }) { row ->
                             val day = dateRepairPreviewStamp(row.effectiveMs, row.assessment?.suggestedInstant,
                                 manualDays[row.photo], true, zone).day
-                            Text("${row.photo.name} · ${day ?: "Unknown"}" +
-                                if (row.photo in manualDays) " · Manual day" else " · Original capture evidence",
-                                style = MaterialTheme.typography.bodySmall)
+                            Column {
+                                Text("${row.photo.name} · ${day ?: "Unknown"}", style = MaterialTheme.typography.bodySmall)
+                                Text(row.photo.path + if (row.photo in candidatePhotos) " · Request index refresh" else " · Preview only",
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { reviewOpen = false }) { Text("Close") } })
+            dismissButton = if (approval != null) ({ TextButton(onClick = { reviewOpen = false }) { Text("Cancel") } }) else null,
+            confirmButton = {
+                if (approval != null) TextButton(onClick = {
+                    reviewOpen = false
+                    onRefreshIndex(approval)
+                }, modifier = Modifier.testTag("dateRepairConfirmRefresh")) { Text("Refresh (${approval.rows.size})") }
+                else TextButton(onClick = { reviewOpen = false }) { Text("Close") }
+            })
     }
     manualTarget?.takeIf { result != null && it in result.rows && isCurrent(it.photo) }?.let { row ->
         val initial = (manualDays[row.photo] ?: row.assessment?.original?.day)
@@ -264,7 +332,7 @@ internal fun DateRepairScreen(
                 manualTarget = null
             }, singleDay = true)
     }
-    chooseDate?.let { choice ->
+    chooseDate?.takeUnless { busy }?.let { choice ->
         val initial = when (choice) {
             DateScopeChoice.FROM -> scope.from?.let { CalendarRange(it, it) }
             DateScopeChoice.TO -> scope.to?.let { CalendarRange(it, it) }
@@ -282,7 +350,7 @@ internal fun DateRepairScreen(
                 chooseDate = null
             }, singleDay = choice != DateScopeChoice.RANGE)
     }
-    if (albumMenu) SourceAlbumSheet(albums, session.folders, eligible.size, galleryReady,
+    if (albumMenu && !busy) SourceAlbumSheet(albums, session.folders, eligible.size, galleryReady,
         onApply = { keys, none -> session.changeAlbums(keys, none); albumMenu = false },
         onDismiss = { albumMenu = false }, galleryFailed = galleryFailed, onRetryGallery = onRetry,
         aliases = aliases, allLabel = "All media", noAlbumsSelected = session.noAlbums, countSuffix = "available items")
@@ -357,7 +425,9 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                             style = MaterialTheme.typography.bodySmall)
                     }
                     if (current && row.xmpIncomplete) Text("Some XMP metadata could not be checked.", style = MaterialTheme.typography.bodySmall)
-                    if (proposal != null) Text("Proposed field: indexed capture date. Direct writes are unsupported.",
+                    if (proposal != null) Text(if (row.canRefreshIndex())
+                        "Proposed field: indexed capture date. Android refresh may be attempted after review."
+                        else "Proposed field: indexed capture date. Preview only.",
                         style = MaterialTheme.typography.bodySmall)
                     if (current && row.status == DateMetadataStatus.READ && row.assessment?.category == DateRepairCategory.NEEDS_REVIEW) {
                         TextButton(onClick = onChooseManual, modifier = Modifier.testTag("dateRepairManual:${photo.uri}"),

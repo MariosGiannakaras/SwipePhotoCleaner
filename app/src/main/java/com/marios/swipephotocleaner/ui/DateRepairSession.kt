@@ -28,20 +28,21 @@ internal data class DateRefreshApproval(val scan: DateRepairScan, val input: Sca
     val selected: Set<GalleryPhoto>, val manualDays: Map<GalleryPhoto, LocalDate>,
     val rows: List<DateRepairRow>)
 
-internal data class DateRefreshOutcome(val total: Int, val checked: Int = 0,
-    val verified: Int = 0, val unchanged: Int = 0, val unavailable: Int = 0,
-    val different: Int = 0, val unverified: Int = 0) {
-    val summary: String get() = "$verified verified · $unchanged unchanged · $unavailable unavailable · " +
-        "$different different · $unverified unverified · ${total - checked} not attempted"
+internal data class DateRefreshOutcome(val requested: List<GalleryPhoto>,
+    val results: Map<GalleryPhoto, IndexRefreshResult> = emptyMap()) {
+    val total: Int get() = requested.size
+    val checked: Int get() = results.size
+    val verified: Int get() = results.values.count { it == IndexRefreshResult.VERIFIED }
+    private fun count(result: IndexRefreshResult) = results.values.count { it == result }
+    val summary: String get() = "$verified verified · ${count(IndexRefreshResult.UNCHANGED)} unchanged · " +
+        "${count(IndexRefreshResult.NOT_ELIGIBLE) + count(IndexRefreshResult.STALE_OR_UNAVAILABLE)} unavailable · " +
+        "${count(IndexRefreshResult.DIFFERENT_DATE)} different date · " +
+        "${count(IndexRefreshResult.DATE_MATCHES_TIME_UNVERIFIED)} time unverified · " +
+        "${count(IndexRefreshResult.REQUEST_UNVERIFIED)} unverified · ${total - checked} not attempted"
 
-    fun record(result: IndexRefreshResult): DateRefreshOutcome = when (result) {
-        IndexRefreshResult.VERIFIED -> copy(checked = checked + 1, verified = verified + 1)
-        IndexRefreshResult.UNCHANGED -> copy(checked = checked + 1, unchanged = unchanged + 1)
-        IndexRefreshResult.NOT_ELIGIBLE, IndexRefreshResult.STALE_OR_UNAVAILABLE ->
-            copy(checked = checked + 1, unavailable = unavailable + 1)
-        IndexRefreshResult.DIFFERENT_DATE, IndexRefreshResult.DATE_MATCHES_TIME_UNVERIFIED ->
-            copy(checked = checked + 1, different = different + 1)
-        IndexRefreshResult.REQUEST_UNVERIFIED -> copy(checked = checked + 1, unverified = unverified + 1)
+    fun record(photo: GalleryPhoto, result: IndexRefreshResult): DateRefreshOutcome {
+        require(photo in requested && photo !in results)
+        return copy(results = results + (photo to result))
     }
 }
 
@@ -86,9 +87,9 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
     }
 
     fun beginRefresh(approval: DateRefreshApproval): Boolean {
-        if (approval != approval()) return false
+        if (scan.result !== approval.scan || approval != this.approval()) return false
         refreshOutcome = null
-        refreshProgress = DateRefreshOutcome(approval.rows.size)
+        refreshProgress = DateRefreshOutcome(approval.rows.map { it.photo })
         // The confirmation cannot be reused, even if Android does nothing.
         resetScan()
         return true
