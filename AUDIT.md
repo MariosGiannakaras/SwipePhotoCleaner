@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D22-DATE-05 — verified move versus indexed-date discrepancy
+
+Inspection found that verified path/name/size/stream hash completion did not separately compare indexed dates, and queued capture was not checked at both consent and execution boundaries. Add exact queued capture checks; re-read provider identity/metadata after hash verification. Use durable queue pre-move capture and modified values plus expected stream SHA-256; a verified move must not be retried solely because the indexed day changed or known indexed capture became unavailable. Persist non-authorizing before/after indexed evidence atomically with queue completion, including restart reconciliation. Schema 15 migration adds a separate table without rewriting old queue/predecessor fingerprints. Capture takes priority over later mtime; same-day time differences do not trigger discrepancy. No direct DATE_TAKEN update, re-encode or copy/delete. Indexed evidence does not establish true original capture; it must be bound to exact current incarnation and verified stream before being shown as corroboration. Existing provider test covers changed indexed capture on successful physical move, unchanged stream and queue removal, durable record and stale capture rejection; migration and actual signed upgrade candidate assertions updated without changing legacy schema-14 stage. Source only, tests and reindex/device behavior NOT_RUN. OPEN: date reader evidence UI and delayed provider reindex, duplicate preservation, manual review, safe verified write capability.
+
 ## D22-DATE-04 — evidence source boundaries and preflight
 
 Exact-source recheck at `dd2b7c8caf496176b22c63a70137e3e9fd2aaafc`: reconstructed and hash-verified `cb8f09e094116acf548e8ade1c0d4e98ff764300` and `bbac27a3dea77579eff527da4c06afb1ad92f190`. Same standalone Kotlin compiler/java harness with seven additional assertions: **PASS 41/41**. Includes date-only original, missing precise instant, explicit conflicting XMP and non-original XMP handling. No Android reader, UI, native/provider or Gradle/JUnit result implied.

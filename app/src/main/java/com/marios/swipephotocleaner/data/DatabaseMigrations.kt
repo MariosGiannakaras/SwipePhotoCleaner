@@ -108,4 +108,15 @@ object DatabaseMigrations {
         }
     }
 
+    val MIGRATION_14_15 = object : Migration(14, 15) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("""CREATE TABLE IF NOT EXISTS move_date_evidence (
+                photoUri TEXT NOT NULL PRIMARY KEY, sourceVersion TEXT NOT NULL,
+                sourceAddedGeneration INTEGER NOT NULL, streamSha256 TEXT NOT NULL,
+                beforeCaptureMs INTEGER, beforeModifiedMs INTEGER,
+                afterCaptureMs INTEGER, afterModifiedMs INTEGER,
+                zoneId TEXT NOT NULL, observedAt INTEGER NOT NULL)""".trimIndent())
+        }
+    }
+
 }

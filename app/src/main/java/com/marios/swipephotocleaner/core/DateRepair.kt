@@ -104,3 +104,17 @@ internal fun assessCaptureDay(
             DateRepairReason.UNKNOWN_OFFSET_OR_TIME, original)
     return DateRepairAssessment(DateRepairCategory.SUGGESTED, DateRepairReason.ORIGINAL_DAY_DIFFERS, original)
 }
+
+/** A physical move can succeed even when a provider changes its indexed day.
+ * Import/mtime changes with an unchanged capture day are not discrepancies.
+ * Neither indexed value alone proves the true original capture date. */
+internal fun indexedDayChangedAfterMove(beforeCaptureMs: Long?, beforeModifiedMs: Long?,
+    afterCaptureMs: Long?, afterModifiedMs: Long?, zone: ZoneId): Boolean {
+    val before = effectiveGalleryDate(beforeCaptureMs, beforeModifiedMs) ?: return false
+    val after = effectiveGalleryDate(afterCaptureMs, afterModifiedMs)
+    if (beforeCaptureMs != null && beforeCaptureMs > 0L &&
+        (afterCaptureMs == null || afterCaptureMs <= 0L)) return true
+    if (after == null) return true
+    return Instant.ofEpochMilli(before).atZone(zone).toLocalDate() !=
+        Instant.ofEpochMilli(after).atZone(zone).toLocalDate()
+}

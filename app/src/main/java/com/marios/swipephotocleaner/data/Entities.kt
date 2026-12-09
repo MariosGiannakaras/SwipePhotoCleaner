@@ -96,3 +96,19 @@ data class OperationReceipt(
     val status: String,
     val updatedAt: Long
 )
+
+/** Non-authorizing observation of an indexed date discrepancy on a verified
+ * physical move. Never interpret these external timestamps as original capture evidence. */
+@Entity(tableName = "move_date_evidence")
+data class MoveDateEvidence(
+    @PrimaryKey val photoUri: String,
+    val sourceVersion: String,
+    val sourceAddedGeneration: Long,
+    val streamSha256: String,
+    val beforeCaptureMs: Long?,
+    val beforeModifiedMs: Long?,
+    val afterCaptureMs: Long?,
+    val afterModifiedMs: Long?,
+    val zoneId: String,
+    val observedAt: Long
+)

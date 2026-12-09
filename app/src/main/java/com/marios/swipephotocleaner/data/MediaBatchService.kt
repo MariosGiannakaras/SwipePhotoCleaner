@@ -193,7 +193,8 @@ class MediaBatchService : Service() {
                             }
                         message = "Completed ${outcome.completed} of ${outcome.total} selected. " +
                             "${outcome.total - outcome.completed} of this batch remain pending." +
-                            (outcome.lastError?.let { " $it" } ?: "")
+                            (outcome.lastError?.let { " $it" } ?: "") +
+                            (if (outcome.dateDiscrepancies > 0) " ${outcome.dateDiscrepancies} moved items have changed indexed dates. Review in Date Repair." else "")
                         receipt = receipt.copy(status = "completed")
                     }
                     database.saveBatchReceipt(receipt.copy(updatedAt = System.currentTimeMillis()))

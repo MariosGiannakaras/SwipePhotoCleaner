@@ -13,6 +13,8 @@ import com.marios.swipephotocleaner.core.ConsentBatch
 import com.marios.swipephotocleaner.core.ConsentRow
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.core.MediaSafety
+import com.marios.swipephotocleaner.core.indexedDayChangedAfterMove
+import java.time.ZoneId
 import com.marios.swipephotocleaner.core.QueuedMediaSource
 import com.marios.swipephotocleaner.core.ObservedMediaSource
 import kotlinx.coroutines.CancellationException
@@ -25,7 +27,8 @@ import kotlinx.coroutines.sync.withLock
 import java.security.MessageDigest
 import java.util.Locale
 
-data class BatchOutcome(val completed: Int, val total: Int, val lastError: String?)
+data class BatchOutcome(val completed: Int, val total: Int, val lastError: String?,
+                        val dateDiscrepancies: Int = 0)
 
 /**
  * Physical moves are performed only after Android consent returns RESULT_OK.
@@ -149,6 +152,7 @@ class MediaOperations(
                     val current = read(uri)
                         ?: error("Media unavailable: " + entry.originalName)
                     check(sameIdentity(entry, current)) { "Media identity changed or is unverified. Remove and requeue before continuing." }
+                    check(entry.captureMs == current.captureMs) { "Indexed capture date changed. Review and requeue before continuing." }
                     val queued = QueuedMediaSource(entry.sourceVolume, entry.originalPath,
                         entry.originalName, entry.modifiedMs, entry.sourceSize, entry.sourceGeneration)
                     val observed = ObservedMediaSource(current.volume, current.path, current.name,
@@ -230,17 +234,26 @@ class MediaOperations(
         if (now == null || !sameIdentity(item, now) || now.isTrashed || now.isPending || now.volume != item.sourceVolume ||
             now.path != item.destinationPath || now.name != expected) return false
         val hash = item.expectedSha256 ?: return false
-        return sha256(Uri.parse(item.photoUri)) == hash
+        val uri = Uri.parse(item.photoUri)
+        return sha256(uri) == hash && read(uri) == now
     }
 
-    private suspend fun completeMove(entry: PendingDecision, current: Current) {
+    private suspend fun completeMove(entry: PendingDecision, current: Current): Boolean {
         val uri = Uri.parse(entry.photoUri)
         val kind = mediaKindForUri(uri) ?: error("Invalid MediaStore row.")
         val photo = GalleryPhoto(requireNotNull(uri.lastPathSegment?.toLongOrNull()), uri,
             current.volume, current.path, current.name, current.captureMs, current.modifiedMs,
             current.size ?: 0, current.generation, kind, current.durationMs, current.size != null,
             databaseVersion = current.version, addedGeneration = current.addedGeneration)
-        dao.completeVerifiedMove(entry.photoUri, photo.takeIf { it.hasDecisionIdentity() }?.decisionIdentity())
+        val zone = ZoneId.systemDefault()
+        val discrepancy = indexedDayChangedAfterMove(entry.captureMs, entry.modifiedMs,
+            current.captureMs, current.modifiedMs, zone)
+        val evidence = if (discrepancy) MoveDateEvidence(entry.photoUri,
+            requireNotNull(entry.sourceVersion), requireNotNull(entry.sourceAddedGeneration),
+            requireNotNull(entry.expectedSha256), entry.captureMs, entry.modifiedMs,
+            current.captureMs, current.modifiedMs, zone.id, System.currentTimeMillis()) else null
+        dao.completeVerifiedMove(entry.photoUri, photo.takeIf { it.hasDecisionIdentity() }?.decisionIdentity(), evidence)
+        return discrepancy
     }
 
     /** Reconcile before a retry. Never infer success merely because a photo disappeared. */
@@ -333,6 +346,7 @@ class MediaOperations(
             fun resultReceipt(checked: Int, verified: Int) = trashReceipt?.copy(
                 processed = checked, verified = verified, updatedAt = System.currentTimeMillis())
             var done = 0
+            var dateDiscrepancies = 0
             var lastError: String? = null
             for ((index, entry) in queue.withIndex()) {
                 currentCoroutineContext().ensureActive()
@@ -353,7 +367,7 @@ class MediaOperations(
                             error("System trash could not be verified.")
                         }
                     } else {
-                        moveOne(entry, uri)
+                        if (moveOne(entry, uri)) dateDiscrepancies++
                         done++
                     }
                 } catch (cancelled: CancellationException) {
@@ -373,19 +387,18 @@ class MediaOperations(
                 // Only report a row after its success/failure journal is durable.
                 onProgress(index + 1, done)
             }
-            BatchOutcome(done, queue.size, lastError)
+            BatchOutcome(done, queue.size, lastError, dateDiscrepancies)
         }
     }
 
-    private suspend fun moveOne(entry: PendingDecision, uri: Uri) {
+    private suspend fun moveOne(entry: PendingDecision, uri: Uri): Boolean {
         val kind = mediaKindForUri(uri) ?: error("Invalid MediaStore row.")
         val label = if (kind == MediaKind.VIDEO) "Video" else "Photo"
         // Fail closed on uncertain interrupted changes: only reconciliation can clear in_flight.
         if (entry.operationLocked) {
             val current = read(uri)
             if (matchedMove(entry, current)) {
-                completeMove(entry, requireNotNull(current))
-                return
+                return completeMove(entry, requireNotNull(current))
             }
             error("Previous move is unverified; do not modify this photo.")
         }
@@ -394,9 +407,9 @@ class MediaOperations(
         val before = read(uri) ?: error("$label is unavailable or access has changed.")
         check(sameIdentity(entry, before)) { "Media identity changed or is unverified. Remove and requeue before moving." }
         if (matchedMove(entry, before)) {
-            completeMove(entry, before)
-            return
+            return completeMove(entry, before)
         }
+        check(entry.captureMs == before.captureMs) { "Indexed capture date changed. Review and requeue before moving." }
         val rejection = MediaSafety.rejectMove(
             queued = QueuedMediaSource(
                 entry.sourceVolume, entry.originalPath, entry.originalName,
@@ -422,12 +435,13 @@ class MediaOperations(
         val chosen = CollisionNames.pick(entry.originalName, videoCapture, modified, originalStamp = taken) {
             it.lowercase(Locale.ROOT) in occupied
         }
-        dao.savePending(entry.copy(
+        val journal = entry.copy(
             expectedName = chosen,
             expectedSha256 = hash,
             operationState = "in_flight",
             errorMessage = null
-        ))
+        )
+        dao.savePending(journal)
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.RELATIVE_PATH, destination)
             put(MediaStore.MediaColumns.DISPLAY_NAME, chosen)
@@ -466,9 +480,9 @@ class MediaOperations(
         val after = read(uri)
         if (after == null || !sameIdentity(entry, after) || after.isTrashed || after.isPending || after.path != destination || after.name != chosen ||
             after.volume != entry.sourceVolume || after.size != before.size ||
-            sha256(uri) != hash) {
+            sha256(uri) != hash || read(uri) != after) {
             error(if (kind == MediaKind.VIDEO) "Moved video could not be fully verified. Pending entry retained." else "Moved image could not be fully verified. Pending entry retained.")
         }
-        completeMove(entry, after)
+        return completeMove(journal, after)
     }
 }

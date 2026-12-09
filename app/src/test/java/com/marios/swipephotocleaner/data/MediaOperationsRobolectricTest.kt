@@ -177,6 +177,41 @@ class MediaOperationsRobolectricTest {
         assertEquals(item.originalName, provider.items.getValue(101).name)
         assertArrayEquals(beforeBytes, provider.items.getValue(101).file.readBytes())
         assertEquals(1, provider.updateCount)
+        assertEquals(0, result.dateDiscrepancies)
+        assertNull(database.dao().moveDateEvidenceFor(item.photoUri))
+
+        val changed = photo(111).copy(captureMs = 1593561600000L)
+        val source = provider.items.getValue(111)
+        source.captureMs = changed.captureMs
+        source.changeCaptureOnMove = true
+        source.captureAfterMove = 1767225600000L
+        val bytes = source.file.readBytes()
+        database.dao().savePending(changed)
+        val changedResult = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" })
+            .executeAfterConsent(listOf(changed), false)
+        assertEquals(changedResult.lastError, 1, changedResult.completed)
+        assertEquals(1, changedResult.dateDiscrepancies)
+        assertNull(database.dao().pendingFor(changed.photoUri))
+        assertEquals(changed.destinationPath, source.path)
+        assertArrayEquals(bytes, source.file.readBytes())
+        val evidence = requireNotNull(database.dao().moveDateEvidenceFor(changed.photoUri))
+        assertEquals(changed.captureMs, evidence.beforeCaptureMs)
+        assertEquals(source.captureMs, evidence.afterCaptureMs)
+        assertEquals(changed.sourceVersion, evidence.sourceVersion)
+        assertEquals(changed.sourceAddedGeneration, evidence.sourceAddedGeneration)
+        assertEquals(MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) },
+            evidence.streamSha256)
+
+        val stale = photo(112).copy(captureMs = 1593561600000L)
+        provider.items.getValue(112).captureMs = 1767225600000L
+        database.dao().savePending(stale)
+        val staleResult = MediaOperations(context, database.dao(), versionFor = { "synthetic-db" })
+            .executeAfterConsent(listOf(stale), false)
+        assertEquals(0, staleResult.completed)
+        assertTrue(staleResult.lastError.orEmpty().contains("capture date changed"))
+        assertNull(database.dao().moveDateEvidenceFor(stale.photoUri))
+        assertNotNull(database.dao().pendingFor(stale.photoUri))
+        assertEquals(2, provider.updateCount)
     }
 
     @Test fun cancelledConsentDoesNotCallExecutorAndPreservesDecision() = runBlocking {
@@ -607,7 +642,10 @@ class MediaOperationsRobolectricTest {
         var omitPending: Boolean = false,
         var omitTrashed: Boolean = false,
         var invalidPending: Boolean = false,
-        var duplicateRow: Boolean = false
+        var duplicateRow: Boolean = false,
+        var captureMs: Long? = null,
+        var captureAfterMove: Long? = null,
+        var changeCaptureOnMove: Boolean = false
     )
 
     private class SyntheticMediaProvider : ContentProvider() {
@@ -631,6 +669,7 @@ class MediaOperationsRobolectricTest {
             updateCount++
             photo.path = values?.getAsString(MediaStore.MediaColumns.RELATIVE_PATH) ?: photo.path
             photo.name = values?.getAsString(MediaStore.MediaColumns.DISPLAY_NAME) ?: photo.name
+            if (photo.changeCaptureOnMove) photo.captureMs = photo.captureAfterMove
             return 1
         }
 
@@ -666,6 +705,7 @@ class MediaOperationsRobolectricTest {
                         MediaStore.MediaColumns.RELATIVE_PATH to photo.path,
                         MediaStore.MediaColumns.DISPLAY_NAME to photo.name,
                         MediaStore.MediaColumns.SIZE to if (photo.omitSize) null else photo.file.length(),
+                        MediaStore.MediaColumns.DATE_TAKEN to photo.captureMs,
                         MediaStore.MediaColumns.DATE_MODIFIED to if (photo.omitModified) null else photo.modifiedSecs,
                         MediaStore.MediaColumns.GENERATION_MODIFIED to photo.generation,
                         MediaStore.MediaColumns.GENERATION_ADDED to photo.id,

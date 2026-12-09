@@ -584,8 +584,20 @@ interface OrganizerDao {
         saveBatchReceipt(receipt)
     }
 
+    @Query("SELECT * FROM move_date_evidence WHERE photoUri = :uri LIMIT 1")
+    suspend fun moveDateEvidenceFor(uri: String): MoveDateEvidence?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveMoveDateEvidence(evidence: MoveDateEvidence)
+
     @Transaction
-    suspend fun completeVerifiedMove(uri: String, movedIdentity: String?) {
+    suspend fun completeVerifiedMove(uri: String, movedIdentity: String?,
+                                     dateEvidence: MoveDateEvidence? = null) {
+        // The observation and clearing the physical queue must commit together.
+        if (dateEvidence != null) {
+            require(dateEvidence.photoUri == uri)
+            saveMoveDateEvidence(dateEvidence)
+        }
         val previous = priorKeepForPending(uri)
         recordPhysicalCompletion(uri, movedIdentity)
         removePending(listOf(uri))
@@ -771,9 +783,10 @@ interface OrganizerDao {
         DestinationAlias::class,
         DecisionEvent::class,
         OperationReceipt::class,
-        DecisionPredecessor::class
+        DecisionPredecessor::class,
+        MoveDateEvidence::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -798,7 +811,7 @@ abstract class AppDatabase : RoomDatabase() {
                 DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7,
                 DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10,
                 DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12,
-                DatabaseMigrations.MIGRATION_12_13, DatabaseMigrations.MIGRATION_13_14).build().also { INSTANCE = it }
+                DatabaseMigrations.MIGRATION_12_13, DatabaseMigrations.MIGRATION_13_14, DatabaseMigrations.MIGRATION_14_15).build().also { INSTANCE = it }
         }
     }
 }

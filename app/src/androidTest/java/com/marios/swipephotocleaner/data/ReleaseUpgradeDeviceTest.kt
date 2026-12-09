@@ -32,9 +32,10 @@ class ReleaseUpgradeDeviceTest {
         assertTrue(pref.contains("uri"))
         runBlocking {
             val database = AppDatabase.get(context)
-            assertEquals(14, database.openHelper.writableDatabase.version)
+            assertEquals(15, database.openHelper.writableDatabase.version)
             val dao = database.dao()
             val uri = Uri.parse(requireNotNull(pref.getString("uri", null)))
+            assertNull(dao.moveDateEvidenceFor(uri.toString()))
             val pairId = pref.getLong("pairId", -1)
             assertTrue(pairId > 0)
             val pair = dao.observePairs().first().single()
