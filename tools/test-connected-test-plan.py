@@ -195,7 +195,7 @@ case "$*" in
   "logcat -d "*) cat "$MARKERS";;
 esac
 ''',
-                "python3": "#!/bin/bash\\necho synthetic diagnostic unavailable\\nexit 1\\n",
+                "python3": "#!/bin/bash\necho synthetic diagnostic unavailable\nexit 1\n",
             }
             for name, script in scripts.items():
                 target = root / name

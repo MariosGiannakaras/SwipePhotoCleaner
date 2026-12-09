@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — CI #223 host failure: malformed diagnostic stub (source corrected)
+
+[Run #223](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/48276108766), exact source 0c3003b01dc262ddd15102b05b466501348b3571. Retrieved all four actual logs (jobs 148206190729, 148206191020, 148206191142, 148206191204). All four terminated at the same host test, ConnectedPlanTest.test_revocation_failure_never_regrants_or_retries, mode=denied, line 223, missing synthetic diagnostic message (False != True). Android compilation/JVM/connected/recovery/motion/captures NOT_RUN. The mock Python string used double-escaped newline sequences, yielding a malformed single-line shebang instead of an executable multiline diagnostic stub; no evidence of a product or Android permission defect. Corrected only the stub string, retaining the failure assertion, diagnostic attempt, no regrant and no retry checks. The earlier extracted-pass checkpoint did not establish exact full-file equivalence. Current full host-suite result pending; no gate bypass.
+
 ## 2026-12-09 — consolidated D21 pre-CI source audit and dispatch readiness
 
 Scope: approved Compare, Duplicates and exclusions delta from the delivered v0.1.16 tag at 180f67eae76b7369c5e806a9a4891ecd8c2b294b. Prior v0.1.16 whole-app audit is historical; fresh whole-app post-CI audit is mandatory, not inferred from prior PASS. The following source-level paths and invariant/failure families were traced across the preceding implementation and pre-CI checkpoints; corrected findings are still subject to integrated evidence.
