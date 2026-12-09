@@ -91,12 +91,12 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     internal val dateRepairSession = DateRepairSession(application, viewModelScope)
     internal val sortSimilarityRoute = SortSimilarityRoute(viewModelScope)
     internal val configTransfer = ConfigTransferSession(application, viewModelScope)
-    var appearance by mutableStateOf(AppearancePreferences.read(application))
-        private set
+    private var appearanceState by mutableStateOf(AppearancePreferences.read(application))
+    val appearance: Appearance get() = appearanceState
 
     fun setAppearance(choice: Appearance) {
         AppearancePreferences.write(getApplication<Application>(), choice)
-        appearance = choice
+        appearanceState = choice
     }
     private val database = AppDatabase.get(application)
     private val dao = database.dao()
@@ -1125,7 +1125,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     withContext(Dispatchers.IO) { AppearancePreferences.writeChecked(context, choice) }
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { false }
-                if (saved) appearance = choice
+                if (saved) appearanceState = choice
                 ConfigImportCompletion(rows, saved)
             }
             if (result == null) report("Configuration could not be imported. Existing data remains.")

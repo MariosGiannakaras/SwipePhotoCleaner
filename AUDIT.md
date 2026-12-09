@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D22-CI-227-RESULT — JVM setter collision and visual inventory drift
+
+Actual run #227 (48384033827), exact candidate 7c3a454b1a8092336161bbeb51ff482f74dc9602, completed FAILURE in all lanes. All four passed the host evidence summary tests (14); ordinary job 148589488885 failed :app:compileDebugKotlin because delegated var appearance generates a JVM setter colliding with fun setAppearance(Appearance). Use private delegated appearanceState and public read-only appearance getter; keep both existing mutation paths and public method. Extra 148589488705, recovery 148589489136 and motion 148589489013 failed the first visual host suite (13 tests, 3 failures): stale diagnostic-only denominator pins 63/86 versus current 68/88. Reconcile all three assertions without changing diagnostic exclusion or required capture labels. No native test, JVM execution, lint completion or capture PASS. No release APK. Both fixes are source-only until actual CI; M05 remains first unfinished.
+
 ## D22-CI-227 — corrected candidate registered
 
 After actual #226 failure and pin correction 7c3a454, verified both workflow pins and independent host count equal 218, connected inventory remains 156. Preflight found 2 ahead/0 behind, changed paths exactly the two pin files and AUDIT/STATUS, no active runs or open PRs. Nonforce expected-head update succeeded; exact branch read and run #227 (48384033827) confirm candidate 7c3a454b1a8092336161bbeb51ff482f74dc9602, queued at observation. No execution PASS inferred; require actual results and independent Phase 3 review. Release remains PENDING.
