@@ -152,7 +152,15 @@ class SimilarityDeviceTest {
             val photos = MediaCatalog(context).loadPhotos().filter { it.uri in owned }
             assertEquals(5, photos.size)
             assertEquals(setOf(a1, a2, unique), burstGroups(photos).single().photos.map { it.uri }.toSet())
-            val result = scanDuplicateFolders(context, photos) { _, _ -> }
+            val progress = mutableListOf<Pair<Int, Int>>()
+            val result = scanDuplicateFolders(context, photos) { checked, candidates ->
+                progress += checked to candidates
+            }
+            val candidates = photos.filter { it.sizeKnown && it.size > 0 }
+                .groupBy { it.size }.values.filter { it.size > 1 }.sumOf { it.size }
+            assertEquals(0 to candidates, progress.first())
+            assertEquals(candidates to candidates, progress.last())
+            assertTrue(progress.all { (checked, total) -> total == candidates && checked in 0..total })
             assertEquals(0, result.skipped)
             val pair = duplicateFolderPairs(result.groups).single()
             assertEquals(2, pair.exactSets.size)

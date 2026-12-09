@@ -161,7 +161,8 @@ internal fun SimilaritySheet(
     session: SimilaritySession? = null,
     burstPhotos: List<GalleryPhoto> = photos,
     duplicatePhotos: List<GalleryPhoto> = photos,
-    standalone: SimilarityKind? = null
+    standalone: SimilarityKind? = null,
+    onRefreshGallery: () -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -215,6 +216,11 @@ internal fun SimilaritySheet(
     val duplicateResult = duplicateScan.result.takeIf { duplicateScan.input == duplicateKey }
     val duplicateProgress = duplicateScan.progress.takeIf { duplicateScan.input == duplicateKey } ?: (0 to 0)
     val duplicateFailed = duplicateScan.input == duplicateKey && duplicateScan.failed
+    fun rescanDuplicates() {
+        duplicateScan.reset()
+        duplicateAttempt++
+        onRefreshGallery()
+    }
     val duplicateSets = remember(duplicateResult) { exactDuplicateSets(duplicateResult?.groups.orEmpty()) }
     val verifiedDuplicateMembers = remember(duplicateSets) {
         duplicateSets.flatMap { it.copies }.toHashSet()
@@ -416,11 +422,22 @@ internal fun SimilaritySheet(
                 when {
                     duplicateFailed -> {
                         Text("Unable to complete duplicate scan. No files changed.")
-                        TextButton(onClick = { duplicateScan.reset(); duplicateAttempt++ }) { Text("Retry duplicates") }
+                        TextButton(onClick = ::rescanDuplicates) { Text("Retry duplicates") }
                     }
                     duplicateResult == null -> {
-                        Text("Checking file bytes · ${duplicateProgress.first} / ${duplicateProgress.second}")
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        val (checked, candidates) = duplicateProgress
+                        Text(when {
+                            candidates <= 0 -> "Finding files with matching sizes…"
+                            checked >= candidates -> "Verifying matching contents…"
+                            else -> "Checking candidate files · $checked/$candidates"
+                        }, modifier = Modifier.testTag("duplicateScanProgress"))
+                        if (candidates > 0) Text(
+                            "$candidates files share a size with another file. These are not confirmed duplicates.",
+                            style = MaterialTheme.typography.bodySmall)
+                        if (candidates > 0 && checked < candidates) {
+                            LinearProgressIndicator(progress = { (checked.toFloat() / candidates).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth())
+                        } else LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                     else -> {
                         Text("${duplicateSets.size} groups · ${duplicateSets.sumOf { it.copies.size }} copies",
@@ -434,7 +451,7 @@ internal fun SimilaritySheet(
                                 TextButton(onClick = { showPriority = true }, modifier = Modifier.testTag("duplicateFolderPriority")) {
                                     Text("Folder priority")
                                 }
-                            TextButton(onClick = { duplicateScan.reset(); duplicateAttempt++ }) { Text("Rescan") }
+                            TextButton(onClick = ::rescanDuplicates, modifier = Modifier.testTag("duplicateRescan")) { Text("Rescan") }
                         }
                         duplicateResult?.skipped?.takeIf { it > 0 }?.let {
                             Text("$it files could not be verified.", style = MaterialTheme.typography.bodySmall)

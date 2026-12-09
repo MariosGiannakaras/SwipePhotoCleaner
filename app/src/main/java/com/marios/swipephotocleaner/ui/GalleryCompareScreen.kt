@@ -108,8 +108,14 @@ internal fun GalleryCompareScreen(
                 }
             } else if (scoped.size < 2) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Text(if (duplicates) "No matching files in this scope." else "Not enough photos to compare.",
-                        style = MaterialTheme.typography.bodyMedium)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (duplicates) "No matching files in this scope." else "Not enough photos to compare.",
+                            style = MaterialTheme.typography.bodyMedium)
+                        if (duplicates) TextButton(onClick = {
+                            session?.duplicates?.reset()
+                            onRetry()
+                        }, modifier = Modifier.testTag("duplicateRescan")) { Text("Rescan") }
+                    }
                 }
             } else if (!duplicates && !compareStarted) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -127,7 +133,8 @@ internal fun GalleryCompareScreen(
                     wholeGallery = range == SortRange.ALL && folders.isEmpty() && !noAlbumsSelected,
                     actions = actions, session = session, burstPhotos = emptyList(),
                     duplicatePhotos = if (duplicates) scoped else emptyList(),
-                    standalone = if (duplicates) SimilarityKind.DUPLICATE_FOLDERS else SimilarityKind.VISUAL)
+                    standalone = if (duplicates) SimilarityKind.DUPLICATE_FOLDERS else SimilarityKind.VISUAL,
+                    onRefreshGallery = onRetry)
             }
         }
     }

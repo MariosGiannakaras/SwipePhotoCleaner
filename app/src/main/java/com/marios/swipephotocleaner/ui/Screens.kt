@@ -1897,7 +1897,8 @@ internal fun SortDeckScreen(
             showSimilarity = false
         } else viewModel.report("At least two currently eligible photos are required to sort a group.")
     }, sortEligible = similarityEligible, onClose = { showSimilarity = false; similaritySession.cancelIncomplete(); similaritySession.closeComparison(); similaritySession.closePreview() },
-        isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }, actions = comparisonActions, session = similaritySession, burstPhotos = allBursts.flatMap { it.photos }, duplicatePhotos = duplicatePhotos)
+        isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }, actions = comparisonActions, session = similaritySession, burstPhotos = allBursts.flatMap { it.photos }, duplicatePhotos = duplicatePhotos,
+        onRefreshGallery = onRetryGallery)
     if (showAlbums) SourceAlbumSheet(albums, scope.folders, remaining.size, scopeGalleryReady,
         galleryFailed = scopeGalleryFailed, onRetryGallery = onRetryGallery, aliases = aliases,
         allLabel = scope.mediaType.allSourcesLabel,
