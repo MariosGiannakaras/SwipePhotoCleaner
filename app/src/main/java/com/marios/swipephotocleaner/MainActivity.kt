@@ -8,7 +8,7 @@ import android.animation.ValueAnimator
 import android.view.animation.PathInterpolator
 import android.window.SplashScreenView
 import android.app.Activity
-import android.app.NotificationManager
+import com.marios.swipephotocleaner.data.operationNotificationAvailability
 import android.content.Intent
 import android.database.ContentObserver
 import android.os.Handler
@@ -300,9 +300,11 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     // Restore the outstanding exact consent set before gallery reconciliation.
     var preparingConsent by remember { mutableStateOf(emptySet<String>()) }
     SideEffect { vm.markConsentPending(approvedUris.toSet() + preparingConsent) }
+    var notificationRevision by remember { mutableIntStateOf(0) }
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { grantedNotification ->
+        notificationRevision++
         if (!grantedNotification) vm.report("Notifications are off. Progress is still available inside the app.")
     }
     fun requestOperationNotifications() {
@@ -396,8 +398,8 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                 .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
         }.onFailure { vm.report("Unable to open notification settings.") }
     }
-    val operationNotificationsEnabled = remember(permissionRefresh) {
-        context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
+    val operationNotifications = remember(permissionRefresh, notificationRevision) {
+        operationNotificationAvailability(context)
     }
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
@@ -828,7 +830,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 mediaManagementSupported = mediaManagementSupported,
                                 mediaManagementGranted = mediaManagementGranted,
                                 onManageMedia = ::openMediaManagementSettings,
-                                notificationEnabled = operationNotificationsEnabled,
+                                notificationAvailability = operationNotifications,
                                 onManageNotifications = ::openNotificationSettings,
                                 onRequestOperationNotifications = ::requestOperationNotifications,
                                 appearance = appearance,

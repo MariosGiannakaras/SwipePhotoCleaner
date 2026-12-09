@@ -672,6 +672,18 @@ class SimilarityDeviceTest {
             }
             val manager = requireNotNull(context.getSystemService(android.app.NotificationManager::class.java))
             assertTrue("CI notification permission must actually be enabled", manager.areNotificationsEnabled())
+            val availability = operationNotificationAvailability(context)
+            assertEquals(manager.getNotificationChannel(OperationNotification.CHANNEL)?.importance !=
+                android.app.NotificationManager.IMPORTANCE_NONE, availability.analysis)
+            assertEquals(manager.getNotificationChannel(MediaBatchService.CHANNEL)?.importance !=
+                android.app.NotificationManager.IMPORTANCE_NONE, availability.media)
+            assertEquals("Enabled", OperationNotificationAvailability(true, true).label)
+            assertEquals("Analysis only — photo operation notifications disabled.",
+                OperationNotificationAvailability(true, false).label)
+            assertEquals("Photo operations only — analysis notifications disabled.",
+                OperationNotificationAvailability(false, true).label)
+            assertEquals("Disabled — progress remains available inside the app.",
+                OperationNotificationAvailability(false, false).label)
             val prefix = "SPC notification fixture " + System.nanoTime()
             fun active() = manager.activeNotifications.filter {
                 it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)

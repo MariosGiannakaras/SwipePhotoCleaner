@@ -8,6 +8,8 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+**D22-NOTICE-02 (UX correctness; source corrected, runtime pending):** Settings displayed Enabled whenever app-wide notification permission was allowed, even if individual analysis or physical-operation channels were blocked. Read both actual channel states, distinguish all/mixed/neither, treat absent channels as eligible for initial creation, fail closed on query failure. Permission result refreshes its own revision (no extra media refresh); returning from Android Settings still refreshes on resume. Ordinary operation publishing shares the same channel ID; do not alter mandatory foreground-service start contract or grant settings automatically. Existing connected test compares actual manager channel state and four labels; actual channel disable/reenable, denied permission, accessibility and screenshot geometry remain integrated evidence. No new test method or dependency.
+
 D22-CONFIG-01 follow-up: the transient Settings composition could also unregister its picker while Room readiness is withdrawn. Register both SAF result launchers at the stable root, independent of Settings visibility. Retained session matches IMPORT/EXPORT request before consuming result; a fresh process or unsolicited callback cannot trigger I/O. Capture metadata-only export snapshot at explicit initiation rather than regenerate from any potentially unavailable return-time UI. No persisted URI or request, no write on Cancel. Existing test adds mismatched and unsolicited callback refusal; actual Android picker/UI/runtime remains pending.
 
 ## 2026-12-09 — configuration transfer lifecycle

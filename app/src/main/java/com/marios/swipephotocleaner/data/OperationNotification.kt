@@ -18,11 +18,34 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
+/** Treat absent channels as available for first use, but never override a
+ * user's blocked channel. The foreground-service contract is separate. */
+internal data class OperationNotificationAvailability(val analysis: Boolean, val media: Boolean) {
+    val label: String get() = when {
+        analysis && media -> "Enabled"
+        analysis -> "Analysis only — photo operation notifications disabled."
+        media -> "Photo operations only — analysis notifications disabled."
+        else -> "Disabled — progress remains available inside the app."
+    }
+}
+
+internal fun operationNotificationAvailability(context: Context): OperationNotificationAvailability =
+    runCatching {
+        val manager = context.getSystemService(NotificationManager::class.java)
+            ?: return@runCatching OperationNotificationAvailability(false, false)
+        val enabled = manager.areNotificationsEnabled()
+        fun available(channel: String) = enabled &&
+            manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
+        OperationNotificationAvailability(available(OperationNotification.CHANNEL),
+            available(MediaBatchService.CHANNEL))
+    }.getOrDefault(OperationNotificationAvailability(false, false))
+
 /** Ordinary task notifications, not a foreground-service or process-survival
  * promise. Only a genuinely slow operation posts; each invocation has its
  * own identity. All notification state is confined to Main. */
 internal class OperationNotification(context: Context, private val title: String) {
     companion object {
+        internal const val CHANNEL = "long_operations"
         private val processPrefix = "operation:" + UUID.randomUUID() + ":"
         /** A killed process cannot finish its ordinary progress record. Only
          * retire old-process ongoing records, never completed results or the
@@ -51,16 +74,16 @@ internal class OperationNotification(context: Context, private val title: String
         val notificationManager = manager ?: return@runCatching false
         if (!notificationManager.areNotificationsEnabled()) return@runCatching false
         notificationManager.createNotificationChannel(NotificationChannel(
-            "long_operations", "Analysis and other operations", NotificationManager.IMPORTANCE_LOW))
+            CHANNEL, "Analysis and other operations", NotificationManager.IMPORTANCE_LOW))
         // App-wide permission can be enabled while this individual channel
         // is disabled. Never treat a blocked channel as a published record.
-        if (notificationManager.getNotificationChannel("long_operations")?.importance ==
+        if (notificationManager.getNotificationChannel(CHANNEL)?.importance ==
             NotificationManager.IMPORTANCE_NONE) return@runCatching false
         val open = PendingIntent.getActivity(app, 0,
             Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val determinate = total > 0 && done < total
-        val builder = NotificationCompat.Builder(app, "long_operations")
+        val builder = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(title)
             .setContentText(terminal ?: if (determinate) "$stage · $done/$total" else stage)

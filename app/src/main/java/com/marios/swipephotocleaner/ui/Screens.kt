@@ -823,7 +823,8 @@ internal fun SettingsScreen(
     onSetExcluded: (String, Boolean) -> Unit,
     onManageAccess: () -> Unit,
     onBack: () -> Unit,
-    notificationEnabled: Boolean = false,
+    notificationAvailability: com.marios.swipephotocleaner.data.OperationNotificationAvailability =
+        com.marios.swipephotocleaner.data.OperationNotificationAvailability(false, false),
     onManageNotifications: () -> Unit = {},
     onRequestOperationNotifications: () -> Unit = {},
     appearance: Appearance = Appearance.SYSTEM,
@@ -931,7 +932,7 @@ internal fun SettingsScreen(
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text("Operation notifications", style = MaterialTheme.typography.titleMedium)
-                        Text(if (notificationEnabled) "Enabled" else "Disabled — progress remains available inside the app.",
+                        Text(notificationAvailability.label, Modifier.testTag("operationNotificationState"),
                             style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = onManageNotifications) { Text("Manage notifications") }
                     }
