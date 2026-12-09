@@ -29,7 +29,8 @@ import com.marios.swipephotocleaner.data.*
 /** Compact overview: one actual thumbnail per exact content set. */
 @Composable
 internal fun DuplicateFileResult(set: ExactDuplicateSet, onPreview: (GalleryPhoto) -> Unit,
-    canManage: Boolean, onManage: () -> Unit) {
+    canManage: Boolean, onManage: () -> Unit,
+    decisions: Map<GalleryPhoto, String>? = null) {
     val context = LocalContext.current
     var expanded by remember(set) { mutableStateOf(false) }
     val albums = remember(set) { set.albums.entries.sortedBy { it.key } }
@@ -57,9 +58,22 @@ internal fun DuplicateFileResult(set: ExactDuplicateSet, onPreview: (GalleryPhot
             (if (expanded) albums else albums.take(3)).forEach { (album, copies) ->
                 Text("${album.path} · ${album.volume} · ${copies.size} " +
                     if (copies.size == 1) "copy" else "copies", style = MaterialTheme.typography.labelSmall)
+                if (decisions != null) {
+                    val kept = copies.count { decisions[it] == "keep" }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (kept > 0) Text("$kept Keep", color = MaterialTheme.colorScheme.tertiary,
+                            style = MaterialTheme.typography.labelSmall)
+                        if (copies.size > kept) Text("${copies.size - kept} Trash", color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelSmall)
+                    }
+                    if (expanded) copies.forEach { photo ->
+                        Text("${photo.name} · ${if (decisions[photo] == "keep") "Keep" else "Trash"}",
+                            style = MaterialTheme.typography.labelSmall)
+                    }
+                }
             }
-            if (albums.size > 3) TextButton(onClick = { expanded = !expanded }) {
-                Text(if (expanded) "Show fewer folders" else "+${albums.size - 3} folders")
+            if (albums.size > 3 || decisions != null) TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Show less" else if (decisions != null) "Show all copies" else "+${albums.size - 3} folders")
             }
         }
     }
@@ -126,7 +140,7 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
             else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (priorityMode) Text("Rank folders to keep. Each matching file keeps its copies in the first ranked folder where it exists.",
                     style = MaterialTheme.typography.bodySmall)
-                if (covers.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().testTag("exactPlanPreviews"),
+                if (!priorityMode && covers.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().testTag("exactPlanPreviews"),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(covers, key = { it.uri.toString() }) { photo ->
                         Box(Modifier.size(60.dp).clip(RoundedCornerShape(8.dp))
@@ -161,6 +175,16 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
                                 }
                             }
                             HorizontalDivider()
+                        }
+                        if (plan != null) {
+                            item(key = "affectedFiles") {
+                                Text("Affected files", style = MaterialTheme.typography.titleSmall)
+                            }
+                            items(plan.sets, key = { "affected:${it.cover.uri}" }) { set ->
+                                DuplicateFileResult(set, onPreview = { photo ->
+                                    if (!busy && actions.isCurrent(photo)) opened = photo
+                                }, canManage = false, onManage = {}, decisions = plan.decisions)
+                            }
                         }
                     } else {
                         // By-file opens exactly one content set. Group paths but

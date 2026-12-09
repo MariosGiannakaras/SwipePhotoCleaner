@@ -94,9 +94,24 @@ class SimilarityDeviceTest {
                 assertArrayEquals(bytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
             }
             verifyGroupedWorkflows(photos, pair, unique, owned)
+            // Extend the real provider fixture after the existing four-policy UI
+            // case: one same-folder exact set and one cross-folder three-way set.
+            val same = create("A", "unique-copy.jpg", green)
+            val third = create("C", "red-third.jpg", red)
+            val expandedPhotos = MediaCatalog(context).loadPhotos().filter { it.uri in owned }
+            val expanded = scanDuplicateFolders(context, expandedPhotos) { _, _ -> }
+            assertEquals(0, expanded.skipped)
+            val sets = exactDuplicateSets(expanded.groups)
+            assertEquals(setOf(setOf(a1,b1,third), setOf(a2,b2), setOf(unique,same)),
+                sets.map { set -> set.copies.map { it.uri }.toSet() }.toSet())
+            val priority = requireNotNull(duplicatePriorityPlan(sets, listOf(pair.second, pair.first)))
+            assertEquals(setOf(b1,b2), priority.decisions.filterValues { it == "keep" }.keys.map { it.uri }.toSet())
+            assertEquals(setOf(a1,a2,third), priority.decisions.filterValues { it == "trash" }.keys.map { it.uri }.toSet())
+            assertTrue(verifyExactDuplicatePlan(resolver, priority))
             // Even a changed member of one atom prevents applying the whole pair.
             requireNotNull(resolver.openOutputStream(b1, "wt")).use { it.write(blue) }
             assertFalse(verifyDuplicateSets(resolver, pair))
+            assertFalse(verifyExactDuplicatePlan(resolver, priority))
         } finally {
             owned.keys.forEach { resolver.delete(it, null, null) }
         }
@@ -236,6 +251,10 @@ class SimilarityDeviceTest {
                 for ((index, option) in choices.withIndex()) {
                     tap("manageDuplicateFolders", "Choose folders to keep")
                     tap("duplicateKeep:$index", option.second)
+                    if (index == 3) {
+                        awaitNativeAction(device, "applyDuplicateFolders", "Save decisions", enabled = false)
+                        requireNotNull(device.wait(Until.findObject(By.res("acknowledgeDuplicateNeither")), 15_000)).click()
+                    }
                     if (index == 0) capture("similarity-duplicate-choice")
                     tap("applyDuplicateFolders", "Save decisions")
                     node("Duplicate decisions saved")

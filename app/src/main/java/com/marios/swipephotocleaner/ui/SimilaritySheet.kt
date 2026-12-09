@@ -154,6 +154,9 @@ internal fun SimilaritySheet(
     var duplicateProgress by remember(duplicateInput, duplicateAttempt) { mutableStateOf(0 to 0) }
     var duplicateFailed by remember(duplicateInput, duplicateAttempt, originalAccess) { mutableStateOf(false) }
     val duplicateSets = remember(duplicateResult) { exactDuplicateSets(duplicateResult?.groups.orEmpty()) }
+    val verifiedDuplicateMembers = remember(duplicateSets) {
+        duplicateSets.flatMap { it.copies }.toHashSet()
+    }
     val duplicateSourceAlbums = remember(duplicateSets) {
         duplicateSets.filter { it.albums.size > 1 }.flatMap { it.albums.keys }.distinct().sorted()
     }
@@ -219,7 +222,7 @@ internal fun SimilaritySheet(
     fun verifiedGroup(group: SimilarityGroup): Boolean = when (group.kind) {
         SimilarityKind.BURST -> group in bursts
         SimilarityKind.DUPLICATE_FOLDERS -> duplicateResult != null &&
-            group.photos.all { photo -> duplicateSets.any { photo in it.copies } }
+            group.photos.all { it in verifiedDuplicateMembers }
         else -> group in result?.groups.orEmpty() && group.kind in categories
     }
     comparing?.let { group ->

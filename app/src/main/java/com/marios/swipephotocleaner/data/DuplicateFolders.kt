@@ -112,19 +112,16 @@ fun duplicateAlbums(groups: List<SimilarityGroup>): List<DuplicateAlbum> =
 
 fun duplicateFolderPairs(groups: List<SimilarityGroup>, anchor: DuplicateAlbum? = null): List<DuplicateFolderPair> {
     val byPair = linkedMapOf<Pair<DuplicateAlbum, DuplicateAlbum>, MutableList<List<GalleryPhoto>>>()
-    for (group in groups) {
-        val byUri = group.photos.associateBy { it.uri.toString() }
-        for (exact in group.exactSets) {
-            val albums = exact.mapNotNull(byUri::get).groupBy { DuplicateAlbum(it.volume, it.path) }
-            val keys = albums.keys.sorted()
-            fun append(first: DuplicateAlbum, second: DuplicateAlbum) {
-                val pair = if (first < second) first to second else second to first
-                byPair.getOrPut(pair) { mutableListOf() }.add(albums.getValue(pair.first) + albums.getValue(pair.second))
-            }
-            if (anchor != null) {
-                if (anchor in albums) keys.filter { it != anchor }.forEach { append(anchor, it) }
-            } else for (i in keys.indices) for (j in i + 1 until keys.size) append(keys[i], keys[j])
+    for (set in exactDuplicateSets(groups)) {
+        val albums = set.albums
+        val keys = albums.keys.sorted()
+        fun append(first: DuplicateAlbum, second: DuplicateAlbum) {
+            val pair = if (first < second) first to second else second to first
+            byPair.getOrPut(pair) { mutableListOf() }.add(albums.getValue(pair.first) + albums.getValue(pair.second))
         }
+        if (anchor != null) {
+            if (anchor in albums) keys.filter { it != anchor }.forEach { append(anchor, it) }
+        } else for (i in keys.indices) for (j in i + 1 until keys.size) append(keys[i], keys[j])
     }
     return byPair.map { (pair, sets) -> DuplicateFolderPair(pair.first, pair.second, sets) }
         .sortedWith(compareByDescending<DuplicateFolderPair> { it.photos.size }.thenBy { it.first }.thenBy { it.second })
@@ -156,9 +153,21 @@ suspend fun scanDuplicateFolders(context: android.content.Context, photos: List<
             catch (_: Exception) { skipped++ }
             if (index % 16 == 15 || index == candidates.lastIndex) progress(index + 1, candidates.size)
         }
-        val groups = byHash.values.filter { it.size > 1 }.map { bucket ->
-            SimilarityGroup(com.marios.swipephotocleaner.core.SimilarityKind.EXACT, bucket,
+        // A late external edit/revoke invalidates the whole matched set;
+        // never publish a silently narrowed group from an earlier hash pass.
+        val groups = mutableListOf<SimilarityGroup>()
+        for (bucket in byHash.values.filter { it.size > 1 }) {
+            var valid = true
+            for (photo in bucket) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val current = try { catalog.matchesCurrent(photo) }
+                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: Exception) { false }
+                if (!current) valid = false
+            }
+            if (valid) groups += SimilarityGroup(com.marios.swipephotocleaner.core.SimilarityKind.EXACT, bucket,
                 exactSets = listOf(bucket.map { it.uri.toString() }.toSet()))
+            else skipped += bucket.size
         }
         DuplicateFolderScan(groups, skipped)
     }

@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — bulk selection refinement
+
+Pair projections use only complete canonical atoms, final scan metadata recheck omits a whole stale set, verified-cover membership uses one HashSet. Pair confirmation displays actual unique covers, preserves choice while inspecting, and legacy explicit Keep neither requires an additional acknowledgment. Priority proposal displays exact affected sets and folder-level Keep/Trash counts with expandable physical names before saving. App-owned synthetic same-folder and overlapping three-way original rehash and native all-trash acknowledgement regressions extended; not run. Existing Room expected-state and consent paths unchanged. Third-party original permission, video provider, compare-route migration, native/visual/pre-CI gate remain open.
+
 ## 2026-12-09 — group-first Compare and separate duplicate entry
 
 Home Compare and Duplicates open one existing route owner with separate session/filter keys. No unfiltered gallery selection or unrelated manual A/B. Compare is visual/similar groups only, within current included/date/album scope; exact-only groups are in Duplicates. Existing Sort group and Burst paths remain. Embedded list uses available viewport; group preview/actions require current result and complete membership. Partial collection access disclosed, failed accessible collection prevents scan. Source changes need native test migration, screenshot/geometry, access and pre-CI audit before dispatch. Old direct A/B native test references are an explicit open validation blocker, not evidence.
