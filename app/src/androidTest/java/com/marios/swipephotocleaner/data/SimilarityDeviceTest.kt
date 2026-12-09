@@ -279,7 +279,7 @@ class SimilarityDeviceTest {
             val first = setup("Burst native validation", setOf(SortScope.folderKey(source.volume, source.path)))
             val second = setup("Duplicates native validation", sourceKeys)
             val representative = sortGallery(burst.photos).first()
-            ActivityScenario.launch(MainActivity::class.java).use {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 openPair(first)
                 node("Burst · 3 photos")
                 node("Swipe sorts all 3")
@@ -462,6 +462,43 @@ class SimilarityDeviceTest {
                 originals.forEach { (uri, bytes) ->
                     assertArrayEquals(bytes, requireNotNull(context.contentResolver.openInputStream(uri)).use { stream -> stream.readBytes() })
                 }
+                // An explicit date filter with exactly the same fresh fixture
+                // membership must start a new scan, not strand idle progress
+                // or reuse a previous result. Read the actual retained owner.
+                var previousInput: ScanInput? = null
+                var previousResult: DuplicateFolderScan? = null
+                var previousRevision = -1L
+                scenario.onActivity { activity ->
+                    val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].duplicateSession
+                    previousInput = requireNotNull(session.duplicates.input)
+                    previousResult = requireNotNull(session.duplicates.result)
+                    previousRevision = session.scopeRevision
+                }
+                val recent = SortScope(range = com.marios.swipephotocleaner.core.SortRange.WEEK)
+                assertTrue(requireNotNull(previousInput).photos.all {
+                    recent.matchesTime(it.captureMs, it.modifiedMs, java.time.Instant.now(),
+                        java.time.ZoneId.systemDefault(), it.addedMs)
+                })
+                tap("galleryCompareDates", "All time")
+                node("Last 7 days").click()
+                withTimeout(30_000) {
+                    var refreshed = false
+                    while (!refreshed) {
+                        scenario.onActivity { activity ->
+                            val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].duplicateSession
+                            if (session.scopeRevision > previousRevision &&
+                                session.duplicates.result != null && session.duplicates.result !== previousResult) {
+                                assertEquals(previousInput, session.duplicates.input)
+                                refreshed = true
+                            }
+                        }
+                        if (!refreshed) delay(50)
+                    }
+                }
+                node("Last 7 days")
+                node("2 groups · 4 copies")
+                assertEquals(beforePriority, dao.allPending().toSet())
+                android.util.Log.i("SPC_SIMILARITY", "duplicate_equal_membership_scope_restart_verified")
                 // Provider changes while Duplicates stays open. Equal length
                 // is not exact content. Explicit Rescan must refresh both.
                 val original = requireNotNull(originals[firstCover.uri])

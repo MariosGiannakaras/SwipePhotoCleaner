@@ -8,6 +8,8 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+D22-SCAN-01 evidence follow-up: the existing standalone native Duplicates fixture now applies Last 7 days to fresh synthetic media already in exactly two selected albums, verifies same ScanInput, distinct newly completed result and incremented explicit revision from the real Activity ViewModel, then verifies counts and unchanged queue before the existing external-change Rescan. No new method identity or screenshot label. Runtime/compile pending.
+
 ## 2026-12-09 — equal-member explicit filter restart guard
 
 D22-SCAN-01 follow-up: a different explicit date/album filter can produce an equal ScanInput set. Without an explicit restart generation, invalidateScope would clear the result and cancel the job while the unchanged LaunchedEffect key could leave progress idle. Both scan effects now observe a scope revision incremented by explicit invalidation; ordinary identical input/resume is unchanged. Existing lifecycle test checks revision; add actual same-membership UI/scan observation before full acceptance. Source corrected, runtime pending.
