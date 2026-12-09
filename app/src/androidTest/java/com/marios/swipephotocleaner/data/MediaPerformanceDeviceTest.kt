@@ -242,11 +242,13 @@ class MediaPerformanceDeviceTest {
 
         // Force a stale *test input*, not a provider mutation: even a
         // plausible original proposal must not scan a changed row.
-        val stale = photo.copy(generation = null)
+        val stale = photo.copy(generation = if (photo.generation == 1L) 2L else 1L)
         assertNotEquals(photo, stale)
         val syntheticProposal = assessCaptureDay(Instant.parse("2026-01-01T00:00:00Z").toEpochMilli(),
             listOf(capture), zone)
         assertEquals(expected, indexRefreshTarget(syntheticProposal, false))
+        assertEquals(IndexRefreshResult.STALE_OR_UNAVAILABLE,
+            engine.refresh(row.copy(assessment = syntheticProposal, xmpIncomplete = false), zone) { false })
         assertEquals(IndexRefreshResult.STALE_OR_UNAVAILABLE,
             engine.refresh(row.copy(photo = stale, assessment = syntheticProposal, xmpIncomplete = false), zone))
         assertArrayEquals(originalBytes, digest(uri))

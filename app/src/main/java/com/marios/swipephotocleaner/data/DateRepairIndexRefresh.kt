@@ -3,9 +3,12 @@ package com.marios.swipephotocleaner.data
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Build
+import android.os.Bundle
 import android.provider.MediaStore
 import android.system.Os
 import android.system.OsConstants
+import android.system.StructStat
 import com.marios.swipephotocleaner.core.DateRepairScope
 import com.marios.swipephotocleaner.core.IndexRefreshResult
 import com.marios.swipephotocleaner.core.MediaKind
@@ -13,6 +16,7 @@ import com.marios.swipephotocleaner.core.indexRefreshTarget
 import com.marios.swipephotocleaner.core.verifiedIndexRefreshResult
 import java.io.File
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -36,7 +40,8 @@ internal class DateRepairIndexRefresh(private val context: Context) {
     private data class IndexedFile(val photo: GalleryPhoto, val absolutePath: String,
         val fileIdentity: FileIdentity)
 
-    suspend fun refresh(row: DateRepairRow, zone: ZoneId): IndexRefreshResult =
+    suspend fun refresh(row: DateRepairRow, zone: ZoneId,
+        stillApproved: () -> Boolean = { true }): IndexRefreshResult =
         withContext(Dispatchers.IO) {
             val expected = indexRefreshTarget(row.assessment, row.xmpIncomplete)
             val photo = row.photo
@@ -45,7 +50,7 @@ internal class DateRepairIndexRefresh(private val context: Context) {
                 return@withContext IndexRefreshResult.NOT_ELIGIBLE
             var requested = false
             try {
-                if (!catalog.matchesCurrent(photo)) return@withContext IndexRefreshResult.STALE_OR_UNAVAILABLE
+                if (!stillApproved() || !catalog.matchesCurrent(photo)) return@withContext IndexRefreshResult.STALE_OR_UNAVAILABLE
                 val before = indexedFile(photo)?.takeIf { it.photo == photo }
                     ?: return@withContext IndexRefreshResult.STALE_OR_UNAVAILABLE
                 val original = hashOriginalMedia(resolver, photo)
@@ -60,25 +65,31 @@ internal class DateRepairIndexRefresh(private val context: Context) {
                     indexedFile(photo) != before || !catalog.matchesCurrent(photo))
                     return@withContext IndexRefreshResult.STALE_OR_UNAVAILABLE
                 currentCoroutineContext().ensureActive()
+                if (!stillApproved() || !descriptorMatches(before) || indexedFile(photo) != before ||
+                    !catalog.matchesCurrent(photo) || !stillApproved())
+                    return@withContext IndexRefreshResult.STALE_OR_UNAVAILABLE
                 requested = true
                 // Scanner callbacks are advisory. A timeout does not cancel the OS
                 // request; never replay it automatically or claim no change.
                 val callback = withTimeoutOrNull(20_000L) {
                     suspendCancellableCoroutine<Pair<String?, Uri?>> { continuation ->
+                        val delivered = AtomicBoolean(false)
                         MediaScannerConnection.scanFile(context, arrayOf(before.absolutePath), null) { path, uri ->
-                            if (continuation.isActive) continuation.resume(path to uri)
+                            if (delivered.compareAndSet(false, true) && continuation.isActive)
+                                continuation.resume(path to uri)
                         }
                     }
-                }
-                if (callback?.first != before.absolutePath || callback.second != photo.uri)
+                } ?: return@withContext IndexRefreshResult.REQUEST_UNVERIFIED
+                if (callback.first != before.absolutePath || callback.second != photo.uri)
                     return@withContext IndexRefreshResult.REQUEST_UNVERIFIED
                 val after = indexedFile(photo)
                     ?: return@withContext IndexRefreshResult.REQUEST_UNVERIFIED
                 if (after.absolutePath != before.absolutePath || after.fileIdentity != before.fileIdentity ||
-                    after.photo.addedMs != photo.addedMs ||
+                    after.photo.addedMs != photo.addedMs || !descriptorMatches(after) ||
                     !catalog.matchesCurrent(after.photo) ||
                     hashOriginalMedia(resolver, after.photo) != original ||
-                    indexedFile(photo) != after || !catalog.matchesCurrent(after.photo))
+                    indexedFile(photo) != after || !catalog.matchesCurrent(after.photo) ||
+                    !descriptorMatches(after))
                     return@withContext IndexRefreshResult.REQUEST_UNVERIFIED
                 verifiedIndexRefreshResult(photo.captureMs, after.photo.captureMs, expected, zone)
             } catch (cancelled: CancellationException) {
@@ -87,6 +98,26 @@ internal class DateRepairIndexRefresh(private val context: Context) {
                 if (requested) IndexRefreshResult.REQUEST_UNVERIFIED else IndexRefreshResult.STALE_OR_UNAVAILABLE
             }
         }
+
+    private fun identity(stat: StructStat): FileIdentity? =
+        if (OsConstants.S_ISREG(stat.st_mode) && stat.st_ino > 0L)
+            FileIdentity(stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime, stat.st_ctime)
+        else null
+
+    /** A path suffix and matching length alone do not prove that the path
+     * denotes the URI's file. Reject different FUSE/provider views, offsets,
+     * redacted streams and virtual descriptors rather than guessing. */
+    private fun descriptorMatches(file: IndexedFile): Boolean {
+        val original = MediaStore.setRequireOriginal(file.photo.uri)
+        val asset = if (Build.VERSION.SDK_INT >= 31) {
+            val options = Bundle().apply { putBoolean(MediaStore.EXTRA_ACCEPT_ORIGINAL_MEDIA_FORMAT, true) }
+            resolver.openTypedAssetFileDescriptor(original, "*/*", options)
+        } else resolver.openAssetFileDescriptor(original, "r")
+        return asset?.use {
+            it.startOffset == 0L && (it.declaredLength == -1L || it.declaredLength == file.photo.size) &&
+                identity(Os.fstat(it.fileDescriptor)) == file.fileIdentity
+        } == true
+    }
 
     /** Read the exact current provider row and its provider-supplied path.
      * Permit only a regular, canonical, locally accessible file with matching
@@ -121,10 +152,9 @@ internal class DateRepairIndexRefresh(private val context: Context) {
                 !raw.endsWith("/" + photo.path.trim('/') + "/" + photo.name) ||
                 cursor.moveToNext() || mediaDatabaseVersion(context, photo.volume) != photo.databaseVersion)
                 return@use null
-            val stat = Os.stat(raw)
-            if (!OsConstants.S_ISREG(stat.st_mode) || stat.st_size != photo.size || stat.st_ino <= 0L)
-                return@use null
-            IndexedFile(updated, raw, FileIdentity(stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime, stat.st_ctime))
+            val stat = identity(Os.stat(raw)) ?: return@use null
+            if (stat.size != photo.size) return@use null
+            IndexedFile(updated, raw, stat)
         }
     }
 }
