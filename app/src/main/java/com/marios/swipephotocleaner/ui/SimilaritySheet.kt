@@ -1,6 +1,10 @@
 package com.marios.swipephotocleaner.ui
 
 import android.text.format.Formatter
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
@@ -44,10 +48,11 @@ internal class SimilaritySession {
     private var cached: SimilarityResult? = null
     private var duplicateInput: Set<GalleryPhoto> = emptySet()
     private var cachedDuplicates: DuplicateFolderScan? = null
-    fun duplicatesFor(photos: List<GalleryPhoto>): DuplicateFolderScan? =
-        cachedDuplicates?.takeIf { photos.toHashSet() == duplicateInput }
-    fun saveDuplicates(photos: List<GalleryPhoto>, result: DuplicateFolderScan) {
-        duplicateInput = photos.toHashSet(); cachedDuplicates = result
+    private var duplicateOriginalAccess: Boolean? = null
+    fun duplicatesFor(photos: List<GalleryPhoto>, originalAccess: Boolean): DuplicateFolderScan? =
+        cachedDuplicates?.takeIf { photos.toHashSet() == duplicateInput && duplicateOriginalAccess == originalAccess }
+    fun saveDuplicates(photos: List<GalleryPhoto>, result: DuplicateFolderScan, originalAccess: Boolean) {
+        duplicateInput = photos.toHashSet(); cachedDuplicates = result; duplicateOriginalAccess = originalAccess
     }
     var category: SimilarityKind? = null
     var index: Int = 0
@@ -58,13 +63,14 @@ internal class SimilaritySession {
     var preview by mutableStateOf<Pair<SimilarityGroup, GalleryPhoto>?>(null)
     val previewSession = GalleryPreviewSession()
     fun closePreview() { preview = null; previewSession.clear() }
-    fun resultFor(photos: List<GalleryPhoto>): SimilarityResult? {
+    private var matchOriginalAccess: Boolean? = null
+    fun resultFor(photos: List<GalleryPhoto>, originalAccess: Boolean): SimilarityResult? {
         val result = cached ?: return null
         val current = photos.toHashSet()
-        return result.takeIf { current == input }
+        return result.takeIf { current == input && matchOriginalAccess == originalAccess }
     }
-    fun save(photos: List<GalleryPhoto>, result: SimilarityResult) {
-        input = photos.toHashSet(); cached = result
+    fun save(photos: List<GalleryPhoto>, result: SimilarityResult, originalAccess: Boolean) {
+        input = photos.toHashSet(); cached = result; matchOriginalAccess = originalAccess
     }
     fun closeComparison() { comparing = null; comparisonView.clear() }
     fun clear() { input = emptySet(); cached = null; duplicateInput = emptySet(); cachedDuplicates = null; category = null; index = 0; offset = 0; closeComparison(); closePreview() }
@@ -107,10 +113,16 @@ internal fun SimilaritySheet(
     val context = LocalContext.current
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val foreground = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    fun originalGranted() = context.checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED
+    var originalAccess by remember { mutableStateOf(originalGranted()) }
+    LaunchedEffect(lifecycleState) { originalAccess = originalGranted() }
+    val requestOriginal = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        originalAccess = granted && originalGranted()
+    }
     var attempt by remember { mutableIntStateOf(0) }
     var progress by remember(photos, attempt) { mutableStateOf(SimilarityProgress("Checking photos", 0, photos.size)) }
-    var result by remember(photos, attempt) { mutableStateOf(session?.resultFor(photos)) }
-    var failed by remember(photos, attempt) { mutableStateOf(false) }
+    var result by remember(photos, attempt, originalAccess) { mutableStateOf(session?.resultFor(photos, originalAccess)) }
+    var failed by remember(photos, attempt, originalAccess) { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(true) }
     var kind by remember { mutableStateOf(session?.category ?: result?.groups?.firstOrNull()?.kind ?: SimilarityKind.EXACT) }
     val resultListState = rememberLazyListState(session?.index ?: 0, session?.offset ?: 0)
@@ -128,11 +140,11 @@ internal fun SimilaritySheet(
             !com.marios.swipephotocleaner.core.FolderRules.isExcluded(it.path, actions.exclusions) }
     }
     var duplicateAttempt by remember { mutableIntStateOf(0) }
-    var duplicateResult by remember(duplicateInput, duplicateAttempt) {
-        mutableStateOf(session?.duplicatesFor(duplicateInput).takeIf { duplicateAttempt == 0 })
+    var duplicateResult by remember(duplicateInput, duplicateAttempt, originalAccess) {
+        mutableStateOf(session?.duplicatesFor(duplicateInput, originalAccess).takeIf { duplicateAttempt == 0 })
     }
     var duplicateProgress by remember(duplicateInput, duplicateAttempt) { mutableStateOf(0 to 0) }
-    var duplicateFailed by remember(duplicateInput, duplicateAttempt) { mutableStateOf(false) }
+    var duplicateFailed by remember(duplicateInput, duplicateAttempt, originalAccess) { mutableStateOf(false) }
     val duplicateSourceAlbums = remember(duplicateResult) { duplicateAlbums(duplicateResult?.groups.orEmpty()) }
     var duplicateAnchor by remember(duplicateResult) { mutableStateOf<DuplicateAlbum?>(null) }
     val chooseDuplicateAlbum = duplicateSourceAlbums.size > 32
@@ -150,7 +162,7 @@ internal fun SimilaritySheet(
         SimilarityKind.DUPLICATE_FOLDERS -> availableDuplicates
         else -> available
     }
-    LaunchedEffect(duplicateInput, duplicateAttempt, foreground, kind == SimilarityKind.DUPLICATE_FOLDERS) {
+    LaunchedEffect(duplicateInput, duplicateAttempt, foreground, originalAccess, kind == SimilarityKind.DUPLICATE_FOLDERS) {
         if (!foreground || kind != SimilarityKind.DUPLICATE_FOLDERS || duplicateResult != null || duplicateFailed)
             return@LaunchedEffect
         try {
@@ -158,26 +170,26 @@ internal fun SimilaritySheet(
                 withContext(Dispatchers.Main.immediate) { duplicateProgress = done to total }
             }
             duplicateResult = scanned
-            session?.saveDuplicates(duplicateInput, scanned)
+            session?.saveDuplicates(duplicateInput, scanned, originalAccess)
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { duplicateFailed = true }
         catch (_: OutOfMemoryError) { duplicateFailed = true }
     }
-    var selectedDuplicatePair by remember { mutableStateOf<DuplicateFolderPair?>(null) }
+    var selectedDuplicatePair by remember(duplicateResult, originalAccess) { mutableStateOf<DuplicateFolderPair?>(null) }
     var actionGroup by remember { mutableStateOf<SimilarityGroup?>(null) }
     var preview by interaction::preview
     // Backgrounding pauses analysis without dismissing the user's route.
     // On resume the root still renews and revalidates the MediaStore snapshot;
     // exact cached results/selection are reusable only for the same input.
     val matching = kind != SimilarityKind.BURST && kind != SimilarityKind.DUPLICATE_FOLDERS
-    LaunchedEffect(photos, attempt, foreground, matching) {
+    LaunchedEffect(photos, attempt, foreground, originalAccess, matching) {
         if (!foreground || !matching || result != null || failed) return@LaunchedEffect
         try {
             val scanned = SimilarityScanner(context.applicationContext).scan(photos) {
                 withContext(Dispatchers.Main.immediate) { progress = it }
             }
             result = scanned
-            session?.save(photos, scanned)
+            session?.save(photos, scanned, originalAccess)
             if (kind != SimilarityKind.BURST && kind != SimilarityKind.DUPLICATE_FOLDERS)
                 kind = SimilarityKind.entries.firstOrNull { k -> scanned.groups.any { it.kind == k } }
                     ?: SimilarityKind.EXACT
@@ -312,8 +324,12 @@ internal fun SimilaritySheet(
                     style = MaterialTheme.typography.bodySmall)
             }
             if (kind == SimilarityKind.DUPLICATE_FOLDERS) {
-                Text("Byte-identical photos in two folders, within the current source and time filters. Other files and other folders are not affected.",
-                    style = MaterialTheme.typography.bodySmall)
+                Text("Exact original files in the current source and time filters.", style = MaterialTheme.typography.bodySmall)
+                if (!originalAccess) {
+                    Text("Original access may be required to check all copies. No location is collected.", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { requestOriginal.launch(Manifest.permission.ACCESS_MEDIA_LOCATION) },
+                        modifier = Modifier.testTag("duplicateOriginalAccess")) { Text("Allow original access") }
+                }
                 when {
                     duplicateFailed -> {
                         Text("Unable to complete duplicate scan. No files changed.")
@@ -326,7 +342,7 @@ internal fun SimilaritySheet(
                     else -> {
                         TextButton(onClick = { duplicateAttempt++ }) { Text("Rescan duplicates") }
                         duplicateResult?.skipped?.takeIf { it > 0 }?.let {
-                            Text("$it photos could not be verified.", style = MaterialTheme.typography.bodySmall)
+                            Text("$it files could not be verified.", style = MaterialTheme.typography.bodySmall)
                         }
                         if (chooseDuplicateAlbum && duplicateAnchor == null) {
                             Text("Choose a folder to see all other folders with matching copies.")

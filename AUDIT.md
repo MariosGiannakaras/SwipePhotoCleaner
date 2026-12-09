@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — original-byte source checkpoint
+
+Android API reference: https://developer.android.com/reference/android/provider/MediaStore (setRequireOriginal, EXTRA_ACCEPT_ORIGINAL_MEDIA_FORMAT). Original reader requests original URI and original format on API31+, bounds streaming to known exact length, rejects any unavailable/transformed read without fallback. Similarity scanner refreshes original SHA-256 on each scan instead of trusting cache, dedicated duplicate scan uses same reader and allows same-folder matches. Runtime permission is optional and user-initiated only in duplicate UI, no coordinates extracted/stored; grant changes invalidate in-memory results and fresh rehash before folder save remains mandatory. Third-party deny/grant/revoke, same-size metadata difference and video fixtures, compile/native/visual validation remain OPEN, no release authorization.
+
 ## 2026-12-09 — exact-set proposal boundary checkpoint
 
 Canonical exact atoms are separated from visually similar neighbors; incomplete atoms are not narrowed, overlap rejects rather than conflicts, each selected set has a retained copy, folder priority resolves once over all visible copies and keeps all copies in the winning album (volume/path identity). Proposal counts/bytes are unique per URI, no physical action. Regression assertions cover three folders, volume identity, same-folder explicit keep, invalid overlap/all-trash, and stale membership. Not wired to UI or transaction yet; fresh provider original-byte and expected Room snapshots remain mandatory at application, no compiled/native evidence. D21-01 still OPEN.

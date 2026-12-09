@@ -101,11 +101,12 @@ class SimilarityScanner(private val context: Context) {
                 catch (_: Exception) { cacheUnavailable = true; null } else null
                 val item = Item(photo, previous ?: CachedFingerprint(key))
                 // Full-byte SHA-256 only where another known-size file could match.
-                if (photo.sizeKnown && (sameSizes[photo.size] ?: 0) > 1 && item.cached.sha256 == null) {
-                    try { item.cached = item.cached.copy(sha256 = fullHash(photo)) }
-                    catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { skipped += uri }
-                }
+                // Original-byte evidence is fresh for each scan. A prior
+                // cached digest cannot establish current unredacted access.
+                val original = if (photo.sizeKnown && (sameSizes[photo.size] ?: 0) > 1) {
+                    hashOriginalMedia(context.contentResolver, photo).also { if (it == null) skipped += uri }
+                } else null
+                item.cached = item.cached.copy(sha256 = original)
                 if (item.cached.hash == null || item.cached.sourcePixels <= 0L || !item.cached.centerChecked) {
                     try {
                         var sourcePixels = 0L
@@ -320,24 +321,6 @@ class SimilarityScanner(private val context: Context) {
         catch (_: Exception) { cacheUnavailable = true }
         job.ensureActive()
         SimilarityResult(verified, skipped.size, aiUnavailable, cacheUnavailable)
-    }
-
-    private suspend fun fullHash(photo: GalleryPhoto): String {
-        val job = currentCoroutineContext()
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(64 * 1024)
-        var length = 0L
-        (context.contentResolver.openInputStream(photo.uri) ?: error("File unavailable")).use {
-            while (true) {
-                job.ensureActive()
-                val count = it.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-                length += count
-            }
-        }
-        check(length == photo.size)
-        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun decode(photo: GalleryPhoto, dimensions: (Int, Int) -> Unit = { _, _ -> }): Bitmap {

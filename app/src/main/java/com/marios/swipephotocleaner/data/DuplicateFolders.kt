@@ -1,5 +1,10 @@
 package com.marios.swipephotocleaner.data
 
+import android.content.ContentResolver
+import android.os.Build
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import kotlinx.coroutines.ensureActive
 /** A pair of exact MediaStore albums, not just their possibly equal display names. */
 data class DuplicateAlbum(val volume: String, val path: String) : Comparable<DuplicateAlbum> {
@@ -125,56 +130,69 @@ fun duplicateFolderPairs(groups: List<SimilarityGroup>, anchor: DuplicateAlbum? 
         .sortedWith(compareByDescending<DuplicateFolderPair> { it.photos.size }.thenBy { it.first }.thenBy { it.second })
 }
 
-/** Hash only known-size candidates shared by two folders, without image
- * decoding or the AI model. Unreadable/changed photos are not published. */
+/** Hash known-size candidates across and within albums, without image
+ * decoding or the AI model. Unreadable/changed media are not published. */
 data class DuplicateFolderScan(val groups: List<SimilarityGroup>, val skipped: Int)
 
 suspend fun scanDuplicateFolders(context: android.content.Context, photos: List<GalleryPhoto>,
     progress: suspend (Int, Int) -> Unit): DuplicateFolderScan =
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val catalog = MediaCatalog(context)
-        val candidates = photos.filter { it.sizeKnown && it.size > 0L }.groupBy { it.size }
-            .values.filter { bucket -> bucket.map { DuplicateAlbum(it.volume, it.path) }.distinct().size > 1 }
-            .flatten()
+        val distinct = photos.distinctBy { it.uri }
+        val candidates = distinct.filter { it.sizeKnown && it.size > 0L }.groupBy { it.size }
+            .values.filter { it.size > 1 }.flatten()
         val byHash = linkedMapOf<Pair<Long, String>, MutableList<GalleryPhoto>>()
         val buffer = ByteArray(64 * 1024)
-        var skipped = photos.count { !it.sizeKnown || it.size <= 0L }
+        var skipped = distinct.count { !it.sizeKnown || it.size <= 0L }
         progress(0, candidates.size)
         candidates.forEachIndexed { index, photo ->
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             try {
                 check(catalog.matchesCurrent(photo))
-                val hash = requireNotNull(hashPhoto(context.contentResolver, photo, buffer))
+                val hash = requireNotNull(hashOriginalMedia(context.contentResolver, photo, buffer))
                 check(catalog.matchesCurrent(photo))
                 byHash.getOrPut(photo.size to hash) { mutableListOf() }.add(photo)
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (_: Exception) { skipped++ }
             if (index % 16 == 15 || index == candidates.lastIndex) progress(index + 1, candidates.size)
         }
-        val groups = byHash.values.filter { bucket ->
-            bucket.map { DuplicateAlbum(it.volume, it.path) }.distinct().size > 1
-        }.map { bucket ->
+        val groups = byHash.values.filter { it.size > 1 }.map { bucket ->
             SimilarityGroup(com.marios.swipephotocleaner.core.SimilarityKind.EXACT, bucket,
                 exactSets = listOf(bucket.map { it.uri.toString() }.toSet()))
         }
         DuplicateFolderScan(groups, skipped)
     }
 
-private suspend fun hashPhoto(resolver: android.content.ContentResolver, photo: GalleryPhoto, buffer: ByteArray): String? {
-    val digest = java.security.MessageDigest.getInstance("SHA-256")
-    var length = 0L
-    (resolver.openInputStream(photo.uri) ?: return null).use { stream ->
-        while (true) {
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            val count = stream.read(buffer)
-            if (count < 0) break
-            length += count
-            if (length > photo.size) return null
-            digest.update(buffer, 0, count)
+/** Require the actual original bytes, not a redacted or transcoded stream.
+ * Only the digest is retained; no location metadata is parsed. */
+internal suspend fun hashOriginalMedia(resolver: ContentResolver, photo: GalleryPhoto,
+    buffer: ByteArray = ByteArray(64 * 1024)): String? {
+    if (!photo.sizeKnown || photo.size <= 0L || buffer.isEmpty()) return null
+    return try {
+        val uri = MediaStore.setRequireOriginal(photo.uri)
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        suspend fun consume(stream: java.io.InputStream): String? {
+            var length = 0L
+            while (true) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val count = stream.read(buffer)
+                if (count < 0) break
+                if (count == 0 || count.toLong() > photo.size - length) return null
+                length += count
+                digest.update(buffer, 0, count)
+            }
+            return if (length == photo.size) digest.digest().joinToString("") { "%02x".format(it) } else null
         }
-    }
-    if (length != photo.size) return null
-    return digest.digest().joinToString("") { "%02x".format(it) }
+        if (Build.VERSION.SDK_INT >= 31) {
+            val options = Bundle().apply { putBoolean(MediaStore.EXTRA_ACCEPT_ORIGINAL_MEDIA_FORMAT, true) }
+            val descriptor = resolver.openTypedAssetFileDescriptor(uri, "*/*", options) ?: return null
+            descriptor.use { asset -> asset.createInputStream().use { consume(it) } }
+        } else {
+            val descriptor = resolver.openFileDescriptor(uri, "r") ?: return null
+            ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { consume(it) }
+        }
+    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+    catch (_: Exception) { null }
 }
 
 /** Fail closed if any exact atom has changed bytes, lost access, or no longer
@@ -184,13 +202,14 @@ suspend fun verifyDuplicateSets(resolver: android.content.ContentResolver, pair:
         val seen = HashSet<String>()
         val buffer = ByteArray(64 * 1024)
         for (set in pair.exactSets) {
-            if (set.size < 2 || set.map { DuplicateAlbum(it.volume, it.path) }.toSet() != setOf(pair.first, pair.second))
+            if (set.size < 2 || set.any { it.size != set.first().size } ||
+                set.map { DuplicateAlbum(it.volume, it.path) }.toSet() != setOf(pair.first, pair.second))
                 return@withContext false
             var expected: String? = null
             for (photo in set) {
                 if (!seen.add(photo.uri.toString()) || !photo.sizeKnown || photo.size <= 0L)
                     return@withContext false
-                val hash = hashPhoto(resolver, photo, buffer) ?: return@withContext false
+                val hash = hashOriginalMedia(resolver, photo, buffer) ?: return@withContext false
                 if (expected != null && hash != expected) return@withContext false
                 expected = hash
             }
