@@ -22,6 +22,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.first
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
@@ -49,6 +50,7 @@ class MediaPerformanceDeviceTest {
         val source = "Pictures/SPCA05_${run}/"
         val destination = "Pictures/SPCA05Moved_${run}/"
         val owned = mutableListOf<Uri>()
+        var dateFixture: Uri? = null
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
 
         fun create(index: Int, width: Int, height: Int, textured: Boolean): Uri {
@@ -172,12 +174,16 @@ class MediaPerformanceDeviceTest {
                 "pss_before_kb=$pssBefore pss_after_kb=$pssAfter jpeg_bytes=${photo.size} " +
                 "single_sha256_ms=$hashMs verified_move_ms=$moveMs")
 
-            val dateFixture = create(49, 96, 96, false)
-            verifyDateRepairProviderFixture(context, dateFixture, catalog, ::digest)
+            val dateUri = create(49, 96, 96, false)
+            dateFixture = dateUri
+            verifyDateRepairProviderFixture(context, dateUri, catalog, ::digest)
         } finally {
             db.close()
             // Never delete foreign/user media; only URIs created by this test.
-            owned.forEach { uri -> runCatching { resolver.delete(uri, null, null) } }
+            // If Android still owes the date scanner response, leave that one
+            // synthetic URI for disposal with the failed test emulator.
+            owned.filterNot { it == dateFixture && MediaBatchRuntime.indexCompletionPending.value }
+                .forEach { uri -> runCatching { resolver.delete(uri, null, null) } }
         }
     }
 
@@ -238,24 +244,43 @@ class MediaPerformanceDeviceTest {
         assertEquals(Instant.ofEpochMilli(expected), capture.instant)
         assertEquals(LocalDate.parse("2020-07-01"), capture.day)
         val engine = DateRepairIndexRefresh(context)
-        assertEquals(IndexRefreshResult.NOT_ELIGIBLE, engine.refresh(row.copy(xmpIncomplete = true), zone))
-
-        // Force a stale *test input*, not a provider mutation: even a
-        // plausible original proposal must not scan a changed row.
-        val stale = photo.copy(generation = if (photo.generation == 1L) 2L else 1L)
-        assertNotEquals(photo, stale)
-        val syntheticProposal = assessCaptureDay(Instant.parse("2026-01-01T00:00:00Z").toEpochMilli(),
-            listOf(capture), zone)
-        assertEquals(expected, indexRefreshTarget(syntheticProposal, false))
-        assertEquals(IndexRefreshResult.STALE_OR_UNAVAILABLE,
-            engine.refresh(row.copy(assessment = syntheticProposal, xmpIncomplete = false), zone) { false })
-        assertEquals(IndexRefreshResult.STALE_OR_UNAVAILABLE,
-            engine.refresh(row.copy(photo = stale, assessment = syntheticProposal, xmpIncomplete = false), zone))
-        assertArrayEquals(originalBytes, digest(uri))
-        assertTrue(catalog.matchesCurrent(photo))
-
         val actualTarget = indexRefreshTarget(row.assessment, row.xmpIncomplete)
-        val result = engine.refresh(row, zone)
+        val owner = requireNotNull(MediaBatchRuntime.reserveIndexRefresh())
+        val result = try {
+            assertEquals(IndexRefreshResult.NOT_ELIGIBLE,
+                engine.refresh(row.copy(xmpIncomplete = true), zone, owner) { true })
+
+            // Force a stale *test input*, not a provider mutation: even a
+            // plausible original proposal must not scan a changed row.
+            val stale = photo.copy(generation = if (photo.generation == 1L) 2L else 1L)
+            assertNotEquals(photo, stale)
+            val syntheticProposal = assessCaptureDay(Instant.parse("2026-01-01T00:00:00Z").toEpochMilli(),
+                listOf(capture), zone)
+            assertEquals(expected, indexRefreshTarget(syntheticProposal, false))
+            assertEquals(IndexRefreshResult.STALE_OR_UNAVAILABLE,
+                engine.refresh(row.copy(assessment = syntheticProposal, xmpIncomplete = false), zone, owner) { false })
+            assertEquals(IndexRefreshResult.STALE_OR_UNAVAILABLE,
+                engine.refresh(row.copy(photo = stale, assessment = syntheticProposal, xmpIncomplete = false),
+                    zone, owner) { true })
+            assertArrayEquals(originalBytes, digest(uri))
+            assertTrue(catalog.matchesCurrent(photo))
+            // The real provider fixture exercises the same one-shot scanner
+            // reservation as the app. A fabricated stale owner cannot dispatch.
+            if (actualTarget != null) {
+                assertEquals(IndexRefreshResult.STALE_OR_UNAVAILABLE,
+                    engine.refresh(row, zone, "unowned-test-token") { true })
+            }
+            engine.refresh(row, zone, owner) { true }
+        } finally {
+            MediaBatchRuntime.finish(owner, "Date fixture request finished; inspect provider evidence.")
+            if (MediaBatchRuntime.indexCompletionPending.value) {
+                // Observe the existing callback, not a second request. A
+                // missing response fails this native test before fixture cleanup.
+                withTimeout(10_000L) { MediaBatchRuntime.indexCompletionPending.first { !it } }
+            }
+        }
+        assertFalse(MediaBatchRuntime.busy.value)
+        assertFalse(MediaBatchRuntime.indexCompletionPending.value)
         val after = catalog.loadPhotos().single { it.uri == uri }
         assertEquals(photo.id, after.id)
         assertEquals(photo.volume, after.volume)
@@ -282,7 +307,8 @@ class MediaPerformanceDeviceTest {
             }
         }
         // This is an outcome marker, not a promise of actual index correction.
-        Log.i("SPC_DATE_REPAIR", "DATE_REPAIR_PROVIDER_FIXTURE eligible=${actualTarget != null} outcome=$result " +
+        val requestBoundaryReached = result !in setOf(IndexRefreshResult.NOT_ELIGIBLE, IndexRefreshResult.STALE_OR_UNAVAILABLE)
+        Log.i("SPC_DATE_REPAIR", "DATE_REPAIR_PROVIDER_FIXTURE eligible=${actualTarget != null} request_boundary=$requestBoundaryReached outcome=$result " +
             "before=${photo.captureMs} after=${after.captureMs} original=$expected bytes_unchanged=true")
     }
 }

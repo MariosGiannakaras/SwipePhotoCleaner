@@ -40,8 +40,8 @@ internal class DateRepairIndexRefresh(private val context: Context) {
     private data class IndexedFile(val photo: GalleryPhoto, val absolutePath: String,
         val fileIdentity: FileIdentity)
 
-    suspend fun refresh(row: DateRepairRow, zone: ZoneId, indexOwner: String? = null,
-        stillApproved: () -> Boolean = { true }): IndexRefreshResult =
+    suspend fun refresh(row: DateRepairRow, zone: ZoneId, indexOwner: String,
+        stillApproved: () -> Boolean): IndexRefreshResult =
         withContext(Dispatchers.IO) {
             val expected = indexRefreshTarget(row.assessment, row.xmpIncomplete)
             val photo = row.photo
@@ -78,8 +78,8 @@ internal class DateRepairIndexRefresh(private val context: Context) {
                             if (continuation.isActive) continuation.resume(null)
                             return@suspendCancellableCoroutine
                         }
-                        val token = indexOwner?.let(MediaBatchRuntime::beginIndexRequest)
-                        if (indexOwner != null && token == null) {
+                        val token = MediaBatchRuntime.beginIndexRequest(indexOwner)
+                        if (token == null) {
                             continuation.resume(null)
                             return@suspendCancellableCoroutine
                         }
@@ -89,8 +89,7 @@ internal class DateRepairIndexRefresh(private val context: Context) {
                         val delivered = AtomicBoolean(false)
                         MediaScannerConnection.scanFile(context, arrayOf(before.absolutePath), null) { path, uri ->
                             if (delivered.compareAndSet(false, true)) {
-                                if (indexOwner != null && token != null)
-                                    MediaBatchRuntime.completeIndexRequest(indexOwner, token)
+                                MediaBatchRuntime.completeIndexRequest(indexOwner, token)
                                 if (continuation.isActive) continuation.resume(path to uri)
                             }
                         }
