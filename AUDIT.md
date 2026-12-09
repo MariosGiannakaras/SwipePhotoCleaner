@@ -2,11 +2,22 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 2
-RUNTIME_EVIDENCE: PENDING
-VISUAL_EVIDENCE: PENDING
-REGRESSION_EVIDENCE: PENDING
+OPEN_BLOCKING_FINDINGS: 0
+RUNTIME_EVIDENCE: PASS
+VISUAL_EVIDENCE: PASS
+REGRESSION_EVIDENCE: PASS
 AUDITED_SOURCE_COMMIT: PENDING
+
+## 2026-12-09 — #225 integrated runtime and full visual reconciliation
+
+Exact candidate `f4abad07f0a9792cc77dd8d6e4b467d1739bbc5f`, [Screenshots #225](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/48290878589). Retrieved all four complete job logs and actual WEBP payloads, with terminal job success. Main differs only by audit/status documentation.
+
+- Primary job 148257715572: compile/lint/host and merged manifest code18/version0.1.17 PASS; exact 217/217 JVM and 42/42 native, zero missing/extra/duplicate/failure/error/skip. 86 actual labeled captures decoded and visually inspected.
+- Extra job 148257715857: 31/31 native and exact inventory PASS; 63 actual labeled captures decoded and visually inspected. Actual log markers `foreign_original_denied_granted_metadata_video_verified`, `exact_file_priority_and_undo_verified`, `standalone_duplicates_scope_and_preview_verified`, `gallery_recreate_and_state_verified`. D21-01 original content proof and D21-02 complete-group withholding JVM regression now pass on the current source.
+- Recovery job 148257715602: all nine stage gates PASS (boot, prepare, force_stop, three_photo, pre_provider, selected, revoke, live_revoke, screenshots); actual `M06_ORIGINAL_ACCESS_REVOKE_REGRANT_VERIFIED original digest and durable pending row preserved`. Seven actual frames inspected.
+- Motion job 148257715740: 1/1 exact native, qualified real display, independent cold launch PASS, actual both-directions swipe PASS. 5 official launch captures and 13 supplemental actual brand/swipe frames inspected. Center-sharp frames can retain outgoing edge; separate native completion/controlled endpoint verifies exit.
+- Total 217 JVM, 74 connected, nine recovery, 161 official + 13 supplemental = 174 actual decoded frames. Visually inspected all 86 primary, 63 extra, 7 recovery and 18 motion images (not mockups). No missing capture. Compared full/limited/denied access, Home/Sort/Review/editor/settings/preview, light/dark, long labels, selection, blocked/partial/retry, consent/notifications, source/date filters, group/burst/duplicates, A/B split/overlay, swipe endpoints and actual launch. New Duplicates by-file and by-folder displays show exact groups/copy counts and real fixture thumbnails; explicit folder choice and rank-based plan state local decisions and separate Review/Android confirmation. Priority screenshot is scrolled to affected-files list, not evidence that the first ranked row is absent; native exact action/count/Undo assertions passed. Exclusion tree distinguishes included, directly excluded and inherited exclusion; both theme real Compare routes show legible title/actions. Three direct-component dark difference fixtures show black inherited header/info/split labels and dark status glyphs against dark background: traced fixture `activity.setContent { OrganizerTheme(DARK) { SimilarityComparison(...) } }` lacking production parent Surface/contentColor and window-bar owner. Production MainActivity supplies explicit onBackground via Surface, fullscreen result dialog inherits themed context and calls OrganizerFullscreenDialogBars; actual dark A/B route capture has visible header. Record as fixture-context visual limitation, not a confirmed production contrast regression; actual difference pixels and semantics still passed. Transient cold launch system glyph contrast transition and physical video overlay dots/cutout are not persistent app-content failures. No actionable product visual finding confirmed.
+- #224 theme/exclusion/launch corrections all reverified on #225. M06/M07/M08 complete. D21-01/02 closed by source corrections plus current evidence. Independent whole-app post-CI review remains required; no release authorization inferred from passing tests alone.
 
 ## 2026-12-09 — #225 current-source intermediate build/JVM evidence
 

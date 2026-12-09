@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-09 #225 integrated and visual gates complete, Phase 3/4, 8/12.** Exact source `f4abad07f0a9792cc77dd8d6e4b467d1739bbc5f`; all four jobs SUCCESS, 217/217 JVM, 74/74 connected exact inventories, nine recovery PASS, foreign original metadata/video and external revoke/restore PASS, independent launch and two-direction motion PASS. Decoded and visually reviewed all 174 actual frames (86+63+7+5 official, 13 temporal supplements); #224 corrections verified, no actionable product visual finding confirmed; direct dark difference component fixture contrast limitation explicitly documented. M06–M08 complete, D21-01/02 closed. AUDIT_STATUS and WHOLE_APP_REAUDIT remain PENDING until fresh entire-source independent post-CI review with exact source inventory and chained evidence. M09 first unfinished; no APK/release branch/dependencies. User action: None required.
+
 **ACTIVE — 2026-12-09 #225 current-source M05 PASS, Phase 1/4, 5/12.** [Screenshots #225](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/48290878589), exact candidate `f4abad07f0a9792cc77dd8d6e4b467d1739bbc5f`, primary job 148257715572: host suites, compile app/unit/instrumented Kotlin and lint, actual merged release manifest, compiled AndroidJUnit signatures and exact JVM inventory 217/217 (zero failures/errors/skips/missing/unexpected/duplicates, integrity PASS) confirmed successful in Jobs API. Main compared against candidate; only STATUS.md differs. M05 closes on current source. Four lanes remain in progress; Android runtime, recovery, motion and visual evidence not yet complete. M06 first unfinished; retrieve all terminal lanes and logs before visual/fresh whole-app audit or further correction. No new dispatch or APK, no dependencies. User action: None required.
 
 **ACTIVE — 2026-12-09 batched integrated rerun, Phase 1/4, 4/12.** [Screenshots #225](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/48290878589) status in_progress; ci-emulator fast-forwarded nonforce from bef84aef153069690f623614a64b42a540f84739 to exact corrected candidate `f4abad07f0a9792cc77dd8d6e4b467d1739bbc5f`, identical readback. #224 actual compile/lint/217 JVM, 72/74 Android, all nine recovery stages, original-byte access and actual swipe evidence recorded in AUDIT; three failures addressed together, extracted stability check 3/3 PASS. Current-source compile/device/visual evidence pending. No new dependency or release APK. Next retrieve exact all-lane logs; diagnose any remaining failure, otherwise reconcile actual visual evidence and fresh whole-app audit before release. User action: None required.
@@ -946,9 +948,9 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
 | M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
-| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
+| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
 | M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
 | M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
@@ -958,7 +960,7 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
-- **2026-12-09 — Active, Phase 1/4, 4/12:** approved compact Duplicates/Compare/exclusions source and pre-CI delta audit committed. Next deliberate exact-source integrated ci-emulator run; verify compile/217 JVM/74 native/nine recovery/161 official captures + 13 temporal, then full visual and fresh whole-app audit. Historical v0.1.16 remains valid; no dependency work or final APK.
+- **2026-12-09 — Active, Phase 3/4, 8/12:** exact #225 all four jobs PASS and 174 actual frames reviewed; next fresh entire-app post-CI adversarial audit, resolve any actionable finding, then version/baseline preflight and deliberately signed release. No final APK yet.
 
 - **2026-12-08 — Complete: 12/12, v0.1.16 signed APK published and verified.** [Download APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.16/SwipePhotoCleaner-0.1.16.apk), [release and checksum](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.16), [Build APK #20](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/48124599835), exact release source `180f67eae76b7369c5e806a9a4891ecd8c2b294b`. No remaining approved checkpoint, no user action required. Do not start another release or integrated CI without new scope/evidence; preserve existing release tags and signing identity. Physical Samsung Burst behavior remains unverified.
 
