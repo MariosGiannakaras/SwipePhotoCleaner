@@ -60,7 +60,7 @@ internal class SimilaritySession {
     var offset: Int = 0
     var comparing by mutableStateOf<SimilarityGroup?>(null)
     val comparisonView = ComparisonViewState()
-     var preview by mutableStateOf<Pair<SimilarityGroup, GalleryPhoto>?>(null)
+    var preview by mutableStateOf<Pair<SimilarityGroup, GalleryPhoto>?>(null)
     val previewSession = GalleryPreviewSession()
     fun closePreview() { preview = null; previewSession.clear() }
     private var matchOriginalAccess: Boolean? = null

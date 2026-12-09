@@ -369,6 +369,82 @@ class SelectedPhotosDeviceTest {
         }
     }
 
+    /** Independent OS revocation of original access, while normal gallery
+     * access remains granted. No redacted stream may stand in for identity. */
+    private suspend fun originalAccessRevocation(phase: String) {
+        val prefs = context.getSharedPreferences("m06_original_access_revocation", Context.MODE_PRIVATE)
+        val dao = AppDatabase.get(context).dao()
+        assertEquals(PackageManager.PERMISSION_GRANTED,
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES))
+        assertEquals(if (phase == "original_denied") PackageManager.PERMISSION_DENIED else PackageManager.PERMISSION_GRANTED,
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_MEDIA_LOCATION))
+        if (phase == "original_stage") {
+            assertFalse(prefs.contains("first"))
+            val created = mutableListOf<Uri>()
+            try {
+                val rows = List(2) {
+                    requireNotNull(resolver.call(fixture, "createOriginalDuplicate", "a", null)).also {
+                        created += Uri.parse(requireNotNull(it.getString("uri")))
+                    }
+                }
+                val digest = requireNotNull(rows.first().getString("sha256"))
+                assertEquals(digest, rows.last().getString("sha256"))
+                val photos = MediaCatalog(context).loadPhotos().filter { it.uri in created }
+                assertEquals(2, photos.size)
+                val scan = scanDuplicateFolders(context, photos) { _, _ -> }
+                val set = exactDuplicateSets(scan.groups).single()
+                assertEquals(created.toSet(), set.copies.map { it.uri }.toSet())
+                for (photo in photos) assertEquals(digest, hashOriginalMedia(resolver, photo))
+                val pending = photos.single { it.uri == created.last() }
+                dao.savePending(PendingDecision(pending.uri.toString(), null, "trash", pending.path,
+                    pending.volume, pending.name, pending.captureMs, pending.modifiedMs,
+                    sourceSize = pending.size, sourceGeneration = pending.generation,
+                    sourceVersion = pending.databaseVersion, sourceAddedGeneration = pending.addedGeneration))
+                assertTrue(prefs.edit().putString("first", created.first().toString())
+                    .putString("second", created.last().toString()).putString("digest", digest).commit())
+            } catch (failure: Throwable) {
+                dao.removePending(created.map { it.toString() })
+                created.forEach { resolver.call(fixture, "cleanup", it.toString(), null) }
+                throw failure
+            }
+        } else {
+            val first = Uri.parse(requireNotNull(prefs.getString("first", null)))
+            val second = Uri.parse(requireNotNull(prefs.getString("second", null)))
+            val digest = requireNotNull(prefs.getString("digest", null))
+            val pending = requireNotNull(dao.pendingFor(second.toString()))
+            try {
+                assertEquals("trash", pending.target)
+                assertEquals("pending", pending.operationState)
+                val photos = MediaCatalog(context).loadPhotos().filter { it.uri == first || it.uri == second }
+                assertEquals("Normal gallery access remains available", 2, photos.size)
+                val set = ExactDuplicateSet(photos)
+                val plan = DuplicateKeepPlan(listOf(set), setOf(first.toString()))
+                if (phase == "original_denied") {
+                    for (photo in photos) assertNull(hashOriginalMedia(resolver, photo))
+                    val scan = scanDuplicateFolders(context, photos) { _, _ -> }
+                    assertTrue(scan.groups.isEmpty())
+                    assertEquals(2, scan.skipped)
+                    assertFalse(verifyExactDuplicatePlan(resolver, plan))
+                } else {
+                    for (photo in photos) assertEquals(digest, hashOriginalMedia(resolver, photo))
+                    assertEquals(1, exactDuplicateSets(scanDuplicateFolders(context, photos) { _, _ -> }.groups).size)
+                    assertTrue(verifyExactDuplicatePlan(resolver, plan))
+                }
+                assertEquals(pending, dao.pendingFor(second.toString()))
+                assertNull(dao.pendingFor(first.toString()))
+                assertNull(dao.keptFor(first.toString()))
+            } finally {
+                if (phase == "original_restored") {
+                    dao.removePending(listOf(second.toString()))
+                    for (uri in listOf(first, second))
+                        assertEquals(1, requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null)).getInt("deleted"))
+                    assertTrue(prefs.edit().clear().commit())
+                }
+            }
+        }
+        Log.i("SPC_ORIGINAL_REVOKE", "M06_ORIGINAL_ACCESS_" + phase.uppercase(java.util.Locale.ROOT) + "_PASS")
+    }
+
     @Test fun realUserSelectedOnlyOneForeignJpegIsVisible() = runBlocking {
         // The external CI shell invokes this same isolated test in three extra
         // Android OS permission states, preserving its Room + fixture data.
@@ -386,7 +462,11 @@ class SelectedPhotosDeviceTest {
                 return@runBlocking
             }
         }
-        when (InstrumentationRegistry.getArguments().getString("m06_revoke_phase")) {
+        when (val phase = InstrumentationRegistry.getArguments().getString("m06_revoke_phase")) {
+            "original_stage", "original_denied", "original_restored" -> {
+                originalAccessRevocation(requireNotNull(phase))
+                return@runBlocking
+            }
             "stage" -> {
                 stageDurableQueuedPhotoBeforeRealRevocation()
                 return@runBlocking

@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — original permission revocation harness
+
+Existing recovery revoke stage now additionally executes three isolated AndroidJUnit phases after its prior full-access restoration. A foreign synthetic original set and durable local pending row survive a real external ACCESS_MEDIA_LOCATION revoke while ordinary photo permission stays granted, exact reads/scans/plan verification fail closed when revoked, and exact fixture digests reappear after regrant. Explicit permission/process checks, required assertion markers, original owner cleanup and restoration to denied baseline. Added phases to existing stage, not a bypass of prior recovery coverage. Native execution NOT_RUN; D21-01 not closed.
+
 ## 2026-12-09 — exclusion transaction and stale-route audit
 
 Confirmed by source inspection: previous duplicate transaction read folder exclusions before asynchronous original-byte verification, while Settings writes exclusions independently. Corrected with optional exact source-path map checked inside Room's atomic correction before any write, including the retained copy and pending source path consistency. Extended existing rollback/Undo regression and canonical incomplete/anchor pair checks. Standalone empty-scope invalidation and live duplicate membership guards corrected. Android SDK/Gradle not available in current container; compilation and native assertions not yet run. Original-access revocation and release preflight remain open.
