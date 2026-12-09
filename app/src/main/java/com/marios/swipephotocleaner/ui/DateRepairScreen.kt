@@ -308,7 +308,15 @@ internal fun DateRepairScreen(
                     item {
                     when {
                         !exact -> Text("Selection changed. Rescan before applying.", style = MaterialTheme.typography.bodySmall)
-                        candidates.size > DATE_REFRESH_BATCH_LIMIT -> Text("Select at most $DATE_REFRESH_BATCH_LIMIT refresh candidates per request.", style = MaterialTheme.typography.bodySmall)
+                        candidates.size > DATE_REFRESH_BATCH_LIMIT -> {
+                            Text("At most $DATE_REFRESH_BATCH_LIMIT refresh candidates per request. Narrow the selection to the first $DATE_REFRESH_BATCH_LIMIT shown, keeping preview-only selections.",
+                                style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = {
+                                if (session.keepFirstRefreshBatch(result, reviewed)) reviewOpen = false
+                            }, modifier = Modifier.testTag("dateRepairLimitBatch")) {
+                                Text("Select first $DATE_REFRESH_BATCH_LIMIT")
+                            }
+                        }
                         candidates.isNotEmpty() && photoAccess != MediaAccess.FULL -> TextButton(onClick = {
                             reviewOpen = false; onManageAccess()
                         }) { Text("Manage photo access") }

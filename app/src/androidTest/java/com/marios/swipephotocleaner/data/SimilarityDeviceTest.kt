@@ -862,14 +862,14 @@ class SimilarityDeviceTest {
             DateRepairRow(photo, now, hints, assessCaptureDay(now, hints, zone), DateMetadataStatus.READ)
         }
         val scanResult = DateRepairScan(rows, 0, 0, zone)
-        val key = ScanInput(rows.mapTo(HashSet()) { it.photo }, true, MediaAccess.FULL, MediaAccess.FULL,
-            DateRepairScope(), zone)
         var staleApproval: DateRefreshApproval? = null
         suspend fun publish(result: DateRepairScan) {
+            val key = ScanInput(result.rows.mapTo(HashSet()) { it.photo }, true, MediaAccess.FULL, MediaAccess.FULL,
+                DateRepairScope(), zone)
             scenario.onActivity { activity ->
                 val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
                 vm.dateRepairSession.resetScan()
-                vm.dateRepairSession.scan.start(requireNotNull(vm.compareSession.scope), key, 0 to rows.size) {
+                vm.dateRepairSession.scan.start(requireNotNull(vm.compareSession.scope), key, 0 to result.rows.size) {
                     result
                 }
             }
@@ -894,6 +894,29 @@ class SimilarityDeviceTest {
                 session.toggle(protectedRows[1], true)
                 assertNull(session.approval())
                 assertEquals(setOf(protectedRows.first().photo), session.selected)
+            }
+            val extra = (4L..54L).map { id ->
+                rows[1].copy(photo = rows[1].photo.copy(id = id,
+                    uri = Uri.parse("content://media/external_primary/images/media/$id"),
+                    name = "date$id.jpg"))
+            }
+            val largeRows = protectedRows + extra
+            val largeScan = scanResult.copy(rows = largeRows)
+            publish(largeScan)
+            scenario.onActivity { activity ->
+                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                session.chooseManualDay(rows.last(), time.toLocalDate(), true)
+                session.selectAll(largeRows)
+                assertNull(session.approval())
+                assertFalse(session.keepFirstRefreshBatch(largeScan.copy(), largeRows))
+                assertFalse(session.keepFirstRefreshBatch(largeScan, largeRows.dropLast(1)))
+                assertEquals(largeRows.map { it.photo }.toSet(), session.selected)
+                assertTrue(session.keepFirstRefreshBatch(largeScan, largeRows))
+                val first50 = (listOf(rows[1]) + extra).take(50)
+                assertEquals(first50, requireNotNull(session.approval()).rows)
+                assertEquals((first50.map { it.photo } + rows.first().photo + rows.last().photo).toSet(), session.selected)
+                assertEquals(mapOf(rows.last().photo to time.toLocalDate()), session.manualDays)
+                assertNull(session.refreshProgress)
             }
             publish(scanResult)
             scenario.onActivity { activity ->

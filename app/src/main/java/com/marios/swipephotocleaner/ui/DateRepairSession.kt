@@ -180,6 +180,20 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
             current.filter { it.assessment?.suggestedInstant != null }.map { it.photo }
     }
 
+    /** Reduce an oversized reviewed selection explicitly, never submit it.
+     * Preserve selected preview-only/manual rows and the exact review order.
+     * A stale review must not alter a newer scan or selection. */
+    fun keepFirstRefreshBatch(reviewScan: DateRepairScan, reviewed: List<DateRepairRow>): Boolean {
+        if (scan.result !== reviewScan || refreshProgress != null) return false
+        val chosen = reviewScan.rows.filter { it.photo in selected }
+        if (chosen.size != selected.size || reviewed != chosen) return false
+        val eligible = chosen.filter { it.photo !in manualDays && it.canRefreshIndex() }
+        if (eligible.size <= DATE_REFRESH_BATCH_LIMIT) return false
+        val overflow = eligible.drop(DATE_REFRESH_BATCH_LIMIT).mapTo(HashSet()) { it.photo }
+        selected = selected - overflow
+        return true
+    }
+
     fun clearSelection() { selected = emptySet() }
     fun showAfter(value: Boolean) { after = value }
 }
