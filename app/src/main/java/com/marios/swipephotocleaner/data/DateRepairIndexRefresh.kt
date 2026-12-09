@@ -1,0 +1,130 @@
+package com.marios.swipephotocleaner.data
+
+import android.content.Context
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.provider.MediaStore
+import android.system.Os
+import android.system.OsConstants
+import com.marios.swipephotocleaner.core.DateRepairScope
+import com.marios.swipephotocleaner.core.IndexRefreshResult
+import com.marios.swipephotocleaner.core.MediaKind
+import com.marios.swipephotocleaner.core.indexRefreshTarget
+import com.marios.swipephotocleaner.core.verifiedIndexRefreshResult
+import java.io.File
+import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
+
+/** One explicit, bounded index-only attempt. No content/EXIF/mtime writes,
+ * provider column updates, copy/delete, grant acquisition or automatic retry.
+ * Caller must serialize with media mutations, reject pending/locked sources,
+ * require a freshly reviewed selection and refresh the gallery afterward.
+ * Not exposed to the UI until those boundaries and native evidence exist. */
+internal class DateRepairIndexRefresh(private val context: Context) {
+    private val catalog = MediaCatalog(context)
+    private val resolver = context.contentResolver
+
+    private data class FileIdentity(val device: Long, val inode: Long, val size: Long,
+        val modified: Long, val changed: Long)
+    private data class IndexedFile(val photo: GalleryPhoto, val absolutePath: String,
+        val fileIdentity: FileIdentity)
+
+    suspend fun refresh(row: DateRepairRow, zone: ZoneId): IndexRefreshResult =
+        withContext(Dispatchers.IO) {
+            val expected = indexRefreshTarget(row.assessment, row.xmpIncomplete)
+            val photo = row.photo
+            if (expected == null || row.status != DateMetadataStatus.READ || photo.kind != MediaKind.PHOTO ||
+                !photo.sizeKnown || photo.size <= 0L)
+                return@withContext IndexRefreshResult.NOT_ELIGIBLE
+            var requested = false
+            try {
+                if (!catalog.matchesCurrent(photo)) return@withContext IndexRefreshResult.STALE_OR_UNAVAILABLE
+                val before = indexedFile(photo)?.takeIf { it.photo == photo }
+                    ?: return@withContext IndexRefreshResult.STALE_OR_UNAVAILABLE
+                val original = hashOriginalMedia(resolver, photo)
+                    ?: return@withContext IndexRefreshResult.STALE_OR_UNAVAILABLE
+                // Re-read original metadata instead of trusting a displayed proposal.
+                val fresh = DateRepairReader(context).scan(listOf(photo), DateRepairScope(), zone) { _, _ -> }
+                    .rows.singleOrNull()
+                if (fresh == null || fresh.status != DateMetadataStatus.READ ||
+                    indexRefreshTarget(fresh.assessment, fresh.xmpIncomplete) != expected ||
+                    indexedFile(photo) != before || !catalog.matchesCurrent(photo) ||
+                    hashOriginalMedia(resolver, photo) != original ||
+                    indexedFile(photo) != before || !catalog.matchesCurrent(photo))
+                    return@withContext IndexRefreshResult.STALE_OR_UNAVAILABLE
+                currentCoroutineContext().ensureActive()
+                requested = true
+                // Scanner callbacks are advisory. A timeout does not cancel the OS
+                // request; never replay it automatically or claim no change.
+                val callback = withTimeoutOrNull(20_000L) {
+                    suspendCancellableCoroutine<Pair<String?, Uri?>> { continuation ->
+                        MediaScannerConnection.scanFile(context, arrayOf(before.absolutePath), null) { path, uri ->
+                            if (continuation.isActive) continuation.resume(path to uri)
+                        }
+                    }
+                }
+                if (callback?.first != before.absolutePath || callback.second != photo.uri)
+                    return@withContext IndexRefreshResult.REQUEST_UNVERIFIED
+                val after = indexedFile(photo)
+                    ?: return@withContext IndexRefreshResult.REQUEST_UNVERIFIED
+                if (after.absolutePath != before.absolutePath || after.fileIdentity != before.fileIdentity ||
+                    after.photo.addedMs != photo.addedMs ||
+                    !catalog.matchesCurrent(after.photo) ||
+                    hashOriginalMedia(resolver, after.photo) != original ||
+                    indexedFile(photo) != after || !catalog.matchesCurrent(after.photo))
+                    return@withContext IndexRefreshResult.REQUEST_UNVERIFIED
+                verifiedIndexRefreshResult(photo.captureMs, after.photo.captureMs, expected, zone)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (requested) IndexRefreshResult.REQUEST_UNVERIFIED else IndexRefreshResult.STALE_OR_UNAVAILABLE
+            }
+        }
+
+    /** Read the exact current provider row and its provider-supplied path.
+     * Permit only a regular, canonical, locally accessible file with matching
+     * path/name/size and stable row incarnation; do not reconstruct a path or
+     * search by filename. Unsupported or redacted paths fail closed. */
+    private fun indexedFile(photo: GalleryPhoto): IndexedFile? {
+        if (mediaKindForUri(photo.uri) != photo.kind ||
+            mediaReadAccess(context, photo.kind) != MediaAccess.FULL ||
+            photo.databaseVersion == null || photo.addedGeneration == null ||
+            mediaDatabaseVersion(context, photo.volume) != photo.databaseVersion) return null
+        val columns = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.VOLUME_NAME,
+            MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.GENERATION_ADDED,
+            MediaStore.MediaColumns.IS_PENDING, MediaStore.MediaColumns.IS_TRASHED,
+            MediaStore.MediaColumns.DATE_TAKEN, MediaStore.MediaColumns.DATE_MODIFIED,
+            MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.GENERATION_MODIFIED,
+            MediaStore.MediaColumns.DATA)
+        return resolver.query(photo.uri, columns, null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            fun number(index: Int): Long? = if (cursor.isNull(index)) null else cursor.getLong(index)
+            if (number(0) != photo.id || cursor.getString(1) != photo.volume ||
+                cursor.getString(2) != photo.path || cursor.getString(3) != photo.name ||
+                number(4) != photo.size || number(5) != photo.addedGeneration ||
+                number(6) != 0L || number(7) != 0L) return@use null
+            val updated = photo.copy(captureMs = number(8)?.takeIf { it > 0L },
+                modifiedMs = number(9)?.let { Math.multiplyExact(it, 1000L) },
+                addedMs = number(10)?.takeIf { it > 0L }?.let { Math.multiplyExact(it, 1000L) },
+                generation = number(11)?.takeIf { it > 0L })
+            val raw = cursor.getString(12) ?: return@use null
+            val file = File(raw)
+            if (!file.isAbsolute || file.canonicalPath != raw || file.name != photo.name ||
+                !raw.endsWith("/" + photo.path.trim('/') + "/" + photo.name) ||
+                cursor.moveToNext() || mediaDatabaseVersion(context, photo.volume) != photo.databaseVersion)
+                return@use null
+            val stat = Os.stat(raw)
+            if (!OsConstants.S_ISREG(stat.st_mode) || stat.st_size != photo.size || stat.st_ino <= 0L)
+                return@use null
+            IndexedFile(updated, raw, FileIdentity(stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime, stat.st_ctime))
+        }
+    }
+}
