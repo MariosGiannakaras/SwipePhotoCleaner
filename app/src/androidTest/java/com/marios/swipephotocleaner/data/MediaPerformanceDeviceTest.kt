@@ -11,6 +11,17 @@ import android.provider.MediaStore
 import android.util.Log
 import android.util.Size
 import androidx.room.Room
+import androidx.exifinterface.media.ExifInterface
+import com.marios.swipephotocleaner.core.CaptureEvidenceSource
+import com.marios.swipephotocleaner.core.DateRepairScope
+import com.marios.swipephotocleaner.core.IndexRefreshResult
+import com.marios.swipephotocleaner.core.assessCaptureDay
+import com.marios.swipephotocleaner.core.indexRefreshTarget
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
@@ -160,10 +171,116 @@ class MediaPerformanceDeviceTest {
                 "thumbnail_max_bytes=$allocationMax preview_ms=$previewMs preview_bytes=$previewBytes " +
                 "pss_before_kb=$pssBefore pss_after_kb=$pssAfter jpeg_bytes=${photo.size} " +
                 "single_sha256_ms=$hashMs verified_move_ms=$moveMs")
+
+            val dateFixture = create(49, 96, 96, false)
+            verifyDateRepairProviderFixture(context, dateFixture, catalog, ::digest)
         } finally {
             db.close()
             // Never delete foreign/user media; only URIs created by this test.
             owned.forEach { uri -> runCatching { resolver.delete(uri, null, null) } }
         }
+    }
+
+    /** Actual provider fixture only. Editing the EXIF here is confined to this
+     * test's newly created, app-owned JPEG, never a production repair path.
+     * Some providers eagerly reindex on descriptor close; observe that
+     * rather than forcing DATE_TAKEN or manufacturing a successful repair. */
+    private suspend fun verifyDateRepairProviderFixture(context: android.content.Context,
+        uri: Uri, catalog: MediaCatalog, digest: (Uri) -> ByteArray) {
+        val resolver = context.contentResolver
+        requireNotNull(resolver.openFileDescriptor(uri, "rw")).use { descriptor ->
+            val exif = ExifInterface(descriptor.fileDescriptor)
+            exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2020:07:01 22:30:00")
+            exif.setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, "+00:00")
+            exif.setAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, "125")
+            exif.saveAttributes()
+        }
+        val originalBytes = digest(uri)
+        val zone = ZoneOffset.UTC
+        val expected = Instant.parse("2020-07-01T22:30:00.125Z").toEpochMilli()
+        val reader = DateRepairReader(context)
+        // Allow a provider observer to finish publishing a coherent row;
+        // never retry a scanner request or wait for a preferred repair result.
+        val photo = withTimeout(10_000L) {
+            var current = catalog.loadPhotos().single { it.uri == uri }
+            while (!catalog.matchesCurrent(current)) {
+                delay(100)
+                current = catalog.loadPhotos().single { it.uri == uri }
+            }
+            current
+        }
+        val day = Instant.ofEpochMilli(requireNotNull(
+            com.marios.swipephotocleaner.core.effectiveGalleryDate(photo.captureMs, photo.modifiedMs)))
+            .atZone(zone).toLocalDate()
+        val bounded = reader.scan(listOf(photo), DateRepairScope(day.plusDays(1), day.plusDays(1)), zone) { done, total ->
+            assertEquals(0, done)
+            assertEquals(0, total)
+        }
+        assertTrue(bounded.rows.isEmpty())
+        assertEquals(1, bounded.excludedOutsideRange)
+        val undated = reader.scan(listOf(photo.copy(captureMs = null, modifiedMs = null)),
+            DateRepairScope(day, day), zone) { done, total ->
+            assertEquals(0, done)
+            assertEquals(0, total)
+        }
+        assertTrue(undated.rows.isEmpty())
+        assertEquals(1, undated.excludedUndated)
+
+        val scan = reader.scan(listOf(photo), DateRepairScope(day, day), zone) { done, total ->
+            assertEquals(1, total)
+            assertTrue(done in 0..total)
+        }
+        val row = scan.rows.single()
+        assertEquals(DateMetadataStatus.READ, row.status)
+        assertEquals(photo, row.photo)
+        assertEquals(0, scan.excludedOutsideRange)
+        val capture = row.evidence.single { it.source == CaptureEvidenceSource.EXIF_ORIGINAL }
+        assertEquals(Instant.ofEpochMilli(expected), capture.instant)
+        assertEquals(LocalDate.parse("2020-07-01"), capture.day)
+        val engine = DateRepairIndexRefresh(context)
+        assertEquals(IndexRefreshResult.NOT_ELIGIBLE, engine.refresh(row.copy(xmpIncomplete = true), zone))
+
+        // Force a stale *test input*, not a provider mutation: even a
+        // plausible original proposal must not scan a changed row.
+        val stale = photo.copy(generation = null)
+        assertNotEquals(photo, stale)
+        val syntheticProposal = assessCaptureDay(Instant.parse("2026-01-01T00:00:00Z").toEpochMilli(),
+            listOf(capture), zone)
+        assertEquals(expected, indexRefreshTarget(syntheticProposal, false))
+        assertEquals(IndexRefreshResult.STALE_OR_UNAVAILABLE,
+            engine.refresh(row.copy(photo = stale, assessment = syntheticProposal, xmpIncomplete = false), zone))
+        assertArrayEquals(originalBytes, digest(uri))
+        assertTrue(catalog.matchesCurrent(photo))
+
+        val actualTarget = indexRefreshTarget(row.assessment, row.xmpIncomplete)
+        val result = engine.refresh(row, zone)
+        val after = catalog.loadPhotos().single { it.uri == uri }
+        assertEquals(photo.id, after.id)
+        assertEquals(photo.volume, after.volume)
+        assertEquals(photo.path, after.path)
+        assertEquals(photo.name, after.name)
+        assertEquals(photo.size, after.size)
+        assertEquals(photo.databaseVersion, after.databaseVersion)
+        assertEquals(photo.addedGeneration, after.addedGeneration)
+        assertArrayEquals(originalBytes, digest(uri))
+        if (actualTarget == null) {
+            assertEquals(IndexRefreshResult.NOT_ELIGIBLE, result)
+        } else {
+            assertEquals(expected, actualTarget)
+            when (result) {
+                IndexRefreshResult.VERIFIED -> assertEquals(expected, after.captureMs)
+                IndexRefreshResult.UNCHANGED -> assertEquals(photo.captureMs, after.captureMs)
+                IndexRefreshResult.DATE_MATCHES_TIME_UNVERIFIED -> {
+                    assertNotEquals(expected, after.captureMs)
+                    assertEquals(capture.day, Instant.ofEpochMilli(requireNotNull(after.captureMs)).atZone(zone).toLocalDate())
+                }
+                IndexRefreshResult.DIFFERENT_DATE -> assertNotEquals(expected, after.captureMs)
+                IndexRefreshResult.STALE_OR_UNAVAILABLE, IndexRefreshResult.REQUEST_UNVERIFIED -> Unit
+                IndexRefreshResult.NOT_ELIGIBLE -> fail("Eligible original rejected as ineligible")
+            }
+        }
+        // This is an outcome marker, not a promise of actual index correction.
+        Log.i("SPC_DATE_REPAIR", "DATE_REPAIR_PROVIDER_FIXTURE eligible=${actualTarget != null} outcome=$result " +
+            "before=${photo.captureMs} after=${after.captureMs} original=$expected bytes_unchanged=true")
     }
 }
