@@ -43,6 +43,15 @@ import androidx.lifecycle.ViewModelProvider
 import com.marios.swipephotocleaner.ui.OrganizerViewModel
 import com.marios.swipephotocleaner.ui.RetainedScan
 import com.marios.swipephotocleaner.ui.ScanInput
+import com.marios.swipephotocleaner.ui.DateRefreshApproval
+import com.marios.swipephotocleaner.core.CaptureEvidence
+import com.marios.swipephotocleaner.core.CaptureEvidenceSource
+import com.marios.swipephotocleaner.core.DateRepairScope
+import com.marios.swipephotocleaner.core.IndexRefreshResult
+import com.marios.swipephotocleaner.core.assessCaptureDay
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -655,8 +664,108 @@ class SimilarityDeviceTest {
                     obsoleteGate.complete(Unit)
                     scenario.onActivity { scan.reset() }
                 }
+                verifyDateReviewOwner(scenario)
                 android.util.Log.i("SPC_SIMILARITY", "retained_scan_viewmodel_lifecycle_verified")
             } finally { gate.complete(Unit); scenario.onActivity { scan.reset() } }
+        }
+    }
+
+    /** Exercises the actual retained session owner with deterministic
+     * synthetic rows. Provider metadata and refresh execution are separately
+     * covered by A05; this is not a real provider mutation or visual capture. */
+    private suspend fun verifyDateReviewOwner(scenario: ActivityScenario<MainActivity>) {
+        val zone = ZoneOffset.UTC
+        val now = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
+        val time = LocalDateTime.parse("2020-07-01T22:30:00")
+        val evidence = CaptureEvidence(time.toLocalDate(), time, zone, CaptureEvidenceSource.EXIF_ORIGINAL)
+        val rows = (1L..3L).map { id ->
+            val photo = GalleryPhoto(id, Uri.parse("content://media/external_primary/images/media/$id"),
+                "external_primary", "Pictures/SyntheticDateOwner/", "date$id.jpg", now, now, 128L)
+            val hints = if (id == 3L) emptyList() else listOf(evidence)
+            DateRepairRow(photo, now, hints, assessCaptureDay(now, hints, zone), DateMetadataStatus.READ)
+        }
+        val scanResult = DateRepairScan(rows, 0, 0, zone)
+        val key = ScanInput(rows.mapTo(HashSet()) { it.photo }, true, MediaAccess.FULL, MediaAccess.FULL,
+            DateRepairScope(), zone)
+        var staleApproval: DateRefreshApproval? = null
+        suspend fun publish(result: DateRepairScan) {
+            scenario.onActivity { activity ->
+                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                vm.dateRepairSession.resetScan()
+                vm.dateRepairSession.scan.start(requireNotNull(vm.compareSession.scope), key, 0 to rows.size) {
+                    result
+                }
+            }
+            withTimeout(10_000) {
+                var ready = false
+                while (!ready) {
+                    scenario.onActivity { activity ->
+                        ready = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.scan.result === result
+                    }
+                    if (!ready) delay(50)
+                }
+            }
+        }
+        try {
+            publish(scanResult)
+            scenario.onActivity { activity ->
+                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                session.chooseManualDay(rows.last(), time.toLocalDate(), true)
+                session.selectAll(rows)
+                assertEquals(rows.map { it.photo }.toSet(), session.selected)
+                val approval = requireNotNull(session.approval())
+                assertEquals(rows.take(2), approval.rows)
+                staleApproval = approval
+                session.invalidateAccess(MediaAccess.FULL, MediaAccess.FULL, false)
+                assertNull(session.approval())
+                assertTrue(session.selected.isEmpty())
+                assertTrue(session.manualDays.isEmpty())
+            }
+            val replacement = scanResult.copy()
+            publish(replacement)
+            scenario.onActivity { activity ->
+                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                session.chooseManualDay(rows.last(), time.toLocalDate(), true)
+                session.selectAll(rows)
+                // Structural equality is not enough: a prior scan instance
+                // cannot authorize the next operation even for identical rows.
+                assertFalse(session.beginRefresh(requireNotNull(staleApproval)))
+                val approval = requireNotNull(session.approval())
+                session.toggle(rows.first(), true)
+                assertFalse(session.beginRefresh(approval))
+                session.toggle(rows.first(), true)
+                assertTrue(session.beginRefresh(requireNotNull(session.approval())))
+                assertNull(session.approval())
+                assertNull(session.scan.result)
+                val progress = requireNotNull(session.refreshProgress)
+                    .record(rows.first().photo, IndexRefreshResult.REQUEST_UNVERIFIED)
+                session.updateRefresh(progress)
+                assertEquals(1, progress.checked)
+                assertEquals(0, progress.verified)
+                assertTrue(progress.summary.endsWith("1 not attempted"))
+            }
+            // Actual Activity recreation retains the operation owner and
+            // cannot restart the discarded scan or replay a confirmation.
+            scenario.recreate()
+            scenario.onActivity { activity ->
+                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                val progress = requireNotNull(session.refreshProgress)
+                assertEquals(IndexRefreshResult.REQUEST_UNVERIFIED, progress.results[rows.first().photo])
+                assertNull(progress.results[rows[1].photo])
+                assertNull(session.approval())
+                session.finishRefresh(progress)
+                assertNull(session.refreshProgress)
+                assertEquals(progress, session.refreshOutcome)
+                session.dismissRefreshOutcome()
+            }
+            android.util.Log.i("SPC_DATE_REPAIR", "DATE_REPAIR_RETAINED_OWNER verified_no_replay=true")
+        } finally {
+            scenario.onActivity { activity ->
+                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                session.refreshProgress?.let(session::finishRefresh)
+                session.dismissRefreshOutcome()
+                session.clear()
+            }
         }
     }
 

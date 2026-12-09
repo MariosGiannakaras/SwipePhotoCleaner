@@ -120,7 +120,7 @@ internal fun DateRepairScreen(
     var reviewOpen by remember(result, selected, manualDays) { mutableStateOf(false) }
     val rows = remember(result, category, selected, manualDays, session.after, zone) {
         val visible = result?.rows.orEmpty().filter { category == DateRows.ALL || it.group() == category }
-        if (!session.after) visible.sortedWith(compareByDescending<DateRepairRow> { it.photo.chronologicalMs }
+        if (!session.after) visible.sortedWith(compareByDescending<DateRepairRow> { it.effectiveMs ?: 0L }
             .thenByDescending { it.photo.id }.thenByDescending { it.photo.volume })
         else visible.map { row -> row to dateRepairPreviewStamp(row.effectiveMs,
             row.assessment?.suggestedInstant, manualDays[row.photo], row.photo in selected, zone) }
@@ -314,7 +314,7 @@ internal fun DateRepairScreen(
                     }
                 }
             },
-            dismissButton = if (approval != null) ({ TextButton(onClick = { reviewOpen = false }) { Text("Cancel") } }) else null,
+            dismissButton = { if (approval != null) TextButton(onClick = { reviewOpen = false }) { Text("Cancel") } },
             confirmButton = {
                 if (approval != null) TextButton(onClick = {
                     reviewOpen = false

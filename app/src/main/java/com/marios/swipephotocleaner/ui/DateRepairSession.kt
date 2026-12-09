@@ -129,7 +129,9 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
     }
 
     fun start(key: ScanInput, photos: List<GalleryPhoto>) {
-        require(key.photos == photos.toSet() && key.dateScope == dateScope && refreshProgress == null)
+        // A stale native click after a confirmation or scope change must
+        // not crash the screen or start an obsolete scan.
+        if (key.photos != photos.toSet() || key.dateScope != dateScope || refreshProgress != null) return
         refreshOutcome = null
         val zone = requireNotNull(key.dateZone)
         resetScan()

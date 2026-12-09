@@ -129,6 +129,45 @@ class OrganizerDaoRobolectricTest {
         assertEquals(queued, dao.pendingFor(queued.photoUri))
         assertEquals(flight, dao.pendingFor(flight.photoUri))
         assertNull(MediaBatchRuntime.consume(null))
+
+        // Date Repair must not invalidate a pending/Keep/event/cursor identity.
+        assertTrue(dao.hasDateRefreshConflict(queued.photoUri, 10, "external_primary"))
+        assertTrue(dao.hasDateRefreshConflict(flight.photoUri, 11, "external_primary"))
+        val keep = "synthetic:kept"
+        dao.markKept(KeepReview(keep))
+        assertTrue(dao.hasDateRefreshConflict(keep, 12, "external_primary"))
+        for (state in listOf("active", "processed", "processed_revisited", "unresolved", "undone", "invalid", "revisited")) {
+            val uri = "synthetic:event-$state"
+            dao.insertEvent(event(uri, "keep").copy(state = state))
+            assertEquals(state in listOf("active", "processed", "processed_revisited", "unresolved"),
+                dao.hasDateRefreshConflict(uri, 13, "external_primary"))
+        }
+        dao.saveProgress(SortProgress("pair:date-a", 123, 14, "external_primary"))
+        dao.saveProgress(SortProgress("pair:date-b", 456, 15, null))
+        assertTrue(dao.hasDateRefreshConflict("synthetic:anchor", 14, "external_primary"))
+        assertFalse(dao.hasDateRefreshConflict("synthetic:anchor", 14, "other"))
+        assertTrue(dao.hasDateRefreshConflict("synthetic:legacy-anchor", 15, "other"))
+        assertFalse(dao.hasDateRefreshConflict("synthetic:unrelated", 16, "external_primary"))
+        val revision = MediaBatchRuntime.mediaRevision.value
+        try {
+            MediaBatchRuntime.awaitingConsent.value = setOf(queued.photoUri)
+            assertNull(MediaBatchRuntime.reserveIndexRefresh())
+            MediaBatchRuntime.awaitingConsent.value = emptySet()
+            val indexId = requireNotNull(MediaBatchRuntime.reserveIndexRefresh())
+            try {
+                assertTrue(MediaBatchRuntime.busy.value)
+                assertNull(MediaBatchRuntime.reserveIndexRefresh())
+                assertNull(MediaBatchRuntime.consume(null))
+                MediaBatchRuntime.finish("wrong-owner", "ignored")
+                assertTrue(MediaBatchRuntime.busy.value)
+                assertEquals(revision, MediaBatchRuntime.mediaRevision.value)
+            } finally { MediaBatchRuntime.finish(indexId, "test-only outcome") }
+            assertFalse(MediaBatchRuntime.busy.value)
+            assertEquals(revision + 1, MediaBatchRuntime.mediaRevision.value)
+        } finally { MediaBatchRuntime.awaitingConsent.value = emptySet() }
+        assertEquals(queued, dao.pendingFor(queued.photoUri))
+        assertEquals(flight, dao.pendingFor(flight.photoUri))
+        assertEquals(receipt, dao.lastBatchReceipt())
     }
 
     @Test fun largePendingRemovalIsChunkedAndLeavesUnselectedRows() = runBlocking {
