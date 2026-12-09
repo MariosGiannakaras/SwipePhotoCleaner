@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-10 #231 visual review completed on exact source, Phase 2/4, 7/12.** Individually viewed all 168 official capture proxies and 13 supplemental brand/release frames; compared current Home and revised 02–12 references. V231-01 Settings exclusion states, V231-02 English singular copy, V231-03 isolated Differences fixture contrast need correction/recapture. M07 checked on #231 source, M08 first unfinished; no APK. User action: None required.
+
 **ACTIVE — 2026-12-10 CI #231 PASS, Phase 2/4, 6/12.** Actual exact-source CI #231 (48413195810), 32450e9d6ddb8be5b1e040fef7da587d564629f0, all four jobs SUCCESS: ordinary 148694075632 compile/lint and exact 218/218 JVM, 42/42 native; extra 148694075226 31/31; motion 148694075606 1/1 plus display calibration, two-direction release and cold-launch PASS; recovery 148694076008 all nine stages PASS. Zero failures/errors/skips, exact inventories. Official log captures: 88 ordinary + 68 extra + 7 recovery + 5 launch =168, plus 3 brand and 10 release supplemental frames; capture gates PASS, not visual inspection. A05 real provider fixture settled generation 386, added 382, indexed capture and original both 1593642600125, outcome NOT_ELIGIBLE, no scanner request, bytes unchanged. Stale input rejection PASS; actual positive index-correction outcome and Samsung behavior remain unproven. M05/M06 complete for exact candidate and subsequent documentation-only main. Phase 1 complete; Phase 2 active, M07 first unfinished, M08 onward pending. No signed APK. User action: None required.
 
 **ACTIVE — 2026-12-09 corrected integrated CI ref advanced, Phase 1/4, 4/12.** Verified exact Kotlin and shell blobs on 32450e9d6ddb8be5b1e040fef7da587d564629f0, identical affected native test identity, preserved executable shell mode and bounded synthetic trace. Static review of changed shell lines only; no local bash execution or Android test. Preflight ci-emulator 2 ahead/0 behind with four changed paths, no open PRs, active or queued runs. Nonforce expected-head update succeeded; branch read verified exact candidate. Screenshots run #231 (48413195810) observed in_progress; conclusion pending. Fresh compile and integrated validation pending. No APK. User action: None required.
@@ -1107,7 +1109,7 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
 | M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
 | M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
 | M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
 | M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
 | M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
