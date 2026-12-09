@@ -1,7 +1,5 @@
 package com.marios.swipephotocleaner.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -30,8 +28,10 @@ internal class ConfigTransferSession(private val context: android.content.Contex
         private set
     var running by mutableStateOf(false)
         private set
-    private var pickerPending by mutableStateOf(false)
-    val busy: Boolean get() = running || pickerPending
+    private enum class Picker { IMPORT, EXPORT }
+    private var pickerPending by mutableStateOf<Picker?>(null)
+    private var exportSnapshot: OrganizerConfig? = null
+    val busy: Boolean get() = running || pickerPending != null
     var preview by mutableStateOf<OrganizerConfig?>(null)
         private set
     var message by mutableStateOf<String?>(null)
@@ -48,17 +48,34 @@ internal class ConfigTransferSession(private val context: android.content.Contex
         if (!busy) { preview = null; message = null }
     }
 
-    fun launchPicker(launch: () -> Unit) {
+    fun launchImportPicker(launch: () -> Unit) = launchPicker(Picker.IMPORT, launch)
+
+    fun launchExportPicker(config: OrganizerConfig, launch: () -> Unit) {
         if (busy || !visible) return
-        pickerPending = true
-        message = null
-        try { launch() }
-        catch (_: Exception) { pickerPending = false; message = "File picker unavailable." }
+        // Capture the complete verified configuration at explicit initiation,
+        // never reconstruct it from a possibly unavailable Room UI on return.
+        exportSnapshot = config
+        launchPicker(Picker.EXPORT, launch)
     }
 
-    fun receiveExport(uri: android.net.Uri?, config: OrganizerConfig) {
-        pickerPending = false
-        if (!visible || running || uri == null) return
+    private fun launchPicker(picker: Picker, launch: () -> Unit) {
+        if (busy || !visible) return
+        pickerPending = picker
+        message = null
+        try { launch() }
+        catch (_: Exception) {
+            pickerPending = null
+            exportSnapshot = null
+            message = "File picker unavailable."
+        }
+    }
+
+    fun receiveExport(uri: android.net.Uri?) {
+        if (pickerPending != Picker.EXPORT) return
+        pickerPending = null
+        val config = exportSnapshot
+        exportSnapshot = null
+        if (!visible || running || uri == null || config == null) return
         running = true
         message = null
         scope.launch {
@@ -78,7 +95,8 @@ internal class ConfigTransferSession(private val context: android.content.Contex
     }
 
     fun receiveImport(uri: android.net.Uri?) {
-        pickerPending = false
+        if (pickerPending != Picker.IMPORT) return
+        pickerPending = null
         if (!visible || running || uri == null) return
         running = true
         preview = null
@@ -126,15 +144,9 @@ internal class ConfigTransferSession(private val context: android.content.Contex
 
 /** SAF grants are used only for explicitly selected configuration documents. */
 @Composable
-internal fun ConfigTransferDialog(config: OrganizerConfig, session: ConfigTransferSession,
+internal fun ConfigTransferDialog(session: ConfigTransferSession,
+    onExport: () -> Unit, onRead: () -> Unit,
     onImport: (OrganizerConfig, (ConfigImportResult?) -> Unit) -> Unit) {
-    val latestConfig by rememberUpdatedState(config)
-    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        session.receiveExport(uri, latestConfig)
-    }
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        session.receiveImport(uri)
-    }
     val busy = session.busy
     val preview = session.preview
     AlertDialog(onDismissRequest = session::close,
@@ -143,12 +155,8 @@ internal fun ConfigTransferDialog(config: OrganizerConfig, session: ConfigTransf
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (preview == null) {
                 Text("Export folder pairs, folder aliases, exclusions and appearance. No photos, videos, pending decisions, credentials or record IDs are included.")
-                OutlinedButton(enabled = !busy, onClick = {
-                    session.launchPicker { export.launch("SwipePhotoCleaner-config.json") }
-                }) { Text("Export configuration") }
-                OutlinedButton(enabled = !busy, onClick = {
-                    session.launchPicker { importLauncher.launch(arrayOf("application/json", "text/plain")) }
-                }) { Text("Import configuration") }
+                OutlinedButton(enabled = !busy, onClick = onExport) { Text("Export configuration") }
+                OutlinedButton(enabled = !busy, onClick = onRead) { Text("Import configuration") }
             } else preview?.let { incoming ->
                 Text("${incoming.pairs.size} pairs · ${incoming.exclusions.size} exclusion settings · ${incoming.aliases.size} aliases")
                 Text("Appearance: ${incoming.appearance.lowercase()}. Existing pairs, aliases and explicit folder rules will not be replaced.")

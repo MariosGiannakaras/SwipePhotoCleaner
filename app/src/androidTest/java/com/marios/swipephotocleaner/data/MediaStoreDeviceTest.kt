@@ -6846,6 +6846,15 @@ class MediaStoreDeviceTest {
                 scenario.onActivity { activity ->
                     val vm = androidx.lifecycle.ViewModelProvider(activity)[OrganizerViewModel::class.java]
                     owner = vm.configTransfer
+                    // A late unsolicited result cannot silently load a draft.
+                    vm.configTransfer.receiveImport(Uri.fromFile(document))
+                    assertNull(vm.configTransfer.preview)
+                    assertFalse(vm.configTransfer.running)
+                    vm.configTransfer.launchImportPicker { }
+                    assertTrue(vm.configTransfer.busy)
+                    // A mismatched export callback must not consume this request.
+                    vm.configTransfer.receiveExport(Uri.fromFile(document))
+                    assertTrue(vm.configTransfer.busy)
                     vm.configTransfer.receiveImport(Uri.fromFile(document))
                 }
                 assertNotNull(device.wait(Until.findObject(By.text("Review configuration import")), 20_000))

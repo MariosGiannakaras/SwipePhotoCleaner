@@ -831,6 +831,8 @@ internal fun SettingsScreen(
     aliases: Map<String, String> = emptyMap(),
     configuration: OrganizerConfig? = null,
     configTransfer: ConfigTransferSession,
+    onExportConfiguration: (OrganizerConfig) -> Unit,
+    onReadConfiguration: () -> Unit,
     history: List<OperationReceipt> = emptyList(),
     onImportConfiguration: (OrganizerConfig, (ConfigImportResult?) -> Unit) -> Unit = { _, done -> done(null) },
     mediaManagementSupported: Boolean = false,
@@ -1004,8 +1006,9 @@ internal fun SettingsScreen(
             }
         }
     }
-    if (configTransfer.visible && configuration != null) ConfigTransferDialog(configuration,
-        session = configTransfer, onImport = onImportConfiguration)
+    if (configTransfer.visible && configuration != null) ConfigTransferDialog(
+        session = configTransfer, onExport = { onExportConfiguration(configuration) },
+        onRead = onReadConfiguration, onImport = onImportConfiguration)
     if (showHistory) AlertDialog(onDismissRequest = { showHistory = false }, title = { Text("Operation history") },
         text = {
             if (history.isEmpty()) Text("No recorded operations.")

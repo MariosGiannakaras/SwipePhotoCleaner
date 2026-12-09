@@ -250,6 +250,14 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     val appearance = vm.appearance
+    // Keep result registrations outside conditional Settings/dialog content.
+    // A transient Room recovery gate must not unregister an in-flight picker.
+    val configExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+        vm.configTransfer.receiveExport(it)
+    }
+    val configRead = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        vm.configTransfer.receiveImport(it)
+    }
     val darkTheme = when (appearance) {
         Appearance.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
         Appearance.LIGHT -> false
@@ -828,6 +836,16 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 configuration = OrganizerConfig(pairs, exclusions, aliasState.orEmpty(), appearance.name),
                                 history = operationHistory.orEmpty(),
                                 configTransfer = vm.configTransfer,
+                                onExportConfiguration = { config ->
+                                    vm.configTransfer.launchExportPicker(config) {
+                                        configExport.launch("SwipePhotoCleaner-config.json")
+                                    }
+                                },
+                                onReadConfiguration = {
+                                    vm.configTransfer.launchImportPicker {
+                                        configRead.launch(arrayOf("application/json", "text/plain"))
+                                    }
+                                },
                                 onImportConfiguration = vm::importConfiguration,
                                 onAppearanceChange = vm::setAppearance,
                                 onBack = ::back
