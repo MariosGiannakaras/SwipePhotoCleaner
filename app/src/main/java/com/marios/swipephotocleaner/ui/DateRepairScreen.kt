@@ -157,7 +157,7 @@ internal fun DateRepairScreen(
                 }
                 TextButton(onClick = { albumMenu = true }, enabled = !busy, modifier = Modifier.testTag("dateRepairAlbums")) {
                     Text(if (session.noAlbums) "No albums" else if (session.folders.isEmpty()) "All albums"
-                        else "${session.folders.size} albums")
+                        else if (session.folders.size == 1) "1 album" else "${session.folders.size} albums")
                 }
             }
             if (photoAccess != MediaAccess.FULL || videoAccess != MediaAccess.FULL)
@@ -217,7 +217,7 @@ internal fun DateRepairScreen(
                 TextButton(onClick = { session.resetScan() }) { Text("Cancel scan") }
             } else if (result == null) {
                 Text(if (failed) "Unable to complete scan. Retry when the gallery is available."
-                    else "$count available items", style = MaterialTheme.typography.bodyMedium)
+                    else if (count == 1) "1 available item" else "$count available items", style = MaterialTheme.typography.bodyMedium)
                 if (undatedExcluded > 0) Text("$undatedExcluded undated items excluded",
                     style = MaterialTheme.typography.labelSmall)
                 Text("Compare original capture dates with current gallery dates. No files are changed.",
@@ -292,7 +292,9 @@ internal fun DateRepairScreen(
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Review date proposals")
-                    Text("${reviewed.size} proposals · ${candidates.size} index refresh candidates · ${reviewed.size - candidates.size} preview only",
+                    Text("${reviewed.size} ${if (reviewed.size == 1) "proposal" else "proposals"} · " +
+                        "${candidates.size} index refresh ${if (candidates.size == 1) "candidate" else "candidates"} · " +
+                        "${reviewed.size - candidates.size} preview only",
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("dateRepairReviewImpact"))
                     if (approval != null) Text("Android may leave dates unchanged. Saved sorting decisions are protected.",
                         style = MaterialTheme.typography.bodySmall)

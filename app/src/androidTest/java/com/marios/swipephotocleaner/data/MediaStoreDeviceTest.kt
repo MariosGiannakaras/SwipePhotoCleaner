@@ -4449,7 +4449,12 @@ class MediaStoreDeviceTest {
                 awaitNotificationShade(device, visible = false, timeoutMs = 5_000))
             val reopened = ActivityScenario.launch(MainActivity::class.java)
             try {
-                awaitStableHomeControl(device, By.desc("Settings"), "Reopened Home Settings")
+                // Settings is a fixed header action, not a child of homeList.
+                assertNotNull(device.wait(Until.findObject(By.res("homeList")), 20_000))
+                assertTrue("Reopened Home storage must settle",
+                    device.wait(Until.gone(By.res("storageScanning")), 20_000))
+                awaitNativeAction(device, "homeSettings", "Settings", enabled = true,
+                    stableForMs = 300, minTargetDp = 48)
                 assertFalse("Completed receipt must not clutter Home",
                     device.hasObject(By.text("Last operation completed")))
                 assertEquals(receipt, dao.lastBatchReceipt())
@@ -4462,12 +4467,15 @@ class MediaStoreDeviceTest {
                 assertEquals(receipt.processed, history.processed)
                 assertEquals(receipt.verified, history.verified)
                 assertEquals(receipt.status, history.status)
-                awaitStableHomeControl(device, By.desc("Settings"), "Reopened Home Settings").click()
+                val (settingsX, settingsY) = awaitNativeAction(device, "homeSettings", "Settings",
+                    enabled = true, stableForMs = 300, minTargetDp = 48)
+                assertTrue(device.click(settingsX, settingsY))
+                assertNotNull(device.wait(Until.findObject(By.res("settingsList")), 12_000))
                 findVisibleListNode(device, "settingsList", By.text("Operation history"), "Operation history").click()
                 requireNotNull(device.wait(Until.findObject(By.res("operationHistoryDialog")), 12_000))
-                val row = requireNotNull(device.wait(
-                    Until.findObject(By.res("operationHistory:${receipt.batchId}")), 12_000)) {
-                    "Missing exact persisted operation history row: " + nativeWindowEvidence("operationHistory")
+                val row = findVisibleListNode(device, "operationHistoryList",
+                    By.res("operationHistory:${receipt.batchId}"), "Exact persisted operation history row") {
+                    nativeWindowEvidence("operationHistory")
                 }
                 assertNotNull(row.findObject(By.text(if (isTrash) "Trash" else target)))
                 assertNotNull(row.findObject(By.text("${photos.size}/${photos.size} verified · completed")))

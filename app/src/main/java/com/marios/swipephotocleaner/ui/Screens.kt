@@ -174,8 +174,12 @@ fun Header(
             modifier = Modifier.size(48.dp).testTag("homeAllPending").semantics { testTagsAsResourceId = true }) {
             Icon(Icons.Default.Checklist, contentDescription = "Review all pending")
         }
-        if (onSettings != null) IconButton(onClick = onSettings) {
-            Icon(Icons.Default.Settings, contentDescription = "Settings")
+        if (onSettings != null) IconButton(onClick = onSettings,
+            modifier = Modifier.size(48.dp).testTag("homeSettings").semantics {
+                testTagsAsResourceId = true
+                contentDescription = "Settings"
+            }) {
+            Icon(Icons.Default.Settings, contentDescription = null)
         }
     }
 }
@@ -1016,7 +1020,7 @@ internal fun SettingsScreen(
         title = { Text("Operation history") },
         text = {
             if (history.isEmpty()) Text("No recorded operations.")
-            else androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 440.dp)) {
+            else androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 440.dp).testTag("operationHistoryList")) {
                 items(history.size, key = { history[it].batchId }) { index ->
                     val receipt = history[index]
                     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("operationHistory:${receipt.batchId}")) {

@@ -658,7 +658,7 @@ class SimilarityDeviceTest {
                 tap("dateRepairReview", "Review selected")
                 node(By.res("dateRepairReviewDialog"))
                 node(By.text("Review date proposals"))
-                node(By.res("dateRepairReviewImpact").text("1 proposals · 0 index refresh candidates · 1 preview only"))
+                node(By.res("dateRepairReviewImpact").text("1 proposal · 0 index refresh candidates · 1 preview only"))
                 assertFalse(device.hasObject(By.res("dateRepairConfirmRefresh")))
                 node(By.text("Preview only. No file or indexed date will be changed."))
                 capture("date-repair-review-light")
