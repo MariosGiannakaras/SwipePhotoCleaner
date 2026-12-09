@@ -834,7 +834,10 @@ fun SettingsScreen(
     aliases: Map<String, String> = emptyMap(),
     configuration: OrganizerConfig? = null,
     history: List<OperationReceipt> = emptyList(),
-    onImportConfiguration: (OrganizerConfig, (ConfigImportResult?) -> Unit) -> Unit = { _, done -> done(null) }
+    onImportConfiguration: (OrganizerConfig, (ConfigImportResult?) -> Unit) -> Unit = { _, done -> done(null) },
+    mediaManagementSupported: Boolean = false,
+    mediaManagementGranted: Boolean = false,
+    onManageMedia: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val installedVersion = remember(context.applicationContext) {
@@ -916,6 +919,17 @@ fun SettingsScreen(
                             Text(description, style = MaterialTheme.typography.bodyMedium)
                         }
                         TextButton(onClick = onManageAccess) { Text("Manage access") }
+                        if (mediaManagementSupported) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Text("Media management", style = MaterialTheme.typography.titleMedium)
+                            Text(if (mediaManagementGranted) "Allowed in Android settings" else "Not allowed",
+                                Modifier.testTag("manageMediaState"), style = MaterialTheme.typography.bodyMedium)
+                            Text("Optional access to reduce repeated Android confirmations. Review and confirm your selection in the app first. Files go to system trash, never permanent deletion.",
+                                style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = onManageMedia, modifier = Modifier.testTag("manageMediaSettings")) {
+                                Text(if (mediaManagementGranted) "Manage media permission" else "Allow media management")
+                            }
+                        }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text("Operation notifications", style = MaterialTheme.typography.titleMedium)
                         Text(if (notificationEnabled) "Enabled" else "Disabled — progress remains available inside the app.",

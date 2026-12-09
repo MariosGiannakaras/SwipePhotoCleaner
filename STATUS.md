@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-09 field follow-up, Phase 1/4, 2/12.** User approved the complete field-review package after delivered v0.1.17. First source checkpoint: optional MANAGE_MEDIA declaration and Android Settings link/state refreshed on resume, existing native exact selection/consent result path untouched; initial independent Compare waits for explicit scan or applied scope; comparison source album counts say available photos/items rather than remaining. Exact unique replacement anchors verified; Android compile/runtime and regressions NOT_RUN (direct git checkout DNS unavailable, no local Android SDK). Remaining implementation: canonical cross-pair duplicate decision guard and live per-copy state, compact expandable paths, relevant receipt presentation and confirmation UX, accessibility, new native/host regressions, version/baseline pins and pre-CI audit, then one consolidated CI. No dependency change, CI dispatch or APK. M03/M04 first unfinished; preserve v0.1.17 assets. User action: None required.
+
 **COMPLETE — 2026-12-09 v0.1.17 delivered; 12/12, Phase 4/4.** [Release v0.1.17](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.17) · [APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.17/SwipePhotoCleaner-0.1.17.apk) · [SHA256SUMS](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.17/SHA256SUMS.txt). [Build #21](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/48296398912) job 148276837898: audited source gate, compile/lint/JVM, ABI, pinned signing, actual Android 17 install/launch and in-place version17→18 upgrade PASS; saved fixture and original synthetic bytes preserved. Workflow terminal FAILURE solely at post-create tag/readback HTTP 404; release creation returned its URL and local checksum PASS. Independent subsequent GitHub API readback of release/tag/latest confirms published non-draft/non-prerelease, exact tag/target `b0b2e4f9f4c22a80ade8d9230d0ca6265bde77e4`, exactly two uploaded assets. APK 123098580 bytes, SHA-256 `a0f5ab3ada6d9037abab236a49af8c0ea4ff18cd86ffdc31f75c437f56684e2b`; checksum asset 95 bytes, digest `1c1a1b4f65712faef23c790af046ce637162608f77ab35e5f2d801dfdfbe2407` matches independently hashed canonical checksum line. Local fresh binary download blocked by github.com DNS; no independent downloaded-byte/ZIP check claimed. Release asset metadata, runner-verified bytes, checksum consistency and delivery link satisfy M11/M12; no rerun, tag overwrite, product or dependency change. Future release maintenance: bounded read-only post-create verification for transient 404; do not rebuild this published version. Install over existing app without uninstall/clear. User action: None required for development; install only when desired.
 
 **ACTIVE — 2026-12-09 signed release dispatched, Phase 4/4, 10/12.** [Build APK #21](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/48296398912), exact checkout `b0b2e4f9f4c22a80ade8d9230d0ca6265bde77e4`, ci-release fast-forwarded nonforce from actual released v0.1.16 baseline, readback identical. Job 148276837898 in progress: actual checkout, mechanical Phase 3 audit/source/ref gate and signing configuration checks SUCCESS in Jobs API. No signing/build/install/upgrade/publication success claimed yet. M11 and M12 pending; retrieve terminal job and actual logs, verify release asset metadata/tag, checksum and signed in-place upgrade before delivery. No new dispatch or dependency changes. User action: None required.
@@ -951,16 +953,16 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | --- | --- | --- | --- |
 | M01 | 1/4 | Approved product and repository workflow instructions | [x] |
 | M02 | 1/4 | Android/Compose module and entry point committed | [x] |
-| M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
-| M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
-| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
-| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
-| M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [x] |
-| M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [x] |
+| M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [ ] |
+| M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [ ] |
+| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [ ] |
+| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
+| M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 

@@ -50,6 +50,7 @@ internal fun GalleryCompareScreen(
     var noAlbumsSelected by rememberSaveable { mutableStateOf(false) }
     var showDates by remember { mutableStateOf(false) }
     var showAlbums by remember { mutableStateOf(false) }
+    var compareStarted by rememberSaveable { mutableStateOf(false) }
     val dateScope = remember(range, periodStart, periodEnd) {
         SortScope(range = range, periodStart = periodStart, periodEnd = periodEnd)
     }
@@ -88,7 +89,7 @@ internal fun GalleryCompareScreen(
                             DropdownMenuItem(text = { Text(item.label) }, onClick = {
                                 showDates = false
                                 if (item == SortRange.CUSTOM) showCustomPeriod = true
-                                else { range = item; periodStart = null; periodEnd = null }
+                                else { range = item; periodStart = null; periodEnd = null; compareStarted = true }
                             })
                         }
                     }
@@ -109,9 +110,18 @@ internal fun GalleryCompareScreen(
                     Text(if (duplicates) "No matching files in this scope." else "Not enough photos to compare.",
                         style = MaterialTheme.typography.bodyMedium)
                 }
+            } else if (!duplicates && !compareStarted) {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("${scoped.size} available photos", style = MaterialTheme.typography.bodyMedium)
+                        Text("Choose albums or dates before scanning.", style = MaterialTheme.typography.bodySmall)
+                        Button(onClick = { compareStarted = true },
+                            modifier = Modifier.testTag("galleryCompareStart")) { Text("Find matches") }
+                    }
+                }
             } else {
-                // Both modes open their results directly. Switching a filter
-                // invalidates the exact input and cancels the previous scan.
+                // Applying a filter invalidates the exact input and cancels the previous scan.
                 SimilaritySheet(scoped, onClose = onClose, isCurrent = isCurrent,
                     wholeGallery = range == SortRange.ALL && folders.isEmpty() && !noAlbumsSelected,
                     actions = actions, session = session, burstPhotos = emptyList(),
@@ -127,6 +137,7 @@ internal fun GalleryCompareScreen(
             onApply = { chosen ->
                 val (start, end) = chosen.bounds(zone)
                 periodStart = start; periodEnd = end; range = SortRange.CUSTOM
+                compareStarted = true
                 showCustomPeriod = false
             })
     }
@@ -134,6 +145,7 @@ internal fun GalleryCompareScreen(
         allLabel = if (duplicates) "All media" else "All photos",
         galleryFailed = galleryFailed, onRetryGallery = onRetry,
         noAlbumsSelected = noAlbumsSelected,
-        onApply = { keys, none -> savedFolders = ArrayList(keys); noAlbumsSelected = none; showAlbums = false },
-        onDismiss = { showAlbums = false }, aliases = aliases)
+        onApply = { keys, none -> savedFolders = ArrayList(keys); noAlbumsSelected = none; compareStarted = true; showAlbums = false },
+        onDismiss = { showAlbums = false }, aliases = aliases,
+        countSuffix = if (duplicates) "available items" else "available photos")
 }

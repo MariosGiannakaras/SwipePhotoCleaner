@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-09 — field follow-up
+
+Compact existing duplicate cards with explicit local decision state and expandable full paths, distinguish pending from physically resolved. Keep batch proposal and prior-decision warnings clear; no silent replacement or implicit removal of the last copy across overlapping groups. Add a single optional media-management permission action under Settings / Access, current Android-granted state, no automatic grant and no fabricated approval. Keep the existing app confirmation and native system request. Compare starts only after explicit Find matches or applied scope, source albums show available counts. Avoid stale successful operation messages during unrelated work; history remains accessible.
+
 ## 2026-12-09 — compact Duplicates / Compare / exclusion refinement
 
 Use existing Material colors and components, not external Gallery chrome. Show one real cover per exact content set, horizontally scrollable in folder pairs; tap to inspect the unique contents in the current pair at full size. Show actual volume/path and copy counts, existing mass folder selection. Next use compact By file and By folder results sharing one scan, explicit folder priority and per-copy local decisions, no repeated preview, no auto-trash. Compare opens related-photo groups rather than full catalog. Exclusion rows use semantic Included/Excluded/Excluded by parent states (green/red/amber plus text/icon). Preserve 48 dp targets, large text, light/dark, full path on inspection, filtered scope and all existing consent boundaries. New designs are proposals for implementation, not Android screenshots; no private images committed.

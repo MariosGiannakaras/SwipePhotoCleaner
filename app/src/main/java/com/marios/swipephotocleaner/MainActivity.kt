@@ -353,6 +353,22 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
             ))
         }.onFailure { vm.report("Unable to open app permission settings.") }
     }
+    // Android owns the special grant and all operation results.
+    val mediaManagementSupported = Build.VERSION.SDK_INT >= 31
+    val mediaManagementGranted = remember(permissionRefresh) {
+        mediaManagementSupported && runCatching {
+            android.provider.MediaStore.canManageMedia(context)
+        }.getOrDefault(false)
+    }
+    fun openMediaManagementSettings() {
+        if (!mediaManagementSupported) return
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA,
+                Uri.parse("package:" + context.packageName)))
+        }.recoverCatching {
+            context.startActivity(Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA))
+        }.onFailure { vm.report("Media management settings are unavailable on this device.") }
+    }
     fun openNotificationSettings() {
         runCatching {
             context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -773,6 +789,9 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 },
                                 onSetExcluded = vm::setFolderExcluded,
                                 onManageAccess = ::openAppSettings,
+                                mediaManagementSupported = mediaManagementSupported,
+                                mediaManagementGranted = mediaManagementGranted,
+                                onManageMedia = ::openMediaManagementSettings,
                                 notificationEnabled = operationNotificationsEnabled,
                                 onManageNotifications = ::openNotificationSettings,
                                 appearance = appearance,
@@ -1011,9 +1030,10 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                 text = {
                     Text((if (chosen.size == 1) "1 selected $singular. "
                         else "${chosen.size} selected $plural. ") +
-                        (if (confirmationTrash) "Android will request permission to move them to system trash. Space may not be freed until trash is emptied."
-                        else "Move to: " + (confirmationPath ?: "Unknown") +
-                            ". Android will request write permission before any move.") +
+                        (if (confirmationTrash) "Move these files to system trash. Space may not be freed until trash is emptied."
+                        else "Move to: " + (confirmationPath ?: "Unknown") + ".") +
+                        (if (mediaManagementGranted) " Android may still ask for confirmation if access changes or the device requires it."
+                        else " Android will request permission before the operation.") +
                         (if (confirmationRemaining > 0) " The remaining $confirmationRemaining items stay pending for a separate explicit consent." else ""))
                 },
                 confirmButton = {

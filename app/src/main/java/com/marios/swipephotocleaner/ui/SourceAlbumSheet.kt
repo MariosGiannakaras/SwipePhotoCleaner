@@ -95,7 +95,8 @@ internal fun SourceAlbumSheet(
     onRetryGallery: () -> Unit = {},
     aliases: Map<String, String> = emptyMap(),
     allLabel: String = "All photos",
-    noAlbumsSelected: Boolean = false
+    noAlbumsSelected: Boolean = false,
+    countSuffix: String = "remaining"
 ) {
     var draftList by rememberSaveable { mutableStateOf(ArrayList(selected)) }
     val draft = draftList.toSet()
@@ -170,11 +171,11 @@ internal fun SourceAlbumSheet(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 item(key = "all") {
-                    SourceAlbumRow(allLabel, "$total remaining", null, draftAll,
+                    SourceAlbumRow(allLabel, "$total $countSuffix", null, draftAll,
                         "sourceAlbumAll") { choose(emptySet(), all = true) }
                 }
                 items(displayed, key = { it.key }) { album ->
-                    SourceAlbumRow(folderDisplayName(album.path, aliases), "${album.remaining} remaining", album.cover,
+                    SourceAlbumRow(folderDisplayName(album.path, aliases), "${album.remaining} $countSuffix", album.cover,
                         album.key in draft, "sourceAlbum:${album.key}", album.path +
                         (if (album.volume.equals("external_primary", true)) "" else " · ${album.volume}")) {
                         choose(if (album.key in draft) draft - album.key else draft + album.key)

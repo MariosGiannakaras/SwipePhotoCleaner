@@ -1,12 +1,16 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-WHOLE_APP_REAUDIT: VERIFIED
+AUDIT_STATUS: PENDING
+WHOLE_APP_REAUDIT: PENDING
 OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: f4abad07f0a9792cc77dd8d6e4b467d1739bbc5f
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+AUDITED_SOURCE_COMMIT: PENDING
+
+## 2026-12-09 — field follow-up scope reopened
+
+The released v0.1.17 sign-off and #21 evidence remain historical. User approved all field-review corrections. Official Android MediaStore MANAGE_MEDIA special access (API 31+, system Settings ACTION_REQUEST_MANAGE_MEDIA, canManageMedia), docs https://developer.android.com/training/data-storage/shared/media#media-management-permission. Still launch createTrashRequest/createWriteRequest and require actual Activity result; never bypass or fabricate approval. Older devices/denial/revocation/limited access retain native consent and existing checks. No MANAGE_EXTERNAL_STORAGE or network. First source edits cover permission settings and explicit Compare start/filter labels. Fresh native permission grant/revoke with separate-UID media, actual confirmation behavior, denied/limited controls, current result counts and scope cancellation must be verified before release. Product decisions and remaining implementation in PLAN/STATUS. No current compile or native PASS.
 
 ## 2026-12-09 — Phase 4 release reconciliation, v0.1.17
 
