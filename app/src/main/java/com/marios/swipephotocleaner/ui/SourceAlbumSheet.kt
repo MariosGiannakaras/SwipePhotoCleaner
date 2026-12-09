@@ -18,6 +18,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -80,7 +82,7 @@ internal fun matchingTreeAlbum(uri: Uri, albums: List<SourceAlbum>): SourceAlbum
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun SourceAlbumSheet(
     albums: List<SourceAlbum>,
@@ -138,7 +140,8 @@ internal fun SourceAlbumSheet(
             isAppearanceLightStatusBars = !LocalOrganizerDark.current,
             isAppearanceLightNavigationBars = !LocalOrganizerDark.current),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().imePadding().padding(bottom = 12.dp),
+        Column(Modifier.fillMaxWidth().imePadding().padding(bottom = 12.dp)
+            .semantics { testTagsAsResourceId = true },
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -160,9 +163,9 @@ internal fun SourceAlbumSheet(
             OutlinedTextField(search, { search = it }, singleLine = true,
                 label = { Text("Search albums") },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
-                    .semantics { contentDescription = "Album search field" })
+                    .testTag("sourceAlbumSearch").semantics { contentDescription = "Album search field" })
             LazyColumn(
-                Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 440.dp),
+                Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 440.dp).testTag("sourceAlbumList"),
                 contentPadding = PaddingValues(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {

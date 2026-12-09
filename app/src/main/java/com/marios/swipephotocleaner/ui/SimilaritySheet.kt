@@ -499,7 +499,10 @@ internal fun SimilaritySheet(
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     group.photos.take(3).forEachIndexed { index, photo ->
                                         Box(Modifier.weight(1f).aspectRatio(.85f)
-                                            .clip(RoundedCornerShape(10.dp)).clickable {
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .testTag("similarityPreview:${group.id}:${photo.uri}")
+                                            .semantics { contentDescription = "Preview ${photo.name}" }
+                                            .clickable {
                                                 if (isCurrent(photo)) preview = group to photo
                                             }) {
                                             GalleryImage(photo.uri, Modifier.fillMaxSize(), 256, ContentScale.Crop, photo)

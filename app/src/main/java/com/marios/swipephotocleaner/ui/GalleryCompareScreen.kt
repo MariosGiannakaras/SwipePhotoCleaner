@@ -121,7 +121,8 @@ internal fun GalleryCompareScreen(
                 showCustomPeriod = false
             })
     }
-    if (showAlbums) SourceAlbumSheet(albums, folders, scoped.size, galleryReady,
+    if (showAlbums) SourceAlbumSheet(albums, folders, eligible.size, galleryReady,
+        allLabel = if (duplicates) "All media" else "All photos",
         galleryFailed = galleryFailed, onRetryGallery = onRetry,
         noAlbumsSelected = noAlbumsSelected,
         onApply = { keys, none -> savedFolders = ArrayList(keys); noAlbumsSelected = none; showAlbums = false },

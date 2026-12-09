@@ -12,6 +12,11 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.InputDevice
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.key
+import com.marios.swipephotocleaner.ui.Appearance
+import com.marios.swipephotocleaner.ui.OrganizerTheme
+import com.marios.swipephotocleaner.ui.SimilarityComparison
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.core.app.ActivityScenario
 import androidx.lifecycle.Lifecycle
@@ -298,6 +303,7 @@ class SimilarityDeviceTest {
         val context = instrumentation.targetContext
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_VIDEO)
+        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_MEDIA_LOCATION)
         verifyBurstAndFolderDuplicates(context)
         phase("burst_and_duplicate_provider_verified")
         val resolver = context.contentResolver
@@ -633,16 +639,30 @@ class SimilarityDeviceTest {
             runCatching { capture("similarity-difference-state-diagnostic") }
             throw AssertionError("Differences expected $description, active=$active; observed $observed")
         }
-        ActivityScenario.launch(MainActivity::class.java).use {
-            findVisibleListNode(device, "homeList", By.res("homeCompare"), "Home Compare photos").click()
-            node("Inspect and choose local decisions")
-            tagged("galleryCompareSearch").text = "local_"
-            tagged("galleryComparePhoto:$original").click()
-            node("A · local_original.png")
-            tagged("galleryComparePhoto:$edited").click()
-            node("B · local_edited.png")
-            requireNotNull(device.wait(Until.findObject(By.res("galleryCompareOpen").enabled(true)), 15_000)).click()
-            node("A · first photo")
+        // Render the actual production comparator with disposable provider
+        // originals. Unrelated or deliberately misaligned pairs are negative
+        // component fixtures, not a way to enter an unrelated product group.
+        // The separate Home test below exercises the real group-first route.
+        val fixture = MediaCatalog(instrumentation.targetContext).loadPhotos().associateBy { it.uri }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            fun showPair(firstUri: Uri, secondUri: Uri) {
+                val first = fixture.getValue(firstUri)
+                val second = fixture.getValue(secondUri)
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        OrganizerTheme(Appearance.DARK) {
+                            key(firstUri, secondUri) {
+                                SimilarityComparison(first, listOf(second),
+                                    isCurrent = { it == first || it == second },
+                                    onClose = { activity.finish() }, currentLabel = "A · first photo")
+                            }
+                        }
+                    }
+                }
+                node("A · first photo")
+                tagged("comparisonPhoto:$firstUri")
+            }
+            showPair(original, edited)
             requireNotNull(device.wait(Until.findObject(By.res("compareToggle").enabled(true)), 15_000))
             val tag = "comparisonPhoto:$original"
             val before = samples(tag)
@@ -653,7 +673,7 @@ class SimilarityDeviceTest {
             verify(before, samples(tag))
             capture("similarity-difference-overlay-a")
             tagged(chip).click()
-            node("Local decisions only")
+            node("Compare only")
             awaitDifferenceState("Off", false)
             assertTrue("Disabling Differences must restore every sampled pixel",
                 before.zip(samples(tag)).all { (a,b) -> distance(a,b) <= 9 })
@@ -672,27 +692,16 @@ class SimilarityDeviceTest {
                 beforeB.drop(1).zip(samples(splitB).drop(1)).all { (a,b) -> distance(a,b) <= 9 })
             capture("similarity-difference-overlay-split")
             tagged(chip).click()
-            node("Local decisions only")
+            node("Compare only")
             awaitDifferenceState("Off", false)
-            backTo(device, "Inspect and choose local decisions", "similarity-heatmap-back-diagnostic") { capture(it) }
-            assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(true)), 8_000) == true)
-            node("Clear").click()
-            tagged("galleryComparePhoto:$original").click()
-            tagged("galleryComparePhoto:$unrelated").click()
-            requireNotNull(device.wait(Until.findObject(By.res("galleryCompareOpen").enabled(true)), 15_000)).click()
-            node("A · first photo")
+            showPair(original, unrelated)
             tagged(chip).click()
             node("Reliable alignment unavailable")
             awaitDifferenceState("Requested · Reliable alignment unavailable", false)
             tagged(chip).click()
-            node("Local decisions only")
+            node("Compare only")
             awaitDifferenceState("Off", false)
-            backTo(device, "Inspect and choose local decisions", "similarity-heatmap-back-diagnostic") { capture(it) }
-            node("Clear").click()
-            tagged("galleryComparePhoto:$sceneA").click()
-            tagged("galleryComparePhoto:$sceneB").click()
-            requireNotNull(device.wait(Until.findObject(By.res("galleryCompareOpen").enabled(true)), 15_000)).click()
-            node("A · first photo")
+            showPair(sceneA, sceneB)
             val sceneTag = "comparisonPhoto:$sceneA"
             fun centerPixel(): Int {
                 val bounds = tagged(sceneTag).visibleBounds
@@ -728,11 +737,9 @@ class SimilarityDeviceTest {
                 registeredHighlight)
             capture("similarity-difference-registered")
             tagged(chip).click()
-            node("Local decisions only")
+            node("Compare only")
             awaitDifferenceState("Off", false)
-            backTo(device, "Inspect and choose local decisions", "similarity-heatmap-back-diagnostic") { capture(it) }
-            backTo(device, "SwipePhotoCleaner", "similarity-heatmap-home-diagnostic") { capture(it) }
-            assertTrue(device.wait(Until.hasObject(By.res("homeList")), 8_000) == true)
+            // Closing the component fixture disposes the viewer; no local decisions exist.
         }
         assertEquals(queue, dao.allPending().toSet())
         for ((uri, keep) in keeps) assertEquals(keep, dao.keptFor(uri.toString()))
@@ -1105,6 +1112,16 @@ class SimilarityDeviceTest {
                     assertNotEquals(resultA, shownPhoto(listOf(a, b), "B · reference 1/1"))
                 }
                 phase("result_comparison_resumed")
+                // Byte-identical files retain the exact, transparent
+                // difference oracle through Sort's exact group, not Home.
+                node("Side by side").click()
+                node("Hold view")
+                requireNotNull(device.wait(Until.findObject(By.res("comparisonDifferences")), 10_000)).click()
+                node("No visible differences")
+                requireNotNull(device.wait(Until.findObject(By.res("comparisonDifferences")), 10_000)).click()
+                node("Local decisions only")
+                node("Hold view").click()
+                node("A · first photo")
                 // A local decision changes sorting eligibility, not the scanned
                 // photo's identity. Its success dialog and Review handoff must
                 // survive that very change, and Back restores the comparison.
@@ -1292,7 +1309,7 @@ class SimilarityDeviceTest {
                 assertEquals(beforeKept, inputs.associate { it.uri to dao.keptFor(it.uri.toString()) })
                 phase("sort_similarity_verified")
                 verifyGalleryComparison(instrumentation, scenario, device, dao, directory, inputs,
-                    a, b, exactGroup, normalMode, exactMode, visualMode, normalProgress, beforeExact,
+                    visualGroup, exactGroup, normalMode, exactMode, visualMode, normalProgress, beforeExact,
                     beforeVisual, ::node, ::capture, ::shownPhoto,
                     { block -> holdReference(block = block) }, ::pixelDistance, phase)
                 assertEquals(beforeKept, inputs.associate { it.uri to dao.keptFor(it.uri.toString()) })
@@ -1308,20 +1325,26 @@ class SimilarityDeviceTest {
     private suspend fun verifyGalleryComparison(
         instrumentation: android.app.Instrumentation, scenario: ActivityScenario<MainActivity>,
         device: UiDevice, dao: OrganizerDao, directory: String, inputs: List<GalleryPhoto>,
-        a: Uri, b: Uri, exactGroup: SimilarityGroup,
+        visualGroup: SimilarityGroup, exactGroup: SimilarityGroup,
         normalMode: String, exactMode: String, visualMode: String,
         normalProgress: SortProgress?, beforeExact: SortProgress?, beforeVisual: SortProgress?,
         node: (String) -> androidx.test.uiautomator.UiObject2, capture: (String) -> Unit,
         shownPhoto: (List<Uri>, String) -> Uri, holdReference: (() -> Unit) -> Unit,
         pixelDistance: (List<Int>, List<Int>) -> Double, phase: (String) -> Unit
     ) {
-        // Independent gallery A/B is reachable from Home and does
-        // not inherit the current Sort scope, Keep or pending rules.
+        // The real Home route admits only scanned visual/similar groups.
+        // Existing local classifications remain inspectable, excluded sources
+        // do not enter the scan, and the Sort cursor is independent.
+        val a = visualGroup.photos[0].uri
+        val b = visualGroup.photos[1].uri
+        val referenceLabel = "B · reference 1/${visualGroup.photos.size - 1}"
+        val aPhoto = inputs.single { it.uri == a }
         requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 8_000)).click()
         node("SwipePhotoCleaner")
+        phase("whole_gallery_scan_start")
         findVisibleListNode(device, "homeList", By.res("homeCompare"), "Home Compare photos").click()
-        node("Inspect and choose local decisions")
-        val aPhoto = inputs.single { it.uri == a }
+        requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 15_000))
+        selectComparisonAlbum(device, aPhoto)
         val pendingA = PendingDecision(a.toString(), null, "trash", aPhoto.path,
             aPhoto.volume, aPhoto.name, aPhoto.captureMs, aPhoto.modifiedMs, sourceSize = aPhoto.size, sourceGeneration = aPhoto.generation,
                 sourceVersion = aPhoto.databaseVersion, sourceAddedGeneration = aPhoto.addedGeneration)
@@ -1333,10 +1356,22 @@ class SimilarityDeviceTest {
             dao.savePending(pendingA)
             dao.markKept(keptB)
             dao.addExclusion(excluded)
-            val field = requireNotNull(device.wait(Until.findObject(By.res("galleryCompareSearch")), 15_000))
-            field.text = directory.trimEnd('/').substringAfterLast('/')
-            // Opening the actual photo viewer must not classify or select it.
-            requireNotNull(device.wait(Until.findObject(By.res("galleryComparePreview:$a")), 15_000)).click()
+            node("Not enough photos to compare.")
+            assertFalse(device.hasObject(By.res("similarityCompare:${visualGroup.id}")))
+            capture("gallery-compare-excluded")
+            assertEquals(pendingA, dao.pendingFor(a.toString()))
+            assertNull(dao.keptFor(a.toString()))
+            dao.removeExclusion(excluded)
+            node("Related photos only. Compare before choosing.")
+            phase("whole_gallery_scan_results")
+            val groupTag = "similarityCompare:${visualGroup.id}"
+            findVisibleListNode(device, "similarityResultsList", By.res(groupTag), "Scoped visual group")
+            assertFalse(device.hasObject(By.res("similarityCompare:${exactGroup.id}")))
+            assertFalse(device.hasObject(By.res("galleryCompareGrid")))
+            assertFalse(device.hasObject(By.text("Sort group")))
+            // Opening a real grouped thumbnail is read-only.
+            findVisibleListNode(device, "similarityResultsList",
+                By.res("similarityPreview:${visualGroup.id}:$a"), "Related photo preview").click()
             requireNotNull(device.wait(Until.findObject(By.res("galleryPhotoPreview")), 15_000))
             node(aPhoto.name)
             scenario.moveToState(Lifecycle.State.CREATED)
@@ -1349,31 +1384,20 @@ class SimilarityDeviceTest {
             node("Done").click()
             assertTrue(device.wait(Until.gone(By.text("Photo information")), 8_000) == true)
             clickNavigateBack(device)
-            node("0/2 selected · ${inputs.size} photos")
-            val aNode = requireNotNull(device.wait(Until.findObject(By.res("galleryComparePhoto:$a")), 15_000))
-            aNode.click()
-            node("1/2 selected · ${inputs.size} photos")
-            node("A · ${aPhoto.name}")
-            assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(false)), 5_000) == true)
-            requireNotNull(device.wait(Until.findObject(By.res("galleryComparePhoto:$b")), 15_000)).click()
-            // Observe the completed native selection before capturing
-            // the evidence, not the earlier one-photo rendered frame.
-            node("2/2 selected · ${inputs.size} photos")
-            node("A · ${aPhoto.name}")
-            node("B · ${inputs.single { it.uri == b }.name}")
-            requireNotNull(device.wait(Until.findObject(By.res("galleryCompareOpen").enabled(true)), 15_000))
+            node("Related photos only. Compare before choosing.")
+            findVisibleListNode(device, "similarityResultsList", By.res(groupTag), "Retained group")
             capture("gallery-compare-selection")
-            requireNotNull(device.wait(Until.findObject(By.res("galleryCompareOpen").enabled(true)), 15_000)).click()
+            findVisibleListNode(device, "similarityResultsList", By.res(groupTag), "Compare related group").click()
             node("A · first photo")
             assertEquals(a, shownPhoto(listOf(a, b), "A · first photo"))
             holdReference {
-                node("B · reference 1/1")
-                assertEquals(b, shownPhoto(listOf(a, b), "B · reference 1/1"))
+                node(referenceLabel)
+                assertEquals(b, shownPhoto(listOf(a, b), referenceLabel))
                 capture("gallery-compare-b")
             }
             node("A · first photo")
             assertEquals(a, shownPhoto(listOf(a, b), "A · first photo"))
-            // Both exact original URIs must have separate side-by-side
+            // Both related original URIs must have separate side-by-side
             // viewports with actual decoded pixels, not just labels.
             node("Side by side").click()
             node("Hold view")
@@ -1400,7 +1424,7 @@ class SimilarityDeviceTest {
                                 }
                                 val leftPixels = panePixels(left)
                                 val rightPixels = panePixels(right)
-                                // Exact-copy fixture: many distinct
+                                // Same visual scene encoded separately: many distinct
                                 // scene colors and matching normalized
                                 // fit samples in both actual panes.
                                 splitRendered = leftPixels.distinct().size >= 8 &&
@@ -1413,7 +1437,7 @@ class SimilarityDeviceTest {
                 if (!splitRendered) SystemClock.sleep(200)
             } while (!splitRendered && SystemClock.uptimeMillis() < splitDeadline)
             if (!splitRendered) runCatching { capture("gallery-compare-split-diagnostic") }
-            assertTrue("Both distinct side-by-side viewports must contain the decoded exact scene", splitRendered)
+            assertTrue("Both distinct side-by-side viewports must contain the decoded related scene", splitRendered)
             phase("gallery_split_pixels_verified")
             capture("gallery-compare-split")
             // Both panes export their own accessibility actions and share the
@@ -1422,36 +1446,11 @@ class SimilarityDeviceTest {
             awaitComparisonAction(instrumentation, "comparisonSplit:B:$b", "Reset zoom", perform = true)
             awaitComparisonAction(instrumentation, "comparisonSplit:A:$a", "Zoom in")
             awaitComparisonAction(instrumentation, "comparisonSplit:B:$b", "Photo information")
-            // Identical bytes have a fully transparent difference
-            // result; switching the overlay off must restore the
-            // existing comparison context without any decision.
-            requireNotNull(device.wait(Until.findObject(By.res("comparisonDifferences")), 10_000)).click()
-            node("No visible differences")
-            requireNotNull(device.wait(Until.findObject(By.res("comparisonDifferences")), 10_000)).click()
-            node("Local decisions only")
             node("Hold view").click()
             node("A · first photo")
             assertEquals(a, shownPhoto(listOf(a, b), "A · first photo"))
             node("A · Actions").click()
             node("Choose photo decisions")
-            requireNotNull(device.wait(Until.findObject(By.text("Excluded source")), 8_000))
-            try {
-                val disabled = awaitNativeAction(device, "confirmComparisonDecision", "Confirm 1", enabled = false)
-                capture("gallery-compare-excluded")
-                assertTrue(device.click(disabled.first, disabled.second))
-                awaitNativeAction(device, "confirmComparisonDecision", "Confirm 1", enabled = false)
-                assertEquals(pendingA, dao.pendingFor(a.toString()))
-                assertNull(dao.keptFor(a.toString()))
-            } catch (failure: AssertionError) {
-                runCatching { capture("comparison-confirm-diagnostic") }
-                throw failure
-            }
-            node("Cancel").click()
-            assertEquals(pendingA, dao.pendingFor(a.toString()))
-            // Remove the test exclusion and explicitly correct A's
-            // existing local queue decision from the comparison.
-            dao.removeExclusion(excluded)
-            node("A · Actions").click()
             node("Pending trash · pending")
             node("Unavailable · old Keep; re-review in Sort")
             val confirm = try {
@@ -1483,30 +1482,23 @@ class SimilarityDeviceTest {
             assertNull(dao.keptFor(a.toString()))
             assertEquals(keptB, dao.keptFor(b.toString()))
             phase("gallery_correction_undo_verified")
-            dao.addExclusion(excluded)
-            // Observe the decoded comparison after the modal disappears,
-            // then exercise real Android Back exactly once.
+            // Back from A/B restores the exact scanned group without
+            // exposing arbitrary choices or rescanning from the full gallery.
             assertEquals(a, shownPhoto(listOf(a, b), "A · first photo"))
-            backTo(device, "Inspect and choose local decisions", "gallery-compare-back-diagnostic") { capture(it) }
-            assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(true)), 8_000) == true)
-            // The separate whole-gallery scan also includes those
-            // classified/excluded photos, but exposes no Sort group.
-            phase("whole_gallery_scan_start")
-            requireNotNull(device.wait(Until.findObject(By.res("galleryCompareSimilar")), 10_000)).click()
-            node("Possible matches only. Compare to inspect; nothing is sorted.")
-            phase("whole_gallery_scan_results")
-            findVisibleListNode(device, "similarityResultsList",
-                By.res("similarityCompare:${exactGroup.id}"), "Exact result Compare A/B").click()
-            assertTrue(shownPhoto(listOf(a, b), "A · first photo") in listOf(a, b))
-            clickNavigateBack(device)
-            assertFalse(device.hasObject(By.text("Sort group")))
-            node("Done").click()
-            // A fresh permission revision on recreation drops the
-            // old selections rather than reusing decoded images.
+            backTo(device, "Related photos only. Compare before choosing.", "gallery-compare-back-diagnostic") { capture(it) }
+            findVisibleListNode(device, "similarityResultsList", By.res(groupTag), "Returned group")
+            findVisibleListNode(device, "similarityResultsList", By.res(groupTag), "Reopen group").click()
+            node("A · first photo")
+            dao.addExclusion(excluded)
+            node("Not enough photos to compare.")
+            assertFalse(device.hasObject(By.res("similarityComparison")))
+            // Recreation clears transient comparison identities. The excluded
+            // group must not return even if the scope resets to all albums.
             phase("gallery_recreate_start")
             scenario.recreate()
-            node("Inspect and choose local decisions")
-            assertTrue(device.wait(Until.hasObject(By.res("galleryCompareOpen").enabled(false)), 15_000) == true)
+            requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 30_000))
+            assertTrue(device.wait(Until.gone(By.res("similarityComparison")), 15_000) == true)
+            assertFalse(device.hasObject(By.res("galleryCompareGrid")))
             assertEquals(normalProgress, dao.progressFor(normalMode))
             assertEquals(beforeExact, dao.progressFor(exactMode))
             assertEquals(beforeVisual, dao.progressFor(visualMode))
@@ -1521,6 +1513,18 @@ class SimilarityDeviceTest {
         }
     }
 
+
+    private fun selectComparisonAlbum(device: UiDevice, photo: GalleryPhoto) {
+        requireNotNull(device.wait(Until.findObject(By.res("galleryCompareAlbums")), 15_000)).click()
+        requireNotNull(device.wait(Until.findObject(By.text("Source albums")), 15_000))
+        val field = requireNotNull(device.wait(Until.findObject(By.res("sourceAlbumSearch")), 15_000))
+        field.text = photo.path.trimEnd('/').substringAfterLast('/')
+        requireNotNull(device.wait(Until.findObject(By.res("sourceAlbumAll")), 15_000)).click()
+        val key = SortScope.folderKey(photo.volume, photo.path)
+        findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbum:$key"), "Exact test source album").click()
+        requireNotNull(device.wait(Until.findObject(By.res("applySourceAlbums").enabled(true)), 15_000)).click()
+        requireNotNull(device.wait(Until.findObject(By.text("1 albums")), 15_000))
+    }
 
     private fun awaitComparisonAction(
         instrumentation: android.app.Instrumentation, tag: String, label: String, perform: Boolean = false

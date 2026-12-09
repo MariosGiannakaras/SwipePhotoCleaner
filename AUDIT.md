@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — native Compare test migration checkpoint
+
+Replaced removed manual-gallery control test paths with actual Home group scan and exact album scope, unique group preview, A/B hold/split/accessibility/zoom, actual queue correction/Undo, exclusion invalidation and recreation. Exact no-difference remains asserted through actual Sort exact group. Deliberately unrelated and geometric-registration fixtures render the same production comparator in a test-only Activity composition, retaining rendered-pixel and status assertions without reintroducing a product route or falsely claiming unrelated groups. Existing capture IDs and actual event markers preserved; new result/exclusion screenshots represent changed states. No runtime evidence yet, source test migration alone does not pass M05/M06.
+
 ## 2026-12-09 — bulk selection refinement
 
 Pair projections use only complete canonical atoms, final scan metadata recheck omits a whole stale set, verified-cover membership uses one HashSet. Pair confirmation displays actual unique covers, preserves choice while inspecting, and legacy explicit Keep neither requires an additional acknowledgment. Priority proposal displays exact affected sets and folder-level Keep/Trash counts with expandable physical names before saving. App-owned synthetic same-folder and overlapping three-way original rehash and native all-trash acknowledgement regressions extended; not run. Existing Room expected-state and consent paths unchanged. Third-party original permission, video provider, compare-route migration, native/visual/pre-CI gate remain open.
