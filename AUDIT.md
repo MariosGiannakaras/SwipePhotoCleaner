@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D22-CI-231-RESULT — integrated functional gate PASS
+
+Actual exact-source CI #231 (48413195810), 32450e9d6ddb8be5b1e040fef7da587d564629f0, all four jobs SUCCESS: ordinary 148694075632 compile/lint and exact 218/218 JVM, 42/42 native; extra 148694075226 31/31; motion 148694075606 1/1 plus display calibration, two-direction release and cold-launch PASS; recovery 148694076008 all nine stages PASS. Zero failures/errors/skips, exact inventories. Official log captures: 88 ordinary + 68 extra + 7 recovery + 5 launch =168, plus 3 brand and 10 release supplemental frames; capture gates PASS, not visual inspection. A05 real provider fixture settled generation 386, added 382, indexed capture and original both 1593642600125, outcome NOT_ELIGIBLE, no scanner request, bytes unchanged. Stale input rejection PASS; actual positive index-correction outcome and Samsung behavior remain unproven. M05/M06 complete for exact candidate and subsequent documentation-only main. Phase 1 complete; Phase 2 active, M07 first unfinished, M08 onward pending. No signed APK.
+
 ## D22-PROVIDER-FIXTURE-DISPATCH — exact candidate
 
 Verified exact Kotlin and shell blobs on 32450e9d6ddb8be5b1e040fef7da587d564629f0, identical affected native test identity, preserved executable shell mode and bounded synthetic trace. Static review of changed shell lines only; no local bash execution or Android test. Preflight ci-emulator 2 ahead/0 behind with four changed paths, no open PRs, active or queued runs. Nonforce expected-head update succeeded; branch read verified exact candidate. Screenshots run #231 (48413195810) observed in_progress; conclusion pending. Fresh compile and integrated validation pending. No APK.
