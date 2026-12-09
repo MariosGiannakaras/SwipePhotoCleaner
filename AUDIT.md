@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — foreign original-byte fixture checkpoint
+
+Separate synthetic fixture UID writes deterministic JPEGs with equal-size but different GPS metadata, plus two copies of its existing synthetic MP4. Fixture returns source digest/length independently of app reader. Native test requires fresh denied original access to skip GPS originals, explicit grant to match exact original digests, rejects metadata-only false duplicate, verifies image/video exact plan and unchanged bytes. No location extraction by app, no new dependency, no real media. Test is source-only; actual grant/deny/video evidence and external revoke still pending, D21-01 remains OPEN.
+
 ## 2026-12-09 — native duplicate and exclusion regression expansion
 
 Existing grouped native method now drives real folder priority and per-file Keep/Trash, asserts exact Room membership, disallows no-kept canonical plans, verifies active batch and atomic Undo plus untouched originals. Exclusion picker test drives live three-state rules then retains prior Settings/subtree/recreation/media oracles. Two official extra-lane captures added (148 connected, 160 total with recovery/motion; native method count unchanged), focused changed-surface frames. Host inventory and actual Android execution pending. No new release or gate pass.

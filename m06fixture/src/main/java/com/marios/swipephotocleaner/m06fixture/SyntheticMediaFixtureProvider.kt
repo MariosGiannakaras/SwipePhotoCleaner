@@ -5,6 +5,10 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.media.ExifInterface
+import java.io.File
+import java.security.MessageDigest
+import java.security.DigestInputStream
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
@@ -51,6 +55,49 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
                     throw failure
                 }
             }
+            "createOriginalDuplicate" -> {
+                // Only two deterministic synthetic metadata variants are
+                // accepted. No caller-supplied location or real photo bytes.
+                require(arg == "a" || arg == "b")
+                val temporary = File.createTempFile("spc-original-", ".jpg", requireNotNull(context).cacheDir)
+                val bytes = try {
+                    val bitmap = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+                    try {
+                        bitmap.eraseColor(Color.MAGENTA)
+                        temporary.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
+                    } finally { bitmap.recycle() }
+                    ExifInterface(temporary.absolutePath).apply {
+                        setAttribute(ExifInterface.TAG_GPS_LATITUDE_REF, "N")
+                        setAttribute(ExifInterface.TAG_GPS_LATITUDE, if (arg == "a") "1/1,0/1,0/1" else "2/1,0/1,0/1")
+                        setAttribute(ExifInterface.TAG_GPS_LONGITUDE_REF, "E")
+                        setAttribute(ExifInterface.TAG_GPS_LONGITUDE, "3/1,0/1,0/1")
+                        saveAttributes()
+                    }
+                    temporary.readBytes()
+                } finally { temporary.delete() }
+                val uri = requireNotNull(resolver.insert(
+                    MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                    ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, "spc_original_${System.nanoTime()}.jpg")
+                        put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/SwipePhotoCleanerExactOriginal/")
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }))
+                try {
+                    requireNotNull(resolver.openOutputStream(uri, "w")).use { it.write(bytes) }
+                    check(resolver.update(uri, ContentValues().apply {
+                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    }, null, null) == 1)
+                    Bundle().apply {
+                        putString("uri", uri.toString())
+                        putLong("size", bytes.size.toLong())
+                        putString("sha256", MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) })
+                    }
+                } catch (failure: Exception) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    throw failure
+                }
+            }
             "createVideo" -> {
                 val uri = requireNotNull(resolver.insert(
                     MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
@@ -65,15 +112,20 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
                     }
                 )) { "Fixture app cannot create synthetic MP4" }
                 try {
-                    requireNotNull(context).assets.open("synthetic_clip.mp4").use { input ->
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    val length = requireNotNull(context).assets.open("synthetic_clip.mp4").use { input ->
                         requireNotNull(resolver.openOutputStream(uri, "w")).use { output ->
-                            input.copyTo(output)
+                            DigestInputStream(input, digest).copyTo(output)
                         }
                     }
                     check(resolver.update(uri, ContentValues().apply {
                         put(MediaStore.MediaColumns.IS_PENDING, 0)
                     }, null, null) == 1)
-                    Bundle().apply { putString("uri", uri.toString()) }
+                    Bundle().apply {
+                        putString("uri", uri.toString())
+                        putLong("size", length)
+                        putString("sha256", digest.digest().joinToString("") { "%02x".format(it) })
+                    }
                 } catch (failure: Exception) {
                     runCatching { resolver.delete(uri, null, null) }
                     throw failure

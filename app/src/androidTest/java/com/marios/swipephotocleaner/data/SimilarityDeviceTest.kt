@@ -42,6 +42,72 @@ import java.io.ByteArrayOutputStream
 
 @RunWith(AndroidJUnit4::class)
 class SimilarityDeviceTest {
+    /** Separate-UID originals with actual synthetic GPS metadata and MP4.
+     * The fixture supplies the digest of the bytes it wrote, independently
+     * of the app's original-byte reader. No private media or real location. */
+    private suspend fun verifyForeignOriginalDuplicates(context: android.content.Context) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val resolver = context.contentResolver
+        val fixture = Uri.parse("content://com.marios.swipephotocleaner.m06fixture")
+        val created = linkedMapOf<Uri, Pair<Long, String>>()
+        fun create(method: String, variant: String? = null): Uri {
+            val result = requireNotNull(resolver.call(fixture, method, variant, null))
+            val uri = Uri.parse(requireNotNull(result.getString("uri")))
+            created[uri] = result.getLong("size") to requireNotNull(result.getString("sha256"))
+            return uri
+        }
+        try {
+            val a = create("createOriginalDuplicate", "a")
+            val copy = create("createOriginalDuplicate", "a")
+            val metadataOnly = create("createOriginalDuplicate", "b")
+            val video = create("createVideo")
+            val videoCopy = create("createVideo")
+            assertEquals(created.getValue(a), created.getValue(copy))
+            assertEquals(created.getValue(a).first, created.getValue(metadataOnly).first)
+            assertNotEquals(created.getValue(a).second, created.getValue(metadataOnly).second)
+            assertEquals(created.getValue(video), created.getValue(videoCopy))
+            val catalog = MediaCatalog(context)
+            val photoInput = catalog.loadPhotos().filter { it.uri in setOf(a, copy, metadataOnly) }
+            val videoInput = catalog.loadVideos().filter { it.uri in setOf(video, videoCopy) }
+            assertEquals(3, photoInput.size)
+            assertEquals(2, videoInput.size)
+            assertEquals("Fresh CI app must not be pre-granted original access",
+                android.content.pm.PackageManager.PERMISSION_DENIED,
+                context.checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION))
+            for (photo in photoInput) assertNull("Foreign original must not be replaced by redacted bytes",
+                hashOriginalMedia(resolver, photo))
+            val denied = scanDuplicateFolders(context, photoInput) { _, _ -> }
+            assertTrue(denied.groups.isEmpty())
+            assertEquals(3, denied.skipped)
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_MEDIA_LOCATION)
+            assertEquals(android.content.pm.PackageManager.PERMISSION_GRANTED,
+                context.checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION))
+            val input = photoInput + videoInput
+            for (media in input) {
+                val expected = created.getValue(media.uri)
+                assertEquals(expected.first, media.size)
+                assertEquals(expected.second, hashOriginalMedia(resolver, media))
+            }
+            val scanned = scanDuplicateFolders(context, input) { _, _ -> }
+            assertEquals(0, scanned.skipped)
+            val sets = exactDuplicateSets(scanned.groups)
+            assertEquals(setOf(setOf(a, copy), setOf(video, videoCopy)),
+                sets.map { it.copies.map { media -> media.uri }.toSet() }.toSet())
+            val plan = DuplicateKeepPlan(sets, setOf(a.toString(), video.toString()))
+            assertTrue(verifyExactDuplicatePlan(resolver, plan))
+            val visuallyEqualButDifferent = ExactDuplicateSet(photoInput.filter { it.uri in setOf(a, metadataOnly) })
+            assertFalse(verifyExactDuplicatePlan(resolver,
+                DuplicateKeepPlan(listOf(visuallyEqualButDifferent), setOf(a.toString()))))
+            for (media in input) assertEquals(created.getValue(media.uri).second, hashOriginalMedia(resolver, media))
+            android.util.Log.i("SPC_SIMILARITY", "foreign_original_denied_granted_metadata_video_verified")
+        } finally {
+            for (uri in created.keys) {
+                val cleaned = requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null))
+                assertEquals(1, cleaned.getInt("deleted"))
+            }
+        }
+    }
+
     /** Native provider regression on disposable, app-owned originals.
      * Exact scan does not decode an image or load the AI model. */
     private suspend fun verifyBurstAndFolderDuplicates(context: android.content.Context) {
@@ -359,7 +425,7 @@ class SimilarityDeviceTest {
         val context = instrumentation.targetContext
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_IMAGES)
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_MEDIA_VIDEO)
-        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_MEDIA_LOCATION)
+        verifyForeignOriginalDuplicates(context)
         verifyBurstAndFolderDuplicates(context)
         phase("burst_and_duplicate_provider_verified")
         val resolver = context.contentResolver
