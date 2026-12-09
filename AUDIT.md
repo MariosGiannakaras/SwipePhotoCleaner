@@ -1,12 +1,16 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PENDING
-WHOLE_APP_REAUDIT: PENDING
+AUDIT_STATUS: PASS
+WHOLE_APP_REAUDIT: VERIFIED
 OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: PASS
-VISUAL_EVIDENCE: PASS
-REGRESSION_EVIDENCE: PASS
-AUDITED_SOURCE_COMMIT: PENDING
+RUNTIME_EVIDENCE: VERIFIED
+VISUAL_EVIDENCE: VERIFIED
+REGRESSION_EVIDENCE: VERIFIED
+AUDITED_SOURCE_COMMIT: f4abad07f0a9792cc77dd8d6e4b467d1739bbc5f
+
+## 2026-12-09 — independent Phase 3 sign-off, v0.1.17
+
+[Fresh whole-app re-audit and exact source coverage](docs/whole-app-reaudit-v0.1.17.md): 63 Kotlin files, 18 resource XML, manifest and three notice assets at the tested SHA, fresh owner/guard and critical state-transition review, detailed adversarial chains, findings and residual uncertainty. All actual #225 native/JVM/recovery and 174 visual evidence reconciled. D21-01/02 resolved, no actionable blocking findings; fixture-only dark contrast limitation and unverified physical device/provider races disclosed. M09/M10 complete. No changes to tested inputs; gate directives unique and verified. Version/baseline preflight documented. Phase 4 signed build/install/upgrade and publication remain pending.
 
 ## 2026-12-09 — #225 integrated runtime and full visual reconciliation
 

@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-09 Phase 3 PASS, Phase 4/4, 10/12.** Independent fresh [v0.1.17 whole-app re-audit](docs/whole-app-reaudit-v0.1.17.md) on exact #225 source `f4abad07f0a9792cc77dd8d6e4b467d1739bbc5f`: all 63 Kotlin, 18 resource XML, manifest and three notices fetched/reviewed by owner, cross-mode causal/adversarial matrix and findings recorded. 217 JVM, 74 connected, nine recovery, all 174 actual visuals, original permission/metadata/video and independent motion PASS; D21-01/02 closed, no actionable blocking findings. Fixture-only dark component contrast and real device/provider/performance limitations documented. M09/M10 closed; audit directives VERIFIED/PASS. Fresh version preflight code18/v0.1.17, no existing tag, actual code17/v0.1.16 schema14 baseline, pinned prior APK hash and successful #20 verified. Next M11 deliberate nonforce ci-release advance of exact audited current main, actual signed build/install/upgrade/publication verification. M12 only after verified release assets. No dependency change, no APK yet. User action: None required.
+
 **ACTIVE — 2026-12-09 #225 integrated and visual gates complete, Phase 3/4, 8/12.** Exact source `f4abad07f0a9792cc77dd8d6e4b467d1739bbc5f`; all four jobs SUCCESS, 217/217 JVM, 74/74 connected exact inventories, nine recovery PASS, foreign original metadata/video and external revoke/restore PASS, independent launch and two-direction motion PASS. Decoded and visually reviewed all 174 actual frames (86+63+7+5 official, 13 temporal supplements); #224 corrections verified, no actionable product visual finding confirmed; direct dark difference component fixture contrast limitation explicitly documented. M06–M08 complete, D21-01/02 closed. AUDIT_STATUS and WHOLE_APP_REAUDIT remain PENDING until fresh entire-source independent post-CI review with exact source inventory and chained evidence. M09 first unfinished; no APK/release branch/dependencies. User action: None required.
 
 **ACTIVE — 2026-12-09 #225 current-source M05 PASS, Phase 1/4, 5/12.** [Screenshots #225](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/48290878589), exact candidate `f4abad07f0a9792cc77dd8d6e4b467d1739bbc5f`, primary job 148257715572: host suites, compile app/unit/instrumented Kotlin and lint, actual merged release manifest, compiled AndroidJUnit signatures and exact JVM inventory 217/217 (zero failures/errors/skips/missing/unexpected/duplicates, integrity PASS) confirmed successful in Jobs API. Main compared against candidate; only STATUS.md differs. M05 closes on current source. Four lanes remain in progress; Android runtime, recovery, motion and visual evidence not yet complete. M06 first unfinished; retrieve all terminal lanes and logs before visual/fresh whole-app audit or further correction. No new dispatch or APK, no dependencies. User action: None required.
@@ -951,8 +953,8 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
 | M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
 | M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
 | M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
