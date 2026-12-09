@@ -6884,6 +6884,25 @@ class MediaStoreDeviceTest {
                 }
                 assertNotNull("Reviewed alias must be visible after recreation",
                     device.wait(Until.findObject(By.text("Alias: Preview alias · pictures/previewleft/")), 8_000))
+                scenario.onActivity { activity ->
+                    val session = androidx.lifecycle.ViewModelProvider(activity)[OrganizerViewModel::class.java].configTransfer
+                    session.importReviewed { _, _ -> error("synthetic dispatcher failure before submission") }
+                    assertFalse(session.busy)
+                    assertNotNull(session.preview)
+                    assertEquals("Unable to start import. Check Settings before retrying.", session.message)
+                    // A late duplicate completion from a rejected attempt must
+                    // not clear a newly submitted review.
+                    var late: ((com.marios.swipephotocleaner.ui.ConfigImportCompletion?) -> Unit)? = null
+                    session.importReviewed { _, done -> late = done; done(null) }
+                    assertFalse(session.busy)
+                    session.importReviewed { _, done ->
+                        requireNotNull(late)(null)
+                        assertTrue(session.busy)
+                        done(null)
+                    }
+                    assertFalse(session.busy)
+                    assertNotNull(session.preview)
+                }
                 requireNotNull(device.wait(Until.findObject(By.text("Cancel")), 8_000)).click()
                 assertNotNull(device.wait(Until.findObject(By.text("Configuration backup")), 8_000))
                 assertEquals(priorAppearance, AppearancePreferences.read(context))

@@ -11,6 +11,14 @@ class OrganizerThemeTest {
         assertEquals(Appearance.SYSTEM, Appearance.fromPreference(null))
         assertEquals(Appearance.SYSTEM, Appearance.fromPreference("invalid"))
         Appearance.entries.forEach { assertEquals(it, Appearance.fromPreference(it.name)) }
+        val rows = com.marios.swipephotocleaner.data.ConfigImportResult(1, 2, 3)
+        val complete = ConfigImportCompletion(rows, true)
+        val partial = ConfigImportCompletion(rows, false)
+        assertEquals("Configuration imported", complete.notificationSummary)
+        assertEquals("Added 1 pairs, 2 rules and 3 aliases.", complete.message)
+        assertEquals("Folder settings imported · appearance not confirmed", partial.notificationSummary)
+        assertTrue(partial.message.startsWith(complete.message))
+        assertTrue(partial.message.contains("Appearance could not be confirmed as saved"))
     }
 
     @Test fun keyTextAndActionPairsMeetNormalTextContrast() {

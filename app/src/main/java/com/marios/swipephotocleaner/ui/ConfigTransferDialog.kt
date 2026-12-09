@@ -19,6 +19,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
+/** Room merge and preference persistence have different storage owners. */
+internal data class ConfigImportCompletion(val rows: ConfigImportResult, val appearanceSaved: Boolean) {
+    val notificationSummary: String get() = if (appearanceSaved) "Configuration imported"
+        else "Folder settings imported · appearance not confirmed"
+    val message: String get() = "Added ${rows.pairs} pairs, ${rows.exclusions} rules and ${rows.aliases} aliases." +
+        if (appearanceSaved) "" else " Appearance could not be confirmed as saved. Check Settings."
+}
+
 /** Main-thread session owned by the Activity ViewModel. Rotation and a
  * transiently unmounted Settings surface must not cancel document I/O or
  * discard a reviewed import. No URI/grant or preview is persisted on disk. */
@@ -127,17 +135,31 @@ internal class ConfigTransferSession(private val context: android.content.Contex
         }
     }
 
-    fun importReviewed(onImport: (OrganizerConfig, (ConfigImportResult?) -> Unit) -> Unit) {
+    private var importGeneration = 0L
+
+    fun importReviewed(onImport: (OrganizerConfig, (ConfigImportCompletion?) -> Unit) -> Unit) {
         if (busy || !visible) return
         val incoming = preview ?: return
+        val token = ++importGeneration
         running = true
         message = null
-        onImport(incoming) { result ->
-            running = false
-            if (result != null) {
-                message = "Added ${result.pairs} pairs, ${result.exclusions} rules and ${result.aliases} aliases."
-                preview = null
-            } else message = "Import not saved."
+        try {
+            onImport(incoming) result@{ result ->
+                if (token != importGeneration || !running || preview !== incoming) return@result
+                running = false
+                if (result != null) {
+                    message = result.message
+                    preview = null
+                } else message = "Import not saved."
+            }
+        } catch (cancelled: CancellationException) {
+            if (token == importGeneration) running = false
+            throw cancelled
+        } catch (_: Exception) {
+            if (token == importGeneration && running) {
+                running = false
+                message = "Unable to start import. Check Settings before retrying."
+            }
         }
     }
 }
@@ -146,7 +168,7 @@ internal class ConfigTransferSession(private val context: android.content.Contex
 @Composable
 internal fun ConfigTransferDialog(session: ConfigTransferSession,
     onExport: () -> Unit, onRead: () -> Unit,
-    onImport: (OrganizerConfig, (ConfigImportResult?) -> Unit) -> Unit) {
+    onImport: (OrganizerConfig, (ConfigImportCompletion?) -> Unit) -> Unit) {
     val busy = session.busy
     val preview = session.preview
     AlertDialog(onDismissRequest = session::close,

@@ -30,6 +30,11 @@ internal object AppearancePreferences {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putString(KEY, appearance.name).apply()
     }
+
+    /** Explicit configuration import checks durable preference persistence on IO. */
+    fun writeChecked(context: Context, appearance: Appearance): Boolean =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putString(KEY, appearance.name).commit()
 }
 
 internal val LocalOrganizerDark = staticCompositionLocalOf { false }

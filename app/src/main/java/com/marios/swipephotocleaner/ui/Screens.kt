@@ -112,7 +112,6 @@ import androidx.activity.compose.BackHandler
 import com.marios.swipephotocleaner.data.BatchReceipt
 import com.marios.swipephotocleaner.data.OperationReceipt
 import com.marios.swipephotocleaner.data.OrganizerConfig
-import com.marios.swipephotocleaner.data.ConfigImportResult
 import com.marios.swipephotocleaner.data.ExcludedFolder
 import com.marios.swipephotocleaner.data.asFolderRules
 import androidx.compose.material.icons.filled.Add
@@ -837,7 +836,7 @@ internal fun SettingsScreen(
     onExportConfiguration: (OrganizerConfig) -> Unit,
     onReadConfiguration: () -> Unit,
     history: List<OperationReceipt> = emptyList(),
-    onImportConfiguration: (OrganizerConfig, (ConfigImportResult?) -> Unit) -> Unit = { _, done -> done(null) },
+    onImportConfiguration: (OrganizerConfig, (ConfigImportCompletion?) -> Unit) -> Unit = { _, done -> done(null) },
     mediaManagementSupported: Boolean = false,
     mediaManagementGranted: Boolean = false,
     onManageMedia: () -> Unit = {}

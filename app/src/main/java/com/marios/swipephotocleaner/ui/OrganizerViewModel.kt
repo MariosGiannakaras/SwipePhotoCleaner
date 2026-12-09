@@ -29,7 +29,6 @@ import com.marios.swipephotocleaner.core.ConsentBatch
 import com.marios.swipephotocleaner.core.ConsentRow
 import com.marios.swipephotocleaner.data.AppDatabase
 import com.marios.swipephotocleaner.data.OrganizerConfig
-import com.marios.swipephotocleaner.data.ConfigImportResult
 import com.marios.swipephotocleaner.data.ExcludedFolder
 import com.marios.swipephotocleaner.data.asFolderRules
 import com.marios.swipephotocleaner.data.FolderPair
@@ -1105,19 +1104,32 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun importConfiguration(config: OrganizerConfig, onResult: (ConfigImportResult?) -> Unit) {
+    internal fun importConfiguration(config: OrganizerConfig, onResult: (ConfigImportCompletion?) -> Unit) {
         viewModelScope.launch {
-            val result = notifiedOperation(getApplication<Application>(), "Importing configuration", { result: ConfigImportResult? -> if (result == null) "Import not saved" else "Configuration imported" }) {
-            try {
-                queueLock.withLock {
-                    if (_working.value || _pairSaving.value || _reviewEditing.value) null
-                    else dao.importConfiguration(config)
-                }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { null }
+            val context = getApplication<Application>()
+            val result = notifiedOperation(context, "Importing configuration",
+                { result: ConfigImportCompletion? -> result?.notificationSummary ?: "Import not saved" }) {
+                val choice = Appearance.entries.firstOrNull { it.name == config.appearance }
+                    ?: return@notifiedOperation null
+                val rows = try {
+                    queueLock.withLock {
+                        if (_working.value || _pairSaving.value || _reviewEditing.value) null
+                        else dao.importConfiguration(config)
+                    }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { null }
+                if (rows == null) return@notifiedOperation null
+                // Room has committed. A separate preference failure must not
+                // imply that the additive rows rolled back or leave the dialog busy.
+                val saved = try {
+                    withContext(Dispatchers.IO) { AppearancePreferences.writeChecked(context, choice) }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { false }
+                if (saved) appearance = choice
+                ConfigImportCompletion(rows, saved)
             }
             if (result == null) report("Configuration could not be imported. Existing data remains.")
-            else setAppearance(Appearance.valueOf(config.appearance))
+            else if (!result.appearanceSaved) report(result.message)
             onResult(result)
         }
     }

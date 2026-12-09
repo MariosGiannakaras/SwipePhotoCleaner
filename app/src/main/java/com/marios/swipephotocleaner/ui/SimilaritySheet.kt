@@ -304,7 +304,11 @@ internal fun SimilaritySheet(
         val frozen = photos.toList()
         matchScan.start(jobScope, matchKey, SimilarityProgress("Checking photos", 0, frozen.size)) { update ->
             notifiedOperation(app, "Comparing photos", { result: SimilarityResult ->
-                "${result.groups.count { it.kind in listOf(SimilarityKind.VISUAL, SimilarityKind.SIMILAR) }} related groups · ${result.skipped} photos not fully checked"
+                val groupSummary = if (compareOnly)
+                    "${result.groups.count { it.kind in listOf(SimilarityKind.VISUAL, SimilarityKind.SIMILAR) }} related groups"
+                    else "${result.groups.size} match groups"
+                "$groupSummary · ${result.skipped} photos not fully checked" +
+                    if (result.aiUnavailable) " · AI incomplete" else ""
             }) { notice ->
                 SimilarityScanner(app).scan(frozen) { progress ->
                     update(progress)
