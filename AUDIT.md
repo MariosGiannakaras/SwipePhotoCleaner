@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — duplicate category count and presentation boundary
+
+Source audit of Sort/standalone shared results: the old "Duplicates by folder" category displayed pair projections as its count, so same-folder-only duplicates counted zero, three-way groups inflated counts, and >32-folder results omitted the count entirely. The approved canonical By-file/By-folder scope now uses one compact "Duplicates" label with the number of verified exact content sets in every mode; no pair enumeration until By folder is selected. Existing native method checks the same exact group count in both presentations (two sets/one pair) and retains all action/byte assertions. Source inventory: 148 unique connected IDs, 62 unique extra IDs; prior test method counts unchanged. Native/visual execution NOT_RUN; no permission/data mutation change.
+
 ## 2026-12-09 — D21-02 late similarity membership (HIGH, source corrected)
 
 Pre-CI source audit traced exact/visual/similar group publication through final provider identity check, retained preview, contextual correction and Sort. Dedicated duplicate scanner already withholds a complete stale exact set, but SimilarityScanner previously filtered changed members out of a group while retaining its original exactSets/quality. A late missing member could therefore display a silently narrowed group with stale exact-copy metadata; subsequent actions recheck selected sources but cannot restore the original group boundary. Now withhold the entire affected group, count all withheld members as skipped, retain unaffected groups and their original atoms. Extended the existing grouped JVM method to cover a changed member of a mixed group containing a three-copy exact atom, unaffected exact/semantic groups, unchanged input and empty result. No test identity/count change; source inspection only, JVM/native execution NOT_RUN. D21-01 remains OPEN; pre-CI audit not yet complete.

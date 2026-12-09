@@ -164,8 +164,8 @@ internal fun SimilaritySheet(
     val duplicateFileListState = rememberLazyListState()
     var duplicateAnchor by remember(duplicateResult) { mutableStateOf<DuplicateAlbum?>(null) }
     val chooseDuplicateAlbum = duplicateSourceAlbums.size > 32
-    val duplicatePairs = remember(duplicateResult, duplicateAnchor) {
-        if (chooseDuplicateAlbum && duplicateAnchor == null) emptyList()
+    val duplicatePairs = remember(duplicateResult, duplicateAnchor, duplicateByFile) {
+        if (duplicateByFile || (chooseDuplicateAlbum && duplicateAnchor == null)) emptyList()
         else duplicateFolderPairs(duplicateResult?.groups.orEmpty(), duplicateAnchor)
     }
     // Keep the pair-list scroll anchor while the full-screen preview or decision dialog is open.
@@ -295,7 +295,7 @@ internal fun SimilaritySheet(
                         modifier = Modifier.testTag("similarityCategory:BURST"), label = { Text("Burst shots (${bursts.size})") })
                     FilterChip(selected = kind == SimilarityKind.DUPLICATE_FOLDERS,
                         onClick = { kind = SimilarityKind.DUPLICATE_FOLDERS }, modifier = Modifier.testTag("similarityCategory:DUPLICATE_FOLDERS"),
-                        label = { Text("Duplicates by folder" + if (duplicateResult != null && !chooseDuplicateAlbum) " (${duplicatePairs.size})" else "") })
+                        label = { Text(SimilarityKind.DUPLICATE_FOLDERS.label + if (duplicateResult != null) " (${duplicateSets.size})" else "") })
                 }
             }
             if (kind == SimilarityKind.BURST) {
@@ -336,13 +336,13 @@ internal fun SimilaritySheet(
                     categories.forEach { category ->
                         val count = when (category) {
                             SimilarityKind.BURST -> bursts.size
-                            SimilarityKind.DUPLICATE_FOLDERS -> duplicatePairs.size
+                            SimilarityKind.DUPLICATE_FOLDERS -> duplicateSets.size
                             else -> current.groups.count { it.kind == category }
                         }
                         FilterChip(selected = kind == category, onClick = { kind = category },
                             modifier = Modifier.testTag("similarityCategory:${category.name}"),
                             label = { Text(category.label +
-                                if (category == SimilarityKind.DUPLICATE_FOLDERS && (duplicateResult == null || chooseDuplicateAlbum)) "" else " ($count)") })
+                                if (category == SimilarityKind.DUPLICATE_FOLDERS && duplicateResult == null) "" else " ($count)") })
                     }
                 }
                 if (current.skipped > 0) Text("${current.skipped} photos could not be fully checked.",

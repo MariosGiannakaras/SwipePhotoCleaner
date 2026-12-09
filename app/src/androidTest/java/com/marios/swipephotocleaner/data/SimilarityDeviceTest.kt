@@ -306,13 +306,15 @@ class SimilarityDeviceTest {
                 requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 30_000)).click()
                 openPair(second)
                 tap("sortSimilarPhotos", "Find similar")
-                tap("similarityCategory:DUPLICATE_FOLDERS", "Duplicates by folder")
+                tap("similarityCategory:DUPLICATE_FOLDERS", "Duplicates")
                 node("2 groups · 4 copies")
+                awaitNativeAction(device, "similarityCategory:DUPLICATE_FOLDERS", "Duplicates (2)", enabled = true)
                 val firstCover = duplicatePair.exactSets.first().minByOrNull { it.uri.toString() }!!
                 findVisibleListNode(device, "duplicateFileList", By.res("duplicateFile:${firstCover.uri}"), "One exact file cover")
                 capture("similarity-duplicate-files")
                 tap("duplicateByFolder", "By folder")
                 node("2 matching files · 4 copies")
+                awaitNativeAction(device, "similarityCategory:DUPLICATE_FOLDERS", "Duplicates (2)", enabled = true)
                 capture("similarity-duplicate-folders")
                 val choices = listOf(
                     (true to false) to "Keep first folder",
@@ -974,7 +976,7 @@ class SimilarityDeviceTest {
                     similarityAction("similarityCategory:${category.name}", "${category.label} ($count)", click = false)
                 }
                 similarityAction("similarityCategory:BURST", "Burst shots (0)", click = false)
-                similarityAction("similarityCategory:DUPLICATE_FOLDERS", "Duplicates by folder", click = false)
+                similarityAction("similarityCategory:DUPLICATE_FOLDERS", "Duplicates", click = false)
             } catch (failure: Throwable) {
                 runCatching { capture("similarity-results-transition-diagnostic") }
                 throw failure

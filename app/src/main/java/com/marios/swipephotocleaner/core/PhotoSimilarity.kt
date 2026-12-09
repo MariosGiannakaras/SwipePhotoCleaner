@@ -4,7 +4,7 @@ import kotlin.math.*
 
 enum class SimilarityKind(val label: String) {
     EXACT("Exact files"), VISUAL("Visual duplicates"), SIMILAR("Similar shots"),
-    BURST("Burst shots"), DUPLICATE_FOLDERS("Duplicates by folder")
+    BURST("Burst shots"), DUPLICATE_FOLDERS("Duplicates")
 }
 
 /** Independently implemented DCT perceptual hash (not cryptographic identity). */
