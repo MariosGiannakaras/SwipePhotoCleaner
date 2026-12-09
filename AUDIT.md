@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D22-V231-REMEDIATION-DISPATCH — exact candidate
+
+V231-01/02/03 source remediation verified statically on exact eight changed Kotlin blobs; unchanged @Test method inventories in affected files (55 + 1 native, 2 JVM), matched Settings state producer/consumer tags, singular copy assertions and no duplicate imports in dark component fixture. Exact ci-emulator compare 4 ahead/0 behind with eight Kotlin and two documentation paths, no open PRs, active or queued runs. Nonforce expected-head update succeeded; branch read verified exact candidate aa093aa66d0e2481df7c432a4baf8a8c95b5e3a1, Screenshots #232 (48421879161) in_progress. #231 remains actual complete functional and visual baseline, current exact source requires renewed compile/lint/218 JVM, 74 connected, nine recovery, 168 official visual gates and affected visual recapture inspection. No current-source PASS inferred, no APK.
+
 ## D22-V231-VISUAL-REMEDIATION — source fixes, recapture pending
 
 V231-01/02/03 source corrections: reuse one FolderExclusionStateLabel in picker and Settings, exact inherited vs explicit rule, semantic green/red/amber with icon, label and mixed-branch exceptions; preserve toggle, paths, count, source/destination logic. Existing tree instrumentation now observes five exact tagged Settings states (root with exceptions, included child/nested, inherited siblings). Compare single album and Configuration Import summary/receipt singular/plural corrected, matching existing JVM and Android assertions. Comparator title/info/split labels explicitly use background foreground color; isolated dark Differences fixture now uses production-equivalent Surface and actual window bar flags; no photo transformation or motion thresholds changed. Existing exact test method inventories intended unchanged (218 JVM, 74 connected); fresh compile/runtime and capture review needed. M05/M06/M07 achieved on #231 prior source, reopen exact-source gate on this Kotlin delta; M08 first visual remediation pending after rerun. No APK. Remaining fresh whole-app Phase 3 audit after visual gate.
