@@ -164,6 +164,40 @@ class OrganizerDaoRobolectricTest {
             } finally { MediaBatchRuntime.finish(indexId, "test-only outcome") }
             assertFalse(MediaBatchRuntime.busy.value)
             assertEquals(revision + 1, MediaBatchRuntime.mediaRevision.value)
+            val lateOwner = requireNotNull(MediaBatchRuntime.reserveIndexRefresh())
+            val lateToken = requireNotNull(MediaBatchRuntime.beginIndexRequest(lateOwner))
+            try {
+                assertNull(MediaBatchRuntime.beginIndexRequest(lateOwner))
+                assertNull(MediaBatchRuntime.beginIndexRequest("wrong-owner"))
+                MediaBatchRuntime.finish(lateOwner, "test timeout", success = true)
+                assertTrue(MediaBatchRuntime.busy.value)
+                assertTrue(MediaBatchRuntime.indexCompletionPending.value)
+                assertFalse(requireNotNull(MediaBatchRuntime.result.value).success)
+                assertEquals(revision + 2, MediaBatchRuntime.mediaRevision.value)
+                assertNull(MediaBatchRuntime.reserveIndexRefresh())
+                MediaBatchRuntime.completeIndexRequest(lateOwner, "wrong-token")
+                MediaBatchRuntime.finish(lateOwner, "duplicate finish")
+                assertTrue(MediaBatchRuntime.busy.value)
+                assertEquals(revision + 2, MediaBatchRuntime.mediaRevision.value)
+                MediaBatchRuntime.completeIndexRequest(lateOwner, lateToken)
+                assertFalse(MediaBatchRuntime.busy.value)
+                assertFalse(MediaBatchRuntime.indexCompletionPending.value)
+                assertFalse(requireNotNull(MediaBatchRuntime.result.value).success)
+                assertEquals(revision + 3, MediaBatchRuntime.mediaRevision.value)
+                val nextOwner = requireNotNull(MediaBatchRuntime.reserveIndexRefresh())
+                try {
+                    MediaBatchRuntime.completeIndexRequest(lateOwner, lateToken)
+                    assertTrue(MediaBatchRuntime.busy.value)
+                    val token = requireNotNull(MediaBatchRuntime.beginIndexRequest(nextOwner))
+                    MediaBatchRuntime.completeIndexRequest(nextOwner, token)
+                    assertTrue(MediaBatchRuntime.busy.value)
+                    assertFalse(MediaBatchRuntime.indexCompletionPending.value)
+                } finally { MediaBatchRuntime.finish(nextOwner, "test completed") }
+                assertEquals(revision + 4, MediaBatchRuntime.mediaRevision.value)
+            } finally {
+                MediaBatchRuntime.completeIndexRequest(lateOwner, lateToken)
+                MediaBatchRuntime.finish(lateOwner, "test cleanup")
+            }
         } finally { MediaBatchRuntime.awaitingConsent.value = emptySet() }
         assertEquals(queued, dao.pendingFor(queued.photoUri))
         assertEquals(flight, dao.pendingFor(flight.photoUri))

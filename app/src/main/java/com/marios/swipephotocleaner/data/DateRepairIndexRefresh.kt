@@ -40,7 +40,7 @@ internal class DateRepairIndexRefresh(private val context: Context) {
     private data class IndexedFile(val photo: GalleryPhoto, val absolutePath: String,
         val fileIdentity: FileIdentity)
 
-    suspend fun refresh(row: DateRepairRow, zone: ZoneId,
+    suspend fun refresh(row: DateRepairRow, zone: ZoneId, indexOwner: String? = null,
         stillApproved: () -> Boolean = { true }): IndexRefreshResult =
         withContext(Dispatchers.IO) {
             val expected = indexRefreshTarget(row.assessment, row.xmpIncomplete)
@@ -69,18 +69,34 @@ internal class DateRepairIndexRefresh(private val context: Context) {
                 if (!stillApproved() || !descriptorMatches(before) || indexedFile(photo) != before ||
                     !catalog.matchesCurrent(photo) || !stillApproved())
                     return@withContext IndexRefreshResult.STALE_OR_UNAVAILABLE
-                requested = true
                 // Scanner callbacks are advisory. A timeout does not cancel the OS
-                // request; never replay it automatically or claim no change.
+                // request. The process-wide fence must survive cancellation of
+                // this waiter; a late response releases it but proves no repair.
                 val callback = withTimeoutOrNull(20_000L) {
-                    suspendCancellableCoroutine<Pair<String?, Uri?>> { continuation ->
+                    suspendCancellableCoroutine<Pair<String?, Uri?>?> { continuation ->
+                        if (!continuation.isActive || !stillApproved()) {
+                            if (continuation.isActive) continuation.resume(null)
+                            return@suspendCancellableCoroutine
+                        }
+                        val token = indexOwner?.let(MediaBatchRuntime::beginIndexRequest)
+                        if (indexOwner != null && token == null) {
+                            continuation.resume(null)
+                            return@suspendCancellableCoroutine
+                        }
+                        // Mark before the API call. A synchronous exception after
+                        // possible dispatch cannot prove the OS did not start.
+                        requested = true
                         val delivered = AtomicBoolean(false)
                         MediaScannerConnection.scanFile(context, arrayOf(before.absolutePath), null) { path, uri ->
-                            if (delivered.compareAndSet(false, true) && continuation.isActive)
-                                continuation.resume(path to uri)
+                            if (delivered.compareAndSet(false, true)) {
+                                if (indexOwner != null && token != null)
+                                    MediaBatchRuntime.completeIndexRequest(indexOwner, token)
+                                if (continuation.isActive) continuation.resume(path to uri)
+                            }
                         }
                     }
-                } ?: return@withContext IndexRefreshResult.REQUEST_UNVERIFIED
+                } ?: return@withContext if (requested) IndexRefreshResult.REQUEST_UNVERIFIED
+                    else IndexRefreshResult.STALE_OR_UNAVAILABLE
                 if (callback.first != before.absolutePath || callback.second != photo.uri)
                     return@withContext IndexRefreshResult.REQUEST_UNVERIFIED
                 val after = indexedFile(photo)

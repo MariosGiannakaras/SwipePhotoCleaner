@@ -172,6 +172,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     private val _working = MediaBatchRuntime.busy
     val working = _working.asStateFlow()
     val mediaRevision = MediaBatchRuntime.mediaRevision
+    internal val indexCompletionPending = MediaBatchRuntime.indexCompletionPending
     private val _pairSaving = MutableStateFlow(false)
     val pairSaving = _pairSaving.asStateFlow()
     private val _reviewEditing = MutableStateFlow(false)
@@ -1280,7 +1281,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                                 FolderRules.isExcluded(photo.path, dao.allExclusions().asFolderRules())
                             inFlight = photo
                             val result = if (conflict) IndexRefreshResult.STALE_OR_UNAVAILABLE
-                                else engine.refresh(row, zone, ::live)
+                                else engine.refresh(row, zone, indexOwner = id, stillApproved = ::live)
                             outcome = outcome.record(photo, result)
                             inFlight = null
                             dateRepairSession.updateRefresh(outcome)

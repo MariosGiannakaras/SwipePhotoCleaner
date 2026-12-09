@@ -461,6 +461,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     val storageUsage = rememberStorageUsage(photos, galleryCurrent && anyMediaAccess,
         permissionRefresh, mediaRevision)
     val working by vm.working.collectAsState()
+    val indexCompletionPending by vm.indexCompletionPending.collectAsState()
     val pairSaving by vm.pairSaving.collectAsState()
     val reviewEditing by vm.reviewEditing.collectAsState()
     val reviewBusy = working || reviewEditing
@@ -810,6 +811,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     dateRepairSession, { vm.isGalleryPhotoCurrent(it, permissionRefresh) },
                                     ::refreshGalleryForUser, ::back, ::requestOperationNotifications,
                                     operationBusy = reviewBusy || approvedUris.isNotEmpty() || preparingConsent.isNotEmpty(),
+                                    indexCompletionPending = indexCompletionPending,
                                     onOriginalAccess = ::allowDateOriginalAccess, onManageAccess = ::openAppSettings,
                                     onRefreshIndex = { vm.refreshSelectedDates(it, permissionRefresh) })
                             }

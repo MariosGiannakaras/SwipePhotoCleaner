@@ -25,6 +25,10 @@ internal object MediaBatchRuntime {
     val result = _result.asStateFlow()
     private var ticket: Ticket? = null
     private var activeId: String? = null
+    private var indexOwner: String? = null
+    private var indexRequest: String? = null
+    private val _indexCompletionPending = MutableStateFlow(false)
+    val indexCompletionPending = _indexCompletionPending.asStateFlow()
 
     @Synchronized private fun reserve(uris: Set<String>, trash: Boolean, destination: String?, fingerprints: Map<String, String>): Ticket? {
         if (!ConsentBatch.isWithinLimit(uris.size) || fingerprints.keys != uris ||
@@ -40,7 +44,30 @@ internal object MediaBatchRuntime {
      * index-only work. No service ticket or media write grant is created. */
     @Synchronized fun reserveIndexRefresh(): String? {
         if (awaitingConsent.value.isNotEmpty() || !busy.compareAndSet(false, true)) return null
-        return UUID.randomUUID().toString().also { activeId = it }
+        return UUID.randomUUID().toString().also {
+            activeId = it
+            indexOwner = it
+        }
+    }
+
+    /** Register each scanner request before dispatch. The callback owns its
+     * independent completion token even after the awaiting coroutine expires.
+     * No other provider operation may start while the outcome is unresolved. */
+    @Synchronized fun beginIndexRequest(owner: String): String? {
+        if (activeId != owner || indexOwner != owner || !busy.value ||
+            _indexCompletionPending.value || indexRequest != null ||
+            awaitingConsent.value.isNotEmpty()) return null
+        return UUID.randomUUID().toString().also { indexRequest = it }
+    }
+
+    @Synchronized fun completeIndexRequest(owner: String, request: String) {
+        if (activeId != owner || indexOwner != owner || indexRequest != request) return
+        indexRequest = null
+        if (_indexCompletionPending.value) {
+            // A late callback acknowledges completion, never a verified repair.
+            release(owner + ":scanner-completed",
+                "Android returned the delayed scan result. Refresh and review dates before any new attempt.", false)
+        }
     }
 
     /** Called synchronously only after Activity.RESULT_OK. Transfer the exact
@@ -77,11 +104,27 @@ internal object MediaBatchRuntime {
     }
 
     @Synchronized fun finish(id: String, message: String, success: Boolean = false) {
-        if (activeId != id) return
+        if (activeId != id || _indexCompletionPending.value) return
+        if (indexOwner == id && indexRequest != null) {
+            // Timeout/cancellation only ends the app's wait. Keep the existing
+            // process-wide mutation guard until Android actually responds.
+            _indexCompletionPending.value = true
+            _mediaRevision.value = _mediaRevision.value + 1
+            _result.value = Result(id, "$message · Android scan response still pending. Photo changes paused.", false)
+            return
+        }
+        release(id, message, success)
+    }
+
+    // Only called inside a synchronized owner transition.
+    private fun release(resultId: String, message: String, success: Boolean) {
         ticket = null
         activeId = null
+        indexOwner = null
+        indexRequest = null
+        _indexCompletionPending.value = false
         _mediaRevision.value = _mediaRevision.value + 1
-        _result.value = Result(id, message, success)
+        _result.value = Result(resultId, message, success)
         busy.value = false
     }
 

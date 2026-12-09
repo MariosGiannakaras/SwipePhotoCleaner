@@ -76,7 +76,7 @@ internal fun DateRepairScreen(
     photoAccess: MediaAccess, videoAccess: MediaAccess, originalAccess: Boolean,
     exclusions: Map<String, Boolean>, aliases: Map<String, String>, session: DateRepairSession,
     isCurrent: (GalleryPhoto) -> Boolean, onRetry: () -> Unit, onClose: () -> Unit,
-    onNotifications: () -> Unit, operationBusy: Boolean,
+    onNotifications: () -> Unit, operationBusy: Boolean, indexCompletionPending: Boolean,
     onOriginalAccess: () -> Unit, onManageAccess: () -> Unit,
     onRefreshIndex: (DateRefreshApproval) -> Unit
 ) {
@@ -170,13 +170,14 @@ internal fun DateRepairScreen(
                 Text(refreshing.summary, style = MaterialTheme.typography.bodySmall)
                 Text("Android may leave indexed dates unchanged. You can return Home; no further repair is started automatically.",
                     style = MaterialTheme.typography.bodySmall)
-            } else if (busy) {
-                Text("Another media operation is active.", style = MaterialTheme.typography.bodySmall)
-            } else if (session.refreshOutcome != null) {
+            } else if (session.refreshOutcome != null && (!busy || indexCompletionPending)) {
                 val outcome = requireNotNull(session.refreshOutcome)
                 Text("Index refresh result", style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.testTag("dateRepairRefreshOutcome"))
                 Text(outcome.summary, style = MaterialTheme.typography.bodyMedium)
+                if (indexCompletionPending)
+                    Text("Android has not returned the scan response. Photo changes are paused until it responds; this is not a verified repair.",
+                        style = MaterialTheme.typography.bodySmall)
                 Text("Verified means the indexed capture timestamp matched the original. Other gallery apps may order items differently.",
                     style = MaterialTheme.typography.bodySmall)
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -197,8 +198,11 @@ internal fun DateRepairScreen(
                         }
                     }
                 }
-                TextButton(onClick = { session.dismissRefreshOutcome(); onRetry() },
+                TextButton(onClick = { session.dismissRefreshOutcome(); onRetry() }, enabled = !busy,
                     modifier = Modifier.testTag("dateRepairReturnToScan")) { Text("Back to scan") }
+            } else if (busy) {
+                Text(if (indexCompletionPending) "Waiting for Android's scan response. Photo changes are paused."
+                    else "Another media operation is active.", style = MaterialTheme.typography.bodySmall)
             } else if (!galleryReady) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     if (galleryFailed) TextButton(onClick = onRetry) { Text("Retry gallery") }
