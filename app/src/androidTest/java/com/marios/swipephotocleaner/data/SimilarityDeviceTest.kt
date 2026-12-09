@@ -611,22 +611,28 @@ class SimilarityDeviceTest {
             val firstGate = CompletableDeferred<Unit>()
             val secondGate = CompletableDeferred<Unit>()
             val failureGate = CompletableDeferred<Unit>()
+            val updateGate = CompletableDeferred<Unit>()
+            val jobs = mutableListOf<kotlinx.coroutines.Job>()
             try {
                 assertEquals(7, notifiedOperation(context, quick, { "Quick complete" }) { 7 })
                 assertTrue(active().isEmpty())
                 val a = async {
                     notifiedOperation(context, first, { "Verified 3 of 4" }) { notice ->
                         notice.progress("Hashing candidates", 1, 4)
+                        updateGate.await()
+                        notice.progress("Hashing candidates", 3, 4)
                         firstGate.await()
                         3
                     }
                 }
+                jobs += a
                 val b = async {
                     notifiedOperation(context, second, { "Unexpected completion" }) { notice ->
                         notice.progress("Checking media")
                         secondGate.await()
                     }
                 }
+                jobs += b
                 val runningA = awaitRecord(first) { ongoing(it) && text(it) == "Hashing candidates · 1/4" }
                 val runningB = awaitRecord(second) { ongoing(it) && text(it) == "Checking media" }
                 assertNotEquals(runningA.tag, runningB.tag)
@@ -634,6 +640,12 @@ class SimilarityDeviceTest {
                 assertEquals(1, runningA.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS))
                 assertTrue(runningB.notification.extras.getBoolean(android.app.Notification.EXTRA_PROGRESS_INDETERMINATE))
                 assertEquals(android.app.Notification.VISIBILITY_PRIVATE, runningA.notification.visibility)
+                // Update only after the actual one-second throttle interval.
+                delay(1_100)
+                updateGate.complete(Unit)
+                val updated = awaitRecord(first) { ongoing(it) && text(it) == "Hashing candidates · 3/4" }
+                assertEquals(runningA.tag, updated.tag)
+                assertEquals(3, updated.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS))
                 firstGate.complete(Unit)
                 assertEquals(3, a.await())
                 val done = awaitRecord(first) { !ongoing(it) && text(it) == "Verified 3 of 4" }
@@ -652,6 +664,7 @@ class SimilarityDeviceTest {
                         }
                     }
                 }
+                jobs += error
                 val runningError = awaitRecord(failed) { ongoing(it) }
                 failureGate.complete(Unit)
                 assertTrue(error.await().exceptionOrNull() is IllegalStateException)
@@ -662,14 +675,65 @@ class SimilarityDeviceTest {
                     it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString() == quick
                 })
             } finally {
-                // Release suspended fixtures even if an assertion fails; coroutineScope
-                // cancels children on failure. Only remove notifications owned by this test.
-                firstGate.complete(Unit)
-                secondGate.complete(Unit)
-                failureGate.complete(Unit)
-                active().forEach { manager.cancel(it.tag, it.id) }
+                // Join before cleanup: a cancelled child can still publish its final
+                // notification in NonCancellable. Do not remove unrelated records.
+                jobs.forEach { it.cancel() }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    jobs.forEach { it.join() }
+                    active().forEach { manager.cancel(it.tag, it.id) }
+                }
             }
         }
+
+    /** Exercise Android's real MANAGE_MEDIA AppOp and the app's resumed state.
+     * Shell changes apply only to the disposable test installation; no media
+     * request is launched or falsely approved here. Default denial is restored. */
+    private suspend fun verifyMediaManagementState(context: android.content.Context) {
+        if (android.os.Build.VERSION.SDK_INT < 31) return
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val packageName = context.packageName
+        assertFalse("Fresh CI installation must start without special media access",
+            MediaStore.canManageMedia(context))
+        val initial = device.executeShellCommand("cmd appops get $packageName MANAGE_MEDIA").trim()
+        assertTrue("Unexpected pre-existing MANAGE_MEDIA state: $initial",
+            initial == "No operations." || initial.startsWith("MANAGE_MEDIA: default"))
+        fun mode(value: String) {
+            val result = device.executeShellCommand("cmd appops set $packageName MANAGE_MEDIA $value").trim()
+            assertTrue("Could not set disposable MANAGE_MEDIA AppOp: $result", result.isEmpty())
+        }
+        suspend fun awaitGrant(expected: Boolean) = withTimeout(10_000) {
+            while (MediaStore.canManageMedia(context) != expected) delay(50)
+        }
+        fun state(label: String) {
+            val target = By.res("manageMediaState").text(label)
+            if (!device.hasObject(target)) {
+                UiScrollable(UiSelector().scrollable(true))
+                    .scrollIntoView(UiSelector().resourceId("manageMediaState"))
+            }
+            assertNotNull("Missing actual permission state $label",
+                device.wait(Until.findObject(target), 20_000))
+        }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                requireNotNull(device.wait(Until.findObject(By.desc("Settings")), 30_000)).click()
+                assertNotNull(device.wait(Until.findObject(By.res("settingsList")), 20_000))
+                state("Not allowed")
+                scenario.moveToState(Lifecycle.State.CREATED)
+                mode("allow")
+                awaitGrant(true)
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                state("Allowed in Android settings")
+                scenario.moveToState(Lifecycle.State.CREATED)
+                mode("ignore")
+                awaitGrant(false)
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                state("Not allowed")
+            }
+        } finally {
+            mode("default")
+            awaitGrant(false)
+        }
+    }
 
     @Test fun bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia() = runBlocking<Unit> {
         fun phase(name: String) { android.util.Log.i("SPC_SIMILARITY", name) }
@@ -892,6 +956,8 @@ class SimilarityDeviceTest {
         }
         verifyOrdinaryOperationNotifications(context)
         phase("ordinary_operation_notifications_verified")
+        verifyMediaManagementState(context)
+        phase("media_management_state_verified")
     }
 
     // Deterministic nonprivate camera-scene fixture used to exercise the actual
