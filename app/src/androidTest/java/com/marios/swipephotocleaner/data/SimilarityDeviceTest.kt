@@ -656,11 +656,14 @@ class SimilarityDeviceTest {
                 findVisibleListNode(device, "dateRepairResults", By.text("$expectedManual (simulated)"), "Selected simulated day")
                 capture("date-repair-after-light")
                 tap("dateRepairReview", "Review selected")
+                node(By.res("dateRepairReviewDialog"))
+                node(By.text("Review date proposals"))
                 node(By.res("dateRepairReviewImpact").text("1 proposals · 0 index refresh candidates · 1 preview only"))
                 assertFalse(device.hasObject(By.res("dateRepairConfirmRefresh")))
                 node(By.text("Preview only. No file or indexed date will be changed."))
                 capture("date-repair-review-light")
-                node(By.text("Close").enabled(true)).click()
+                tap("dateRepairCloseReview", "Close")
+                node(By.res("dateRepairScreen"))
                 scenario.onActivity { activity ->
                     ViewModelProvider(activity)[OrganizerViewModel::class.java].setAppearance(Appearance.DARK)
                 }

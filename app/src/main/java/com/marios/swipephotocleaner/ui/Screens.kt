@@ -1011,13 +1011,15 @@ internal fun SettingsScreen(
     if (configTransfer.visible && configuration != null) ConfigTransferDialog(
         session = configTransfer, onExport = { onExportConfiguration(configuration) },
         onRead = onReadConfiguration, onImport = onImportConfiguration)
-    if (showHistory) AlertDialog(onDismissRequest = { showHistory = false }, title = { Text("Operation history") },
+    if (showHistory) AlertDialog(onDismissRequest = { showHistory = false },
+        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("operationHistoryDialog"),
+        title = { Text("Operation history") },
         text = {
             if (history.isEmpty()) Text("No recorded operations.")
             else androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 440.dp)) {
                 items(history.size, key = { history[it].batchId }) { index ->
                     val receipt = history[index]
-                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("operationHistory:${receipt.batchId}")) {
                         Text(if (receipt.isTrash) "Trash" else receipt.destinationPath ?: "Folder move · destination unknown",
                             style = MaterialTheme.typography.titleSmall)
                         Text("${receipt.verified}/${receipt.total} verified · ${receipt.status}")
@@ -1027,7 +1029,8 @@ internal fun SettingsScreen(
                     HorizontalDivider()
                 }
             }
-        }, confirmButton = { TextButton(onClick = { showHistory = false }) { Text("Done") } })
+        }, confirmButton = { TextButton(onClick = { showHistory = false },
+            modifier = Modifier.testTag("operationHistoryDone")) { Text("Done") } })
     if (showPicker) FolderPicker(knownPaths, photos, exclusions = true, aliases = aliases,
         exclusionRules = rules, onToggleExclusion = onSetExcluded, onChoose = {
             onSetExcluded(it, true)

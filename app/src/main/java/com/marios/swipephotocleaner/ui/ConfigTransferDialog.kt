@@ -6,6 +6,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.data.ConfigImportResult
 import com.marios.swipephotocleaner.data.OrganizerConfig
@@ -165,6 +169,7 @@ internal class ConfigTransferSession(private val context: android.content.Contex
 }
 
 /** SAF grants are used only for explicitly selected configuration documents. */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun ConfigTransferDialog(session: ConfigTransferSession,
     onExport: () -> Unit, onRead: () -> Unit,
@@ -172,6 +177,7 @@ internal fun ConfigTransferDialog(session: ConfigTransferSession,
     val busy = session.busy
     val preview = session.preview
     AlertDialog(onDismissRequest = session::close,
+        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("configTransferDialog"),
         title = { Text(if (preview == null) "Configuration backup" else "Review configuration import") },
         text = { Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -205,10 +211,12 @@ internal fun ConfigTransferDialog(session: ConfigTransferSession,
             if (session.running) LinearProgressIndicator(Modifier.fillMaxWidth())
         } },
         confirmButton = {
-            if (preview == null) TextButton(enabled = !busy, onClick = session::close) { Text("Done") }
+            if (preview == null) TextButton(enabled = !busy, onClick = session::close,
+                modifier = Modifier.testTag("configTransferDone")) { Text("Done") }
             else TextButton(enabled = !busy, onClick = {
                 session.importReviewed(onImport)
-            }) { Text("Import") }
+            }, modifier = Modifier.testTag("configTransferImport")) { Text("Import") }
         },
-        dismissButton = { if (preview != null) TextButton(enabled = !busy, onClick = session::cancelPreview) { Text("Cancel") } })
+        dismissButton = { if (preview != null) TextButton(enabled = !busy, onClick = session::cancelPreview,
+            modifier = Modifier.testTag("configTransferCancel")) { Text("Cancel") } })
 }

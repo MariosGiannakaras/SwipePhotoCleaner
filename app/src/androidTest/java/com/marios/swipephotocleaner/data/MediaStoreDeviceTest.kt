@@ -4442,16 +4442,41 @@ class MediaStoreDeviceTest {
                 }
             assertNotEquals("Running and completed notifications must show distinct frames",
                 notificationFrames[0], notificationFrames[1])
-            // The durable final status must also survive reopening the app;
-            // in particular users with notifications disabled need this result.
-            // Wait for the shade to actually close before routing to the app.
+            // Successful receipts must remain durable without cluttering an unrelated Home.
+            // Verify the exact batch in actual Settings history after reopening, not
+            // merely the transient notification or an unrelated completed row.
             assertTrue("Native shade must close before reopening the durable receipt",
                 awaitNotificationShade(device, visible = false, timeoutMs = 5_000))
             val reopened = ActivityScenario.launch(MainActivity::class.java)
             try {
-                requireNotNull(device.wait(Until.findObject(By.text("Last operation completed")), 12_000))
-                requireNotNull(device.wait(Until.findObject(By.desc("Dismiss last operation status")), 12_000)).click()
-                kotlinx.coroutines.withTimeout(10_000) { dao.observeBatchReceipt().first { it.isEmpty() } }
+                awaitStableHomeControl(device, By.desc("Settings"), "Reopened Home Settings")
+                assertFalse("Completed receipt must not clutter Home",
+                    device.hasObject(By.text("Last operation completed")))
+                assertEquals(receipt, dao.lastBatchReceipt())
+                val history = kotlinx.coroutines.withTimeout(10_000) {
+                    dao.observeOperationHistory().first { rows -> rows.any { it.batchId == receipt.batchId } }
+                }.single { it.batchId == receipt.batchId }
+                assertEquals(receipt.isTrash, history.isTrash)
+                assertEquals(if (isTrash) null else target, history.destinationPath)
+                assertEquals(receipt.total, history.total)
+                assertEquals(receipt.processed, history.processed)
+                assertEquals(receipt.verified, history.verified)
+                assertEquals(receipt.status, history.status)
+                awaitStableHomeControl(device, By.desc("Settings"), "Reopened Home Settings").click()
+                findVisibleListNode(device, "settingsList", By.text("Operation history"), "Operation history").click()
+                requireNotNull(device.wait(Until.findObject(By.res("operationHistoryDialog")), 12_000))
+                val row = requireNotNull(device.wait(
+                    Until.findObject(By.res("operationHistory:${receipt.batchId}")), 12_000)) {
+                    "Missing exact persisted operation history row: " + nativeWindowEvidence("operationHistory")
+                }
+                assertNotNull(row.findObject(By.text(if (isTrash) "Trash" else target)))
+                assertNotNull(row.findObject(By.text("${photos.size}/${photos.size} verified · completed")))
+                val (doneX, doneY) = awaitNativeAction(device, "operationHistoryDone", "Done",
+                    enabled = true, stableForMs = 300)
+                assertTrue(device.click(doneX, doneY))
+                assertNotNull(device.wait(Until.findObject(By.res("settingsList")), 12_000))
+                dao.clearBatchReceipt(receipt.batchId)
+                assertTrue(dao.observeOperationHistory().first().any { it.batchId == receipt.batchId })
             } finally { reopened.close() }
         } finally {
             runCatching { device.executeShellCommand("cmd statusbar collapse") }
@@ -6912,8 +6937,17 @@ class MediaStoreDeviceTest {
                     assertFalse(session.busy)
                     assertNotNull(session.preview)
                 }
-                requireNotNull(device.wait(Until.findObject(By.text("Cancel")), 8_000)).click()
-                assertNotNull(device.wait(Until.findObject(By.text("Configuration backup")), 8_000))
+                val (cancelX, cancelY) = awaitNativeAction(device, "configTransferCancel", "Cancel",
+                    enabled = true, timeoutMs = 15_000, stableForMs = 300)
+                assertTrue(device.click(cancelX, cancelY))
+                assertNotNull("Cancel must restore Configuration backup; " + nativeWindowEvidence("configTransfer"),
+                    device.wait(Until.findObject(By.text("Configuration backup")), 12_000))
+                scenario.onActivity { activity ->
+                    val session = androidx.lifecycle.ViewModelProvider(activity)[OrganizerViewModel::class.java].configTransfer
+                    assertTrue(session.visible)
+                    assertFalse(session.busy)
+                    assertNull(session.preview)
+                }
                 assertEquals(priorAppearance, AppearancePreferences.read(context))
                 assertEquals(beforeRows, configurationRows())
 
@@ -6925,8 +6959,9 @@ class MediaStoreDeviceTest {
                     session.receiveImport(Uri.fromFile(document))
                 }
                 assertNotNull(device.wait(Until.findObject(By.text("Review configuration import")), 20_000))
-                val importButton = requireNotNull(device.wait(Until.findObject(By.text("Import").enabled(true)), 8_000))
-                importButton.click()
+                val (importX, importY) = awaitNativeAction(device, "configTransferImport", "Import",
+                    enabled = true, timeoutMs = 15_000, stableForMs = 300)
+                assertTrue(device.click(importX, importY))
                 val completed = "Added 1 pairs, 1 rules and 1 aliases."
                 assertNotNull("Real configuration import did not complete",
                     device.wait(Until.findObject(By.text(completed)), 20_000))
@@ -6969,10 +7004,14 @@ class MediaStoreDeviceTest {
                 }
             }
             assertEquals(beforeRows, configurationRows())
-            requireNotNull(device.wait(Until.findObject(By.text("Done")), 8_000)).click()
+            val (configDoneX, configDoneY) = awaitNativeAction(device, "configTransferDone", "Done",
+                enabled = true, stableForMs = 300)
+            assertTrue(device.click(configDoneX, configDoneY))
             findVisibleListNode(device, "settingsList", By.text("Operation history"), "Operation history").click()
-            assertNotNull(device.wait(Until.findObject(By.text("Operation history")), 8_000))
-            requireNotNull(device.wait(Until.findObject(By.text("Done")), 8_000)).click()
+            assertNotNull(device.wait(Until.findObject(By.res("operationHistoryDialog")), 8_000))
+            val (historyDoneX, historyDoneY) = awaitNativeAction(device, "operationHistoryDone", "Done",
+                enabled = true, stableForMs = 300)
+            assertTrue(device.click(historyDoneX, historyDoneY))
             @Suppress("DEPRECATION")
             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
             val versionNode = findVisibleListNode(device, "settingsList", By.res("appVersion"), "Installed version")

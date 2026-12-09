@@ -288,6 +288,7 @@ internal fun DateRepairScreen(
         val approval = session.approval()?.takeIf { exact && it.rows == candidates && foreground }
         val candidatePhotos = candidates.mapTo(HashSet()) { it.photo }
         AlertDialog(onDismissRequest = { reviewOpen = false },
+            modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("dateRepairReviewDialog"),
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Review date proposals")
@@ -350,7 +351,8 @@ internal fun DateRepairScreen(
                     reviewOpen = false
                     onRefreshIndex(approval)
                 }, modifier = Modifier.testTag("dateRepairConfirmRefresh")) { Text("Refresh (${approval.rows.size})") }
-                else TextButton(onClick = { reviewOpen = false }) { Text("Close") }
+                else TextButton(onClick = { reviewOpen = false },
+                    modifier = Modifier.testTag("dateRepairCloseReview")) { Text("Close") }
             })
     }
     manualTarget?.takeIf { result != null && it in result.rows && isCurrent(it.photo) }?.let { row ->
