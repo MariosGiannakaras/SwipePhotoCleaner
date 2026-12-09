@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -141,7 +142,13 @@ fun FolderPicker(
                     val exclusionState = if (exclusions) FolderRules.exclusionState(path, exclusionRules) else null
                     val nextExcluded = exclusionState == FolderRules.ExclusionState.INCLUDED
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
-                        .testTag("folderPickerPath:$path").organizerClickable(role = Role.Button,
+                        .testTag("folderPickerPath:$path").semantics {
+                            if (exclusionState != null) stateDescription = when (exclusionState) {
+                                FolderRules.ExclusionState.INCLUDED -> "Included"
+                                FolderRules.ExclusionState.EXCLUDED -> "Excluded"
+                                FolderRules.ExclusionState.INHERITED -> "Excluded by parent"
+                            }
+                        }.organizerClickable(role = Role.Button,
                             label = if (exclusions && onToggleExclusion != null)
                                 if (nextExcluded) "Exclude folder" else "Include folder" else null) {
                             if (exclusions && onToggleExclusion != null) {

@@ -479,15 +479,20 @@ def wait_stable_home_signature(seconds=25):
     """Observe semantic readiness only while the host video owns the display."""
     deadline = time.monotonic() + seconds
     previous = None
+    consecutive = 0
     while time.monotonic() < deadline:
         signature = observe_home_signature()
         if time.monotonic() > deadline:
             break
-        if signature is not None and signature == previous:
+        if signature != previous:
+            print(f"LAUNCH_HOME_SEMANTIC_CHANGE {signature!r}", flush=True)
+        consecutive = consecutive + 1 if signature is not None and signature == previous else int(signature is not None)
+        if consecutive >= 4:
+            print(f"LAUNCH_HOME_RECORDED_STABLE {signature!r}", flush=True)
             return signature
         previous = signature
         time.sleep(.65)
-    raise AssertionError("Native Home did not reach a stable semantic state during recording")
+    raise AssertionError("Native Home did not reach four consecutive stable semantic observations during recording")
 
 
 def wait_stable_native(root, label, observe, seconds):
@@ -589,8 +594,11 @@ def record_launch(video, samples, recorder_clean=None):
     # observed in-recording state. verify_recording_endpoints checks tail pixels.
     settled, signature = wait_stable_native(video.parent, "home", observe_home, seconds=25)
     samples.append(settled)
-    if signature != recorded_signature or adb("shell", "pidof", APP).decode().strip() != pid:
-        raise AssertionError("Recorded Home identity changed before independent endpoint capture")
+    endpoint_pid = adb("shell", "pidof", APP).decode().strip()
+    print(f"LAUNCH_HOME_ENDPOINT signature={signature!r} pid={endpoint_pid}", flush=True)
+    if signature != recorded_signature or endpoint_pid != pid:
+        raise AssertionError(f"Recorded Home identity changed before independent endpoint capture: "
+                             f"recorded={recorded_signature!r}, endpoint={signature!r}, pid={pid}/{endpoint_pid}")
     if baseline.end > events[0][0] or settled.start < events[-1][0]:
         raise AssertionError("Native endpoint timestamps do not bracket actual launch motion")
     with Image.open(settled.path) as im:

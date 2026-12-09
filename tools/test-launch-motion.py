@@ -334,11 +334,12 @@ class LaunchMotionTest(unittest.TestCase):
                     lambda p: next(observations), 5)
             self.assertEqual((sample, identity), (samples[4], "new"))
 
-    def test_semantic_only_wait_requires_two_consecutive_observations(self):
-        observations = [None, "old", None, "new", "different", "new", "new"]
+    def test_semantic_only_wait_requires_four_consecutive_observations(self):
+        # A briefly stable pre-refresh Home is not a settled recording endpoint.
+        observations = [None, "old", "old", None, "new", "different", "new", "new", "new", "new"]
         with patch.object(motion, "observe_home_signature", side_effect=observations) as read, patch.object(motion.time, "sleep"), patch.object(motion, "native_capture") as capture:
             self.assertEqual(motion.wait_stable_home_signature(), "new")
-            self.assertEqual(read.call_count,7)
+            self.assertEqual(read.call_count,10)
             capture.assert_not_called()
 
     def test_lead_in_allows_observed_dock_settle_but_not_late_or_single_match(self):

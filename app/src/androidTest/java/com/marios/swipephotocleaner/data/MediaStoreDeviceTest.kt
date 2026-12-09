@@ -105,14 +105,23 @@ class MediaStoreDeviceTest {
         val source = "Pictures/SPCTheme_$token/"
         val photo = create("theme_move_$token.jpg", source)
         val trashPhoto = create("theme_trash_$token.jpg", source, Color.GREEN)
-        val a = create("theme_a_$token.jpg", source, Color.RED, 64, 64)
-        val b = create("theme_b_$token.jpg", source, Color.RED, 64, 64)
+        // Compare now accepts related groups, not exact-only files.
+        // Match the native scanner's established textured JPEG fixture.
+        val a = create("theme_a_$token.jpg", source, width = 224, height = 224,
+            patterned = true, jpegQuality = 92)
+        val b = create("theme_b_$token.jpg", source, width = 224, height = 224,
+            patterned = true, jpegQuality = 96)
         val pair = FolderPair(leftPath = "Pictures/ThemeA_$token/",
             rightPath = "Pictures/ThemeB_$token/")
         val pairId = dao.savePair(pair)
         val savedPair = requireNotNull(dao.pairFor(pairId))
         val catalog = MediaCatalog(context).loadPhotos().filter { it.uri in listOf(photo, trashPhoto, a, b) }
         assertEquals(4, catalog.size)
+        val related = SimilarityScanner(context).scan(catalog) {}.groups.single {
+            it.kind == com.marios.swipephotocleaner.core.SimilarityKind.VISUAL &&
+                it.photos.map { p -> p.uri }.toSet() == setOf(a, b)
+        }
+        assertNotEquals(hash(a), hash(b))
         fun decision(uri: Uri, path: String?, target: String): PendingDecision {
             val item = catalog.single { it.uri == uri }
             return PendingDecision(uri.toString(), path, target, item.path, item.volume, item.name,
@@ -251,20 +260,31 @@ class MediaStoreDeviceTest {
                     node(By.desc("Close sorting")).click()
                     node(By.res("homeList"))
 
-                    findHomeNode(device, By.res("homeCompare"), "Compare A/B").click()
-                    node(By.res("galleryCompareSearch")).text = "SPCTheme_$token"
-                    settleEditorInput(scenario, device)
-                    node(By.res("galleryComparePhoto:$a")).click()
-                    node(By.res("galleryComparePhoto:$b")).click()
-                    settleEditorInput(scenario, device)
-                    node(By.res("galleryCompareOpen").enabled(true))
+                    findHomeNode(device, By.res("homeCompare"), "Compare related photos").click()
+                    node(By.res("galleryCompare"))
+                    node(By.res("galleryCompareAlbums")).click()
+                    node(By.text("Source albums"))
+                    node(By.res("sourceAlbumSearch")).text = "SPCTheme_$token"
+                    // Route retains the previous album across theme recreation.
+                    // Reset to All before explicitly choosing the fixture album.
+                    node(By.res("sourceAlbumAll")).click()
+                    findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbum:$folder"),
+                        "Theme fixture source album").click()
+                    node(By.res("applySourceAlbums").enabled(true)).click()
+                    node(By.text("1 albums"))
+                    node(By.text("Related photos only. Compare before choosing."))
+                    val compareTag = "similarityCompare:${related.id}"
+                    findVisibleListNode(device, "similarityResultsList", By.res(compareTag),
+                        "Theme fixture visual group")
+                    assertFalse(device.hasObject(By.res("galleryCompareGrid")))
                     captureVisualEvidence("appearance-ab-picker-$suffix")
-                    node(By.res("galleryCompareOpen").enabled(true)).click()
+                    findVisibleListNode(device, "similarityResultsList", By.res(compareTag),
+                        "Compare exact related fixture group").click()
                     node(By.res("compareToggle").enabled(true))
                     node(By.text("A · first photo"))
                     captureVisualEvidence("appearance-ab-comparison-$suffix")
                     device.pressBack()
-                    awaitDismissed(By.res("similarityComparison"), By.res("galleryCompareSearch"))
+                    awaitDismissed(By.res("similarityComparison"), By.res("galleryCompare"))
                     backHome()
 
                     scenario.recreate()
@@ -444,7 +464,7 @@ class MediaStoreDeviceTest {
 
     private fun create(
         name: String, directory: String = origin, shade: Int = Color.BLUE,
-        width: Int = 24, height: Int = 24
+        width: Int = 24, height: Int = 24, patterned: Boolean = false, jpegQuality: Int = 90
     ): Uri {
         val uri = requireNotNull(resolver.insert(
             MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
@@ -458,9 +478,16 @@ class MediaStoreDeviceTest {
         fixtures += uri
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
-            bitmap.eraseColor(shade)
+            if (patterned) {
+                val pixels = IntArray(width * height) { i ->
+                    val x = i % width; val y = i / width
+                    Color.rgb(255 - (x * 3 + y) % 256, 255 - (y * 2 + x) % 256,
+                        255 - (x + y * 5) % 256)
+                }
+                bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+            } else bitmap.eraseColor(shade)
             resolver.openOutputStream(uri, "w")!!.use { output ->
-                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output))
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, jpegQuality, output))
             }
         } finally {
             bitmap.recycle()
@@ -3210,17 +3237,35 @@ class MediaStoreDeviceTest {
                     Until.findObject(By.res("folderPickerPath:$root")), 12_000)) {
                     "Parent tree row missing: " + foregroundSnapshot(device)
                 }
-                // The picker remains open and updates the effective state.
-                label("Included")
-                requireNotNull(device.findObject(By.res("folderPickerPath:$root"))).click()
+                // The search IME may leave only the first three rows in the
+                // viewport. Find each exact path, never a global state label.
+                fun pickerState(path: String, expected: String) {
+                    val tag = "folderPickerPath:$path"
+                    findVisibleListNode(device, "folderPickerList", By.res(tag), "Folder $path")
+                    val deadline = SystemClock.uptimeMillis() + 12_000
+                    var stable = 0
+                    while (SystemClock.uptimeMillis() < deadline) {
+                        val observed = freshNativeNodes(setOf(tag))[tag]
+                        val state = observed?.stateDescription
+                        stable = if (state == expected) stable + 1 else 0
+                        if (stable >= 2) return
+                        SystemClock.sleep(150)
+                    }
+                    error("Missing state $expected for $path: " + foregroundSnapshot(device))
+                }
+                pickerState(root, "Included")
+                findVisibleListNode(device, "folderPickerList", By.res("folderPickerPath:$root"), "Exclude root").click()
                 waitForRule(root, true)
-                label("Excluded by parent")
+                pickerState(root, "Excluded")
+                pickerState(restored, "Excluded by parent")
                 findVisibleListNode(device, "folderPickerList", By.res("folderPickerPath:$restored"),
                     "Inherited exclusion row").click()
                 waitForRule(restored, false)
-                label("Included")
-                label("Excluded")
-                label("Excluded by parent")
+                pickerState(restored, "Included")
+                pickerState(nested, "Included")
+                pickerState(other, "Excluded by parent")
+                pickerState(third, "Excluded by parent")
+                pickerState(root, "Excluded")
                 captureVisualEvidence("exclusion-picker-tree")
                 clickNavigateBack(device)
                 assertTrue(device.wait(Until.gone(By.res("folderPickerSearch")), 12_000) == true)
