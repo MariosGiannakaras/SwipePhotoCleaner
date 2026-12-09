@@ -13,6 +13,9 @@ adb shell pm revoke "$app" android.permission.READ_MEDIA_VISUAL_USER_SELECTED ||
 for permission in android.permission.READ_MEDIA_IMAGES android.permission.READ_MEDIA_VISUAL_USER_SELECTED; do
   adb shell pm clear-permission-flags "$app" "$permission" user-set user-fixed
 done
+# A runtime permission revocation may kill the target process. Perform it
+# before the standalone instrumentation, not from inside its test method.
+adb shell pm revoke "$app" android.permission.POST_NOTIFICATIONS
 adb shell am force-stop "$app"
 # Clear old evidence before this independent invocation. Android redirects
 # System.out.println to the System.out logcat tag, not am instrument stdout.
@@ -30,7 +33,7 @@ if [[ "$instrument_result" -ne 0 ]] || ! grep -Fq "OK (1 test)" "$instrument_log
   grep -E "M06_SELECTED|M06_REAL_SELECTED|A11_REAL_LIMITED|PNG_CHUNK" "$device_log" || true
   exit 1
 fi
-for marker in "A11_REAL_LIMITED_EXECUTOR_REJECTED" "M06_REAL_SELECTED_SCOPE_PASS one of two foreign JPEGs visible"; do
+for marker in "A11_REAL_LIMITED_EXECUTOR_REJECTED" "M06_REAL_SELECTED_SCOPE_PASS one of two foreign JPEGs visible" "SPC_NOTIFICATION_DENIED_OPERATION_PASS"; do
   if ! grep -Fq "$marker" "$instrument_log" "$device_log"; then
     echo "::error::M06 native selected-photo evidence marker missing: $marker (JUnit passed)"
     grep -E "M06_SELECTED|M06_REAL_SELECTED|A11_REAL_LIMITED|PNG_CHUNK" "$device_log" || true

@@ -445,6 +445,44 @@ class SelectedPhotosDeviceTest {
         Log.i("SPC_ORIGINAL_REVOKE", "M06_ORIGINAL_ACCESS_" + phase.uppercase(java.util.Locale.ROOT) + "_PASS")
     }
 
+    /** Separate recovery invocation begins with POST_NOTIFICATIONS actually
+     * revoked by adb, before the instrumentation process is launched. */
+    private suspend fun verifyNotificationsDenied() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        assertEquals(PackageManager.PERMISSION_DENIED,
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS))
+        val manager = requireNotNull(context.getSystemService(android.app.NotificationManager::class.java))
+        assertFalse("Android must report notifications disabled", manager.areNotificationsEnabled())
+        val prefix = "SPC denied notification fixture " + System.nanoTime()
+        fun assertNoRecord() {
+            assertFalse(manager.activeNotifications.any {
+                it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)
+                    ?.toString()?.startsWith(prefix) == true
+            })
+        }
+        // Exceed the production notice delay; notification denial must never
+        // change the actual result, stage reporting or failure propagation.
+        val result = notifiedOperation(context, "$prefix success", { _: Int -> "Complete" }) { notice ->
+            notice.progress("Checking media", 1, 2)
+            kotlinx.coroutines.delay(1_750)
+            assertNoRecord()
+            notice.progress("Checking media", 2, 2)
+            42
+        }
+        assertEquals(42, result)
+        val failure = runCatching {
+            notifiedOperation(context, "$prefix failure", { _: Unit -> "Unexpected completion" }) {
+                kotlinx.coroutines.delay(1_750)
+                assertNoRecord()
+                throw IllegalStateException("synthetic denied-notification failure")
+            }
+        }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException)
+        assertNoRecord()
+        assertFalse(manager.areNotificationsEnabled())
+        Log.i("M06_PARTIAL", "SPC_NOTIFICATION_DENIED_OPERATION_PASS")
+    }
+
     @Test fun realUserSelectedOnlyOneForeignJpegIsVisible() = runBlocking {
         // The external CI shell invokes this same isolated test in three extra
         // Android OS permission states, preserving its Room + fixture data.
@@ -480,6 +518,7 @@ class SelectedPhotosDeviceTest {
                 return@runBlocking
             }
         }
+        verifyNotificationsDenied()
         assertEquals("Must start with full photo access revoked",
             PackageManager.PERMISSION_DENIED,
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES))

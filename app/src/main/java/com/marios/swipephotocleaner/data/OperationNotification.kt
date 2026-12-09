@@ -52,6 +52,10 @@ internal class OperationNotification(context: Context, private val title: String
         if (!notificationManager.areNotificationsEnabled()) return@runCatching false
         notificationManager.createNotificationChannel(NotificationChannel(
             "long_operations", "Analysis and other operations", NotificationManager.IMPORTANCE_LOW))
+        // App-wide permission can be enabled while this individual channel
+        // is disabled. Never treat a blocked channel as a published record.
+        if (notificationManager.getNotificationChannel("long_operations")?.importance ==
+            NotificationManager.IMPORTANCE_NONE) return@runCatching false
         val open = PendingIntent.getActivity(app, 0,
             Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

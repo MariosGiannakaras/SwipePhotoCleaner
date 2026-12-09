@@ -1168,7 +1168,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         if (uris.isEmpty() || !_working.compareAndSet(false, true)) return null
         try {
             return notifiedOperation(getApplication<Application>(), "Checking selected media",
-                { _: PendingIntent -> "Selection checked · awaiting Android confirmation" }) {
+                { _: PendingIntent -> "Selection checked · waiting for Android result" }) {
                 queueLock.withLock {
                 val queue = dao.allPending().filter { it.photoUri in uris }
                 val unchanged = ConsentBatch.isUnchanged(uris, trash, destination,
