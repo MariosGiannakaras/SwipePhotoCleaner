@@ -14,8 +14,8 @@ import org.junit.runner.RunWith
 import java.security.MessageDigest
 
 /**
- * Only runs on the signed v0.1.16 candidate after in-place upgrade.
- * The legacy Java test stages v0.1.15 without candidate dependencies.
+ * Only runs on the signed v0.1.17 candidate after in-place upgrade.
+ * The legacy Java test stages v0.1.16 without candidate dependencies.
  * No release APK includes instrumentation code or synthetic fixture images.
  */
 @RunWith(AndroidJUnit4::class)
@@ -28,7 +28,7 @@ class ReleaseUpgradeDeviceTest {
 
     @Test fun signedUpgradePreservesPairAndPendingPhoto() {
         assertEquals("verify", InstrumentationRegistry.getArguments().getString("spc_release_upgrade"))
-        assertEquals(17L, context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode)
+        assertEquals(18L, context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode)
         assertTrue(pref.contains("uri"))
         runBlocking {
             val database = AppDatabase.get(context)
@@ -88,7 +88,7 @@ class ReleaseUpgradeDeviceTest {
             // Only this fixture exists in the disposable emulator; leave
             // its unchanged state for final release launch evidence.
         }
-        Log.i("SPC_RELEASE_UPGRADE", "RELEASE_UPGRADE_VERIFY_PASS version=17 fixture=preserved")
+        Log.i("SPC_RELEASE_UPGRADE", "RELEASE_UPGRADE_VERIFY_PASS version=18 fixture=preserved")
     }
 
     private data class Metadata(val path: String, val name: String, val size: Long, val modifiedMs: Long)

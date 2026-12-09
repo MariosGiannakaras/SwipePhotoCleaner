@@ -22,7 +22,7 @@ import java.security.MessageDigest;
 import static org.junit.Assert.*;
 
 /**
- * Runs against the actual distributed v0.1.15 APK, not the candidate.
+ * Runs against the actual distributed v0.1.16 APK, not the candidate.
  * Deliberately Java + platform APIs only: no candidate Kotlin, coroutines,
  * Room, entities, generated ABI, or application classes may be loaded here.
  * The host verifies the compiled class dependencies before release signing.
@@ -39,7 +39,7 @@ public final class ReleaseUpgradeLegacyStageTest {
         assertEquals("stage", InstrumentationRegistry.getArguments().getString("spc_release_upgrade"));
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         assertEquals("com.marios.swipephotocleaner", context.getPackageName());
-        assertEquals(16L, context.getPackageManager().getPackageInfo(context.getPackageName(), 0).getLongVersionCode());
+        assertEquals(17L, context.getPackageManager().getPackageInfo(context.getPackageName(), 0).getLongVersionCode());
         SharedPreferences pref = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         assertFalse("Stage must run on a fresh disposable test install", pref.contains("uri"));
         File dbPath = context.getDatabasePath("swipe-photo-cleaner.db");
@@ -56,7 +56,7 @@ public final class ReleaseUpgradeLegacyStageTest {
         // Open without CREATE_IF_NECESSARY: a missing or wrong schema cannot
         // silently create a substitute database. Refuse nonempty user data.
         try (SQLiteDatabase legacy = SQLiteDatabase.openDatabase(dbPath.getAbsolutePath(), null, SQLiteDatabase.OPEN_READWRITE)) {
-            assertEquals(13, legacy.getVersion());
+            assertEquals(14, legacy.getVersion());
             legacy.beginTransaction();
             try {
                 for (String table : new String[]{"folder_pairs", "pending_decisions",
@@ -122,8 +122,8 @@ public final class ReleaseUpgradeLegacyStageTest {
                 pending.put("queuedAt", createdAt);
                 legacy.insertOrThrow("pending_decisions", null, pending);
 
-                // A real pre-migration journal row must survive the nullable
-                // batch-id addition without becoming an actionable decision.
+                // An actual schema-14 unbatched historical journal row must survive
+                // the in-place update without becoming an actionable decision.
                 ContentValues journal = new ContentValues();
                 journal.put("photoUri", uri.toString());
                 journal.put("identity", "legacy-upgrade-journal");
@@ -151,7 +151,7 @@ public final class ReleaseUpgradeLegacyStageTest {
                 receipt.put("status", "completed");
                 receipt.put("updatedAt", createdAt);
                 legacy.insertOrThrow("batch_receipt", null, receipt);
-                // v0.1.15 writes both receipt stores; unlike the old
+                // v0.1.16 writes both receipt stores; unlike the old
                 // schema-7 fixture no migration will backfill this history.
                 receipt.remove("id");
                 receipt.put("destinationPath", DESTINATION);
@@ -172,7 +172,7 @@ public final class ReleaseUpgradeLegacyStageTest {
         assertTrue(pref.edit().putString("uri", uri.toString()).putString("hash", hash(resolver, uri))
                 .putLong("pairId", pairId).putLong("journalId", journalId).putString("name", name)
                 .putLong("size", size).putLong("modified", modified).putLong("createdAt", createdAt).commit());
-        Log.i(TAG, "RELEASE_UPGRADE_STAGE_PASS version=16 schema=13 fixture=committed");
+        Log.i(TAG, "RELEASE_UPGRADE_STAGE_PASS version=17 schema=14 fixture=committed");
     }
 
     private static String hash(ContentResolver resolver, Uri uri) throws Exception {

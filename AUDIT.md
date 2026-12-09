@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-09 — release candidate version/baseline preflight
+
+Candidate v0.1.17/code18; v0.1.16 tag independently reconciled against released commit `180f67eae76b7369c5e806a9a4891ecd8c2b294b` (identical compare), previous asset SHA-256 `8132c581f3710e83b5350f2ee67163efc83587c164095e81a35339aec9ce0474` from verified #20 signed release record. Current integrated manifest checks, release signer and publication, actual code17→18 upgrade and platform-only legacy stage all aligned. Baseline/current schema14; preserve same fixture, unchanged bytes, pending row, journal null batch/undo IDs, exclusions, receipts, cursor and pair; no destructive migration or changed signing key. Mock host expectations updated without weakening failure boundaries. Source literals reviewed only, host/Android runtime NOT_RUN (checkout DNS unavailable). Release/whole-app audit still PENDING; no gate bypass.
+
 ## 2026-12-09 — original permission revocation harness
 
 Existing recovery revoke stage now additionally executes three isolated AndroidJUnit phases after its prior full-access restoration. A foreign synthetic original set and durable local pending row survive a real external ACCESS_MEDIA_LOCATION revoke while ordinary photo permission stays granted, exact reads/scans/plan verification fail closed when revoked, and exact fixture digests reappear after regrant. Explicit permission/process checks, required assertion markers, original owner cleanup and restoration to denied baseline. Added phases to existing stage, not a bypass of prior recovery coverage. Native execution NOT_RUN; D21-01 not closed.
