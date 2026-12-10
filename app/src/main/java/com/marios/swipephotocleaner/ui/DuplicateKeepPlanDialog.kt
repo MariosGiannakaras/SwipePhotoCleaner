@@ -28,16 +28,19 @@ import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.data.*
 
 /** Keep the primary-volume label out of compact rows, retain exact paths. */
+private fun duplicateAlbumLabel(album: DuplicateAlbum, count: Int): String =
+    album.path.trimEnd('/').substringAfterLast('/') +
+        (if (album.volume == "external_primary") "" else " · ${album.volume}") +
+        " · $count " + if (count == 1) "copy" else "copies"
+
 @Composable
 internal fun DuplicateAlbumDetails(album: DuplicateAlbum, count: Int, prefix: String = "") {
     var expanded by remember(album) { mutableStateOf(false) }
-    val name = album.path.trimEnd('/').substringAfterLast('/')
     TextButton(onClick = { expanded = !expanded },
         modifier = Modifier.heightIn(min = 48.dp).semantics {
             stateDescription = if (expanded) "Expanded" else "Collapsed"
         }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-        Text(prefix + name + (if (album.volume == "external_primary") "" else " · ${album.volume}") +
-            " · $count " + if (count == 1) "copy" else "copies",
+        Text(prefix + duplicateAlbumLabel(album, count),
             modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall)
         Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
             contentDescription = null, modifier = Modifier.size(18.dp))
@@ -91,38 +94,61 @@ internal fun DuplicateFileResult(set: ExactDuplicateSet, onPreview: (GalleryPhot
                     modifier = Modifier.heightIn(min = 48.dp).testTag("manageDuplicateFile:${set.cover.uri}"),
                     contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Choose") }
             }
-            // One aggregate summary while collapsed; exact per-folder and
-            // per-copy local states remain visible on explicit expansion.
-            if (!expanded && actions != null) DuplicateLocalSummary(set.copies, actions)
-            (if (expanded) albums else albums.take(3)).forEach { (album, copies) ->
-                DuplicateAlbumDetails(album, copies.size)
-                if (expanded && actions != null) {
-                    DuplicateLocalSummary(copies, actions)
-                    copies.forEach { photo ->
-                        Text("${photo.name} · ${actions.status(photo)}", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
+            // The real #240 result still spent a 48 dp button on each
+            // collapsed folder plus a second disclosure for all copies.
+            // Keep compact, non-actionable folder summaries and one explicit
+            // 48 dp disclosure. Full exact paths/volume and per-copy state
+            // appear together, without nested clicks.
+            if (actions != null) DuplicateLocalSummary(set.copies, actions)
+            @Composable fun proposedEffects(copies: List<GalleryPhoto>) {
                 if (decisions != null) {
                     val kept = copies.count { decisions[it] == "keep" }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (kept > 0) Text("$kept Keep", color = MaterialTheme.colorScheme.tertiary,
-                            style = MaterialTheme.typography.labelSmall)
-                        if (copies.size > kept) Text("${copies.size - kept} Trash", color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.labelSmall)
+                    if (kept > 0) Text("$kept Keep", color = MaterialTheme.colorScheme.tertiary,
+                        style = MaterialTheme.typography.labelSmall)
+                    if (copies.size > kept) Text("${copies.size - kept} Trash", color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            if (!expanded) {
+                if (decisions == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    albums.take(3).forEach { (album, copies) ->
+                        Text(duplicateAlbumLabel(album, copies.size), style = MaterialTheme.typography.bodySmall)
                     }
-                    if (expanded) copies.forEach { photo ->
-                        Text("${photo.name} · ${if (decisions[photo] == "keep") "Keep" else "Trash"}",
+                } else albums.take(3).forEach { (album, copies) ->
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(duplicateAlbumLabel(album, copies.size), style = MaterialTheme.typography.bodySmall)
+                        proposedEffects(copies)
+                    }
+                }
+                if (albums.size > 3) Text("+${albums.size - 3} more folders", style = MaterialTheme.typography.labelSmall)
+            }
+            TextButton(
+                onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = 48.dp)
+                    .testTag("duplicateFileDetails:${set.cover.uri}").semantics {
+                        stateDescription = if (expanded) "Expanded" else "Collapsed"
+                    }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                Text(if (expanded) "Show less" else "Show all copies")
+                Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+            if (expanded) albums.forEach { (album, copies) ->
+                key(album) {
+                    Text("${album.path} · ${album.volume}",
+                        Modifier.testTag("duplicateFileAlbum:${set.cover.uri}:${album.volume}:${album.path}"),
+                        style = MaterialTheme.typography.bodySmall)
+                    if (actions != null) DuplicateLocalSummary(copies, actions)
+                    if (decisions != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        proposedEffects(copies)
+                    }
+                    copies.forEach { photo ->
+                        val state = if (decisions != null) {
+                            if (decisions[photo] == "keep") "Keep" else "Trash"
+                        } else actions?.status(photo)
+                        Text(photo.name + (state?.let { " · $it" } ?: ""),
+                            Modifier.testTag("duplicateFileCopy:${set.cover.uri}:${photo.uri}"),
                             style = MaterialTheme.typography.labelSmall)
                     }
                 }
-            }
-            if (albums.size > 3 || decisions != null || actions != null) TextButton(
-                onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = 48.dp).semantics {
-                    stateDescription = if (expanded) "Expanded" else "Collapsed"
-                }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                Text(if (expanded) "Show less" else if (decisions != null || actions != null) "Show all copies" else "+${albums.size - 3} folders")
-                Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                    contentDescription = null, modifier = Modifier.size(18.dp))
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

@@ -359,6 +359,23 @@ class SimilarityDeviceTest {
                 val firstCover = duplicatePair.exactSets.first().minByOrNull { it.uri.toString() }!!
                 findVisibleListNode(device, "duplicateFileList", By.res("duplicateFile:${firstCover.uri}"), "One exact file cover")
                 capture("similarity-duplicate-files")
+                val detailTag = "duplicateFileDetails:${firstCover.uri}"
+                val exactCopies = duplicatePair.exactSets.first()
+                val pendingBeforeDisclosure = dao.allPending().toSet()
+                val keptBeforeDisclosure = exactCopies.associate { it.uri to dao.keptFor(it.uri.toString()) }
+                findVisibleListNode(device, "duplicateFileList", By.res(detailTag), "Exact copy disclosure").click()
+                for (photo in exactCopies) {
+                    val albumTag = "duplicateFileAlbum:${firstCover.uri}:${photo.volume}:${photo.path}"
+                    val albumNode = findVisibleListNode(device, "duplicateFileList", By.res(albumTag), "Full exact album identity")
+                    assertEquals("${photo.path} · ${photo.volume}", albumNode.text)
+                    val copyNode = findVisibleListNode(device, "duplicateFileList",
+                        By.res("duplicateFileCopy:${firstCover.uri}:${photo.uri}"), "Exact copy and local state")
+                    assertTrue(copyNode.text.startsWith("${photo.name} · "))
+                }
+                findVisibleListNode(device, "duplicateFileList", By.res(detailTag), "Collapse exact copy details").click()
+                assertFalse(device.hasObject(By.res("duplicateFileCopy:${firstCover.uri}:${firstCover.uri}")))
+                assertEquals(pendingBeforeDisclosure, dao.allPending().toSet())
+                for (photo in exactCopies) assertEquals(keptBeforeDisclosure[photo.uri], dao.keptFor(photo.uri.toString()))
                 tap("duplicateByFolder", "By folder")
                 node("2 matching files · 4 copies")
                 awaitNativeAction(device, "similarityCategory:DUPLICATE_FOLDERS", "Duplicates (2)", enabled = true)
