@@ -673,6 +673,25 @@ class SimilarityDeviceTest {
                     assertEquals(setOf(chosen), session.selected)
                     assertNull(session.approval())
                 }
+                // The exact thumbnail opens the shared read-only viewer
+                // without changing the draft, category, or list position.
+                findVisibleListNode(device, "dateRepairResults", By.res("dateRepairPreview:$uri"), "Photo preview").click()
+                node(By.res("galleryPhotoPreview"))
+                node(By.text(chosen.name))
+                assertFalse(device.hasObject(By.text("Select for A/B")))
+                device.pressBack()
+                assertTrue("Read-only preview did not close", device.wait(Until.gone(By.res("galleryPhotoPreview")), 10_000))
+                node(By.res("dateRepairResults"))
+                node(By.text("1 selected · Simulated until verified"))
+                awaitNativeAction(device, "dateRepairCategory", "Needs review 2",
+                    enabled = true, timeoutMs = 30_000, stableForMs = 300)
+                assertNotNull("Exact row not restored", device.wait(Until.findObject(By.res("dateRepairRow:$uri")), 10_000))
+                scenario.onActivity { activity ->
+                    val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                    assertEquals(mapOf(chosen to expectedManual), session.manualDays)
+                    assertEquals(setOf(chosen), session.selected)
+                    assertNull(session.approval())
+                }
                 val dayTag = "dateRepairDisplayedDay:$uri"
                 val rowTag = "dateRepairRow:$uri"
                 val selectTag = "dateRepairSelect:$uri"
