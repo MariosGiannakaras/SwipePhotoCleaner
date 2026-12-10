@@ -157,6 +157,47 @@ class MediaOperationsRobolectricTest {
                 }
             }
         }
+        // The fake provider resolves these alternate spellings to the same
+        // numeric row. The real operation boundary must reject the URI itself.
+        for (index in 0..3) {
+            val id = 340L + index
+            val canonical = photo(id)
+            val alias = when (index) {
+                0 -> canonical.photoUri + "?extra=1"
+                1 -> canonical.photoUri + "#fragment"
+                2 -> canonical.photoUri.substringBeforeLast('/') + "/0" + id
+                else -> canonical.photoUri + "/"
+            }
+            val row = canonical.copy(photoUri = alias)
+            val source = provider.items.getValue(id)
+            val bytes = source.file.readBytes()
+            dao.savePending(row)
+            val trash = row.copy(target = "trash", destinationPath = null)
+            assertTrue(runCatching { ops.prepareConsentRequest(listOf(row), false, row.destinationPath) }
+                .exceptionOrNull()?.message.orEmpty().contains("Invalid MediaStore row"))
+            assertTrue(runCatching { ops.prepareTrashRequest(listOf(trash)) }
+                .exceptionOrNull()?.message.orEmpty().contains("Invalid MediaStore row"))
+            assertEquals(row, dao.pendingFor(row.photoUri))
+            assertEquals(0, ops.executeAfterConsent(listOf(row), false).completed)
+            assertEquals("failed", requireNotNull(dao.pendingFor(row.photoUri)).operationState)
+            val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            val journal = row.copy(operationState = "in_flight", expectedName = row.originalName, expectedSha256 = hash)
+            source.path = requireNotNull(row.destinationPath)
+            dao.savePending(journal)
+            ops.reconcileInterrupted()
+            val retained = requireNotNull(dao.pendingFor(row.photoUri))
+            assertTrue(retained.operationLocked)
+            assertEquals(hash, retained.expectedSha256)
+            source.trashed = true
+            dao.savePending(trash)
+            assertEquals(0, ops.executeAfterConsent(listOf(trash), true).completed)
+            // Invalid URI is not proof of system trash or replacement.
+            dao.savePending(trash.copy(operationState = "in_flight"))
+            ops.reconcileInterrupted()
+            assertTrue(requireNotNull(dao.pendingFor(row.photoUri)).operationLocked)
+            assertEquals(0, provider.updateCount)
+            assertArrayEquals(bytes, source.file.readBytes())
+        }
     }
 
     @Test fun changedGenerationRejectsMoveAndTrashBeforeProviderMutation() = runBlocking {

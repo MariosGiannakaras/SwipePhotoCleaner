@@ -56,13 +56,16 @@ fun mediaReadAccess(context: Context, kind: MediaKind): MediaAccess {
 fun mediaKindForUri(uri: Uri): MediaKind? {
     val segments = uri.pathSegments
     if (uri.scheme != "content" || uri.authority != "media" || segments.size != 4 ||
-        segments[0].isBlank() || segments[2] != "media" ||
-        segments[3].toLongOrNull()?.let { it >= 0L } != true) return null
-    return when (segments[1]) {
+        segments[0].isBlank() || segments[2] != "media") return null
+    val id = segments[3].toLongOrNull()?.takeIf { it >= 0L } ?: return null
+    val kind = when (segments[1]) {
         "images" -> MediaKind.PHOTO
         "video" -> MediaKind.VIDEO
-        else -> null
+        else -> return null
     }
+    // Decoded pathSegments alone accept aliases, query/fragment and encoded
+    // alternatives. The exact URI is also a durable decision/journal key.
+    return kind.takeIf { uri == ContentUris.withAppendedId(mediaCollection(it, segments[0]), id) }
 }
 
 internal fun mediaCollection(kind: MediaKind, volume: String): Uri =

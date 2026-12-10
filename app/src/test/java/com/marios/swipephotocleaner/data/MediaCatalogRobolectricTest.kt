@@ -246,6 +246,13 @@ class MediaCatalogRobolectricTest {
         assertEquals(MediaKind.PHOTO, mediaKindForUri(image.uri))
         assertNull(mediaKindForUri(Uri.parse("content://media/external_primary/file/12")))
         assertNull(mediaKindForUri(Uri.parse("content://other/external_primary/video/media/12")))
+        for (suffix in listOf("?extra=1", "#fragment", "/")) {
+            assertNull(mediaKindForUri(Uri.parse(video.uri.toString() + suffix)))
+            assertNull(mediaKindForUri(Uri.parse(image.uri.toString() + suffix)))
+        }
+        assertNull(mediaKindForUri(Uri.parse("content://media/external_primary/video/media/012")))
+        assertNull(mediaKindForUri(Uri.parse("content://media/external_primary/images/media/%31%31")))
+        assertEquals(MediaKind.PHOTO, mediaKindForUri(Uri.parse("content://media/0123-4567/images/media/0")))
     }
 
     private fun photo(id: Long, captured: Long?, modified: Long?, volume: String = "external_primary") =

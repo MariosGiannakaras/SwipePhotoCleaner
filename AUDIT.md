@@ -2,11 +2,15 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 2
+OPEN_BLOCKING_FINDINGS: 3
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D22-PHASE3-235-D235-02 — canonical URI boundary
+
+**ACTIVE — 2026-12-10 independent audit D235-02 exact canonical URI boundary, Phase 3/4, 6/12.** Read complete MediaOperations.kt and ConsentBatch.kt; reconciled actual `prepareConsentRequest` (move/trash), `executeAfterConsent`, `read`, `reconcileInterrupted`, `archiveUnresolved`, durable before-provider journal, post-hash exact-row observations and move date evidence. Found source-confirmed defensive gap: `mediaKindForUri` only checked decoded pathSegments/authority and numeric ID; aliases (query, fragment, leading-zero ID, trailing slash, encoded path) could pass central classification even though their durable queue key is not the canonical per-volume row URI. Catalog exact revalidation already independently rejected such aliases, but physical operation/reconciliation `read` relied on the weaker helper. Require equality with URI built by Android's per-kind collection and ContentUris.withAppendedId; no provider query or mutation through noncanonical keys, no rewriting/migrating legacy journal identity. Extend existing MediaCatalogRobolectricTest photoAndVideoCatalogsKeepSeparateUrisAndStableMixedChronology and MediaOperationsRobolectricTest incompleteOrAmbiguousProviderEvidenceRejectsMoveAtBothBoundaries: canonical image/video/zero ID across volumes allowed; query/fragment/leading-zero/trailing-slash and encoded numeric alias rejected; move/trash preflight rejects invalid URI, executor preserves failed row, interrupted move/trash journal remains locked, no provider updates/byte changes. Fake provider intentionally parses numeric ID irrespective of alias. Exact ordered test identities unchanged (11 catalog, 23 operation), no dependency/schema/UI/CI configuration change; source/test definitions NOT_RUN. D235-01 commit f8ac6e55edfe107eb896c4ada2dbb378177e4f36 verified on main, exact four changed paths. Both actionable fixes pending batch execution; D234-02 positive provider/OEM capability remains separate open gap. M05/M06 reopened, prior #235 visual baseline retained; no additional CI or APK before remaining audit batch. Continue service/Room, permission/lifecycle, readers/scan, UI and resource state owners. User action: None required.
 
 ## D22-PHASE3-235-D235-01 — duplicate collection identities and Date Repair capability
 
