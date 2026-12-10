@@ -90,13 +90,29 @@ class ConnectedPlanTest(unittest.TestCase):
         # Use synthetic subprocesses, never the real emulator or Gradle. The
         # failure-enrichment path must not retry instrumentation or convert a
         # crash/timeout into success when diagnostic transport itself fails.
+        # Run the actual XML verifier against isolated synthetic reports,
+        # not a mocked verifier or the checkout's real build outputs.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            workspace = root / "workspace"
+            workspace.mkdir()
+            (workspace / "tools").symlink_to(TOOLS, target_is_directory=True)
+            source_link = workspace / "app/src/androidTest/java"
+            source_link.parent.mkdir(parents=True)
+            source_link.symlink_to(SOURCES, target_is_directory=True)
+            report = workspace / "app/build/outputs/androidTest-results/connected/TEST-synthetic.xml"
+            report.parent.mkdir(parents=True)
+            fixture = root / "fixture.xml"
             commands = {
                 "gradle": '''#!/bin/bash
 echo run >> "$FAKE_STATE/invocations"
 for i in {1..100}; do
-    [[ -f "$FAKE_STATE/trace-ready" ]] && exit "$FAKE_RESULT"
+    if [[ -f "$FAKE_STATE/trace-ready" ]]; then
+        if [[ "$FAKE_RESULT" == "0" && -f "$FAKE_STATE/fixture.xml" ]]; then
+            cp "$FAKE_STATE/fixture.xml" "$FAKE_REPORT" || exit 98
+        fi
+        exit "$FAKE_RESULT"
+    fi
     sleep .02
 done
 exit 99
@@ -133,6 +149,10 @@ if [[ "$1" == "tools/log-m07-device-screens.py" ]]; then
     echo "synthetic screenshot transport failed"
     exit 1
 fi
+if [[ "$1" == "tools/check-emulator-display.py" ]]; then
+    echo "synthetic display diagnostic unavailable"
+    exit 1
+fi
 exec "$FAKE_PYTHON" "$@"
 ''',
             }
@@ -140,18 +160,68 @@ exec "$FAKE_PYTHON" "$@"
                 path = root / name
                 path.write_text(script)
                 path.chmod(0o755)
-            for lane, exit_code, watcher_result in (("motion",0,0),("motion",1,0),("motion",124,0),("motion",0,1),("connected-extra",1,0)):
-                with self.subTest(lane=lane, exit_code=exit_code, watcher_result=watcher_result):
+            scenarios = (
+                ("motion", 0, 0, "valid"),
+                ("motion", 1, 0, "missing"),
+                ("motion", 124, 0, "missing"),
+                ("motion", 0, 1, "valid"),
+                ("connected-extra", 1, 0, "missing"),
+                ("connected", 0, 0, "valid"),
+                ("connected-extra", 0, 0, "valid"),
+                ("connected", 0, 0, "crash"),
+                ("connected-extra", 0, 0, "missing"),
+                ("motion", 0, 0, "wrong-shard"),
+                ("connected-extra", 0, 0, "duplicate"),
+                ("connected", 0, 0, "skipped"),
+            )
+            for lane, exit_code, watcher_result, report_mode in scenarios:
+                with self.subTest(lane=lane, exit_code=exit_code, watcher_result=watcher_result,
+                                  report_mode=report_mode):
                     (root / "trace-ready").unlink(missing_ok=True)
                     (root / "invocations").unlink(missing_ok=True)
+                    report.unlink(missing_ok=True)
+                    fixture.unlink(missing_ok=True)
+                    if report_mode != "missing":
+                        cases = sorted(test_shard(self.expected, lane))
+                        if report_mode == "crash":
+                            cases = [("android-test", "testRunFailed")]
+                        elif report_mode == "wrong-shard":
+                            cases = sorted(test_shard(self.expected, "connected-extra"))
+                        elif report_mode == "duplicate":
+                            cases[0] = cases[1]
+                        xml = ET.Element("testsuite", tests=str(len(cases)),
+                                         failures=str(int(report_mode == "crash")), errors="0",
+                                         skipped=str(int(report_mode == "skipped")))
+                        for index, (cls, method) in enumerate(cases):
+                            node = ET.SubElement(xml, "testcase", classname=cls, name=method)
+                            if report_mode == "crash":
+                                ET.SubElement(node, "failure", message="Instrumentation run failed due to Process crashed.")
+                            elif report_mode == "skipped" and index == 0:
+                                ET.SubElement(node, "skipped")
+                        ET.ElementTree(xml).write(fixture)
+                    connected_result = exit_code or int(report_mode != "valid")
                     result = subprocess.run(
                         ["bash", "tools/run-m07-connected.sh", lane],
-                        cwd=TOOLS.parent, text=True, capture_output=True, timeout=15,
+                        cwd=workspace, text=True, capture_output=True, timeout=15,
                         env=dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"],
                                  FAKE_PYTHON=sys.executable, FAKE_STATE=str(root),
-                                 FAKE_RESULT=str(exit_code), FAKE_WATCHER_RESULT=str(watcher_result),
-                                 RUNNER_TEMP=str(root)))
-                    self.assertEqual(result.returncode, exit_code or watcher_result, result.stdout + result.stderr)
+                                 FAKE_REPORT=str(report), FAKE_RESULT=str(exit_code),
+                                 FAKE_WATCHER_RESULT=str(watcher_result), RUNNER_TEMP=str(root)))
+                    self.assertEqual(result.returncode, connected_result or watcher_result, result.stdout + result.stderr)
+                    if exit_code == 0:
+                        if report_mode == "valid":
+                            count = len(test_shard(self.expected, lane))
+                            self.assertIn(f"expected={count} actual={count} missing=0 unexpected=0 duplicates=0", result.stdout)
+                        elif report_mode == "crash":
+                            self.assertIn("android-test.testRunFailed", result.stdout)
+                        elif report_mode == "missing":
+                            self.assertIn("report_integrity: MISSING", result.stdout)
+                        elif report_mode == "wrong-shard":
+                            self.assertIn("missing=1 unexpected=31", result.stdout)
+                        elif report_mode == "duplicate":
+                            self.assertIn("duplicates=1", result.stdout)
+                        elif report_mode == "skipped":
+                            self.assertIn("skipped=1", result.stdout)
                     self.assertEqual("M07_REAL_RELEASE_PHYSICAL_DISPLAY_BEGIN" in result.stdout, lane == "motion")
                     self.assertEqual("SWIPE_HOST_BOTH_DIRECTIONS_PASS" in result.stdout, lane == "motion" and watcher_result == 0)
                     self.assertEqual((root / "invocations").read_text().splitlines(), ["run"])
@@ -168,9 +238,9 @@ exec "$FAKE_PYTHON" "$@"
                     self.assertNotIn("vendor noise", notification)
                     for marker in ("M07_ANDROID_CRASH_BUFFER_BEGIN", "synthetic crash buffer",
                                    "synthetic exit info", "am_crash com.marios.swipephotocleaner"):
-                        self.assertEqual(marker in result.stdout, exit_code != 0, marker)
+                        self.assertEqual(marker in result.stdout, connected_result != 0, marker)
                     self.assertEqual("synthetic screenshot transport failed" in result.stdout,
-                                     lane != "motion" and exit_code != 0)
+                                     lane != "motion" and connected_result != 0)
 
     def test_revocation_failure_never_regrants_or_retries(self):
         # Synthetic commands only. Each original-access assertion must pass
