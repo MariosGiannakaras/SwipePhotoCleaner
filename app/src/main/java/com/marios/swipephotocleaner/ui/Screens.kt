@@ -2116,40 +2116,46 @@ fun ReviewScreen(
                 if (showSelection) {
                     if (selectedRows.map { it.target to it.destinationPath }.distinct().size > 1)
                         Text("Use Filters to select one destination at a time.", style = MaterialTheme.typography.bodySmall)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("${selectedRows.size} selected", Modifier.testTag("reviewSelectionCount"),
                             style = MaterialTheme.typography.labelMedium)
                         Text("Selected size: " + Formatter.formatShortFileSize(context, selectedBytes) +
                             if (selectedUnknown) " + unknown size" else "",
-                            modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                            style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
             val filtersActive = filter != ReviewFilter()
-            IconButton(onClick = { showFilters = true },
-                colors = IconButtonDefaults.iconButtonColors(
+            TextButton(onClick = { showFilters = true },
+                colors = ButtonDefaults.textButtonColors(
                     containerColor = if (filtersActive) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                     contentColor = if (filtersActive) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface),
-                modifier = Modifier.size(48.dp).testTag("reviewFilters").semantics {
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("reviewFilters").semantics {
                     contentDescription = "Filters"
                     stateDescription = if (filtersActive) "Filters on" else "No filters applied"
                 }) {
-                Icon(Icons.Default.FilterList, contentDescription = null)
+                Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Filters")
             }
         }
         BatchStatusStrip(batchReceipt, onDismissBatchReceipt)
         if (unavailableRows.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("${unavailableRows.size} unavailable " + if (unavailableRows.size == 1) "entry" else "entries",
-                    Modifier.testTag("reviewUnavailableCount"), style = MaterialTheme.typography.bodyMedium)
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = onToggleUnavailable, enabled = !busy,
-                        modifier = Modifier.testTag("reviewToggleUnavailable")) {
-                        Text(if (showUnavailable) "Hide unavailable" else "Show unavailable")
-                    }
-                    TextButton(onClick = { confirmUnavailable = unavailableRows }, enabled = !busy,
-                        modifier = Modifier.testTag("reviewRemoveUnavailable")) { Text("Remove unavailable") }
+                    Modifier.align(Alignment.CenterVertically).testTag("reviewUnavailableCount"),
+                    style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = onToggleUnavailable, enabled = !busy,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("reviewToggleUnavailable").semantics {
+                        stateDescription = if (showUnavailable) "Expanded" else "Collapsed"
+                    }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text(if (showUnavailable) "Hide unavailable" else "Show unavailable")
                 }
+                TextButton(onClick = { confirmUnavailable = unavailableRows }, enabled = !busy,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("reviewRemoveUnavailable"),
+                    contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Remove unavailable") }
             }
         }
         if (checkingAvailability) {

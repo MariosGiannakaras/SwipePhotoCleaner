@@ -449,7 +449,7 @@ internal fun SimilaritySheet(
                             else -> current.groups.count { it.kind == category }
                         }
                         FilterChip(selected = kind == category, onClick = { kind = category },
-                            leadingIcon = if (kind == category) {{ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }} else null,
+                            leadingIcon = if (kind == category) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
                             modifier = Modifier.testTag("similarityCategory:${category.name}"),
                             label = { Text(category.label +
                                 if (category == SimilarityKind.DUPLICATE_FOLDERS && duplicateResult == null) "" else " ($count)") })
@@ -495,10 +495,10 @@ internal fun SimilaritySheet(
                             style = MaterialTheme.typography.bodySmall)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             FilterChip(selected = duplicateByFile, onClick = { duplicateByFile = true },
-                                leadingIcon = if (duplicateByFile) {{ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }} else null,
+                                leadingIcon = if (duplicateByFile) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
                                 modifier = Modifier.testTag("duplicateByFile"), label = { Text("By file") })
                             FilterChip(selected = !duplicateByFile, onClick = { duplicateByFile = false },
-                                leadingIcon = if (!duplicateByFile) {{ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }} else null,
+                                leadingIcon = if (!duplicateByFile) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
                                 modifier = Modifier.testTag("duplicateByFolder"), label = { Text("By folder") })
                             if (actions?.applyExactDuplicates != null && duplicateSourceAlbums.isNotEmpty())
                                 TextButton(onClick = { showPriority = true }, modifier = Modifier.testTag("duplicateFolderPriority")) {

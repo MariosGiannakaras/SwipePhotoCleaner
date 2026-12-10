@@ -38,7 +38,7 @@ internal fun DuplicateAlbumDetails(album: DuplicateAlbum, count: Int, prefix: St
         }, contentPadding = PaddingValues(horizontal = 4.dp)) {
         Text(prefix + name + (if (album.volume == "external_primary") "" else " · ${album.volume}") +
             " · $count " + if (count == 1) "copy" else "copies",
-            style = MaterialTheme.typography.bodySmall)
+            modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall)
         Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
             contentDescription = null, modifier = Modifier.size(18.dp))
     }
@@ -78,20 +78,26 @@ internal fun DuplicateFileResult(set: ExactDuplicateSet, onPreview: (GalleryPhot
                 Column(Modifier.weight(1f)) {
                     Text(set.cover.name, style = MaterialTheme.typography.titleSmall, maxLines = 2,
                         overflow = TextOverflow.Ellipsis)
-                    Text(Formatter.formatShortFileSize(context, set.cover.size) +
-                        " · ${set.copies.size} exact copies", style = MaterialTheme.typography.bodySmall)
-                    Text("${set.albums.size} folders", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(Formatter.formatShortFileSize(context, set.cover.size) +
+                            " · ${set.copies.size} exact copies", style = MaterialTheme.typography.bodySmall)
+                        Text("${set.albums.size} folders", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.CenterVertically))
+                    }
                 }
                 if (canManage) TextButton(onClick = onManage,
-                    modifier = Modifier.testTag("manageDuplicateFile:${set.cover.uri}"),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("manageDuplicateFile:${set.cover.uri}"),
                     contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Choose") }
             }
+            // One aggregate summary while collapsed; exact per-folder and
+            // per-copy local states remain visible on explicit expansion.
+            if (!expanded && actions != null) DuplicateLocalSummary(set.copies, actions)
             (if (expanded) albums else albums.take(3)).forEach { (album, copies) ->
                 DuplicateAlbumDetails(album, copies.size)
-                if (actions != null) {
+                if (expanded && actions != null) {
                     DuplicateLocalSummary(copies, actions)
-                    if (expanded) copies.forEach { photo ->
+                    copies.forEach { photo ->
                         Text("${photo.name} · ${actions.status(photo)}", style = MaterialTheme.typography.labelSmall)
                     }
                 }
@@ -109,8 +115,13 @@ internal fun DuplicateFileResult(set: ExactDuplicateSet, onPreview: (GalleryPhot
                     }
                 }
             }
-            if (albums.size > 3 || decisions != null || actions != null) TextButton(onClick = { expanded = !expanded }) {
+            if (albums.size > 3 || decisions != null || actions != null) TextButton(
+                onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = 48.dp).semantics {
+                    stateDescription = if (expanded) "Expanded" else "Collapsed"
+                }, contentPadding = PaddingValues(horizontal = 4.dp)) {
                 Text(if (expanded) "Show less" else if (decisions != null || actions != null) "Show all copies" else "+${albums.size - 3} folders")
+                Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = null, modifier = Modifier.size(18.dp))
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
