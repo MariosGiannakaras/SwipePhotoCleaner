@@ -142,6 +142,7 @@ class PairEditorDeviceTest {
         // The trailing picker remains a separate reachable action, not an
         // inaccessible decoration or an implicit save.
         compose.onNodeWithTag("pairEditorLeftPicker").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("folderPickerSearch").performTextReplacement("Long destination name")
         compose.onNodeWithTag("folderPickerPath:Pictures/Long destination name/").assertIsDisplayed().performClick()
         left.performScrollTo().assertTextContains("Pictures/Long destination name/")
         right.performScrollTo().assertTextContains("Pictures/Two/")

@@ -498,6 +498,10 @@ class LaunchMotionTest(unittest.TestCase):
                 if args[:2] == ("shell", "pidof"):
                     return b"42"
                 if args[0] == "logcat":
+                    if "SPC_LAUNCH_BARS:I" in args:
+                        self.assertIn("--pid=42", args)
+                        return (b"10.25 42 43 I SPC_LAUNCH_BARS: stage=after_remove_after_request"
+                                if mode == "success" else b"")
                     trace = self.trace(names=motion.EXPECTED[1:]) if mode == "missing-events" else self.trace()
                     if mode != "missing-brand":
                         trace += "\n10.01 42 43 I SPC_LAUNCH_MOTION: BRAND_REMAINING_MS=0"
@@ -556,6 +560,11 @@ class LaunchMotionTest(unittest.TestCase):
                         self.assertLess(start_index, commands.index(("semantic","home")))
                         self.assertLess(commands.index(("semantic","home")), stop_index)
                         self.assertLess(stop_index, commands.index(("native","home")))
+                        bar_reads = [i for i,c in enumerate(commands)
+                                     if c[0] == "logcat" and "SPC_LAUNCH_BARS:I" in c]
+                        self.assertEqual(len(bar_reads), 1)
+                        self.assertLess(stop_index, bar_reads[0])
+                        self.assertLess(bar_reads[0], commands.index(("native","home")))
                     else:
                         with self.assertRaises(AssertionError):
                             motion.record_launch(root / "real-test.webm", samples, recorder_clean)
@@ -571,6 +580,8 @@ class LaunchMotionTest(unittest.TestCase):
                 self.assertEqual(recorder_clean[0], mode not in ("failed-start","stop-fail"))
                 if not recorder_clean[0]:
                     self.assertNotIn(("native","home"), commands)
+                    self.assertFalse(any(c[0] == "logcat" and "SPC_LAUNCH_BARS:I" in c
+                                         for c in commands))
 
 
 if __name__ == "__main__":
