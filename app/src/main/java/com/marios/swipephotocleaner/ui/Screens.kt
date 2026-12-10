@@ -294,29 +294,36 @@ fun HomeScreen(
             }
             item(key = "pair-header") {
                 BoxWithConstraints(Modifier.fillMaxWidth().homeEntrance(entrance, 2)) {
-                    if (maxWidth >= 300.dp && LocalDensity.current.fontScale <= 1.25f) {
+                    val density = LocalDensity.current
+                    val measurer = rememberTextMeasurer()
+                    val titleStyle = MaterialTheme.typography.titleMedium
+                    val actionStyle = MaterialTheme.typography.labelLarge
+                    fun widthOf(label: String, style: androidx.compose.ui.text.TextStyle) =
+                        with(density) { measurer.measure(AnnotatedString(label), style = style,
+                            softWrap = false, maxLines = 1).size.width.toDp() }
+                    val required = widthOf("Folder sorting", titleStyle) + widthOf("Review moves", actionStyle) +
+                        widthOf("New setup", actionStyle) + 64.dp
+                    @Composable fun actions() {
+                        TextButton(onClick = onReviewMoves,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("homePendingMoves"),
+                            contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Review moves") }
+                        TextButton(onClick = onCreate,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("homeNewPair")
+                                .semantics { contentDescription = "New setup" },
+                            contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("New setup")
+                        }
+                    }
+                    if (maxWidth >= required) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Folder sorting", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            TextButton(onClick = onReviewMoves, modifier = Modifier.testTag("homePendingMoves"),
-                                contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Review moves") }
-                            IconButton(onClick = onCreate, modifier = Modifier.size(48.dp).testTag("homeNewPair")) {
-                                Icon(Icons.Default.Add, contentDescription = "New setup")
-                            }
+                            Text("Folder sorting", Modifier.weight(1f), style = titleStyle)
+                            actions()
                         }
-                    } else {
-                        Column {
-                            Text("Folder sorting", style = MaterialTheme.typography.titleMedium)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = onReviewMoves, modifier = Modifier.testTag("homePendingMoves")) {
-                                    Text("Review moves")
-                                }
-                                TextButton(onClick = onCreate, modifier = Modifier.testTag("homeNewPair")) {
-                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-                                    Text("New setup")
-                                }
-                            }
-                        }
+                    } else Column {
+                        Text("Folder sorting", style = titleStyle)
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { actions() }
                     }
                 }
             }
@@ -672,7 +679,7 @@ fun PairEditorScreen(
         Column(
             Modifier.weight(1f).fillMaxWidth().testTag("pairEditorForm")
                 .verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (showSecondEditor) TextButton(enabled = !saving, onClick = {
                 val oldLeft = left; left = right; right = oldLeft
@@ -800,11 +807,11 @@ private fun PairDestinationEditor(
     exclusions: Map<String, Boolean>, saving: Boolean, bothSwipes: Boolean = false
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Text(if (bothSwipes) "← →" else if (side == "Left") "←" else "→", Modifier.padding(12.dp),
-                        style = MaterialTheme.typography.titleLarge)
+                    Text(if (bothSwipes) "← →" else if (side == "Left") "←" else "→", Modifier.padding(8.dp),
+                        style = MaterialTheme.typography.titleMedium)
                 }
                 Column(Modifier.weight(1f)) {
                     OutlinedTextField(aliasDraft ?: normalized?.let { folderDisplayName(it, aliases) }.orEmpty(),
@@ -820,16 +827,23 @@ private fun PairDestinationEditor(
                 OutlinedTextField(path, onPath, enabled = !saving, modifier = Modifier.weight(1f)
                     .testTag("pairEditor${side}Path")
                     .semantics { if (pathError != null) error(pathError) },
-                    label = { Text("Destination path") }, isError = pathError != null)
-                IconButton(onClick = onPicker, enabled = !saving,
-                    modifier = Modifier.testTag("pairEditor${side}Picker")) {
-                    Icon(Icons.Default.Folder, contentDescription = "Choose ${side.lowercase()} folder")
-                }
+                    label = { Text("Destination path") }, isError = pathError != null,
+                    trailingIcon = {
+                        IconButton(onClick = onPicker, enabled = !saving,
+                            modifier = Modifier.size(48.dp).testTag("pairEditor${side}Picker")) {
+                            Icon(Icons.Default.Folder, contentDescription = "Choose ${side.lowercase()} folder")
+                        }
+                    })
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             val allowed = normalized != null && !FolderRules.isExcluded(normalized, exclusions)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (bothSwipes) "Include subfolders as sources" else "Include as source", Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(if (bothSwipes) "Include subfolders as sources" else "Include as source")
+                    if (normalized != null && !allowed)
+                        Text("Excluded from sources", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Switch(checked = showSource && allowed, enabled = !saving && allowed,
                     onCheckedChange = onSource, modifier = Modifier.testTag("pairEditor${side}Source"))
             }
@@ -936,28 +950,34 @@ internal fun SettingsScreen(
                 Text("Access", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(6.dp))
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Photo access", style = MaterialTheme.typography.titleMedium)
-                        accessDescription.lines().forEach { description ->
-                            Text(description, style = MaterialTheme.typography.bodyMedium)
+                    Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        @Composable fun permissionHeader(title: String, action: String, onClick: () -> Unit,
+                            modifier: Modifier = Modifier) {
+                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(title, Modifier.align(Alignment.CenterVertically),
+                                    style = MaterialTheme.typography.titleSmall)
+                                TextButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp)) { Text(action) }
+                            }
                         }
-                        TextButton(onClick = onManageAccess) { Text("Manage access") }
+                        permissionHeader("Photo access", "Manage access", onManageAccess)
+                        accessDescription.lines().forEach { description ->
+                            Text(description, style = MaterialTheme.typography.bodySmall)
+                        }
                         if (mediaManagementSupported) {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Text("Media management", style = MaterialTheme.typography.titleMedium)
+                            permissionHeader("Media management",
+                                if (mediaManagementGranted) "Manage media permission" else "Allow media management",
+                                onManageMedia, Modifier.testTag("manageMediaSettings"))
                             Text(if (mediaManagementGranted) "Allowed in Android settings" else "Not allowed",
                                 Modifier.testTag("manageMediaState"), style = MaterialTheme.typography.bodyMedium)
                             Text("Optional access to reduce repeated Android confirmations. Review and confirm your selection in the app first. Files go to system trash, never permanent deletion.",
                                 style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = onManageMedia, modifier = Modifier.testTag("manageMediaSettings")) {
-                                Text(if (mediaManagementGranted) "Manage media permission" else "Allow media management")
-                            }
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Text("Operation notifications", style = MaterialTheme.typography.titleMedium)
+                        permissionHeader("Operation notifications", "Manage notifications", onManageNotifications)
                         Text(notificationAvailability.label, Modifier.testTag("operationNotificationState"),
                             style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = onManageNotifications) { Text("Manage notifications") }
                     }
                 }
             }
@@ -1006,11 +1026,12 @@ internal fun SettingsScreen(
             item {
                 Spacer(Modifier.height(12.dp))
                 Text("Backup and history", style = MaterialTheme.typography.titleLarge)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(enabled = configuration != null, onClick = { configTransfer.open(); onRequestOperationNotifications() }, modifier = Modifier.weight(1f)) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(enabled = configuration != null, onClick = { configTransfer.open(); onRequestOperationNotifications() },
+                        modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("Export / import")
                     }
-                    FilledTonalButton(onClick = { showHistory = true }, modifier = Modifier.weight(1f)) {
+                    FilledTonalButton(onClick = { showHistory = true }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("Operation history")
                     }
                 }
