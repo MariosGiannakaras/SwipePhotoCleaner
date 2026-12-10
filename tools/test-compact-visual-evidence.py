@@ -178,6 +178,32 @@ class CompactVisualTest(unittest.TestCase):
         # text. Use the actual independent action and require Sort identity.
         script = Path(__file__).with_name("capture-m07-basic.py")
         scope = runpy.run_path(str(script))
+        # #240 reported both a clickable parent description and a text
+        # leaf. Require one exact action and associated visible label.
+        import xml.etree.ElementTree as ET
+        root = ET.Element("hierarchy")
+        action = ET.SubElement(root, "node", {"resource-id": "homeNewPair",
+            "clickable": "true", "enabled": "true", "content-desc": "New setup",
+            "bounds": "[100,200][240,260]"})
+        label = ET.SubElement(action, "node", {"text": "New setup", "bounds": "[120,210][230,250]"})
+        center = scope["action_center"]
+        self.assertEqual(center(root, "New setup"), (170, 230))
+        action.attrib.pop("content-desc")
+        self.assertEqual(center(root, "New setup"), (170, 230))
+        for key, bad in (("enabled", "false"), ("clickable", "false"), ("bounds", "[100,200][100,260]")):
+            old = action.get(key)
+            action.set(key, bad)
+            with self.assertRaises(AssertionError):
+                center(root, "New setup")
+            action.set(key, old)
+        label.set("text", "Wrong label")
+        with self.assertRaises(AssertionError):
+            center(root, "New setup")
+        label.set("text", "New setup")
+        duplicate = ET.SubElement(root, "node", dict(action.attrib))
+        with self.assertRaises(AssertionError):
+            center(root, "New setup")
+        root.remove(duplicate)
         state = {"screen": "home"}
         screens = {
             "home": "SwipePhotoCleaner Folder sorting Keep / Trash",

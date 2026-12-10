@@ -26,6 +26,8 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -87,7 +89,10 @@ class RestoredPairRouteDeviceTest {
         compose.runOnIdle { showHome.value = true }
         val home = compose.onNodeWithTag("homeList")
         home.performScrollToNode(hasTestTag("homeNewPair"))
-        compose.onNodeWithTag("homeNewPair").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.onAllNodesWithText("New setup").assertCountEquals(1)
+        compose.onAllNodesWithContentDescription("New setup").assertCountEquals(0)
+        compose.onNodeWithTag("homeNewPair").assertTextContains("New setup")
+            .assertIsDisplayed().assertIsEnabled().performClick()
         home.performScrollToNode(hasTestTag("homePendingMoves"))
         compose.onNodeWithTag("homePendingMoves").assertIsDisplayed().assertIsEnabled().performClick()
         compose.runOnIdle {

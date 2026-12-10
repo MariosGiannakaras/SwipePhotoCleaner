@@ -31,10 +31,26 @@ def clickable_center(label: str) -> tuple[int, int]:
     if raw.returncode != 0:
         raise RuntimeError("Could not retrieve Android UI XML for " + label)
     root = ET.fromstring(raw.stdout.decode("utf-8", errors="replace"))
-    matches = [
-        item for item in root.iter()
-        if label == item.get("text", "") or label == item.get("content-desc", "")
-    ]
+    return action_center(root, label)
+
+
+def action_center(root: ET.Element, label: str) -> tuple[int, int]:
+    if label == "New setup":
+        # Native Compose may export the clickable parent and the visible
+        # label as separate nodes. Resolve the actual stable action, never
+        # choose arbitrarily between text/content-description matches.
+        matches = [item for item in root.iter()
+                   if item.get("resource-id") == "homeNewPair"]
+        if len(matches) == 1:
+            action = matches[0]
+            if (action.get("clickable") != "true" or action.get("enabled") != "true" or
+                    not any(item.get("text") == label for item in action.iter())):
+                raise AssertionError("New setup action lacks enabled click or associated exact visible label")
+    else:
+        matches = [
+            item for item in root.iter()
+            if label == item.get("text", "") or label == item.get("content-desc", "")
+        ]
     if len(matches) != 1:
         values = [
             (x.get("text", ""), x.get("content-desc", ""))
@@ -50,6 +66,8 @@ def clickable_center(label: str) -> tuple[int, int]:
     if not parts:
         raise AssertionError("Invalid Android bounds for " + label + ": " + bounds)
     left, top, right, bottom = map(int, parts.groups())
+    if not (left < right and top < bottom):
+        raise AssertionError("Empty Android bounds for " + label + ": " + bounds)
     return ((left + right) // 2, (top + bottom) // 2)
 
 

@@ -308,8 +308,7 @@ fun HomeScreen(
                             modifier = Modifier.heightIn(min = 48.dp).testTag("homePendingMoves"),
                             contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Review moves") }
                         TextButton(onClick = onCreate,
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("homeNewPair")
-                                .semantics { contentDescription = "New setup" },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("homeNewPair"),
                             contentPadding = PaddingValues(horizontal = 8.dp)) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))

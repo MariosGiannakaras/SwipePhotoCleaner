@@ -6227,9 +6227,16 @@ class MediaStoreDeviceTest {
                 swipe(.3f, .72f, .65f, .28f)
                 awaitShade(1, "diagonal up")
                 awaitCursor(pairKey, 1)
+                // The permanent header now has a standalone exact name.
+                // Verify absence of the transient choice on the current card,
+                // not absence of the valid stationary destination label.
+                val diagonalStage = awaitReady(1).bounds
+                val header = requireNotNull(device.wait(Until.findObject(By.res("sortRightDestination")), 5_000))
+                assertEquals("M07BrowseRight", header.text)
+                assertTrue("Stationary destination must precede the photo", header.visibleBounds.bottom <= diagonalStage.top)
+                awaitNeutralSwipeTitle(ordered[1].uri, diagonalStage, "Ready to swipe")
                 captureVisualEvidence("sort-diagonal-next")
                 assertNoDecisions()
-                assertTrue(device.wait(Until.gone(By.text("M07BrowseRight")), 8_000) == true)
                 requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 8_000)).click()
                 assertNotNull(device.wait(Until.findObject(By.text("Keep / Trash")), 12_000))
                 stage("enter Keep / Trash")
