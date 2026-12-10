@@ -2,11 +2,15 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 2
+OPEN_BLOCKING_FINDINGS: 3
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D22-PHASE3-234-D234-04 — interrupted move recovery coherence
+
+D234-04 source-confirmed recovery race (medium, not reproduced on a real device): interrupted move reconciliation checked the original path/name/incarnation before hashing, then unlocked the journal on matching bytes without re-reading provider metadata. An external rename/move/generation or trash change during hashing can retain identical bytes but invalidate the original-location observation; premature unlock loses the expected-name/hash recovery evidence and permits a later local removal. Match the complete Current row again after the hash before releasing the journal, mirroring matchedMove. Preserve all existing checks and never write media during recovery. Extend existing revokedAccessDuringInterruptedReconciliationRetainsDecisionAndError Robolectric method with one-shot synthetic provider changes at openFile (path, name, generation, trash), require retained lock/hash/name/bytes and no updates, then prove a stable original row becomes pending for explicit reconfirmation. Test definitions NOT_RUN, unchanged method inventory. Reviewed full AppDatabase.kt, DatabaseMigrations.kt, Entities.kt, DecisionJournal.kt, RoomRecovery.kt and MediaBatchService.kt, including additive migrations 1–15, grouped rollback/Undo, verified-only move/trash completion, date history and receipt transactions, cancellation and no sticky replay. Move receipt may lag after interruption as explicitly documented; no new confirmed issue there. Local tool probe actually executed: kotlinc present, Gradle/adb absent, git ls-remote exit 128 (DNS). Prior D234-01 10/10 local report has no retrievable execution transcript or local jar in this session; treat that historical local claim as unverified, not new verified evidence. Actual #234 baseline remains verified. D234-01/03/04 source fixed, integrated verification pending; OPEN_BLOCKING_FINDINGS 3. M05/M06 still open, M07/M08 visual baseline, 6/12, Phase 3/4 active M09; D234-02 positive provider repair/OEM limitation separately unresolved. No CI dispatch until remaining audit is batched, no APK, user action none. Next inspect exact duplicate/similarity scan and decision owners.
 
 ## D22-PHASE3-234-D234-03 — physical media provider exact row boundary
 

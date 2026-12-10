@@ -280,7 +280,8 @@ class MediaOperations(
                         current.path == entry.originalPath &&
                         current.name == entry.originalName &&
                         entry.expectedSha256 != null &&
-                        sha256(Uri.parse(entry.photoUri)) == entry.expectedSha256 ->
+                        sha256(Uri.parse(entry.photoUri)) == entry.expectedSha256 &&
+                        read(Uri.parse(entry.photoUri)) == current ->
                         dao.savePending(entry.copy(
                             operationState = "pending",
                             expectedName = null,

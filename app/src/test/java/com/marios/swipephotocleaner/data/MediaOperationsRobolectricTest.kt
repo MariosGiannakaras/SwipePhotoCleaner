@@ -477,10 +477,37 @@ class MediaOperationsRobolectricTest {
         // Access returns. The original bytes/path are still present, so the
         // interrupted attempt may be marked pending for explicit re-approval.
         provider.deniedQueries -= 173L
+        val source = provider.items.getValue(173)
+        val bytes = source.file.readBytes()
         val realHash = MessageDigest.getInstance("SHA-256")
-            .digest(provider.items.getValue(173).file.readBytes())
+            .digest(bytes)
             .joinToString("") { "%02x".format(it) }
         database.dao().savePending(requireNotNull(blocked).copy(expectedSha256 = realHash))
+
+        // A provider can return the same readable bytes while another app
+        // changes the row during the hash. None of these observations proves
+        // that the original location still exists at the recovery boundary.
+        for (change in listOf<(FakePhoto) -> Unit>(
+            { it.path = "Pictures/ExternallyMoved/" },
+            { it.name = "externally_renamed.jpg" },
+            { it.generation++ },
+            { it.trashed = true }
+        )) {
+            provider.beforeNextRead[173L] = change
+            operations.reconcileInterrupted()
+            val uncertain = requireNotNull(database.dao().pendingFor(item.photoUri))
+            assertTrue(uncertain.operationLocked)
+            assertEquals(realHash, uncertain.expectedSha256)
+            assertEquals(item.originalName, uncertain.expectedName)
+            assertArrayEquals(bytes, source.file.readBytes())
+            assertEquals(0, provider.updateCount)
+            assertFalse(provider.beforeNextRead.containsKey(173L))
+            // Restore the original test fixture, never a production mutation.
+            source.path = item.originalPath
+            source.name = item.originalName
+            source.generation = 1L
+            source.trashed = false
+        }
         operations.reconcileInterrupted()
         val retriable = database.dao().pendingFor(item.photoUri)
         assertEquals("pending", retriable?.operationState)
@@ -713,6 +740,7 @@ class MediaOperationsRobolectricTest {
         val items = mutableMapOf<Long, FakePhoto>()
         val failUpdates = mutableSetOf<Long>()
         val deniedQueries = mutableSetOf<Long>()
+        val beforeNextRead = mutableMapOf<Long, (FakePhoto) -> Unit>()
         var updateCount = 0
 
         override fun onCreate() = true
@@ -738,6 +766,7 @@ class MediaOperationsRobolectricTest {
             require(mode == "r") { "Only read-only image access permitted" }
             val id = requireNotNull(uri.lastPathSegment?.toLongOrNull())
             val photo = requireNotNull(items[id])
+            beforeNextRead.remove(id)?.invoke(photo)
             return ParcelFileDescriptor.open(photo.file, ParcelFileDescriptor.MODE_READ_ONLY)
         }
 
