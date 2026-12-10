@@ -668,8 +668,58 @@ class SimilarityDeviceTest {
                     assertNull(session.approval())
                 }
                 findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSources:$uri"), "Hide date sources").click()
-                tap("dateRepairAfter", "After")
-                findVisibleListNode(device, "dateRepairResults", By.text("$expectedManual (simulated)"), "Selected simulated day")
+                val dayTag = "dateRepairDisplayedDay:$uri"
+                val rowTag = "dateRepairRow:$uri"
+                val selectTag = "dateRepairSelect:$uri"
+                fun verifySelectedPreview(phase: String, enterAfter: Boolean = false) {
+                    try {
+                        if (enterAfter) tap("dateRepairAfter", "After")
+                        // Locate the exact photo independently of its changing
+                        // date text or reordering. Never replay After or mutate
+                        // the session to manufacture the expected state.
+                        findVisibleListNode(device, "dateRepairResults", By.res(dayTag), "Displayed day for $uri") {
+                            nativeWindowEvidence("dateRepair")
+                        }
+                        val tags = setOf("dateRepairResults", "dateRepairAfter", rowTag, dayTag, selectTag)
+                        val deadline = SystemClock.uptimeMillis() + 10_000L
+                        var previous: Map<String, NativeNodeSnapshot>? = null
+                        var observed: Map<String, NativeNodeSnapshot> = emptyMap()
+                        var stable = false
+                        do {
+                            observed = freshNativeNodes(tags)
+                            if (observed.keys == tags && observed == previous) {
+                                stable = true
+                                break
+                            }
+                            previous = observed
+                            SystemClock.sleep(150)
+                        } while (SystemClock.uptimeMillis() < deadline)
+                        assertTrue("Incoherent $phase preview tree: $observed",
+                            stable)
+                        val day = observed.getValue(dayTag)
+                        assertTrue("Date label must be visible within its exact row and list: $observed",
+                            observed.getValue(rowTag).bounds.contains(day.bounds) &&
+                                observed.getValue("dateRepairResults").bounds.contains(day.bounds))
+                        assertTrue("After chip is not active: $observed", observed.getValue("dateRepairAfter").active)
+                        assertTrue("Selected preview row is not checked: $observed", observed.getValue(selectTag).active)
+                        assertEquals("$expectedManual (simulated)", day.text)
+                        scenario.onActivity { activity ->
+                            val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                            assertTrue("After mode was not applied", session.after)
+                            assertEquals(mapOf(chosen to expectedManual), session.manualDays)
+                            assertEquals(setOf(chosen), session.selected)
+                            assertNull(session.approval())
+                        }
+                    } catch (failure: Throwable) {
+                        // Record the still-mounted failing screen, not the
+                        // launcher after ActivityScenario cleanup.
+                        android.util.Log.e("SPC_DATE_REPAIR", "$phase preview failed: " +
+                            nativeWindowEvidence("dateRepair"), failure)
+                        runCatching { capture("date-repair-$phase-diagnostic") }
+                        throw failure
+                    }
+                }
+                verifySelectedPreview("after-light", enterAfter = true)
                 capture("date-repair-after-light")
                 tap("dateRepairReview", "Review selected")
                 node(By.res("dateRepairReviewDialog"))
@@ -683,7 +733,7 @@ class SimilarityDeviceTest {
                 scenario.onActivity { activity ->
                     ViewModelProvider(activity)[OrganizerViewModel::class.java].setAppearance(Appearance.DARK)
                 }
-                node(By.text("$expectedManual (simulated)"))
+                verifySelectedPreview("after-dark")
                 capture("date-repair-after-dark")
                 tap("dateRepairClear", "Clear")
                 node(By.text("0 selected · Simulated until verified"))
