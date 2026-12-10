@@ -2,11 +2,17 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 8
+OPEN_BLOCKING_FINDINGS: 1
 RUNTIME_EVIDENCE: PENDING
-VISUAL_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PASS
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D22-CI-235-VISUAL — full current visual review
+
+**ACTIVE — 2026-12-10 #235 full visual revalidation, Phase 3/4, 8/12.** Individually decoded and viewed every current [#235](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/48547053205) log WebP: 88 ordinary, 68 extra, 7 recovery and 5 launch = 168/168 official; 13/13 supplemental motion/brand (181 total). Candidate `8b7867b70fc8142026dc3cd95a6d4c905f6a9bd8`. Compared against recorded #234 visual baseline, #231 approved-reference review and current written UI rules. Home storage/pair/covers/orphan/single/reorder and access states; Sort scope, dates, video, vertical/diagonal/held/release gestures and Undo; Review selection, blocked stale consent, partial/unavailable, retry, scroll restoration, real move/trash 20/20 and system consent; editor/settings/preview, import aliases, both themes, duplicate group/progress-related result states, A/B/Differences and recovery/launch states checked. Date Repair before/after and review-only explicit simulation intact. No new confirmed blocking visual defect; compact proxies are not full-resolution pixel or physical-device evidence. Dark Date Repair top-left status text contrast is uncertain in the compact proxy; right system glyphs readable. The right physical release supplemental settled proxy retains a faint edge, while the actual calibrated release oracle passes; no claim of pixel-perfect endpoint from that proxy. Component-only captures are not production chrome. All eight corrected source findings have integrated regression execution PASS. M05–M08 complete; independent final chained evidence reconciliation M09/M10 pending. D234-02 / issue #1: actual provider settled at correct original date, eligible=false, NOT_ELIGIBLE, unchanged bytes; positive stale-index repair and physical Samsung behavior NOT verified. Do not waive this limitation or build release APK. No new CI required for docs-only checkpoint. User action: None required.
+
+The eight source-actionable D234 findings are integrated-regression verified; the one remaining release-blocking evidence gap is D234-02. Whole-app audit and final release authorization remain pending.
 
 ## D22-CI-235-RESULT — exact automated revalidation PASS; visual and audit pending
 
