@@ -1592,17 +1592,31 @@ internal fun SortDeckScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (pair?.isSingleDestination() == true) {
                 Text("←", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(folderDisplayName(pair.leftPath, aliases), Modifier.weight(1f), maxLines = 1,
+                Text(folderDisplayName(pair.leftPath, aliases), Modifier.weight(1f), maxLines = 2,
                     overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("→", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-            Text("← " + (pair?.leftPath?.let { folderDisplayName(it, aliases) } ?: "Trash"),
-                Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text((pair?.rightPath?.let { folderDisplayName(it, aliases) } ?: "Keep") + " →",
-                Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
-                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val left = pair?.leftPath?.let { folderDisplayName(it, aliases) } ?: "Trash"
+                val right = pair?.rightPath?.let { folderDisplayName(it, aliases) } ?: "Keep"
+                // Reserve direction glyphs outside the ellipsizing names.
+                // Short labels keep the original one-line, photo-first chrome.
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("←", Modifier.testTag("sortLeftDirection"),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(left, Modifier.weight(1f).testTag("sortLeftDestination"), maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(right, Modifier.weight(1f).testTag("sortRightDestination"), maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("→", Modifier.testTag("sortRightDirection"),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         val shownBurstSize = if (retiringPhoto != null) retiringBurstSize else currentBurst.size

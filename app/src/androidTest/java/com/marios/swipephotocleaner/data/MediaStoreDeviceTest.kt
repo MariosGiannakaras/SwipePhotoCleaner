@@ -5118,6 +5118,17 @@ class MediaStoreDeviceTest {
                 assertNotNull("Synthetic photo not rendered in Sort",
                     device.wait(Until.findObject(By.desc("Photo")), 16_000))
                 val photoStage = awaitReadySwipeStage(uri, "drag-rest")
+                val leftArrow = requireNotNull(device.wait(Until.findObject(By.res("sortLeftDirection")), 5_000))
+                val rightArrow = requireNotNull(device.wait(Until.findObject(By.res("sortRightDirection")), 5_000))
+                val leftName = requireNotNull(device.wait(Until.findObject(By.res("sortLeftDestination")), 5_000))
+                val rightName = requireNotNull(device.wait(Until.findObject(By.res("sortRightDestination")), 5_000))
+                assertEquals("←", leftArrow.text)
+                assertEquals("→", rightArrow.text)
+                assertEquals("M07DragLeft", leftName.text)
+                assertEquals("M07DragRight multiword destination", rightName.text)
+                assertTrue(leftArrow.visibleBounds.right <= leftName.visibleBounds.left)
+                assertTrue(rightName.visibleBounds.right <= rightArrow.visibleBounds.left)
+                assertTrue(leftArrow.visibleBounds.width() > 0 && rightArrow.visibleBounds.width() > 0)
 
                 val width = photoStage.width().toFloat()
                 val x = photoStage.exactCenterX()

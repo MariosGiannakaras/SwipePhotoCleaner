@@ -6,6 +6,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -100,6 +102,7 @@ internal fun DateRepairScreen(
     var dateMenu by remember { mutableStateOf(false) }
     var albumMenu by remember { mutableStateOf(false) }
     var category by remember(session.scan.result) { mutableStateOf(DateRows.ALL) }
+    var categoryMenu by remember(session.scan.result) { mutableStateOf(false) }
     val (count, undatedExcluded) = remember(albumPhotos, scope, zone) {
         var included = 0
         var undated = 0
@@ -242,17 +245,34 @@ internal fun DateRepairScreen(
                 if (result.excludedOutsideRange + result.excludedUndated > 0)
                     Text("${result.excludedOutsideRange} outside dates · ${result.excludedUndated} undated excluded",
                         style = MaterialTheme.typography.labelSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    DateRows.entries.filter { it == DateRows.ALL || (counts[it] ?: 0) > 0 }.forEach { option ->
-                        FilterChip(selected = category == option, onClick = { category = option },
-                            label = { Text(if (option == DateRows.ALL) option.label else "${option.label} ${counts[option] ?: 0}") })
+                // Scope category and chronological view are independent.
+                // A single menu replaces an unbounded strip of category chips.
+                fun categoryLabel(option: DateRows) = if (option == DateRows.ALL) "All results"
+                    else "${option.label} ${counts[option] ?: 0}"
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically) {
+                    Box {
+                        TextButton(onClick = { categoryMenu = true },
+                            modifier = Modifier.testTag("dateRepairCategory")) {
+                            Text(categoryLabel(category))
+                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = null,
+                                modifier = Modifier.size(18.dp))
+                        }
+                        DropdownMenu(categoryMenu, onDismissRequest = { categoryMenu = false }) {
+                            DateRows.entries.filter { it == DateRows.ALL || (counts[it] ?: 0) > 0 }.forEach { option ->
+                                DropdownMenuItem(text = { Text(categoryLabel(option)) },
+                                    modifier = Modifier.testTag("dateRepairCategory:${option.name}"),
+                                    onClick = { category = option; categoryMenu = false })
+                            }
+                        }
                     }
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.Center) {
-                    FilterChip(selected = !session.after, onClick = { category = DateRows.ALL; session.showAfter(false) },
+                    FilterChip(selected = !session.after, onClick = { session.showAfter(false) },
                         label = { Text("Before") }, modifier = Modifier.testTag("dateRepairBefore"))
-                    FilterChip(selected = session.after, onClick = { category = DateRows.ALL; session.showAfter(true) },
+                    FilterChip(selected = session.after, onClick = { session.showAfter(true) },
                         label = { Text("After") }, modifier = Modifier.testTag("dateRepairAfter"))
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = {
                         session.selectAll(result.rows.filter { it.photo in currentSet && isCurrent(it.photo) })
                     }, enabled = (counts[DateRows.SUGGESTED] ?: 0) > 0) { Text("Select suggested") }
@@ -412,11 +432,12 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                 if (current) GalleryImage(photo.uri, Modifier.fillMaxSize(), 160, ContentScale.Crop, photo)
             }
             Column(Modifier.weight(1f)) {
-                Text(photo.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                 Text(if (after && selected && proposed != null) "$proposed (simulated)" else
                     if (proposed != null) "$before → $proposed" else before,
                     modifier = Modifier.testTag("dateRepairDisplayedDay:${photo.uri}"),
-                    style = MaterialTheme.typography.titleSmall)
+                    style = MaterialTheme.typography.titleMedium)
+                Text(photo.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium)
                 if (manualDay != null) Text("Manual day only · time and offset not assumed", style = MaterialTheme.typography.labelSmall)
                 Text(row.reason() + (original?.let { " · ${it.source.name.replace('_', ' ').lowercase(java.util.Locale.ROOT)}" } ?: ""),
                     style = MaterialTheme.typography.labelSmall)
@@ -429,6 +450,14 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                 Text(if (expanded) "${photo.volume} · ${photo.path}" else photo.path,
                     maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelSmall)
+                // Choosing a manual preview date is a primary row action,
+                // not a hidden part of the evidence disclosure.
+                if (current && row.status == DateMetadataStatus.READ && row.assessment?.category == DateRepairCategory.NEEDS_REVIEW) {
+                    TextButton(onClick = onChooseManual, modifier = Modifier.testTag("dateRepairManual:${photo.uri}"),
+                        contentPadding = PaddingValues(0.dp)) {
+                        Text(if (manualDay == null) "Choose preview date" else "Change preview date")
+                    }
+                }
                 TextButton(onClick = { expanded = !expanded },
                     modifier = Modifier.testTag("dateRepairSources:${photo.uri}"),
                     contentPadding = PaddingValues(0.dp)) {
@@ -474,10 +503,6 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                     },
                         style = MaterialTheme.typography.bodySmall)
                     if (current && row.status == DateMetadataStatus.READ && row.assessment?.category == DateRepairCategory.NEEDS_REVIEW) {
-                        TextButton(onClick = onChooseManual, modifier = Modifier.testTag("dateRepairManual:${photo.uri}"),
-                            contentPadding = PaddingValues(0.dp)) {
-                            Text(if (manualDay == null) "Choose preview date" else "Change preview date")
-                        }
                         if (manualDay != null) TextButton(onClick = onRemoveManual,
                             modifier = Modifier.testTag("dateRepairRemoveManual:${photo.uri}"),
                             contentPadding = PaddingValues(0.dp)) {

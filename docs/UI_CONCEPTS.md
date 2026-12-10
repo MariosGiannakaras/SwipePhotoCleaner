@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-10 — approved compact whole-app audit corrections
+
+Follow the checkpoint plan in PLAN.md. Prefer existing Material roles, compact grouped controls, one dominant action per region, conditional detail disclosure and stable physical direction/selection affordances. Date Repair foregrounds the calendar day and manual preview action, preserves the category during Before/After, keeps uncertainty and explicit review visible. Use menus for variable-length category sets rather than repeated wrapping chips where this reduces density; do not add redundant surfaces, shrink touch targets, change safety rules, or reduce useful photo space without evidence. Further proposals from the audit are scoped refinements to be implemented/validated, not new approved mockup geometry.
+
 ## 2026-12-09 — Date Repair issue #1
 
 Requested scope: one entry in existing navigation, compact date/album controls with explicit scan, retained progress/results, grouped thumbnail rows with current → proposed calendar date and reason, review-only uncertain evidence, selection/exclusion and manual exceptions, Before/After simulated chronological ordering from the same scope, explicit final review before supported metadata writes. Reuse existing calendar, source picker, thumbnail, preview, theme, notification and error components; avoid modal per row or gratuitous top-level navigation. Exact placement and geometry still require implementation and visual review; no new mockup or device evidence claimed.

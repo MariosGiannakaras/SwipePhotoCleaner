@@ -654,7 +654,13 @@ class SimilarityDeviceTest {
                 val uri = chosen.uri
                 node(By.res("dateRepairRow:$uri"))
                 capture("date-repair-before-light")
+                tap("dateRepairCategory", "All results")
+                node(By.res("dateRepairCategory:REVIEW")).click()
+                awaitNativeAction(device, "dateRepairCategory", "Needs review 2",
+                    enabled = true, timeoutMs = 30_000, stableForMs = 300)
                 findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSources:$uri"), "Date sources").click()
+                findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSources:$uri"), "Hide date sources").click()
+                // Manual date must be discoverable without expanding date sources.
                 findVisibleListNode(device, "dateRepairResults", By.res("dateRepairManual:$uri"), "Choose preview date").click()
                 node(By.res("calendarRangeDialog"))
                 node(By.desc("Previous month").enabled(true)).click()
@@ -667,13 +673,14 @@ class SimilarityDeviceTest {
                     assertEquals(setOf(chosen), session.selected)
                     assertNull(session.approval())
                 }
-                findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSources:$uri"), "Hide date sources").click()
                 val dayTag = "dateRepairDisplayedDay:$uri"
                 val rowTag = "dateRepairRow:$uri"
                 val selectTag = "dateRepairSelect:$uri"
                 fun verifySelectedPreview(phase: String, enterAfter: Boolean = false) {
                     try {
                         if (enterAfter) tap("dateRepairAfter", "After")
+                        awaitNativeAction(device, "dateRepairCategory", "Needs review 2",
+                            enabled = true, timeoutMs = 30_000, stableForMs = 300)
                         // Locate the exact photo independently of its changing
                         // date text or reordering. Never replay After or mutate
                         // the session to manufacture the expected state.
