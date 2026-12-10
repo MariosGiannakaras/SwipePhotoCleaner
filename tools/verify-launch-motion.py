@@ -7,6 +7,7 @@ uploaded; publish five bounded full-frame visual proxies to the job log.
 from pathlib import Path
 from dataclasses import dataclass
 from io import BytesIO
+from statistics import median
 from PIL import Image, ImageChops, ImageDraw, ImageStat
 import math
 import os
@@ -759,6 +760,114 @@ def decode_frames(video, root, *, expected_size=None):
     return paths
 
 
+def navigation_row(im, y):
+    """Measure the rendered gesture-handle core against both adjacent flanks."""
+    def lum(rgb):
+        def linear(v):
+            v /= 255
+            return v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4
+        return sum(k * linear(v) for k, v in zip((.2126, .7152, .0722), rgb))
+    w = im.width
+    def level(a, b):
+        return median(lum(im.getpixel((x, y))) for x in range(round(a*w), round(b*w)))
+    def contrast(a, b):
+        return (max(a, b) + .05) / (min(a, b) + .05)
+    flanks = (level(.22, .30), level(.70, .78))
+    core = (level(.42, .47), level(.475, .525), level(.53, .58))
+    if contrast(*flanks) > 1.12 or contrast(min(core), max(core)) > 1.12:
+        return None
+    if min(core) > max(flanks):
+        polarity = "light"
+    elif max(core) < min(flanks):
+        polarity = "dark"
+    else:
+        # A disappearing or nearly invisible handle is not good contrast.
+        if contrast(min(core + flanks), max(core + flanks)) > 1.12:
+            return None
+        polarity = "indeterminate"
+    return min(contrast(a, b) for a in core for b in flanks), polarity
+
+
+def navigation_reference_row(im):
+    """Locate a single coherent stroke in the actual settled bottom strip."""
+    runs = []
+    for y in range(1, im.height - 1):
+        value = navigation_row(im, y)
+        if value is not None and value[0] >= 3 and value[1] != "indeterminate":
+            if runs and runs[-1][-1] == y - 1:
+                runs[-1].append(y)
+            else:
+                runs.append([y])
+    # The pinned 540px gesture display has a thin horizontal handle, not a
+    # large panel or two competing strokes. Unknown geometry stays unknown.
+    candidates = [r for r in runs if 2 <= len(r) <= 12]
+    if len(runs) != 1 or len(candidates) != 1:
+        return None
+    rows = candidates[0]
+    return rows[len(rows)//2]
+
+
+def decode_navigation_strips(video, chosen):
+    """Read the same 30fps host recording at native 540px width, no WebP."""
+    _, last_splash, early, mid, settled = chosen
+    end = min(settled, early + 3*FPS)
+    if not 0 <= last_splash < early <= mid <= end <= settled or end-last_splash > 6*FPS:
+        raise AssertionError(f"Unbounded navigation observation: {chosen}")
+    indices = list(range(last_splash, end+1))
+    if settled > end:
+        indices.append(settled)
+    width, height = map(int, CAPTURE_SIZE.split("x"))
+    strip = 72
+    select = f"between(n\\,{last_splash}\\,{end})+eq(n\\,{settled})"
+    raw = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(video),
+        "-vf", f"fps={FPS},select={select},crop={width}:{strip}:0:{height-strip}",
+        "-fps_mode", "passthrough", "-frames:v", str(len(indices)+1),
+        "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        check=True, capture_output=True, timeout=60).stdout
+    stride = width*strip*3
+    if len(raw) != stride*len(indices):
+        raise AssertionError(f"Navigation crop frame count mismatch: {len(raw)} bytes for {len(indices)} frames")
+    return {i: Image.frombytes("RGB", (width, strip), raw[n*stride:(n+1)*stride])
+            for n, i in enumerate(indices)}
+
+
+def summarize_navigation_contrast(strips, native):
+    """Use a fixed core row calibrated to two independent settled captures."""
+    settled = strips[max(strips)]
+    if native.size != (settled.width, int(CAPTURE_SIZE.split("x")[1])):
+        raise AssertionError(f"Unexpected native navigation reference size: {native.size}")
+    native = native.convert("RGB").crop((0, native.height-settled.height, native.width, native.height))
+    native_y, video_y = navigation_reference_row(native), navigation_reference_row(settled)
+    if native_y is None or video_y is None or abs(native_y-video_y) > 2:
+        raise AssertionError(f"Navigation reference geometry not corroborated: {native_y}, {video_y}")
+    native_value, video_value = navigation_row(native, native_y), navigation_row(settled, video_y)
+    if native_value[1] != video_value[1]:
+        raise AssertionError(f"Navigation reference polarity mismatch: {native_value}, {video_value}")
+    observations = {i: navigation_row(im, video_y) for i, im in strips.items()}
+    return native_value, video_value, video_y, observations
+
+
+def report_navigation_contrast(video, chosen, native):
+    # Diagnostic only, after recording has stopped. No change to motion
+    # acceptance or to app behavior; missing evidence cannot close V237-01.
+    try:
+        strips = decode_navigation_strips(video, chosen)
+        with Image.open(native) as im:
+            reference, settled, row, values = summarize_navigation_contrast(strips, im)
+        known = [(i, v[0]) for i, v in values.items() if v is not None]
+        unknown = [i for i, v in values.items() if v is None]
+        low = [i for i, ratio in known if ratio < 3]
+        below_text_target = [i for i, ratio in known if ratio < 4.5]
+        worst = min(known, key=lambda x: x[1])
+        status = "INCONCLUSIVE" if unknown else "LOW" if low else "OBSERVED_GE3"
+        print(f"LAUNCH_NAV_CONTRAST status={status} native={reference} video_settled={settled} "
+              f"row={row} frames={len(values)} worst={worst} below3={low} "
+              f"below4_5={below_text_target} unknown={unknown} "
+              f"selected={[(i, values[i]) for i in chosen[1:]]}", flush=True)
+    except (AssertionError, OSError, subprocess.SubprocessError, ValueError) as error:
+        print(f"LAUNCH_NAV_CONTRAST status=INCONCLUSIVE reason={error}", flush=True)
+
+
 def synthetic_brand_frame(phase):
     """Host-oracle fixture only; not a real Android render."""
     im = Image.new("RGB", (360, 800), "#192538")
@@ -895,6 +1004,7 @@ def run():
                 labels = ("SPLASH_FIRST", "SPLASH_LAST", "HOME_EARLY", "HOME_MID", "HOME_SETTLED")
                 for label, i in zip(labels, chosen):
                     emit_compact("M06_LAUNCH_" + label, frames[i].read_bytes(), focused=True)
+                report_navigation_contrast(video, chosen, samples[-1].path)
                 print(f"LAUNCH_MOTION_CAPTURED frames={len(frames)} pid={pid} visual_review=REQUIRED", flush=True)
             except Exception:
                 # Best effort diagnostics only. A recorder failure or missing

@@ -584,5 +584,72 @@ class LaunchMotionTest(unittest.TestCase):
                                          for c in commands))
 
 
+    def test_navigation_contrast_measures_core_and_rejects_bad_reference(self):
+        def strip(bg, fg, y=54):
+            im = Image.new("RGB", (540, 72), bg)
+            ImageDraw.Draw(im).rectangle((200, y-2, 340, y+2), fill=fg)
+            return im
+        def full(im):
+            native = Image.new("RGB", (540, 1200), "#eeeeee")
+            native.paste(im, (0, 1128))
+            return native
+        settled = strip("#f2f1f5", "#555555")
+        grey = strip("#767676", "white")
+        low = strip("#767676", "#999999")
+        hidden = strip("#767676", "#767676")
+        dark = strip("#767676", "#151515")
+        unequal = grey.copy()
+        ImageDraw.Draw(unequal).rectangle((0, 0, 180, 71), fill="black")
+        native, video, y, values = motion.summarize_navigation_contrast(
+            {0: grey, 1: low, 2: hidden, 3: dark, 4: unequal, 5: settled}, full(settled))
+        self.assertEqual(y, 54)
+        self.assertGreater(native[0], 4.5)
+        self.assertEqual(native, video)
+        self.assertGreater(values[0][0], 4.5)
+        self.assertTrue(1 < values[1][0] < 3)
+        self.assertEqual(values[2], (1., "indeterminate"))
+        self.assertGreaterEqual(values[3][0], 3)
+        self.assertIsNone(values[4])
+        for bad in (strip("#f2f1f5", "#555555", y=60), strip("#f2f1f5", "white"), hidden):
+            with self.subTest(reference=bad), self.assertRaises(AssertionError):
+                motion.summarize_navigation_contrast({0: grey, 1: settled}, full(bad))
+        reversed_reference = strip("#151515", "white")
+        with self.assertRaisesRegex(AssertionError, "polarity mismatch"):
+            motion.summarize_navigation_contrast({0: grey, 1: settled}, full(reversed_reference))
+
+    def test_navigation_contrast_real_codec_and_sparse_endpoint(self):
+        def full(bg, fg):
+            im = Image.new("RGB", (540, 1200), "#eeeeee")
+            draw = ImageDraw.Draw(im)
+            draw.rectangle((0, 1128, 539, 1199), fill=bg)
+            draw.rectangle((200, 1180, 340, 1184), fill=fg)
+            return im
+        settled = full("#f2f1f5", "#555555")
+        grey = full("#767676", "white")
+        low = full("#767676", "#999999")
+        hidden = full("#767676", "#767676")
+        dark = full("#767676", "#151515")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            frames = [settled, grey, grey, low, hidden, dark] + [grey]*6 + [settled]
+            for i, im in enumerate(frames):
+                im.save(root / f"nav-{i:03}.png")
+            video = root / "nav.webm"
+            motion.subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+                "-framerate", "2", "-i", str(root / "nav-%03d.png"), "-c:v", "libvpx",
+                "-threads", "2", "-pix_fmt", "yuv420p", str(video)], check=True, timeout=30)
+            with patch.object(motion, "FPS", 2):
+                strips = motion.decode_navigation_strips(video, (0, 1, 2, 3, 12))
+                self.assertEqual(list(strips), list(range(1, 9)) + [12])
+                _, _, _, values = motion.summarize_navigation_contrast(strips, settled)
+                self.assertGreater(values[2][0], 3)
+                self.assertLess(values[3][0], 3)
+                self.assertLess(values[4][0], 1.1)
+                self.assertGreater(values[12][0], 4.5)
+                with patch("builtins.print") as output:
+                    motion.report_navigation_contrast(video, (0, 1, 2, 3, 12), root / "nav-012.png")
+                self.assertIn("status=LOW", output.call_args.args[0])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
