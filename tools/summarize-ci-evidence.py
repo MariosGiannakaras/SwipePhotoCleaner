@@ -153,6 +153,11 @@ def run(args):
     }
     emit(args.output, "cases", " ".join(f"{k}={v}" for k, v in case_result.items()))
     ok = ok and all(value == "PASS" for value in case_result.values())
+    if args.reports_only:
+        # Early connected-run check, before screenshot collection or device
+        # teardown. The final workflow summary still requires every ledger
+        # stage and the separately validated provider metrics.
+        return 0 if ok else 1
     if args.mode == "android":
         stages, stages_ok = stage_evidence(args.stages, MOTION_STAGES if args.shard == "motion" else
                                            CONNECTED_STAGES if args.lane == "connected" else ANDROID_STAGES)
@@ -180,6 +185,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=("jvm", "android", "native"))
     parser.add_argument("--reports", type=Path)
+    parser.add_argument("--reports-only", action="store_true",
+                        help="Check connected XML identities/outcomes before device teardown")
     parser.add_argument("--lane", choices=("all", "connected"), default="all")
     parser.add_argument("--expected-tests", type=int)
     parser.add_argument("--shard", choices=LANES)
@@ -190,9 +197,11 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, default=os.environ.get("GITHUB_OUTPUT"))
     args = parser.parse_args()
     if (args.output is None or (args.mode != "native" and args.reports is None)
-            or (args.mode in ("android", "native") and args.stages is None)
-            or (args.mode == "android" and args.trace is None)):
+            or (not args.reports_only and args.mode in ("android", "native") and args.stages is None)
+            or (not args.reports_only and args.mode == "android" and args.trace is None)):
         parser.error("output, mode-specific reports, stages and trace are required")
+    if args.reports_only and not (args.mode == "android" and args.lane == "connected" and args.sources is not None):
+        parser.error("reports-only is restricted to connected Android source inventory")
     if args.mode == "jvm" and (args.sources is None or args.expected_tests is None):
         parser.error("JVM evidence requires exact source inventory and expected test count")
     if args.sources is not None and not (args.mode == "jvm" or

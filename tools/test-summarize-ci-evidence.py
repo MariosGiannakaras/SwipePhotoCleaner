@@ -144,6 +144,16 @@ class EvidenceTest(unittest.TestCase):
         flags = ("--lane", "connected", "--sources", str(sources), "--expected-tests", "3")
         passed = self.run_summary("android", 0, flags)
         self.assertEqual(passed["inventory"], "expected=3 actual=3 missing=0 unexpected=0 duplicates=0")
+        # Before screenshots/metrics exist, require the exact XML inventory.
+        self.ledger.unlink()
+        self.trace.unlink()
+        early = self.run_summary("android", 0, flags + ("--reports-only",))
+        self.assertEqual(early["inventory"], passed["inventory"])
+        self.assertNotIn("stages", early)
+        self.assertNotIn("perf_decode", early)
+        self.run_summary("android", 1, flags)
+        self.ledger.write_text("\n".join(f"{s}:{state}" for s in stages for state in ("START", "PASS")) + "\n")
+        self.trace.write_text(METRICS)
         path = self.reports / "TEST-synthetic.xml"
         tree = ET.parse(path)
         root = tree.getroot()
@@ -155,12 +165,24 @@ class EvidenceTest(unittest.TestCase):
         out = self.run_summary("android", 1, flags)
         self.assertIn("missing=1", out["inventory"])
         self.assertIn("duplicates=1", out["inventory"])
+        self.run_summary("android", 1, flags + ("--reports-only",))
         # Replace one case with an unknown name instead (same total).
         self.report("android")
         tree = ET.parse(path)
         tree.getroot().findall("testcase")[1].set("name", "unapprovedReplacement")
         tree.write(path)
         self.assertIn("unexpected=1", self.run_summary("android", 1, flags)["inventory"])
+        self.run_summary("android", 1, flags + ("--reports-only",))
+        # #232: Gradle returned success with a synthetic testRunFailed report.
+        crashed = ET.Element("testsuite", tests="1", failures="1", errors="0", skipped="0")
+        case = ET.SubElement(crashed, "testcase", classname="android-test", name="testRunFailed")
+        ET.SubElement(case, "failure", message="Instrumentation run failed due to Process crashed.")
+        ET.ElementTree(crashed).write(path)
+        early = self.run_summary("android", 1, flags + ("--reports-only",))
+        self.assertIn("missing=3 unexpected=1", early["inventory"])
+        path.unlink()
+        early = self.run_summary("android", 1, flags + ("--reports-only",))
+        self.assertEqual(early["report_integrity"], "MISSING")
 
     def complete_jvm_report(self):
         expected = sorted(source_inventory(JVM_SOURCES, exclude_classes=()))

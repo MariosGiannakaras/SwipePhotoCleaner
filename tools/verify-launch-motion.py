@@ -444,6 +444,42 @@ def home_signature(raw):
     return texts, rects
 
 
+def same_ready_home(recorded, endpoint):
+    """Match independently stable Home observations across recorder teardown.
+
+    Host/guest housekeeping can change rounded disk free/used values between
+    observations (#232). Accept only the observed one-tenth-GB complementary
+    change with identical total capacity, all other texts and all bounds.
+    Both observations must still independently pass home_signature and their
+    original stability checks; the complete pixel endpoint check is unchanged.
+    """
+    if recorded == endpoint:
+        return True
+    old_texts, old_bounds = recorded
+    new_texts, new_bounds = endpoint
+    if (len(old_texts) != 8 or len(new_texts) != 8 or old_bounds != new_bounds
+            or old_texts[:1] != new_texts[:1] or old_texts[3:] != new_texts[3:]):
+        return False
+
+    def disk_tenths(texts):
+        free = re.fullmatch(r"(\d+)\.(\d) GB free", texts[1])
+        used = re.fullmatch(r"(\d+)\.(\d) GB used of (\d+)\.(\d) GB", texts[2])
+        if free is None or used is None:
+            return None
+        values = (10 * int(free[1]) + int(free[2]),
+                  10 * int(used[1]) + int(used[2]),
+                  10 * int(used[3]) + int(used[4]))
+        if values[0] + values[1] != values[2]:
+            return None
+        return values
+
+    before, after = disk_tenths(old_texts), disk_tenths(new_texts)
+    return (before is not None and after is not None
+            and before[2] == after[2]
+            and abs(before[0] - after[0]) == 1
+            and before[0] - after[0] == after[1] - before[1])
+
+
 def measure_header_region(rects, width, height):
     """Use the independently observed title, not a fixed physical y band.
 
@@ -590,13 +626,14 @@ def record_launch(video, samples, recorder_clean=None):
         console("stop")
         recorder_clean[0] = True
     # Pixel endpoint is independently checked only after the recorder is
-    # stopped; exact ready semantics and same PID must still match the
-    # observed in-recording state. verify_recording_endpoints checks tail pixels.
+    # stopped; ready Home identity and same PID must still match the observed
+    # in-recording state. Only the narrowly qualified live disk reading may
+    # differ; verify_recording_endpoints still checks all tail pixel bands.
     settled, signature = wait_stable_native(video.parent, "home", observe_home, seconds=25)
     samples.append(settled)
     endpoint_pid = adb("shell", "pidof", APP).decode().strip()
     print(f"LAUNCH_HOME_ENDPOINT signature={signature!r} pid={endpoint_pid}", flush=True)
-    if signature != recorded_signature or endpoint_pid != pid:
+    if not same_ready_home(recorded_signature, signature) or endpoint_pid != pid:
         raise AssertionError(f"Recorded Home identity changed before independent endpoint capture: "
                              f"recorded={recorded_signature!r}, endpoint={signature!r}, pid={pid}/{endpoint_pid}")
     if baseline.end > events[0][0] or settled.start < events[-1][0]:

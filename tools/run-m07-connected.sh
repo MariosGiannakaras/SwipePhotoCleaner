@@ -77,7 +77,19 @@ fi
 # the entire runner lifetime before partial evidence and summaries are emitted.
 workers=2
 if [[ "$lane" == motion ]]; then workers=1; fi
-if timeout --signal=TERM --kill-after=30s 42m gradle :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$classes" --no-daemon --max-workers="$workers" --stacktrace; then
+result=0
+timeout --signal=TERM --kill-after=30s 42m gradle :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$classes" --no-daemon --max-workers="$workers" --stacktrace || result=$?
+# #232: Gradle returned 0 for testRunFailed / Process crashed. Do not mark
+# the connected stage PASS or proceed to screenshots before checking the
+# exact JUnit method inventory and outcomes while the guest is still alive.
+if [[ "$result" == 0 ]]; then
+    report_summary="$(mktemp)"
+    python3 tools/summarize-ci-evidence.py android --lane connected --shard "$lane" \
+        --sources app/src/androidTest/java --reports app/build/outputs/androidTest-results/connected \
+        --reports-only --output "$report_summary" || result=$?
+    rm -f "$report_summary"
+fi
+if [[ "$result" == 0 ]]; then
     if [[ -n "$motion_pid" ]]; then
         # Both direction-specific native assertions already required the
         # host PASS acknowledgments. Also require the recorder's own exit.
@@ -87,8 +99,7 @@ if timeout --signal=TERM --kill-after=30s 42m gradle :app:connectedDebugAndroidT
     fi
     exit 0
 else
-    result=$?
-    echo "M07_EMULATOR_FAILURE_DIAGNOSTICS"
+    echo "M07_EMULATOR_FAILURE_DIAGNOSTICS result=$result"
     free -m || true
     adb devices -l || true
     # App and instrumentation share the target process. Collect bounded OS

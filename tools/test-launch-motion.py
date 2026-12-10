@@ -483,7 +483,7 @@ class LaunchMotionTest(unittest.TestCase):
             self.assertEqual(command.call_count,1)
 
     def test_host_recorder_cold_launch_once_and_stops(self):
-        for mode in ("success", "warm", "failed-start", "missing-events", "missing-brand", "baseline-fail", "signature-mismatch", "semantic-fail", "stop-fail"):
+        for mode in ("success", "storage-drift", "storage-incoherent", "storage-total-change", "storage-large-drift", "media-change", "geometry-change", "warm", "failed-start", "missing-events", "missing-brand", "baseline-fail", "signature-mismatch", "semantic-fail", "stop-fail"):
             commands = []
             def fake_adb(*args, **kwargs):
                 commands.append(args)
@@ -510,21 +510,38 @@ class LaunchMotionTest(unittest.TestCase):
                 Image.new("RGB", (360, 800), "white").save(after)
                 baseline = motion.NativeSample(8, 8.1, before)
                 settled = motion.NativeSample(11.9, 12, after)
-                signature = ((), ((0, 100, 360, 250),) * 5 + ((10, 55, 240, 78), (0, 310, 120, 335), (0, 350, 360, 380)))
+                texts = ("", "4.9 GB free", "1.3 GB used of 6.2 GB", "Photos: 0 · 0 B",
+                         "Videos: 0 · 0 B", "SwipePhotoCleaner", "Folder sorting",
+                         "Choose one or two destination folders to start sorting.")
+                bounds = ((0, 100, 360, 250),) * 5 + ((10, 55, 240, 78), (0, 310, 120, 335), (0, 350, 360, 380))
+                signature = (texts, bounds)
+                endpoint = signature
+                changes = {
+                    "storage-drift": ("4.8 GB free", "1.4 GB used of 6.2 GB"),
+                    "storage-incoherent": ("4.8 GB free", "1.3 GB used of 6.2 GB"),
+                    "storage-total-change": ("4.8 GB free", "1.4 GB used of 6.3 GB"),
+                    "storage-large-drift": ("4.7 GB free", "1.5 GB used of 6.2 GB"),
+                }
+                if mode in changes:
+                    endpoint = (texts[:1] + changes[mode] + texts[3:], bounds)
+                elif mode == "media-change":
+                    endpoint = (texts[:3] + ("Photos: 1 · 1 B",) + texts[4:], bounds)
+                elif mode == "geometry-change":
+                    endpoint = (texts, bounds[:-1] + ((0, 350, 359, 380),))
                 samples = []
                 recorder_clean = [True]
                 def observe(root, label, observer, seconds):
                     commands.append(("native", label))
                     if mode == "baseline-fail" and label == "launcher":
                         raise AssertionError("independent baseline failed")
-                    return (baseline, "launcher") if label == "launcher" else (settled, signature)
+                    return (baseline, "launcher") if label == "launcher" else (settled, endpoint)
                 def semantics():
                     commands.append(("semantic", "home"))
                     if mode == "semantic-fail":
                         raise AssertionError("no coherent Home")
                     return ("different", signature[1]) if mode == "signature-mismatch" else signature
                 with self.subTest(mode=mode), patch.object(motion, "adb", side_effect=fake_adb), patch.object(motion.time, "sleep"), patch.object(motion, "wait_stable_native", side_effect=observe), patch.object(motion, "wait_stable_home_signature", side_effect=semantics):
-                    if mode == "success":
+                    if mode in ("success", "storage-drift"):
                         pid, events, lead, region, header_region = motion.record_launch(root / "real-test.webm", samples, recorder_clean)
                         self.assertEqual(pid, "42")
                         self.assertEqual(tuple(n for _, n in events), motion.EXPECTED)
