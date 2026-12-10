@@ -193,8 +193,8 @@ class SimilarityScanner(private val context: Context) {
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { skipped += key; null }
         }
-        progress(SimilarityProgress(SimilarityKind.VISUAL.label, 0, remaining.size))
         val visualCandidates = remaining.filter { !it.screenshot && it.representative.visual?.textured == true }
+        progress(SimilarityProgress(SimilarityKind.VISUAL.label, 0, visualCandidates.size))
         val visualClusters = SimilarityGrouping.cluster(visualCandidates, 6,
             hash = { it.representative.visual!!.hash },
             matches = { a, b ->

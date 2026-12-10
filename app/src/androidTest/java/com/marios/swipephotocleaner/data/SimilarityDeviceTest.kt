@@ -1282,7 +1282,15 @@ class SimilarityDeviceTest {
             val inputs = MediaCatalog(context).loadPhotos().filter { it.uri in owned }
             assertEquals(5, inputs.size)
             val scanner = SimilarityScanner(context)
-            val result = scanner.scan(inputs) {}
+            val initialProgress = mutableListOf<SimilarityProgress>()
+            val result = scanner.scan(inputs) { initialProgress += it }
+            val visualProgress = initialProgress.filter { it.stage == SimilarityKind.VISUAL.label }
+            assertTrue(visualProgress.isNotEmpty())
+            assertEquals(0, visualProgress.first().done)
+            assertEquals(4, visualProgress.first().total) // one exact atom plus three visual candidates
+            assertEquals(4, visualProgress.last().done)
+            assertTrue(visualProgress.all { it.total == 4 && it.done in 0..4 })
+            assertTrue(visualProgress.zipWithNext().all { (a, b) -> a.done <= b.done })
             assertTrue(result.groups.any { it.kind == SimilarityKind.EXACT &&
                 it.photos.map { p -> p.uri }.toSet() == setOf(a, b) })
             assertTrue(result.groups.any { it.kind == SimilarityKind.VISUAL &&
@@ -1307,7 +1315,14 @@ class SimilarityDeviceTest {
             try {
                 val shots = MediaCatalog(context).loadPhotos().filter { it.uri in listOf(screenshotA, screenshotB) }
                 assertEquals(2, shots.size)
-                assertTrue(scanner.scan(shots) {}.groups.isEmpty())
+                val screenshotProgress = mutableListOf<SimilarityProgress>()
+                assertTrue(scanner.scan(shots) { screenshotProgress += it }.groups.isEmpty())
+                // Screenshot atoms are exact-only. The visual stage must
+                // report zero eligible candidates, not the whole input scope.
+                assertEquals(listOf(SimilarityProgress(SimilarityKind.VISUAL.label, 0, 0)),
+                    screenshotProgress.filter { it.stage == SimilarityKind.VISUAL.label })
+                assertEquals(listOf(SimilarityProgress("Analyzing photos", 0, 0)),
+                    screenshotProgress.filter { it.stage == "Analyzing photos" })
                 val firstShot = shots.single { it.uri == screenshotA }
                 val secondShot = shots.single { it.uri == screenshotB }
                 val maps = requireNotNull(readPairDifferences(context, firstShot, secondShot, 384))

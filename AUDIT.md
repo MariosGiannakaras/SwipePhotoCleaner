@@ -2,11 +2,15 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 3
+OPEN_BLOCKING_FINDINGS: 4
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D22-PHASE3-235-D235-03 — truthful visual scan progress
+
+**ACTIVE — 2026-12-10 independent audit D235-03 visual scan progress, Phase 3/4, 6/12.** Reviewed complete SimilarityScanner.kt (including final grouping/currentness), SimilarityCache.kt, DuplicateFolders.kt, PreviewDecoders.kt (visible validation/decoder paths), PhotoDifferenceReader.kt, OperationNotification.kt, SimilarityGrouping.kt and PhotoSimilarity.kt; checked actual native fixture and scanner progress owners. D235-03 source-confirmed UX defect: the initial Visual duplicates progress denominator used all remaining atoms, whereas subsequent clustering callbacks count only textured non-screenshot candidates; screenshot-only scans reported an artificial nonzero total. Compute the eligible candidates first and emit their exact count, preserving stages, grouping, hashes, matching rules, permissions and media decisions. Extend existing native bundledModelExecutesLocallyAndExactVisualScannerNeverWritesMedia with exact stage endpoints/monotonic progress for the five-file fixture (one exact atom plus three distinct textured candidates) and screenshot-only zero visual/analysis candidate counts. Same native test identity, no required screenshot changes. Source and assertions NOT_RUN. Actual container probe: kotlinc available; gradle/adb not found; git ls-remote exit 128 (DNS). No claim of Android execution. D235-01/02 previous fixes remain pending integrated verification; D234-02 positive date repair/OEM gap still unresolved. Continue remaining ViewModel/lifecycle, UI and resource owner audit; then deliberately batch CI. M05/M06 open; #235 prior visual baseline retained. No APK or additional CI yet. User action: None required.
 
 ## D22-PHASE3-235-ROOM — transaction and service review checkpoint
 
