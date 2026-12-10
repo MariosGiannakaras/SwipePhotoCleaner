@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -32,10 +33,14 @@ internal fun DuplicateAlbumDetails(album: DuplicateAlbum, count: Int, prefix: St
     var expanded by remember(album) { mutableStateOf(false) }
     val name = album.path.trimEnd('/').substringAfterLast('/')
     TextButton(onClick = { expanded = !expanded },
-        contentPadding = PaddingValues(horizontal = 4.dp)) {
+        modifier = Modifier.heightIn(min = 48.dp).semantics {
+            stateDescription = if (expanded) "Expanded" else "Collapsed"
+        }, contentPadding = PaddingValues(horizontal = 4.dp)) {
         Text(prefix + name + (if (album.volume == "external_primary") "" else " · ${album.volume}") +
             " · $count " + if (count == 1) "copy" else "copies",
             style = MaterialTheme.typography.bodySmall)
+        Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+            contentDescription = null, modifier = Modifier.size(18.dp))
     }
     if (expanded) Text("${album.path} · ${album.volume}", style = MaterialTheme.typography.labelSmall)
 }
@@ -61,8 +66,8 @@ internal fun DuplicateFileResult(set: ExactDuplicateSet, onPreview: (GalleryPhot
     val context = LocalContext.current
     var expanded by remember(set) { mutableStateOf(false) }
     val albums = remember(set) { set.albums.entries.sortedBy { it.key } }
-    OutlinedCard(Modifier.fillMaxWidth().testTag("duplicateFile:${set.cover.uri}")) {
-        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.fillMaxWidth().testTag("duplicateFile:${set.cover.uri}")) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(64.dp).clip(RoundedCornerShape(8.dp))
                     .testTag("duplicateFilePreview:${set.cover.uri}")
@@ -108,6 +113,7 @@ internal fun DuplicateFileResult(set: ExactDuplicateSet, onPreview: (GalleryPhot
                 Text(if (expanded) "Show less" else if (decisions != null || actions != null) "Show all copies" else "+${albums.size - 3} folders")
             }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 

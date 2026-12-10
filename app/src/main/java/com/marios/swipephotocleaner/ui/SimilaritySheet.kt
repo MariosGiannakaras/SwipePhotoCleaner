@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -447,6 +449,7 @@ internal fun SimilaritySheet(
                             else -> current.groups.count { it.kind == category }
                         }
                         FilterChip(selected = kind == category, onClick = { kind = category },
+                            leadingIcon = if (kind == category) {{ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }} else null,
                             modifier = Modifier.testTag("similarityCategory:${category.name}"),
                             label = { Text(category.label +
                                 if (category == SimilarityKind.DUPLICATE_FOLDERS && duplicateResult == null) "" else " ($count)") })
@@ -492,8 +495,10 @@ internal fun SimilaritySheet(
                             style = MaterialTheme.typography.bodySmall)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             FilterChip(selected = duplicateByFile, onClick = { duplicateByFile = true },
+                                leadingIcon = if (duplicateByFile) {{ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }} else null,
                                 modifier = Modifier.testTag("duplicateByFile"), label = { Text("By file") })
                             FilterChip(selected = !duplicateByFile, onClick = { duplicateByFile = false },
+                                leadingIcon = if (!duplicateByFile) {{ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }} else null,
                                 modifier = Modifier.testTag("duplicateByFolder"), label = { Text("By folder") })
                             if (actions?.applyExactDuplicates != null && duplicateSourceAlbums.isNotEmpty())
                                 TextButton(onClick = { showPriority = true }, modifier = Modifier.testTag("duplicateFolderPriority")) {
@@ -543,8 +548,8 @@ internal fun SimilaritySheet(
                         fun openCover(photo: GalleryPhoto) {
                             if (photo in availableDuplicates && isCurrent(photo)) preview = previewGroup to photo
                         }
-                        OutlinedCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("${pair.exactSets.size} matching files · ${pair.photos.size} copies",
                                     style = MaterialTheme.typography.titleSmall)
                                 DuplicateAlbumDetails(pair.first, pair.firstCount)
@@ -572,6 +577,7 @@ internal fun SimilaritySheet(
                                     ) { Text("Choose folders to keep") }
                                 }
                             }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }
@@ -587,17 +593,20 @@ internal fun SimilaritySheet(
                         val eligibleCount = remember(group, sortEligible) {
                             group.photos.count { it in sortEligible }
                         }
-                        OutlinedCard(modifier = Modifier.fillMaxWidth()
-                            .testTag("similarityGroup:${group.id}")) {
-                            Column(Modifier.fillMaxWidth().padding(if (compareOnly) 8.dp else 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(if (compareOnly) 4.dp else 8.dp)) {
-                                Text("${group.photos.size} photos", style = MaterialTheme.typography.titleMedium)
+                        Column(Modifier.fillMaxWidth().testTag("similarityGroup:${group.id}")) {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("${group.photos.size} photos", style = MaterialTheme.typography.titleSmall,
+                                        modifier = Modifier.align(Alignment.CenterVertically))
+                                    Text(Formatter.formatShortFileSize(context,
+                                        group.photos.sumOf { it.size.coerceAtLeast(0) }) +
+                                        if (group.photos.any { it.size <= 0 }) " + unknown sizes" else "",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.align(Alignment.CenterVertically))
+                                }
                                 if (onGroup != null) Text(
                                     "$eligibleCount eligible to sort" + if (eligibleCount < 2) " · at least 2 required" else "",
-                                    style = MaterialTheme.typography.bodySmall)
-                                Text(Formatter.formatShortFileSize(context,
-                                    group.photos.sumOf { it.size.coerceAtLeast(0) }) +
-                                    if (group.photos.any { it.size <= 0 }) " + unknown sizes" else "",
                                     style = MaterialTheme.typography.bodySmall)
                                 if (group.kind == SimilarityKind.BURST) {
                                     val first = group.photos.first()
@@ -652,6 +661,7 @@ internal fun SimilaritySheet(
                                     }
                                 }
                             }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }
