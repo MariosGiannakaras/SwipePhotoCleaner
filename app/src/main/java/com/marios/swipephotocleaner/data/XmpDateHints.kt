@@ -24,7 +24,12 @@ internal fun readXmpDateHints(bytes: ByteArray): List<CaptureEvidence>? {
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
         val hints = LinkedHashSet<CaptureEvidence>()
         fun add(value: String?, original: Boolean) {
-            parseXmpDateHint(value, original)?.let { hints += it }
+            val hint = parseXmpDateHint(value, original)
+            // An explicit but unparseable original claim is missing evidence,
+            // not absence of a claim. Do not silently authorize EXIF refresh.
+            // Non-original creation/edit hints are never a repair authority.
+            require(!original || hint != null)
+            if (hint != null) hints += hint
             require(hints.size <= 8)
         }
         ByteArrayInputStream(bytes).use { input ->

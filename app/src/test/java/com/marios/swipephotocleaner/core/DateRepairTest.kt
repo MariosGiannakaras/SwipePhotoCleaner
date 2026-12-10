@@ -25,6 +25,13 @@ class DateRepairTest {
         val proposed = assessCaptureDay(current, listOf(original), zone)
         assertEquals(DateRepairCategory.SUGGESTED, proposed.category)
         assertEquals(old.toInstant(ZoneOffset.UTC), proposed.suggestedInstant)
+        val incomplete = assessCaptureDay(current, listOf(original), zone, xmpIncomplete = true)
+        assertEquals(DateRepairCategory.NEEDS_REVIEW, incomplete.category)
+        assertEquals(DateRepairReason.INCOMPLETE_ORIGINAL_METADATA, incomplete.reason)
+        assertNull(incomplete.suggestedInstant)
+        assertNull(indexRefreshTarget(incomplete, true))
+        assertEquals(DateRepairCategory.UNCHANGED,
+            assessCaptureDay(instant("2020-07-02"), listOf(original), zone, xmpIncomplete = true).category)
         assertEquals(DateRepairCategory.UNCHANGED, assessCaptureDay(instant("2020-07-02"), listOf(original), zone).category)
         assertEquals(DateRepairCategory.IGNORED, assessCaptureDay(instant("2020-07-01"), listOf(original), zone).category)
         assertEquals(DateRepairCategory.NEEDS_REVIEW, assessCaptureDay(current, listOf(original.copy(offset = null)), zone).category)

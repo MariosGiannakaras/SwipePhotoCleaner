@@ -64,7 +64,8 @@ internal data class DateRepairAssessment(
  * explain midnight crossings; missing offsets never auto-select a repair. */
 internal fun assessCaptureDay(
     effectiveMs: Long?, evidence: List<CaptureEvidence>, galleryZone: ZoneId,
-    today: LocalDate = LocalDate.now(galleryZone)
+    today: LocalDate = LocalDate.now(galleryZone),
+    xmpIncomplete: Boolean = false
 ): DateRepairAssessment {
     val originals = evidence.filter { it.source.reliable }
     if (originals.isEmpty()) return DateRepairAssessment(DateRepairCategory.NEEDS_REVIEW,
@@ -112,6 +113,9 @@ internal fun assessCaptureDay(
     if (complete.isEmpty() || complete.map { it.instant }.distinct().size != 1)
         return DateRepairAssessment(DateRepairCategory.NEEDS_REVIEW,
             DateRepairReason.UNKNOWN_OFFSET_OR_TIME, original)
+    if (xmpIncomplete)
+        return DateRepairAssessment(DateRepairCategory.NEEDS_REVIEW,
+            DateRepairReason.INCOMPLETE_ORIGINAL_METADATA, original)
     return DateRepairAssessment(DateRepairCategory.SUGGESTED, DateRepairReason.ORIGINAL_DAY_DIFFERS, original)
 }
 

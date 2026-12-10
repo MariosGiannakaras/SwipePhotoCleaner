@@ -14,6 +14,9 @@ import androidx.room.Room
 import androidx.exifinterface.media.ExifInterface
 import com.marios.swipephotocleaner.core.CaptureEvidenceSource
 import com.marios.swipephotocleaner.core.DateRepairScope
+import com.marios.swipephotocleaner.core.DateRepairCategory
+import com.marios.swipephotocleaner.core.DateRepairReason
+import com.marios.swipephotocleaner.core.parseExifCapture
 import com.marios.swipephotocleaner.core.IndexRefreshResult
 import com.marios.swipephotocleaner.core.assessCaptureDay
 import com.marios.swipephotocleaner.core.indexRefreshTarget
@@ -102,6 +105,7 @@ class MediaPerformanceDeviceTest {
         fun pssKb(): Int = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }.totalPss
 
         try {
+            verifyXmpOriginalClaims()
             repeat(48) { create(it, 640, 480, false) }
             val large = create(48, 2048, 1536, true)
             val expected = owned.toSet()
@@ -185,6 +189,54 @@ class MediaPerformanceDeviceTest {
             owned.filterNot { it == dateFixture && MediaBatchRuntime.indexCompletionPending.value }
                 .forEach { uri -> runCatching { resolver.delete(uri, null, null) } }
         }
+    }
+
+    /** Exercise Android's actual XML parser and the production assessment
+     * boundary without mutating any media or requiring a stale provider row. */
+    private fun verifyXmpOriginalClaims() {
+        val zone = ZoneOffset.UTC
+        val current = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
+        val original = requireNotNull(parseExifCapture("2020:07:01 22:30:00", "+00:00", "125"))
+        val target = requireNotNull(original.instant).toEpochMilli()
+        fun packet(attributes: String = "", children: String = "") = (
+            "<rdf:Description xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#' " +
+                "xmlns:exif='http://ns.adobe.com/exif/1.0/' " +
+                "xmlns:xmp='http://ns.adobe.com/xap/1.0/' $attributes>$children</rdf:Description>"
+            ).toByteArray(Charsets.UTF_8)
+        fun checkPacket(bytes: ByteArray, expected: DateRepairReason, incomplete: Boolean) {
+            val hints = readXmpDateHints(bytes)
+            assertEquals(incomplete, hints == null)
+            val assessed = assessCaptureDay(current, listOf(original) + hints.orEmpty(), zone,
+                today = LocalDate.parse("2026-01-01"), xmpIncomplete = hints == null)
+            assertEquals(expected, assessed.reason)
+            val suggested = expected == DateRepairReason.ORIGINAL_DAY_DIFFERS
+            assertEquals(if (suggested) DateRepairCategory.SUGGESTED else DateRepairCategory.NEEDS_REVIEW,
+                assessed.category)
+            assertEquals(if (suggested) target else null, assessed.suggestedInstant?.toEpochMilli())
+            assertEquals(if (suggested) target else null, indexRefreshTarget(assessed, hints == null))
+        }
+        val invalid = listOf(
+            packet("exif:DateTimeOriginal='not a date'"),
+            packet("exif:DateTimeOriginal=''"),
+            packet(children = "<exif:DateTimeOriginal>2020-02-30</exif:DateTimeOriginal>"),
+            packet(children = "<exif:DateTimeOriginal/>"),
+            packet("exif:DateTimeOriginal='2020-07-01T22:30:00Z'",
+                "<exif:DateTimeOriginal>invalid</exif:DateTimeOriginal>")
+        )
+        invalid.forEach { checkPacket(it, DateRepairReason.INCOMPLETE_ORIGINAL_METADATA, true) }
+        val conflicts = listOf(
+            packet("exif:DateTimeOriginal='2021-07-01T22:30:00Z'"),
+            packet(children = "<exif:DateTimeOriginal>2021-07-01</exif:DateTimeOriginal>")
+        )
+        conflicts.forEach { checkPacket(it, DateRepairReason.CONFLICTING_ORIGINAL, false) }
+        val compatible = listOf(
+            packet(), byteArrayOf(),
+            packet("xmp:CreateDate='invalid'"),
+            packet(children = "<xmp:CreateDate/>"),
+            packet("exif:DateTimeOriginal='2020-07-01T22:30:00Z'"),
+            packet(children = "<exif:DateTimeOriginal>2020-07-01</exif:DateTimeOriginal>")
+        )
+        compatible.forEach { checkPacket(it, DateRepairReason.ORIGINAL_DAY_DIFFERS, false) }
     }
 
     /** Actual provider fixture only. Editing the EXIF here is confined to this
