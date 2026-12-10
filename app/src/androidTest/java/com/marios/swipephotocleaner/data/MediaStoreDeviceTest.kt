@@ -5799,6 +5799,15 @@ class MediaStoreDeviceTest {
                 awaitText(album).click()
                 awaitText("Apply").click()
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
+                // An absent review baseline must not replace the exact current
+                // source/time scope with a misleading empty or expanded deck.
+                assertNull(dao.lastReviewedAt(key))
+                awaitText("All time").click()
+                awaitText("Added since last review").click()
+                awaitText("No previous review is recorded for this mode.")
+                awaitText("All time")
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
+                awaitText("Dismiss").click()
                 // Use the fixture's indexed civil day to verify the real calendar,
                 // inclusive membership, persistence, filter chip, and unchanged media.
                 val zone = java.time.ZoneId.systemDefault()

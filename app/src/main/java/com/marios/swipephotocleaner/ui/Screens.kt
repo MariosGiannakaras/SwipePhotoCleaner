@@ -41,6 +41,8 @@ import com.marios.swipephotocleaner.core.matchesSortTime
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -1134,6 +1136,10 @@ internal fun SortDeckScreen(
     var localQueued by remember(modeKey) { mutableStateOf(setOf<String>()) }
     var isCommitting by remember(modeKey) { mutableStateOf(false) }
     var decisionCommit by remember(modeKey) { mutableStateOf(false) }
+    // A history lookup belongs to this mounted Sort route, not a detached
+    // ViewModel callback that can replace a newer filter after navigation.
+    val dateReadScope = rememberCoroutineScope()
+    val latestDateScope by rememberUpdatedState(Triple(baseMode, storedScope, modeKey))
     var retiringPhoto by remember(modeKey, permissionRevision) { mutableStateOf<GalleryPhoto?>(null) }
     var retiringBurstSize by remember(modeKey, permissionRevision) { mutableIntStateOf(0) }
     LaunchedEffect(modeKey, scopeReady, cursorAttempt) {
@@ -1504,9 +1510,22 @@ internal fun SortDeckScreen(
                                 showDates = false
                                 when (range) {
                                     SortRange.CUSTOM -> showCustomPeriod = true
-                                    SortRange.SINCE_LAST -> viewModel.readLastReview(baseMode) { last ->
-                                        if (last == null) viewModel.report("No previous review is recorded for this mode.")
-                                        else setScope(scope.copy(range = range, periodStart = last, periodEnd = null))
+                                    SortRange.SINCE_LAST -> if (!isCommitting && !scopeSaving) {
+                                        val requestedScope = Triple(baseMode, storedScope, modeKey)
+                                        isCommitting = true
+                                        dateReadScope.launch {
+                                            val result = try { viewModel.readLastReview(baseMode) }
+                                            finally { isCommitting = false }
+                                            ensureActive()
+                                            if (latestDateScope != requestedScope) return@launch
+                                            result.fold(
+                                                onSuccess = { last ->
+                                                    if (last == null) viewModel.report("No previous review is recorded for this mode.")
+                                                    else setScope(scope.copy(range = range, periodStart = last, periodEnd = null))
+                                                },
+                                                onFailure = { viewModel.report("Could not read review history. Try again.") }
+                                            )
+                                        }
                                     }
                                     else -> setScope(scope.copy(range = range, periodStart = null, periodEnd = null))
                                 }

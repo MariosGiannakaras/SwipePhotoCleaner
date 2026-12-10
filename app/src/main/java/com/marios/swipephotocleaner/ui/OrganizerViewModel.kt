@@ -786,13 +786,12 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
               order: SortOrder = SortOrder.NEWEST, onResult: (Boolean) -> Unit) = localAction(photo, "defer", null, permissionRevision,
         modeKey, SortProgress(modeKey, next.captureMs, next.id, next.volume), order, onResult)
 
-    fun readLastReview(base: String, onResult: (Long?) -> Unit) {
-        viewModelScope.launch {
-            val value = try { dao.lastReviewedAt(base) }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { report("Could not read review history."); null }
-            onResult(value)
-        }
+    suspend fun readLastReview(base: String): Result<Long?> = try {
+        Result.success(dao.lastReviewedAt(base))
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        Result.failure(failure)
     }
 
     /** Explicit local action, no permission consent or file operation here. */

@@ -2,11 +2,15 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 7
+OPEN_BLOCKING_FINDINGS: 8
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D22-PHASE3-234-D234-09 — route-owned date-history lookup
+
+D234-09 source-confirmed detached since-last-review callback (medium, not reproduced on a device): previous ViewModel-scoped lastReviewedAt lookup could finish after leaving Sort or changing filters and save the old captured scope. Its exception was also converted to null and reported as no previous review. Move lookup into a cancellable suspend Result API owned by the mounted Sort coroutine scope, guard overlapping filter operations with the existing commit state, check latest base/scope/mode and active coroutine before applying; distinguish empty history from failure. Preserve exact baseline, date/filter persistence, route layout and media decisions. Extend existing sortingSourceAlbumAndTimeFilterPersistWithoutMediaMutations device test with missing baseline, exact two-item source/All time unchanged, feedback dismissed; no new native test identity or screenshot label. Race and provider failure not runtime reproduced; new tests NOT_RUN. D234-08 actual current-session focused Kotlin check: hand-transcribed matchesTime and matchesSortTime plus minimal SortRange stand-in; `/tmp/spc-sort-scope/Check.kt`, `kotlinc Check.kt -include-runtime -d check.jar && java -jar check.jar` exit 0, output `PASS: 21 focused date scope checks`. Not a full-source build or project suite. Continued exact source review: MainActivity 90–247, 690–1279; OrganizerViewModel 64–96, 184–212, 252–326, 559–574, 870–978, 1137–1361; Screens.kt 136–580, 777–822, 2491–2571; PhotoWidgets 225–542, 572–1304; OrganizerMotion, OrganizerTheme, GalleryPresentation, PreviewPresentation, StorageUsageHeader, PhotoGestures remainder, PhotoRegistration full, OperationNotification full, DateRepairScreen 1–493 (middle visible, tail separately refetched), PhotoInfoSheet full. No full post-CI sign-off yet. Eight source fixes need integrated verification, D234-02 actual positive provider refresh/OEM gap separately unresolved. 4/12 Phase 3/4. Next exact-source inventory and changed-source preflight, then deliberate consolidated CI when source review closed; no APK. User action: None required.
 
 ## D22-PHASE3-234-D234-08 — incomplete custom date bounds
 
