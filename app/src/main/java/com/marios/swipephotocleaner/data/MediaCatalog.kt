@@ -121,6 +121,7 @@ class MediaCatalog(private val context: Context,
         val scanContext = currentCoroutineContext()
         scanContext.ensureActive()
         val result = mutableListOf<GalleryPhoto>()
+        val seenUris = HashSet<Uri>()
         val versions = volumesFor().associateWith(versionFor)
         val projection = arrayOf(
             MediaStore.Images.Media._ID,
@@ -166,6 +167,11 @@ class MediaCatalog(private val context: Context,
                 check(id >= 0 && !volume.isNullOrBlank() && volume in versions) {
                     "Gallery row has an invalid media identity; refresh."
                 }
+                val uri = ContentUris.withAppendedId(mediaCollection(kind, volume), id)
+                // A repeated canonical row is an incoherent collection, even
+                // if its metadata matches or one row lacks display metadata.
+                // Do not publish duplicate keys or a partial authoritative view.
+                check(seenUris.add(uri)) { "Gallery returned a duplicate media identity; refresh." }
                 val version = versions[volume]
                 val path = cursor.getString(folderCol) ?: continue
                 val name = cursor.getString(nameCol) ?: continue
@@ -173,7 +179,7 @@ class MediaCatalog(private val context: Context,
                 val modified = if (cursor.isNull(modifiedCol)) null else cursor.getLong(modifiedCol) * 1000L
                 result += GalleryPhoto(
                     id = id,
-                    uri = ContentUris.withAppendedId(mediaCollection(kind, volume), id),
+                    uri = uri,
                     volume = volume,
                     path = path,
                     name = name,

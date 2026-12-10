@@ -94,7 +94,11 @@ class MediaCatalogRobolectricTest {
             valid + (MediaStore.MediaColumns._ID to -1L),
             valid + (MediaStore.MediaColumns.VOLUME_NAME to null),
             valid + (MediaStore.MediaColumns.VOLUME_NAME to ""),
-            valid + (MediaStore.MediaColumns.VOLUME_NAME to "newly-mounted")
+            valid + (MediaStore.MediaColumns.VOLUME_NAME to "newly-mounted"),
+            valid, // identical duplicate
+            valid + (MediaStore.MediaColumns.DISPLAY_NAME to "contradictory.jpg"),
+            valid + (MediaStore.MediaColumns.RELATIVE_PATH to null),
+            valid + (MediaStore.MediaColumns.DISPLAY_NAME to null)
         )
         val reader = catalog(RuntimeEnvironment.getApplication())
         for (invalid in invalidRows) {
@@ -105,6 +109,20 @@ class MediaCatalogRobolectricTest {
             assertTrue(runCatching { reader.loadVideos() }.exceptionOrNull() is IllegalStateException)
             assertTrue(provider.cursorClosed)
         }
+        // A malformed display row must not hide an earlier duplicate identity.
+        provider.photos = listOf(valid + (MediaStore.MediaColumns.DISPLAY_NAME to null), valid)
+        provider.videos = listOf(valid + (MediaStore.MediaColumns.RELATIVE_PATH to null), valid)
+        assertTrue(runCatching { reader.loadPhotos() }.exceptionOrNull() is IllegalStateException)
+        assertTrue(provider.cursorClosed)
+        assertTrue(runCatching { reader.loadVideos() }.exceptionOrNull() is IllegalStateException)
+        assertTrue(provider.cursorClosed)
+        // The same numeric ID on different volumes or in separate kind
+        // collections remains legitimate and is not deduplicated.
+        val removable = valid + (MediaStore.MediaColumns.VOLUME_NAME to "0123-4567")
+        provider.photos = listOf(valid, removable)
+        provider.videos = listOf(valid, removable)
+        assertEquals(2, reader.loadPhotos().map { it.uri }.toSet().size)
+        assertEquals(2, reader.loadVideos().map { it.uri }.toSet().size)
         provider.photos = listOf(valid)
         provider.videos = listOf(valid)
         assertEquals(13L, reader.loadPhotos().single().id)
@@ -164,6 +182,10 @@ class MediaCatalogRobolectricTest {
         val snapshot = catalog.loadPhotos().single()
         assertTrue(snapshot.sizeKnown)
         assertTrue(catalog.matchesCurrent(snapshot))
+        provider.photos = listOf(original, original)
+        assertFalse(catalog.matchesCurrent(snapshot))
+        assertTrue(provider.cursorClosed)
+        provider.photos = listOf(original)
         // The metadata must describe the URI actually requested even if a
         // synthetic provider ignores the path and returns a matching row.
         assertFalse(catalog.matchesCurrent(snapshot.copy(uri = Uri.parse("content://media/external_primary/images/media/78"))))

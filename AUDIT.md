@@ -2,11 +2,15 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 1
+OPEN_BLOCKING_FINDINGS: 2
 RUNTIME_EVIDENCE: PENDING
-VISUAL_EVIDENCE: PASS
+VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D22-PHASE3-235-D235-01 — duplicate collection identities and Date Repair capability
+
+**ACTIVE — 2026-12-10 independent post-#235 audit, D235-01 duplicate canonical catalog rows, Phase 3/4, 6/12.** Git compare exact #235 `8b7867b70fc8142026dc3cd95a6d4c905f6a9bd8` → previous main `4361253213d849042a0efa663aef3367786e501d`: 3 ahead/0 behind, STATUS/AUDIT only; prior 292/292 and 181 visual proxies remain historical verified evidence. Re-read issue #1, AGENTS, full DateRepair.kt, CaptureMetadata.kt, IndexRefreshPolicy.kt, DateRepairReader.kt, DateRepairIndexRefresh.kt, DateRepairSession.kt, MediaPerformanceDeviceTest.kt, MediaBatchRuntime.kt, MediaCatalog.kt, DecisionJournal.kt, DuplicateDateEvidence.kt, RoomRecovery.kt, ReviewAvailability.kt, relevant MainActivity and OrganizerViewModel gallery/error/remove boundaries. D235-01 medium/actionable defensive source finding (not reproduced on a real device): collection queries accepted duplicate canonical per-volume/kind URI rows, including conflicting metadata; Compose lists, catalog counts and associateBy could disagree, Date Repair rejects duplicate inputs. Require unique canonical URI before display-path/name skip and before publication; identical or contradictory rows fail that collection instead of silently choosing one. Existing per-kind read exception mapping gives UNCHECKED (not UNAVAILABLE) in Review for affected otherwise-accessible rows, no local removal or physical authorization. Do not alter valid same numeric ID on different volumes or across kinds, or ordinary incomplete nonidentity metadata policy. Extend existing multipleVolumesRetainIndividualMediaStoreUris and exactRevalidationRejectsChangedGenerationAndUnknownSizeDespiteSameNumericValue cases with identical/conflicting/missing-display duplicates in both orders/kinds, cursor close, valid same-ID cross-volume and recovery, exact-row duplicate rejection. Exact ordered @Test inventory 11/11 unchanged; project expected 218 JVM / 74 native unchanged. New test definitions NOT_RUN. Local command probe: kotlinc present, Gradle/adb absent, git ls-remote exit 128 (DNS); no Android execution. M05/M06 reopened; M07/M08 retain #235 historical visual baseline (no UI layout/source changes), new exact-source integrated gates still required. D234-02 unchanged: current Android developer docs DATE_TAKEN is indexed read-only; AOSP ModernMediaScanner visitFile skips when size/mtime/scan modifier/media type match (https://developer.android.com/reference/android/provider/MediaStore.MediaColumns#DATE_TAKEN and https://android.googlesource.com/platform/packages/providers/MediaProvider/+/refs/heads/master/src/com/android/providers/media/scan/ModernMediaScanner.java). #235 actual fixture self-indexed before explicit attempt, NOT_ELIGIBLE; no positive repair/Samsung validation. Do not force a provider column update, touch timestamps, rewrite valid EXIF or claim a capability from synthetic data. Next continue fresh post-CI whole-app audit across remaining state owners and batch any corrections before a deliberate integrated CI. No release APK, no new CI yet. User action: None required.
 
 ## D22-CI-235-VISUAL — full current visual review
 
