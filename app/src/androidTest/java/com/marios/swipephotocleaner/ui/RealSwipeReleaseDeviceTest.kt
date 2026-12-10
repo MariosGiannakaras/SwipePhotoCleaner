@@ -1,5 +1,6 @@
 package com.marios.swipephotocleaner.ui
 
+import android.Manifest
 import android.content.ContentUris
 import android.content.ContentValues
 import android.database.ContentObserver
@@ -29,20 +30,31 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.MotionDurationScale
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.data.GalleryPhoto
+import com.marios.swipephotocleaner.data.MediaAccess
+import com.marios.swipephotocleaner.data.mediaReadAccess
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -58,7 +70,21 @@ class RealSwipeReleaseDeviceTest {
 
     @Test fun acceptedReleaseShowsDistinctRealTimeBlendedFrames() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val resolver = instrumentation.targetContext.contentResolver
+        val context = instrumentation.targetContext
+        val resolver = context.contentResolver
+        // This lane starts from a clean install after the independent launch test.
+        // Own JPEGs can supply thumbnails without a gallery permission, but the
+        // production original-frame owner requires readable photo access.
+        val accessBefore = mediaReadAccess(context, MediaKind.PHOTO)
+        if (accessBefore != MediaAccess.FULL) {
+            instrumentation.uiAutomation.grantRuntimePermission(
+                context.packageName, Manifest.permission.READ_MEDIA_IMAGES
+            )
+        }
+        val accessAfter = mediaReadAccess(context, MediaKind.PHOTO)
+        android.util.Log.i("SPC_M07_GESTURE",
+            "real-release original access before=$accessBefore after=$accessAfter")
+        assertEquals("Motion fixture requires full photo read access", MediaAccess.FULL, accessAfter)
         val device = UiDevice.getInstance(instrumentation)
         val uris = mutableListOf<Uri>()
         val scale = device.executeShellCommand("settings get global animator_duration_scale").trim()
@@ -195,7 +221,7 @@ class RealSwipeReleaseDeviceTest {
                                 next.value = null
                                 return true
                             }
-                            Box(Modifier.fillMaxSize()) {
+                            Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
                                 SwipePhoto(current.value, next.value, "Trash", "Keep",
                                     onLeft = { accept() }, onRight = { accept() },
                                     onNext = { false }, onPrevious = { false },
@@ -264,6 +290,7 @@ class RealSwipeReleaseDeviceTest {
                             "Host physical recorder $direction/$phase expected=$expected observed=$observed"
                         }
                     }
+                    var settledViewport: IntSize? = null
                     for (right in listOf(true, false)) {
                         val direction = if (right) "right" else "left"
                         scenario.onActivity {
@@ -337,10 +364,50 @@ class RealSwipeReleaseDeviceTest {
                                 "Motion scale changed during release: provider=${providerScale()} inherited=${composeScale.get()}"
                             }
                             assertEquals(expectedCount, accepted.get())
+                            // Recorder has acknowledged PASS: accessibility reads
+                            // here cannot compete with physical motion capture.
+                            assertEquals(MediaAccess.FULL, mediaReadAccess(context, MediaKind.PHOTO))
+                            val settled = requireNotNull(device.wait(
+                                Until.findObject(By.res("sortPhoto:${second.uri}")), 5_000L
+                            )) { "Missing settled photo viewport: $direction" }
+                            val bounds = settled.visibleBounds
+                            check(bounds.width() > 0 && bounds.height() > 0)
+                            settledViewport = IntSize(bounds.width(), bounds.height())
+                            instrumentation.waitForIdleSync()
+                            check(!device.hasObject(By.text("Original unavailable"))) {
+                                "Original preview unavailable after $direction release"
+                            }
+                            android.util.Log.i("SPC_M07_GESTURE", "real-release original UI direction=$direction no_error=true")
                         } finally {
                             if (!released) touch(MotionEvent.ACTION_CANCEL, endX)
                         }
                     }
+                    // Independently exercise the exact production original decoder
+                    // on both real JPEGs, after both recorder acknowledgements.
+                    // A colored thumbnail and absence of an error alone do not
+                    // prove that original decoding succeeded.
+                    val viewport = requireNotNull(settledViewport)
+                    for (fixture in listOf(first, second)) {
+                        val original = requireNotNull(runBlocking {
+                            withTimeout(8_000L) {
+                                decodeOriginal(resolver, fixture, viewport, 1f, Offset.Zero, false)
+                            }
+                        }) { "Original decode failed for ${fixture.name}" }
+                        try {
+                            assertEquals(320, original.sourceWidth)
+                            assertEquals(560, original.sourceHeight)
+                            assertTrue(original.bitmap.width > 0 && original.bitmap.height > 0)
+                            val center = original.bitmap.getPixel(original.bitmap.width / 2, original.bitmap.height / 2)
+                            if (fixture == first) {
+                                assertTrue(Color.blue(center) >= 220 && Color.red(center) <= 40 && Color.green(center) <= 40)
+                            } else {
+                                assertTrue(Color.red(center) >= 220 && Color.green(center) >= 220 && Color.blue(center) <= 40)
+                            }
+                            android.util.Log.i("SPC_M07_GESTURE", "real-release original decode ${fixture.name} PASS")
+                        } finally { original.bitmap.recycle() }
+                    }
+                    instrumentation.waitForIdleSync()
+                    check(!device.hasObject(By.text("Original unavailable"))) { "Original preview unavailable after decode verification" }
                 } finally {
                     try {
                         restoreScale()
