@@ -73,12 +73,16 @@ class MainActivity : ComponentActivity() {
     // permission evaluation, Room, layout and navigation initialize normally.
     private var launchPresentation by mutableStateOf(LaunchPresentation.WAITING_FOR_CALLBACK)
     private var finishSplashExit: (() -> Unit)? = null
+    // Last theme actually composed behind the splash. Apply it at native
+    // removal as well as on Compose updates, rather than waiting one frame.
+    private var composedDarkTheme: Boolean? = null
     private val launchHandler = Handler(Looper.getMainLooper())
     private val skipMissingSplash = Runnable {
         // Only a safety escape for a focused, first launcher entry where the
         // platform never transfers a splash. Never start a competing clock.
         if (launchPresentation == LaunchPresentation.WAITING_FOR_CALLBACK) {
             launchPresentation = LaunchPresentation.SKIP
+            refreshLaunchSystemBars()
             // Keep the listener for an already-in-flight transfer; it will
             // remove any late splash immediately, without starting motion.
         }
@@ -106,6 +110,7 @@ class MainActivity : ComponentActivity() {
                 // may start Home; a late callback after SKIP simply removes.
                 if (launchPresentation != LaunchPresentation.WAITING_FOR_CALLBACK) {
                     splash.remove()
+                    refreshLaunchSystemBars()
                 } else {
                     launchPresentation = LaunchPresentation.EXITING
                     animateSplashExit(splash)
@@ -125,6 +130,21 @@ class MainActivity : ComponentActivity() {
         setContent { SwipePhotoCleanerRoot(launchPresentation = launchPresentation) }
     }
 
+    internal fun updateComposedSystemBarTheme(darkTheme: Boolean) {
+        composedDarkTheme = darkTheme
+        refreshLaunchSystemBars()
+    }
+
+    private fun refreshLaunchSystemBars() {
+        val darkTheme = composedDarkTheme ?: return
+        if (isFinishing || isDestroyed) return
+        val darkIcons = launchSystemBarsUseDarkIcons(darkTheme, launchPresentation)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = darkIcons
+            isAppearanceLightNavigationBars = darkIcons
+        }
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         launchHandler.removeCallbacks(skipMissingSplash)
@@ -140,6 +160,7 @@ class MainActivity : ComponentActivity() {
         if (isFinishing || isDestroyed || !ValueAnimator.areAnimatorsEnabled()) {
             splash.remove()
             launchPresentation = LaunchPresentation.SKIP
+            refreshLaunchSystemBars()
             return
         }
         // Keep the system-owned splash; real content initializes behind it.
@@ -168,6 +189,10 @@ class MainActivity : ComponentActivity() {
                 if (launchPresentation == LaunchPresentation.EXITING) {
                     launchPresentation = LaunchPresentation.READY
                 }
+                // The native overlay has been removed. Request the exposed
+                // app theme's system-bar appearance in the same main-thread
+                // callback, without waiting for the next Compose SideEffect.
+                refreshLaunchSystemBars()
             }
         }
         finishSplashExit = finish
@@ -537,11 +562,16 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     // Once READY/SKIP, chrome follows the chosen theme; only the fitted
     // image stage stays neutral dark.
     SideEffect {
-        (context as? Activity)?.window?.let { window ->
-            val bars = WindowCompat.getInsetsController(window, window.decorView)
-            val darkIcons = launchSystemBarsUseDarkIcons(darkTheme, launchPresentation)
-            bars.isAppearanceLightStatusBars = darkIcons
-            bars.isAppearanceLightNavigationBars = darkIcons
+        val activity = context as? Activity
+        if (activity is MainActivity) {
+            activity.updateComposedSystemBarTheme(darkTheme)
+        } else {
+            activity?.window?.let { window ->
+                val bars = WindowCompat.getInsetsController(window, window.decorView)
+                val darkIcons = launchSystemBarsUseDarkIcons(darkTheme, launchPresentation)
+                bars.isAppearanceLightStatusBars = darkIcons
+                bars.isAppearanceLightNavigationBars = darkIcons
+            }
         }
     }
     var pairId by rememberSaveable { mutableLongStateOf(-1L) }
