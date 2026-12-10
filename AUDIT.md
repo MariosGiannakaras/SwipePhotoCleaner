@@ -2,11 +2,15 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 0
+OPEN_BLOCKING_FINDINGS: 1
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D22-PHASE3-234-D234-01-LOCAL — exact core focused validation and coverage extension
+
+D234-01 actual focused local execution, exact source db584dc4722e8f43fe29377f0ad607c002bd8964: direct Git remote failed DNS (exit 128). Local Kotlin JVM 1.9.0/JRE 21.0.12.1, reconstructed complete DateRepair.kt and IndexRefreshPolicy.kt; git hash-object matched committed blobs 719a8136ecdef5ac9b2dc94aa32ddc734933ae99 and 3a09573a5a8a40038e8a9fb3fafdf3af8aa33a4f. Executed `kotlinc DateRepair.kt IndexRefreshPolicy.kt Check.kt -include-runtime -d check.jar; java -jar check.jar` with independent focused harness, **10/10 scenario checks PASS** (complete/incomplete, same projected/civil day, conflicting XMP, non-authoritative edit, unknown date, no offset, no reliable original, future original; each exact category/reason/target and independent guard). Not the full project JVM suite or Android parser/native test; those remain NOT_RUN for current delta. Reviewed DateRepairScreen and CalendarRangeDialog in full, MediaCatalog and MediaBatchRuntime in full, relevant MainActivity and OrganizerViewModel approval, permission/revision and locking sections, AppDatabase protected-query snippets, OperationNotification progress/terminal snippets. In addition reviewed all 18 resource XMLs, manifest, both model/library notices, Apache license sections 1–9 and appendix presence, app build config and startup Activity implementation. Resource timing targets and names match six animated-vector targets; 1700 ms icon and 300 ms exit; startup interruption removes overlay, application manifest removes Internet/all-files permissions, private dataSync service, only launcher exported, both backup/transfer exclusions, model build-size/hash pin and no runtime model fetch. Current resource files unchanged vs #234; not new APK manifest-merger or device evidence. Read MediaStreamDigest.kt, PreviewDecoders.kt, PhotoDecodeGeometry.kt, SimilarityCache.kt and OriginalPhoto.kt; bounded hashes, XML/gzip/raster and local-reference checks, crop limits, isolated fingerprint cache and decode-slot/cancellation reviewed; cross-caller identity, cache and permission invalidation still pending. No new confirmed defect in these reviewed portions. Exact comparison vs #234 shows three production Kotlin files, two existing test files and two docs; no UI/resources/build delta. M05/M06 still open, M07/M08 visual baseline retained, 6/12, Phase 3/4 active; first unchecked milestone M05 (revalidation after batch), active audit checkpoint M09. D234-01 fixed source / pending integrated regression; mark one blocking verification finding. D234-02 unverified positive Date Repair correction/OEM limitation separately open, no Samsung claim. Next: review all remaining cross-owner media mutation, Room/recovery, Compare/Duplicates and UI paths; batch source fixes and revalidate only after audit inspection. No APK, no user action.
 
 ## D22-PHASE3-234-D234-01 — incomplete original XMP source correction
 
