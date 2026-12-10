@@ -2,11 +2,15 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 1
+OPEN_BLOCKING_FINDINGS: 2
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D22-PHASE3-234-D234-03 — physical media provider exact row boundary
+
+D234-03 source-confirmed defensive identity gap, medium/actionable: MediaOperations.read accepted a single provider row without checking its returned _ID against the requested URI and queried noncanonical URI values during reconciliation/archive. A wrong single row with otherwise matching metadata could authorize an unsafe move or falsely reconcile/retire a durable journal; no such failure was observed on the real emulator. Fix central read boundary: require MediaStore image/video URI, project _ID and reject null/mismatched row ID or returned volume before using metadata or version; existing exact row count, database version, generation, permissions, size/hash and path checks remain. Extend existing synthetic provider tests for missing/wrong ID and wrong volume across consent preflight, approved move, interrupted destination reconciliation, apparent system-trash verification/reconciliation; wrong row cannot retire archived journal even after changed database version. No new @Test identities, no changes to native case inventory or provider update behavior. Read all MediaOperations.kt and inspected existing Robolectric fixtures. D234-03 source implemented, new cases NOT_RUN (Gradle/adb unavailable locally); D234-01 core local 10/10 PASS, Android XML regression still NOT_RUN. Both fixes require batched CI; OPEN_BLOCKING_FINDINGS 2 pending integrated verification. Whole-app audit still incomplete, M05/M06 reopened 6/12, Phase 3/4 active, M09 coverage pending; no new CI yet and no APK. Next review Room/MediaBatchService and remaining workflow owners before consolidated verification. User action: None required.
 
 ## D22-PHASE3-234-D234-01-LOCAL — exact core focused validation and coverage extension
 

@@ -62,7 +62,11 @@ class MediaOperations(
     )
 
     private fun read(uri: Uri): Current? {
+        val kind = mediaKindForUri(uri) ?: return null
+        val expectedId = uri.lastPathSegment?.toLongOrNull() ?: return null
+        val volume = uri.pathSegments.first()
         val columns = arrayOf(
+            MediaStore.MediaColumns._ID,
             MediaStore.MediaColumns.VOLUME_NAME,
             MediaStore.MediaColumns.RELATIVE_PATH,
             MediaStore.MediaColumns.DISPLAY_NAME,
@@ -73,14 +77,19 @@ class MediaOperations(
             MediaStore.MediaColumns.DATE_TAKEN,
             MediaStore.MediaColumns.IS_TRASHED,
             MediaStore.MediaColumns.IS_PENDING
-        ) + if (mediaKindForUri(uri) == MediaKind.VIDEO) arrayOf(MediaStore.Video.Media.DURATION) else emptyArray()
+        ) + if (kind == MediaKind.VIDEO) arrayOf(MediaStore.Video.Media.DURATION) else emptyArray()
         val args = Bundle().apply {
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
         }
-        val volume = uri.pathSegments.firstOrNull() ?: return null
         val version = versionFor(volume)
         return resolver.query(uri, columns, args, null)?.use { c ->
             if (!c.moveToFirst()) return@use null
+            val idColumn = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val volumeColumn = c.getColumnIndexOrThrow(MediaStore.MediaColumns.VOLUME_NAME)
+            // A single returned row is not sufficient: its identity must
+            // match the exact canonical URI before any approval or recovery.
+            if (c.isNull(idColumn) || c.getLong(idColumn) != expectedId ||
+                c.getString(volumeColumn) != volume) return@use null
             val trashedColumn = c.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_TRASHED)
             val pendingColumn = c.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_PENDING)
             // Cursor.getInt(null) returns zero; unknown publication/trash
@@ -90,7 +99,7 @@ class MediaOperations(
             val pending = c.getInt(pendingColumn)
             if (trashed !in 0..1 || pending !in 0..1) return@use null
             val current = Current(
-                volume = c.getString(c.getColumnIndexOrThrow(MediaStore.MediaColumns.VOLUME_NAME)),
+                volume = volume,
                 path = c.getString(c.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)),
                 name = c.getString(c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)),
                 // Cursor.getLong(null) is not evidence of zero-sized content.

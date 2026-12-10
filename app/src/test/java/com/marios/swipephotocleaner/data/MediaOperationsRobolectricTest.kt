@@ -91,7 +91,8 @@ class MediaOperationsRobolectricTest {
     @Test fun incompleteOrAmbiguousProviderEvidenceRejectsMoveAtBothBoundaries() = runBlocking {
         val dao = database.dao()
         val ops = MediaOperations(context, dao, versionFor = { "synthetic-db" })
-        for ((index, field) in listOf("size", "modified", "pending", "trashed", "invalid-pending", "duplicate").withIndex()) {
+        for ((index, field) in listOf("size", "modified", "pending", "trashed", "invalid-pending", "duplicate",
+            "missing-id", "wrong-id", "wrong-volume").withIndex()) {
             for (knownGeneration in listOf(null, 1L)) {
                 val id = 290L + index * 2 + (if (knownGeneration == null) 0 else 1)
                 val row = photo(id).copy(sourceGeneration = knownGeneration)
@@ -104,6 +105,9 @@ class MediaOperationsRobolectricTest {
                 source.omitTrashed = field == "trashed"
                 source.invalidPending = field == "invalid-pending"
                 source.duplicateRow = field == "duplicate"
+                source.omitId = field == "missing-id"
+                source.wrongId = field == "wrong-id"
+                source.wrongVolume = field == "wrong-volume"
                 // The exact row incarnation and even known generation still
                 // match. Missing metadata is not evidence of unchanged bytes.
                 val error = runCatching { ops.prepareConsentRequest(listOf(row), false, row.destinationPath) }.exceptionOrNull()
@@ -124,6 +128,33 @@ class MediaOperationsRobolectricTest {
                 assertEquals("failed", retained.operationState)
                 assertEquals(row.selectionFingerprint(), retained.selectionFingerprint())
                 assertNull(retained.expectedSha256)
+                if (field in listOf("missing-id", "wrong-id", "wrong-volume")) {
+                    // A misleading single row must not verify an interrupted
+                    // move even when the expected destination and bytes match.
+                    val hash = MessageDigest.getInstance("SHA-256").digest(bytes)
+                        .joinToString("") { "%02x".format(it) }
+                    val journal = row.copy(operationState = "in_flight",
+                        expectedName = row.originalName, expectedSha256 = hash)
+                    source.path = requireNotNull(row.destinationPath)
+                    dao.savePending(journal)
+                    ops.reconcileInterrupted()
+                    val unresolved = requireNotNull(dao.pendingFor(row.photoUri))
+                    assertTrue(unresolved.operationLocked)
+                    assertEquals(hash, unresolved.expectedSha256)
+                    assertEquals(row.originalName, unresolved.expectedName)
+
+                    // Even an apparent system-trash result cannot establish
+                    // completion from a wrong/missing row identity.
+                    source.path = row.originalPath
+                    source.trashed = true
+                    dao.savePending(trash)
+                    val trashOutcome = ops.executeAfterConsent(listOf(trash), true)
+                    assertEquals(0, trashOutcome.completed)
+                    ops.reconcileInterrupted()
+                    assertTrue(requireNotNull(dao.pendingFor(row.photoUri)).operationLocked)
+                    assertArrayEquals(bytes, source.file.readBytes())
+                    assertEquals(0, provider.updateCount)
+                }
             }
         }
     }
@@ -636,7 +667,15 @@ class MediaOperationsRobolectricTest {
         assertTrue(requireNotNull(dao.pendingFor(row.photoUri)).operationLocked)
         assertTrue(dao.unresolvedOperationEvents().isEmpty())
         dao.savePending(archived)
+        // A changed database version from a different row is not positive
+        // replacement evidence and may not retire the old journal.
+        provider.items.getValue(206).wrongId = true
         assertTrue(rebuilt.archiveUnresolved(listOf(archived)) { false })
+        val stillLocked = requireNotNull(dao.pendingFor(row.photoUri))
+        assertTrue(stillLocked.operationLocked)
+        assertTrue(dao.unresolvedOperationEvents().isEmpty())
+        provider.items.getValue(206).wrongId = false
+        assertTrue(rebuilt.archiveUnresolved(listOf(stillLocked)) { false })
         assertNull(dao.pendingFor(row.photoUri))
         val record = dao.unresolvedOperationEvents().single()
         assertEquals("archive", record.action)
@@ -662,6 +701,9 @@ class MediaOperationsRobolectricTest {
         var omitTrashed: Boolean = false,
         var invalidPending: Boolean = false,
         var duplicateRow: Boolean = false,
+        var omitId: Boolean = false,
+        var wrongId: Boolean = false,
+        var wrongVolume: Boolean = false,
         var captureMs: Long? = null,
         var captureAfterMove: Long? = null,
         var changeCaptureOnMove: Boolean = false
@@ -719,8 +761,8 @@ class MediaOperationsRobolectricTest {
             return MatrixCursor(columns).apply {
                 for (photo in rows) {
                     val values = mapOf<String, Any?>(
-                        MediaStore.Images.Media._ID to photo.id,
-                        MediaStore.MediaColumns.VOLUME_NAME to photo.volume,
+                        MediaStore.Images.Media._ID to if (photo.omitId) null else if (photo.wrongId) photo.id + 100_000L else photo.id,
+                        MediaStore.MediaColumns.VOLUME_NAME to if (photo.wrongVolume) "unexpected_volume" else photo.volume,
                         MediaStore.MediaColumns.RELATIVE_PATH to photo.path,
                         MediaStore.MediaColumns.DISPLAY_NAME to photo.name,
                         MediaStore.MediaColumns.SIZE to if (photo.omitSize) null else photo.file.length(),
