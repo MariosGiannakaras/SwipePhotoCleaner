@@ -734,6 +734,34 @@ class OrganizerDaoRobolectricTest {
             fail("Deeply nested untrusted configuration must be rejected before JSONObject")
         } catch (_: IllegalArgumentException) { }
         assertTrue(runCatching { OrganizerConfig.decode(valid + "{}") }.isFailure)
+        val compact = org.json.JSONObject(valid).toString()
+        val invalidDocuments = listOf(
+            compact.replace("\"version\":1", "\"version\":1.5"),
+            compact.replace("\"version\":1", "\"version\":\"1\""),
+            compact.replace("\"version\":1", "\"version\":2,\"version\":1"),
+            compact.replace("\"version\":1", "\"\\u0076ersion\":2,\"version\":1"),
+            compact.replace("\"left\":", "\"left\":\"Pictures/Unexpected/\",\"left\":"),
+            compact.replace("\"left\":\"Pictures/Left/\"", "\"left\":42"),
+            org.json.JSONObject(valid).apply {
+                getJSONArray("pairs").getJSONObject(0).put("showLeft", "true")
+            }.toString(),
+            org.json.JSONObject(valid).apply {
+                getJSONArray("pairs").getJSONObject(0).put("name", 42)
+            }.toString(),
+            org.json.JSONObject(valid).apply {
+                put("exclusions", org.json.JSONArray().put(org.json.JSONObject()
+                    .put("path", "Pictures/Private/").put("excluded", "false")))
+            }.toString(),
+            org.json.JSONObject(valid).apply {
+                put("aliases", org.json.JSONArray().put(org.json.JSONObject()
+                    .put("path", "Pictures/Private/").put("name", true)))
+            }.toString()
+        )
+        invalidDocuments.forEach { malformed ->
+            assertFalse("Fixture must differ from the valid configuration", malformed == compact || malformed == valid)
+            assertTrue("Malformed configuration must fail closed: $malformed",
+                runCatching { OrganizerConfig.decode(malformed) }.isFailure)
+        }
         val decoded = OrganizerConfig.decode(valid)
         val symbols = decoded.copy(pairs = decoded.pairs.map { it.copy(name = "Alias { [ ] } \"quoted\"") })
         assertEquals(symbols.pairs.single().name, OrganizerConfig.decode(symbols.encode()).pairs.single().name)

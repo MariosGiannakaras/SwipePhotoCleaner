@@ -42,17 +42,29 @@ data class OrganizerConfig(
             JsonReader(StringReader(text)).use { reader ->
                 reader.isLenient = false
                 require(reader.peek() == JsonToken.BEGIN_OBJECT) { "Expected a configuration object" }
-                var depth = 0
+                // Track decoded member names separately for each object.
+                // JSONObject otherwise silently overwrites duplicate keys.
+                val containers = mutableListOf<MutableSet<String>?>()
                 while (true) when (reader.peek()) {
-                    JsonToken.BEGIN_OBJECT -> { require(++depth <= MAX_JSON_DEPTH); reader.beginObject() }
-                    JsonToken.BEGIN_ARRAY -> { require(++depth <= MAX_JSON_DEPTH); reader.beginArray() }
-                    JsonToken.END_OBJECT -> { reader.endObject(); depth-- }
-                    JsonToken.END_ARRAY -> { reader.endArray(); depth-- }
-                    JsonToken.NAME -> reader.nextName()
+                    JsonToken.BEGIN_OBJECT -> {
+                        require(containers.size < MAX_JSON_DEPTH)
+                        containers.add(mutableSetOf())
+                        reader.beginObject()
+                    }
+                    JsonToken.BEGIN_ARRAY -> {
+                        require(containers.size < MAX_JSON_DEPTH)
+                        containers.add(null)
+                        reader.beginArray()
+                    }
+                    JsonToken.END_OBJECT -> { reader.endObject(); containers.removeAt(containers.lastIndex) }
+                    JsonToken.END_ARRAY -> { reader.endArray(); containers.removeAt(containers.lastIndex) }
+                    JsonToken.NAME -> {
+                        require(requireNotNull(containers.last()).add(reader.nextName())) { "Duplicate configuration key" }
+                    }
                     JsonToken.STRING, JsonToken.NUMBER -> reader.nextString()
                     JsonToken.BOOLEAN -> reader.nextBoolean()
                     JsonToken.NULL -> reader.nextNull()
-                    JsonToken.END_DOCUMENT -> { require(depth == 0); return }
+                    JsonToken.END_DOCUMENT -> { require(containers.isEmpty()); return }
                 }
             }
         }
@@ -61,10 +73,16 @@ data class OrganizerConfig(
             require(text.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "Configuration is too large" }
             validateJson(text)
             val root = JSONObject(text)
-            require(root.getString("format") == "SwipePhotoCleaner-config" && root.getInt("version") == 1) {
+            // Android JSONObject getters may coerce strings, numbers or booleans.
+            // Import only the actual schema types emitted by encode().
+            fun JSONObject.string(key: String): String =
+                requireNotNull(get(key) as? String) { "Invalid configuration string: $key" }
+            fun JSONObject.boolean(key: String): Boolean =
+                requireNotNull(get(key) as? Boolean) { "Invalid configuration boolean: $key" }
+            require(root.string("format") == "SwipePhotoCleaner-config" && root.get("version") == 1) {
                 "Unsupported configuration format"
             }
-            val appearance = root.getString("appearance")
+            val appearance = root.string("appearance")
             require(appearance in listOf("SYSTEM", "LIGHT", "DARK")) { "Invalid appearance" }
             fun path(raw: String): String {
                 require(raw.length <= 1024)
@@ -76,22 +94,22 @@ data class OrganizerConfig(
                 return (0 until array.length()).map { array.getJSONObject(it) }
             }
             val pairs = rows("pairs").map { row ->
-                val left = path(row.getString("left")); val right = path(row.getString("right"))
+                val left = path(row.string("left")); val right = path(row.string("right"))
                 val single = FolderRules.sameDirectory(left, right)
-                val showLeft = row.getBoolean("showLeft")
-                val showRight = row.getBoolean("showRight")
+                val showLeft = row.boolean("showLeft")
+                val showRight = row.boolean("showRight")
                 require(!single || showLeft == showRight) { "Single destination source options must agree" }
-                val name = if (row.isNull("name")) null else row.getString("name").takeIf { it.isNotBlank() }
+                val name = if (row.isNull("name")) null else row.string("name").takeIf { it.isNotBlank() }
                 require((name?.length ?: 0) <= 200)
                 FolderPair(leftPath = left, rightPath = if (single) left else right,
                     showLeftSource = showLeft, showRightSource = showRight, name = name)
             }
-            val exclusions = rows("exclusions").map { ExcludedFolder(path(it.getString("path")), it.getBoolean("excluded")) }
+            val exclusions = rows("exclusions").map { ExcludedFolder(path(it.string("path")), it.boolean("excluded")) }
             require(exclusions.distinctBy { FolderRules.directoryKey(it.path) }.size == exclusions.size) { "Duplicate folder rule" }
             val aliases = rows("aliases").map {
-                val name = it.getString("name").trim()
+                val name = it.string("name").trim()
                 require(name.isNotBlank() && name.length <= 200)
-                DestinationAlias(FolderRules.directoryKey(path(it.getString("path"))), name)
+                DestinationAlias(FolderRules.directoryKey(path(it.string("path"))), name)
             }
             require(aliases.distinctBy { it.pathKey }.size == aliases.size) { "Duplicate folder alias" }
             return OrganizerConfig(pairs, exclusions, aliases, appearance)

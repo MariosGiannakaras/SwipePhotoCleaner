@@ -2,11 +2,15 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 4
+OPEN_BLOCKING_FINDINGS: 5
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D22-PHASE3-234-D234-06 — configuration schema ambiguity
+
+D234-06 source-confirmed configuration import schema ambiguity (medium/actionable): strict streaming JSON validation previously checked depth and syntax, but did not reject repeated decoded object member names; Android JSONObject may overwrite earlier values and coerce getString/getBoolean/getInt values (e.g. fractional version, numeric path, string exclusion flags). Reject duplicate names independently in every object, including escaped equivalent names; retain iterative bounded parsing, exact version integer and actual string/boolean field types, nullable optional pair name, existing row/path limits and additive preview/import semantics. Extend existing invalidConfigurationNeverDecodesUnsafePathsOrMalformedVersions Robolectric method with fractional/string version, duplicate/escaped keys, nested duplicate path, numeric path/name, string booleans and nonstring alias; unchanged test identities. Source-only, NOT_RUN until integrated CI. Reviewed PhotoDifference, PhotoRegistration (partial output), PhotoSimilarity, PhotoDifferenceReader, BurstNames, BurstGroups, VisualCopy, FolderRules, SortScope (partial output), SwipeGesturePolicy, MediaSafety, StorageAccounting, StorageUsage, ConsentBatch, TrashNotificationPresentation, OrganizerConfig, ConfigTransferDialog, ReviewRangeSelection, ReviewAvailability and ReviewFilter; no other confirmed actionable finding in visible portions. Full remaining UI/state owner audit incomplete. D234-01/03/04/05/06 pending integrated verification; D234-02 positive provider repair/OEM gap unresolved. 4/12 Phase 3/4; no new CI before audit batch closes; no APK. Next finish remaining UI and Activity/ViewModel owners, then intentional exact-source CI. User action: None required.
 
 ## D22-PHASE3-234-LOCAL-REPRODUCTION — actual core execution
 
