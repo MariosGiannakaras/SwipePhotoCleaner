@@ -100,7 +100,9 @@ class SimilarityDeviceTest {
                 context.checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION))
             for (photo in photoInput) assertNull("Foreign original must not be replaced by redacted bytes",
                 hashOriginalMedia(resolver, photo))
-            val denied = scanDuplicateFolders(context, photoInput) { _, _ -> }
+            val deniedProgress = mutableListOf<DuplicateScanProgress>()
+            val denied = scanDuplicateFolders(context, photoInput) { deniedProgress += it }
+            assertEquals(DuplicateScanProgress(DuplicateScanStage.VERIFYING, 0, 0), deniedProgress.last())
             assertTrue(denied.groups.isEmpty())
             assertEquals(3, denied.skipped)
             instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_MEDIA_LOCATION)
@@ -112,7 +114,7 @@ class SimilarityDeviceTest {
                 assertEquals(expected.first, media.size)
                 assertEquals(expected.second, hashOriginalMedia(resolver, media))
             }
-            val scanned = scanDuplicateFolders(context, input) { _, _ -> }
+            val scanned = scanDuplicateFolders(context, input) { }
             assertEquals(0, scanned.skipped)
             val sets = exactDuplicateSets(scanned.groups)
             assertEquals(setOf(setOf(a, copy), setOf(video, videoCopy)),
@@ -176,15 +178,20 @@ class SimilarityDeviceTest {
             val photos = MediaCatalog(context).loadPhotos().filter { it.uri in owned }
             assertEquals(5, photos.size)
             assertEquals(setOf(a1, a2, unique), burstGroups(photos).single().photos.map { it.uri }.toSet())
-            val progress = mutableListOf<Pair<Int, Int>>()
-            val result = scanDuplicateFolders(context, photos) { checked, candidates ->
-                progress += checked to candidates
-            }
+            val progress = mutableListOf<DuplicateScanProgress>()
+            val result = scanDuplicateFolders(context, photos) { progress += it }
             val candidates = photos.filter { it.sizeKnown && it.size > 0 }
                 .groupBy { it.size }.values.filter { it.size > 1 }.sumOf { it.size }
-            assertEquals(0 to candidates, progress.first())
-            assertEquals(candidates to candidates, progress.last())
-            assertTrue(progress.all { (checked, total) -> total == candidates && checked in 0..total })
+            val hashing = progress.takeWhile { it.stage == DuplicateScanStage.HASHING }
+            val verifying = progress.drop(hashing.size)
+            assertEquals(DuplicateScanProgress(DuplicateScanStage.HASHING, 0, candidates), hashing.first())
+            assertEquals(DuplicateScanProgress(DuplicateScanStage.HASHING, candidates, candidates), hashing.last())
+            assertEquals(DuplicateScanProgress(DuplicateScanStage.VERIFYING, 0, 4), verifying.first())
+            assertEquals(DuplicateScanProgress(DuplicateScanStage.VERIFYING, 4, 4), verifying.last())
+            assertTrue(hashing.all { it.total == candidates && it.done in 0..it.total })
+            assertTrue(verifying.all { it.stage == DuplicateScanStage.VERIFYING && it.total == 4 && it.done in 0..it.total })
+            assertTrue(hashing.zipWithNext().all { (a, b) -> a.done <= b.done })
+            assertTrue(verifying.zipWithNext().all { (a, b) -> a.done <= b.done })
             assertEquals(0, result.skipped)
             val pair = duplicateFolderPairs(result.groups).single()
             assertEquals(2, pair.exactSets.size)
@@ -206,7 +213,7 @@ class SimilarityDeviceTest {
             val same = create("A", "unique-copy.jpg", green)
             val third = create("C", "red-third.jpg", red)
             val expandedPhotos = MediaCatalog(context).loadPhotos().filter { it.uri in owned }
-            val expanded = scanDuplicateFolders(context, expandedPhotos) { _, _ -> }
+            val expanded = scanDuplicateFolders(context, expandedPhotos) { }
             assertEquals(0, expanded.skipped)
             val sets = exactDuplicateSets(expanded.groups)
             assertEquals(setOf(setOf(a1,b1,third), setOf(a2,b2), setOf(unique,same)),

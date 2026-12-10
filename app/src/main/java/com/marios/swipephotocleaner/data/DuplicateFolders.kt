@@ -134,8 +134,11 @@ fun duplicateFolderPairs(groups: List<SimilarityGroup>, anchor: DuplicateAlbum? 
  * decoding or the AI model. Unreadable/changed media are not published. */
 data class DuplicateFolderScan(val groups: List<SimilarityGroup>, val skipped: Int)
 
+enum class DuplicateScanStage { HASHING, VERIFYING }
+data class DuplicateScanProgress(val stage: DuplicateScanStage, val done: Int, val total: Int)
+
 suspend fun scanDuplicateFolders(context: android.content.Context, photos: List<GalleryPhoto>,
-    progress: suspend (Int, Int) -> Unit): DuplicateFolderScan =
+    progress: suspend (DuplicateScanProgress) -> Unit): DuplicateFolderScan =
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val catalog = MediaCatalog(context)
         val distinct = photos.distinctBy { it.uri }
@@ -144,7 +147,7 @@ suspend fun scanDuplicateFolders(context: android.content.Context, photos: List<
         val byHash = linkedMapOf<Pair<Long, String>, MutableList<GalleryPhoto>>()
         val buffer = ByteArray(64 * 1024)
         var skipped = distinct.count { !it.sizeKnown || it.size <= 0L }
-        progress(0, candidates.size)
+        progress(DuplicateScanProgress(DuplicateScanStage.HASHING, 0, candidates.size))
         candidates.forEachIndexed { index, photo ->
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             try {
@@ -154,12 +157,17 @@ suspend fun scanDuplicateFolders(context: android.content.Context, photos: List<
                 byHash.getOrPut(photo.size to hash) { mutableListOf() }.add(photo)
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (_: Exception) { skipped++ }
-            if (index % 16 == 15 || index == candidates.lastIndex) progress(index + 1, candidates.size)
+            if (index % 16 == 15 || index == candidates.lastIndex)
+                progress(DuplicateScanProgress(DuplicateScanStage.HASHING, index + 1, candidates.size))
         }
         // A late external edit/revoke invalidates the whole matched set;
         // never publish a silently narrowed group from an earlier hash pass.
         val groups = mutableListOf<SimilarityGroup>()
-        for (bucket in byHash.values.filter { it.size > 1 }) {
+        val matchedBuckets = byHash.values.filter { it.size > 1 }
+        val verifyTotal = matchedBuckets.sumOf { it.size }
+        var verifiedChecks = 0
+        progress(DuplicateScanProgress(DuplicateScanStage.VERIFYING, 0, verifyTotal))
+        for (bucket in matchedBuckets) {
             var valid = true
             for (photo in bucket) {
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
@@ -167,11 +175,15 @@ suspend fun scanDuplicateFolders(context: android.content.Context, photos: List<
                 catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                 catch (_: Exception) { false }
                 if (!current) valid = false
+                verifiedChecks++
+                if (verifiedChecks % 16 == 0 || verifiedChecks == verifyTotal)
+                    progress(DuplicateScanProgress(DuplicateScanStage.VERIFYING, verifiedChecks, verifyTotal))
             }
             if (valid) groups += SimilarityGroup(com.marios.swipephotocleaner.core.SimilarityKind.EXACT, bucket,
                 exactSets = listOf(bucket.map { it.uri.toString() }.toSet()))
             else skipped += bucket.size
         }
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
         DuplicateFolderScan(groups, skipped)
     }
 

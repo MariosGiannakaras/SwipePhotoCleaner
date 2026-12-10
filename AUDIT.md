@@ -2,11 +2,15 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 3
+OPEN_BLOCKING_FINDINGS: 4
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D22-PHASE3-234-D234-05 — truthful duplicate scan stage progress
+
+D234-05 source-confirmed UX/progress accuracy issue, medium/actionable: Duplicates candidate hashing emitted its final candidate count before a second complete provider check of all matching files, while the notification relabeled that full count as Verifying matches. No new progress arrived during verification. Replace the shared callback and retained state with DuplicateScanProgress(stage, done, total): HASHING counts repeated-size candidate files; VERIFYING counts actual members of matching hash buckets with fresh provider checks, including explicit 0/0 when none; cancellation checked before publication. UI/notification label the active stage and real denominator, not overall completion; no hash, grouping, decision, grant or physical-operation policy changes. Existing native foreign-original denied case asserts empty verification stage and existing five-file fixture asserts ordered stage endpoints (4 verification candidates, monotonic counts, actual candidate total); adapt remaining native/recovery callers without changing method IDs. All new Android checks NOT_RUN. Read full DuplicateFolders, SimilarityScanner, SimilaritySheet, GalleryCompareScreen, ComparisonActions, DuplicateFolderDecisionDialog, DuplicateKeepPlanDialog, SimilarityGrouping and EmbeddingIndex plus ViewModel duplicate/consent boundary snippets; reviewed original-byte gating, group construction, pair/priority protection, lifecycle retention, stale local decisions, explicit confirmation, actual group-stage reporting. Other UI/core owners still pending. D234-01/03/04/05 fixes require batch verification, OPEN_BLOCKING_FINDINGS 4, D234-02 actual positive repair/OEM gap separately open. M05/M06 already open; reopen M07/M08 for affected progress UI recapture/reconciliation, historical #234 evidence retained. 4/12, Phase 3/4 active M09; no CI until remaining audit is batched, no APK. User action: None required.
 
 ## D22-PHASE3-234-D234-04 — interrupted move recovery coherence
 

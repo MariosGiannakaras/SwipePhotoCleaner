@@ -112,7 +112,7 @@ internal class RetainedScan<R, P> {
 /** Completed and running exact-input scans are retained together. */
 internal class SimilaritySession(val scope: CoroutineScope? = null) {
     val matches = RetainedScan<SimilarityResult, SimilarityProgress>()
-    val duplicates = RetainedScan<DuplicateFolderScan, Pair<Int, Int>>()
+    val duplicates = RetainedScan<DuplicateFolderScan, DuplicateScanProgress>()
     fun cancelIncomplete() { matches.cancelIncomplete(); duplicates.cancelIncomplete() }
     fun invalidateAccess(photo: MediaAccess, video: MediaAccess, original: Boolean) {
         matches.invalidateAccess(photo, video, original)
@@ -236,7 +236,8 @@ internal fun SimilaritySheet(
         duplicateScan.invalidateInput(duplicateKey)
     }
     val duplicateResult = duplicateScan.result.takeIf { duplicateScan.input == duplicateKey }
-    val duplicateProgress = duplicateScan.progress.takeIf { duplicateScan.input == duplicateKey } ?: (0 to 0)
+    val duplicateProgress = duplicateScan.progress.takeIf { duplicateScan.input == duplicateKey }
+        ?: DuplicateScanProgress(DuplicateScanStage.HASHING, 0, 0)
     val duplicateFailed = duplicateScan.input == duplicateKey && duplicateScan.failed
     fun rescanDuplicates() {
         onRefreshGallery()
@@ -278,14 +279,14 @@ internal fun SimilaritySheet(
         if (!foreground || kind != SimilarityKind.DUPLICATE_FOLDERS) return@LaunchedEffect
         val app = context.applicationContext
         val frozen = duplicateInput.toList()
-        duplicateScan.start(jobScope, duplicateKey, 0 to 0) { update ->
+        duplicateScan.start(jobScope, duplicateKey, DuplicateScanProgress(DuplicateScanStage.HASHING, 0, 0)) { update ->
             notifiedOperation(app, "Checking duplicates", { result: DuplicateFolderScan ->
                 "${exactDuplicateSets(result.groups).size} verified groups · ${result.skipped} files not verified"
             }) { notice ->
-                scanDuplicateFolders(app, frozen) { done, total ->
-                    update(done to total)
-                    notice.progress(if (total > 0 && done == total) "Verifying matches" else "Checking candidate files",
-                        done, total)
+                scanDuplicateFolders(app, frozen) { progress ->
+                    update(progress)
+                    notice.progress(if (progress.stage == DuplicateScanStage.VERIFYING) "Verifying matching files"
+                        else "Checking candidate files", progress.done, progress.total)
                 }
             }
         }
@@ -471,17 +472,18 @@ internal fun SimilaritySheet(
                         TextButton(onClick = ::rescanDuplicates) { Text("Retry duplicates") }
                     }
                     duplicateResult == null -> {
-                        val (checked, candidates) = duplicateProgress
+                        val (stage, checked, total) = duplicateProgress
                         Text(when {
-                            candidates <= 0 -> "Finding files with matching sizes…"
-                            checked >= candidates -> "Verifying matching contents…"
-                            else -> "Checking candidate files · $checked/$candidates"
+                            stage == DuplicateScanStage.VERIFYING && total > 0 -> "Verifying matching files · $checked/$total"
+                            stage == DuplicateScanStage.VERIFYING -> "Finishing duplicate check…"
+                            total <= 0 -> "Finding files with matching sizes…"
+                            else -> "Checking candidate files · $checked/$total"
                         }, modifier = Modifier.testTag("duplicateScanProgress"))
-                        if (candidates > 0) Text(
-                            "$candidates files share a size with another file. These are not confirmed duplicates.",
+                        if (stage == DuplicateScanStage.HASHING && total > 0) Text(
+                            "$total files share a size with another file. These are not confirmed duplicates.",
                             style = MaterialTheme.typography.bodySmall)
-                        if (candidates > 0 && checked < candidates) {
-                            LinearProgressIndicator(progress = { (checked.toFloat() / candidates).coerceIn(0f, 1f) },
+                        if (total > 0) {
+                            LinearProgressIndicator(progress = { (checked.toFloat() / total).coerceIn(0f, 1f) },
                                 modifier = Modifier.fillMaxWidth())
                         } else LinearProgressIndicator(Modifier.fillMaxWidth())
                     }

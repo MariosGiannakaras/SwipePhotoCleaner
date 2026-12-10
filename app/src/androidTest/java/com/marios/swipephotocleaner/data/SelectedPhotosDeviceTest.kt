@@ -391,7 +391,7 @@ class SelectedPhotosDeviceTest {
                 assertEquals(digest, rows.last().getString("sha256"))
                 val photos = MediaCatalog(context).loadPhotos().filter { it.uri in created }
                 assertEquals(2, photos.size)
-                val scan = scanDuplicateFolders(context, photos) { _, _ -> }
+                val scan = scanDuplicateFolders(context, photos) { }
                 val set = exactDuplicateSets(scan.groups).single()
                 assertEquals(created.toSet(), set.copies.map { it.uri }.toSet())
                 for (photo in photos) assertEquals(digest, hashOriginalMedia(resolver, photo))
@@ -421,13 +421,13 @@ class SelectedPhotosDeviceTest {
                 val plan = DuplicateKeepPlan(listOf(set), setOf(first.toString()))
                 if (phase == "original_denied") {
                     for (photo in photos) assertNull(hashOriginalMedia(resolver, photo))
-                    val scan = scanDuplicateFolders(context, photos) { _, _ -> }
+                    val scan = scanDuplicateFolders(context, photos) { }
                     assertTrue(scan.groups.isEmpty())
                     assertEquals(2, scan.skipped)
                     assertFalse(verifyExactDuplicatePlan(resolver, plan))
                 } else {
                     for (photo in photos) assertEquals(digest, hashOriginalMedia(resolver, photo))
-                    assertEquals(1, exactDuplicateSets(scanDuplicateFolders(context, photos) { _, _ -> }.groups).size)
+                    assertEquals(1, exactDuplicateSets(scanDuplicateFolders(context, photos) { }.groups).size)
                     assertTrue(verifyExactDuplicatePlan(resolver, plan))
                 }
                 assertEquals(pending, dao.pendingFor(second.toString()))
