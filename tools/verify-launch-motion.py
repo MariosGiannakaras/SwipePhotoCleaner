@@ -629,6 +629,22 @@ def record_launch(video, samples, recorder_clean=None):
     # stopped; ready Home identity and same PID must still match the observed
     # in-recording state. Only the narrowly qualified live disk reading may
     # differ; verify_recording_endpoints still checks all tail pixel bands.
+    # Read the bounded same-PID debug window-state trace only after the
+    # encoder has stopped. No concurrent pixel readback, extra launch, or
+    # clock correction. Request flags are not physical glyph evidence.
+    try:
+        bar_trace = adb("logcat", "-d", "-v", "epoch", "--pid=" + pid,
+                        "-s", "SPC_LAUNCH_BARS:I", "*:S", timeout=5).decode()
+        bar_lines = [line for line in bar_trace.splitlines() if "SPC_LAUNCH_BARS" in line]
+        if bar_lines:
+            print("LAUNCH_BAR_REQUEST_TRACE_BEGIN", flush=True)
+            for line in bar_lines:
+                print(line, flush=True)
+            print("LAUNCH_BAR_REQUEST_TRACE_END", flush=True)
+        else:
+            print("LAUNCH_BAR_REQUEST_TRACE_UNAVAILABLE", flush=True)
+    except Exception as error:
+        print(f"LAUNCH_BAR_REQUEST_TRACE_UNAVAILABLE: {error}", flush=True)
     settled, signature = wait_stable_native(video.parent, "home", observe_home, seconds=25)
     samples.append(settled)
     endpoint_pid = adb("shell", "pidof", APP).decode().strip()

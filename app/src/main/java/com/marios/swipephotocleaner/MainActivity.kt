@@ -6,6 +6,8 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.view.animation.PathInterpolator
+import android.view.Choreographer
+import android.content.pm.ApplicationInfo
 import android.window.SplashScreenView
 import android.app.Activity
 import com.marios.swipephotocleaner.data.operationNotificationAvailability
@@ -77,6 +79,8 @@ class MainActivity : ComponentActivity() {
     // removal as well as on Compose updates, rather than waiting one frame.
     private var composedDarkTheme: Boolean? = null
     private val launchHandler = Handler(Looper.getMainLooper())
+    private var launchBarTraceFrame: Choreographer.FrameCallback? = null
+    private var launchBarFirstTheme = true
     private val skipMissingSplash = Runnable {
         // Only a safety escape for a focused, first launcher entry where the
         // platform never transfers a splash. Never start a competing clock.
@@ -133,6 +137,53 @@ class MainActivity : ComponentActivity() {
     internal fun updateComposedSystemBarTheme(darkTheme: Boolean) {
         composedDarkTheme = darkTheme
         refreshLaunchSystemBars()
+        if (launchBarFirstTheme) {
+            launchBarFirstTheme = false
+            traceLaunchBars("first_composed_theme")
+        }
+    }
+
+    // V237-01: read-only, debug-only window-request evidence. These values
+    // are not compositor pixels or a claim that SystemUI applied the request.
+    internal fun traceLaunchBars(stage: String, frameNanos: Long = -1L) {
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
+        val theme = composedDarkTheme
+        val requested = theme?.let { launchSystemBarsUseDarkIcons(it, launchPresentation) }
+        val controller = window.insetsController
+        val decor = window.decorView
+        android.util.Log.i("SPC_LAUNCH_BARS",
+            "stage=$stage phase=$launchPresentation darkTheme=$theme requestedDark=$requested " +
+                "appearance=${controller?.systemBarsAppearance ?: -1} " +
+                "legacy=${decor.systemUiVisibility} attached=${decor.isAttachedToWindow} " +
+                "focused=${decor.hasWindowFocus()} frameNanos=$frameNanos nowNanos=${System.nanoTime()}")
+    }
+
+    private fun stopLaunchBarTrace() {
+        launchBarTraceFrame?.let { Choreographer.getInstance().removeFrameCallback(it) }
+        launchBarTraceFrame = null
+    }
+
+    private fun traceLaunchBarFrames() {
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0 ||
+            isFinishing || isDestroyed) return
+        stopLaunchBarTrace()
+        val choreographer = Choreographer.getInstance()
+        var frames = 0
+        val started = System.nanoTime()
+        val callback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (launchBarTraceFrame !== this || isFinishing || isDestroyed) return
+                frames++
+                if (frames == 1 || frames == 2 || frames == 4 || frames == 8 ||
+                    frames == 16 || frames == 32)
+                    traceLaunchBars("post_remove_frame_$frames", frameTimeNanos)
+                if (frames < 32 && System.nanoTime() - started < 900_000_000L)
+                    choreographer.postFrameCallback(this)
+                else launchBarTraceFrame = null
+            }
+        }
+        launchBarTraceFrame = callback
+        choreographer.postFrameCallback(callback)
     }
 
     private fun refreshLaunchSystemBars() {
@@ -184,7 +235,9 @@ class MainActivity : ComponentActivity() {
                 pendingExit?.let(launchHandler::removeCallbacks)
                 pendingExit = null
                 icon?.animate()?.setListener(null)?.cancel()
+                traceLaunchBars("before_remove")
                 splash.remove()
+                traceLaunchBars("after_remove_before_request")
                 android.util.Log.i("SPC_LAUNCH_MOTION", "SPLASH_EXIT_END")
                 if (launchPresentation == LaunchPresentation.EXITING) {
                     launchPresentation = LaunchPresentation.READY
@@ -193,6 +246,8 @@ class MainActivity : ComponentActivity() {
                 // app theme's system-bar appearance in the same main-thread
                 // callback, without waiting for the next Compose SideEffect.
                 refreshLaunchSystemBars()
+                traceLaunchBars("after_remove_after_request")
+                if (launchPresentation == LaunchPresentation.READY) traceLaunchBarFrames()
             }
         }
         finishSplashExit = finish
@@ -240,6 +295,7 @@ class MainActivity : ComponentActivity() {
         // Interrupted or restored launches must not retain an overlay or replay motion.
         launchHandler.removeCallbacks(skipMissingSplash)
         launchPresentation = LaunchPresentation.SKIP
+        stopLaunchBarTrace()
         finishSplashExit?.invoke()
         if (Build.VERSION.SDK_INT >= 31) splashScreen.clearOnExitAnimationListener()
         super.onStop()
@@ -248,6 +304,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         launchHandler.removeCallbacks(skipMissingSplash)
         launchPresentation = LaunchPresentation.SKIP
+        stopLaunchBarTrace()
         finishSplashExit?.invoke()
         if (Build.VERSION.SDK_INT >= 31) splashScreen.clearOnExitAnimationListener()
         super.onDestroy()
@@ -800,6 +857,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onEntranceStarted = {
                                     homeEntrancePlayed = true
                                     android.util.Log.i("SPC_LAUNCH_MOTION", "HOME_ENTRANCE_START")
+                                    (context as? MainActivity)?.traceLaunchBars("home_entrance_start")
                                 },
                                 storageHeader = {
                                     StorageUsageHeader(storageUsage, access, videoAccess,
