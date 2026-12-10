@@ -61,6 +61,16 @@ class DuplicateKeepPlan(val sets: List<ExactDuplicateSet>, val keepUris: Set<Str
     }
 }
 
+/** Counts only copies participating in cross-folder sets. Same-folder-only
+ * duplicates are managed explicitly By file and cannot be affected by priority. */
+internal fun duplicatePriorityAlbumCounts(sets: List<ExactDuplicateSet>): Map<DuplicateAlbum, Int> =
+    buildMap {
+        for (set in sets) {
+            if (set.albums.size < 2) continue
+            for ((album, copies) in set.albums) put(album, (get(album) ?: 0) + copies.size)
+        }
+    }
+
 /** Resolve folder priority once per content set. Keep all copies in the first
  * ranked folder present in that set, propose trash for its other copies only.
  * Sets with no ranked folder or no other-folder copies remain untouched.

@@ -120,10 +120,10 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
     val context = LocalContext.current
     val copies = remember(sets) { sets.flatMap { it.copies } }
     val allUris = remember(copies) { copies.map { it.uri.toString() }.toSet() }
-    val albums = remember(sets, priorityMode) {
-        (if (priorityMode) sets.filter { it.albums.size > 1 } else sets)
-            .flatMap { it.albums.keys }.distinct().sorted()
+    val priorityAlbumCounts = remember(sets, priorityMode) {
+        if (priorityMode) duplicatePriorityAlbumCounts(sets) else emptyMap()
     }
+    val albums = remember(priorityAlbumCounts) { priorityAlbumCounts.keys.sorted() }
     var keepUris by remember(sets) { mutableStateOf(allUris) }
     var priority by remember(sets) { mutableStateOf(emptyList<DuplicateAlbum>()) }
     var busy by remember(sets) { mutableStateOf(false) }
@@ -212,7 +212,7 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
                                     failed = false
                                 }, modifier = Modifier.testTag("duplicatePriority:${album.volume}:${album.path}"))
                                 Column(Modifier.weight(1f)) {
-                                    DuplicateAlbumDetails(album, sets.sumOf { it.albums[album]?.size ?: 0 },
+                                    DuplicateAlbumDetails(album, priorityAlbumCounts.getValue(album),
                                         if (index >= 0) "${index + 1}. " else "")
                                 }
                                 if (index >= 0) {

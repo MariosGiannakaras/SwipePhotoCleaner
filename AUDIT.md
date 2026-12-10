@@ -2,11 +2,15 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 6
+OPEN_BLOCKING_FINDINGS: 7
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D22-PHASE3-235-D235-06 — folder-priority count scope
+
+**ACTIVE — 2026-12-10 independent audit D235-06, exact folder-priority counts, Phase 3/4, 4/12.** At verified main 2c9e897af09a67c8c0a50280e3c8430b6a6223b3, ci-emulator #235 is 12 commits behind/0 ahead; no open PRs, issue #1 remains open. Reviewed D235-05 exact Review dialog/test changes and visible complete CalendarRangeDialog, SourceAlbumSheet, DuplicateFolderDecisionDialog, ComparisonActions, DuplicateKeepPlanDialog, DateRepairScreen except truncated portions fetched separately, GalleryPresentation and FolderPicker 1–160. Confirmed source UX/count bug D235-06: priority album membership filters out same-folder-only duplicate sets, but row totals sum all exact sets, so an album with two cross-folder copies and two same-folder-only copies misleadingly displays four; repeats full-set scans for visible rows. Add one-pass cross-folder-only per-album count helper, reuse its exact keys and counts in the existing priority dialog. Keep same-folder By file workflow, ranked proposal logic, exact volume/path identity, local confirmation and provider/Room guards unchanged. Extend existing GroupedPhotosRobolectricTest and SimilarityDeviceTest scenarios with mixed cross-folder and same-folder-only sets, isolated album, same path on different volumes, exact counts and unchanged priority decisions. No new test method or screenshot label. Android compilation/tests NOT_RUN; static review only. Verified ordered @Test inventories for previous four changed tests unchanged (1/1 native Similarity, 1/1 native ReviewProgress, 11/11 catalog, 23/23 operations). Six D235 fixes now need integrated verification; D234-02 positive repair/OEM gap still unresolved. Continue remaining bounded source audit, then exact-source batch CI and genuine visual inspection. M05 first unfinished; no APK. User action: None required.
 
 ## D22-PHASE3-235-RESOURCE — local merge logic and platform checkpoint
 

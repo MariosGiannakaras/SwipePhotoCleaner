@@ -218,6 +218,10 @@ class SimilarityDeviceTest {
             val sets = exactDuplicateSets(expanded.groups)
             assertEquals(setOf(setOf(a1,b1,third), setOf(a2,b2), setOf(unique,same)),
                 sets.map { set -> set.copies.map { it.uri }.toSet() }.toSet())
+            val priorityCounts = duplicatePriorityAlbumCounts(sets)
+            assertEquals(mapOf(pair.first to 2, pair.second to 2,
+                DuplicateAlbum(expandedPhotos.single { it.uri == third }.volume,
+                    expandedPhotos.single { it.uri == third }.path) to 1), priorityCounts)
             val priority = requireNotNull(duplicatePriorityPlan(sets, listOf(pair.second, pair.first)))
             assertEquals(setOf(b1,b2), priority.decisions.filterValues { it == "keep" }.keys.map { it.uri }.toSet())
             assertEquals(setOf(a1,a2,third), priority.decisions.filterValues { it == "trash" }.keys.map { it.uri }.toSet())

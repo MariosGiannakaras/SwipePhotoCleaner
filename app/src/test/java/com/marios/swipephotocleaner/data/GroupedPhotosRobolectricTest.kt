@@ -67,6 +67,16 @@ class GroupedPhotosRobolectricTest {
         val exact = exactDuplicateSets(groups)
         assertEquals(2, exact.size)
         assertEquals(setOf(a, b, c, a2, b2), exact.flatMap { it.copies }.toSet())
+        val sameFolderOnly = ExactDuplicateSet(listOf(unrelated, photo(8, "unrelated-copy.jpg", unrelated.path)))
+        val isolatedFolder = ExactDuplicateSet(listOf(photo(9, "isolated.jpg", "Pictures/Other/"),
+            photo(10, "isolated-copy.jpg", "Pictures/Other/")))
+        val mixed = exact + sameFolderOnly + isolatedFolder
+        assertEquals(mapOf(DuplicateAlbum(a.volume, a.path) to 2,
+            DuplicateAlbum(b.volume, b.path) to 2, DuplicateAlbum(c.volume, c.path) to 1),
+            duplicatePriorityAlbumCounts(mixed))
+        assertTrue(duplicatePriorityAlbumCounts(listOf(sameFolderOnly, isolatedFolder)).isEmpty())
+        assertEquals(duplicatePriorityPlan(exact, listOf(DuplicateAlbum(b.volume, b.path)))?.decisions,
+            duplicatePriorityPlan(mixed, listOf(DuplicateAlbum(b.volume, b.path)))?.decisions)
         val priority = requireNotNull(duplicatePriorityPlan(exact,
             listOf(DuplicateAlbum(b.volume, b.path), DuplicateAlbum(a.volume, a.path))))
         assertEquals(setOf(b, b2), priority.decisions.filterValues { it == "keep" }.keys)
@@ -139,6 +149,8 @@ class GroupedPhotosRobolectricTest {
         assertEquals(3, pair.photos.size)
         assertEquals(listOf(b), pair.previewPhotos)
         val set = ExactDuplicateSet(listOf(a, b, sameAlbum))
+        assertEquals(mapOf(DuplicateAlbum(a.volume, a.path) to 2, DuplicateAlbum(b.volume, b.path) to 1),
+            duplicatePriorityAlbumCounts(listOf(set)))
         val keepPrimary = requireNotNull(duplicatePriorityPlan(listOf(set), listOf(DuplicateAlbum(a.volume, a.path))))
         assertEquals(setOf(a, sameAlbum), keepPrimary.decisions.filterValues { it == "keep" }.keys)
         assertEquals(setOf(b), keepPrimary.decisions.filterValues { it == "trash" }.keys)
