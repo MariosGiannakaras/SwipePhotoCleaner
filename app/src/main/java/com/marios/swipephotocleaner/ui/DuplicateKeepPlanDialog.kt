@@ -99,7 +99,7 @@ internal fun DuplicateFileResult(set: ExactDuplicateSet, onPreview: (GalleryPhot
             // Keep compact, non-actionable folder summaries and one explicit
             // 48 dp disclosure. Full exact paths/volume and per-copy state
             // appear together, without nested clicks.
-            if (actions != null) DuplicateLocalSummary(set.copies, actions)
+            if (!expanded && actions != null) DuplicateLocalSummary(set.copies, actions)
             @Composable fun proposedEffects(copies: List<GalleryPhoto>) {
                 if (decisions != null) {
                     val kept = copies.count { decisions[it] == "keep" }

@@ -34,6 +34,14 @@ def clickable_center(label: str) -> tuple[int, int]:
     return action_center(root, label)
 
 
+def node_bounds(item: ET.Element) -> tuple[int, int, int, int] | None:
+    parts = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", item.get("bounds", ""))
+    if parts is None:
+        return None
+    left, top, right, bottom = map(int, parts.groups())
+    return (left, top, right, bottom) if left < right and top < bottom else None
+
+
 def action_center(root: ET.Element, label: str) -> tuple[int, int]:
     if label == "New setup":
         # Native Compose may export the clickable parent and the visible
@@ -43,9 +51,15 @@ def action_center(root: ET.Element, label: str) -> tuple[int, int]:
                    if item.get("resource-id") == "homeNewPair"]
         if len(matches) == 1:
             action = matches[0]
+            bounds = node_bounds(action)
+            def associated(item):
+                child = node_bounds(item)
+                return (item.get("text") == label and bounds is not None and child is not None
+                        and bounds[0] <= child[0] < child[2] <= bounds[2]
+                        and bounds[1] <= child[1] < child[3] <= bounds[3])
             if (action.get("clickable") != "true" or action.get("enabled") != "true" or
-                    not any(item.get("text") == label for item in action.iter())):
-                raise AssertionError("New setup action lacks enabled click or associated exact visible label")
+                    not any(associated(item) for item in action.iter())):
+                raise AssertionError("New setup action lacks enabled click or associated exact visible label/bounds")
     else:
         matches = [
             item for item in root.iter()
@@ -61,13 +75,10 @@ def action_center(root: ET.Element, label: str) -> tuple[int, int]:
             f"Expected one accessible {label!r}, got {len(matches)}. "
             f"Visible sample: {values[:22]}"
         )
-    bounds = matches[0].get("bounds", "")
-    parts = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
-    if not parts:
-        raise AssertionError("Invalid Android bounds for " + label + ": " + bounds)
-    left, top, right, bottom = map(int, parts.groups())
-    if not (left < right and top < bottom):
-        raise AssertionError("Empty Android bounds for " + label + ": " + bounds)
+    bounds = node_bounds(matches[0])
+    if bounds is None:
+        raise AssertionError("Invalid or empty Android bounds for " + label + ": " + matches[0].get("bounds", ""))
+    left, top, right, bottom = bounds
     return ((left + right) // 2, (top + bottom) // 2)
 
 

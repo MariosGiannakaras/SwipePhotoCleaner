@@ -814,16 +814,18 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     }
 
     OrganizerTheme(appearance) {
+        val handoffBacking = launchSystemBarsUseHandoffBacking(darkTheme, launchBarHandoff)
+        val background = MaterialTheme.colorScheme.background
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = if (launchSystemBarsUseHandoffBacking(darkTheme, launchBarHandoff))
-                OrganizerLaunchHandoffBars else MaterialTheme.colorScheme.background,
+            color = if (handoffBacking) OrganizerLaunchHandoffBars else background,
             contentColor = MaterialTheme.colorScheme.onBackground
         ) {
             // Paint the ordinary app background INSIDE the already-reserved
             // safe drawing area. Only exposed system insets can show the
             // neutral launch backing; no new spacing, overlay or touch gate.
-            Column(Modifier.fillMaxSize().safeDrawingPadding().background(MaterialTheme.colorScheme.background)) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()
+                .then(if (handoffBacking) Modifier.background(background) else Modifier)) {
               Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 if (showAccessGate) {
                     GalleryAccessGate(

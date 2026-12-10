@@ -363,17 +363,23 @@ class SimilarityDeviceTest {
                 val exactCopies = duplicatePair.exactSets.first()
                 val pendingBeforeDisclosure = dao.allPending().toSet()
                 val keptBeforeDisclosure = exactCopies.associate { it.uri to dao.keptFor(it.uri.toString()) }
+                assertTrue(exactCopies.all { photo ->
+                    pendingBeforeDisclosure.none { it.photoUri == photo.uri.toString() } &&
+                        keptBeforeDisclosure[photo.uri] == null && dao.activeEventFor(photo.uri.toString()) == null
+                })
                 findVisibleListNode(device, "duplicateFileList", By.res(detailTag), "Exact copy disclosure").click()
+                awaitNativeAction(device, detailTag, "Show less", enabled = true)
                 for (photo in exactCopies) {
                     val albumTag = "duplicateFileAlbum:${firstCover.uri}:${photo.volume}:${photo.path}"
                     val albumNode = findVisibleListNode(device, "duplicateFileList", By.res(albumTag), "Full exact album identity")
                     assertEquals("${photo.path} · ${photo.volume}", albumNode.text)
                     val copyNode = findVisibleListNode(device, "duplicateFileList",
                         By.res("duplicateFileCopy:${firstCover.uri}:${photo.uri}"), "Exact copy and local state")
-                    assertTrue(copyNode.text.startsWith("${photo.name} · "))
+                    assertEquals("${photo.name} · Not classified", copyNode.text)
                 }
                 findVisibleListNode(device, "duplicateFileList", By.res(detailTag), "Collapse exact copy details").click()
-                assertFalse(device.hasObject(By.res("duplicateFileCopy:${firstCover.uri}:${firstCover.uri}")))
+                awaitNativeAction(device, detailTag, "Show all copies", enabled = true)
+                assertTrue(device.wait(Until.gone(By.res("duplicateFileCopy:${firstCover.uri}:${firstCover.uri}")), 8_000) == true)
                 assertEquals(pendingBeforeDisclosure, dao.allPending().toSet())
                 for (photo in exactCopies) assertEquals(keptBeforeDisclosure[photo.uri], dao.keptFor(photo.uri.toString()))
                 tap("duplicateByFolder", "By folder")

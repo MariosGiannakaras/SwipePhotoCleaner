@@ -200,6 +200,16 @@ class CompactVisualTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             center(root, "New setup")
         label.set("text", "New setup")
+        for invalid in ("[0,0][0,0]", "[10,10][30,30]"):
+            label.set("bounds", invalid)
+            with self.assertRaises(AssertionError):
+                center(root, "New setup")
+        label.set("bounds", "[120,210][230,250]")
+        action.set("text", "New setup")
+        action.remove(label)
+        self.assertEqual(center(root, "New setup"), (170, 230))
+        action.attrib.pop("text")
+        action.append(label)
         duplicate = ET.SubElement(root, "node", dict(action.attrib))
         with self.assertRaises(AssertionError):
             center(root, "New setup")
