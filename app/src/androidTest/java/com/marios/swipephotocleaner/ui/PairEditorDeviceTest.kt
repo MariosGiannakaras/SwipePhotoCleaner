@@ -1,6 +1,13 @@
 package com.marios.swipephotocleaner.ui
 
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -97,10 +104,17 @@ class PairEditorDeviceTest {
 
     @Test fun newPairCannotRemoveAnything() {
         var saved: Pair<String, String>? = null
+        val compact = mutableStateOf(false)
         compose.setContent {
             OrganizerTheme(Appearance.LIGHT) {
-                PairEditorScreen(null, emptyList(), emptyList(), emptyMap(),
-                    onSave = { left, right, _, _, _, _ -> saved = left to right }, onBack = {})
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides
+                    Density(density.density, if (compact.value) 1.5f else density.fontScale)) {
+                    Box(if (compact.value) Modifier.size(320.dp, 400.dp) else Modifier) {
+                        PairEditorScreen(null, listOf("Pictures/Long destination name/"), emptyList(), emptyMap(),
+                            onSave = { left, right, _, _, _, _ -> saved = left to right }, onBack = {})
+                    }
+                }
             }
         }
         compose.onAllNodesWithTag("pairEditorRemove").assertCountEquals(0)
@@ -119,6 +133,19 @@ class PairEditorDeviceTest {
         save.assertIsEnabled().assertTextContains("Save pair")
         left.performScrollTo().performTextClearance()
         save.assertIsEnabled().assertTextContains("Save single").performClick()
-        compose.runOnIdle { assertEquals("" to "Pictures/Two/", saved) }
+        compose.runOnIdle {
+            assertEquals("" to "Pictures/Two/", saved)
+            saved = null
+            compact.value = true
+        }
+        // Real Compose layout under narrow constraints and larger text.
+        // The trailing picker remains a separate reachable action, not an
+        // inaccessible decoration or an implicit save.
+        compose.onNodeWithTag("pairEditorLeftPicker").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("folderPickerPath:Pictures/Long destination name/").assertIsDisplayed().performClick()
+        left.performScrollTo().assertTextContains("Pictures/Long destination name/")
+        right.performScrollTo().assertTextContains("Pictures/Two/")
+        save.assertIsDisplayed().assertIsEnabled().assertTextContains("Save pair")
+        compose.runOnIdle { assertNull(saved) }
     }
 }

@@ -9,6 +9,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
@@ -92,8 +95,8 @@ class ReviewProgressDeviceTest {
         // a draft option nor cancelling may apply or change the selection.
         compose.onNodeWithTag("reviewFilters").performClick()
         compose.onNodeWithTag("reviewFilterOption:Media:photo").assertDoesNotExist()
-        compose.onNodeWithTag("reviewFilterSection:Media").performClick()
-        compose.onNodeWithTag("reviewFilterOption:Media:photo").performClick()
+        compose.onNodeWithTag("reviewFilterSection:Media").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("reviewFilterOption:Media:photo").performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle {
             assertEquals(ReviewFilter(), filter.value)
             assertEquals(0, filterApplies)
@@ -101,8 +104,10 @@ class ReviewProgressDeviceTest {
         }
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithTag("reviewFilters").performClick()
-        compose.onNodeWithTag("reviewFilterSection:Media").performClick()
-        compose.onNodeWithTag("reviewFilterOption:Media:photo").performClick()
+        compose.onNodeWithTag("reviewFilterSection:Media").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("reviewFilterOption:Media:photo").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("reviewFilterSection:Media").performScrollTo().performClick()
+        compose.onNodeWithTag("reviewFilterOption:Media:photo").performScrollTo().assertIsSelected()
         compose.onNodeWithTag("reviewApplyFilters").performClick()
         compose.runOnIdle {
             assertEquals(ReviewFilter(media = "photo"), filter.value)

@@ -22,6 +22,10 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -47,12 +51,17 @@ class RestoredPairRouteDeviceTest {
     @Test fun deniedAccessActionsRemainReachableInShortLargeFontWindow() {
         val actions = mutableListOf<String>()
         val enabled = mutableStateOf(true)
+        val showHome = mutableStateOf(false)
         compose.setContent {
             MaterialTheme {
                 val density = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
-                    Box(Modifier.size(320.dp, 240.dp)) {
-                        GalleryAccessGate(
+                    Box(Modifier.size(320.dp, if (showHome.value) 400.dp else 240.dp)) {
+                        if (showHome.value) HomeScreen(emptyList(), emptyList(), emptyList(),
+                            onCreate = { actions += "new setup" }, onEdit = {}, onSort = {},
+                            onReview = { _, _ -> }, onSettings = {}, onReorder = { _, done -> done(false) },
+                            onReviewMoves = { actions += "review moves" })
+                        else GalleryAccessGate(
                             onGrantPhoto = { actions += "photo" },
                             onGrantVideo = { actions += "video" },
                             onOpenSettings = { actions += "settings" },
@@ -75,6 +84,15 @@ class RestoredPairRouteDeviceTest {
         }
         compose.onNodeWithText("Manage pending and settings").performScrollTo()
             .assertIsDisplayed().assertIsNotEnabled()
+        compose.runOnIdle { showHome.value = true }
+        val home = compose.onNodeWithTag("homeList")
+        home.performScrollToNode(hasTestTag("homeNewPair"))
+        compose.onNodeWithTag("homeNewPair").assertIsDisplayed().assertIsEnabled().performClick()
+        home.performScrollToNode(hasTestTag("homePendingMoves"))
+        compose.onNodeWithTag("homePendingMoves").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("photo", "video", "settings", "pending", "new setup", "review moves"), actions)
+        }
     }
 
     @Test fun compareRouteRetainsOnlyCurrentActivityStateAcrossRepeatedRestoration() {
