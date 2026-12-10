@@ -741,7 +741,9 @@ class OrganizerDaoRobolectricTest {
             compact.replace("\"version\":1", "\"version\":2,\"version\":1"),
             compact.replace("\"version\":1", "\"\\u0076ersion\":2,\"version\":1"),
             compact.replace("\"left\":", "\"left\":\"Pictures/Unexpected/\",\"left\":"),
-            compact.replace("\"left\":\"Pictures/Left/\"", "\"left\":42"),
+            org.json.JSONObject(valid).apply {
+                getJSONArray("pairs").getJSONObject(0).put("left", 42)
+            }.toString(),
             org.json.JSONObject(valid).apply {
                 getJSONArray("pairs").getJSONObject(0).put("showLeft", "true")
             }.toString(),
