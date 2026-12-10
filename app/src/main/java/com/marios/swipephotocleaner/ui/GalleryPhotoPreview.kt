@@ -34,7 +34,7 @@ internal class GalleryPreviewSession {
     fun clear() { current = null; info = null }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun GalleryPhotoPreview(
     photos: List<GalleryPhoto>, opened: GalleryPhoto,
@@ -82,7 +82,7 @@ internal fun GalleryPhotoPreview(
                         Text("Photo unavailable", color = androidx.compose.ui.graphics.Color.White)
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     IconButton(onClick = { info = current },
                         modifier = Modifier.size(48.dp).testTag("galleryPreviewInfo").semantics {

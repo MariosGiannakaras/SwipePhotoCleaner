@@ -59,6 +59,7 @@ internal fun DuplicateLocalSummary(copies: List<GalleryPhoto>, actions: Comparis
 }
 
 /** Compact overview: one actual thumbnail per exact content set. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DuplicateFileResult(set: ExactDuplicateSet, onPreview: (GalleryPhoto) -> Unit,
     canManage: Boolean, onManage: () -> Unit,
@@ -203,7 +204,7 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
             val saved = savedPlan
             if (saved != null) Text("${saved.decisions.size - saved.trashCount} kept · ${saved.trashCount} queued for trash. No files changed.")
             else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp).testTag("exactPlanList"),
-                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (priorityMode) item(key = "priorityHelp") {
                     Text("Rank folders to keep. Each matching file keeps its copies in the first ranked folder where it exists.",
                         style = MaterialTheme.typography.bodySmall)

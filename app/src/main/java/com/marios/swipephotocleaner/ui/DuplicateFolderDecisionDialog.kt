@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.contentDescription
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -83,7 +84,7 @@ internal fun DuplicateFolderDecisionDialog(pair: DuplicateFolderPair, actions: C
         },
         text = {
             if (saved) Text("${decisions.size - trashCount} kept · $trashCount queued for trash. No files have been changed.")
-            else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 DuplicateAlbumDetails(pair.first, pair.firstCount, "First: ")
                 DuplicateAlbumDetails(pair.second, pair.secondCount, "Second: ")
                 LazyRow(Modifier.fillMaxWidth().testTag("pairDecisionPreviews"),
@@ -98,12 +99,14 @@ internal fun DuplicateFolderDecisionDialog(pair: DuplicateFolderPair, actions: C
                 }
                 Text("${pair.exactSets.size} exact files. Only matching copies in these two folders are affected.",
                     style = MaterialTheme.typography.bodySmall)
-                options.forEachIndexed { index, (value, label) ->
-                    Row(Modifier.fillMaxWidth().testTag("duplicateKeep:$index").semantics { testTagsAsResourceId = true }.selectable(selected = value == choice, enabled = !busy,
-                        role = Role.RadioButton, onClick = { choice = value; failed = false; acknowledgeNeither = false }),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = value == choice, enabled = !busy, onClick = null)
-                        Text(label)
+                Column(Modifier.selectableGroup()) {
+                    options.forEachIndexed { index, (value, label) ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("duplicateKeep:$index").semantics { testTagsAsResourceId = true }.selectable(selected = value == choice, enabled = !busy,
+                            role = Role.RadioButton, onClick = { choice = value; failed = false; acknowledgeNeither = false }),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RadioButton(selected = value == choice, enabled = !busy, onClick = null)
+                            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                 }
                 if (neither) Row(verticalAlignment = Alignment.CenterVertically) {

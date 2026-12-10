@@ -38,6 +38,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.data.GalleryPhoto
@@ -67,7 +69,7 @@ internal class PhotoInfoSession {
 }
 
 /** Read-only details for the exact visible media record; no write access. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun PhotoInfoSheet(photo: GalleryPhoto, session: PhotoInfoSession = remember(photo) { PhotoInfoSession() }, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -137,22 +139,34 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, session: PhotoInfoSession = rem
                     style = MaterialTheme.typography.titleLarge)
                 TextButton(onClick = onClose) { Text("Done") }
             }
-            if (isVideo) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (isVideo) {
                     Text(photo.durationMs?.let { durationLabel(it) } ?: "Duration unknown",
-                        Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = { playVideo = true }) { Text("Play video") }
+                        Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = { playVideo = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Play video") }
                 }
+                TextButton(onClick = {
+                    viewerError = !openExternalViewer(context, photo)
+                }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Open in external viewer") }
             }
-            TextButton(onClick = {
-                viewerError = !openExternalViewer(context, photo)
-            }) { Text("Open in external viewer") }
             if (viewerError) Text("No viewer is available for this media.", color = MaterialTheme.colorScheme.error)
             Column(Modifier.weight(1f, fill = false).fillMaxWidth()
                 .verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val compact = maxWidth >= 310.dp && LocalDensity.current.fontScale <= 1.25f
+                    val density = LocalDensity.current
+                    val measurer = rememberTextMeasurer()
+                    val labelStyle = MaterialTheme.typography.labelMedium
+                    val valueStyle = MaterialTheme.typography.bodyMedium
+                    fun widthOf(text: String, style: androidx.compose.ui.text.TextStyle) =
+                        with(density) { measurer.measure(AnnotatedString(text), style = style,
+                            softWrap = false, maxLines = 1).size.width.toDp() }
+                    fun fits(group: List<Pair<String, String>>): Boolean {
+                        val perField = (maxWidth - 8.dp * (group.size - 1)) / group.size
+                        return maxWidth >= 310.dp && group.size > 1 && group.all {
+                            maxOf(widthOf(it.first, labelStyle), widthOf(it.second, valueStyle)) <= perField
+                        }
+                    }
                     @Composable fun Field(value: Pair<String, String>, modifier: Modifier = Modifier) {
                         Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(value.first, style = MaterialTheme.typography.labelMedium,
@@ -160,15 +174,15 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, session: PhotoInfoSession = rem
                             Text(value.second, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(fields.take(1), fields.subList(1, 3), fields.subList(3, 6),
                             fields.subList(6, 8)).forEachIndexed { index, group ->
-                            if (compact && group.size > 1) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (fits(group)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     group.forEach { Field(it, Modifier.weight(1f)) }
                                 }
                             } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     group.forEach { Field(it, Modifier.fillMaxWidth()) }
                                 }
                             }
@@ -209,7 +223,7 @@ private fun openExternalViewer(context: android.content.Context, photo: GalleryP
 }
 
 /** Full-size, read-only video playback with explicit playback and seeking. */
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun VideoPlaybackDialog(photo: GalleryPhoto, session: VideoPreviewSession = remember(photo) { VideoPreviewSession() }, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -315,7 +329,7 @@ internal fun VideoPlaybackDialog(photo: GalleryPhoto, session: VideoPreviewSessi
                         seeking = false
                     })
                 Text("${durationLabel(position.toLong())} / ${durationLabel(duration.toLong())}")
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     IconButton(enabled = ready, modifier = Modifier.size(48.dp).testTag("videoPlayPause").semantics {
                         contentDescription = if (playing) "Pause" else "Play"
                     }, onClick = {

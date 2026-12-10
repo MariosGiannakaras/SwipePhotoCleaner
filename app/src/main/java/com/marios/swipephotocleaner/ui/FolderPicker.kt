@@ -34,7 +34,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.MediaKind
@@ -170,11 +169,11 @@ fun FolderPicker(
                         modifier = Modifier.fillMaxWidth().testTag("folderPickerNew"))
                     Text(if (exclusions) "Applies on all storage volumes." else "Same storage volume as the photo.",
                         style = MaterialTheme.typography.bodySmall)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = ::back) { Text("Cancel") }
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = ::back, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
                         Button(onClick = { FolderRules.normalize(newFolder)?.let { choose(it) } },
                             enabled = FolderRules.normalize(newFolder) != null,
-                            modifier = Modifier.testTag("folderPickerUseNew")) { Text("Use folder") }
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("folderPickerUseNew")) { Text("Use folder") }
                     }
                 }
             } else {
@@ -217,13 +216,13 @@ fun FolderPicker(
                         Column(Modifier.weight(1f)) {
                             Text(if (!exclusions || row.depth > 0 && query.isBlank())
                                 folderDisplayName(path, aliases) else if (FolderRules.directoryKey(path) in aliases) folderDisplayName(path, aliases) else path,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (!exclusions || row.depth > 0 || FolderRules.directoryKey(path) in aliases) Text(path, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall)
-                            if (!exclusions && path in recent) Text("Recent", style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary)
+                                style = MaterialTheme.typography.bodyMedium)
+                            if (!exclusions || row.depth > 0 || FolderRules.directoryKey(path) in aliases) Text(path,
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.Center) {
+                                if (!exclusions && path in recent) Text("Recent", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary)
                                 Text("${if (exclusions) summary?.count ?: 0 else images.size} accessible $mediaLabel" +
                                     if (exclusions) " in branch" else "",
                                     style = MaterialTheme.typography.labelSmall)

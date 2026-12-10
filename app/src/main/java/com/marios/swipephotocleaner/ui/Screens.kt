@@ -203,7 +203,7 @@ fun Header(
     }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     pairs: List<FolderPair>,
