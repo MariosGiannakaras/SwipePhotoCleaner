@@ -78,6 +78,14 @@ object FolderRules {
         else -> ExclusionState.INHERITED
     }
 
+    /** A branch has exceptions when any explicitly ruled descendant has a
+     * different effective state. Keep normalized keys for presentation only. */
+    fun mixedExclusionBranches(rules: Map<String, Boolean>): Set<String> =
+        rules.keys.flatMap { path ->
+            val state = isExcluded(path, rules)
+            ancestors(path).dropLast(1).filter { isExcluded(it, rules) != state }
+        }.map(::directoryKey).toSet()
+
     fun directoryKey(path: String): String = (path.trimEnd('/') + "/").lowercase(Locale.ROOT)
 
     /** Include the actual directory and all volume-relative ancestors. */

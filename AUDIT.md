@@ -2,11 +2,15 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 7
+OPEN_BLOCKING_FINDINGS: 8
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D22-PHASE3-235-D235-07 — shared mixed-branch exclusion state
+
+**ACTIVE — 2026-12-10 independent audit D235-07, shared mixed-branch exclusion presentation, Phase 3/4, 4/12.** At verified main 778e13a4ee02c25879c19abd244825920717dd5a reviewed the remainder of FolderPicker, Settings exclusion state owner, FolderTree and relevant FolderRules, PhotoWidgets 244–390; checked exact native tree regression and existing PLAN. D235-07 source-confirmed UI/accessibility inconsistency: Settings reports 'Excluded · exceptions' when a descendant is explicitly included; the picker presented the same branch as simply 'Excluded', both on the visible label and native actionable state. Reuse unchanged Settings mixed-branch rule calculation via FolderRules.mixedExclusionBranches, and shared label formatter for both picker row semantics and visible state label; do not change inclusion/exclusion policy, transitions, destination availability or touch targets. Existing closestFolderRuleWinsWithoutOverridingPairDestinationPolicy gets assertions for nested/case-insensitive exceptions, root-only/uniform/empty rules and unrelated paths; existing native tree flow must report the same exact mixed state in both screens after actual inclusion. No test method/visual label added. Source/test definitions NOT_RUN. Local probe command -v kotlinc succeeds, Gradle and adb not found. Seven D235 fixes now need integrated verification; D234-02 positive provider/OEM evidence gap unresolved. Continue remaining bounded source audit and batch integrated CI; no APK. First unfinished M05; M09 active. User action: None required.
 
 ## D22-PHASE3-235-D235-06 — folder-priority count scope
 

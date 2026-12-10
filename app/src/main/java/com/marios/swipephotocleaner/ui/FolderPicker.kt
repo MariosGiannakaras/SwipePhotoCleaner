@@ -40,17 +40,24 @@ import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.data.GalleryPhoto
 
+private fun exclusionStateText(state: FolderRules.ExclusionState, mixed: Boolean): String =
+    when (state) {
+        FolderRules.ExclusionState.INCLUDED -> "Included"
+        FolderRules.ExclusionState.EXCLUDED -> "Excluded"
+        FolderRules.ExclusionState.INHERITED -> "Excluded by parent"
+    } + if (mixed) " · exceptions" else ""
+
 /** Shared text/icon/color treatment: an inherited rule is not an explicit exclusion. */
 @Composable
 internal fun FolderExclusionStateLabel(state: FolderRules.ExclusionState,
     modifier: Modifier = Modifier, mixed: Boolean = false) {
-    val (base, icon, color) = when (state) {
-        FolderRules.ExclusionState.INCLUDED -> Triple("Included", Icons.Default.Check, MaterialTheme.colorScheme.tertiary)
-        FolderRules.ExclusionState.EXCLUDED -> Triple("Excluded", Icons.Default.Close, MaterialTheme.colorScheme.error)
-        FolderRules.ExclusionState.INHERITED -> Triple("Excluded by parent", Icons.Default.Warning,
-            if (LocalOrganizerDark.current) Color(0xFFD9AC68) else Color(0xFF80500C))
+    val (icon, color) = when (state) {
+        FolderRules.ExclusionState.INCLUDED -> Icons.Default.Check to MaterialTheme.colorScheme.tertiary
+        FolderRules.ExclusionState.EXCLUDED -> Icons.Default.Close to MaterialTheme.colorScheme.error
+        FolderRules.ExclusionState.INHERITED -> Icons.Default.Warning to
+            (if (LocalOrganizerDark.current) Color(0xFFD9AC68) else Color(0xFF80500C))
     }
-    val label = base + if (mixed) " · exceptions" else ""
+    val label = exclusionStateText(state, mixed)
     Row(modifier.semantics { stateDescription = label },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -96,6 +103,9 @@ fun FolderPicker(
     }
     val summaries = remember(photos, exclusions) {
         if (exclusions) folderTreeSummaries(photos) else emptyMap()
+    }
+    val mixedBranches = remember(exclusions, exclusionRules) {
+        if (exclusions) FolderRules.mixedExclusionBranches(exclusionRules) else emptySet()
     }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -184,14 +194,11 @@ fun FolderPicker(
                     val images = grouped[path].orEmpty()
                     val summary = summaries[FolderRules.directoryKey(path)]
                     val exclusionState = if (exclusions) FolderRules.exclusionState(path, exclusionRules) else null
+                    val mixed = FolderRules.directoryKey(path) in mixedBranches
                     val nextExcluded = exclusionState == FolderRules.ExclusionState.INCLUDED
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
                         .testTag("folderPickerPath:$path").semantics {
-                            if (exclusionState != null) stateDescription = when (exclusionState) {
-                                FolderRules.ExclusionState.INCLUDED -> "Included"
-                                FolderRules.ExclusionState.EXCLUDED -> "Excluded"
-                                FolderRules.ExclusionState.INHERITED -> "Excluded by parent"
-                            }
+                            if (exclusionState != null) stateDescription = exclusionStateText(exclusionState, mixed)
                         }.organizerClickable(role = Role.Button,
                             label = if (exclusions && onToggleExclusion != null)
                                 if (nextExcluded) "Exclude folder" else "Include folder" else null) {
@@ -222,7 +229,7 @@ fun FolderPicker(
                                     style = MaterialTheme.typography.labelSmall)
                                 if (exclusionState != null) {
                                     FolderExclusionStateLabel(exclusionState,
-                                        modifier = Modifier.testTag("folderExclusionState:$path"))
+                                        modifier = Modifier.testTag("folderExclusionState:$path"), mixed = mixed)
                                 }
                             }
                         }

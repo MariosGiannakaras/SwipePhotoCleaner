@@ -55,6 +55,13 @@ class FolderRulesTest {
         assertEquals(FolderRules.ExclusionState.INCLUDED, FolderRules.exclusionState("Pictures2/Family/", rules))
         assertEquals(FolderRules.ExclusionState.EXCLUDED, FolderRules.exclusionState("pictures/family/",
             mapOf("Pictures/Family/" to false, "PICTURES/FAMILY/" to true)))
+        assertEquals(setOf("pictures/", "pictures/family/"), FolderRules.mixedExclusionBranches(rules))
+        assertEquals(setOf("pictures/", "pictures/family/"),
+            FolderRules.mixedExclusionBranches(mapOf("PICTURES/" to true, "pictures/FAMILY/" to false,
+                "pictures/family/PRIVATE/" to true, "Pictures2/" to false)))
+        assertTrue(FolderRules.mixedExclusionBranches(emptyMap()).isEmpty())
+        assertEquals(setOf("pictures/"), FolderRules.mixedExclusionBranches(mapOf("Pictures/Family/" to true)))
+        assertTrue(FolderRules.mixedExclusionBranches(mapOf("Pictures/" to true, "Pictures/Family/" to true)).isEmpty())
         assertFalse(FolderRules.isVisibleSource("Pictures/Family/New/", "Pictures/Family/",
             "DCIM/Other/", false, false, rules))
         assertTrue(FolderRules.isVisibleSource("Pictures/Family/New/", "Pictures/Family/",

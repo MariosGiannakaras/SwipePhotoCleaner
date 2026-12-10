@@ -868,12 +868,7 @@ internal fun SettingsScreen(
     }
     val summaries = remember(photos) { folderTreeSummaries(photos) }
     val branchLabel = remember(photos) { if (photos.any { it.kind == MediaKind.VIDEO }) "items" else "photos" }
-    val mixedBranches = remember(rules) {
-        rules.keys.flatMap { path ->
-            val state = FolderRules.isExcluded(path, rules)
-            FolderRules.ancestors(path).dropLast(1).filter { FolderRules.isExcluded(it, rules) != state }
-        }.map(FolderRules::directoryKey).toSet()
-    }
+    val mixedBranches = remember(rules) { FolderRules.mixedExclusionBranches(rules) }
     Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         Header("Settings", onBack)
         LazyColumn(Modifier.fillMaxSize().testTag("settingsList"), contentPadding = PaddingValues(16.dp),

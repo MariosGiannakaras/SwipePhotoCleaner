@@ -3355,7 +3355,7 @@ class MediaStoreDeviceTest {
                 pickerState(nested, "Included")
                 pickerState(other, "Excluded by parent")
                 pickerState(third, "Excluded by parent")
-                pickerState(root, "Excluded")
+                pickerState(root, "Excluded · exceptions")
                 captureVisualEvidence("exclusion-picker-tree")
                 clickNavigateBack(device)
                 assertTrue(device.wait(Until.gone(By.res("folderPickerSearch")), 12_000) == true)
