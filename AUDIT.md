@@ -2,11 +2,15 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 4
+OPEN_BLOCKING_FINDINGS: 5
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D22-PHASE3-235-D235-04 — shared identity across collection queries
+
+**ACTIVE — 2026-12-10 independent audit D235-04, merged catalog identity, Phase 3/4, 6/12.** Completed remaining OrganizerViewModel ranges 416–574, 740–868, 1059–1229 (pair save/remove/reorder, exclusions, single/comparison decisions, Review edits/config import/recovery); read manifest and current PLAN scope. Source-confirmed medium defensive gap: separate photo/video queries may race an external media type change, returning the same per-volume MediaStore ID in both collections. Prior merge dropped the ambiguous rows but published success, so Review could treat a pending record as unavailable/removable rather than unchecked. Extract the existing merge boundary into mergeGallerySnapshot, fail both collections and withdraw the entire incoherent snapshot when shared volume/id repeats. Retain revision tokens, existing successful partial-kind behavior, same numeric ID on distinct volumes, and explicit retry. The per-kind catalog readers still accept their own unique canonical rows; no new rule for standalone queries. Report failure from the merged flags, not only individual query flags. Extend existing photoAndVideoCatalogsKeepSeparateUrisAndStableMixedChronology with ordinary merge, cross-kind collision, Review UNCHECKED, exact revision and empty snapshot, cross-volume valid ID, unaffected partial-kind failure and coherent retry; exact 11 catalog test method IDs unchanged. This is defensive source reasoning, no device reproduction or Android compilation/test execution. Prior D235-01/02/03 source fixes pending; D234-02 positive date repair/OEM gap unresolved. Review remaining UI/algorithm/resources and batch integrated CI only after bounded audit; no APK. User action: None required.
 
 ## D22-PHASE3-235-LIFECYCLE — permission, consent and local state review checkpoint
 

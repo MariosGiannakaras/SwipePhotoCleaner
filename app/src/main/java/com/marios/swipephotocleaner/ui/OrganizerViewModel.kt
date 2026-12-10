@@ -85,6 +85,29 @@ data class GallerySnapshot(
     fun contains(photo: GalleryPhoto): Boolean = photo in exactPhotos
 }
 
+/** Separate collection reads cannot be treated as an authoritative absence
+ * when they disagree on a shared per-volume MediaStore identity. */
+internal fun mergeGallerySnapshot(
+    permissionRevision: Int, batchRevision: Long,
+    images: List<GalleryPhoto>, videos: List<GalleryPhoto>,
+    photoAccess: MediaAccess, videoAccess: MediaAccess,
+    photoFailed: Boolean, videoFailed: Boolean
+): GallerySnapshot {
+    val all = images + videos
+    val seen = HashSet<Pair<String, Long>>(all.size)
+    if (all.any { !seen.add(it.volume to it.id) }) {
+        // A type conversion between the two queries can expose one physical
+        // row twice. Withdraw the incoherent snapshot rather than classify
+        // affected pending decisions as missing/removable. Retry is explicit.
+        return GallerySnapshot(permissionRevision, emptyList(), failed = true,
+            batchRevision = batchRevision, photoFailed = true, videoFailed = true)
+    }
+    val allFailed = (photoAccess == MediaAccess.DENIED || photoFailed) &&
+        (videoAccess == MediaAccess.DENIED || videoFailed) && (photoFailed || videoFailed)
+    return GallerySnapshot(permissionRevision, sortGallery(all), failed = allFailed,
+        batchRevision = batchRevision, photoFailed = photoFailed, videoFailed = videoFailed)
+}
+
 class OrganizerViewModel(application: Application) : AndroidViewModel(application) {
     internal val compareSession = SimilaritySession(viewModelScope)
     internal val duplicateSession = SimilaritySession(viewModelScope)
@@ -351,17 +374,9 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 val (images, photoFailed) = read(photoAccess, catalog::loadPhotos)
                 notice.progress("Reading videos")
                 val (videos, videoFailed) = read(videoAccess, catalog::loadVideos)
-                // MediaStore IDs are shared by collections in a volume. If an
-                // external type conversion races the separate queries, discard
-                // ambiguous rows rather than expose two decisions for one ID.
-                val allFailed = (photoAccess == MediaAccess.DENIED || photoFailed) &&
-                    (videoAccess == MediaAccess.DENIED || videoFailed) && (photoFailed || videoFailed)
                 val readySnapshot = withContext(Dispatchers.Default) {
-                    val all = images + videos
-                    val ambiguous = all.groupingBy { it.volume to it.id }.eachCount().filterValues { it > 1 }.keys
-                    val gallery = sortGallery(all.filter { (it.volume to it.id) !in ambiguous })
-                    GallerySnapshot(permissionRevision, gallery, failed = allFailed,
-                        batchRevision = batchRevision, photoFailed = photoFailed, videoFailed = videoFailed)
+                    mergeGallerySnapshot(permissionRevision, batchRevision, images, videos,
+                        photoAccess, videoAccess, photoFailed, videoFailed)
                 }
                 if (generation != refreshGeneration.get() ||
                     permissionRevision != permissionSequence.get() ||
@@ -394,7 +409,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                             (failure.message ?: "access error")
                     }
                 }
-                if (photoFailed || videoFailed) "Gallery refreshed with unavailable media"
+                if (readySnapshot.photoFailed || readySnapshot.videoFailed) "Gallery refreshed with unavailable media"
                 else "${readySnapshot.photos.size} accessible items"
             } catch (cancelled: CancellationException) {
                 throw cancelled

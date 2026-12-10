@@ -242,6 +242,40 @@ class MediaCatalogRobolectricTest {
         assertEquals(MediaKind.PHOTO, image.kind)
         assertNull(image.durationMs)
         assertEquals(listOf(video, image), sortGallery(listOf(image, video)))
+        // Separate queries may race a type conversion. An overlapping
+        // volume/id must withdraw the combined snapshot, not make pending
+        // rows appear missing. Different volumes with the same ID are valid.
+        fun merged(images: List<GalleryPhoto>, videos: List<GalleryPhoto>,
+            photoFailed: Boolean = false, videoFailed: Boolean = false) =
+            com.marios.swipephotocleaner.ui.mergeGallerySnapshot(7, 9L, images, videos,
+                MediaAccess.FULL, MediaAccess.FULL, photoFailed, videoFailed)
+        val ordinary = merged(listOf(image), listOf(video))
+        assertEquals(listOf(video, image), ordinary.photos)
+        assertFalse(ordinary.failed)
+        val conflicting = video.copy(id = image.id,
+            uri = Uri.parse("content://media/external_primary/video/media/${image.id}"))
+        val conflict = merged(listOf(image), listOf(conflicting))
+        assertTrue(conflict.failed)
+        assertTrue(conflict.photoFailed)
+        assertTrue(conflict.videoFailed)
+        assertTrue(conflict.photos.isEmpty())
+        assertFalse(conflict.contains(image))
+        assertEquals(7, conflict.permissionRevision)
+        assertEquals(9L, conflict.batchRevision)
+        val pending = PendingDecision(image.uri.toString(), null, "trash", image.path,
+            image.volume, image.name, image.captureMs, image.modifiedMs)
+        assertEquals(com.marios.swipephotocleaner.ui.ReviewAvailability.UNCHECKED,
+            com.marios.swipephotocleaner.ui.reviewAvailability(pending, MediaAccess.FULL,
+                true, conflict.photoFailed, conflict.contains(image)))
+        val removable = conflicting.copy(volume = "0123-4567",
+            uri = Uri.parse("content://media/0123-4567/video/media/${image.id}"))
+        assertEquals(2, merged(listOf(image), listOf(removable)).photos.size)
+        val partial = merged(emptyList(), listOf(video), photoFailed = true)
+        assertFalse(partial.failed)
+        assertTrue(partial.photoFailed)
+        assertFalse(partial.videoFailed)
+        assertEquals(listOf(video), partial.photos)
+        assertEquals(ordinary, merged(listOf(image), listOf(video)))
         assertEquals(MediaKind.VIDEO, mediaKindForUri(video.uri))
         assertEquals(MediaKind.PHOTO, mediaKindForUri(image.uri))
         assertNull(mediaKindForUri(Uri.parse("content://media/external_primary/file/12")))
