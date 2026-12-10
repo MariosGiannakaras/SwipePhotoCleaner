@@ -99,6 +99,11 @@ internal val OrganizerShapes = Shapes(
 /** Photos always have a neutral, un-tinted stage, not a theme-dependent filter. */
 internal val PhotoStage = Color(0xFF0D0E10)
 
+/** Temporary backing for a light-theme native-to-app system-bar handoff.
+ * Nominal pure white/black contrast is >=4.5:1 for either polarity. Actual
+ * composited glyphs must be verified independently on the device. */
+internal val OrganizerLaunchHandoffBars = Color(0xFF767676)
+
 @Composable
 internal fun OrganizerTheme(appearance: Appearance, content: @Composable () -> Unit) {
     val dark = when (appearance) {

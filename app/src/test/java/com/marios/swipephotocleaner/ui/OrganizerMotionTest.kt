@@ -1,6 +1,7 @@
 package com.marios.swipephotocleaner.ui
 
 import com.marios.swipephotocleaner.core.SWIPE_RELEASE_MS
+import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,6 +47,12 @@ class OrganizerMotionTest {
             assertEquals(!covered, launchSystemBarsUseDarkIcons(false, phase))
             assertEquals(false, launchSystemBarsUseDarkIcons(true, phase))
         }
+        for (dark in listOf(false, true)) for (active in listOf(false, true))
+            assertEquals(!dark && active, launchSystemBarsUseHandoffBacking(dark, active))
+        val backing = OrganizerLaunchHandoffBars.luminance()
+        assertTrue("Nominal white glyph contrast", 1.05f / (backing + .05f) >= 4.5f)
+        assertTrue("Nominal black glyph contrast", (backing + .05f) / .05f >= 4.5f)
+        assertEquals(900L, OrganizerMotion.LAUNCH_BAR_HANDOFF_MS)
         assertEquals(1700L, OrganizerMotion.SPLASH_ICON_MS)
         assertEquals(300, OrganizerMotion.SPLASH_EXIT_MS)
         assertEquals(2000L, OrganizerMotion.SPLASH_ICON_MS + OrganizerMotion.SPLASH_EXIT_MS)

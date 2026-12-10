@@ -36,6 +36,8 @@ internal object OrganizerMotion {
     const val SPLASH_ICON_MS = 1700L
     const val SPLASH_EXIT_MS = 300
     const val MISSING_SPLASH_SKIP_MS = 5000L
+    // Bar backing only: independent of the native and Home animation clocks.
+    const val LAUNCH_BAR_HANDOFF_MS = 900L
     const val HOME_GROUP_MS = 300
     const val HOME_STAGGER_MS = 70
     const val HOME_ENTRANCE_MS = HOME_GROUP_MS + 3 * HOME_STAGGER_MS
@@ -208,6 +210,9 @@ internal enum class LaunchPresentation {
 
 internal fun launchSystemBarsUseDarkIcons(darkTheme: Boolean, launch: LaunchPresentation): Boolean =
     !darkTheme && !launch.nativeSplashOwnsSystemBars
+
+internal fun launchSystemBarsUseHandoffBacking(darkTheme: Boolean, handoffActive: Boolean): Boolean =
+    !darkTheme && handoffActive
 
 internal fun initialLaunchPresentation(animate: Boolean, hasNativeSplash: Boolean,
                                        firstLauncherEntry: Boolean): LaunchPresentation = when {
