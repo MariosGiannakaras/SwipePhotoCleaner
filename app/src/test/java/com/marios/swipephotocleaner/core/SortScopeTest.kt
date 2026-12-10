@@ -92,6 +92,14 @@ class SortScopeTest {
         assertTrue(custom.matchesTime(1000, null, now, zone))
         assertTrue(custom.matchesTime(2000, null, now, zone))
         assertFalse(custom.matchesTime(2001, null, now, zone))
+        for (invalid in listOf(custom.copy(periodStart = null), custom.copy(periodEnd = null),
+                custom.copy(periodStart = null, periodEnd = null), custom.copy(periodStart = 2001))) {
+            assertFalse(invalid.matchesTime(1500, 1500, now, zone))
+            assertFalse(invalid.matchesTime(null, null, now, zone))
+            assertTrue(invalid.copy(range = SortRange.ALL).matchesTime(1500, null, now, zone))
+        }
+        val future = now.toEpochMilli() + 1000
+        assertFalse(custom.copy(periodStart = 1000, periodEnd = future).matchesTime(future, null, now, zone))
         assertNotEquals(custom.cursorKey("keep-trash"), custom.copy(periodEnd = 3000).cursorKey("keep-trash"))
         val leap = CalendarRange.month(java.time.YearMonth.of(2024, 2))
         val (first, last) = leap.bounds(zone)

@@ -2,11 +2,15 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 6
+OPEN_BLOCKING_FINDINGS: 7
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D22-PHASE3-234-D234-08 — incomplete custom date bounds
+
+D234-08 source-confirmed incomplete custom date bounds (medium, defensive, not reproduced on a device): SortScope.matchesTime previously passed a null CUSTOM start to matchesSortTime, whose null cutoff intentionally means All, or substituted now for a missing end. A malformed persisted custom scope could therefore silently broaden the selected photos and related scan scope. Require both endpoints and their ascending order before matching; preserve the future clamp, exact inclusive bounds, SINCE_LAST, all legacy keys and normal ALL behavior. Existing customAndCalendarPeriodKeepExactTimeBounds extends missing start/end/both, reversed bounds, clear-to-All recovery and future exclusion, no new test identities. Source-only at this checkpoint, Android/JVM suite NOT_RUN. Actual current-session D234-07 independent focused reproduction: `/tmp/spc-guard/Check.kt`, hand-transcribed exact volume/id guard and nullable String/Map check, `kotlinc Check.kt -include-runtime -d check.jar && java -jar check.jar` exit 0, output `PASS: 6 isolated Kotlin volume/id guard checks`; this is new evidence, not proof of the prior session. `git ls-remote` exit 128 (DNS), kotlinc present, gradle/adb absent. Reviewed Screens.kt 581–776, 823–1050, 1051–1940 (pair editor/settings/Sort), OrganizerViewModel 416–486, 575–869, 979–1137 and remaining SortScope 90–end; covered scope and cursor identity, pending/processed classification, grouped swipe, modal confirmations, explicit review, settings/import and error handling. Remaining UI/Activity/VM coverage incomplete. Seven D234 source fixes pending integrated validation; D234-02 positive provider repair/OEM gap unresolved. 4/12 Phase 3/4; no CI/APK before relevant gates. User action: None required.
 
 ## D22-PHASE3-234-D234-07 — catalog exact identity boundary
 

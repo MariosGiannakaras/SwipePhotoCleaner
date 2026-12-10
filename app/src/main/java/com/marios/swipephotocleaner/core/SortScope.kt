@@ -106,11 +106,15 @@ data class SortScope(
             // than losing a new import sharing the decision timestamp.
             return added != null && added >= (baseline / 1000L) * 1000L && added <= now.toEpochMilli()
         }
-        val cutoff = if (range == SortRange.CUSTOM || range == SortRange.SINCE_LAST) periodStart
-            else range.cutoff(now, zone)
-        val end = if (range == SortRange.CUSTOM) minOf(periodEnd ?: now.toEpochMilli(), now.toEpochMilli())
-            else now.toEpochMilli()
-        return matchesSortTime(capture, modified, cutoff, end)
+        if (range == SortRange.CUSTOM) {
+            // A damaged or incomplete persisted range must never widen the
+            // selected source scope to all dates or an open-ended interval.
+            val start = periodStart ?: return false
+            val end = periodEnd ?: return false
+            if (start > end) return false
+            return matchesSortTime(capture, modified, start, minOf(end, now.toEpochMilli()))
+        }
+        return matchesSortTime(capture, modified, range.cutoff(now, zone), now.toEpochMilli())
     }
 
     /** Ignore inactive date parameters, including stale values saved by older builds. */
