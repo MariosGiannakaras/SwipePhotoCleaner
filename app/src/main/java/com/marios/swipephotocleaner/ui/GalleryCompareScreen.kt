@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -12,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.SimilarityKind
@@ -81,12 +82,14 @@ internal fun GalleryCompareScreen(
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box {
-                    TextButton(onClick = { showDates = true }, modifier = Modifier.testTag("galleryCompareDates")) {
-                        Text(dateScope.dateFilterLabel(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+                    CompactScopeButton(dateScope.dateFilterLabel(), onClick = { showDates = true },
+                        modifier = Modifier.testTag("galleryCompareDates"))
                     DropdownMenu(showDates, onDismissRequest = { showDates = false }) {
                         SortRange.entries.filter { it != SortRange.SINCE_LAST }.forEach { item ->
-                            DropdownMenuItem(text = { Text(item.label) }, onClick = {
+                            DropdownMenuItem(text = { Text(item.label) },
+                                leadingIcon = if (item == range) {
+                                    { Icon(Icons.Default.Check, contentDescription = "Selected") }
+                                } else null, onClick = {
                                 showDates = false
                                 if (item == SortRange.CUSTOM) showCustomPeriod = true
                                 else {
@@ -99,9 +102,9 @@ internal fun GalleryCompareScreen(
                         }
                     }
                 }
-                TextButton(onClick = { showAlbums = true }, modifier = Modifier.testTag("galleryCompareAlbums")) {
-                    Text(if (noAlbumsSelected) "No albums selected" else if (folders.isEmpty()) "All albums" else if (folders.size == 1) "1 album" else "${folders.size} albums")
-                }
+                CompactScopeButton(if (noAlbumsSelected) "No albums selected" else if (folders.isEmpty()) "All albums"
+                    else if (folders.size == 1) "1 album" else "${folders.size} albums",
+                    onClick = { showAlbums = true }, modifier = Modifier.testTag("galleryCompareAlbums"))
             }
             accessNotice?.let { Text(it, style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant) }

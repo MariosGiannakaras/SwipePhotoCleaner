@@ -147,6 +147,22 @@ internal fun NavigateBackButton(onClick: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
+/** Compact scope selector for list/result screens. No persistent chip
+ * surface or duplicated label; the chevron advertises the same picker
+ * interaction as Sort's intentionally tonal scope controls. */
+@Composable
+internal fun CompactScopeButton(label: String, onClick: () -> Unit,
+                                modifier: Modifier = Modifier, enabled: Boolean = true) {
+    TextButton(onClick = onClick, enabled = enabled,
+        modifier = modifier.heightIn(min = 48.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+        Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 200.dp))
+        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null,
+            modifier = Modifier.size(18.dp))
+    }
+}
+
 @Composable
 @OptIn(ExperimentalComposeUiApi::class)
 fun Header(

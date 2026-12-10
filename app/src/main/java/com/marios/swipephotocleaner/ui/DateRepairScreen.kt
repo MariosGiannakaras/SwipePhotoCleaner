@@ -9,7 +9,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -150,12 +150,20 @@ internal fun DateRepairScreen(
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box {
-                    TextButton(onClick = { dateMenu = true }, enabled = !busy, modifier = Modifier.testTag("dateRepairDates")) {
-                        Text(dateLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    CompactScopeButton(dateLabel, onClick = { dateMenu = true },
+                        enabled = !busy, modifier = Modifier.testTag("dateRepairDates"))
+                    val currentChoice = when {
+                        scope.from != null && scope.to != null -> DateScopeChoice.RANGE
+                        scope.from != null -> DateScopeChoice.FROM
+                        scope.to != null -> DateScopeChoice.TO
+                        else -> DateScopeChoice.ALL
                     }
                     DropdownMenu(dateMenu, onDismissRequest = { dateMenu = false }) {
                         DateScopeChoice.entries.forEach { option ->
-                            DropdownMenuItem(text = { Text(option.label) }, onClick = {
+                            DropdownMenuItem(text = { Text(option.label) },
+                                leadingIcon = if (option == currentChoice) {
+                                    { Icon(Icons.Default.Check, contentDescription = "Selected") }
+                                } else null, onClick = {
                                 dateMenu = false
                                 if (option == DateScopeChoice.ALL) session.changeDates(DateRepairScope())
                                 else chooseDate = option
@@ -163,10 +171,9 @@ internal fun DateRepairScreen(
                         }
                     }
                 }
-                TextButton(onClick = { albumMenu = true }, enabled = !busy, modifier = Modifier.testTag("dateRepairAlbums")) {
-                    Text(if (session.noAlbums) "No albums" else if (session.folders.isEmpty()) "All albums"
-                        else if (session.folders.size == 1) "1 album" else "${session.folders.size} albums")
-                }
+                CompactScopeButton(if (session.noAlbums) "No albums" else if (session.folders.isEmpty()) "All albums"
+                    else if (session.folders.size == 1) "1 album" else "${session.folders.size} albums",
+                    onClick = { albumMenu = true }, enabled = !busy, modifier = Modifier.testTag("dateRepairAlbums"))
             }
             if (photoAccess != MediaAccess.FULL || videoAccess != MediaAccess.FULL)
                 Text("Only accessible photos and videos are checked.", style = MaterialTheme.typography.labelSmall)
@@ -257,17 +264,16 @@ internal fun DateRepairScreen(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp),
                     itemVerticalAlignment = Alignment.CenterVertically) {
                     Box {
-                        TextButton(onClick = { categoryMenu = true },
-                            modifier = Modifier.testTag("dateRepairCategory")) {
-                            Text(categoryLabel(category))
-                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = null,
-                                modifier = Modifier.size(18.dp))
-                        }
+                        CompactScopeButton(categoryLabel(category), onClick = { categoryMenu = true },
+                            modifier = Modifier.testTag("dateRepairCategory"))
                         DropdownMenu(categoryMenu, onDismissRequest = { categoryMenu = false },
                             modifier = Modifier.semantics { testTagsAsResourceId = true }) {
                             DateRows.entries.filter { it == DateRows.ALL || (counts[it] ?: 0) > 0 }.forEach { option ->
                                 DropdownMenuItem(text = { Text(categoryLabel(option)) },
                                     modifier = Modifier.testTag("dateRepairCategory:${option.name}"),
+                                    leadingIcon = if (category == option) {
+                                        { Icon(Icons.Default.Check, contentDescription = "Selected") }
+                                    } else null,
                                     onClick = { category = option; categoryMenu = false })
                             }
                         }
@@ -289,8 +295,9 @@ internal fun DateRepairScreen(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("${selected.size} selected · Simulated until verified", Modifier.weight(1f),
                         style = MaterialTheme.typography.labelSmall)
-                    TextButton(onClick = { reviewOpen = true },
-                        enabled = selected.isNotEmpty(), modifier = Modifier.testTag("dateRepairReview")) {
+                    FilledTonalButton(onClick = { reviewOpen = true },
+                        enabled = selected.isNotEmpty(), modifier = Modifier.testTag("dateRepairReview"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                         Text("Review selected")
                     }
                 }
