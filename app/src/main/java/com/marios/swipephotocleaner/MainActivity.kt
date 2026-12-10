@@ -114,6 +114,14 @@ class MainActivity : ComponentActivity() {
         }
         // API 35 enforces edge-to-edge; opt in consistently on older devices.
         enableEdgeToEdge()
+        // The transferred native splash is opaque navy, regardless of the
+        // system or saved app theme. Match its glyphs from the first draw.
+        if (launchPresentation.nativeSplashOwnsSystemBars) {
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                isAppearanceLightStatusBars = false
+                isAppearanceLightNavigationBars = false
+            }
+        }
         setContent { SwipePhotoCleanerRoot(launchPresentation = launchPresentation) }
     }
 
@@ -525,12 +533,15 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
         dateRepairSession.invalidateAccess(access, videoAccess, original)
         sortSimilarityRoute.invalidateAccess(access, videoAccess, original)
     }
-    // Chrome follows the chosen theme; only the fitted image stage is neutral dark.
+    // Keep light glyphs on the opaque navy native splash until removal.
+    // Once READY/SKIP, chrome follows the chosen theme; only the fitted
+    // image stage stays neutral dark.
     SideEffect {
         (context as? Activity)?.window?.let { window ->
             val bars = WindowCompat.getInsetsController(window, window.decorView)
-            bars.isAppearanceLightStatusBars = !darkTheme
-            bars.isAppearanceLightNavigationBars = !darkTheme
+            val darkIcons = launchSystemBarsUseDarkIcons(darkTheme, launchPresentation)
+            bars.isAppearanceLightStatusBars = darkIcons
+            bars.isAppearanceLightNavigationBars = darkIcons
         }
     }
     var pairId by rememberSaveable { mutableLongStateOf(-1L) }

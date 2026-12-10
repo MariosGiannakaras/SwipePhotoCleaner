@@ -5,6 +5,8 @@
         <!-- Android 13+ can otherwise select a solid-color starting window. -->
         <item name="android:windowSplashScreenBehavior">icon_preferred</item>
         <item name="android:windowSplashScreenBackground">#192538</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_animated</item>
         <item name="android:windowSplashScreenAnimationDuration">1700</item>
     </style>

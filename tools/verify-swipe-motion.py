@@ -167,10 +167,13 @@ def select(frames, callback_ms):
         return (f.marker == "accepted" and f.yellow > f.total*.9
                 and f.blue < f.total/40 and f.mixed < f.total/40)
 
-    settled = next((f for f in frames if f.at > progressive[-1].at and sharp_yellow(f)), None)
-    if settled is None or not sharp_yellow(frames[-1]):
+    first_qualified = next((f for f in frames if f.at > progressive[-1].at and sharp_yellow(f)), None)
+    if first_qualified is None or not sharp_yellow(frames[-1]):
         raise AssertionError("No genuine settled yellow endpoint after the blends")
-    chosen = (held, progressive[0], progressive[len(progressive)//2], progressive[-1], settled)
+    # Keep the existing first-qualified and final-frame checks. Export the
+    # actual recorded tail, not an earlier threshold-qualified transition
+    # image that may still show the edge of the retiring card.
+    chosen = (held, progressive[0], progressive[len(progressive)//2], progressive[-1], frames[-1])
     return chosen
 
 

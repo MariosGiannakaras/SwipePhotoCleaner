@@ -143,7 +143,19 @@ class SwipeMotionTest(unittest.TestCase):
     def test_selects_actual_held_three_blends_and_settled_endpoint(self):
         frames=synthetic(self.root)
         chosen=swipe.select(frames,30)
-        self.assertEqual(tuple(f.path for f in chosen),tuple(frames[i].path for i in (1,2,3,4,5)))
+        self.assertEqual(tuple(f.path for f in chosen),tuple(frames[i].path for i in (1,2,3,4,6)))
+        # A visible edge can lie outside the central classification region.
+        # The first qualifying sample must not be exported as SETTLED.
+        early = frames[5].path
+        with Image.open(early) as source:
+            image = source.convert("RGB")
+        ImageDraw.Draw(image).rectangle((345,360,359,700), fill=(120,120,135))
+        image.save(early)
+        frames[5] = swipe.inspect_frame(early, frames[5].at)
+        self.assertGreater(frames[5].yellow, frames[5].total * .9)
+        self.assertEqual(swipe.select(frames,30)[-1].path,frames[-1].path)
+        with Image.open(frames[-1].path) as last:
+            self.assertEqual(last.getpixel((355,500)), (255,255,0))
         self.assertGreater(chosen[1].mixed_blue,chosen[2].mixed_blue)
         self.assertGreater(chosen[2].mixed_blue,chosen[3].mixed_blue)
 
@@ -236,6 +248,11 @@ class SwipeMotionTest(unittest.TestCase):
             (direction,"held"),("start",),(direction,"ready","READY"),
             (direction,"accepted"),("stop",),("decode",),(direction,"result","PASS"))])
         self.assertEqual(emit.call_count,10)
+        for direction in ("RIGHT","LEFT"):
+            matches = [call for call in emit.call_args_list
+                       if call.args[0] == f"SPC_REAL_RELEASE_{direction}_SETTLED"]
+            self.assertEqual(len(matches),1)
+            self.assertEqual(matches[0].args[1],frames[-1].path.read_bytes())
 
     def test_missing_accepted_event_does_not_discard_recorded_frames(self):
         trace=self.root/"trace"

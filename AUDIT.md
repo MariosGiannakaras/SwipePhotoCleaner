@@ -2,11 +2,15 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 8
+OPEN_BLOCKING_FINDINGS: 3
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D22-V236-01/02 — splash glyph ownership and actual recorded tail
+
+**ACTIVE — 2026-12-10 V236-01/02 visual corrections implemented, Phase 3/4, 4/12 current revision.** Verified complete #236 visual inspection at c9c6eee (181/181 compact proxies; 7/12 on tested source, M05–M07 PASS there). V236-01 confirmed navy splash contrast: Root SideEffect previously wrote light-theme dark status glyphs while transferred splash was still opaque. Preserve light glyphs at initial native starting window (API31/33 theme), initial edge-to-edge setup and Compose WAITING_FOR_CALLBACK/EXITING; READY/SKIP immediately return to normal chosen theme. No change to platform clock, icon, splash timing/ownership, touch gate, permission/init/navigation, legacy/reduced/warm behavior. Existing OrganizerMotionTest exercises all four launch phases and both themes; no new JVM method. V236-02 correct SETTLED label in physical evidence: keep original first qualifying/final classifier and 500ms temporal bounds; emit actual last recorded frame, never first threshold-qualified blend/edge; existing host test validates edge outside ROI and exact tail bytes for both directions. No changed product swipe motion, no threshold relaxation, no new visual label. Seven production/test/resource/host files plus two docs, no dependency/build/version changes. Static source check and exact anchor edit only; Android/host tests NOT_RUN on this delta. Reopen M05–M07 for exact current revision; previous #236 evidence preserved, unchanged screens need not be re-audited solely because of this narrow delta, but current-source affected captures must be directly inspected and explicit whole-app reconciliation completed. D234-02 positive native stale-index repair and Samsung Gallery capability remain unresolved; investigate provider support safely, no invented date or destructive workaround. Complete bounded pre-CI delta review and batch CI when ready. M05 first unfinished; no signed APK. User action: None required.
 
 ## D22-CI-236-VISUAL — full current-source proxy inspection and findings
 

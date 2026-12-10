@@ -199,7 +199,15 @@ internal fun homeEntranceAlpha(progress: Float, group: Int): Float =
 /** Reserve the initial frame before the platform transfers its splash on a
  * first launcher entry. No clock runs until actual removal; SKIP is immediate
  * for warm, embedded, restored, interrupted and disabled-motion entries. */
-internal enum class LaunchPresentation { WAITING_FOR_CALLBACK, EXITING, READY, SKIP }
+internal enum class LaunchPresentation {
+    WAITING_FOR_CALLBACK, EXITING, READY, SKIP;
+
+    val nativeSplashOwnsSystemBars: Boolean
+        get() = this == WAITING_FOR_CALLBACK || this == EXITING
+}
+
+internal fun launchSystemBarsUseDarkIcons(darkTheme: Boolean, launch: LaunchPresentation): Boolean =
+    !darkTheme && !launch.nativeSplashOwnsSystemBars
 
 internal fun initialLaunchPresentation(animate: Boolean, hasNativeSplash: Boolean,
                                        firstLauncherEntry: Boolean): LaunchPresentation = when {

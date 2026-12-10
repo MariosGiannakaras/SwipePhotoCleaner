@@ -37,6 +37,15 @@ class OrganizerMotionTest {
         }
         assertEquals(LaunchPresentation.READY, initialLaunchPresentation(true, false, true))
         assertEquals(LaunchPresentation.READY, initialLaunchPresentation(true, false, false))
+        // Navy platform splash owns system-bar contrast until actual removal
+        // or a bounded SKIP; saved/system light theme cannot override it early.
+        for (phase in LaunchPresentation.entries) {
+            val covered = phase == LaunchPresentation.WAITING_FOR_CALLBACK ||
+                phase == LaunchPresentation.EXITING
+            assertEquals(covered, phase.nativeSplashOwnsSystemBars)
+            assertEquals(!covered, launchSystemBarsUseDarkIcons(false, phase))
+            assertEquals(false, launchSystemBarsUseDarkIcons(true, phase))
+        }
         assertEquals(1700L, OrganizerMotion.SPLASH_ICON_MS)
         assertEquals(300, OrganizerMotion.SPLASH_EXIT_MS)
         assertEquals(2000L, OrganizerMotion.SPLASH_ICON_MS + OrganizerMotion.SPLASH_EXIT_MS)
