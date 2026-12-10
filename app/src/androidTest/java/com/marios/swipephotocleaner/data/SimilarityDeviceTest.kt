@@ -635,7 +635,7 @@ class SimilarityDeviceTest {
         }
         fun node(selector: androidx.test.uiautomator.BySelector) =
             requireNotNull(device.wait(Until.findObject(selector), 30_000)) {
-                "Date Repair UI unavailable: " + nativeWindowEvidence("dateRepair", "calendarRangeDialog")
+                "Date Repair UI unavailable for $selector: " + nativeWindowEvidence("dateRepair", "calendarRangeDialog")
             }
         fun capture(label: String) {
             device.waitForIdle()
@@ -689,7 +689,7 @@ class SimilarityDeviceTest {
                 node(By.desc("Previous month").enabled(true)).click()
                 node(By.res("dateCell:$expectedManual").enabled(true)).click()
                 tap("dateRangeApply", "Apply")
-                node(By.text("1 selected · Simulated until verified"))
+                node(By.text("1 selected · Preview only"))
                 scenario.onActivity { activity ->
                     val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
                     assertEquals(mapOf(chosen to expectedManual), session.manualDays)
@@ -705,7 +705,7 @@ class SimilarityDeviceTest {
                 device.pressBack()
                 assertTrue("Read-only preview did not close", device.wait(Until.gone(By.res("galleryPhotoPreview")), 10_000))
                 node(By.res("dateRepairResults"))
-                node(By.text("1 selected · Simulated until verified"))
+                node(By.text("1 selected · Preview only"))
                 awaitNativeAction(device, "dateRepairCategory", "Needs review 2",
                     enabled = true, timeoutMs = 30_000, stableForMs = 300)
                 assertNotNull("Exact row not restored", device.wait(Until.findObject(By.res("dateRepairRow:$uri")), 10_000))
@@ -785,7 +785,7 @@ class SimilarityDeviceTest {
                 verifySelectedPreview("after-dark")
                 capture("date-repair-after-dark")
                 tap("dateRepairClear", "Clear")
-                node(By.text("0 selected · Simulated until verified"))
+                node(By.text("0 selected · Preview only"))
                 scenario.onActivity { activity ->
                     val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
                     assertTrue(session.selected.isEmpty())
