@@ -90,7 +90,9 @@ class MediaCatalog(private val context: Context,
     suspend fun matchesCurrent(photo: GalleryPhoto): Boolean = withContext(Dispatchers.IO) {
         currentCoroutineContext().ensureActive()
         if (!photo.hasDecisionIdentity() || mediaReadAccess(context, photo.kind) == MediaAccess.DENIED ||
-            mediaKindForUri(photo.uri) != photo.kind || versionFor(photo.volume) != photo.databaseVersion) return@withContext false
+            photo.id < 0 || photo.volume.isBlank() || mediaKindForUri(photo.uri) != photo.kind ||
+            photo.uri != ContentUris.withAppendedId(mediaCollection(photo.kind, photo.volume), photo.id) ||
+            versionFor(photo.volume) != photo.databaseVersion) return@withContext false
         val fields = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.VOLUME_NAME,
             MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DISPLAY_NAME,
             MediaStore.MediaColumns.DATE_TAKEN, MediaStore.MediaColumns.DATE_MODIFIED,
@@ -101,7 +103,7 @@ class MediaCatalog(private val context: Context,
         context.contentResolver.query(photo.uri, fields, null, null, null)?.use { cursor ->
             if (!cursor.moveToFirst()) return@use false
             fun value(column: Int) = if (cursor.isNull(column)) null else cursor.getLong(column)
-            cursor.getLong(0) == photo.id && cursor.getString(1) == photo.volume &&
+            !cursor.isNull(0) && cursor.getLong(0) == photo.id && cursor.getString(1) == photo.volume &&
                 cursor.getString(2) == photo.path && cursor.getString(3) == photo.name &&
                 value(4)?.takeIf { it > 0L } == photo.captureMs &&
                 value(5)?.times(1000L) == photo.modifiedMs &&
@@ -154,8 +156,16 @@ class MediaCatalog(private val context: Context,
             while (true) {
                 scanContext.ensureActive()
                 if (!cursor.moveToNext()) break
+                // A missing ID can otherwise become numeric zero. A volume
+                // appearing after the initial inventory has no verified scan
+                // incarnation. Fail the collection rather than publish an
+                // authoritative partial snapshot (including missing decisions).
+                check(!cursor.isNull(idCol)) { "Gallery row has no media ID; refresh." }
                 val id = cursor.getLong(idCol)
-                val volume = cursor.getString(volumeCol) ?: continue
+                val volume = cursor.getString(volumeCol)
+                check(id >= 0 && !volume.isNullOrBlank() && volume in versions) {
+                    "Gallery row has an invalid media identity; refresh."
+                }
                 val version = versions[volume]
                 val path = cursor.getString(folderCol) ?: continue
                 val name = cursor.getString(nameCol) ?: continue

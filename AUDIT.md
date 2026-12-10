@@ -2,11 +2,15 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 5
+OPEN_BLOCKING_FINDINGS: 6
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D22-PHASE3-234-D234-07 — catalog exact identity boundary
+
+D234-07 source-confirmed catalog identity gap (medium/actionable, not reproduced on a real device): collection load previously read null _ID as zero, accepted negative ID or unknown/unmounted volume without verified inventory, or silently skipped a null volume. Exact read also accepted a provider row ID equal to numeric zero when _ID was null and did not verify that the requested URI itself represented the supplied record's volume/id. Reject malformed collection identity with a collection failure (existing per-kind failure boundary preserves pending rows as unchecked, not missing); do not change legitimate known-volume rows with incomplete nonidentity metadata or zero-size media. Exact current validation requires canonical generated URI, matching non-null row ID, existing grant/version/path/generation checks. Extend existing multipleVolumesRetainIndividualMediaStoreUris and exactRevalidationRejectsChangedGenerationAndUnknownSizeDespiteSameNumericValue Robolectric tests with null/negative IDs, null/blank/new volume in both kinds, closed cursor and recovery, wrong URI ID/volume/query, null versus actual zero ID. Test definitions NOT_RUN, unchanged method count. Actual current-session tool probe: command -v kotlinc -> /root/.sdkman/candidates/kotlin/current/bin/kotlinc; gradle and adb unavailable; searched /opt, /usr/share/java and ~/.gradle/caches to depth 4 for android.jar and Robolectric jars, no results. Source review covered AlbumPreviewScreen, GalleryPhotoPreview, PhotoInfoSheet (visible portion), FolderTree, PairOrderGeometry, PairReorder, SortPresentation, WorkflowPresentation, FolderPicker, MediaCatalog full, MainActivity lines 248–520, OrganizerViewModel lines 96–184/212–252/327–559 (partial), PhotoWidgets lines 117–226/530–571 and SourceAlbumSheet lines 1–115. Remaining state/route/gesture/UI coverage pending; no full audit claim. Six D234 source fixes pending exact integrated regression, D234-02 positive provider repair/OEM gap unresolved. 4/12 Phase 3/4, no CI until batch audit closes, no APK. Next finish remaining UI and Activity/ViewModel owners and exact-source preflight. User action: None required.
 
 ## D22-PHASE3-234-D234-06 — configuration schema ambiguity
 

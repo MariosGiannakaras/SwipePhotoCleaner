@@ -88,6 +88,27 @@ class MediaCatalogRobolectricTest {
         assertEquals(2, photos.size)
         assertEquals("content://media/0123-4567/images/media/15", photos[0].uri.toString())
         assertEquals("content://media/external_primary/images/media/13", photos[1].uri.toString())
+        val valid = photo(13L, 1700000000000L, 1700000000L)
+        val invalidRows = listOf(
+            valid + (MediaStore.MediaColumns._ID to null),
+            valid + (MediaStore.MediaColumns._ID to -1L),
+            valid + (MediaStore.MediaColumns.VOLUME_NAME to null),
+            valid + (MediaStore.MediaColumns.VOLUME_NAME to ""),
+            valid + (MediaStore.MediaColumns.VOLUME_NAME to "newly-mounted")
+        )
+        val reader = catalog(RuntimeEnvironment.getApplication())
+        for (invalid in invalidRows) {
+            provider.photos = listOf(valid, invalid)
+            provider.videos = listOf(valid, invalid)
+            assertTrue(runCatching { reader.loadPhotos() }.exceptionOrNull() is IllegalStateException)
+            assertTrue(provider.cursorClosed)
+            assertTrue(runCatching { reader.loadVideos() }.exceptionOrNull() is IllegalStateException)
+            assertTrue(provider.cursorClosed)
+        }
+        provider.photos = listOf(valid)
+        provider.videos = listOf(valid)
+        assertEquals(13L, reader.loadPhotos().single().id)
+        assertEquals(13L, reader.loadVideos().single().id)
     }
 
     @Test fun tiedVolumeRowsHaveStableOrderIndependentOfProviderOrder() = runBlocking {
@@ -143,6 +164,17 @@ class MediaCatalogRobolectricTest {
         val snapshot = catalog.loadPhotos().single()
         assertTrue(snapshot.sizeKnown)
         assertTrue(catalog.matchesCurrent(snapshot))
+        // The metadata must describe the URI actually requested even if a
+        // synthetic provider ignores the path and returns a matching row.
+        assertFalse(catalog.matchesCurrent(snapshot.copy(uri = Uri.parse("content://media/external_primary/images/media/78"))))
+        assertFalse(catalog.matchesCurrent(snapshot.copy(uri = Uri.parse("content://media/0123-4567/images/media/77"))))
+        assertFalse(catalog.matchesCurrent(snapshot.copy(uri = Uri.parse("content://media/external_primary/images/media/77?extra=1"))))
+        val zeroId = original + (MediaStore.MediaColumns._ID to 0L)
+        provider.photos = listOf(zeroId)
+        val zeroSnapshot = catalog.loadPhotos().single()
+        assertTrue(catalog.matchesCurrent(zeroSnapshot))
+        provider.photos = listOf(zeroId + (MediaStore.MediaColumns._ID to null))
+        assertFalse(catalog.matchesCurrent(zeroSnapshot))
         provider.photos = listOf(original + (MediaStore.MediaColumns.SIZE to null))
         assertFalse(catalog.matchesCurrent(snapshot))
         provider.photos = listOf(original + (MediaStore.MediaColumns.GENERATION_MODIFIED to 10L))
