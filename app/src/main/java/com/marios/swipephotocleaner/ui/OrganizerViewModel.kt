@@ -54,6 +54,7 @@ import com.marios.swipephotocleaner.data.localOperationResult
 import com.marios.swipephotocleaner.data.OperationNotification
 import com.marios.swipephotocleaner.data.QueueEditResult
 import com.marios.swipephotocleaner.data.MediaBatchRuntime
+import com.marios.swipephotocleaner.core.DATE_INDEX_REFRESH_ENABLED
 import com.marios.swipephotocleaner.data.DateRepairIndexRefresh
 import com.marios.swipephotocleaner.core.IndexRefreshResult
 import java.time.ZoneId
@@ -1299,6 +1300,12 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
      * busy reservation excludes other provider work; queueLock excludes local
      * decisions and reconciliation. The original scan is consumed once. */
     internal fun refreshSelectedDates(approval: DateRefreshApproval, revision: Int) {
+        // Refuse even a valid prepared review before touching the session,
+        // queue lock, busy reservation, notifications or provider.
+        if (!DATE_INDEX_REFRESH_ENABLED) {
+            report("Date Repair is preview only. No dates were changed.")
+            return
+        }
         val context = getApplication<Application>()
         fun originalGranted() = context.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED

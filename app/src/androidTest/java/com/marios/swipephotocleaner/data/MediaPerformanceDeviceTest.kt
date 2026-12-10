@@ -12,6 +12,7 @@ import android.util.Log
 import android.util.Size
 import androidx.room.Room
 import androidx.exifinterface.media.ExifInterface
+import com.marios.swipephotocleaner.core.DATE_INDEX_REFRESH_ENABLED
 import com.marios.swipephotocleaner.core.CaptureEvidenceSource
 import com.marios.swipephotocleaner.core.DateRepairScope
 import com.marios.swipephotocleaner.core.DateRepairCategory
@@ -344,18 +345,31 @@ class MediaPerformanceDeviceTest {
             val syntheticProposal = assessCaptureDay(Instant.parse("2026-01-01T00:00:00Z").toEpochMilli(),
                 listOf(capture), zone)
             assertEquals(expected, indexRefreshTarget(syntheticProposal, false))
-            assertEquals(IndexRefreshResult.STALE_OR_UNAVAILABLE,
-                engine.refresh(row.copy(assessment = syntheticProposal, xmpIncomplete = false), zone, owner) { false })
-            assertEquals(IndexRefreshResult.STALE_OR_UNAVAILABLE,
-                engine.refresh(row.copy(photo = stale, assessment = syntheticProposal, xmpIncomplete = false),
-                    zone, owner) { true })
-            assertArrayEquals(originalBytes, digest(uri))
-            assertTrue(catalog.matchesCurrent(photo))
-            // The real provider fixture exercises the same one-shot scanner
-            // reservation as the app. A fabricated stale owner cannot dispatch.
-            if (actualTarget != null) {
+            if (!DATE_INDEX_REFRESH_ENABLED) {
+                // Even plausible eligible evidence and a live owner cannot
+                // reach provider preflight or dispatch in the preview release.
+                var approvalChecked = false
+                val proposedRow = row.copy(assessment = syntheticProposal, xmpIncomplete = false)
+                assertEquals(IndexRefreshResult.NOT_ELIGIBLE,
+                    engine.refresh(proposedRow, zone, owner) { approvalChecked = true; true })
+                assertEquals(IndexRefreshResult.NOT_ELIGIBLE,
+                    engine.refresh(proposedRow.copy(photo = stale), zone, owner) { approvalChecked = true; true })
+                assertFalse(approvalChecked)
+                assertFalse(MediaBatchRuntime.indexCompletionPending.value)
+            } else {
                 assertEquals(IndexRefreshResult.STALE_OR_UNAVAILABLE,
-                    engine.refresh(row, zone, "unowned-test-token") { true })
+                    engine.refresh(row.copy(assessment = syntheticProposal, xmpIncomplete = false), zone, owner) { false })
+                assertEquals(IndexRefreshResult.STALE_OR_UNAVAILABLE,
+                    engine.refresh(row.copy(photo = stale, assessment = syntheticProposal, xmpIncomplete = false),
+                        zone, owner) { true })
+                assertArrayEquals(originalBytes, digest(uri))
+                assertTrue(catalog.matchesCurrent(photo))
+                // The real provider fixture exercises the same one-shot scanner
+                // reservation as the app. A fabricated stale owner cannot dispatch.
+                if (actualTarget != null) {
+                    assertEquals(IndexRefreshResult.STALE_OR_UNAVAILABLE,
+                        engine.refresh(row, zone, "unowned-test-token") { true })
+                }
             }
             engine.refresh(row, zone, owner) { true }
         } finally {
@@ -377,8 +391,9 @@ class MediaPerformanceDeviceTest {
         assertEquals(photo.databaseVersion, after.databaseVersion)
         assertEquals(photo.addedGeneration, after.addedGeneration)
         assertArrayEquals(originalBytes, digest(uri))
-        if (actualTarget == null) {
+        if (!DATE_INDEX_REFRESH_ENABLED || actualTarget == null) {
             assertEquals(IndexRefreshResult.NOT_ELIGIBLE, result)
+            assertEquals(photo.captureMs, after.captureMs)
         } else {
             assertEquals(expected, actualTarget)
             when (result) {
@@ -395,7 +410,7 @@ class MediaPerformanceDeviceTest {
         }
         // This is an outcome marker, not a promise of actual index correction.
         val requestBoundaryReached = result !in setOf(IndexRefreshResult.NOT_ELIGIBLE, IndexRefreshResult.STALE_OR_UNAVAILABLE)
-        Log.i("SPC_DATE_REPAIR_FIXTURE", "DATE_REPAIR_PROVIDER_FIXTURE eligible=${actualTarget != null} request_boundary=$requestBoundaryReached outcome=$result " +
+        Log.i("SPC_DATE_REPAIR_FIXTURE", "DATE_REPAIR_PROVIDER_FIXTURE eligible=${actualTarget != null} request_boundary=$requestBoundaryReached outcome=$result capability_enabled=$DATE_INDEX_REFRESH_ENABLED " +
             "before=${photo.captureMs} after=${after.captureMs} original=$expected bytes_unchanged=true")
     }
 }

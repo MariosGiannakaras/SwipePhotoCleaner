@@ -1,5 +1,9 @@
 # SwipePhotoCleaner
 
+## 2026-12-11 — Date Repair preview-only release fallback
+
+After the M10 decision was presented (retain unverified active correction and hold, or temporarily disable active correction while preserving Date Repair preview), the user requested continuation. Interpret this as proceeding with the recommended conservative fallback under issue #1's existing supported-only correction rule. Keep all scans, date/album scope, evidence, selection/manual day and Before/After simulation, and existing move/duplicate integrity checks. Use one fixed release capability, not a setting: no index-refresh action or approval in the UI, explicit ViewModel and engine refusal before reservation/provider activity. Keep the dormant implementation and issue #1 open; enabling active correction requires actual supported positive native evidence including original-byte preservation and a new audit. This does not claim Samsung Gallery correction or waive the remaining release gates. Revalidate exact changed source before packaging.
+
 ## 2026-12-10 — approved whole-app UI/UX refinement batch (compact, not bulky)
 
 User reviewed the #239 UI/UX audit and explicitly instructed implementation with a non-bulky presentation. Preserve approved six-screen navigation, photo-first area, English app copy, all exact folder/file identity and safe local/physical decision boundaries. No new top-level route, dependency, permission, persistent redundant panel or arbitrary redesign. Reduce visual clutter through shared hierarchy, fewer repeated frames/labels, compact grouping, progressive disclosure and consistent selectable states; retain 48 dp interactive targets and scale-friendly layouts.

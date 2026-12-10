@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import android.system.Os
 import android.system.OsConstants
 import android.system.StructStat
+import com.marios.swipephotocleaner.core.DATE_INDEX_REFRESH_ENABLED
 import com.marios.swipephotocleaner.core.DateRepairScope
 import com.marios.swipephotocleaner.core.IndexRefreshResult
 import com.marios.swipephotocleaner.core.MediaKind
@@ -43,6 +44,9 @@ internal class DateRepairIndexRefresh(private val context: Context) {
     suspend fun refresh(row: DateRepairRow, zone: ZoneId, indexOwner: String,
         stillApproved: () -> Boolean): IndexRefreshResult =
         withContext(Dispatchers.IO) {
+            // Defense in depth: no provider reads or scan dispatch from this
+            // engine while the release capability remains unverified.
+            if (!DATE_INDEX_REFRESH_ENABLED) return@withContext IndexRefreshResult.NOT_ELIGIBLE
             val expected = indexRefreshTarget(row.assessment, row.xmpIncomplete)
             val photo = row.photo
             if (expected == null || row.status != DateMetadataStatus.READ || photo.kind != MediaKind.PHOTO ||

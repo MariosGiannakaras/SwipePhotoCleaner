@@ -773,7 +773,7 @@ class SimilarityDeviceTest {
                 tap("dateRepairReview", "Review selected")
                 node(By.res("dateRepairReviewDialog"))
                 node(By.text("Review date proposals"))
-                node(By.res("dateRepairReviewImpact").text("1 proposal · 0 index refresh candidates · 1 preview only"))
+                node(By.res("dateRepairReviewImpact").text("1 proposal · preview only"))
                 assertFalse(device.hasObject(By.res("dateRepairConfirmRefresh")))
                 node(By.text("Preview only. No file or indexed date will be changed."))
                 capture("date-repair-review-light")
@@ -1044,6 +1044,22 @@ class SimilarityDeviceTest {
                 assertEquals(rows.map { it.photo }.toSet(), session.selected)
                 val approval = requireNotNull(session.approval())
                 assertEquals(rows.take(2), approval.rows)
+                // A fully prepared review is not an executable approval in
+                // the preview release, even if a stale caller reaches the VM.
+                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                val revision = MediaBatchRuntime.mediaRevision.value
+                val receipt = MediaBatchRuntime.result.value
+                val busy = MediaBatchRuntime.busy.value
+                vm.refreshSelectedDates(approval, 0)
+                assertEquals("Date Repair is preview only. No dates were changed.", vm.message.value)
+                assertSame(scanResult, session.scan.result)
+                assertEquals(approval, session.approval())
+                assertNull(session.refreshProgress)
+                assertNull(session.refreshOutcome)
+                assertEquals(busy, MediaBatchRuntime.busy.value)
+                assertEquals(revision, MediaBatchRuntime.mediaRevision.value)
+                assertEquals(receipt, MediaBatchRuntime.result.value)
+                vm.clearMessage()
                 staleApproval = approval
                 session.invalidateAccess(MediaAccess.FULL, MediaAccess.FULL, false)
                 assertNull(session.approval())

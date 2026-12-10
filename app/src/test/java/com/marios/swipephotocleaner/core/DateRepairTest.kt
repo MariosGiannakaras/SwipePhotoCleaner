@@ -80,6 +80,9 @@ class DateRepairTest {
             dateRepairPreviewStamp(current, original.instant, null, true, zone).instantMs)
         assertNull(dateRepairPreviewStamp(null, null, null, false, zone).day)
         assertEquals(DateRepairPreviewStamp(manualDay, null), dateRepairPreviewStamp(null, null, manualDay, true, zone))
+        // A reliable proposal remains usable in Before/After while the
+        // release capability is disabled; it is not permission to repair.
+        assertFalse(DATE_INDEX_REFRESH_ENABLED)
         assertEquals(original.instant?.toEpochMilli(), indexRefreshTarget(proposed, false))
         assertNull(indexRefreshTarget(proposed, true))
         assertNull(indexRefreshTarget(proposed.copy(original = original.copy(source = CaptureEvidenceSource.VIDEO_ORIGINAL)), false))

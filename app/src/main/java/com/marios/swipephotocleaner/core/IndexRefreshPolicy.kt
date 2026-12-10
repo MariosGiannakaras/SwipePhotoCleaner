@@ -3,6 +3,11 @@ package com.marios.swipephotocleaner.core
 import java.time.Instant
 import java.time.ZoneId
 
+/** Release capability, not a user preference. Keep all Date Repair operations
+ * preview-only until a real supported provider correction and byte-preserving
+ * native verification have been demonstrated. Eligibility alone is not consent. */
+internal const val DATE_INDEX_REFRESH_ENABLED = false
+
 /** Only an unambiguous original EXIF instant may drive an index-only refresh.
  * Manual days and other evidence are review-only. This is eligibility, not
  * authorization or a guarantee that a provider will reindex an unchanged file. */
