@@ -7,6 +7,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
@@ -82,5 +84,25 @@ class ReviewProgressDeviceTest {
         compose.onNodeWithText("Needs review").assertExists()
         compose.onNodeWithTag("reviewBlockedSelection").assertExists()
         compose.runOnIdle { assertEquals(0, calls) }
+
+        // A terminal partial batch may expose many actionable errors. Keep
+        // every explanation accessible without composing the entire history.
+        compose.runOnIdle {
+            pending.value = (1..1488).map { row(it, "failed", "Verification failed for fixture $it") }
+            selected.value = emptySet()
+        }
+        compose.onNodeWithText("1488 need attention").assertExists()
+        compose.onNodeWithText("Details").performClick()
+        compose.onNodeWithText("Pending operation details").assertExists()
+        compose.onNodeWithText("Verification failed for fixture 1").assertExists()
+        compose.onNodeWithText("Verification failed for fixture 1488").assertDoesNotExist()
+        compose.onNodeWithTag("reviewErrorList").performScrollToIndex(1487)
+        compose.onNodeWithText("Verification failed for fixture 1488").assertExists()
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithTag("reviewErrorList").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(1488, pending.value.size)
+            assertEquals(0, calls)
+        }
     }
 }

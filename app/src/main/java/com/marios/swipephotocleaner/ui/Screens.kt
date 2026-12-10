@@ -2434,11 +2434,15 @@ fun ReviewScreen(
             onDismissRequest = { showingErrors = false },
             title = { Text("Pending operation details") },
             text = {
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                    problemEntries.forEach { item ->
-                        Text(item.originalName, style = MaterialTheme.typography.titleSmall)
-                        Text(item.errorMessage ?: "Previous operation has not been verified.")
-                        Spacer(Modifier.height(10.dp))
+                // A failed batch may contain thousands of records. Keep
+                // the modal bounded and compose only the visible explanations.
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).testTag("reviewErrorList")) {
+                    items(problemEntries, key = { it.photoUri }) { item ->
+                        Column {
+                            Text(item.originalName, style = MaterialTheme.typography.titleSmall)
+                            Text(item.errorMessage ?: "Previous operation has not been verified.")
+                            Spacer(Modifier.height(10.dp))
+                        }
                     }
                 }
             },
