@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Swipe
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.ui.platform.LocalDensity
@@ -2114,6 +2115,8 @@ fun ReviewScreen(
                 if (filter != ReviewFilter()) Text("${queue.size} of ${wholeQueue.size}",
                     style = MaterialTheme.typography.labelMedium)
                 if (showSelection) {
+                    if (selectedRows.isEmpty() && selectableUris.isNotEmpty()) Text(
+                        "Hold and drag to select a range.", style = MaterialTheme.typography.bodySmall)
                     if (selectedRows.map { it.target to it.destinationPath }.distinct().size > 1)
                         Text("Use Filters to select one destination at a time.", style = MaterialTheme.typography.bodySmall)
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2417,6 +2420,7 @@ fun ReviewScreen(
         dismissButton = { TextButton(onClick = { confirmTrashQueue = null }) { Text("Cancel") } }) }
     if (showFilters) {
         var draft by remember(filter) { mutableStateOf(filter) }
+        var expandedSection by remember(filter) { mutableStateOf<String?>(null) }
         AlertDialog(onDismissRequest = { showFilters = false }, title = { Text("Pending filters") },
             modifier = Modifier.semantics { testTagsAsResourceId = true },
             text = {
@@ -2424,12 +2428,38 @@ fun ReviewScreen(
                     OutlinedTextField(draft.query, { draft = draft.copy(query = it) },
                         singleLine = true, label = { Text("Search pending") },
                         modifier = Modifier.fillMaxWidth().testTag("reviewSearch"))
-                    TextButton(onClick = { draft = ReviewFilter() }) { Text("Reset filters") }
+                    TextButton(onClick = { draft = ReviewFilter(); expandedSection = null }) { Text("Reset filters") }
                     @Composable fun options(title: String, values: List<Pair<String, String>>, current: String, choose: (String) -> Unit) {
-                        Text(title, style = MaterialTheme.typography.titleSmall)
-                        values.forEach { (key, label) -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(current == key, onClick = { choose(key) }); Text(label)
-                        } }
+                        val expanded = expandedSection == title
+                        TextButton(onClick = { expandedSection = if (expanded) null else title },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .testTag("reviewFilterSection:$title").semantics {
+                                    stateDescription = if (expanded) "Expanded" else "Collapsed"
+                                }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text(title, style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface)
+                                Text(values.firstOrNull { it.first == current }?.second ?: current,
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                            Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                        if (expanded) Column(Modifier.selectableGroup()) {
+                            values.forEach { (key, label) ->
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .testTag("reviewFilterOption:$title:$key")
+                                    .selectable(selected = current == key, role = Role.RadioButton, onClick = {
+                                        choose(key); expandedSection = null
+                                    }).padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    RadioButton(selected = current == key, onClick = null)
+                                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                     if (allQueues) {
                         options("Queue", listOf("all" to "All", "folder" to "Folders", "trash" to "Trash"), draft.target) {
@@ -2469,10 +2499,12 @@ fun ReviewScreen(
                 // the modal bounded and compose only the visible explanations.
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).testTag("reviewErrorList")) {
                     items(problemEntries, key = { it.photoUri }) { item ->
-                        Column {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(item.originalName, style = MaterialTheme.typography.titleSmall)
-                            Text(item.errorMessage ?: "Previous operation has not been verified.")
-                            Spacer(Modifier.height(10.dp))
+                            Text(item.errorMessage ?: "Previous operation has not been verified.",
+                                style = MaterialTheme.typography.bodySmall)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }

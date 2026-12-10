@@ -35,6 +35,8 @@ class ReviewProgressDeviceTest {
             total = 1488, processed = 1143, verified = 1143))
         val selected = mutableStateOf(pending.value.map { it.photoUri }.toSet())
         var calls = 0
+        val filter = mutableStateOf(ReviewFilter())
+        var filterApplies = 0
         compose.setContent {
             MaterialTheme {
                 ReviewScreen(path = null, isTrash = true, pending = pending.value,
@@ -44,7 +46,8 @@ class ReviewProgressDeviceTest {
                     onSetSelection = { calls++ }, onPreview = { _, _, _ -> calls++ },
                     onChangeDestination = { _, _ -> calls++ }, onRemove = { calls++ },
                     onExecute = { calls++ }, onBack = {}, busy = receipt.value.status == "running",
-                    batchReceipt = receipt.value, canExecute = { false })
+                    batchReceipt = receipt.value, canExecute = { false }, filter = filter.value,
+                    onFilter = { filter.value = it; filterApplies++ })
             }
         }
         compose.onNodeWithTag("reviewBatchProgress").assertExists()
@@ -84,6 +87,35 @@ class ReviewProgressDeviceTest {
         compose.onNodeWithText("Needs review").assertExists()
         compose.onNodeWithTag("reviewBlockedSelection").assertExists()
         compose.runOnIdle { assertEquals(0, calls) }
+
+        // The compact filter sections are disclosure only. Neither selecting
+        // a draft option nor cancelling may apply or change the selection.
+        compose.onNodeWithTag("reviewFilters").performClick()
+        compose.onNodeWithTag("reviewFilterOption:Media:photo").assertDoesNotExist()
+        compose.onNodeWithTag("reviewFilterSection:Media").performClick()
+        compose.onNodeWithTag("reviewFilterOption:Media:photo").performClick()
+        compose.runOnIdle {
+            assertEquals(ReviewFilter(), filter.value)
+            assertEquals(0, filterApplies)
+            assertEquals(setOf(pending.value.single().photoUri), selected.value)
+        }
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithTag("reviewFilters").performClick()
+        compose.onNodeWithTag("reviewFilterSection:Media").performClick()
+        compose.onNodeWithTag("reviewFilterOption:Media:photo").performClick()
+        compose.onNodeWithTag("reviewApplyFilters").performClick()
+        compose.runOnIdle {
+            assertEquals(ReviewFilter(media = "photo"), filter.value)
+            assertEquals(1, filterApplies)
+        }
+        compose.onNodeWithTag("reviewFilters").performClick()
+        compose.onNodeWithText("Reset filters").performClick()
+        compose.onNodeWithTag("reviewApplyFilters").performClick()
+        compose.runOnIdle {
+            assertEquals(ReviewFilter(), filter.value)
+            assertEquals(2, filterApplies)
+            assertEquals(0, calls)
+        }
 
         // A terminal partial batch may expose many actionable errors. Keep
         // every explanation accessible without composing the entire history.
