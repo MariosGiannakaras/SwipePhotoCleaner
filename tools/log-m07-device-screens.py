@@ -261,7 +261,8 @@ diagnostic_frames = {
                   "home-initial", "home-awaiting", "home-armed", "review-scrolled-return"),
     "connected-extra": ("pair-editor-navigation", "pair-editor-fields", "review-expanded-selected", "review-compact-confirmation", "review-select-all", "review-execute",
                         "similarity-zoom-a", "similarity-zoom-b", "similarity-identity", "comparison-confirm", "review-checked-tiles", "gallery-compare-split", "gallery-compare-back",
-                        "similarity-heatmap-back", "similarity-heatmap-home", "similarity-results-transition", "similarity-difference-state", "similarity-hold-release"),
+                        "similarity-heatmap-back", "similarity-heatmap-home", "similarity-results-transition", "similarity-difference-state", "similarity-hold-release",
+                        "date-repair-after-light", "date-repair-after-dark"),
 }
 if ALLOW_MISSING and args.shard in diagnostic_frames:
     for key in diagnostic_frames[args.shard]:
