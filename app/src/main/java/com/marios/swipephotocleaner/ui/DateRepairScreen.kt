@@ -414,7 +414,9 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
             Column(Modifier.weight(1f)) {
                 Text(photo.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                 Text(if (after && selected && proposed != null) "$proposed (simulated)" else
-                    if (proposed != null) "$before → $proposed" else before, style = MaterialTheme.typography.titleSmall)
+                    if (proposed != null) "$before → $proposed" else before,
+                    modifier = Modifier.testTag("dateRepairDisplayedDay:${photo.uri}"),
+                    style = MaterialTheme.typography.titleSmall)
                 if (manualDay != null) Text("Manual day only · time and offset not assumed", style = MaterialTheme.typography.labelSmall)
                 Text(row.reason() + (original?.let { " · ${it.source.name.replace('_', ' ').lowercase(java.util.Locale.ROOT)}" } ?: ""),
                     style = MaterialTheme.typography.labelSmall)
