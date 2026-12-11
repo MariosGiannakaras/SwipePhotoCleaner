@@ -336,9 +336,9 @@ internal fun SimilarityComparison(
                         tint = MaterialTheme.colorScheme.onBackground)
                 }
                 DropdownMenu(showInfoMenu, onDismissRequest = { showInfoMenu = false }) {
-                    DropdownMenuItem(text = { Text("A info") },
+                    CompactMenuItem(text = { Text("A info") },
                         onClick = { showInfoMenu = false; infoPhoto = current })
-                    DropdownMenuItem(text = { Text("B info") },
+                    CompactMenuItem(text = { Text("B info") },
                         onClick = { showInfoMenu = false; infoPhoto = reference })
                 }
             }
