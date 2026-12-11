@@ -14,6 +14,7 @@ import com.marios.swipephotocleaner.core.ConsentRow
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.core.MediaSafety
 import com.marios.swipephotocleaner.core.indexedDayChangedAfterMove
+import com.marios.swipephotocleaner.core.mediaStoreSecondsToMillis
 import java.time.ZoneId
 import com.marios.swipephotocleaner.core.QueuedMediaSource
 import com.marios.swipephotocleaner.core.ObservedMediaSource
@@ -107,7 +108,7 @@ class MediaOperations(
                     if (c.isNull(idx)) null else c.getLong(idx).takeIf { it >= 0L }
                 },
                 modifiedMs = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED).let { idx ->
-                    if (c.isNull(idx)) null else c.getLong(idx).takeIf { it > 0L }?.times(1000L)
+                    mediaStoreSecondsToMillis(if (c.isNull(idx)) null else c.getLong(idx))
                 },
                 generation = c.getColumnIndexOrThrow(MediaStore.MediaColumns.GENERATION_MODIFIED).let { idx ->
                     if (c.isNull(idx)) null else c.getLong(idx).takeIf { it > 0L }
