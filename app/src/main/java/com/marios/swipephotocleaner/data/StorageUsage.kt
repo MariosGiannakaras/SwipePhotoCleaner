@@ -1,8 +1,11 @@
 package com.marios.swipephotocleaner.data
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.os.StatFs
 import android.provider.MediaStore
+import android.text.format.Formatter
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -14,8 +17,20 @@ class StorageUsageReader(private val context: Context) {
         try {
             context.getExternalFilesDir(null)?.let { dir ->
                 StatFs(dir.absolutePath).let {
-                    if (it.totalBytes > 0) DiskUsage(it.totalBytes, it.availableBytes.coerceIn(0, it.totalBytes))
-                    else null
+                    if (it.totalBytes > 0) {
+                        val disk = DiskUsage(it.totalBytes, it.availableBytes.coerceIn(0, it.totalBytes))
+                        // Debug-only source evidence for the independent cold-launch harness.
+                        // Record the actual StatFs reading and Android-formatted labels, not UI state.
+                        if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                            runCatching {
+                                val free = Formatter.formatShortFileSize(context, disk.available) + " free"
+                                val used = Formatter.formatShortFileSize(context, disk.used) +
+                                    " used of " + Formatter.formatShortFileSize(context, disk.total)
+                                Log.i("SPC_LAUNCH_DISK", "total=${disk.total} available=${disk.available} free=[$free] used=[$used]")
+                            }
+                        }
+                        disk
+                    } else null
                 }
             }
         } catch (_: Exception) { null }
