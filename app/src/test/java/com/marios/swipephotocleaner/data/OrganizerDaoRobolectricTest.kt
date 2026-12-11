@@ -474,13 +474,13 @@ class OrganizerDaoRobolectricTest {
         assertTrue(dao.activeDecisionBatch("copies").isEmpty())
         assertNull(dao.keptFor(keep.photoUri))
         assertNull(dao.pendingFor(trash.photoUri))
-        dao.setFolderExcluded(keptSource, false)
+        // Independent duplicate decisions ignore Swipe rules but still reject malformed path/evidence.
         assertFalse(dao.correctDecisionSet(listOf(keep, discard), listOf(trash), emptyMap(), emptyMap(),
-            sourcePaths - discard.photoUri))
+            sourcePaths - discard.photoUri, enforceSwipeExclusions = false))
         assertFalse(dao.correctDecisionSet(listOf(keep, discard), listOf(trash), emptyMap(), emptyMap(), sourcePaths,
-            listOf(dateEvidence.copy(photoUri = discard.photoUri))))
+            listOf(dateEvidence.copy(photoUri = discard.photoUri)), enforceSwipeExclusions = false))
         assertTrue(dao.correctDecisionSet(listOf(keep, discard), listOf(trash), emptyMap(), emptyMap(), sourcePaths,
-            listOf(dateEvidence)))
+            listOf(dateEvidence), enforceSwipeExclusions = false))
         assertEquals(dateEvidence, dao.duplicateDateEvidenceFor(keep.photoUri))
         assertNull(dao.duplicateDateEvidenceFor(discard.photoUri))
         assertNotNull(dao.keptFor(keep.photoUri))
@@ -490,6 +490,7 @@ class OrganizerDaoRobolectricTest {
             dao.undoDecisionBatch("copies", copies.associate { it.id to it.identity }, emptySet()))
         assertNull(dao.keptFor(keep.photoUri))
         assertNull(dao.pendingFor(trash.photoUri))
+        dao.setFolderExcluded(keptSource, false)
 
         // Equal/unknown capture dates produce no date evidence, but an
         // overlapping pair must still have a live outside survivor per set.
@@ -502,9 +503,9 @@ class OrganizerDaoRobolectricTest {
             originalPath = keptSource)
         val allTrashEvents = listOf(event(allTrash.photoUri, "trash", allTrash), discard)
         val allTrashRows = listOf(allTrash, trash)
-        suspend fun submit(groups: List<Map<String, String>>) = dao.correctDecisionSet(
+        suspend fun submit(groups: List<Map<String, String>>, enforceSwipeExclusions: Boolean = true) = dao.correctDecisionSet(
             allTrashEvents, allTrashRows, emptyMap(), emptyMap(), sourcePaths,
-            requiredOutsideSurvivors = groups)
+            requiredOutsideSurvivors = groups, enforceSwipeExclusions = enforceSwipeExclusions)
         val before = dao.decisionSnapshot()
         assertFalse(submit(listOf(emptyMap())))
         assertFalse(submit(listOf(mapOf(trash.photoUri to trash.originalPath))))
@@ -520,7 +521,6 @@ class OrganizerDaoRobolectricTest {
         assertFalse(submit(survivors))
         assertNull(dao.pendingFor(allTrash.photoUri))
         assertNull(dao.pendingFor(trash.photoUri))
-        dao.setFolderExcluded(alternatePath, false)
         // One valid alternative is sufficient; a separate group without
         // any survivor must still fail the complete transaction.
         dao.setFolderExcluded(thirdPath, true)
@@ -528,7 +528,8 @@ class OrganizerDaoRobolectricTest {
         assertNull(dao.pendingFor(allTrash.photoUri))
         assertNull(dao.pendingFor(trash.photoUri))
         dao.setFolderExcluded(thirdPath, false)
-        assertTrue(submit(survivors))
+        assertFalse(submit(survivors))
+        assertTrue(submit(survivors, enforceSwipeExclusions = false))
         assertEquals(allTrash, dao.pendingFor(allTrash.photoUri))
         assertEquals(trash, dao.pendingFor(trash.photoUri))
         assertEquals(outside, dao.pendingFor(outside.photoUri))
