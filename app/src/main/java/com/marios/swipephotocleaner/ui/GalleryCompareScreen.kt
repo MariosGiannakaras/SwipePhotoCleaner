@@ -50,6 +50,7 @@ internal fun GalleryCompareScreen(
     var savedFolders by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val folders = remember(savedFolders) { savedFolders.toSet() }
     var noAlbumsSelected by rememberSaveable { mutableStateOf(false) }
+    var allExcept by rememberSaveable { mutableStateOf(false) }
     var showDates by remember { mutableStateOf(false) }
     var showAlbums by remember { mutableStateOf(false) }
     var compareStarted by rememberSaveable { mutableStateOf(false) }
@@ -59,11 +60,12 @@ internal fun GalleryCompareScreen(
     val rules = actions?.exclusions.orEmpty()
     val eligible = remember(photos, rules) { photos.filter { !FolderRules.isExcluded(it.path, rules) } }
     val albums = remember(eligible) { sourceAlbums(eligible, eligible) }
-    val scoped = remember(eligible, dateScope, folders, noAlbumsSelected) {
+    val albumScope = remember(folders, noAlbumsSelected, allExcept) { SortScope(folders = folders, noAlbumsSelected = noAlbumsSelected, allExcept = allExcept) }
+    val scoped = remember(eligible, dateScope, albumScope) {
         val now = Instant.now()
         val zone = ZoneId.systemDefault()
         eligible.filter {
-            !noAlbumsSelected && (folders.isEmpty() || SortScope.folderKey(it.volume, it.path) in folders) &&
+            albumScope.containsFolder(it.volume, it.path) &&
                 dateScope.matchesTime(it.captureMs, it.modifiedMs, now, zone, it.addedMs)
         }
     }
@@ -100,7 +102,7 @@ internal fun GalleryCompareScreen(
                         }
                     }
                 }
-                CompactScopeButton(if (noAlbumsSelected) "No albums selected" else if (folders.isEmpty()) "All albums"
+                CompactScopeButton(if (noAlbumsSelected) "No albums selected" else if (allExcept) "All except ${folders.size}" else if (folders.isEmpty()) "All albums"
                     else if (folders.size == 1) "1 album" else "${folders.size} albums",
                     onClick = { showAlbums = true }, modifier = Modifier.testTag("galleryCompareAlbums"))
             }
@@ -161,9 +163,10 @@ internal fun GalleryCompareScreen(
         allLabel = if (duplicates) "All media" else "All photos",
         galleryFailed = galleryFailed, onRetryGallery = onRetry,
         noAlbumsSelected = noAlbumsSelected,
-        onApply = { keys, none, _ ->
-            if (keys.toSet() != folders || none != noAlbumsSelected) session?.invalidateScope()
-            savedFolders = ArrayList(keys); noAlbumsSelected = none
+        allExcept = allExcept,
+        onApply = { keys, none, _, except ->
+            if (keys.toSet() != folders || none != noAlbumsSelected || except != allExcept) session?.invalidateScope()
+            savedFolders = ArrayList(keys); noAlbumsSelected = none; allExcept = except
             compareStarted = true; showAlbums = false; onRequestOperationNotifications()
         },
         onDismiss = { showAlbums = false }, aliases = aliases,
