@@ -434,7 +434,8 @@ class SimilarityDeviceTest {
                         By.res("exactPlanReplacement").text("Replaces existing local decisions.")), 15_000))
                 }
                 exactImpact("2 files · 2 Keep · 2 Queue trash")
-                findVisibleListNode(device, "exactPlanList", By.text("Affected files"), "Affected exact contents")
+                findVisibleListNode(device, "exactPlanList", By.res("duplicateAffectedFiles"), "Affected exact contents").click()
+                findVisibleListNode(device, "exactPlanList", By.res("duplicateFile:${firstCover.uri}"), "Actual affected exact content")
                 exactImpact("2 files · 2 Keep · 2 Queue trash")
                 capture("similarity-duplicate-priority")
                 tap("applyExactDuplicatePlan", "Save decisions")
