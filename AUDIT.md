@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D23-07 — compact Settings surfaces
+
+At parent `06e9ee91bf57f4405bf1eda9af26b297c3b0522d`, inspected current SettingsScreen and the approved compact concept. Access, Appearance and About used nested same-surface cards and padding without additional information grouping. Replaced only those wrappers with flat sections, reduced list content padding and inter-row spacing, retained selected primaryContainer/onPrimaryContainer and neutral surfaceContainerLow for unselected appearance controls. Existing adaptive 270dp/1.3 font-scale layout, 48dp minimum actions, folder identities, exclusion semantics, permission and configuration/history callbacks unchanged. Exact connector source comparison checked ordered Kotlin string literals and test tags identical, and all bytes outside SettingsScreen unchanged. No Android compile, native tests, or screenshot review performed; these remain NOT_RUN. No new media mutation, preview geometry change, CI dispatch or APK. M03 and all four open D23 families remain pending; actual large-font, light/dark and accessibility validation required.
+
 ## D23-06 — album selection and capture provenance
 
 Source revision `5add1e0ded7d08471b70f1a262afdaaed25fbe1e` compared to previous status `0000dfe8606a88f05a17b2277bba9b3208967371`: 8 ahead/0 behind, exactly 5 production and 2 test Kotlin files. SourceAlbumSheet replaces repeated selected-row borders with passive compact checkbox indicators, including indeterminate All-except, retains full album identity/counts and minimum 48dp rows, adds explicit Cancel alongside Apply, uses a remembered available-key set, and avoids adding a redundant Browse-selected descendant if a parent already includes it; an omitted inherited descendant cannot be silently re-included by Browse. The source selection policy and permanent Swipe rules are unchanged. Existing native comparison test now asserts Cancel leaves the applied All-except scope unchanged despite a cleared/search-active draft.

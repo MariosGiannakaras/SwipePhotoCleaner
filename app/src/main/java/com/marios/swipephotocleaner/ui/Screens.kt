@@ -901,11 +901,11 @@ internal fun SettingsScreen(
     val mixedBranches = remember(rules) { FolderRules.mixedExclusionBranches(rules) }
     Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         Header("Settings", onBack)
-        LazyColumn(Modifier.fillMaxSize().testTag("settingsList"), contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyColumn(Modifier.fillMaxSize().testTag("settingsList"), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Swipe exclusions", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    Text("Swipe exclusions", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     TextButton(onClick = { showPicker = true }) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp)); Text("Add folder")
@@ -946,85 +946,78 @@ internal fun SettingsScreen(
             }
             item {
                 Spacer(Modifier.height(12.dp))
-                Text("Access", style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(6.dp))
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        @Composable fun permissionHeader(title: String, action: String, onClick: () -> Unit,
-                            modifier: Modifier = Modifier) {
-                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(title, Modifier.align(Alignment.CenterVertically),
-                                    style = MaterialTheme.typography.titleSmall)
-                                TextButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp)) { Text(action) }
-                            }
+                Text("Access", style = MaterialTheme.typography.titleMedium)
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    @Composable fun permissionHeader(title: String, action: String, onClick: () -> Unit,
+                        modifier: Modifier = Modifier) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(title, Modifier.align(Alignment.CenterVertically),
+                                style = MaterialTheme.typography.titleSmall)
+                            TextButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp)) { Text(action) }
                         }
-                        permissionHeader("Photo access", "Manage access", onManageAccess)
-                        accessDescription.lines().forEach { description ->
-                            Text(description, style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (mediaManagementSupported) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            permissionHeader("Media management",
-                                if (mediaManagementGranted) "Manage media permission" else "Allow media management",
-                                onManageMedia, Modifier.testTag("manageMediaSettings"))
-                            Text(if (mediaManagementGranted) "Allowed in Android settings" else "Not allowed",
-                                Modifier.testTag("manageMediaState"), style = MaterialTheme.typography.bodyMedium)
-                            Text("Optional access to reduce repeated Android confirmations. Review and confirm your selection in the app first. Files go to system trash, never permanent deletion.",
-                                style = MaterialTheme.typography.bodySmall)
-                        }
+                    }
+                    permissionHeader("Photo access", "Manage access", onManageAccess)
+                    accessDescription.lines().forEach { description ->
+                        Text(description, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (mediaManagementSupported) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        permissionHeader("Operation notifications", "Manage notifications", onManageNotifications)
-                        Text(notificationAvailability.label, Modifier.testTag("operationNotificationState"),
+                        permissionHeader("Media management",
+                            if (mediaManagementGranted) "Manage media permission" else "Allow media management",
+                            onManageMedia, Modifier.testTag("manageMediaSettings"))
+                        Text(if (mediaManagementGranted) "Allowed in Android settings" else "Not allowed",
+                            Modifier.testTag("manageMediaState"), style = MaterialTheme.typography.bodyMedium)
+                        Text("Optional access to reduce repeated Android confirmations. Review and confirm your selection in the app first. Files go to system trash, never permanent deletion.",
                             style = MaterialTheme.typography.bodySmall)
                     }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    permissionHeader("Operation notifications", "Manage notifications", onManageNotifications)
+                    Text(notificationAvailability.label, Modifier.testTag("operationNotificationState"),
+                        style = MaterialTheme.typography.bodySmall)
                 }
             }
             item {
                 Spacer(Modifier.height(12.dp))
-                Text("Appearance", style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(6.dp))
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface)) {
-                    BoxWithConstraints(Modifier.fillMaxWidth().padding(8.dp).selectableGroup()) {
-                        val compact = maxWidth >= 270.dp && LocalDensity.current.fontScale <= 1.3f
-                        val choiceContent: @Composable (Appearance, Modifier) -> Unit = { choice, modifier ->
-                            val selected = appearance == choice
-                            Surface(modifier.heightIn(min = 48.dp)
-                                .selectable(selected = selected, role = Role.RadioButton,
-                                    onClick = { onAppearanceChange(choice) })
-                                .testTag("appearance:${choice.name}"),
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                                    else MaterialTheme.colorScheme.surface,
-                                contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                                    else MaterialTheme.colorScheme.onSurface) {
-                                Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    if (selected) {
-                                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                    }
-                                    Text(choice.label, style = MaterialTheme.typography.labelLarge)
+                Text("Appearance", style = MaterialTheme.typography.titleMedium)
+                BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
+                    val compact = maxWidth >= 270.dp && LocalDensity.current.fontScale <= 1.3f
+                    val choiceContent: @Composable (Appearance, Modifier) -> Unit = { choice, modifier ->
+                        val selected = appearance == choice
+                        Surface(modifier.heightIn(min = 48.dp)
+                            .selectable(selected = selected, role = Role.RadioButton,
+                                onClick = { onAppearanceChange(choice) })
+                            .testTag("appearance:${choice.name}"),
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurface) {
+                            Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically) {
+                                if (selected) {
+                                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
                                 }
+                                Text(choice.label, style = MaterialTheme.typography.labelLarge)
                             }
                         }
-                        if (compact) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Appearance.entries.forEach { choiceContent(it, Modifier.weight(1f)) }
-                            }
-                        } else {
-                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Appearance.entries.forEach { choiceContent(it, Modifier.fillMaxWidth()) }
-                            }
+                    }
+                    if (compact) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Appearance.entries.forEach { choiceContent(it, Modifier.weight(1f)) }
+                        }
+                    } else {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Appearance.entries.forEach { choiceContent(it, Modifier.fillMaxWidth()) }
                         }
                     }
                 }
             }
             item {
                 Spacer(Modifier.height(12.dp))
-                Text("Backup and history", style = MaterialTheme.typography.titleLarge)
+                Text("Backup and history", style = MaterialTheme.typography.titleMedium)
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(enabled = configuration != null, onClick = { configTransfer.open(); onRequestOperationNotifications() },
                         modifier = Modifier.heightIn(min = 48.dp)) {
@@ -1037,15 +1030,12 @@ internal fun SettingsScreen(
             }
             item {
                 Spacer(Modifier.height(12.dp))
-                Text("About", style = MaterialTheme.typography.titleLarge)
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Version ${installedVersion.name}", Modifier.testTag("appVersion"),
-                            style = MaterialTheme.typography.bodyMedium)
-                        Text("Build ${installedVersion.build}", Modifier.testTag("appBuild"),
-                            style = MaterialTheme.typography.bodySmall)
-                    }
+                Text("About", style = MaterialTheme.typography.titleMedium)
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Version ${installedVersion.name}", Modifier.testTag("appVersion"),
+                        style = MaterialTheme.typography.bodyMedium)
+                    Text("Build ${installedVersion.build}", Modifier.testTag("appBuild"),
+                        style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
