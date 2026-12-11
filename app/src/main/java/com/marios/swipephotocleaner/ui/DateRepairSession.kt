@@ -76,6 +76,8 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         private set
     var noAlbums by mutableStateOf(false)
         private set
+    var allExcept by mutableStateOf(false)
+        private set
     var selected by mutableStateOf(emptySet<GalleryPhoto>())
         private set
     var after by mutableStateOf(false)
@@ -132,15 +134,16 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         dateScope = DateRepairScope()
         folders = emptySet()
         noAlbums = false
+        allExcept = false
     }
 
     fun changeDates(value: DateRepairScope) {
         if (dateScope != value) { resetScan(); dateScope = value }
     }
 
-    fun changeAlbums(value: Set<String>, none: Boolean) {
-        if (folders != value || noAlbums != none) {
-            resetScan(); folders = value.toSet(); noAlbums = none
+    fun changeAlbums(value: Set<String>, none: Boolean, except: Boolean = false) {
+        if (folders != value || noAlbums != none || allExcept != except) {
+            resetScan(); folders = value.toSet(); noAlbums = none; allExcept = except
         }
     }
 
