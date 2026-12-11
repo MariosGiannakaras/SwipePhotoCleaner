@@ -482,9 +482,42 @@ class LaunchMotionTest(unittest.TestCase):
                     motion.decode_frames(root/"wrong.webm",root,expected_size=motion.CAPTURE_SIZE)
             self.assertEqual(command.call_count,1)
 
+    def test_live_disk_source_evidence(self):
+        old = ("", "4.9 GB free", "1.3 GB used of 6.2 GB", "Photos: 0 · 0 B",
+               "Videos: 0 · 0 B", "SwipePhotoCleaner", "Folder sorting",
+               "Choose one or two destination folders to start sorting.")
+        bounds = tuple((0, i, 100, i+1) for i in range(8))
+        new = old[:1] + ("4.8 GB free", "1.5 GB used of 6.2 GB") + old[3:]
+        before = motion.LaunchDisk(10, 6_240_000_000, 4_940_000_000, *old[1:3])
+        after = motion.LaunchDisk(20, 6_240_000_000, 4_760_000_000, *new[1:3])
+        self.assertTrue(motion.same_ready_home((old, bounds), (new, bounds), before, after))
+        self.assertTrue(motion.same_ready_home((new, bounds), (old, bounds),
+            motion.LaunchDisk(10, after.total, after.available, *new[1:3]),
+            motion.LaunchDisk(20, before.total, before.available, *old[1:3])))
+        for invalid in (
+            None, motion.LaunchDisk(9, after.total, after.available, *new[1:3]),
+            motion.LaunchDisk(20, after.total+1, after.available, *new[1:3]),
+            motion.LaunchDisk(20, after.total, before.available, *new[1:3]),
+            motion.LaunchDisk(20, after.total, 4_400_000_000, *new[1:3]),
+            motion.LaunchDisk(20, after.total, after.available, *old[1:3]),
+        ):
+            with self.subTest(invalid=invalid):
+                self.assertFalse(motion.same_ready_home((old, bounds), (new, bounds), before, invalid))
+        trace = (
+            "10.000 42 43 I SPC_LAUNCH_DISK: total=6240000000 available=4940000000 "
+            "free=[4.9 GB free] used=[1.3 GB used of 6.2 GB]\n"
+            "20.000 42 43 I SPC_LAUNCH_DISK: total=6240000000 available=4760000000 "
+            "free=[4.8 GB free] used=[1.5 GB used of 6.2 GB]\n"
+            "21.000 99 43 I SPC_LAUNCH_DISK: total=1 available=1 free=[x] used=[y]"
+        )
+        self.assertEqual(motion.latest_launch_disk(trace, "42"), after)
+        self.assertIsNone(motion.latest_launch_disk(trace, "123"))
+        self.assertIsNone(motion.latest_launch_disk(trace + "\n22.0 42 43 I SPC_LAUNCH_DISK: invalid", "42"))
+        self.assertIsNone(motion.latest_launch_disk(trace.replace("4760000000", "9999999999"), "42"))
+
     def test_host_recorder_cold_launch_once_and_stops(self):
         for mode in ("success", "storage-drift", "storage-rounded-free", "storage-rounded-used",
-                     "storage-rounding-252", "storage-incoherent", "storage-same-direction",
+                     "storage-rounding-252", "storage-observed-254", "storage-incoherent", "storage-same-direction",
                      "storage-total-change", "storage-large-drift", "media-change", "geometry-change",
                      "warm", "failed-start", "missing-events", "missing-brand", "baseline-fail",
                      "signature-mismatch", "semantic-fail", "stop-fail"):
@@ -502,6 +535,25 @@ class LaunchMotionTest(unittest.TestCase):
                 if args[:2] == ("shell", "pidof"):
                     return b"42"
                 if args[0] == "logcat":
+                    if "SPC_LAUNCH_DISK:I" in args:
+                        self.assertIn("--pid=42", args)
+                        read_count = sum(c[0] == "logcat" and "SPC_LAUNCH_DISK:I" in c
+                                         for c in commands)
+                        first = read_count == 1
+                        if mode == "storage-large-drift" and not first:
+                            return b""  # uncorroborated changed values must fail
+                        raw = {
+                            "storage-drift": (6_240_000_000, 4_900_000_000, 4_800_000_000),
+                            "storage-rounded-free": (6_160_000_000, 4_851_000_000, 4_849_000_000),
+                            "storage-rounded-used": (6_240_000_000, 4_891_000_000, 4_889_000_000),
+                            "storage-rounding-252": (6_240_000_000, 4_951_000_000, 4_949_000_000),
+                            "storage-observed-254": (6_240_000_000, 4_940_000_000, 4_760_000_000),
+                        }
+                        total, initial, final = raw.get(mode, (6_240_000_000, 4_940_000_000, 4_840_000_000))
+                        labels = (signature if first else endpoint)[0]
+                        return (f"{10 if first else 11}.000 42 43 I SPC_LAUNCH_DISK: "
+                                f"total={total} available={initial if first else final} "
+                                f"free=[{labels[1]}] used=[{labels[2]}]").encode()
                     if "SPC_LAUNCH_BARS:I" in args:
                         self.assertIn("--pid=42", args)
                         return (b"10.25 42 43 I SPC_LAUNCH_BARS: stage=after_remove_after_request"
@@ -529,6 +581,7 @@ class LaunchMotionTest(unittest.TestCase):
                     "storage-rounded-free": ("4.8 GB free", "1.3 GB used of 6.2 GB"),
                     "storage-rounded-used": ("4.9 GB free", "1.4 GB used of 6.2 GB"),
                     "storage-rounding-252": ("4.9 GB free", "1.3 GB used of 6.2 GB"),
+                    "storage-observed-254": ("4.8 GB free", "1.5 GB used of 6.2 GB"),
                     "storage-incoherent": ("4.8 GB free", "1.2 GB used of 6.2 GB"),
                     "storage-same-direction": ("4.8 GB free", "1.2 GB used of 6.2 GB"),
                     "storage-total-change": ("4.8 GB free", "1.4 GB used of 6.3 GB"),
@@ -559,7 +612,7 @@ class LaunchMotionTest(unittest.TestCase):
                     return ("different", signature[1]) if mode == "signature-mismatch" else signature
                 with self.subTest(mode=mode), patch.object(motion, "adb", side_effect=fake_adb), patch.object(motion.time, "sleep"), patch.object(motion, "wait_stable_native", side_effect=observe), patch.object(motion, "wait_stable_home_signature", side_effect=semantics):
                     if mode in ("success", "storage-drift", "storage-rounded-free",
-                                "storage-rounded-used", "storage-rounding-252"):
+                                "storage-rounded-used", "storage-rounding-252", "storage-observed-254"):
                         pid, events, lead, region, header_region = motion.record_launch(root / "real-test.webm", samples, recorder_clean)
                         self.assertEqual(pid, "42")
                         self.assertEqual(tuple(n for _, n in events), motion.EXPECTED)
@@ -579,6 +632,12 @@ class LaunchMotionTest(unittest.TestCase):
                         self.assertEqual(len(bar_reads), 1)
                         self.assertLess(stop_index, bar_reads[0])
                         self.assertLess(bar_reads[0], commands.index(("native","home")))
+                        disk_reads = [i for i,c in enumerate(commands)
+                                      if c[0] == "logcat" and "SPC_LAUNCH_DISK:I" in c]
+                        self.assertEqual(len(disk_reads), 2)
+                        self.assertLess(commands.index(("semantic","home")), disk_reads[0])
+                        self.assertLess(disk_reads[0], stop_index)
+                        self.assertLess(commands.index(("native","home")), disk_reads[1])
                     else:
                         with self.assertRaises(AssertionError):
                             motion.record_launch(root / "real-test.webm", samples, recorder_clean)
