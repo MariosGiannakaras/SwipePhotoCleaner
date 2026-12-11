@@ -3,6 +3,7 @@ package com.marios.swipephotocleaner.ui
 import android.content.Context
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -139,7 +140,16 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
     var refreshOutcome by mutableStateOf<DateRefreshOutcome?>(null)
         private set
 
+    // Invalidate queued UI actions even when a new album scope contains the same files.
+    var scanRevision by mutableLongStateOf(0L)
+        private set
+
+    fun cancelScan(expectedRevision: Long) {
+        if (scanRevision == expectedRevision) resetScan()
+    }
+
     fun resetScan() {
+        scanRevision++
         scan.reset()
         rescanRequest = null; rescanRestored = null
         selected = emptySet(); manualDays = emptyMap(); after = false
@@ -220,17 +230,20 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         return true
     }
 
-    fun resumeRescan(key: ScanInput, photos: List<GalleryPhoto>, revision: Int) {
+    fun resumeRescan(key: ScanInput, photos: List<GalleryPhoto>, revision: Int, expectedRevision: Long) {
+        if (scanRevision != expectedRevision) return
         val draft = rescanRequest ?: return
         if (!draft.matches(key)) { invalidateSnapshot(); return }
-        if (draft.ready(key, revision)) start(key, photos, draft)
+        if (draft.ready(key, revision)) start(key, photos, expectedRevision, draft)
     }
 
-    fun start(key: ScanInput, photos: List<GalleryPhoto>, draft: DateRescanDraft? = null) {
+    fun start(key: ScanInput, photos: List<GalleryPhoto>, expectedRevision: Long, draft: DateRescanDraft? = null) {
         // A stale native click after a confirmation or scope change must
         // not crash the screen or start an obsolete scan.
-        if (key.photos != photos.toSet() || key.dateScope != dateScope || refreshProgress != null ||
-            (draft != null && (rescanRequest !== draft || !draft.matches(key)))) return
+        if (scanRevision != expectedRevision || key.photos != photos.toSet() ||
+            key.dateScope != dateScope || refreshProgress != null || rescanRequest !== draft ||
+            (draft != null && !draft.matches(key)) ||
+            (scan.input != null && !scan.failed)) return
         val zone = key.dateZone ?: return
         refreshOutcome = null
         resetScan()

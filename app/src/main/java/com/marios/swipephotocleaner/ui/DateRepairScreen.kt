@@ -104,10 +104,11 @@ internal fun DateRepairScreen(
         ScanInput(albumPhotos.toHashSet(), originalAccess, photoAccess, videoAccess, scope, zone)
     }
     val waitingRescan = session.rescanRequest != null
-    LaunchedEffect(galleryReady, galleryRevision, key, foreground, busy, waitingRescan) {
+    val scanRevision = session.scanRevision
+    LaunchedEffect(galleryReady, galleryRevision, key, foreground, busy, waitingRescan, scanRevision) {
         if (galleryReady) {
             session.invalidateInput(key)
-            if (foreground && !busy) session.resumeRescan(key, albumPhotos, galleryRevision)
+            if (foreground && !busy) session.resumeRescan(key, albumPhotos, galleryRevision, scanRevision)
         }
     }
     var chooseDate by remember { mutableStateOf<DateScopeChoice?>(null) }
@@ -235,7 +236,7 @@ internal fun DateRepairScreen(
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("dateRepairRescanWaiting"))
                 if (galleryFailed) TextButton(onClick = onRetry) { Text("Retry gallery") }
                 else LinearProgressIndicator(Modifier.fillMaxWidth())
-                TextButton(onClick = { session.resetScan() }, modifier = Modifier.testTag("dateRepairCancelRescan")) {
+                TextButton(onClick = { session.cancelScan(scanRevision) }, modifier = Modifier.testTag("dateRepairCancelRescan")) {
                     Text("Cancel rescan")
                 }
             } else if (!galleryReady) {
@@ -253,7 +254,7 @@ internal fun DateRepairScreen(
                 if (total > 0) LinearProgressIndicator(progress = { (done.toFloat() / total).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth())
                 else LinearProgressIndicator(Modifier.fillMaxWidth())
-                TextButton(onClick = { session.resetScan() }) { Text("Cancel scan") }
+                TextButton(onClick = { session.cancelScan(scanRevision) }) { Text("Cancel scan") }
             } else if (result == null) {
                 if (session.snapshotInvalidated) Text(
                     "Gallery items or access changed. Scan again.",
@@ -268,7 +269,7 @@ internal fun DateRepairScreen(
                     style = MaterialTheme.typography.bodySmall)
                 Button(enabled = foreground && count > 0, onClick = {
                     onNotifications()
-                    session.start(key, albumPhotos)
+                    session.start(key, albumPhotos, scanRevision)
                 }, modifier = Modifier.testTag("dateRepairStart")) {
                     Text(if (failed) "Retry scan" else "Scan dates")
                 }

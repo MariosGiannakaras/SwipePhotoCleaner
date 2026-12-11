@@ -1095,6 +1095,7 @@ class SimilarityDeviceTest {
                 session.chooseManualDay(rows.last(), time.toLocalDate(), true)
                 session.showAfter(true)
                 assertFalse(session.requestRescan(scanResult.copy(), 100))
+                val oldRevision = session.scanRevision
                 assertTrue(session.requestRescan(scanResult, 100))
                 val draft = requireNotNull(session.rescanRequest)
                 assertNull(session.scan.result)
@@ -1112,7 +1113,12 @@ class SimilarityDeviceTest {
                 assertEquals(rows.map { it.photo }.toSet(), same.selected)
                 assertEquals(3, same.kept)
                 assertEquals(0, same.dropped)
-                session.resumeRescan(original, original.photos.toList(), 100)
+                val currentRevision = session.scanRevision
+                session.start(original, original.photos.toList(), oldRevision)
+                session.start(original, original.photos.toList(), currentRevision)
+                session.cancelScan(oldRevision)
+                session.resumeRescan(original, original.photos.toList(), 101, oldRevision)
+                session.resumeRescan(original, original.photos.toList(), 100, currentRevision)
                 assertSame(draft, session.rescanRequest)
                 assertNull(session.scan.input)
                 session.invalidateAccess(MediaAccess.DENIED, MediaAccess.FULL, true)
