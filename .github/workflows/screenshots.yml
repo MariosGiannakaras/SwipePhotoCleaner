@@ -227,6 +227,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/spc-visual-env"
           "$RUNNER_TEMP/spc-visual-env/bin/python" -m pip install --disable-pip-version-check Pillow==12.1.1
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-compact-visual-evidence.py
+          "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-photo-viewport.py
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-emulator-display.py
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-launch-motion.py
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-swipe-motion.py
