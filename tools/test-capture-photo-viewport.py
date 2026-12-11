@@ -44,6 +44,30 @@ class DriverTest(unittest.TestCase):
         self.assertIsNone(d.text_action(ET.fromstring('<hierarchy>'+row+row+'</hierarchy>'), 'Apply'))
         self.assertIsNone(d.tagged(ET.fromstring('<hierarchy>'+row.replace(d.APP,'android')+'</hierarchy>'), 'row'))
 
+    def test_capture_context_requires_all_exact_visible_controls(self):
+        def node(tag, label, clickable=True):
+            return (f'<node package="{d.APP}" resource-id="{tag}" text="{label}" '
+                    f'clickable="{str(clickable).lower()}" enabled="true" bounds="[0,0][100,80]"/>')
+        meta = dict(scope='Pictures/ViewportPortrait/', media_type='All',
+                    destinations=['Trash', 'Keep'])
+        rows = [node('count', '2 remaining · 4 KB', False),
+                node('sortSourceAlbums', 'ViewportPortrait'),
+                node('sortMediaTypeFilter', 'All'),
+                node('sortLeftDestination', 'Trash', False),
+                node('sortRightDestination', 'Keep', False)]
+        def context(values):
+            return d.observed_context(ET.fromstring('<hierarchy>'+''.join(values)+'</hierarchy>'), meta, 2)
+        original = context(rows)
+        self.assertIsNotNone(original)
+        for i in range(len(rows)):
+            self.assertIsNone(context(rows[:i]+rows[i+1:]))
+        self.assertIsNone(context(rows+[rows[0]]))
+        for old, new in (('2 remaining', '1 remaining'), ('ViewportPortrait', 'ViewportSquare'),
+                         ('text="All"', 'text="Photos"'), ('text="Keep"', 'text="Trash"')):
+            self.assertIsNone(context([row.replace(old, new) for row in rows]))
+        self.assertNotEqual(original, context([row.replace('4 KB', '5 KB') for row in rows]))
+        self.assertNotEqual(original, context([row.replace('[100,80]', '[90,80]') for row in rows]))
+
     def test_package_identity_fails_on_ambiguity(self):
         with patch.object(d, 'shell', return_value='versionCode=19 minSdk=30\nversionName=0.1.18'):
             self.assertEqual(d.package_version(), (19, '0.1.18'))

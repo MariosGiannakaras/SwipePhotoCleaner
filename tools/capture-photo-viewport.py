@@ -252,6 +252,21 @@ def cases():
         yield density, font, night, mode, media, shape
 
 
+def observed_context(root, meta, expected_count):
+    """Bind the capture to the exact visible source, mode and count."""
+    count_prefix = f'{expected_count} remaining · '
+    counts = [n for n in root.iter('node') if n.get('package') == APP
+              and n.get('text', '').startswith(count_prefix)]
+    scope = tagged(root, 'sortSourceAlbums', meta['scope'].rstrip('/').split('/')[-1])
+    media = tagged(root, 'sortMediaTypeFilter', meta['media_type'])
+    directions = [tagged(root, 'sort' + side + 'Destination', name, clickable=False)
+                  for side, name in zip(('Left', 'Right'), meta['destinations'])]
+    if len(counts) != 1 or scope is None or media is None or not all(n is not None for n in directions):
+        return None
+    return (counts[0].get('text'), bounds(scope), bounds(media),
+            *(bounds(n) for n in directions))
+
+
 def observe(meta, video_uri, expected_count):
     deadline = time.monotonic() + 40
     previous = None
@@ -261,17 +276,15 @@ def observe(meta, video_uri, expected_count):
     while time.monotonic() < deadline:
         xml, root = hierarchy()
         # The mixed scope really contains a second, foreign-owned video.
-        count_ready = any(n.get('package') == APP and n.get('text', '').startswith(f'{expected_count} remaining · ') for n in root.iter('node'))
+        context = observed_context(root, meta, expected_count)
         node = tagged(root, tag, clickable=False)
-        if node is None and video_uri and not browsed and count_ready:
+        if node is None and video_uri and not browsed and context is not None:
             video = tagged(root, 'sortPhoto:' + video_uri, clickable=False)
             if video is not None:
                 l, t, r, b = bounds(video)
                 shell('input', 'swipe', str((l+r)//2), str(t+(b-t)*3//4), str((l+r)//2), str(t+(b-t)//4), '350')
                 browsed = True
-        directions = [tagged(root, 'sort' + side + 'Destination', name, clickable=False)
-                      for side, name in zip(('Left', 'Right'), meta['destinations'])]
-        if node is not None and count_ready and all(n is not None for n in directions):
+        if node is not None and context is not None:
             raw = adb('exec-out', 'screencap', '-p')
             require(len(raw) <= 16_000_000, 'Oversize capture')
             try:
@@ -283,8 +296,10 @@ def observe(meta, video_uri, expected_count):
                     chrome = frame.convert('RGB').crop((0, 0, frame.width, box[1]))
                     require(v.color_mask(chrome, background, tolerance=2).histogram()[255] >= chrome.width * 4, 'Expected theme background not observed')
                 _, after = hierarchy()
-                require(tagged(after, tag, clickable=False) is not None and bounds(tagged(after, tag, clickable=False)) == bounds(node), 'Viewport changed during capture')
-                signature = (bounds(node), measurement['stage'], measurement['image'])
+                after_node = tagged(after, tag, clickable=False)
+                require(after_node is not None and bounds(after_node) == bounds(node), 'Viewport changed during capture')
+                require(observed_context(after, meta, expected_count) == context, 'Scope, filter, count or destinations changed during capture')
+                signature = (context, bounds(node), measurement['stage'], measurement['image'])
                 if previous == signature:
                     return xml, raw
                 previous = signature
