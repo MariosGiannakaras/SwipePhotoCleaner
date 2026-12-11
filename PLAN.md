@@ -1,5 +1,9 @@
 # SwipePhotoCleaner
 
+## 2026-12-11 — Native gesture-bar transition residual
+
+Following the explicit two-option decision request, the user replied “Συνέχισε”; interpret this in context as selecting the recommended retention of the approved navy splash, light/dark palette and transparent system-controlled gesture navigation, rather than authorizing a redesign. Accept only the observed #247 transient as a documented platform residual (nine 30fps samples below 3:1, worst 1.0609, settled 5.5963). Do not label LOW as PASS, modify thresholds, hide system bars, add delays, or waive app-owned contrast, accessibility, independent audit or release requirements. Reopen if persistent, expanded, or app-owned failure is established. Physical Samsung behavior remains unverified.
+
 ## 2026-12-11 — Date Repair preview-only release fallback
 
 After the M10 decision was presented (retain unverified active correction and hold, or temporarily disable active correction while preserving Date Repair preview), the user requested continuation. Interpret this as proceeding with the recommended conservative fallback under issue #1's existing supported-only correction rule. Keep all scans, date/album scope, evidence, selection/manual day and Before/After simulation, and existing move/duplicate integrity checks. Use one fixed release capability, not a setting: no index-refresh action or approval in the UI, explicit ViewModel and engine refusal before reservation/provider activity. Keep the dormant implementation and issue #1 open; enabling active correction requires actual supported positive native evidence including original-byte preservation and a new audit. This does not claim Samsung Gallery correction or waive the remaining release gates. Revalidate exact changed source before packaging.
