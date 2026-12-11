@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import com.marios.swipephotocleaner.core.MediaKind
+import com.marios.swipephotocleaner.core.effectiveGalleryDate
+import com.marios.swipephotocleaner.core.mediaStoreSecondsToMillis
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -31,7 +33,7 @@ data class GalleryPhoto(
     val databaseVersion: String? = null,
     val addedGeneration: Long? = null
 ) {
-    val chronologicalMs: Long get() = captureMs ?: modifiedMs ?: 0L
+    val chronologicalMs: Long get() = effectiveGalleryDate(captureMs, modifiedMs) ?: 0L
 }
 
 enum class MediaAccess { FULL, LIMITED, DENIED }
@@ -101,7 +103,7 @@ class MediaCatalog(private val context: Context,
             MediaStore.MediaColumns.DATE_TAKEN, MediaStore.MediaColumns.DATE_MODIFIED,
             MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.GENERATION_MODIFIED,
             MediaStore.MediaColumns.IS_TRASHED, MediaStore.MediaColumns.IS_PENDING,
-            MediaStore.MediaColumns.GENERATION_ADDED) +
+            MediaStore.MediaColumns.GENERATION_ADDED, MediaStore.MediaColumns.DATE_ADDED) +
             if (photo.kind == MediaKind.VIDEO) arrayOf(MediaStore.Video.Media.DURATION) else emptyArray()
         context.contentResolver.query(photo.uri, fields, null, null, null)?.use { cursor ->
             if (!cursor.moveToFirst()) return@use false
@@ -109,13 +111,14 @@ class MediaCatalog(private val context: Context,
             !cursor.isNull(0) && cursor.getLong(0) == photo.id && cursor.getString(1) == photo.volume &&
                 cursor.getString(2) == photo.path && cursor.getString(3) == photo.name &&
                 value(4)?.takeIf { it > 0L } == photo.captureMs &&
-                value(5)?.times(1000L) == photo.modifiedMs &&
+                mediaStoreSecondsToMillis(value(5)) == photo.modifiedMs &&
                 cursor.getLong(6) == photo.size &&
                 (value(6)?.let { it >= 0L } == true) == photo.sizeKnown &&
                 value(7)?.takeIf { it > 0L } == photo.generation &&
                 value(8) == 0L && value(9) == 0L &&
                 value(10)?.takeIf { it > 0L } == photo.addedGeneration &&
-                (photo.kind != MediaKind.VIDEO || value(11)?.takeIf { it > 0L } == photo.durationMs) &&
+                mediaStoreSecondsToMillis(value(11)) == photo.addedMs &&
+                (photo.kind != MediaKind.VIDEO || value(12)?.takeIf { it > 0L } == photo.durationMs) &&
                 !cursor.moveToNext() && versionFor(photo.volume) == photo.databaseVersion
         } ?: false
     }
@@ -179,7 +182,7 @@ class MediaCatalog(private val context: Context,
                 val path = cursor.getString(folderCol) ?: continue
                 val name = cursor.getString(nameCol) ?: continue
                 val taken = if (cursor.isNull(takenCol)) null else cursor.getLong(takenCol).takeIf { it > 0L }
-                val modified = if (cursor.isNull(modifiedCol)) null else cursor.getLong(modifiedCol) * 1000L
+                val modified = mediaStoreSecondsToMillis(if (cursor.isNull(modifiedCol)) null else cursor.getLong(modifiedCol))
                 result += GalleryPhoto(
                     id = id,
                     uri = uri,
@@ -196,7 +199,7 @@ class MediaCatalog(private val context: Context,
                         cursor.getLong(durationCol).takeIf { it > 0L } else null,
                     sizeKnown = !cursor.isNull(sizeCol) && cursor.getLong(sizeCol) >= 0L,
                     addedMs = if (addedCol >= 0 && !cursor.isNull(addedCol))
-                        cursor.getLong(addedCol).takeIf { it > 0L }?.times(1000L) else null,
+                        mediaStoreSecondsToMillis(cursor.getLong(addedCol)) else null,
                     databaseVersion = version,
                     addedGeneration = if (addedGenerationCol >= 0 && !cursor.isNull(addedGenerationCol))
                         cursor.getLong(addedGenerationCol).takeIf { it > 0L } else null
