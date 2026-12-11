@@ -98,6 +98,64 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
                     throw failure
                 }
             }
+            "createViewport" -> {
+                // Three fixed synthetic shapes, same bytes for both app builds.
+                // Corner marks independently distinguish fit from a zoomed crop.
+                val (width, height) = when (arg) {
+                    "portrait" -> 400 to 600
+                    "landscape" -> 600 to 400
+                    "square" -> 400 to 400
+                    else -> throw IllegalArgumentException("Unknown viewport fixture shape")
+                }
+                val path = "Pictures/SPCViewport_$arg/"
+                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                val bytes = try {
+                    bitmap.eraseColor(Color.rgb(228, 24, 183))
+                    val canvas = android.graphics.Canvas(bitmap)
+                    val paint = android.graphics.Paint().apply { isAntiAlias = false }
+                    fun mark(color: Int, x: Float, y: Float) {
+                        paint.color = color
+                        canvas.drawRect(x * width, y * height,
+                            (x + .12f) * width, (y + .12f) * height, paint)
+                    }
+                    mark(Color.rgb(20, 210, 65), .08f, .08f)
+                    mark(Color.rgb(28, 55, 225), .80f, .08f)
+                    mark(Color.rgb(244, 206, 25), .08f, .80f)
+                    mark(Color.rgb(30, 220, 225), .80f, .80f)
+                    java.io.ByteArrayOutputStream().use { out ->
+                        check(bitmap.compress(Bitmap.CompressFormat.JPEG, 100, out))
+                        out.toByteArray()
+                    }
+                } finally { bitmap.recycle() }
+                val uri = requireNotNull(resolver.insert(
+                    MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                    ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, "spc_viewport_$arg.jpg")
+                        put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, path)
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }))
+                try {
+                    requireNotNull(resolver.openOutputStream(uri, "w")).use { it.write(bytes) }
+                    check(resolver.update(uri, ContentValues().apply {
+                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    }, null, null) == 1)
+                    val actual = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+                    check(actual.contentEquals(bytes))
+                    Bundle().apply {
+                        putString("uri", uri.toString())
+                        putString("path", path)
+                        putInt("width", width)
+                        putInt("height", height)
+                        putString("pattern", "corners-v1")
+                        putString("sha256", MessageDigest.getInstance("SHA-256").digest(actual)
+                            .joinToString("") { "%02x".format(it) })
+                    }
+                } catch (failure: Exception) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    throw failure
+                }
+            }
             "createVideo" -> {
                 val uri = requireNotNull(resolver.insert(
                     MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),

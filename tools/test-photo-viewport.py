@@ -48,9 +48,29 @@ class ViewportTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 v.measure(image, (0, 100, 400, 700), (200, 200))
 
+    def test_pattern_rejects_zoom_crop_even_when_stage_aspect_matches(self):
+        bounds = (0, 100, 400, 700)
+        def patterned(zoom):
+            image = Image.new("RGB", (400, 800), (12, 12, 12))
+            fixture = Image.new("RGB", (400, 600), v.COLOR)
+            draw = ImageDraw.Draw(fixture)
+            for color, relative in v.MARKS:
+                x1, y1, x2, y2 = relative
+                draw.rectangle((int(x1*400), int(y1*600), int(x2*400)-1, int(y2*600)-1), fill=color)
+            if zoom:
+                fixture = fixture.crop((40, 60, 360, 540)).resize((400, 600))
+            image.paste(fixture, (0, 100))
+            raw = BytesIO()
+            image.save(raw, format="PNG")
+            raw.seek(0)
+            return Image.open(raw)
+        self.assertEqual([400, 600], v.measure(patterned(False), bounds, (200, 300), patterned=True)["image"])
+        with self.assertRaises(ValueError):
+            v.measure(patterned(True), bounds, (200, 300), patterned=True)
+
     def test_candidate_cannot_shrink_or_use_unmatched_settings(self):
         before = dict.fromkeys(v.MATCH_KEYS, "same")
-        before.update(version=19, fixture_sha256="a" * 64, display=[400, 800],
+        before.update(version=19, fixture_sha256="a" * 64, pattern="corners-v1", display=[400, 800],
                       stage=[400, 600], image=[400, 400])
         after = dict(before, version=20, stage=[400, 610])
         v.compare(before, after)
