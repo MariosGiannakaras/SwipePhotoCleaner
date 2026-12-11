@@ -557,9 +557,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             try {
-                // A folder rule is part of the approval boundary for Compare,
-                // Duplicates and Date Repair. Do not edit it concurrently with
-                // a validated source set or an outstanding Android scan.
+                // A folder rule is part of the Swipe approval boundary.
+                // Serialize edits with local decisions and provider operations.
                 queueLock.withLock {
                     if (_working.value) report("Wait for the current media operation to finish.")
                     else dao.setFolderExcluded(normalized, excluded)
@@ -840,7 +839,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun comparisonAction(photos: List<GalleryPhoto>, action: String, destination: String?,
                          permissionRevision: Int, expectedPending: Map<String, PendingDecision>,
-                         expectedReviews: Map<String, DecisionEvent>, onResult: (Boolean) -> Unit) {
+                         expectedReviews: Map<String, DecisionEvent>, onResult: (Boolean) -> Unit,
+                         enforceSwipeExclusions: Boolean = true) {
         val path = destination?.let(FolderRules::normalize)
         if (photos.isEmpty() || action !in listOf("keep", "defer", "trash", "folder") ||
             photos.map { it.uri }.distinct().size != photos.size ||
@@ -858,7 +858,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         if (_working.value || photos.any { it.uri.toString() in MediaBatchRuntime.awaitingConsent.value } || photos.any {
                             it.kind != MediaKind.PHOTO || !snapshot.contains(it) || !it.hasDecisionIdentity() ||
                                 (action in listOf("folder", "trash") && !it.hasQueueIdentity()) ||
-                                FolderRules.isExcluded(it.path, rules) ||
+                                (enforceSwipeExclusions && FolderRules.isExcluded(it.path, rules)) ||
                                 expectedPending[it.uri.toString()]?.matchesSource(it) == false
                         } || !isGalleryPhotoCurrent(photos.first(), permissionRevision) ||
                             photos.any { !verifyDecisionSource(it, permissionRevision) } ||
@@ -869,7 +869,9 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                             val (events, items) = photos.map {
                                 buildLocalDecision(it, action, path, null, null)
                             }.unzip()
-                            dao.correctDecisionSet(events, items.filterNotNull(), expectedPending, expectedReviews)
+                            dao.correctDecisionSet(events, items.filterNotNull(), expectedPending, expectedReviews,
+                                includedSourcePaths = photos.associate { it.uri.toString() to it.path },
+                                enforceSwipeExclusions = enforceSwipeExclusions)
                         }
                     }
                 }
@@ -885,10 +887,11 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     fun decideDuplicateFolders(pair: com.marios.swipephotocleaner.data.DuplicateFolderPair,
         keepFirst: Boolean, keepSecond: Boolean, permissionRevision: Int,
         expectedPending: Map<String, PendingDecision>, expectedReviews: Map<String, DecisionEvent>,
-        onResult: (Boolean) -> Unit) {
+        onResult: (Boolean) -> Unit, enforceSwipeExclusions: Boolean = true) {
         val proposed = pair.decisions(keepFirst, keepSecond)
         saveDuplicateDecisions(proposed, permissionRevision,
-            expectedPending, expectedReviews, onResult, pair = pair) { resolver ->
+            expectedPending, expectedReviews, onResult, pair = pair,
+            enforceSwipeExclusions = enforceSwipeExclusions) { resolver ->
             com.marios.swipephotocleaner.data.verifiedDuplicateSets(resolver, pair)
         }
     }
@@ -896,7 +899,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     /** File/priority choices must retain at least one original in each touched set. */
     fun decideExactDuplicates(plan: com.marios.swipephotocleaner.data.DuplicateKeepPlan,
         permissionRevision: Int, expectedPending: Map<String, PendingDecision>,
-        expectedReviews: Map<String, DecisionEvent>, onResult: (Boolean) -> Unit) {
+        expectedReviews: Map<String, DecisionEvent>, onResult: (Boolean) -> Unit,
+        enforceSwipeExclusions: Boolean = true) {
         val frozen = try {
             com.marios.swipephotocleaner.data.DuplicateKeepPlan(
                 plan.sets.map { com.marios.swipephotocleaner.data.ExactDuplicateSet(it.copies.toList()) },
@@ -907,7 +911,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         saveDuplicateDecisions(frozen.decisions, permissionRevision, expectedPending, expectedReviews,
-            onResult) { resolver ->
+            onResult, enforceSwipeExclusions = enforceSwipeExclusions) { resolver ->
             com.marios.swipephotocleaner.data.verifiedExactDuplicatePlan(resolver, frozen)
         }
     }
@@ -917,6 +921,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         expectedPending: Map<String, PendingDecision>, expectedReviews: Map<String, DecisionEvent>,
         onResult: (Boolean) -> Unit,
         pair: com.marios.swipephotocleaner.data.DuplicateFolderPair? = null,
+        enforceSwipeExclusions: Boolean,
         verifyBytes: suspend (android.content.ContentResolver) -> List<com.marios.swipephotocleaner.data.VerifiedOriginalSet>?) {
         viewModelScope.launch {
             val saved = notifiedOperation(getApplication<Application>(), "Verifying duplicate decisions", ::localOperationResult) {
@@ -934,7 +939,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         for (photo in outside) {
                             val row = dao.pendingFor(photo.uri.toString())
                             if (row == null && photo.uri.toString() !in MediaBatchRuntime.awaitingConsent.value &&
-                                !FolderRules.isExcluded(photo.path, rules) &&
+                                (!enforceSwipeExclusions || !FolderRules.isExcluded(photo.path, rules)) &&
                                 verifyDecisionSource(photo, permissionRevision)) usableOutside += photo
                         }
                         var verified: List<com.marios.swipephotocleaner.data.VerifiedOriginalSet>? = null
@@ -945,7 +950,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                                 !it.hasDecisionIdentity() ||
                                     (decisions[it] == "trash" && !it.hasQueueIdentity()) ||
                                     it.uri.toString() in MediaBatchRuntime.awaitingConsent.value ||
-                                    FolderRules.isExcluded(it.path, rules) ||
+                                    (enforceSwipeExclusions && FolderRules.isExcluded(it.path, rules)) ||
                                     expectedPending[it.uri.toString()]?.matchesSource(it) == false ||
                                     !verifyDecisionSource(it, permissionRevision)
                             } || verifyBytes(context.contentResolver).also { verified = it } == null ||
@@ -979,7 +984,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                             dao.correctDecisionSet(events, items.filterNotNull(), expectedPending, expectedReviews,
                                 photos.associate { it.uri.toString() to it.path }, dateEvidence,
                                 usableOutside.filter { it.uri.toString() in evidenceUris }
-                                    .associate { it.uri.toString() to it.path }, requiredOutsideSurvivors)
+                                     .associate { it.uri.toString() to it.path }, requiredOutsideSurvivors,
+                                enforceSwipeExclusions = enforceSwipeExclusions)
                         }
                     }
                 }
@@ -1343,8 +1349,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                                 _storageFaults.value.isEmpty() && ZoneId.systemDefault() == zone &&
                                 isGalleryPhotoCurrent(photo, revision)
                             if (!live()) break
-                            val conflict = dao.hasDateRefreshConflict(photo.uri.toString(), photo.id, photo.volume) ||
-                                FolderRules.isExcluded(photo.path, dao.allExclusions().asFolderRules())
+                            val conflict = dao.hasDateRefreshConflict(photo.uri.toString(), photo.id, photo.volume)
                             inFlight = photo
                             val result = if (conflict) IndexRefreshResult.STALE_OR_UNAVAILABLE
                                 else engine.refresh(row, zone, indexOwner = id, stillApproved = ::live)
