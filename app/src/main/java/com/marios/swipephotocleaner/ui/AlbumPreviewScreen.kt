@@ -12,7 +12,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -114,7 +113,7 @@ fun AlbumPreviewScreen(
                             DropdownMenu(menu, onDismissRequest = { menu = false }) {
                                 listOf("keep" to "Keep", "trash" to "Queue trash", "folder" to "Change folder",
                                     "remove" to "Undo decision").filter { (key, _) -> key != "trash" || currentRow.target != "trash" }.forEach { (key, label) ->
-                                    DropdownMenuItem(text = { Text(label) }, modifier = Modifier.testTag("previewDecision:$key").semantics { testTagsAsResourceId = true }, enabled = galleryReady && !busy && !pager.isScrollInProgress,
+                                    CompactMenuItem(text = { Text(label) }, modifier = Modifier.testTag("previewDecision:$key").semantics { testTagsAsResourceId = true }, enabled = galleryReady && !busy && !pager.isScrollInProgress,
                                         onClick = {
                                             menu = false
                                             latestOnPageChanged(currentRow.photoUri, pager.currentPage)
