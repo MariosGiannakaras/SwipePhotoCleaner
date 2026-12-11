@@ -30,7 +30,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -80,10 +79,6 @@ class MainActivity : ComponentActivity() {
     // removal as well as on Compose updates, rather than waiting one frame.
     private var composedDarkTheme: Boolean? = null
     private val launchHandler = Handler(Looper.getMainLooper())
-    // Only the already reserved system-bar insets receive a temporary
-    // polarity-neutral backing. No content/permission/input delay.
-    private var launchBarHandoff by mutableStateOf(false)
-    private val endLaunchBarHandoff = Runnable { clearLaunchBarHandoff() }
     private var launchBarTraceFrame: Choreographer.FrameCallback? = null
     private var launchBarFirstTheme = true
     private val skipMissingSplash = Runnable {
@@ -91,7 +86,6 @@ class MainActivity : ComponentActivity() {
         // platform never transfers a splash. Never start a competing clock.
         if (launchPresentation == LaunchPresentation.WAITING_FOR_CALLBACK) {
             launchPresentation = LaunchPresentation.SKIP
-            clearLaunchBarHandoff()
             refreshLaunchSystemBars()
             // Keep the listener for an already-in-flight transfer; it will
             // remove any late splash immediately, without starting motion.
@@ -113,7 +107,6 @@ class MainActivity : ComponentActivity() {
         activityCreated = true
         launchPresentation = initialLaunchPresentation(animate,
             Build.VERSION.SDK_INT >= 31, firstLauncherEntry)
-        launchBarHandoff = launchPresentation.nativeSplashOwnsSystemBars
         if (launchPresentation == LaunchPresentation.WAITING_FOR_CALLBACK && Build.VERSION.SDK_INT >= 31) {
             splashScreen.setOnExitAnimationListener { splash ->
                 launchHandler.removeCallbacks(skipMissingSplash)
@@ -121,7 +114,6 @@ class MainActivity : ComponentActivity() {
                 // may start Home; a late callback after SKIP simply removes.
                 if (launchPresentation != LaunchPresentation.WAITING_FOR_CALLBACK) {
                     splash.remove()
-                    clearLaunchBarHandoff()
                     refreshLaunchSystemBars()
                 } else {
                     launchPresentation = LaunchPresentation.EXITING
@@ -140,16 +132,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            SwipePhotoCleanerRoot(launchPresentation = launchPresentation,
-                launchBarHandoff = launchBarHandoff)
-        }
-    }
-
-    private fun clearLaunchBarHandoff() {
-        launchHandler.removeCallbacks(endLaunchBarHandoff)
-        if (launchBarHandoff) {
-            launchBarHandoff = false
-            traceLaunchBars("handoff_backing_cleared")
+            SwipePhotoCleanerRoot(launchPresentation = launchPresentation)
         }
     }
 
@@ -172,7 +155,7 @@ class MainActivity : ComponentActivity() {
         val decor = window.decorView
         android.util.Log.i("SPC_LAUNCH_BARS",
             "stage=$stage phase=$launchPresentation darkTheme=$theme requestedDark=$requested " +
-                "backingActive=$launchBarHandoff appearance=${controller?.systemBarsAppearance ?: -1} " +
+                "appearance=${controller?.systemBarsAppearance ?: -1} " +
                 "legacy=${decor.systemUiVisibility} attached=${decor.isAttachedToWindow} " +
                 "focused=${decor.hasWindowFocus()} frameNanos=$frameNanos nowNanos=${System.nanoTime()}")
     }
@@ -230,7 +213,6 @@ class MainActivity : ComponentActivity() {
         if (isFinishing || isDestroyed || !ValueAnimator.areAnimatorsEnabled()) {
             splash.remove()
             launchPresentation = LaunchPresentation.SKIP
-            clearLaunchBarHandoff()
             refreshLaunchSystemBars()
             return
         }
@@ -267,15 +249,11 @@ class MainActivity : ComponentActivity() {
                 // callback, without waiting for the next Compose SideEffect.
                 refreshLaunchSystemBars()
                 traceLaunchBars("after_remove_after_request")
-                if (launchPresentation == LaunchPresentation.READY) {
-                    // #240: the app request was already dark (appearance 24)
-                    // while the first rendered light Home still had white
-                    // glyphs. Do not shift the native ownership or Home clock.
-                    // Keep the neutral backing during a bounded handoff only.
-                    launchHandler.removeCallbacks(endLaunchBarHandoff)
-                    launchHandler.postDelayed(endLaunchBarHandoff, OrganizerMotion.LAUNCH_BAR_HANDOFF_MS)
-                    traceLaunchBarFrames()
-                } else clearLaunchBarHandoff()
+                // Gesture-handle tint is sampled/animated by SystemUI. #245
+                // and #246 show that a delayed inset backing only postpones
+                // the low-contrast transition. Keep normal theme chrome and
+                // observe the real native handoff, without a second UI clock.
+                if (launchPresentation == LaunchPresentation.READY) traceLaunchBarFrames()
             }
         }
         finishSplashExit = finish
@@ -323,7 +301,6 @@ class MainActivity : ComponentActivity() {
         // Interrupted or restored launches must not retain an overlay or replay motion.
         launchHandler.removeCallbacks(skipMissingSplash)
         launchPresentation = LaunchPresentation.SKIP
-        clearLaunchBarHandoff()
         stopLaunchBarTrace()
         finishSplashExit?.invoke()
         if (Build.VERSION.SDK_INT >= 31) splashScreen.clearOnExitAnimationListener()
@@ -333,7 +310,6 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         launchHandler.removeCallbacks(skipMissingSplash)
         launchPresentation = LaunchPresentation.SKIP
-        clearLaunchBarHandoff()
         stopLaunchBarTrace()
         finishSplashExit?.invoke()
         if (Build.VERSION.SDK_INT >= 31) splashScreen.clearOnExitAnimationListener()
@@ -343,9 +319,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 internal fun SwipePhotoCleanerRoot(vm: OrganizerViewModel = viewModel(),
-                                   launchPresentation: LaunchPresentation = LaunchPresentation.READY,
-                                   launchBarHandoff: Boolean = false) {
-    TransientCompareState { holder -> SwipePhotoCleanerContent(vm, holder, launchPresentation, launchBarHandoff) }
+                                   launchPresentation: LaunchPresentation = LaunchPresentation.READY) {
+    TransientCompareState { holder -> SwipePhotoCleanerContent(vm, holder, launchPresentation) }
 }
 
 internal const val COMPARE_STATE_KEY = "compare"
@@ -367,7 +342,7 @@ internal fun TransientCompareState(content: @Composable (SaveableStateHolder) ->
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder: SaveableStateHolder,
-                                   launchPresentation: LaunchPresentation, launchBarHandoff: Boolean) {
+                                   launchPresentation: LaunchPresentation) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     val appearance = vm.appearance
@@ -814,18 +789,12 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     }
 
     OrganizerTheme(appearance) {
-        val handoffBacking = launchSystemBarsUseHandoffBacking(darkTheme, launchBarHandoff)
-        val background = MaterialTheme.colorScheme.background
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = if (handoffBacking) OrganizerLaunchHandoffBars else background,
+            color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground
         ) {
-            // Paint the ordinary app background INSIDE the already-reserved
-            // safe drawing area. Only exposed system insets can show the
-            // neutral launch backing; no new spacing, overlay or touch gate.
-            Column(Modifier.fillMaxSize().safeDrawingPadding()
-                .then(if (handoffBacking) Modifier.background(background) else Modifier)) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
               Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 if (showAccessGate) {
                     GalleryAccessGate(

@@ -47,12 +47,13 @@ class OrganizerMotionTest {
             assertEquals(!covered, launchSystemBarsUseDarkIcons(false, phase))
             assertEquals(false, launchSystemBarsUseDarkIcons(true, phase))
         }
-        for (dark in listOf(false, true)) for (active in listOf(false, true))
-            assertEquals(!dark && active, launchSystemBarsUseHandoffBacking(dark, active))
-        val backing = OrganizerLaunchHandoffBars.luminance()
-        assertTrue("Nominal white glyph contrast", 1.05f / (backing + .05f) >= 4.5f)
-        assertTrue("Nominal black glyph contrast", (backing + .05f) / .05f >= 4.5f)
-        assertEquals(1500L, OrganizerMotion.LAUNCH_BAR_HANDOFF_MS)
+        // Check the actual settled theme backdrops, not the removed timer
+        // or a nominal two-polarity neutral color. SystemUI's dynamic gesture
+        // tint transition is measured separately from these solid pairs.
+        val light = OrganizerLightColors.background.luminance()
+        val dark = OrganizerDarkColors.background.luminance()
+        assertTrue("Nominal settled light backdrop contrast", (light + .05f) / .05f >= 4.5f)
+        assertTrue("Nominal settled dark backdrop contrast", 1.05f / (dark + .05f) >= 4.5f)
         assertEquals(1700L, OrganizerMotion.SPLASH_ICON_MS)
         assertEquals(300, OrganizerMotion.SPLASH_EXIT_MS)
         assertEquals(2000L, OrganizerMotion.SPLASH_ICON_MS + OrganizerMotion.SPLASH_EXIT_MS)
