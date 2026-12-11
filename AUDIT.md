@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D22-V237-01-ACCEPTED — Phase 2 reconciliation
+
+The user replied “Συνέχισε” directly after the recommended-versus-redesign decision request; interpret as selecting the recommended narrowly documented native residual, as recorded in PLAN.md 48da039. V237-01 remains measured LOW, worst 1.0609, nine samples below 3:1, independent settled 5.5509. No change to production source, diagnostic, thresholds or approved design. Treat only this transient as accepted, not a measured contrast PASS or blanket accessibility sign-off. Reopen for persistent, expanded or app-owned failure. All 181 captures reviewed and 292 functional tests PASS on #247; M08 visual reconciliation complete under this scope decision. Phase 3 fresh whole-app audit remains PENDING; no signed APK or new CI. Historical blocker count and release directives remain pending full independent reconciliation, not a final sign-off.
+
 ## D22-V237-01-DECISION — native gesture handle residual, release decision required
 
 Reviewed exact #247 `5a78814ce99632c2b779e6d47facd831381d51cd` MainActivity.kt lines 102–146, 191–209, 211–317, 624–639, OrganizerMotion.kt launch policy, OrganizerTheme.kt palettes, and `tools/verify-launch-motion.py` native-width diagnostic; main comparison before this entry: only AUDIT/STATUS changed (4 ahead, 0 behind). Actual motion job 149642704489 re-read: PID 4961 before/remove appearance=0, after-remove-after-request READY/darkTheme=false/requestedDark=true/appearance=24 in same callback; native and video settled ratio 5.5509/5.5963, 121 observations, unknown=[], nine samples 223..231 below 3 and 4.5, worst 1.0609, same RGB background (242,241,246) while handle changes (253,253,253) -> (235,235,235) -> (96,96,96). This is a genuine observed system-handle visibility limitation, not failure of app-authored controls or evidence of missed touch input. #245/#246 900/1500ms gray backing merely shifted the transient; #247 eliminates that extra band/clock. No independent proof of the exact API37.2 compositor code path or OEM timing.
