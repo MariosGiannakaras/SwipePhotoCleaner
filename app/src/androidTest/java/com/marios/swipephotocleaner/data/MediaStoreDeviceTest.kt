@@ -266,9 +266,10 @@ class MediaStoreDeviceTest {
                     node(By.res("galleryCompareAlbums")).click()
                     node(By.text("Source albums"))
                     node(By.res("sourceAlbumSearch")).text = "SPCTheme_$token"
-                    // Route retains the previous album across theme recreation.
-                    // Reset to All before explicitly choosing the fixture album.
-                    node(By.res("sourceAlbumAll")).click()
+                    // All now toggles omissions, not positive selection.
+                    // Clear first, then choose the exact fixture album.
+                    findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbumNone"),
+                        "Clear theme source selection").click()
                     findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbum:$folder"),
                         "Theme fixture source album").click()
                     node(By.res("applySourceAlbums").enabled(true)).click()
@@ -2132,7 +2133,7 @@ class MediaStoreDeviceTest {
                 assertNotNull("Settings gear is inaccessible", settings)
                 settings!!.click()
                 assertNotNull("Settings did not open",
-                    device.wait(Until.findObject(By.text("Excluded folders")), 10_000))
+                    device.wait(Until.findObject(By.text("Swipe exclusions")), 10_000))
                 assertNotNull("Persisted exclusion missing from Settings",
                     device.wait(Until.findObject(By.text(excludedPath)), 10_000))
                 captureVisualEvidence("settings-exclusions")
@@ -2158,7 +2159,7 @@ class MediaStoreDeviceTest {
                         "Settings Back did not return to actual Home: " + foregroundSnapshot(device)
                     }
                     assertTrue("Settings route remained visible",
-                        device.wait(Until.gone(By.text("Excluded folders")), 10_000) == true)
+                        device.wait(Until.gone(By.text("Swipe exclusions")), 10_000) == true)
                     awaitStableHomeControl(device, By.res("homeNewPair").enabled(true), "New pair").click()
                     if (device.wait(Until.gone(By.res("homeList")), 15_000) != true)
                         fail("New pair tap did not leave Home: " + foregroundSnapshot(device))
@@ -3158,7 +3159,7 @@ class MediaStoreDeviceTest {
                 assertNotNull("Home Settings action missing", settings)
                 settings!!.click()
                 assertNotNull("Settings exclusions section missing",
-                    device.wait(Until.findObject(By.text("Excluded folders")), 12_000))
+                    device.wait(Until.findObject(By.text("Swipe exclusions")), 12_000))
                 val add = device.wait(Until.findObject(By.text("Add folder")), 12_000)
                 assertNotNull("Settings Add folder action missing", add)
                 add!!.click()
@@ -5748,12 +5749,30 @@ class MediaStoreDeviceTest {
                 }
                 assertNotNull(findHomeNode(device, By.res("folderPreview:${pair.leftPath}"), "Expected Home destination"))
                 findHomeNode(device, By.res("pairSort:$id").enabled(true), "Scoped sorting entry").click()
-                awaitText("All photos").click()
-                awaitText("Source albums")
-                awaitText(album).click()
+                fun openSourceAlbums() {
+                    requireNotNull(device.wait(Until.findObject(
+                        By.res("sortSourceAlbums").enabled(true)), 12_000)).click()
+                    awaitText("Source albums")
+                }
+                val exactAlbumTag = "sourceAlbum:${SortScope.folderKey(MediaStore.VOLUME_EXTERNAL_PRIMARY, path)}"
+                fun albumRow() = findVisibleListNode(device, "sourceAlbumList",
+                    By.res(exactAlbumTag).enabled(true), "Exact source album $album")
+                fun chooseExactAlbum() {
+                    findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbumNone"),
+                        "Clear source selection").click()
+                    requireNotNull(device.wait(Until.findObject(
+                        By.textStartsWith("No albums selected ·")), 12_000))
+                    albumRow().click()
+                    requireNotNull(device.wait(Until.findObject(
+                        By.textStartsWith("1 selected ·")), 12_000))
+                }
+                awaitText("All photos")
+                openSourceAlbums()
+                chooseExactAlbum()
                 try { assertThemedPhotoStatusBar(scenario, "Source albums") }
                 finally { captureVisualEvidence("sort-source-albums") }
                 awaitText("Apply").click()
+                awaitText(album)
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
                 // Change only the subtree flag, not the selected album keys,
                 // date, or MediaStore rows. All membership-derived state must
@@ -5762,14 +5781,14 @@ class MediaStoreDeviceTest {
                     requireNotNull(device.wait(Until.findObject(
                         By.desc("Local decisions").enabled(true)), 12_000)).click()
                 }
-                awaitText(album).click()
-                awaitText("Source albums")
+                awaitText(album)
+                openSourceAlbums()
                 awaitText("Include subfolders").click()
                 device.pressBack()
                 assertNotNull("Cancel must preserve the exact scope",
                     device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
-                awaitText(album).click()
-                awaitText("Source albums")
+                awaitText(album)
+                openSourceAlbums()
                 awaitText("Include subfolders").click()
                 awaitText("Apply").click()
                 assertNotNull("Subtree must include the nested photo immediately",
@@ -5783,8 +5802,8 @@ class MediaStoreDeviceTest {
                 awaitText(album)
                 assertNotNull("Subtree scope must survive activity recreation",
                     device.wait(Until.findObject(By.textStartsWith("3 remaining ·")), 20_000))
-                awaitText(album).click()
-                awaitText("Source albums")
+                awaitText(album)
+                openSourceAlbums()
                 awaitText("Include subfolders").click()
                 awaitText("Apply").click()
                 assertNotNull("Exact scope must exclude the nested photo immediately",
@@ -5796,14 +5815,10 @@ class MediaStoreDeviceTest {
                 awaitText("Done").click()
                 // Deselecting the final source is an explicit empty scope,
                 // not an implicit switch to the complete gallery.
-                fun openSourceAlbums() {
-                    requireNotNull(device.wait(Until.findObject(
-                        By.res("sortSourceAlbums").enabled(true)), 12_000)).click()
-                    awaitText("Source albums")
-                }
                 openSourceAlbums()
-                awaitText(album).click()
-                awaitText("No albums selected")
+                albumRow().click()
+                requireNotNull(device.wait(Until.findObject(
+                    By.textStartsWith("No albums selected ·")), 12_000))
                 awaitText("Apply").click()
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("0 remaining ·")), 20_000))
                 scenario.recreate()
@@ -5811,14 +5826,17 @@ class MediaStoreDeviceTest {
                     device.wait(Until.findObject(By.textStartsWith("0 remaining ·")), 20_000))
                 awaitText("No albums selected")
                 openSourceAlbums()
-                awaitText("All photos").click()
-                awaitText("All eligible albums")
+                requireNotNull(device.wait(Until.findObject(
+                    By.res("sourceAlbumAll").enabled(true)), 12_000)).click()
+                requireNotNull(device.wait(Until.findObject(
+                    By.textStartsWith("All eligible albums ·")), 12_000))
                 awaitText("Apply").click()
                 assertNotNull("Explicit All must include the other and nested photo",
                     device.wait(Until.findObject(By.text(Pattern.compile("^(?:[4-9]|[1-9][0-9]+) remaining ·.*"))), 20_000))
                 openSourceAlbums()
-                awaitText(album).click()
+                chooseExactAlbum()
                 awaitText("Apply").click()
+                awaitText(album)
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
                 // An absent review baseline must not replace the exact current
                 // source/time scope with a misleading empty or expanded deck.

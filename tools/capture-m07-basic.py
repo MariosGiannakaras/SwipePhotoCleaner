@@ -16,7 +16,7 @@ adb = common["adb"]
 capture = common["capture"]
 common["MARKERS"].update({
     "EDITOR": ("Left swipe", "Right swipe", "New setup"),
-    "SETTINGS": ("Excluded folders", "Manage access"),
+    "SETTINGS": ("Settings", "Swipe exclusions", "Manage access"),
     "REVIEW_EMPTY": ("No pending photos",),
     "SORT_EMPTY": ("No photos to sort", "Close sorting"),
     "SORT_PHOTO": ("Photo", "Close sorting"),
