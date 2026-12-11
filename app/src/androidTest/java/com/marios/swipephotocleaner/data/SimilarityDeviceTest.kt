@@ -48,6 +48,8 @@ import androidx.lifecycle.ViewModelProvider
 import com.marios.swipephotocleaner.ui.OrganizerViewModel
 import com.marios.swipephotocleaner.ui.RetainedScan
 import com.marios.swipephotocleaner.ui.ScanInput
+import com.marios.swipephotocleaner.ui.dateCandidates
+import com.marios.swipephotocleaner.ui.retainsDateSnapshot
 import com.marios.swipephotocleaner.ui.DateRefreshApproval
 import com.marios.swipephotocleaner.core.CaptureEvidence
 import com.marios.swipephotocleaner.core.CaptureEvidenceSource
@@ -988,6 +990,20 @@ class SimilarityDeviceTest {
             DateRepairRow(photo, now, hints, assessCaptureDay(now, hints, zone), DateMetadataStatus.READ)
         }
         val scanResult = DateRepairScan(rows, 0, 0, zone)
+        val scopeDay = LocalDate.of(2026, 1, 1)
+        val outside = rows[0].photo.copy(id = 102L,
+            uri = Uri.parse("content://media/external_primary/images/media/102"),
+            captureMs = now - 86_400_000L)
+        val bounded = ScanInput(rows.mapTo(HashSet()) { it.photo } + outside, true,
+            MediaAccess.FULL, MediaAccess.FULL, DateRepairScope(scopeDay, scopeDay), zone)
+        assertEquals(rows.map { it.photo }.toSet(), bounded.dateCandidates())
+        val removedOutside = bounded.copy(photos = bounded.photos - outside)
+        assertTrue(bounded.retainsDateSnapshot(removedOutside))
+        val movedIntoScope = bounded.copy(photos = bounded.photos - outside + outside.copy(captureMs = now))
+        assertTrue(bounded.retainsDateSnapshot(movedIntoScope))
+        assertEquals(4, movedIntoScope.dateCandidates().size)
+        assertFalse(bounded.retainsDateSnapshot(bounded.copy(photos = bounded.photos - rows[0].photo)))
+        assertFalse(bounded.retainsDateSnapshot(bounded.copy(originalAccess = false)))
         var staleApproval: DateRefreshApproval? = null
         suspend fun publish(result: DateRepairScan) {
             val key = ScanInput(result.rows.mapTo(HashSet()) { it.photo }, true, MediaAccess.FULL, MediaAccess.FULL,
