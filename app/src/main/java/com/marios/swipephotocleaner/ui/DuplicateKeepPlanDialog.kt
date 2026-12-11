@@ -48,17 +48,48 @@ internal fun DuplicateAlbumDetails(album: DuplicateAlbum, count: Int, prefix: St
     if (expanded) Text("${album.path} · ${album.volume}", style = MaterialTheme.typography.labelSmall)
 }
 
+/** One shared disclosure exposes both exact identities without two nested actions. */
+@Composable
+internal fun DuplicatePairAlbums(pair: DuplicateFolderPair) {
+    var expanded by remember(pair) { mutableStateOf(false) }
+    val sameName = pair.first.path.trimEnd('/').substringAfterLast('/').equals(
+        pair.second.path.trimEnd('/').substringAfterLast('/'), ignoreCase = true)
+    fun label(album: DuplicateAlbum, count: Int): String =
+        if (sameName || expanded) "${album.path} · ${album.volume} · $count " +
+            if (count == 1) "copy" else "copies"
+        else duplicateAlbumLabel(album, count)
+    TextButton(onClick = { expanded = !expanded },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .testTag("duplicatePairAlbums").semantics {
+                stateDescription = if (expanded) "Expanded" else "Collapsed"
+            }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("First: " + label(pair.first, pair.firstCount),
+                style = MaterialTheme.typography.bodySmall)
+            Text("Second: " + label(pair.second, pair.secondCount),
+                style = MaterialTheme.typography.bodySmall)
+        }
+        Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+            contentDescription = if (expanded) "Hide full folder paths" else "Show full folder paths",
+            modifier = Modifier.size(18.dp))
+    }
+}
+
 @Composable
 internal fun DuplicateLocalSummary(copies: List<GalleryPhoto>, actions: ComparisonActions) {
     val states = copies.map { actions.status(it) }
-    val kept = states.count { it == "Kept" }
-    val trash = states.count { it.startsWith("Pending trash") }
-    val other = states.size - kept - trash
-    Text("$kept Keep · $trash Pending trash · $other other/unclassified",
-        style = MaterialTheme.typography.labelSmall)
-    if (kept > 0 && kept + trash == copies.size)
-        Text(if (trash > 0) "These copies classified · trash pending" else "All shown copies kept",
-            style = MaterialTheme.typography.labelSmall)
+    val counts = listOf(
+        "Kept" to states.count { it == "Kept" },
+        "Pending trash" to states.count { it.startsWith("Pending trash") },
+        "Pending move" to states.count { it.startsWith("Pending ") && !it.startsWith("Pending trash") },
+        "Deferred" to states.count { it == "Deferred" },
+        "Unclassified" to states.count { it == "Not classified" },
+        "Unavailable" to states.count { it.startsWith("Unavailable") || it == "Excluded source" }
+    )
+    val other = states.size - counts.sumOf { it.second }
+    val summary = (counts + ("Other" to other)).filter { it.second > 0 }
+        .joinToString(" · ") { (label, count) -> "$count $label" }
+    if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.labelSmall)
 }
 
 /** Compact overview: one actual thumbnail per exact content set. */
@@ -73,7 +104,7 @@ internal fun DuplicateFileResult(set: ExactDuplicateSet, onPreview: (GalleryPhot
     Column(Modifier.fillMaxWidth().testTag("duplicateFile:${set.cover.uri}")) {
         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(64.dp).clip(RoundedCornerShape(8.dp))
+                Box(Modifier.size(84.dp).clip(RoundedCornerShape(8.dp))
                     .testTag("duplicateFilePreview:${set.cover.uri}")
                     .semantics { contentDescription = "Preview ${set.cover.name}" }
                     .clickable { onPreview(set.cover) }) {
@@ -105,7 +136,7 @@ internal fun DuplicateFileResult(set: ExactDuplicateSet, onPreview: (GalleryPhot
                     val kept = copies.count { decisions[it] == "keep" }
                     if (kept > 0) Text("$kept Keep", color = MaterialTheme.colorScheme.tertiary,
                         style = MaterialTheme.typography.labelSmall)
-                    if (copies.size > kept) Text("${copies.size - kept} Trash", color = MaterialTheme.colorScheme.error,
+                    if (copies.size > kept) Text("${copies.size - kept} Queue trash", color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.labelSmall)
                 }
             }
@@ -142,7 +173,7 @@ internal fun DuplicateFileResult(set: ExactDuplicateSet, onPreview: (GalleryPhot
                     }
                     copies.forEach { photo ->
                         val state = if (decisions != null) {
-                            if (decisions[photo] == "keep") "Keep" else "Trash"
+                            if (decisions[photo] == "keep") "Keep" else "Queue trash"
                         } else actions?.status(photo)
                         Text(photo.name + (state?.let { " · $it" } ?: ""),
                             Modifier.testTag("duplicateFileCopy:${set.cover.uri}:${photo.uri}"),
@@ -174,6 +205,7 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
     var failed by remember(sets) { mutableStateOf(false) }
     var savedPlan by remember(sets) { mutableStateOf<DuplicateKeepPlan?>(null) }
     var opened by remember(sets) { mutableStateOf<GalleryPhoto?>(null) }
+    var showAffected by remember(sets) { mutableStateOf(false) }
     val originalPending = remember(sets) { actions.pending.filterKeys { it in allUris } }
     val originalReviews = remember(sets) { actions.reviews.filterKeys { it in allUris } }
     val plan = remember(sets, priorityMode, priority, keepUris) {
@@ -239,7 +271,7 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
                     LazyRow(Modifier.fillMaxWidth().testTag("exactPlanPreviews"),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(covers, key = { it.uri.toString() }) { photo ->
-                        Box(Modifier.size(60.dp).clip(RoundedCornerShape(8.dp))
+                        Box(Modifier.size(84.dp).clip(RoundedCornerShape(8.dp))
                             .semantics { contentDescription = "Preview ${photo.name}" }
                             .clickable(enabled = !busy) { if (actions.isCurrent(photo)) opened = photo }) {
                             GalleryImage(photo.uri, Modifier.fillMaxSize(), 256, ContentScale.Crop, photo)
@@ -272,9 +304,18 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
                         }
                         if (plan != null) {
                             item(key = "affectedFiles") {
-                                Text("Affected files", style = MaterialTheme.typography.titleSmall)
+                                TextButton(onClick = { showAffected = !showAffected },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                        .testTag("duplicateAffectedFiles").semantics {
+                                            stateDescription = if (showAffected) "Expanded" else "Collapsed"
+                                        }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                                    Text("Affected files", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                                    Text("${plan.sets.size}", style = MaterialTheme.typography.labelMedium)
+                                    Icon(if (showAffected) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                        contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
                             }
-                            items(plan.sets, key = { "affected:${it.cover.uri}" }) { set ->
+                            if (showAffected) items(plan.sets, key = { "affected:${it.cover.uri}" }) { set ->
                                 DuplicateFileResult(set, onPreview = { photo ->
                                     if (!busy && actions.isCurrent(photo)) opened = photo
                                 }, canManage = false, onManage = {}, decisions = plan.decisions)
@@ -308,7 +349,7 @@ internal fun DuplicateKeepPlanDialog(sets: List<ExactDuplicateSet>, priorityMode
                                         Text(actions.status(photo), style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    Text(if (kept) "Keep" else "Trash", style = MaterialTheme.typography.labelMedium,
+                                    Text(if (kept) "Keep" else "Queue trash", style = MaterialTheme.typography.labelMedium,
                                         color = if (kept) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
                                 }
                             }
