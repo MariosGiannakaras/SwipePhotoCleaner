@@ -1205,12 +1205,12 @@ internal fun SortDeckScreen(
         remember(pending) { pending.associateBy { it.photoUri } }, reviewByUri,
         remember(kept) { kept.associateBy { it.photoUri } }, exclusions, remember(photos) { photos.map { it.path }.distinct() }, photos, aliases,
         { viewModel.isGalleryPhotoCurrent(it, permissionRevision) },
-        { items, action, path, rows, reviews, done -> viewModel.comparisonAction(items, action, path, permissionRevision, rows, reviews, done) }, onReview,
+        { items, action, path, rows, reviews, done -> viewModel.comparisonAction(items, action, path, permissionRevision, rows, reviews, done, enforceSwipeExclusions = true) }, onReview,
         { folders, first, second, rows, reviews, done ->
-            viewModel.decideDuplicateFolders(folders, first, second, permissionRevision, rows, reviews, done)
+            viewModel.decideDuplicateFolders(folders, first, second, permissionRevision, rows, reviews, done, enforceSwipeExclusions = true)
         },
         { plan, rows, reviews, done ->
-            viewModel.decideExactDuplicates(plan, permissionRevision, rows, reviews, done)
+            viewModel.decideExactDuplicates(plan, permissionRevision, rows, reviews, done, enforceSwipeExclusions = true)
         }
     )
     val reviewedUris = remember(photos, reviewByUri, pair) { photos.mapNotNull { photo ->
@@ -1985,6 +1985,13 @@ internal fun SortDeckScreen(
         if (showSimilarity) datedSources.filter { scope.containsFolder(it.volume, it.path) }
         else emptyList()
     }
+    // Recognize full bursts first, then expose only frames in the active search scope.
+    val scopedBurstPhotos = remember(showSimilarity, datedSources, scope, allBursts) {
+        if (!showSimilarity) emptyList() else {
+            val allowed = datedSources.filter { scope.containsFolder(it.volume, it.path) }.toHashSet()
+            allBursts.flatMap { it.photos }.filter { it in allowed }
+        }
+    }
     if (showSimilarity && scopeGalleryReady) SimilaritySheet(currentScanPhotos, onGroup = { group ->
         // The current filtered snapshot is authoritative. Never widen it with
         // expired results or change the ordinary chronological cursor.
@@ -1996,7 +2003,7 @@ internal fun SortDeckScreen(
             showSimilarity = false
         } else viewModel.report("At least two currently eligible photos are required to sort a group.")
     }, sortEligible = similarityEligible, onClose = { showSimilarity = false; similaritySession.cancelIncomplete(); similaritySession.closeComparison(); similaritySession.closePreview() },
-        isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }, actions = comparisonActions, session = similaritySession, burstPhotos = allBursts.flatMap { it.photos }, duplicatePhotos = duplicatePhotos,
+        isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }, actions = comparisonActions, session = similaritySession, burstPhotos = scopedBurstPhotos, duplicatePhotos = duplicatePhotos,
         onRefreshGallery = onRetryGallery)
     if (showAlbums) {
         val alternateAlbums = remember(visibleSources, remaining, scope.includeSubfolders) {
