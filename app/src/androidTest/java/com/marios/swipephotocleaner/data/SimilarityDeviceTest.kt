@@ -1126,6 +1126,51 @@ class SimilarityDeviceTest {
                 assertTrue(session.snapshotInvalidated)
                 assertTrue(session.selected.isEmpty())
             }
+            // A failed reader must not discard the old exact rescan draft,
+            // and Retry must wait for another authoritative gallery revision.
+            publish(scanResult)
+            scenario.onActivity { activity ->
+                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                val session = vm.dateRepairSession
+                val original = requireNotNull(session.scan.input)
+                session.chooseManualDay(rows.last(), time.toLocalDate(), true)
+                assertTrue(session.requestRescan(scanResult, 200))
+                // Exercise the real retained-owner failure path without provider I/O.
+                session.scan.start(requireNotNull(vm.compareSession.scope), original, 0 to 3) {
+                    throw IllegalStateException("Synthetic date reader failure")
+                }
+            }
+            withTimeout(10_000) {
+                var failed = false
+                while (!failed) {
+                    scenario.onActivity { activity ->
+                        failed = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.scan.failed
+                    }
+                    if (!failed) delay(50)
+                }
+            }
+            scenario.onActivity { activity ->
+                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                val original = requireNotNull(session.scan.input)
+                val draft = requireNotNull(session.rescanRequest)
+                val revision = session.scanRevision
+                assertFalse(session.retryFailedRescan(revision - 1, 201))
+                assertTrue(session.retryFailedRescan(revision, 201))
+                val retry = requireNotNull(session.rescanRequest)
+                assertEquals(draft.copy(afterRevision = 201), retry)
+                assertFalse(retry.ready(original, 201))
+                assertTrue(retry.ready(original, 202))
+                assertEquals(mapOf(rows.last().photo to time.toLocalDate()), retry.restore(scanResult).manualDays)
+                assertNull(session.scan.input)
+                session.cancelScan(session.scanRevision)
+                assertNull(session.rescanRequest)
+            }
+            publish(scanResult)
+            scenario.onActivity { activity ->
+                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                session.cancelScan(session.scanRevision)
+                assertSame(scanResult, session.scan.result)
+            }
             // Deterministic active-work case: addition while the existing
             // coroutine is suspended must preserve the same input and progress.
             val addGate = CompletableDeferred<Unit>()

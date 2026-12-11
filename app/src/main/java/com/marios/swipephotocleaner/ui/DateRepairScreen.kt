@@ -103,7 +103,7 @@ internal fun DateRepairScreen(
     val key = remember(albumPhotos, photoAccess, videoAccess, originalAccess, scope, zone) {
         ScanInput(albumPhotos.toHashSet(), originalAccess, photoAccess, videoAccess, scope, zone)
     }
-    val waitingRescan = session.rescanRequest != null
+    val waitingRescan = session.rescanRequest != null && session.scan.input == null
     val scanRevision = session.scanRevision
     LaunchedEffect(galleryReady, galleryRevision, key, foreground, busy, waitingRescan, scanRevision) {
         if (galleryReady) {
@@ -267,9 +267,12 @@ internal fun DateRepairScreen(
                 Text(if (DATE_INDEX_REFRESH_ENABLED) "Compare original capture dates with current gallery dates. No files are changed."
                     else "Compare original capture dates with current gallery dates. Preview only; no dates are changed.",
                     style = MaterialTheme.typography.bodySmall)
-                Button(enabled = foreground && count > 0, onClick = {
+                val retryRescan = failed && session.rescanRequest != null
+                Button(enabled = foreground && (count > 0 || retryRescan), onClick = {
                     onNotifications()
-                    session.start(key, albumPhotos, scanRevision)
+                    if (retryRescan) {
+                        if (session.retryFailedRescan(scanRevision, galleryRevision)) onRetry()
+                    } else session.start(key, albumPhotos, scanRevision)
                 }, modifier = Modifier.testTag("dateRepairStart")) {
                     Text(if (failed) "Retry scan" else "Scan dates")
                 }

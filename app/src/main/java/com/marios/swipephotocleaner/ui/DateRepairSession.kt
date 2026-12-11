@@ -145,7 +145,8 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         private set
 
     fun cancelScan(expectedRevision: Long) {
-        if (scanRevision == expectedRevision) resetScan()
+        if (scanRevision == expectedRevision && scan.result == null &&
+            (rescanRequest != null || (scan.input != null && !scan.failed))) resetScan()
     }
 
     fun resetScan() {
@@ -231,10 +232,20 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
     }
 
     fun resumeRescan(key: ScanInput, photos: List<GalleryPhoto>, revision: Int, expectedRevision: Long) {
-        if (scanRevision != expectedRevision) return
+        if (scanRevision != expectedRevision || scan.input != null) return
         val draft = rescanRequest ?: return
         if (!draft.matches(key)) { invalidateSnapshot(); return }
         if (draft.ready(key, revision)) start(key, photos, expectedRevision, draft)
+    }
+
+    /** A failed rescan keeps the old draft, but Retry requests another fresh
+     * catalog rather than silently reusing failed input or restoring stale rows. */
+    fun retryFailedRescan(expectedRevision: Long, revision: Int): Boolean {
+        val draft = rescanRequest ?: return false
+        if (scanRevision != expectedRevision || !scan.failed || refreshProgress != null) return false
+        resetScan()
+        rescanRequest = draft.copy(afterRevision = revision)
+        return true
     }
 
     fun start(key: ScanInput, photos: List<GalleryPhoto>, expectedRevision: Long, draft: DateRescanDraft? = null) {
@@ -247,6 +258,8 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         val zone = key.dateZone ?: return
         refreshOutcome = null
         resetScan()
+        // Retain the draft until successful publication or explicit invalidation.
+        rescanRequest = draft
         val frozenPhotos = photos.toList()
         scan.start(jobs, key, 0 to 0, onPublished = { result ->
             if (draft != null) {
@@ -258,6 +271,7 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
                     choice == DateRows.ALL || result.rows.any { it.group() == choice }
                 } ?: DateRows.ALL
                 rescanRestored = restored
+                rescanRequest = null
             }
         }) { update ->
             notifiedOperation(app, "Checking capture dates", { result: DateRepairScan ->
