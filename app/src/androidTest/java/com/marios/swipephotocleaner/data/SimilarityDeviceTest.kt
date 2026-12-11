@@ -494,7 +494,7 @@ class SimilarityDeviceTest {
                 node("Source albums")
                 val field = requireNotNull(device.wait(Until.findObject(By.res("sourceAlbumSearch")), 15_000))
                 field.text = source.path.trimEnd('/').substringBeforeLast('/')
-                requireNotNull(device.wait(Until.findObject(By.res("sourceAlbumAll")), 15_000)).click()
+                findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbumNone"), "Clear album selection").click()
                 for (key in sourceKeys.sorted()) {
                     findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbum:$key"), "Fixture duplicate album").click()
                 }
@@ -2447,7 +2447,7 @@ class SimilarityDeviceTest {
             capture("gallery-compare-excluded")
             assertEquals(pendingA, dao.pendingFor(a.toString()))
             assertNull(dao.keptFor(a.toString()))
-            dao.removeExclusion(excluded)
+            assertTrue(excluded in dao.allExclusions())
             node("Related photos only. Compare before choosing.")
             phase("whole_gallery_scan_results")
             val groupTag = "similarityCompare:${visualGroup.id}"
@@ -2575,6 +2575,8 @@ class SimilarityDeviceTest {
             findVisibleListNode(device, "similarityResultsList", By.res(groupTag), "Returned group")
             findVisibleListNode(device, "similarityResultsList", By.res(groupTag), "Reopen group").click()
             node("A · first photo")
+            dao.removeExclusion(excluded)
+            node("A · first photo")
             dao.addExclusion(excluded)
             node("A · first photo")
             assertEquals(a, shownPhoto(listOf(a, b), "A · first photo"))
@@ -2605,6 +2607,11 @@ class SimilarityDeviceTest {
         field.text = photo.path.trimEnd('/').substringAfterLast('/')
         requireNotNull(device.wait(Until.findObject(By.res("sourceAlbumAll")), 15_000)).click()
         val key = SortScope.folderKey(photo.volume, photo.path)
+        findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbum:$key"), "Omit exact source from all").click()
+        requireNotNull(device.wait(Until.findObject(By.textStartsWith("All except 1 ·")), 15_000))
+        // Clear all before positive selection; the same album is no longer omitted.
+        findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbumNone"), "Clear album selection").click()
+        requireNotNull(device.wait(Until.findObject(By.textStartsWith("No albums selected ·")), 15_000))
         findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbum:$key"), "Exact test source album").click()
         requireNotNull(device.wait(Until.findObject(By.res("applySourceAlbums").enabled(true)), 15_000)).click()
         requireNotNull(device.wait(Until.findObject(By.text("1 album")), 15_000))
