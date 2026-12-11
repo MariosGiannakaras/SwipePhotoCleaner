@@ -226,6 +226,13 @@ internal fun SimilaritySheet(
     var kind by remember(standalone) { mutableStateOf(
         session?.category?.takeIf { it in categories }
             ?: standalone ?: result?.groups?.firstOrNull()?.kind ?: SimilarityKind.EXACT) }
+    // Persist an explicit category in its owner at the same time as the
+    // click. A transient gallery refresh or a late match publication must
+    // not restore the previous category before the next effect runs.
+    fun chooseKind(next: SimilarityKind) {
+        kind = next
+        interaction.category = next
+    }
     val resultListState = rememberLazyListState(session?.index ?: 0, session?.offset ?: 0)
     LaunchedEffect(kind, resultListState, session) {
         session?.category = kind
@@ -340,8 +347,11 @@ internal fun SimilaritySheet(
     }
     LaunchedEffect(result) {
         val scanned = result ?: return@LaunchedEffect
-        if (matching && (session?.category == null || scanned.groups.none { it.kind == kind }))
-            kind = categories.firstOrNull { k -> scanned.groups.any { it.kind == k } } ?: categories.first()
+        // Read the current selected category, not the matching Boolean
+        // captured before this effect was scheduled.
+        if (kind != SimilarityKind.BURST && kind != SimilarityKind.DUPLICATE_FOLDERS &&
+            (session?.category == null || scanned.groups.none { it.kind == kind }))
+            chooseKind(categories.firstOrNull { k -> scanned.groups.any { it.kind == k } } ?: categories.first())
     }
     // Keep the result/cached scan alive while comparing. Returning does not
     // trigger a second scan or mutate the active sorting group's cursor.
@@ -407,7 +417,7 @@ internal fun SimilaritySheet(
     val resultsContent: @Composable () -> Unit = {
         val surfaceModifier = if (standalone != null) Modifier.fillMaxSize()
             else Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding()
-        Column(surfaceModifier.semantics { testTagsAsResourceId = true },
+        Column(surfaceModifier.testTag("similarityResults").semantics { testTagsAsResourceId = true },
             verticalArrangement = Arrangement.spacedBy(if (standalone != null) 4.dp else 8.dp)) {
             if (standalone == null) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Find similar photos", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -416,12 +426,12 @@ internal fun SimilaritySheet(
             val current = result
             if (standalone == null && (current == null || failed || !matching)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = matching, onClick = { kind = SimilarityKind.EXACT },
+                    FilterChip(selected = matching, onClick = { chooseKind(SimilarityKind.EXACT) },
                         label = { Text("Find matches") })
-                    FilterChip(selected = kind == SimilarityKind.BURST, onClick = { kind = SimilarityKind.BURST },
+                    FilterChip(selected = kind == SimilarityKind.BURST, onClick = { chooseKind(SimilarityKind.BURST) },
                         modifier = Modifier.testTag("similarityCategory:BURST"), label = { Text("Burst shots (${bursts.size})") })
                     FilterChip(selected = kind == SimilarityKind.DUPLICATE_FOLDERS,
-                        onClick = { kind = SimilarityKind.DUPLICATE_FOLDERS }, modifier = Modifier.testTag("similarityCategory:DUPLICATE_FOLDERS"),
+                        onClick = { chooseKind(SimilarityKind.DUPLICATE_FOLDERS) }, modifier = Modifier.testTag("similarityCategory:DUPLICATE_FOLDERS"),
                         label = { Text(SimilarityKind.DUPLICATE_FOLDERS.label + if (duplicateResult != null) " (${duplicateSets.size})" else "") })
                 }
             }
@@ -466,7 +476,7 @@ internal fun SimilaritySheet(
                             SimilarityKind.DUPLICATE_FOLDERS -> duplicateSets.size
                             else -> current.groups.count { it.kind == category }
                         }
-                        FilterChip(selected = kind == category, onClick = { kind = category },
+                        FilterChip(selected = kind == category, onClick = { chooseKind(category) },
                             leadingIcon = if (kind == category) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
                             modifier = Modifier.testTag("similarityCategory:${category.name}"),
                             label = { Text(category.label +

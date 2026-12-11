@@ -294,6 +294,35 @@ class SimilarityDeviceTest {
             device.executeShellCommand("screencap -p $dir/$label.png")
             assertTrue(device.executeShellCommand("ls -l $dir/$label.png").contains("$label.png"))
         }
+        // The global summary is a tagged, read-only result, not an
+        // unrelated Text from a different window. Observe a coherent
+        // native subtree before asserting its exact counts.
+        fun duplicateInventory(expected: String) {
+            val tags = setOf("similarityResults", "duplicateInventory")
+            val deadline = SystemClock.uptimeMillis() + 30_000L
+            var prior = emptyMap<String, NativeNodeSnapshot>()
+            var current = emptyMap<String, NativeNodeSnapshot>()
+            do {
+                current = freshNativeNodes(tags)
+                val root = current["similarityResults"]
+                val summary = current["duplicateInventory"]
+                if (root != null && summary != null && root.bounds.contains(summary.bounds) &&
+                    current == prior) {
+                    assertEquals("Exact duplicate inventory", expected, summary.text)
+                    return
+                }
+                prior = current
+                SystemClock.sleep(150)
+            } while (SystemClock.uptimeMillis() < deadline)
+            runCatching { capture("similarity-duplicate-inventory-diagnostic") }
+            val labels = runCatching {
+                device.findObjects(By.clazz("android.widget.TextView")).take(25)
+                    .map { runCatching { it.text }.getOrNull() }
+            }.getOrDefault(emptyList())
+            throw AssertionError("Missing coherent duplicate inventory: expected=$expected, observed=$current, " +
+                "foreground=${device.currentPackageName}, labels=$labels; " +
+                nativeWindowEvidence("similarity", "duplicate", "sort", "gallery"))
+        }
         suspend fun setup(label: String, folders: Set<String>): FolderPair {
             val pair = FolderPair(leftPath = "Pictures/SPCGroupLeft_${System.nanoTime()}/",
                 rightPath = "Pictures/SPCGroupRight_${System.nanoTime()}/", name = label)
@@ -381,7 +410,7 @@ class SimilarityDeviceTest {
                 openPair(second)
                 tap("sortSimilarPhotos", "Find similar")
                 tap("similarityCategory:DUPLICATE_FOLDERS", "Duplicates")
-                node("2 groups · 4 copies · 2 extra")
+                duplicateInventory("2 groups · 4 copies · 2 extra")
                 awaitNativeAction(device, "similarityCategory:DUPLICATE_FOLDERS", "Duplicates (2)", enabled = true)
                 val firstCover = duplicatePair.exactSets.first().minByOrNull { it.uri.toString() }!!
                 findVisibleListNode(device, "duplicateFileList", By.res("duplicateFile:${firstCover.uri}"), "One exact file cover")
@@ -528,7 +557,7 @@ class SimilarityDeviceTest {
                 }
                 tap("applySourceAlbums", "Apply")
                 node("2 albums")
-                node("2 groups · 4 copies · 2 extra")
+                duplicateInventory("2 groups · 4 copies · 2 extra")
                 assertFalse(device.hasObject(By.res("galleryCompareGrid")))
                 assertFalse(device.hasObject(By.text("Sort group")))
                 findVisibleListNode(device, "duplicateFileList", By.res("duplicateFile:${firstCover.uri}"), "Scoped exact group")
@@ -538,7 +567,7 @@ class SimilarityDeviceTest {
                 node(firstCover.name)
                 device.pressBack()
                 requireNotNull(device.wait(Until.findObject(By.res("galleryDuplicates")), 15_000))
-                node("2 groups · 4 copies · 2 extra")
+                duplicateInventory("2 groups · 4 copies · 2 extra")
                 assertEquals(beforePriority, dao.allPending().toSet())
                 assertNull(dao.activeEventFor(unique.toString()))
                 originals.forEach { (uri, bytes) ->
@@ -578,11 +607,11 @@ class SimilarityDeviceTest {
                     }
                 }
                 node("Last 7 days")
-                node("2 groups · 4 copies · 2 extra")
+                duplicateInventory("2 groups · 4 copies · 2 extra")
                 requireNotNull(device.wait(Until.findObject(By.res("galleryCompareAlbums")), 15_000)).click()
                 node("2 selected · ${requireNotNull(previousInput).photos.size} available items")
                 tap("cancelSourceAlbums", "Cancel")
-                node("2 groups · 4 copies · 2 extra")
+                duplicateInventory("2 groups · 4 copies · 2 extra")
                 assertEquals(beforePriority, dao.allPending().toSet())
                 android.util.Log.i("SPC_SIMILARITY", "duplicate_equal_membership_scope_restart_verified")
                 // Provider changes while Duplicates stays open. Equal length
@@ -617,11 +646,11 @@ class SimilarityDeviceTest {
                     val exactUri = insertRescanFixture("rescan-exact-${System.nanoTime()}.jpg", original)
                     copiedUri = exactUri
                     tap("duplicateRescan", "Rescan")
-                    node("2 groups · 5 copies · 3 extra")
+                    duplicateInventory("2 groups · 5 copies · 3 extra")
                     assertEquals(1, resolver.delete(exactUri, null, null))
                     copiedUri = null
                     tap("duplicateRescan", "Rescan")
-                    node("2 groups · 4 copies · 2 extra")
+                    duplicateInventory("2 groups · 4 copies · 2 extra")
                     assertEquals(beforePriority, dao.allPending().toSet())
                     android.util.Log.i("SPC_SIMILARITY", "duplicate_rescan_fresh_provider_and_equal_size_distinct_verified")
                 } finally {

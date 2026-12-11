@@ -448,11 +448,11 @@ def home_signature(raw):
 def same_ready_home(recorded, endpoint):
     """Match independently stable Home observations across recorder teardown.
 
-    Host/guest housekeeping can change rounded disk free/used values between
-    observations (#232). Accept only the observed one-tenth-GB complementary
-    change with identical total capacity, all other texts and all bounds.
-    Both observations must still independently pass home_signature and their
-    original stability checks; the complete pixel endpoint check is unchanged.
+    Rounded free, used and total values are independent. A real complementary
+    disk change can cross one displayed rounding boundary before the other.
+    Permit at most one tenth GB per component, opposite or zero deltas,
+    identical total capacity, and a sum within one rounding unit at each end.
+    All other texts, geometry, stability and pixel endpoint checks stay exact.
     """
     if recorded == endpoint:
         return True
@@ -470,15 +470,16 @@ def same_ready_home(recorded, endpoint):
         values = (10 * int(free[1]) + int(free[2]),
                   10 * int(used[1]) + int(used[2]),
                   10 * int(used[3]) + int(used[4]))
-        if values[0] + values[1] != values[2]:
+        if abs(values[0] + values[1] - values[2]) > 1:
             return None
         return values
 
     before, after = disk_tenths(old_texts), disk_tenths(new_texts)
-    return (before is not None and after is not None
-            and before[2] == after[2]
-            and abs(before[0] - after[0]) == 1
-            and before[0] - after[0] == after[1] - before[1])
+    if before is None or after is None or before[2] != after[2]:
+        return False
+    free_delta, used_delta = after[0] - before[0], after[1] - before[1]
+    return (max(abs(free_delta), abs(used_delta)) == 1
+            and free_delta * used_delta <= 0)
 
 
 def measure_header_region(rects, width, height):

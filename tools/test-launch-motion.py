@@ -483,7 +483,11 @@ class LaunchMotionTest(unittest.TestCase):
             self.assertEqual(command.call_count,1)
 
     def test_host_recorder_cold_launch_once_and_stops(self):
-        for mode in ("success", "storage-drift", "storage-incoherent", "storage-total-change", "storage-large-drift", "media-change", "geometry-change", "warm", "failed-start", "missing-events", "missing-brand", "baseline-fail", "signature-mismatch", "semantic-fail", "stop-fail"):
+        for mode in ("success", "storage-drift", "storage-rounded-free", "storage-rounded-used",
+                     "storage-rounding-252", "storage-incoherent", "storage-same-direction",
+                     "storage-total-change", "storage-large-drift", "media-change", "geometry-change",
+                     "warm", "failed-start", "missing-events", "missing-brand", "baseline-fail",
+                     "signature-mismatch", "semantic-fail", "stop-fail"):
             commands = []
             def fake_adb(*args, **kwargs):
                 commands.append(args)
@@ -522,10 +526,19 @@ class LaunchMotionTest(unittest.TestCase):
                 endpoint = signature
                 changes = {
                     "storage-drift": ("4.8 GB free", "1.4 GB used of 6.2 GB"),
-                    "storage-incoherent": ("4.8 GB free", "1.3 GB used of 6.2 GB"),
+                    "storage-rounded-free": ("4.8 GB free", "1.3 GB used of 6.2 GB"),
+                    "storage-rounded-used": ("4.9 GB free", "1.4 GB used of 6.2 GB"),
+                    "storage-rounding-252": ("4.9 GB free", "1.3 GB used of 6.2 GB"),
+                    "storage-incoherent": ("4.8 GB free", "1.2 GB used of 6.2 GB"),
+                    "storage-same-direction": ("4.8 GB free", "1.2 GB used of 6.2 GB"),
                     "storage-total-change": ("4.8 GB free", "1.4 GB used of 6.3 GB"),
                     "storage-large-drift": ("4.7 GB free", "1.5 GB used of 6.2 GB"),
                 }
+                if mode == "storage-rounding-252":
+                    signature = (texts[:1] + ("5.0 GB free", texts[2]) + texts[3:], bounds)
+                if mode == "storage-same-direction":
+                    signature = (texts[:1] + ("5.0 GB free", texts[2]) + texts[3:], bounds)
+                    changes[mode] = ("4.9 GB free", "1.2 GB used of 6.2 GB")
                 if mode in changes:
                     endpoint = (texts[:1] + changes[mode] + texts[3:], bounds)
                 elif mode == "media-change":
@@ -545,7 +558,8 @@ class LaunchMotionTest(unittest.TestCase):
                         raise AssertionError("no coherent Home")
                     return ("different", signature[1]) if mode == "signature-mismatch" else signature
                 with self.subTest(mode=mode), patch.object(motion, "adb", side_effect=fake_adb), patch.object(motion.time, "sleep"), patch.object(motion, "wait_stable_native", side_effect=observe), patch.object(motion, "wait_stable_home_signature", side_effect=semantics):
-                    if mode in ("success", "storage-drift"):
+                    if mode in ("success", "storage-drift", "storage-rounded-free",
+                                "storage-rounded-used", "storage-rounding-252"):
                         pid, events, lead, region, header_region = motion.record_launch(root / "real-test.webm", samples, recorder_clean)
                         self.assertEqual(pid, "42")
                         self.assertEqual(tuple(n for _, n in events), motion.EXPECTED)
