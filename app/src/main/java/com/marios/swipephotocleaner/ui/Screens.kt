@@ -708,7 +708,7 @@ fun PairEditorScreen(
                 Spacer(Modifier.width(6.dp))
                 Text("Add second folder")
             }
-            Text("Excluded folders cannot be enabled as sources. Pending photos keep their original destinations.",
+            Text("Swipe exclusions override source selection. Pending photos keep their original destinations.",
                 style = MaterialTheme.typography.bodySmall)
             if (pair != null) TextButton(
                 onClick = {
@@ -840,7 +840,7 @@ private fun PairDestinationEditor(
                 Column(Modifier.weight(1f)) {
                     Text(if (bothSwipes) "Include subfolders as sources" else "Include as source")
                     if (normalized != null && !allowed)
-                        Text("Excluded from sources", style = MaterialTheme.typography.labelSmall,
+                        Text("Excluded from swipe sources", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = showSource && allowed, enabled = !saving && allowed,
@@ -905,13 +905,13 @@ internal fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Excluded folders", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    Text("Swipe exclusions", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     TextButton(onClick = { showPicker = true }) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp)); Text("Add folder")
                     }
                 }
-                Text("Excluded folders hide their photos and subfolders. Destinations remain available.",
+                Text("Hide already organized folders from swipe sessions. They remain available as destinations and in other tools.",
                     style = MaterialTheme.typography.bodySmall)
             }
             items(rows, key = { FolderRules.directoryKey(it.path) }) { row ->
