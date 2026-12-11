@@ -31,6 +31,7 @@ internal fun mediaStoreSecondsToMillis(seconds: Long?): Long? =
 
 internal enum class CaptureEvidenceSource(val reliable: Boolean) {
     EXIF_ORIGINAL(true), VIDEO_ORIGINAL(true), CORROBORATED_ORIGINAL(true),
+    EXIF_DIGITIZED_HINT(false), EXIF_MODIFIED_HINT(false),
     FILENAME(false), VIDEO_CONTAINER_DATE(false), XMP_ORIGINAL_HINT(false), XMP_UNVERIFIED(false), IMPORT_OR_MODIFIED(false)
 }
 
