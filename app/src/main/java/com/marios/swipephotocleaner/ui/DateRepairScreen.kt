@@ -474,12 +474,11 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
     val proposed = (manualDay ?: proposal?.atZone(zone)?.toLocalDate())?.toString()
     val canChooseManual = current && row.status == DateMetadataStatus.READ &&
         row.assessment?.category == DateRepairCategory.NEEDS_REVIEW
-    Card(modifier = Modifier.testTag("dateRepairRow:${photo.uri}"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+    Column(Modifier.fillMaxWidth().testTag("dateRepairRow:${photo.uri}")) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(56.dp).clip(RoundedCornerShape(6.dp))
+                Box(Modifier.size(64.dp).clip(RoundedCornerShape(6.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .then(if (current) Modifier.clickable(role = Role.Button, onClick = onPreview)
                         .testTag("dateRepairPreview:${photo.uri}")
@@ -556,7 +555,12 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                         CaptureEvidenceSource.XMP_UNVERIFIED -> "XMP date (unverified)"
                         CaptureEvidenceSource.IMPORT_OR_MODIFIED -> "Import or modification"
                     }
-                    Text("$label: ${hint.time ?: hint.day}${hint.offset?.let { " $it" } ?: ""}",
+                    val precision = when {
+                        hint.time == null -> " · day only"
+                        hint.offset == null -> " · offset unknown"
+                        else -> " ${hint.offset}"
+                    }
+                    Text("$label: ${hint.time ?: hint.day}$precision",
                         style = MaterialTheme.typography.bodySmall)
                 }
                 if (current) row.moveHistory?.let { history ->
@@ -587,5 +591,6 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                 }
             }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
