@@ -33,6 +33,12 @@ internal fun parseExifCapture(raw: String?, offsetRaw: String?, fractionRaw: Str
     return CaptureEvidence(precise.toLocalDate(), precise, offset, CaptureEvidenceSource.EXIF_ORIGINAL)
 }
 
+/** EXIF digitization and general modification fields are not proof of
+ * original capture. Preserve their provenance as inspection-only hints. */
+internal fun parseExifNonOriginal(raw: String?, offsetRaw: String?, fractionRaw: String?,
+    digitized: Boolean): CaptureEvidence? = parseExifCapture(raw, offsetRaw, fractionRaw)?.copy(
+        source = if (digitized) CaptureEvidenceSource.EXIF_DIGITIZED_HINT else CaptureEvidenceSource.EXIF_MODIFIED_HINT)
+
 /** The generic Android container date can mean creation OR modification.
  * It is not proof of original recording; retain only as unverified evidence. */
 internal fun parseContainerDate(raw: String?): CaptureEvidence? {
@@ -42,7 +48,8 @@ internal fun parseContainerDate(raw: String?): CaptureEvidence? {
             value.substring(11,13)+":"+value.substring(13) else value
     val zoned = runCatching { OffsetDateTime.parse(normalized) }.getOrNull()
     if (zoned != null && zoned.year in 1..9999)
-        return CaptureEvidence(zoned.toLocalDate(), zoned.toLocalDateTime(), zoned.offset,
+        return CaptureEvidence(zoned.toLocalDate(), zoned.toLocalDateTime(),
+            zoned.offset.takeUnless { normalized.endsWith("-00:00") || normalized.endsWith("-00:00:00") },
             CaptureEvidenceSource.VIDEO_CONTAINER_DATE)
     val local = runCatching { LocalDateTime.parse(normalized) }.getOrNull()
     if (local != null && local.year in 1..9999)
