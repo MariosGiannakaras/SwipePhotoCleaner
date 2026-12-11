@@ -92,12 +92,18 @@ data class SortScope(
     val periodStart: Long? = null,
     val periodEnd: Long? = null,
     val includeSubfolders: Boolean = false,
-    val noAlbumsSelected: Boolean = false
+    val noAlbumsSelected: Boolean = false,
+    val allExcept: Boolean = false
 ) {
     private val decodedFolders by lazy { folders.mapNotNull(::decodeFolderKey) }
-    fun containsFolder(volume: String, path: String) =
-        !noAlbumsSelected && (folders.isEmpty() || folderKey(volume, path) in folders ||
-            (includeSubfolders && decodedFolders.any { it.first == volume && FolderRules.isWithin(path, it.second) }))
+    fun containsFolder(volume: String, path: String): Boolean {
+        if (noAlbumsSelected) return false
+        if (folders.isEmpty()) return true
+        val matches = folderKey(volume, path) in folders ||
+            (includeSubfolders && decodedFolders.any { it.first == volume && FolderRules.isWithin(path, it.second) })
+        // A corrupt saved omission must not silently broaden a scope.
+        return if (allExcept) decodedFolders.size == folders.size && !matches else matches
+    }
 
     fun matchesTime(capture: Long?, modified: Long?, now: Instant, zone: ZoneId, added: Long? = null): Boolean {
         if (range == SortRange.SINCE_LAST) {
@@ -120,7 +126,8 @@ data class SortScope(
     /** Ignore inactive date parameters, including stale values saved by older builds. */
     fun normalized(): SortScope = copy(
         periodStart = periodStart.takeIf { range == SortRange.CUSTOM || range == SortRange.SINCE_LAST },
-        periodEnd = periodEnd.takeIf { range == SortRange.CUSTOM }
+        periodEnd = periodEnd.takeIf { range == SortRange.CUSTOM },
+        allExcept = allExcept && folders.isNotEmpty() && !noAlbumsSelected
     )
 
     // The default retains pre-upgrade cursors. Other scopes have independent
@@ -128,13 +135,13 @@ data class SortScope(
     fun cursorKey(mode: String): String {
         val normalized = normalized()
         if (normalized != this) return normalized.cursorKey(mode)
-        val legacy = !noAlbumsSelected && order == SortOrder.NEWEST && periodStart == null && periodEnd == null && !includeSubfolders
+        val legacy = !allExcept && !noAlbumsSelected && order == SortOrder.NEWEST && periodStart == null && periodEnd == null && !includeSubfolders
         if (legacy && folders.isEmpty() && range == SortRange.ALL && mediaType == MediaTypeFilter.PHOTOS) return mode
         // Preserve every previous photo-only scope key, including date/album
         // variants. Distinct prefixed keys isolate video and mixed cursors.
         val prefix = if (mediaType == MediaTypeFilter.PHOTOS) "" else "media:${mediaType.name}:"
         val extra = if (legacy) "" else "order:${order.name}:start:$periodStart:end:$periodEnd:tree:$includeSubfolders:" + if (noAlbumsSelected) "no-albums:" else ""
-        val input = extra + prefix + (if (range == SortRange.SINCE_LAST) "added:" else "") + range.name + folders.sorted().joinToString("") { "${it.length}:$it" }
+        val input = (if (allExcept) "all-except:" else "") + extra + prefix + (if (range == SortRange.SINCE_LAST) "added:" else "") + range.name + folders.sorted().joinToString("") { "${it.length}:$it" }
         val hash = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
         return mode + ":scope:" + Base64.getUrlEncoder().withoutPadding().encodeToString(hash)
     }
