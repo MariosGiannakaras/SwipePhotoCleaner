@@ -90,7 +90,7 @@ internal fun SourceAlbumSheet(
     selected: Set<String>,
     total: Int,
     galleryReady: Boolean,
-    onApply: (Set<String>, Boolean, Boolean) -> Unit,
+    onApply: (Set<String>, Boolean, Boolean, Boolean) -> Unit,
     onDismiss: () -> Unit,
     galleryFailed: Boolean = false,
     onRetryGallery: () -> Unit = {},
@@ -99,14 +99,15 @@ internal fun SourceAlbumSheet(
     noAlbumsSelected: Boolean = false,
     countSuffix: String = "remaining",
     includeSubfolders: Boolean? = null,
-    albumsWithSubfolders: List<SourceAlbum> = albums
+    albumsWithSubfolders: List<SourceAlbum> = albums,
+    allExcept: Boolean = false
 ) {
     var draftList by rememberSaveable { mutableStateOf(ArrayList(selected)) }
     val draft = draftList.toSet()
     var draftSubfolders by rememberSaveable { mutableStateOf(includeSubfolders == true) }
     val availableAlbums = if (draftSubfolders) albumsWithSubfolders else albums
-    var draftAll by rememberSaveable { mutableStateOf(selected.isEmpty() && !noAlbumsSelected) }
-    fun choose(keys: Set<String>, all: Boolean = false) {
+    var draftAll by rememberSaveable { mutableStateOf(allExcept || (selected.isEmpty() && !noAlbumsSelected)) }
+    fun choose(keys: Set<String>, all: Boolean = draftAll) {
         draftList = ArrayList(keys)
         draftAll = all
     }
@@ -130,7 +131,7 @@ internal fun SourceAlbumSheet(
         if (!galleryReady) return@LaunchedEffect
         val album = matchingTreeAlbum(Uri.parse(result), availableAlbums)
         if (album != null) {
-            choose(draft + album.key)
+            choose(if (draftAll) draft - album.key else draft + album.key)
             error = null
         } else {
             error = if (allLabel == "All photos") "This folder has no eligible accessible photos, or is not a local album." else "This folder has no eligible accessible media, or is not a local album."
@@ -153,7 +154,7 @@ internal fun SourceAlbumSheet(
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Source albums", style = MaterialTheme.typography.titleLarge)
-                    Text(if (draftAll) "All eligible albums" else if (draft.isEmpty()) "No albums selected" else "${draft.size} selected",
+                    Text(if (draftAll && draft.isNotEmpty()) "All except ${draft.size}" else if (draftAll) "All eligible albums" else if (draft.isEmpty()) "No albums selected" else "${draft.size} selected",
                         style = MaterialTheme.typography.bodySmall)
                 }
                 TextButton(onClick = {
@@ -185,12 +186,18 @@ internal fun SourceAlbumSheet(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 item(key = "all") {
-                    SourceAlbumRow(allLabel, "$total $countSuffix", null, draftAll,
+                    SourceAlbumRow(allLabel, if (draftAll && draft.isNotEmpty()) "All except ${draft.size}" else "$total $countSuffix", null, draftAll && draft.isEmpty(),
                         "sourceAlbumAll") { choose(emptySet(), all = true) }
+                }
+                item(key = "none") {
+                    TextButton(onClick = { choose(emptySet(), all = false) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sourceAlbumNone")) {
+                        Text("Clear selection")
+                    }
                 }
                 items(displayed, key = { it.key }) { album ->
                     SourceAlbumRow(folderDisplayName(album.path, aliases), "${album.remaining} $countSuffix", album.cover,
-                        album.key in draft, "sourceAlbum:${album.key}", album.path +
+                        (album.key in draft) != draftAll, "sourceAlbum:${album.key}", album.path +
                         (if (album.volume.equals("external_primary", true)) "" else " · ${album.volume}")) {
                         choose(if (album.key in draft) draft - album.key else draft + album.key)
                     }
@@ -200,7 +207,7 @@ internal fun SourceAlbumSheet(
                 }
             }
             if (galleryReady && draft.any { key -> availableAlbums.none { it.key == key } }) {
-                Text("A selected album is currently unavailable. Choose $allLabel to clear the filter.",
+                Text(if (draftAll) "An omitted album is currently unavailable. Its exclusion is retained." else "A selected album is currently unavailable. Choose $allLabel to clear the filter.",
                     Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall)
             }
             if (galleryFailed) TextButton(onClick = onRetryGallery,
@@ -209,7 +216,7 @@ internal fun SourceAlbumSheet(
                 Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall)
             }
-            Button(onClick = { onApply(draft, !draftAll && draft.isEmpty(), draftSubfolders) }, enabled = galleryReady && pendingTree == null, modifier = Modifier.fillMaxWidth()
+            Button(onClick = { onApply(draft, !draftAll && draft.isEmpty(), draftSubfolders, draftAll && draft.isNotEmpty()) }, enabled = galleryReady && pendingTree == null, modifier = Modifier.fillMaxWidth()
                 .padding(horizontal = 20.dp).testTag("applySourceAlbums")) { Text("Apply") }
         }
     }
