@@ -161,10 +161,8 @@ internal fun DateRepairScreen(
                     }
                     DropdownMenu(dateMenu, onDismissRequest = { dateMenu = false }) {
                         DateScopeChoice.entries.forEach { option ->
-                            DropdownMenuItem(text = { Text(option.label) },
-                                leadingIcon = if (option == currentChoice) {
-                                    { Icon(Icons.Default.Check, contentDescription = "Selected") }
-                                } else null, onClick = {
+                            CompactMenuItem(text = { Text(option.label) },
+                                leadingIcon = { CompactMenuCheck(option == currentChoice) }, onClick = {
                                 dateMenu = false
                                 if (option == DateScopeChoice.ALL) session.changeDates(DateRepairScope())
                                 else chooseDate = option
@@ -271,11 +269,9 @@ internal fun DateRepairScreen(
                         DropdownMenu(categoryMenu, onDismissRequest = { categoryMenu = false },
                             modifier = Modifier.semantics { testTagsAsResourceId = true }) {
                             DateRows.entries.filter { it == DateRows.ALL || (counts[it] ?: 0) > 0 }.forEach { option ->
-                                DropdownMenuItem(text = { Text(categoryLabel(option)) },
+                                CompactMenuItem(text = { Text(categoryLabel(option)) },
                                     modifier = Modifier.testTag("dateRepairCategory:${option.name}"),
-                                    leadingIcon = if (category == option) {
-                                        { Icon(Icons.Default.Check, contentDescription = "Selected") }
-                                    } else null,
+                                    leadingIcon = { CompactMenuCheck(category == option) },
                                     onClick = { category = option; categoryMenu = false })
                             }
                         }
@@ -438,7 +434,7 @@ internal fun DateRepairScreen(
             }, singleDay = choice != DateScopeChoice.RANGE)
     }
     if (albumMenu && !busy) SourceAlbumSheet(albums, session.folders, eligible.size, galleryReady,
-        onApply = { keys, none -> session.changeAlbums(keys, none); albumMenu = false },
+        onApply = { keys, none, _ -> session.changeAlbums(keys, none); albumMenu = false },
         onDismiss = { albumMenu = false }, galleryFailed = galleryFailed, onRetryGallery = onRetry,
         aliases = aliases, allLabel = "All media", noAlbumsSelected = session.noAlbums, countSuffix = "available items")
 }

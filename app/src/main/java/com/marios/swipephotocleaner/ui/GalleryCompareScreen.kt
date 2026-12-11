@@ -86,10 +86,8 @@ internal fun GalleryCompareScreen(
                         modifier = Modifier.testTag("galleryCompareDates"))
                     DropdownMenu(showDates, onDismissRequest = { showDates = false }) {
                         SortRange.entries.filter { it != SortRange.SINCE_LAST }.forEach { item ->
-                            DropdownMenuItem(text = { Text(item.label) },
-                                leadingIcon = if (item == range) {
-                                    { Icon(Icons.Default.Check, contentDescription = "Selected") }
-                                } else null, onClick = {
+                            CompactMenuItem(text = { Text(item.label) },
+                                leadingIcon = { CompactMenuCheck(item == range) }, onClick = {
                                 showDates = false
                                 if (item == SortRange.CUSTOM) showCustomPeriod = true
                                 else {
@@ -163,7 +161,7 @@ internal fun GalleryCompareScreen(
         allLabel = if (duplicates) "All media" else "All photos",
         galleryFailed = galleryFailed, onRetryGallery = onRetry,
         noAlbumsSelected = noAlbumsSelected,
-        onApply = { keys, none ->
+        onApply = { keys, none, _ ->
             if (keys.toSet() != folders || none != noAlbumsSelected) session?.invalidateScope()
             savedFolders = ArrayList(keys); noAlbumsSelected = none
             compareStarted = true; showAlbums = false; onRequestOperationNotifications()

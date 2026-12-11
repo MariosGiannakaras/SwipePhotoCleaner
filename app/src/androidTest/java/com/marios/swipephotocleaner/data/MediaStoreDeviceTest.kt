@@ -5762,8 +5762,16 @@ class MediaStoreDeviceTest {
                     requireNotNull(device.wait(Until.findObject(
                         By.desc("Local decisions").enabled(true)), 12_000)).click()
                 }
-                openLocalDecisions()
-                awaitText("Include selected albums’ subfolders").click()
+                awaitText(album).click()
+                awaitText("Source albums")
+                awaitText("Include subfolders").click()
+                device.pressBack()
+                assertNotNull("Cancel must preserve the exact scope",
+                    device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
+                awaitText(album).click()
+                awaitText("Source albums")
+                awaitText("Include subfolders").click()
+                awaitText("Apply").click()
                 assertNotNull("Subtree must include the nested photo immediately",
                     device.wait(Until.findObject(By.textStartsWith("3 remaining ·")), 20_000))
                 openLocalDecisions()
@@ -5775,8 +5783,10 @@ class MediaStoreDeviceTest {
                 awaitText(album)
                 assertNotNull("Subtree scope must survive activity recreation",
                     device.wait(Until.findObject(By.textStartsWith("3 remaining ·")), 20_000))
-                openLocalDecisions()
-                awaitText("Use exact albums").click()
+                awaitText(album).click()
+                awaitText("Source albums")
+                awaitText("Include subfolders").click()
+                awaitText("Apply").click()
                 assertNotNull("Exact scope must exclude the nested photo immediately",
                     device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
                 openLocalDecisions()
@@ -5971,10 +5981,10 @@ class MediaStoreDeviceTest {
                 assertEquals(original[video], hash(video))
                 requireNotNull(device.wait(Until.findObject(By.textStartsWith("Play video")), 20_000))
                 openLocalDecisions()
-                awaitText("Defer current media").click()
+                awaitText("Decide later").click()
                 awaitText("No eligible media remaining")
                 awaitText("1 deferred")
-                awaitText("Revisit kept or deferred media")
+                awaitText("Revisit media")
                 assertNull(dao.pendingFor(video.toString()))
                 assertEquals(original[video], hash(video))
                 captureVisualEvidence("sort-deferred-empty")

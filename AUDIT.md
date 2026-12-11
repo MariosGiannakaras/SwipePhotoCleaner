@@ -1,12 +1,16 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-WHOLE_APP_REAUDIT: VERIFIED
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: dba5874dfd1a4fd39b0da2211219e2a80ce088d4
+AUDIT_STATUS: PENDING
+WHOLE_APP_REAUDIT: PENDING
+OPEN_BLOCKING_FINDINGS: 2
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+AUDITED_SOURCE_COMMIT: PENDING
+
+## D23 — field scope reopened and compact controls checkpoint 01
+
+User's field capture of v0.1.18 motivates compact options and Date Repair continuity. Two current blocking work families before the next release: D23-01 global density/interaction and photo viewport non-regression; D23-02 read-only Date Repair cancellation on catalog change/notification behavior. Prior #249/#22 remain historical evidence only. First source checkpoint: shared compact Material menu row, aligned selected indicators across Sort/Review/Compare/Date Repair; reduced Sort chrome padding, fixed weighted full-width photo stage and a stage tag for measured regression; grouped Revisit, distinct final-item skip, moved subtree scope into Apply/Cancel album draft with exact/subtree list switching; compact source album rows. Native existing scoped sorting test updated for actual subtree draft/cancel/apply, counts and new Decide later/Revisit labels. All media operations, consent and underlying gesture/photo decoding logic unchanged. Source/test definitions NOT_RUN; no measured viewport guarantee, Android compile, or new captures yet. Remaining D23 groups in PLAN, update release pins and execute one integrated CI only after all implementation and pre-CI audit. No APK dispatch. Existing release remains available.
 
 ## Phase 4 release completion — v0.1.18 (2026-12-11)
 

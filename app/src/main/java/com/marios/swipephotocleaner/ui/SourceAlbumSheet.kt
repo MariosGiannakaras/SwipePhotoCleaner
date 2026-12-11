@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -89,17 +90,21 @@ internal fun SourceAlbumSheet(
     selected: Set<String>,
     total: Int,
     galleryReady: Boolean,
-    onApply: (Set<String>, Boolean) -> Unit,
+    onApply: (Set<String>, Boolean, Boolean) -> Unit,
     onDismiss: () -> Unit,
     galleryFailed: Boolean = false,
     onRetryGallery: () -> Unit = {},
     aliases: Map<String, String> = emptyMap(),
     allLabel: String = "All photos",
     noAlbumsSelected: Boolean = false,
-    countSuffix: String = "remaining"
+    countSuffix: String = "remaining",
+    includeSubfolders: Boolean? = null,
+    albumsWithSubfolders: List<SourceAlbum> = albums
 ) {
     var draftList by rememberSaveable { mutableStateOf(ArrayList(selected)) }
     val draft = draftList.toSet()
+    var draftSubfolders by rememberSaveable { mutableStateOf(includeSubfolders == true) }
+    val availableAlbums = if (draftSubfolders) albumsWithSubfolders else albums
     var draftAll by rememberSaveable { mutableStateOf(selected.isEmpty() && !noAlbumsSelected) }
     fun choose(keys: Set<String>, all: Boolean = false) {
         draftList = ArrayList(keys)
@@ -107,15 +112,15 @@ internal fun SourceAlbumSheet(
     }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
-    val displayed = remember(albums, search, aliases) {
-        albums.filter { it.path.contains(search.trim(), ignoreCase = true) ||
+    val displayed = remember(availableAlbums, search, aliases) {
+        availableAlbums.filter { it.path.contains(search.trim(), ignoreCase = true) ||
             it.volume.contains(search.trim(), ignoreCase = true) || folderDisplayName(it.path, aliases).contains(search.trim(), ignoreCase = true) }
     }
     var pendingTree by rememberSaveable { mutableStateOf<String?>(null) }
     val browser = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) pendingTree = uri.toString()
     }
-    LaunchedEffect(pendingTree, galleryReady, galleryFailed, albums) {
+    LaunchedEffect(pendingTree, galleryReady, galleryFailed, availableAlbums) {
         val result = pendingTree ?: return@LaunchedEffect
         if (galleryFailed) {
             pendingTree = null
@@ -123,7 +128,7 @@ internal fun SourceAlbumSheet(
             return@LaunchedEffect
         }
         if (!galleryReady) return@LaunchedEffect
-        val album = matchingTreeAlbum(Uri.parse(result), albums)
+        val album = matchingTreeAlbum(Uri.parse(result), availableAlbums)
         if (album != null) {
             choose(draft + album.key)
             error = null
@@ -143,7 +148,7 @@ internal fun SourceAlbumSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().imePadding().padding(bottom = 12.dp)
             .semantics { testTagsAsResourceId = true },
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -165,10 +170,19 @@ internal fun SourceAlbumSheet(
                 label = { Text("Search albums") },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
                     .testTag("sourceAlbumSearch").semantics { contentDescription = "Album search field" })
+            if (includeSubfolders != null) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).heightIn(min = 48.dp)
+                    .toggleable(value = draftSubfolders, role = Role.Switch,
+                        onValueChange = { draftSubfolders = it }).testTag("sourceIncludeSubfolders"),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("Include subfolders", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = draftSubfolders, onCheckedChange = null)
+                }
+            }
             LazyColumn(
                 Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 440.dp).testTag("sourceAlbumList"),
                 contentPadding = PaddingValues(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 item(key = "all") {
                     SourceAlbumRow(allLabel, "$total $countSuffix", null, draftAll,
@@ -185,7 +199,7 @@ internal fun SourceAlbumSheet(
                     Text("No matching albums", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (galleryReady && draft.any { key -> albums.none { it.key == key } }) {
+            if (galleryReady && draft.any { key -> availableAlbums.none { it.key == key } }) {
                 Text("A selected album is currently unavailable. Choose $allLabel to clear the filter.",
                     Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall)
             }
@@ -195,7 +209,7 @@ internal fun SourceAlbumSheet(
                 Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall)
             }
-            Button(onClick = { onApply(draft, !draftAll && draft.isEmpty()) }, enabled = galleryReady && pendingTree == null, modifier = Modifier.fillMaxWidth()
+            Button(onClick = { onApply(draft, !draftAll && draft.isEmpty(), draftSubfolders) }, enabled = galleryReady && pendingTree == null, modifier = Modifier.fillMaxWidth()
                 .padding(horizontal = 20.dp).testTag("applySourceAlbums")) { Text("Apply") }
         }
     }
@@ -217,11 +231,11 @@ private fun SourceAlbumRow(
             .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
             .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
             .selectable(selected = selected, role = Role.Checkbox, onClick = onClick).testTag(tag)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(9.dp))
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(9.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
             if (cover == null) {
                 Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(25.dp))

@@ -1,0 +1,45 @@
+package com.marios.swipephotocleaner.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+/** Compact visual density without overriding Material's accessible menu-item
+ * minimum, focus, ripple, enabled state, or wrapping at larger font scales. */
+@Composable
+internal fun CompactMenuItem(
+    text: @Composable () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true
+) {
+    DropdownMenuItem(
+        text = { ProvideTextStyle(MaterialTheme.typography.bodyMedium) { text() } },
+        onClick = onClick,
+        modifier = modifier,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        enabled = enabled,
+        contentPadding = PaddingValues(horizontal = 12.dp)
+    )
+}
+
+@Composable
+internal fun CompactMenuCheck(selected: Boolean) {
+    Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+        if (selected) Icon(Icons.Default.Check, contentDescription = "Selected",
+            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+    }
+}

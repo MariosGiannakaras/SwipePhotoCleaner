@@ -1147,6 +1147,8 @@ internal fun SortDeckScreen(
     var showTypes by remember { mutableStateOf(false) }
     var showQueues by remember { mutableStateOf(false) }
     var showDecisionMenu by remember { mutableStateOf(false) }
+    var showRevisitMenu by remember { mutableStateOf(false) }
+    var reviewedAction by remember { mutableStateOf<String?>(null) }
     var showReviewed by remember { mutableStateOf(false) }
     var showProcessed by remember { mutableStateOf(false) }
     var confirmUndo by remember { mutableStateOf<DecisionEvent?>(null) }
@@ -1509,7 +1511,7 @@ internal fun SortDeckScreen(
                 }
                 DropdownMenu(expanded = showQueues, onDismissRequest = { showQueues = false }) {
                     queues.forEach { (path, count) ->
-                        DropdownMenuItem(text = {
+                        CompactMenuItem(text = {
                             Column {
                                 Text("${path?.let { folderDisplayName(it, aliases) } ?: "Pending trash"} ($count)")
                                 if (path != null) Text(path, style = MaterialTheme.typography.bodySmall,
@@ -1528,16 +1530,15 @@ internal fun SortDeckScreen(
                     colors = if (holdChrome && filterAvailable) stableTonal else defaultTonal,
                     onClick = { showDates = true },
                     modifier = Modifier.testTag("sortTimeFilter"),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
-                    Text(scope.dateFilterLabel(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                    Text(scope.dateFilterLabel(), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
                     Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
                 DropdownMenu(expanded = showDates, onDismissRequest = { showDates = false }) {
                     SortRange.entries.forEach { range ->
-                        DropdownMenuItem(text = { Text(range.label) },
-                            leadingIcon = if (range == scope.range) {
-                                { Icon(Icons.Default.Check, contentDescription = "Selected") }
-                            } else null,
+                        CompactMenuItem(text = { Text(range.label) },
+                            leadingIcon = { CompactMenuCheck(range == scope.range) },
                             onClick = {
                                 showDates = false
                                 when (range) {
@@ -1570,16 +1571,14 @@ internal fun SortDeckScreen(
                     colors = if (holdChrome && filterAvailable) stableTonal else defaultTonal,
                     onClick = { showTypes = true },
                     modifier = Modifier.testTag("sortMediaTypeFilter"),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
-                    Text(scope.mediaType.label)
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                    Text(scope.mediaType.label, style = MaterialTheme.typography.bodyMedium)
                     Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
                 DropdownMenu(expanded = showTypes, onDismissRequest = { showTypes = false }) {
                     MediaTypeFilter.entries.forEach { type ->
-                        DropdownMenuItem(text = { Text(type.label) },
-                            leadingIcon = if (type == scope.mediaType) {
-                                { Icon(Icons.Default.Check, contentDescription = "Selected") }
-                            } else null,
+                        CompactMenuItem(text = { Text(type.label) },
+                            leadingIcon = { CompactMenuCheck(type == scope.mediaType) },
                             onClick = { showTypes = false; setScope(scope.copy(mediaType = type)) })
                     }
                 }
@@ -1603,9 +1602,9 @@ internal fun SortDeckScreen(
                 colors = if (holdChrome && similarityAvailable) stableTonal else defaultTonal,
                 onClick = { if (activeGroup != null) { activeGroup = null; groupState.closeComparison() } else { scanPhotos = similarityOptions; showSimilarity = true; onRequestOperationNotifications() } },
                 modifier = Modifier.testTag("sortSimilarPhotos"),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
             ) {
-                Text(if (activeGroup == null) "Find similar" else "Clear group")
+                Text(if (activeGroup == null) "Find similar" else "Clear group", style = MaterialTheme.typography.bodyMedium)
             }
         }
         if (scope.mediaType == MediaTypeFilter.ALL && !scopeAccessDenied) {
@@ -1625,8 +1624,8 @@ internal fun SortDeckScreen(
         if (scope.mediaType == MediaTypeFilter.VIDEOS && videoAccess == MediaAccess.LIMITED)
             Text("Only selected videos are visible.", Modifier.padding(horizontal = 12.dp),
                 style = MaterialTheme.typography.labelSmall)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 1.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (pair?.isSingleDestination() == true) {
                 Text("←", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(folderDisplayName(pair.leftPath, aliases), Modifier.weight(1f), maxLines = 2,
@@ -1668,7 +1667,7 @@ internal fun SortDeckScreen(
                 }, modifier = Modifier.testTag("sortBurstOpen")) { Text("Review individually") }
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth().background(PhotoStage)) {
+        Box(Modifier.weight(1f).fillMaxWidth().background(PhotoStage).testTag("sortPhotoStage")) {
             // A scope/permission switch cancels the old pointer and bitmap composition.
             key(modeKey, permissionRevision) {
                 SwipePhoto(
@@ -1741,10 +1740,8 @@ internal fun SortDeckScreen(
                                     SortEmptyReason.CLASSIFIED -> {
                                         if (presentation.review) TextButton(enabled = !isCommitting,
                                             onClick = { onReview(null, false) }) { Text("Review pending", color = Color.White) }
-                                        if (presentation.revisit) TextButton(enabled = !isCommitting,
-                                            onClick = { showReviewed = true }) { Text("Revisit kept or deferred media", color = Color.White) }
-                                        if (presentation.revisitProcessed) TextButton(enabled = !isCommitting,
-                                            onClick = { showProcessed = true }) { Text("Revisit processed media", color = Color.White) }
+                                        if (presentation.revisit || presentation.revisitProcessed) TextButton(enabled = !isCommitting,
+                                            onClick = { showRevisitMenu = true }) { Text("Revisit media", color = Color.White) }
                                     }
                                     SortEmptyReason.GROUP_EMPTY, SortEmptyReason.WAITING_FOR_DECISION -> Unit
                                 }
@@ -1773,7 +1770,7 @@ internal fun SortDeckScreen(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically) {
             IconButton(
                 enabled = canUndo,
@@ -1790,11 +1787,12 @@ internal fun SortDeckScreen(
                 ),
                 modifier = Modifier.size(48.dp)
             ) { Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo") }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(8.dp))
             FilledTonalButton(onClick = { showAlbums = true },
                 enabled = !isCommitting && sourceAvailable,
                 colors = if (holdChrome && sourceAvailable) stableTonal else defaultTonal,
-                modifier = Modifier.weight(1f).testTag("sortSourceAlbums")) {
+                modifier = Modifier.weight(1f).testTag("sortSourceAlbums"),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
                 Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(sourceLabel, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1805,45 +1803,60 @@ internal fun SortDeckScreen(
                     colors = if (holdChrome) stableMoreIcon else defaultMoreIcon) {
                     Icon(Icons.Default.MoreVert, contentDescription = "Local decisions")
                 }
-                DropdownMenu(showDecisionMenu || showOrder, onDismissRequest = { showDecisionMenu = false; showOrder = false }) {
-                    if (showOrder) {
-                        SortOrder.entries.forEach { order ->
-                            DropdownMenuItem(text = { Text(order.label) },
-                                leadingIcon = { RadioButton(scope.order == order, onClick = null) },
-                                onClick = { showOrder = false; showDecisionMenu = false; setScope(scope.copy(order = order)) })
+                DropdownMenu(showDecisionMenu || showOrder || showRevisitMenu, onDismissRequest = {
+                    showDecisionMenu = false; showOrder = false; showRevisitMenu = false
+                }) {
+                    when {
+                        showOrder -> {
+                            SortOrder.entries.forEach { order ->
+                                CompactMenuItem(text = { Text(order.label) },
+                                    leadingIcon = { CompactMenuCheck(scope.order == order) },
+                                    onClick = { showOrder = false; setScope(scope.copy(order = order)) })
+                            }
+                            CompactMenuItem(text = { Text("Back") }, onClick = { showOrder = false; showDecisionMenu = true })
                         }
-                        DropdownMenuItem(text = { Text("Back") }, onClick = { showOrder = false; showDecisionMenu = true })
-                    } else {
-                    if (undoEvent != null && !undoBelongsToMode(undoEvent.modeKey, baseMode)) {
-                        DropdownMenuItem(text = { Text("Undo previous workflow decision") },
-                            enabled = !isCommitting,
-                            onClick = { showDecisionMenu = false; confirmUndo = undoEvent })
-                    }
-                    DropdownMenuItem(text = { Text("Order · ${scope.order.label}") },
-                        onClick = { showDecisionMenu = false; showOrder = true })
-                    DropdownMenuItem(text = { Text(if (scope.includeSubfolders) "Use exact albums" else "Include selected albums’ subfolders") },
-                        onClick = { showDecisionMenu = false; setScope(scope.copy(includeSubfolders = !scope.includeSubfolders)) })
-                    DropdownMenuItem(text = { Text("Skip current (no decision)") }, enabled = current != null,
-                        onClick = {
-                            showDecisionMenu = false
-                            if (next != null) rememberPhoto(next) else current?.let { rememberPhoto(it, atEnd = true) }
-                        })
-                    DropdownMenuItem(text = { Text("Session summary") },
-                        onClick = { showDecisionMenu = false; showSummary = true })
-                    DropdownMenuItem(text = { Text(if (currentBurst.size > 1) "Defer individually in burst review" else "Defer current media") },
-                        enabled = current != null && scopeGalleryReady && currentBurst.size <= 1,
-                        onClick = { showDecisionMenu = false; deferCurrent() })
-                    DropdownMenuItem(text = { Text("Revisit kept or deferred media") },
-                        onClick = { showDecisionMenu = false; showReviewed = true })
-                    DropdownMenuItem(text = { Text("Revisit processed media") },
-                        onClick = { showDecisionMenu = false; showProcessed = true })
+                        showRevisitMenu -> {
+                            CompactMenuItem(text = { Text("Kept") }, onClick = {
+                                showRevisitMenu = false; reviewedAction = "keep"; showReviewed = true
+                            })
+                            CompactMenuItem(text = { Text("Deferred") }, onClick = {
+                                showRevisitMenu = false; reviewedAction = "defer"; showReviewed = true
+                            })
+                            CompactMenuItem(text = { Text("Processed") }, onClick = {
+                                showRevisitMenu = false; showProcessed = true
+                            })
+                            CompactMenuItem(text = { Text("Back") }, onClick = {
+                                showRevisitMenu = false; showDecisionMenu = true
+                            })
+                        }
+                        else -> {
+                            if (undoEvent != null && !undoBelongsToMode(undoEvent.modeKey, baseMode)) {
+                                CompactMenuItem(text = { Text("Undo previous workflow decision") },
+                                    enabled = !isCommitting,
+                                    onClick = { showDecisionMenu = false; confirmUndo = undoEvent })
+                            }
+                            CompactMenuItem(text = { Text("Sort order · ${scope.order.label}") },
+                                onClick = { showDecisionMenu = false; showOrder = true })
+                            CompactMenuItem(text = { Text(if (currentBurst.size > 1) "Defer individually in burst review" else "Decide later") },
+                                enabled = current != null && scopeGalleryReady && currentBurst.size <= 1,
+                                onClick = { showDecisionMenu = false; deferCurrent() })
+                            CompactMenuItem(text = { Text("Revisit media") },
+                                onClick = { showDecisionMenu = false; showRevisitMenu = true })
+                            HorizontalDivider()
+                            CompactMenuItem(text = { Text("Session summary") },
+                                onClick = { showDecisionMenu = false; showSummary = true })
+                            // Vertical browsing replaces ordinary Skip. Retain the distinct
+                            // last-item cursor-end action (no decision, no media change).
+                            if (current != null && next == null) CompactMenuItem(text = { Text("Skip to end") },
+                                onClick = { showDecisionMenu = false; current?.let { rememberPhoto(it, atEnd = true) } })
+                        }
                     }
                 }
             }
         }
         LinearProgressIndicator(
             progress = { classifiedFraction },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
                 .height(3.dp).testTag("sortProgress").semantics { contentDescription = "Classified share including verified past operations for this scope" },
             color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
         )
@@ -1866,7 +1879,7 @@ internal fun SortDeckScreen(
             if (blockedCount > 0) Text("$blockedCount blocked by unverified pending decisions; inspect Review.")
             Text("$processedCount verified operations linked to this source scope, ${scopeProgress.processedOutsideScope} outside its current media (distinct identities).")
             if (scope.range == SortRange.SINCE_LAST) Text("Added since last review uses MediaStore addition time and the last classification in this sorting mode when the filter was chosen, not capture date. Older unreviewed media remain available under All dates.")
-            Text("The bar includes current classifications and prior verified work, counted once. Deferred and blocked media are not complete. Use Revisit kept or deferred media, or Revisit processed media, to resume.")
+            Text("The bar includes current classifications and prior verified work, counted once. Deferred and blocked media are not complete. Use Revisit media to resume previous decisions.")
         } }, confirmButton = { TextButton(onClick = { showSummary = false; onReview(null, false) }) { Text("Review pending") } },
         dismissButton = { TextButton(onClick = { showSummary = false }) { Text("Done") } })
     confirmUndo?.let { event ->
@@ -1883,14 +1896,19 @@ internal fun SortDeckScreen(
     }
     if (showReviewed) {
         val legacy = remember(kept, reviewByUri) { kept.map { it.photoUri }.toSet() - reviewByUri.keys }
-        val entries = remember(photos, reviewByUri, legacy, savedPendingUris) {
-            photos.filter { it.uri.toString() !in savedPendingUris &&
-                (reviewByUri[it.uri.toString()]?.matches(it) == true || it.uri.toString() in legacy) }
+        val entries = remember(photos, reviewByUri, legacy, savedPendingUris, reviewedAction) {
+            photos.filter { photo ->
+                val uri = photo.uri.toString()
+                val review = reviewByUri[uri]
+                uri !in savedPendingUris &&
+                    (review?.let { it.matches(photo) && it.action == reviewedAction } == true ||
+                        (reviewedAction == "keep" && uri in legacy))
+            }
         }
         AlertDialog(onDismissRequest = { if (!isCommitting) showReviewed = false },
-            title = { Text("Revisit local decisions") },
+            title = { Text(if (reviewedAction == "defer") "Deferred media" else "Kept media") },
             text = {
-                if (entries.isEmpty()) Text("No accessible kept or deferred media.")
+                if (entries.isEmpty()) Text(if (reviewedAction == "defer") "No accessible deferred media." else "No accessible kept media.")
                 else androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 400.dp)) {
                     items(entries.size, key = { entries[it].uri.toString() }) { index ->
                         val photo = entries[index]
@@ -1980,12 +1998,22 @@ internal fun SortDeckScreen(
     }, sortEligible = similarityEligible, onClose = { showSimilarity = false; similaritySession.cancelIncomplete(); similaritySession.closeComparison(); similaritySession.closePreview() },
         isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }, actions = comparisonActions, session = similaritySession, burstPhotos = allBursts.flatMap { it.photos }, duplicatePhotos = duplicatePhotos,
         onRefreshGallery = onRetryGallery)
-    if (showAlbums) SourceAlbumSheet(albums, scope.folders, remaining.size, scopeGalleryReady,
-        galleryFailed = scopeGalleryFailed, onRetryGallery = onRetryGallery, aliases = aliases,
-        allLabel = scope.mediaType.allSourcesLabel,
-        noAlbumsSelected = scope.noAlbumsSelected,
-        onApply = { folders, none -> setScope(scope.copy(folders = folders, noAlbumsSelected = none)); showAlbums = false },
-        onDismiss = { showAlbums = false })
+    if (showAlbums) {
+        val alternateAlbums = remember(visibleSources, remaining, scope.includeSubfolders) {
+            sourceAlbums(visibleSources, remaining, !scope.includeSubfolders)
+        }
+        SourceAlbumSheet(if (scope.includeSubfolders) alternateAlbums else albums,
+            scope.folders, remaining.size, scopeGalleryReady,
+            galleryFailed = scopeGalleryFailed, onRetryGallery = onRetryGallery, aliases = aliases,
+            allLabel = scope.mediaType.allSourcesLabel,
+            noAlbumsSelected = scope.noAlbumsSelected,
+            includeSubfolders = scope.includeSubfolders,
+            albumsWithSubfolders = if (scope.includeSubfolders) albums else alternateAlbums,
+            onApply = { folders, none, subfolders ->
+                setScope(scope.copy(folders = folders, noAlbumsSelected = none, includeSubfolders = subfolders))
+                showAlbums = false
+            }, onDismiss = { showAlbums = false })
+    }
     // Temporary permission refresh must not discard the exact read-only route.
     // Once the authoritative cursor/snapshot resolves, close obsolete identities.
     val previewReady = scopeGalleryReady && scopeReady && cursorLoaded && !scopeSaving
@@ -2360,17 +2388,17 @@ fun ReviewScreen(
                             Icon(Icons.Default.MoreVert, contentDescription = "More selection actions")
                         }
                         DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
-                            DropdownMenuItem(text = { Text("Change destination") },
+                            CompactMenuItem(text = { Text("Change destination") },
                                 onClick = { overflow = false; destinationRows = selectedRows; changeDestination = true },
                                 enabled = !busy && selectedVerified)
-                            if (!isTrash) DropdownMenuItem(text = { Text("Queue for trash") },
+                            if (!isTrash) CompactMenuItem(text = { Text("Queue for trash") },
                                 onClick = { overflow = false; confirmTrashQueue = selectedRows },
                                 enabled = !busy && selectedVerified)
-                            DropdownMenuItem(text = { Text("Keep selected") },
+                            CompactMenuItem(text = { Text("Keep selected") },
                                 modifier = Modifier.testTag("reviewKeepDecision").semantics { testTagsAsResourceId = true },
                                 onClick = { overflow = false; confirmKeep = selectedRows },
                                 enabled = !busy && selectedVerified)
-                            DropdownMenuItem(text = { Text("Undo decision") },
+                            CompactMenuItem(text = { Text("Undo decision") },
                                 modifier = Modifier.testTag("reviewUndoDecision").semantics { testTagsAsResourceId = true },
                                 onClick = { overflow = false; if (selectedRows.size > 1) confirmRemove = selectedRows else onRemove(selectedRows) },
                                 enabled = !busy && selected.isNotEmpty())
