@@ -860,10 +860,19 @@ def report_navigation_contrast(video, chosen, native):
         below_text_target = [i for i, ratio in known if ratio < 4.5]
         worst = min(known, key=lambda x: x[1])
         status = "INCONCLUSIVE" if unknown else "LOW" if low else "OBSERVED_GE3"
+        # Include actual background and handle color samples at the worst
+        # frame and selected endpoints to distinguish premature backing
+        # removal from a polarity blend or other compositor behavior.
+        def sample_rgb(i):
+            im = strips[i]
+            return tuple(tuple(round(median(im.getpixel((x, row))[c]
+                for x in range(round(a*im.width), round(b*im.width)))) for c in range(3))
+                for a, b in ((.22, .30), (.475, .525), (.70, .78)))
         print(f"LAUNCH_NAV_CONTRAST status={status} native={reference} video_settled={settled} "
               f"row={row} frames={len(values)} worst={worst} below3={low} "
               f"below4_5={below_text_target} unknown={unknown} "
-              f"selected={[(i, values[i]) for i in chosen[1:]]}", flush=True)
+              f"selected={[(i, values[i]) for i in chosen[1:]]} "
+              f"rgb_left_core_right={[(i, sample_rgb(i)) for i in dict.fromkeys([*chosen[1:], worst[0]])]}", flush=True)
     except (AssertionError, OSError, subprocess.SubprocessError, ValueError) as error:
         print(f"LAUNCH_NAV_CONTRAST status=INCONCLUSIVE reason={error}", flush=True)
 

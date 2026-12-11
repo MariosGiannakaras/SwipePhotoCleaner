@@ -206,7 +206,8 @@ jobs:
         if: github.ref == 'refs/heads/ci-emulator'
         run: 'true'
       - name: Provision physical-display video decoder
-        if: github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'connected'
+        # All visual lanes run the launch codec regression before boot.
+        if: github.ref == 'refs/heads/ci-emulator'
         shell: bash
         run: |
           set -euo pipefail

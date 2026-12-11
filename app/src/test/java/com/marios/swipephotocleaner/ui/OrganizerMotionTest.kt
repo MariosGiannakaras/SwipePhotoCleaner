@@ -52,7 +52,7 @@ class OrganizerMotionTest {
         val backing = OrganizerLaunchHandoffBars.luminance()
         assertTrue("Nominal white glyph contrast", 1.05f / (backing + .05f) >= 4.5f)
         assertTrue("Nominal black glyph contrast", (backing + .05f) / .05f >= 4.5f)
-        assertEquals(900L, OrganizerMotion.LAUNCH_BAR_HANDOFF_MS)
+        assertEquals(1500L, OrganizerMotion.LAUNCH_BAR_HANDOFF_MS)
         assertEquals(1700L, OrganizerMotion.SPLASH_ICON_MS)
         assertEquals(300, OrganizerMotion.SPLASH_EXIT_MS)
         assertEquals(2000L, OrganizerMotion.SPLASH_ICON_MS + OrganizerMotion.SPLASH_EXIT_MS)

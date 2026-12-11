@@ -649,6 +649,7 @@ class LaunchMotionTest(unittest.TestCase):
                 with patch("builtins.print") as output:
                     motion.report_navigation_contrast(video, (0, 1, 2, 3, 12), root / "nav-012.png")
                 self.assertIn("status=LOW", output.call_args.args[0])
+                self.assertIn("rgb_left_core_right=", output.call_args.args[0])
 
 
 if __name__ == "__main__":
