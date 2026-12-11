@@ -69,10 +69,14 @@ class MediaCatalogRobolectricTest {
             photo(1L, null, 1730000000L),
             photo(2L, 1730000001000L, 1720000000L),
             photo(3L, 1730000001000L, 1720000000L),
-            photo(4L, 0L, 1740000000L)
+            photo(4L, 0L, 1740000000L),
+            photo(5L, -1L, Long.MAX_VALUE) + (MediaStore.MediaColumns.DATE_ADDED to Long.MAX_VALUE),
+            photo(6L, null, 0L),
+            photo(7L, null, -1L)
         )
         val photos = catalog(RuntimeEnvironment.getApplication()).loadPhotos()
-        assertEquals(listOf(4L, 3L, 2L, 1L), photos.map { it.id })
+        assertEquals(listOf(4L, 3L, 2L, 1L, 7L, 6L, 5L), photos.map { it.id })
+        assertTrue(photos.takeLast(3).all { it.chronologicalMs == 0L && it.modifiedMs == null && it.addedMs == null })
         assertEquals(1740000000000L, photos.first().chronologicalMs)
         assertEquals("external_primary", photos.first().volume)
         assertEquals("DCIM/Camera/", photos.first().path)
@@ -172,6 +176,7 @@ class MediaCatalogRobolectricTest {
         shadowOf(context).grantPermissions(Manifest.permission.READ_MEDIA_IMAGES)
         val original = photo(77L, 1700000000000L, 1700000000L) + mapOf(
             MediaStore.MediaColumns.SIZE to 0L,
+            MediaStore.MediaColumns.DATE_ADDED to 1700000000L,
             MediaStore.MediaColumns.GENERATION_MODIFIED to 9L,
             MediaStore.MediaColumns.GENERATION_ADDED to 2L,
             MediaStore.MediaColumns.IS_TRASHED to 0L,
@@ -181,7 +186,10 @@ class MediaCatalogRobolectricTest {
         val catalog = catalog(context)
         val snapshot = catalog.loadPhotos().single()
         assertTrue(snapshot.sizeKnown)
+        assertEquals(1700000000000L, snapshot.addedMs)
         assertTrue(catalog.matchesCurrent(snapshot))
+        provider.photos = listOf(original + (MediaStore.MediaColumns.DATE_ADDED to 1700000001L))
+        assertFalse(catalog.matchesCurrent(snapshot))
         provider.photos = listOf(original, original)
         assertFalse(catalog.matchesCurrent(snapshot))
         assertTrue(provider.cursorClosed)
