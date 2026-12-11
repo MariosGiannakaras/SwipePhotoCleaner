@@ -15,7 +15,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
-import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.SimilarityKind
 import com.marios.swipephotocleaner.core.SortRange
 import com.marios.swipephotocleaner.core.SortScope
@@ -57,8 +56,8 @@ internal fun GalleryCompareScreen(
     val dateScope = remember(range, periodStart, periodEnd) {
         SortScope(range = range, periodStart = periodStart, periodEnd = periodEnd)
     }
-    val rules = actions?.exclusions.orEmpty()
-    val eligible = remember(photos, rules) { photos.filter { !FolderRules.isExcluded(it.path, rules) } }
+    // Independent scans deliberately ignore persisted Swipe exclusions.
+    val eligible = photos
     val albums = remember(eligible) { sourceAlbums(eligible, eligible) }
     val albumScope = remember(folders, noAlbumsSelected, allExcept) { SortScope(folders = folders, noAlbumsSelected = noAlbumsSelected, allExcept = allExcept) }
     val scoped = remember(eligible, dateScope, albumScope) {
@@ -69,7 +68,7 @@ internal fun GalleryCompareScreen(
                 dateScope.matchesTime(it.captureMs, it.modifiedMs, now, zone, it.addedMs)
         }
     }
-    // When filters or exclusions remove the entire result surface, the
+    // When filters remove the entire result surface, the
     // sheet cannot reconcile its retained identities itself. Do it here,
     // but never clear a valid comparison during a temporary gallery refresh.
     LaunchedEffect(galleryReady, scoped, session) {
