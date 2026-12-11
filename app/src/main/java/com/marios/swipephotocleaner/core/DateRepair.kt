@@ -24,6 +24,11 @@ internal data class DateRepairScope(val from: LocalDate? = null, val to: LocalDa
 internal fun effectiveGalleryDate(captureMs: Long?, modifiedMs: Long?): Long? =
     captureMs?.takeIf { it > 0L } ?: modifiedMs?.takeIf { it > 0L }
 
+/** MediaStore modification/import timestamps use seconds, unlike DATE_TAKEN.
+ * Unknown, nonpositive and overflowing values must not become plausible dates. */
+internal fun mediaStoreSecondsToMillis(seconds: Long?): Long? =
+    seconds?.takeIf { it > 0L && it <= Long.MAX_VALUE / 1000L }?.times(1000L)
+
 internal enum class CaptureEvidenceSource(val reliable: Boolean) {
     EXIF_ORIGINAL(true), VIDEO_ORIGINAL(true), CORROBORATED_ORIGINAL(true),
     FILENAME(false), VIDEO_CONTAINER_DATE(false), XMP_ORIGINAL_HINT(false), XMP_UNVERIFIED(false), IMPORT_OR_MODIFIED(false)
