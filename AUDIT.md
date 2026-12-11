@@ -2,11 +2,17 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 3
+OPEN_BLOCKING_FINDINGS: 4
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D22-PHASE3-247-04 / D247-01 — final source slice and scoped receipt correction
+
+**OPEN — 2026-12-11.** Exact baseline `5a78814ce99632c2b779e6d47facd831381d51cd`; start main `241d60dfdde34ff4e52f1749eeaed593ae45841a`, docs only. Fresh review of remaining root route/permission and confirmation ownership (MainActivity 321–404,496–1006,1181–1214,1331–end), VM 1–319,1325–1380, DAO 1–127,276–404,538–589, Sort/Review/Screens remaining ranges, PhotoWidgets remaining rendering/gesture ranges, PhotoInfo, PairReorder, StorageUsageHeader, SimilaritySheet, DateRepairScreen, DuplicateKeepPlanDialog, PhotoRegistration/PhotoDifference/VisualCopy, dormant DateRepairIndexRefresh, manifest, backup XML, Gradle and release gate. Scope includes 74 discoverable Kotlin production files across four checkpoints; source inspection is not a claim of exhaustive device runtime proof. Reconcile root route -> selection -> approval -> journal -> recovery; prior checkpoint matrices remain. Actual re-render and inspection of M07_APPEARANCE_FOLDER_PICKER_LIGHT, M07_PREVIEW_CORRECTION_NEIGHBOR and M07_SIMILARITY_DIFFERENCE_OVERLAY_A succeeded, correcting the earlier unavailable proxies; all 181 baseline captures now reviewed. All four #247 jobs terminal success, 292 tests, nine recovery stages. No physical Samsung/TalkBack proof.
+
+**D247-01 (medium, actionable, source-confirmed; not a reproduced device failure):** MainActivity deliberately forwards all running receipts, and ReviewScreen unconditionally short-circuits on running status. This replaces an unrelated Review destination with the active batch's progress even though D16 permits full progress only for the matching queue. Preserve global visibility using a compact explicitly labelled other-operation strip; keep full card for matching trash/move/unified scope and exact destination; unknown move destination cannot match a specific folder. Keep existing terminal receipt policy, global mutation busy gate (including running receipt), exact selection/authorization and all Room/provider/consent/service behavior. Extend existing WorkflowPresentationTest and ReviewProgressDeviceTest without changing test inventory. New source not yet compiled/run on Android. Reopen M05–M09, preserve prior three historical blockers pending reconciliation, do not claim audit PASS or package APK. No scope expansion or user action needed.
 
 ## D22-PHASE3-247-03 — combined preview, motion, workflow, resource and integration review
 
