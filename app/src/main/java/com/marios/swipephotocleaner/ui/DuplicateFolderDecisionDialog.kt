@@ -85,12 +85,11 @@ internal fun DuplicateFolderDecisionDialog(pair: DuplicateFolderPair, actions: C
         text = {
             if (saved) Text("${decisions.size - trashCount} kept · $trashCount queued for trash. No files have been changed.")
             else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                DuplicateAlbumDetails(pair.first, pair.firstCount, "First: ")
-                DuplicateAlbumDetails(pair.second, pair.secondCount, "Second: ")
+                DuplicatePairAlbums(pair)
                 LazyRow(Modifier.fillMaxWidth().testTag("pairDecisionPreviews"),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(pair.previewPhotos, key = { it.uri.toString() }) { photo ->
-                        Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))
+                        Box(Modifier.size(84.dp).clip(RoundedCornerShape(8.dp))
                             .semantics { contentDescription = "Preview ${photo.name}" }
                             .clickable(enabled = !busy) { if (actions.isCurrent(photo)) opened = photo }) {
                             GalleryImage(photo.uri, Modifier.fillMaxSize(), 256, ContentScale.Crop, photo)
