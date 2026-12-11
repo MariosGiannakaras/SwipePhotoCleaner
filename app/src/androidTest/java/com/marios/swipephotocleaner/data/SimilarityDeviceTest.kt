@@ -952,6 +952,8 @@ class SimilarityDeviceTest {
                 scenario.onActivity { activity ->
                     val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
                     owner = vm
+                    vm.duplicateSession.duplicateByFile = false
+                    vm.duplicateSession.duplicateAnchor = DuplicateAlbum("external_primary", "Pictures/Anchor/")
                     scan.start(requireNotNull(vm.compareSession.scope), key, 0) { update ->
                         starts++
                         update(1)
@@ -967,6 +969,28 @@ class SimilarityDeviceTest {
                 scenario.onActivity { activity ->
                     val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
                     assertSame(owner, vm)
+                    val duplicateOwner = vm.duplicateSession
+                    val anchor = DuplicateAlbum("external_primary", "Pictures/Anchor/")
+                    val otherVolume = DuplicateAlbum("external_other", anchor.path)
+                    val albums = listOf(anchor, otherVolume) +
+                        (1..31).map { DuplicateAlbum("external_primary", "Pictures/Other$it/") }
+                    assertFalse(duplicateOwner.duplicateByFile)
+                    assertEquals(anchor, duplicateOwner.duplicateAnchor)
+                    assertEquals(anchor, duplicateOwner.duplicateAnchorFor(albums))
+                    duplicateOwner.duplicates.reset()
+                    duplicateOwner.reconcileDuplicateAnchor(null)
+                    assertEquals(anchor, duplicateOwner.duplicateAnchor)
+                    val smaller = albums.dropLast(1)
+                    assertEquals(32, smaller.size)
+                    duplicateOwner.reconcileDuplicateAnchor(smaller)
+                    assertNull(duplicateOwner.duplicateAnchorFor(smaller))
+                    assertEquals(anchor, duplicateOwner.duplicateAnchor)
+                    assertEquals(anchor, duplicateOwner.duplicateAnchorFor(albums))
+                    val removed = albums - anchor
+                    duplicateOwner.reconcileDuplicateAnchor(removed)
+                    assertNull(duplicateOwner.duplicateAnchor)
+                    assertTrue(otherVolume in removed)
+                    duplicateOwner.duplicateByFile = true
                     assertEquals(1, scan.progress ?: -1)
                     // Explicitly changed scope may still contain identical
                     // media; its effect revision must be distinct anyway.

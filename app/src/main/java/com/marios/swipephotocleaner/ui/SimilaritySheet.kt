@@ -23,7 +23,6 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -128,7 +127,15 @@ internal class SimilaritySession(val scope: CoroutineScope? = null) {
     var scopeRevision by mutableLongStateOf(0L)
         private set
     var category: SimilarityKind? = null
-    var duplicateByFile: Boolean = true
+    var duplicateByFile by mutableStateOf(true)
+    var duplicateAnchor by mutableStateOf<DuplicateAlbum?>(null)
+    // Only a verified result can prove that a selected folder disappeared.
+    fun reconcileDuplicateAnchor(verifiedAlbums: List<DuplicateAlbum>?) {
+        val anchor = duplicateAnchor ?: return
+        if (verifiedAlbums != null && anchor !in verifiedAlbums) duplicateAnchor = null
+    }
+    fun duplicateAnchorFor(albums: List<DuplicateAlbum>): DuplicateAlbum? =
+        duplicateAnchor?.takeIf { albums.size > 32 && it in albums }
     var index: Int = 0
     var offset: Int = 0
     var comparing by mutableStateOf<SimilarityGroup?>(null)
@@ -145,7 +152,7 @@ internal class SimilaritySession(val scope: CoroutineScope? = null) {
         matches.reset(); duplicates.reset(); index = 0; offset = 0
         closeComparison(); closePreview()
     }
-    fun clear() { invalidateScope(); category = null }
+    fun clear() { invalidateScope(); category = null; duplicateAnchor = null }
 }
 
 /** Lives with the root sorting route while Review temporarily replaces the deck. */
@@ -264,24 +271,15 @@ internal fun SimilaritySheet(
     val duplicateSourceAlbums = remember(duplicateSets) {
         duplicateSets.filter { it.albums.size > 1 }.flatMap { it.albums.keys }.distinct().sorted()
     }
-    var duplicateByFile by remember { mutableStateOf(session?.duplicateByFile ?: true) }
-    LaunchedEffect(duplicateByFile) { session?.duplicateByFile = duplicateByFile }
+    var duplicateByFile by interaction::duplicateByFile
     val duplicateFileListState = rememberLazyListState()
-    // Retain a volume/path anchor across Review, refresh and recomposition.
-    // Only an anchor present in the newly verified result may constrain pairs.
-    var duplicateAnchorKey by rememberSaveable { mutableStateOf<String?>(null) }
+    // The ViewModel owner survives temporary removal of the sheet during
+    // gallery refresh. An absent anchor cannot constrain a verified result.
     fun albumKey(album: DuplicateAlbum) = com.marios.swipephotocleaner.core.SortScope.folderKey(album.volume, album.path)
     val chooseDuplicateAlbum = duplicateSourceAlbums.size > 32
-    val duplicateAnchor = remember(duplicateSourceAlbums, duplicateAnchorKey, chooseDuplicateAlbum) {
-        if (chooseDuplicateAlbum) duplicateSourceAlbums.firstOrNull { albumKey(it) == duplicateAnchorKey } else null
-    }
-    // Do not resurrect an omitted/removed anchor after a later rescan.
-    // A transient loading state is not evidence that an album disappeared.
-    LaunchedEffect(duplicateResult, duplicateAnchorKey) {
-        if (duplicateResult != null && duplicateAnchorKey != null &&
-            duplicateSourceAlbums.none { albumKey(it) == duplicateAnchorKey }) {
-            duplicateAnchorKey = null
-        }
+    val duplicateAnchor = interaction.duplicateAnchorFor(duplicateSourceAlbums)
+    LaunchedEffect(duplicateResult, interaction) {
+        interaction.reconcileDuplicateAnchor(duplicateSourceAlbums.takeIf { duplicateResult != null })
     }
     val duplicatePairs = remember(duplicateResult, duplicateAnchor, duplicateByFile) {
         if (duplicateByFile || (chooseDuplicateAlbum && duplicateAnchor == null)) emptyList()
@@ -535,13 +533,13 @@ internal fun SimilaritySheet(
                             Text("Choose a folder to see all other folders with matching copies.")
                             LazyColumn(Modifier.fillMaxWidth().then(if (standalone != null) Modifier.weight(1f) else Modifier.heightIn(max = 400.dp))) {
                                 items(duplicateSourceAlbums) { album ->
-                                    TextButton(onClick = { duplicateAnchorKey = albumKey(album) }, modifier = Modifier.fillMaxWidth()) {
+                                    TextButton(onClick = { interaction.duplicateAnchor = album }, modifier = Modifier.fillMaxWidth()) {
                                         Text("${album.path} · ${album.volume}")
                                     }
                                 }
                             }
                         } else {
-                            if (chooseDuplicateAlbum) TextButton(onClick = { duplicateAnchorKey = null }) { Text("Choose another folder") }
+                            if (chooseDuplicateAlbum) TextButton(onClick = { interaction.duplicateAnchor = null }) { Text("Choose another folder") }
                             if (duplicatePairs.isEmpty()) Text("No cross-folder duplicates found.")
                         }
                     }

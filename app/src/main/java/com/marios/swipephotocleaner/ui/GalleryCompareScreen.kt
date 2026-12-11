@@ -92,6 +92,7 @@ internal fun GalleryCompareScreen(
     LaunchedEffect(galleryReady, scoped, session) {
         if (galleryReady && scoped.size < 2) {
             session?.invalidateScope()
+            if (duplicates) session?.reconcileDuplicateAnchor(emptyList())
         }
     }
     BackHandler { onClose() }
