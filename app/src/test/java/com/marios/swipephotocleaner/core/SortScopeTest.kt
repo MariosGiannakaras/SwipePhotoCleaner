@@ -143,6 +143,28 @@ class SortScopeTest {
         assertNotEquals(complement.cursorKey("keep-trash"), complement.copy(allExcept = false).cursorKey("keep-trash"))
         assertEquals(all.cursorKey("keep-trash"), complement.copy(folders = emptySet()).cursorKey("keep-trash"))
         assertFalse(complement.copy(folders = setOf("invalid-key")).containsFolder(primary, "DCIM/Camera/"))
+        // Decodable is not necessarily canonical. A padded or malformed
+        // omitted key must fail closed instead of silently including the album.
+        val exact = SortScope.folderKey("v", "p")
+        fun encode(raw: String) = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(raw.toByteArray(Charsets.UTF_8))
+        val badUtf8 = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(byteArrayOf(49, 58, 118, 0xc0.toByte()))
+        for (invalid in listOf(exact + "==", encode("01:vp"), encode("2147483647:vp"),
+                encode("1:v"), encode("0:p"), badUtf8, "invalid-key")) {
+            for (tree in listOf(false, true)) {
+                val damaged = complement.copy(folders = setOf(invalid), includeSubfolders = tree)
+                assertFalse(damaged.containsFolder("v", "p"))
+                assertFalse(damaged.containsFolder(primary, "DCIM/Camera/"))
+                assertFalse(damaged.copy(folders = setOf(blocked, invalid)).containsFolder(primary, "Pictures/New/"))
+            }
+        }
+        val unicodePath = "Pictures/Φωτογραφίες/"
+        val unicode = SortScope(setOf(SortScope.folderKey(primary, unicodePath)), allExcept = true)
+        assertFalse(unicode.containsFolder(primary, unicodePath))
+        assertTrue(unicode.containsFolder("secondary", unicodePath))
+        assertTrue(unicode.containsFolder(primary, unicodePath + "Child/"))
+        assertFalse(unicode.copy(includeSubfolders = true).containsFolder(primary, unicodePath + "Child/"))
     }
 
     @Test fun inactiveDateBoundsAreIgnoredAndClearedWithoutChangingLegacyCursor() {

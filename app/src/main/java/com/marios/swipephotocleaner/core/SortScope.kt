@@ -157,8 +157,14 @@ data class SortScope(
             val split = raw.indexOf(':')
             val length = raw.substring(0, split).toInt()
             val start = split + 1
-            require(length > 0 && start + length < raw.length)
-            raw.substring(start, start + length) to raw.substring(start + length)
+            require(length > 0 && length < raw.length - start)
+            val volume = raw.substring(start, start + length)
+            val path = raw.substring(start + length)
+            // Java's decoder accepts padding and some noncanonical encodings.
+            // A persisted omission must round-trip to the exact generated key,
+            // or the direct membership check could silently include that folder.
+            require(folderKey(volume, path) == key)
+            volume to path
         }.getOrNull()
 
         // Length prefix preserves identity across storage volumes and exact paths.
