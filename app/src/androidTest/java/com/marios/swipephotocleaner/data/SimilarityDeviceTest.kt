@@ -2419,8 +2419,8 @@ class SimilarityDeviceTest {
         pixelDistance: (List<Int>, List<Int>) -> Double, phase: (String) -> Unit
     ) {
         // The real Home route admits only scanned visual/similar groups.
-        // Existing local classifications remain inspectable, excluded sources
-        // do not enter the scan, and the Sort cursor is independent.
+        // Existing local classifications and Swipe-excluded sources remain
+        // inspectable in independent Compare; the Sort cursor is independent.
         val a = visualGroup.photos[0].uri
         val b = visualGroup.photos[1].uri
         val referenceLabel = "B · reference 1/${visualGroup.photos.size - 1}"
@@ -2442,8 +2442,8 @@ class SimilarityDeviceTest {
             dao.savePending(pendingA)
             dao.markKept(keptB)
             dao.addExclusion(excluded)
-            node("Not enough photos to compare.")
-            assertFalse(device.hasObject(By.res("similarityCompare:${visualGroup.id}")))
+            node("Related photos only. Compare before choosing.")
+            findVisibleListNode(device, "similarityResultsList", By.res("similarityCompare:${visualGroup.id}"), "Swipe-excluded independent group")
             capture("gallery-compare-excluded")
             assertEquals(pendingA, dao.pendingFor(a.toString()))
             assertNull(dao.keptFor(a.toString()))
@@ -2576,14 +2576,12 @@ class SimilarityDeviceTest {
             findVisibleListNode(device, "similarityResultsList", By.res(groupTag), "Reopen group").click()
             node("A · first photo")
             dao.addExclusion(excluded)
-            node("Not enough photos to compare.")
-            assertFalse(device.hasObject(By.res("similarityComparison")))
-            // Recreation clears transient comparison identities. The excluded
-            // group must not return even if the scope resets to all albums.
+            node("A · first photo")
+            assertEquals(a, shownPhoto(listOf(a, b), "A · first photo"))
+            // Swipe rules must not invalidate an independent comparison.
             phase("gallery_recreate_start")
             scenario.recreate()
             requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 30_000))
-            assertTrue(device.wait(Until.gone(By.res("similarityComparison")), 15_000) == true)
             assertFalse(device.hasObject(By.res("galleryCompareGrid")))
             assertEquals(normalProgress, dao.progressFor(normalMode))
             assertEquals(beforeExact, dao.progressFor(exactMode))
