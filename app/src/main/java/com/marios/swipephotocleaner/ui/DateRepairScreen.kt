@@ -34,7 +34,6 @@ import com.marios.swipephotocleaner.core.DateRepairCategory
 import com.marios.swipephotocleaner.core.DateRepairReason
 import com.marios.swipephotocleaner.core.DateRepairScope
 import com.marios.swipephotocleaner.core.IndexRefreshResult
-import com.marios.swipephotocleaner.core.FolderRules
 import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.core.effectiveGalleryDate
 import com.marios.swipephotocleaner.core.dateRepairPreviewStamp
@@ -80,7 +79,7 @@ private fun DateRepairRow.reason(): String = when (assessment?.reason) {
 internal fun DateRepairScreen(
     photos: List<GalleryPhoto>, galleryReady: Boolean, galleryFailed: Boolean,
     photoAccess: MediaAccess, videoAccess: MediaAccess, originalAccess: Boolean,
-    exclusions: Map<String, Boolean>, aliases: Map<String, String>, session: DateRepairSession,
+    aliases: Map<String, String>, session: DateRepairSession,
     isCurrent: (GalleryPhoto) -> Boolean, onRetry: () -> Unit, onClose: () -> Unit,
     onNotifications: () -> Unit, operationBusy: Boolean, indexCompletionPending: Boolean,
     onOriginalAccess: () -> Unit, onManageAccess: () -> Unit,
@@ -92,7 +91,8 @@ internal fun DateRepairScreen(
     val busy = operationBusy || refreshing != null
     val zone = ZoneId.systemDefault()
     val scope = session.dateScope
-    val eligible = remember(photos, exclusions) { photos.filter { !FolderRules.isExcluded(it.path, exclusions) } }
+    // Date Repair is independent of Swipe source rules.
+    val eligible = photos
     val albums = remember(eligible) { sourceAlbums(eligible, eligible) }
     val albumScope = remember(session.folders, session.noAlbums, session.allExcept) {
         SortScope(folders = session.folders, noAlbumsSelected = session.noAlbums, allExcept = session.allExcept)
