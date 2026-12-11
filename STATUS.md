@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-11 D247-01 scoped running Review receipt correction, Phase 1/4, 4/12.** Independent #247 final audit slice found a source-confirmed UI routing mismatch: an unrelated destination or trash Review was replaced by the full running receipt, contrary to D16. Keep full aggregate only for a matching queue; unrelated Review remains visible with an explicitly labelled compact running strip and globally disabled mutation controls. Reopen M05–M09 for the changed source; #247's 292/292, nine stages and 181 captures are historical baseline only. The three previously unavailable visual proxies were actually re-rendered and inspected in this checkpoint (folder picker light, preview correction neighbor, similarity difference overlay A), completing the baseline visual evidence. Implementation and regression assertions are pending validation; no Android execution or signed APK claimed. Date Repair preview-only; accepted native transition LOW unchanged. Next: verify correction and run exact integrated CI, inspect affected visuals and reconcile M09/M10. User action: None required.
+
 **ACTIVE — 2026-12-11 M09 independent #247 combined checkpoint 3, Phase 3/4, 8/12.** At exact candidate `5a78814ce99632c2b779e6d47facd831381d51cd`, main docs-only verified. Fresh multi-owner review of original/detail/zoom/SVG/video/preview/A-B/swipe/motion, Home/pairs/editor/folder/exclusion/calendar/storage, Review selection/correction/Undo/consent wiring, settings/config import/export, notifications and native resource XML. Chained scenario matrix and exact coverage/gaps recorded in AUDIT.md `4533db7`. Actual #247 motion 149642704489 re-read: 1/1 exact inventory, real right 373ms/9 frames and left 398ms/10 frames completed, both original UI no_error=true, JPEG decode PASS; merged-release manifest v0.1.18 code19 and binary backup rules PASS. Existing 292/292, nine recovery stages and 181/181 captures remain applicable; no new execution/captures. No new confirmed actionable production defect in inspected scope. Remaining source gaps explicitly listed in checkpoint 3: root state/route/permissions, DAO/VM tails, Sort/Review UI, registration/visual comparison and residual preview/reorder/storage/similarity/date/duplicate UI ranges, then M09/M10 reconciliation. Local clone DNS failure/no Gradle/adb/SDK; remote connector available. Date Repair preview-only, Samsung/TalkBack unverified and native transient remains accepted LOW, not contrast PASS. All release directives remain pending. No source modification, new CI dispatch or signed APK. User action: None required.
 
 **ACTIVE — 2026-12-11 M09 independent #247 audit checkpoint 2, Phase 3/4, 8/12.** At exact candidate `5a78814ce99632c2b779e6d47facd831381d51cd`, main docs-only verified. Fresh direct source review of MediaCatalog, exact duplicate original-format hashes and current canonical sets, similarity scanner/cache/pHash/embedding complete-link and bounded retrieval, Burst names/deck, retained scan state, duplicate decision/third-copy guards, Date Repair reader/classifier/XMP/session and fixed false capability UI/VM/engine boundaries. Reviewed local-only decision bridge, exact snapshot checks and separate Review/native consent. Actual #247 extra log 149642704280 re-read: 31/31 native exact inventory PASS and retained lifecycle, scope restart/rescan, original access/bytes, same-size distinct, exact file/priority/Undo and burst/UI markers. No new confirmed actionable production defect in inspected slice; large-gallery approximate retrieval, external mutations and Samsung remain bounded limitations. Date Repair preview-only, positive repair unverified. Detailed source/range matrix in AUDIT.md `68a68ab`; remaining full UI/route/decoder/gesture/resource and cross-feature review required. M09 first unfinished; no code change, new test execution, CI dispatch or APK. User action: None required.
@@ -1305,10 +1307,10 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M02 | 1/4 | Android/Compose module and entry point committed | [x] |
 | M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
-| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
-| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
+| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [ ] |
+| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
 | M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
 | M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
@@ -1317,6 +1319,8 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+- **Current next checkpoint (D247-01):** Finish scoped receipt correction and focused regression checks, deliberate exact integrated CI, then current visual/independent audit reconciliation. No APK before PASS.
 
 - **Current next checkpoint (M09 audit slice 3):** Fresh preview/original decoder, comparison/difference, gesture and motion owners; complete remaining UI/route/DAO/VM/resource coverage and chained matrix. See D22-PHASE3-247-01/02 for actual reviewed ranges. M09 remains open; no new CI or APK.
 
