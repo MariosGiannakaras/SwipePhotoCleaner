@@ -89,11 +89,25 @@ internal fun DateRepairScreen(
     val foreground = lifecycle.isAtLeast(Lifecycle.State.STARTED)
     val refreshing = session.refreshProgress
     val busy = operationBusy || refreshing != null
-    val zone = ZoneId.systemDefault()
+    var zone by remember(galleryRevision) { mutableStateOf(ZoneId.systemDefault()) }
+    LaunchedEffect(galleryRevision, foreground) {
+        if (foreground) {
+            while (true) {
+                zone = ZoneId.systemDefault()
+                kotlinx.coroutines.delay(60_000)
+            }
+        }
+    }
     val scope = session.dateScope
     // Date Repair is independent of Swipe source rules.
     val eligible = photos
-    val albums = remember(eligible) { sourceAlbums(eligible, eligible) }
+    // Keep accessible album identities even if the current date range has no rows there.
+    val datedEligible = remember(eligible, scope, zone) {
+        if (scope.from == null && scope.to == null) eligible else eligible.filter {
+            scope.includes(effectiveGalleryDate(it.captureMs, it.modifiedMs), zone)
+        }
+    }
+    val albums = remember(eligible, datedEligible) { sourceAlbums(eligible, datedEligible) }
     val albumScope = remember(session.folders, session.noAlbums, session.allExcept) {
         SortScope(folders = session.folders, noAlbumsSelected = session.noAlbums, allExcept = session.allExcept)
     }
@@ -485,7 +499,7 @@ internal fun DateRepairScreen(
                 chooseDate = null
             }, singleDay = choice != DateScopeChoice.RANGE)
     }
-    if (albumMenu && !busy) SourceAlbumSheet(albums, session.folders, eligible.size, galleryReady,
+    if (albumMenu && !busy) SourceAlbumSheet(albums, session.folders, datedEligible.size, galleryReady,
         onApply = { keys, none, _, except -> session.changeAlbums(keys, none, except); albumMenu = false },
         onDismiss = { albumMenu = false }, galleryFailed = galleryFailed, onRetryGallery = onRetry,
         aliases = aliases, allLabel = "All media", noAlbumsSelected = session.noAlbums, countSuffix = "available items", allExcept = session.allExcept)

@@ -579,6 +579,10 @@ class SimilarityDeviceTest {
                 }
                 node("Last 7 days")
                 node("2 groups · 4 copies · 2 extra")
+                requireNotNull(device.wait(Until.findObject(By.res("galleryCompareAlbums")), 15_000)).click()
+                node("2 selected · ${requireNotNull(previousInput).photos.size} available items")
+                tap("cancelSourceAlbums", "Cancel")
+                node("2 groups · 4 copies · 2 extra")
                 assertEquals(beforePriority, dao.allPending().toSet())
                 android.util.Log.i("SPC_SIMILARITY", "duplicate_equal_membership_scope_restart_verified")
                 // Provider changes while Duplicates stays open. Equal length
@@ -683,6 +687,23 @@ class SimilarityDeviceTest {
                 }
                 findVisibleListNode(device, "homeList", By.res("homeDateRepair"), "Date Repair").click()
                 node(By.res("dateRepairScreen"))
+                // A zero-result date range retains accessible album identities
+                // but must not count their out-of-range media as available.
+                val absentDay = LocalDate.of(1970, 1, 1)
+                val emptyDates = DateRepairScope(absentDay, absentDay)
+                assertTrue(input.none { emptyDates.includes(
+                    com.marios.swipephotocleaner.core.effectiveGalleryDate(it.captureMs, it.modifiedMs), zone) })
+                scenario.onActivity { activity ->
+                    ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.changeDates(emptyDates)
+                }
+                node(By.text("0 available items"))
+                node(By.res("dateRepairAlbums")).click()
+                val albumCount = input.map { SortScope.folderKey(it.volume, it.path) }.toSet().size
+                node(By.text("$albumCount selected · 0 available items"))
+                node(By.res("cancelSourceAlbums")).click()
+                scenario.onActivity { activity ->
+                    ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.changeDates(DateRepairScope())
+                }
                 val (scanX, scanY) = awaitNativeAction(device, "dateRepairStart", "Scan dates",
                     enabled = true, timeoutMs = 30_000, stableForMs = 300)
                 node(By.text("2 available items"))

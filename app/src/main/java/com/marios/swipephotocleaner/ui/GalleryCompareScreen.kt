@@ -15,6 +15,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import com.marios.swipephotocleaner.core.SimilarityKind
 import com.marios.swipephotocleaner.core.SortRange
 import com.marios.swipephotocleaner.core.SortScope
@@ -23,6 +26,7 @@ import com.marios.swipephotocleaner.core.dateFilterLabel
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.delay
 
 /** The independent entries share the result surface, not an unrestricted
  * gallery picker. Only related groups or verified exact sets are displayed. */
@@ -32,6 +36,7 @@ internal fun GalleryCompareScreen(
     photos: List<GalleryPhoto>,
     galleryReady: Boolean,
     galleryFailed: Boolean,
+    galleryRevision: Int,
     isCurrent: (GalleryPhoto) -> Boolean,
     onRetry: () -> Unit,
     onClose: () -> Unit,
@@ -58,15 +63,28 @@ internal fun GalleryCompareScreen(
     }
     // Independent scans deliberately ignore persisted Swipe exclusions.
     val eligible = photos
-    val albums = remember(eligible) { sourceAlbums(eligible, eligible) }
-    val albumScope = remember(folders, noAlbumsSelected, allExcept) { SortScope(folders = folders, noAlbumsSelected = noAlbumsSelected, allExcept = allExcept) }
-    val scoped = remember(eligible, dateScope, albumScope) {
-        val now = Instant.now()
-        val zone = ZoneId.systemDefault()
-        eligible.filter {
-            albumScope.containsFolder(it.volume, it.path) &&
-                dateScope.matchesTime(it.captureMs, it.modifiedMs, now, zone, it.addedMs)
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val foreground = lifecycle.isAtLeast(Lifecycle.State.STARTED)
+    var now by remember(range, galleryRevision) { mutableStateOf(Instant.now()) }
+    var zone by remember(galleryRevision) { mutableStateOf(ZoneId.systemDefault()) }
+    LaunchedEffect(range, galleryRevision, foreground) {
+        if (foreground && range != SortRange.ALL) {
+            while (true) {
+                now = Instant.now()
+                zone = ZoneId.systemDefault()
+                delay(60_000)
+            }
         }
+    }
+    val datedEligible = remember(eligible, dateScope, now, zone) {
+        if (dateScope.range == SortRange.ALL) eligible else eligible.filter {
+            dateScope.matchesTime(it.captureMs, it.modifiedMs, now, zone, it.addedMs)
+        }
+    }
+    val albums = remember(eligible, datedEligible) { sourceAlbums(eligible, datedEligible) }
+    val albumScope = remember(folders, noAlbumsSelected, allExcept) { SortScope(folders = folders, noAlbumsSelected = noAlbumsSelected, allExcept = allExcept) }
+    val scoped = remember(datedEligible, albumScope) {
+        datedEligible.filter { albumScope.containsFolder(it.volume, it.path) }
     }
     // When filters remove the entire result surface, the
     // sheet cannot reconcile its retained identities itself. Do it here,
@@ -83,7 +101,7 @@ internal fun GalleryCompareScreen(
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box {
-                    CompactScopeButton(dateScope.dateFilterLabel(), onClick = { showDates = true },
+                    CompactScopeButton(dateScope.dateFilterLabel(zone), onClick = { showDates = true },
                         modifier = Modifier.testTag("galleryCompareDates"))
                     DropdownMenu(showDates, onDismissRequest = { showDates = false }) {
                         SortRange.entries.filter { it != SortRange.SINCE_LAST }.forEach { item ->
@@ -145,7 +163,6 @@ internal fun GalleryCompareScreen(
         }
     }
     if (showCustomPeriod) {
-        val zone = ZoneId.systemDefault()
         CalendarRangeDialog(initial = dateScope.calendarRange(zone), zone = zone,
             onDismiss = { showCustomPeriod = false },
             onApply = { chosen ->
@@ -158,7 +175,7 @@ internal fun GalleryCompareScreen(
                 onRequestOperationNotifications()
             })
     }
-    if (showAlbums) SourceAlbumSheet(albums, folders, eligible.size, galleryReady,
+    if (showAlbums) SourceAlbumSheet(albums, folders, datedEligible.size, galleryReady,
         allLabel = if (duplicates) "All media" else "All photos",
         galleryFailed = galleryFailed, onRetryGallery = onRetry,
         noAlbumsSelected = noAlbumsSelected,

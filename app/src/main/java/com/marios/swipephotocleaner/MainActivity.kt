@@ -880,6 +880,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     photos = if (duplicateEntry) photos else photoOnly,
                                     galleryReady = galleryCurrent && !failed,
                                     galleryFailed = galleryCurrent && failed,
+                                    galleryRevision = permissionRefresh,
                                     isCurrent = { vm.isGalleryPhotoCurrent(it, permissionRefresh) },
                                     onRetry = if (access == MediaAccess.DENIED && (!duplicateEntry || !anyMediaAccess))
                                         ::allowPhotoAccess else ::refreshGalleryForUser,
