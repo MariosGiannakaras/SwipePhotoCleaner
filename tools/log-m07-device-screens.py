@@ -25,6 +25,7 @@ if COMPACT:
 DIRECTORY = "/data/local/tmp/SwipePhotoCleanerM07"
 SCREEN_IDS = (
     "review-batch-progress",
+    "review-other-batch-progress",
     "pair-remove-confirmation",
     "pair-remove-orphan-home",
     "appearance-settings-light",
@@ -184,6 +185,7 @@ SCREEN_IDS = (
 # Current UI changes affect Home, Sort, Preview and Pair editor. Preserve
 # higher-resolution evidence for these plus the key Review entry states.
 FOCUSED = {
+    "review-other-batch-progress",
     "configuration-import-review", "review-confirmation-blocked",
     "date-repair-scope-light",
     "date-repair-before-light",
