@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-11 D23 checkpoint 22 — consolidated pre-CI source reconciliation, Phase 1/4, 4/12.** M03/M04 source presence criteria satisfied; no runtime gate passed. D23-01–21 source checkpoints reconciled against distributed v0.1.18 (`edc3c47eeb215a6899dcffe55eccd52ebe3f684b`) and current parent (`69a16ff6d1fa9f48d0d0a8a1440116c9243f9137`), including the exact changed backend paths and existing release gates. Viewport context now rejects conflicting count labels and detects count bounds drift; local exact-fragment synthetic XML unittest 1/1 PASS. Eight modified test files retain matching @Test method declarations; full exact inventory/results must still pass CI. Candidate v0.1.19 code20, Room15; five-lane integrated run required, 218 JVM / 42+31+1 connected/motion / existing recovery and visual inventories / 48 matched viewport cases (96 captures). M05 first unfinished; four D23 families pending actual evidence, independent post-CI whole-app audit pending. Ready for one deliberate nonforce ci-emulator advance to this checkpoint; no final APK. Date Repair preview-only; physical Burst Ungroup unsupported. User action: None required.
+
 **ACTIVE — 2026-12-11 D23 checkpoint 21 — duplicate folder anchor ownership, Phase 1/4, 2/12.** Retain exact volume/path anchor and By-file/By-folder mode in the ViewModel-owned session through temporary gallery/UI removal; only a verified absence (including authoritative scope under two rows) clears anchor, ≤32 albums restores all pairs without losing a still-present anchor, >32 reapplies only the exact present folder. Extended existing retained-owner definition for lifecycle, loading, threshold and same-path different volume. Static source verification only; Android/native/visual NOT_RUN, unchanged test/capture inventory. M03 first unfinished; four D23 families pending. No CI/APK dispatch; v0.1.19 candidate, v0.1.18 delivered. Date Repair preview-only; physical Burst Ungroup unsupported. User action: None required.
 
 **ACTIVE — 2026-12-11 D23 checkpoint 20 — date-filtered album counts and foreground clock, Phase 1/4, 2/12.** Independent Compare/Duplicates and Date Repair source pickers now count only media in the active current-date range while retaining accessible exact album rows at zero count. Compare/Duplicates re-evaluate time and zone on authoritative revision/foreground and minute tick for non-All ranges; Date Repair rechecks its gallery zone while foreground so mismatched retained scans invalidate. Existing explicit filters, album identities, local decisions and preview-only boundary retained. Native definitions extended for empty range and existing scoped duplicate counts, unchanged capture/test inventory; static exact-ref checks only, Android/native/visual NOT_RUN. M03 first unfinished; four D23 families pending. No CI/APK dispatch; v0.1.19 candidate, v0.1.18 delivered. Burst Ungroup unsupported. User action: None required.
@@ -1373,8 +1375,8 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | --- | --- | --- | --- |
 | M01 | 1/4 | Approved product and repository workflow instructions | [x] |
 | M02 | 1/4 | Android/Compose module and entry point committed | [x] |
-| M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [ ] |
-| M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [ ] |
+| M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
+| M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
 | M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [ ] |
 | M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
 | M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
@@ -1388,7 +1390,7 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
-- **Current checkpoint (D23):** compact first batch and date frozen-snapshot/Home/Before-After source checkpoint implemented (native definitions NOT_RUN). Finish comprehensive date owner/edge-case audit and other compact groups; add measured photo bounds regression, version/upgrade pins, integrated pre-CI audit and exact consolidated run.
+- **Current checkpoint (D23):** source/pre-CI reconciliation recorded in AUDIT D23-22; M03/M04 source criteria satisfied. Advance ci-emulator nonforce once to exact committed checkpoint, then fetch actual five-lane results and diagnose failures before any rerun. M05 first unfinished; all four D23 families open for runtime/visual/regression verification. No signed APK before fresh whole-app Phase 3 audit PASS.
 
 - **Current next checkpoint (D247-01):** Finish scoped receipt correction and focused regression checks, deliberate exact integrated CI, then current visual/independent audit reconciliation. No APK before PASS.
 

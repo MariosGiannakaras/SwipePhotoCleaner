@@ -256,14 +256,14 @@ def observed_context(root, meta, expected_count):
     """Bind the capture to the exact visible source, mode and count."""
     count_prefix = f'{expected_count} remaining · '
     counts = [n for n in root.iter('node') if n.get('package') == APP
-              and n.get('text', '').startswith(count_prefix)]
+              and re.match(r'^\d+ remaining · ', n.get('text', ''))]
     scope = tagged(root, 'sortSourceAlbums', meta['scope'].rstrip('/').split('/')[-1])
     media = tagged(root, 'sortMediaTypeFilter', meta['media_type'])
     directions = [tagged(root, 'sort' + side + 'Destination', name, clickable=False)
                   for side, name in zip(('Left', 'Right'), meta['destinations'])]
-    if len(counts) != 1 or scope is None or media is None or not all(n is not None for n in directions):
+    if len(counts) != 1 or not counts[0].get('text', '').startswith(count_prefix) or scope is None or media is None or not all(n is not None for n in directions):
         return None
-    return (counts[0].get('text'), bounds(scope), bounds(media),
+    return (counts[0].get('text'), bounds(counts[0]), bounds(scope), bounds(media),
             *(bounds(n) for n in directions))
 
 

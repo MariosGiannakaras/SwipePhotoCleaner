@@ -62,6 +62,8 @@ class DriverTest(unittest.TestCase):
         for i in range(len(rows)):
             self.assertIsNone(context(rows[:i]+rows[i+1:]))
         self.assertIsNone(context(rows+[rows[0]]))
+        self.assertIsNone(context(rows+[node('otherCount', '1 remaining · 2 KB', False)]))
+        self.assertNotEqual(original, context([rows[0].replace('[100,80]', '[90,80]')]+rows[1:]))
         for old, new in (('2 remaining', '1 remaining'), ('ViewportPortrait', 'ViewportSquare'),
                          ('text="All"', 'text="Photos"'), ('text="Keep"', 'text="Trash"')):
             self.assertIsNone(context([row.replace(old, new) for row in rows]))
