@@ -111,6 +111,13 @@ internal fun SourceAlbumSheet(
         draftList = ArrayList(keys)
         draftAll = all
     }
+    val draftScope = remember(draft, draftAll, draftSubfolders) {
+        SortScope(folders = draft, includeSubfolders = draftSubfolders,
+            noAlbumsSelected = !draftAll && draft.isEmpty(), allExcept = draftAll && draft.isNotEmpty())
+    }
+    val selectedCount = remember(albums, draftScope) {
+        albums.sumOf { if (draftScope.containsFolder(it.volume, it.path)) it.remaining.toLong() else 0L }
+    }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
     val displayed = remember(availableAlbums, search, aliases) {
@@ -154,8 +161,8 @@ internal fun SourceAlbumSheet(
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Source albums", style = MaterialTheme.typography.titleLarge)
-                    Text(if (draftAll && draft.isNotEmpty()) "All except ${draft.size}" else if (draftAll) "All eligible albums" else if (draft.isEmpty()) "No albums selected" else "${draft.size} selected",
-                        style = MaterialTheme.typography.bodySmall)
+                    val summary = if (draftAll && draft.isNotEmpty()) "All except ${draft.size}" else if (draftAll) "All eligible albums" else if (draft.isEmpty()) "No albums selected" else "${draft.size} selected"
+                    Text("$summary · $selectedCount $countSuffix", style = MaterialTheme.typography.bodySmall)
                 }
                 TextButton(onClick = {
                     runCatching { browser.launch(null) }.onFailure {
@@ -186,7 +193,7 @@ internal fun SourceAlbumSheet(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 item(key = "all") {
-                    SourceAlbumRow(allLabel, if (draftAll && draft.isNotEmpty()) "All except ${draft.size}" else "$total $countSuffix", null, draftAll && draft.isEmpty(),
+                    SourceAlbumRow(allLabel, "$total $countSuffix", null, draftAll && draft.isEmpty(),
                         "sourceAlbumAll") { choose(emptySet(), all = true) }
                 }
                 item(key = "none") {
@@ -196,9 +203,12 @@ internal fun SourceAlbumSheet(
                     }
                 }
                 items(displayed, key = { it.key }) { album ->
+                    val selectedHere = draftScope.containsFolder(album.volume, album.path)
+                    val inherited = draftSubfolders && album.key !in draft && selectedHere != draftAll
+                    val detail = album.path + (if (album.volume.equals("external_primary", true)) "" else " · ${album.volume}") +
+                        if (inherited) (if (draftAll) " · Omitted by parent" else " · Included by parent") else ""
                     SourceAlbumRow(folderDisplayName(album.path, aliases), "${album.remaining} $countSuffix", album.cover,
-                        (album.key in draft) != draftAll, "sourceAlbum:${album.key}", album.path +
-                        (if (album.volume.equals("external_primary", true)) "" else " · ${album.volume}")) {
+                        selectedHere, "sourceAlbum:${album.key}", detail, enabled = !inherited) {
                         choose(if (album.key in draft) draft - album.key else draft + album.key)
                     }
                 }
@@ -230,6 +240,7 @@ private fun SourceAlbumRow(
     selected: Boolean,
     tag: String,
     detail: String? = null,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(14.dp)
@@ -237,7 +248,7 @@ private fun SourceAlbumRow(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape)
             .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
             .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
-            .selectable(selected = selected, role = Role.Checkbox, onClick = onClick).testTag(tag)
+            .selectable(selected = selected, enabled = enabled, role = Role.Checkbox, onClick = onClick).testTag(tag)
             .padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
