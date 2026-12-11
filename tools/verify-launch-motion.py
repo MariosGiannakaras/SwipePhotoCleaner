@@ -445,14 +445,48 @@ def home_signature(raw):
     return texts, rects
 
 
-def same_ready_home(recorded, endpoint):
-    """Match independently stable Home observations across recorder teardown.
+@dataclass(frozen=True)
+class LaunchDisk:
+    at: float
+    total: int
+    available: int
+    free_label: str
+    used_label: str
 
-    Rounded free, used and total values are independent. A real complementary
-    disk change can cross one displayed rounding boundary before the other.
-    Permit at most one tenth GB per component, opposite or zero deltas,
-    identical total capacity, and a sum within one rounding unit at each end.
-    All other texts, geometry, stability and pixel endpoint checks stay exact.
+
+def latest_launch_disk(trace, pid):
+    """Select the last actual same-process StatFs observation, fail closed on malformed data."""
+    prefix = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)\s+" + re.escape(pid) +
+                        r"\s+\d+\s+I\s+SPC_LAUNCH_DISK\s*:\s*(.*)$")
+    rows = [m for line in trace.splitlines() if (m := prefix.fullmatch(line))]
+    if not rows:
+        return None
+    row = rows[-1]
+    values = re.fullmatch(r"total=(\d+) available=(\d+) free=\[([^\[\]]+)\] used=\[([^\[\]]+)\]", row[2])
+    if values is None:
+        return None
+    total, available = int(values[1]), int(values[2])
+    at = float(row[1])
+    if not 0 <= available <= total or total <= 0 or at <= 0:
+        return None
+    return LaunchDisk(at, total, available, values[3], values[4])
+
+
+def read_launch_disk(pid):
+    trace = adb("logcat", "-d", "-v", "epoch", "--pid=" + pid,
+                "-s", "SPC_LAUNCH_DISK:I", "*:S", timeout=5).decode()
+    disk = latest_launch_disk(trace, pid)
+    print(f"LAUNCH_DISK_SOURCE pid={pid} {disk!r}", flush=True)
+    return disk
+
+
+def same_ready_home(recorded, endpoint, recorded_disk=None, endpoint_disk=None):
+    """Keep exact Home identity; changed disk labels need actual same-PID source evidence.
+
+    Disk readings are live, not a Home identity token. Do not widen a numeric
+    tolerance to match a failed run: require the actual two StatFs snapshots,
+    matching Android-formatted labels, unchanged raw capacity and coherent
+    complementary usage. Exact geometry, media, stability and pixel gates remain.
     """
     if recorded == endpoint:
         return True
@@ -477,9 +511,22 @@ def same_ready_home(recorded, endpoint):
     before, after = disk_tenths(old_texts), disk_tenths(new_texts)
     if before is None or after is None or before[2] != after[2]:
         return False
+    if (recorded_disk is None or endpoint_disk is None
+            or recorded_disk.total != endpoint_disk.total
+            or recorded_disk.at >= endpoint_disk.at
+            or (recorded_disk.free_label, recorded_disk.used_label) != old_texts[1:3]
+            or (endpoint_disk.free_label, endpoint_disk.used_label) != new_texts[1:3]):
+        return False
+    raw_delta = endpoint_disk.available - recorded_disk.available
     free_delta, used_delta = after[0] - before[0], after[1] - before[1]
-    return (max(abs(free_delta), abs(used_delta)) == 1
-            and free_delta * used_delta <= 0)
+    # The Android formatter uses decimal GB on this pinned API. Each
+    # rounded delta can differ from its source delta by at most one 0.1 GB
+    # display unit (the two endpoints' independent rounding errors).
+    unit = 100_000_000
+    return (raw_delta != 0 and free_delta * raw_delta >= 0
+            and used_delta * raw_delta <= 0 and free_delta * used_delta <= 0
+            and abs(free_delta * unit - raw_delta) <= unit
+            and abs(used_delta * unit + raw_delta) <= unit)
 
 
 def measure_header_region(rects, width, height):
@@ -612,6 +659,7 @@ def record_launch(video, samples, recorder_clean=None):
         # Observe real completed storage values and unchanged geometry without
         # asking SurfaceFlinger for screenshots during the encoder session.
         recorded_signature = wait_stable_home_signature()
+        recorded_disk = read_launch_disk(pid)
         if adb("shell", "pidof", APP).decode().strip() != pid:
             raise AssertionError("Organizer process changed during the observed launch")
         time.sleep(.75)  # capture settled storage value animation, no UI hold
@@ -629,8 +677,8 @@ def record_launch(video, samples, recorder_clean=None):
         recorder_clean[0] = True
     # Pixel endpoint is independently checked only after the recorder is
     # stopped; ready Home identity and same PID must still match the observed
-    # in-recording state. Only the narrowly qualified live disk reading may
-    # differ; verify_recording_endpoints still checks all tail pixel bands.
+    # in-recording state. A changed live disk reading needs exact raw StatFs
+    # source evidence; verify_recording_endpoints still checks all tail pixel bands.
     # Read the bounded same-PID debug window-state trace only after the
     # encoder has stopped. No concurrent pixel readback, extra launch, or
     # clock correction. Request flags are not physical glyph evidence.
@@ -651,7 +699,9 @@ def record_launch(video, samples, recorder_clean=None):
     samples.append(settled)
     endpoint_pid = adb("shell", "pidof", APP).decode().strip()
     print(f"LAUNCH_HOME_ENDPOINT signature={signature!r} pid={endpoint_pid}", flush=True)
-    if not same_ready_home(recorded_signature, signature) or endpoint_pid != pid:
+    endpoint_disk = read_launch_disk(pid)
+    if (endpoint_pid != pid or not same_ready_home(recorded_signature, signature,
+                                                   recorded_disk, endpoint_disk)):
         raise AssertionError(f"Recorded Home identity changed before independent endpoint capture: "
                              f"recorded={recorded_signature!r}, endpoint={signature!r}, pid={pid}/{endpoint_pid}")
     if baseline.end > events[0][0] or settled.start < events[-1][0]:
