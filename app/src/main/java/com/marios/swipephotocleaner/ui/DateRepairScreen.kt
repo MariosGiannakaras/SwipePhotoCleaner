@@ -231,7 +231,7 @@ internal fun DateRepairScreen(
                 }
             } else if (running) {
                 if (session.unscannedAdditions > 0) Text(
-                    "${session.unscannedAdditions} new album items · not in this scan",
+                    "${session.unscannedAdditions} new items in date scope · not scanned",
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.testTag("dateRepairNewItems"))
                 val (done, total) = requireNotNull(progress)
@@ -262,7 +262,7 @@ internal fun DateRepairScreen(
             } else {
                 val counts = remember(result) { result.rows.groupingBy { it.group() }.eachCount() }
                 if (session.unscannedAdditions > 0) Text(
-                    "${session.unscannedAdditions} new album items · not in this scan",
+                    "${session.unscannedAdditions} new items in date scope · not scanned",
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.testTag("dateRepairNewItems"))
                 Text("${result.rows.size - (counts[DateRows.UNREAD] ?: 0)} checked · ${counts[DateRows.SUGGESTED] ?: 0} suggested · ${counts[DateRows.REVIEW] ?: 0} need review",
@@ -274,7 +274,7 @@ internal fun DateRepairScreen(
                 if (duplicateChanges > 0) Text("$duplicateChanges have alternative exact-copy dates",
                     style = MaterialTheme.typography.labelSmall)
                 if (result.excludedOutsideRange + result.excludedUndated > 0)
-                    Text("${result.excludedOutsideRange} outside dates · ${result.excludedUndated} undated excluded",
+                    Text("At scan: ${result.excludedOutsideRange} outside dates · ${result.excludedUndated} undated excluded",
                         style = MaterialTheme.typography.labelSmall)
                 // Scope category and chronological view are independent.
                 // A single menu replaces an unbounded strip of category chips.
