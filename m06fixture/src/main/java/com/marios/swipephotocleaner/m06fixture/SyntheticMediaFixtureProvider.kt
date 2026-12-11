@@ -156,16 +156,19 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
                     throw failure
                 }
             }
-            "createVideo" -> {
+            "createVideo", "createViewportVideo" -> {
+                val viewport = method == "createViewportVideo"
+                if (viewport) require(arg in setOf("portrait", "landscape", "square"))
                 val uri = requireNotNull(resolver.insert(
                     MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
                     ContentValues().apply {
                         put(MediaStore.MediaColumns.DISPLAY_NAME,
-                            "m06_foreign_video_${System.nanoTime()}.mp4")
+                            if (viewport) "spc_viewport_$arg.mp4" else "m06_foreign_video_${System.nanoTime()}.mp4")
                         put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
                         // Shared with the existing positive-scope test, never
                         // supplied by an untrusted caller.
-                        put(MediaStore.MediaColumns.RELATIVE_PATH, "DCIM/000ScopeAlbum/")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH,
+                            if (viewport) "Pictures/SPCViewport_$arg/" else "DCIM/000ScopeAlbum/")
                         put(MediaStore.MediaColumns.IS_PENDING, 1)
                     }
                 )) { "Fixture app cannot create synthetic MP4" }
@@ -188,6 +191,68 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
                     runCatching { resolver.delete(uri, null, null) }
                     throw failure
                 }
+            }
+            "verifyViewport" -> {
+                // Return actual original bytes' hash and provider identity,
+                // only for our six fixed synthetic viewport fixture rows.
+                val uri = Uri.parse(requireNotNull(arg))
+                val segments = uri.pathSegments
+                require(uri.scheme == "content" && uri.authority == "media" &&
+                    segments.size == 4 && segments[0] == MediaStore.VOLUME_EXTERNAL_PRIMARY &&
+                    segments[1] in setOf("images", "video") && segments[2] == "media")
+                val id = requireNotNull(segments[3].toLongOrNull())
+                require(id >= 0)
+                val image = segments[1] == "images"
+                val collection = if (image) MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                    else MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                require(uri == android.content.ContentUris.withAppendedId(collection, id))
+                val columns = arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME,
+                    MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DISPLAY_NAME,
+                    MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.SIZE,
+                    MediaStore.MediaColumns.DATE_TAKEN, MediaStore.MediaColumns.DATE_ADDED,
+                    MediaStore.MediaColumns.DATE_MODIFIED, MediaStore.MediaColumns.GENERATION_MODIFIED,
+                    MediaStore.MediaColumns.IS_PENDING, MediaStore.MediaColumns.IS_TRASHED)
+                val state = requireNotNull(resolver.query(uri, columns, null, null, null)).use { cursor ->
+                    check(cursor.moveToFirst() && cursor.count == 1)
+                    check(cursor.getString(0) == requireNotNull(context).packageName)
+                    val path = cursor.getString(1)
+                    val shape = setOf("portrait", "landscape", "square").singleOrNull {
+                        path == "Pictures/SPCViewport_$it/"
+                    } ?: error("Not a viewport fixture folder")
+                    check(cursor.getString(2) == "spc_viewport_$shape." + if (image) "jpg" else "mp4")
+                    check(cursor.getString(3) == if (image) "image/jpeg" else "video/mp4")
+                    check(cursor.getInt(9) == 0 && cursor.getInt(10) == 0)
+                    Bundle().apply {
+                        putString("uri", uri.toString())
+                        putString("path", path)
+                        putString("name", cursor.getString(2))
+                        putLong("size", cursor.getLong(4))
+                        for ((index, key) in listOf(5 to "taken", 6 to "added", 7 to "modified", 8 to "generation"))
+                            putString(key, if (cursor.isNull(index)) "unknown" else cursor.getLong(index).toString())
+                        if (image) {
+                            putInt("width", if (shape == "landscape") 600 else 400)
+                            putInt("height", if (shape == "portrait") 600 else 400)
+                            putString("pattern", "corners-v1")
+                        }
+                    }
+                }
+                val digest = MessageDigest.getInstance("SHA-256")
+                val length = requireNotNull(resolver.openInputStream(uri)).use { input ->
+                    DigestInputStream(input, digest).use { stream ->
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val count = stream.read(buffer)
+                            if (count < 0) break
+                            check(count > 0)
+                            total += count
+                        }
+                        total
+                    }
+                }
+                check(length > 0 && length == state.getLong("size"))
+                state.putString("sha256", digest.digest().joinToString("") { "%02x".format(it) })
+                state
             }
             "cleanup" -> {
                 // Delete only fixture-owned synthetic items, using this separate

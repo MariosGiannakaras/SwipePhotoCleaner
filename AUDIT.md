@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D23-14 — mixed-media viewport fixture and exact readback
+
+At parent `224e689ab628ae312b968f0a755bf015743beec7`, added fixed createViewportVideo route to the separate synthetic fixture provider and verifyViewport readback. The ordinary createVideo branch remains unchanged for existing callers; only three fixed synthetic viewport album paths accepted for the new route. Readback accepts canonical per-volume image/video URIs only, verifies fixture ownership and exact path/name/type/published nontrashed row, returns provider size and capture/added/modified/generation fields and SHA-256 of streamed bytes with length equality. This allows the host to compare the same foreign photo AND video fixture across both versions; it does not claim runtime evidence or modify production permissions. Exact source reviewed; no Android compile, emulator or provider invocation. Driver integration and the required matched viewport matrix remain pending. No CI/APK dispatch.
+
 ## D23-13 — patterned synthetic viewport fixture
 
 At parent `e36745c7a93ac7b00ca4030daddfcc16996030c8`, added a fixed createViewport method only in separate m06fixture UID: three known shapes, magenta field with four different inset color marks, no caller photo bytes or arbitrary path, publish then readback bytes and return exact SHA and URI; existing fixture-owned cleanup unchanged. Host comparator now requires corners-v1 on actual capture records and checks each marker extent/location and combined pixel coverage; solid host geometry tests remain. Local command `python3 /tmp/spc-d23-12/test-photo-viewport.py`: 5/5 PASS, including a zoom-cropped image with matching stage aspect rejected. Local helper Git blob ba04aa04822988208a9dec6075b93e9be7d32560, tests 6db5ea1d61df05c8195a2162bf178aa6517ecf5c (readback match required). Generated PNGs only; Android JPEG compression/rendering, fixture readback, actual capture orchestration and full matched settings matrix remain NOT_RUN. No app production changes, release or CI dispatch. Four D23 families and M03 remain open.
