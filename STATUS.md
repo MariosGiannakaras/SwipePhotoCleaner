@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**COMPLETE — 2026-12-11 v0.1.18, Phase 4/4 PASS, 12/12.** [Build APK #22](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/48781637481) terminal SUCCESS at `edc3c47eeb215a6899dcffe55eccd52ebe3f684b`: audit gate, exact 218 JVM, release manifest and pinned signing, actual Android 17.2 install/launch and in-place upgrade from distributed v0.1.17/code18 to v0.1.18/code19 preserve fixture pair/pending photo/original bytes. Published release/tag/asset IDs and digests independently reconciled; canonical checksum-line digest independently matches. [APK delivered](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.18/SwipePhotoCleaner-0.1.18.apk), 123524564 bytes; SHA-256 54cb3b61bb8683add28ca57e16a6e2cf11602bff5fec8e8c9e2aec9f7aa3d0d5. Full #249 292/292, nine recovery stages, 182 reviewed captures and independent audit retained. No production/test edits or independently downloaded APK binary in this checkpoint. Date Repair preview-only/issue #1 open; V237-01 accepted bounded LOW, physical Samsung/TalkBack unverified. No unfinished release milestone. User action: None required.
+
 **ACTIVE — 2026-12-11 M10 #249 independent sign-off, Phase 4/4, 10/12.** Exact tested `dba5874dfd1a4fd39b0da2211219e2a80ce088d4`, all four jobs/logs SUCCESS, exact 292/292 tests, nine recovery stages, 182/182 prior individually reviewed captures. All 74 production Kotlin owners and resources reconciled in D22-249-REAUDIT-01–05; historical findings and supported scope reconciled in D22-M10-249. AUDIT_STATUS PASS, WHOLE_APP_REAUDIT VERIFIED, zero current-scope blocking findings; no new runtime/visual execution or production changes. Date Repair preview-only/issue #1 open; V237-01 bounded accepted LOW, not contrast PASS; physical Samsung/TalkBack unverified. M11 first unfinished: fresh release baseline/version/ref preflight, deliberate nonforce ci-release advance, actual gate/signed build/install/upgrade. M12 verified delivery pending. No APK yet. User action: None required.
 
 **ACTIVE — 2026-12-11 #249 fresh post-CI re-audit checkpoint 05, Phase 3/4, 9/12.** M09 complete: direct review of all 74 inventoried Kotlin source owners across checkpoints 01–05, manifest/resources, build and gate source; consolidated adversarial chain matrix in AUDIT D22-249-REAUDIT-05. Exact tested `dba5874dfd1a4fd39b0da2211219e2a80ce088d4`; main delta before recording only AUDIT/STATUS. Existing #249 292/292 tests, nine recovery stages and 182/182 reviewed captures retained. No new confirmed actionable production defect or runtime execution. M10 first unfinished: historical blocker/regression/scope and final mechanical directive reconciliation. Date Repair preview-only; V237-01 narrow accepted LOW, not contrast PASS; physical Samsung/TalkBack unverified. No new production changes, CI, signed APK or gate execution. User action: None required.
@@ -1333,14 +1335,14 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
 | M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
 | M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
-| M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
-| M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
+| M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [x] |
+| M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [x] |
 
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
 
-- **Current next checkpoint (M11 #249):** Phase 3 PASS recorded; verify fresh baseline/version/ref and deliberately dispatch the fail-closed signed release workflow, then verify install/launch/upgrade and publication before M12.
+- **Current checkpoint:** v0.1.18 delivered, M01–M12 complete. No further release work pending within the approved scope; issue #1 remains open for later supported positive Date Repair evidence.
 
 - **Current next checkpoint (D247-01):** Finish scoped receipt correction and focused regression checks, deliberate exact integrated CI, then current visual/independent audit reconciliation. No APK before PASS.
 
