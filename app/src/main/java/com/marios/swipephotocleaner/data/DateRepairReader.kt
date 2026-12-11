@@ -19,6 +19,7 @@ import com.marios.swipephotocleaner.core.indexRefreshTarget
 import com.marios.swipephotocleaner.core.filenameCaptureHint
 import com.marios.swipephotocleaner.core.parseContainerDate
 import com.marios.swipephotocleaner.core.parseExifCapture
+import com.marios.swipephotocleaner.core.parseExifNonOriginal
 import java.time.ZoneId
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
@@ -190,9 +191,17 @@ internal class DateRepairReader(private val context: Context) {
                     exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL),
                     exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL),
                     exif.getAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL))
+                val digitized = parseExifNonOriginal(
+                    exif.getAttribute(ExifInterface.TAG_DATETIME_DIGITIZED),
+                    exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_DIGITIZED),
+                    exif.getAttribute(ExifInterface.TAG_SUBSEC_TIME_DIGITIZED), digitized = true)
+                val modifiedHint = parseExifNonOriginal(
+                    exif.getAttribute(ExifInterface.TAG_DATETIME),
+                    exif.getAttribute(ExifInterface.TAG_OFFSET_TIME),
+                    exif.getAttribute(ExifInterface.TAG_SUBSEC_TIME), digitized = false)
                 val xmp = exif.getAttributeBytes(ExifInterface.TAG_XMP)
                 val hints = if (xmp == null) emptyList() else readXmpDateHints(xmp)
-                MetadataRead(listOfNotNull(original) + hints.orEmpty(), modified, hints == null)
+                MetadataRead(listOfNotNull(original, digitized, modifiedHint) + hints.orEmpty(), modified, hints == null)
             }
         }
     }
