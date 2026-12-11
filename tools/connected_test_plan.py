@@ -159,7 +159,7 @@ def test_shard(expected, lane):
 def screen_shard(screen_ids, lane):
     if lane not in LANES:
         raise ValueError(f"Unknown connected lane: {lane}")
-    if len(screen_ids) != 156 or len(set(screen_ids)) != 156 or not EXTRA_SCREEN_IDS <= set(screen_ids):
+    if len(screen_ids) != 157 or len(set(screen_ids)) != 157 or not EXTRA_SCREEN_IDS <= set(screen_ids):
         raise ValueError("Unexpected connected screenshot inventory")
     if lane == "motion":
         return ()  # physical temporal evidence has its own strict recorder oracles
