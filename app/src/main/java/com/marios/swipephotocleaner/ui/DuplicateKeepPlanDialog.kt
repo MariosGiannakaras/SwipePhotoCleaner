@@ -77,18 +77,25 @@ internal fun DuplicatePairAlbums(pair: DuplicateFolderPair) {
 
 @Composable
 internal fun DuplicateLocalSummary(copies: List<GalleryPhoto>, actions: ComparisonActions) {
-    val states = copies.map { actions.status(it) }
-    val counts = listOf(
-        "Kept" to states.count { it == "Kept" },
-        "Pending trash" to states.count { it.startsWith("Pending trash") },
-        "Pending move" to states.count { it.startsWith("Pending ") && !it.startsWith("Pending trash") },
-        "Deferred" to states.count { it == "Deferred" },
-        "Unclassified" to states.count { it == "Not classified" },
-        "Unavailable" to states.count { it.startsWith("Unavailable") || it == "Excluded source" }
-    )
-    val other = states.size - counts.sumOf { it.second }
-    val summary = (counts + ("Other" to other)).filter { it.second > 0 }
-        .joinToString(" · ") { (label, count) -> "$count $label" }
+    // Use the authoritative target, not a path-derived status prefix: a
+    // folder whose name begins with "trash" is still a pending move.
+    val counts = copies.groupingBy { photo ->
+        val status = actions.status(photo)
+        val pending = actions.pending[photo.uri.toString()]
+        when {
+            status.startsWith("Unavailable") || status == "Excluded source" -> "Unavailable"
+            pending?.target == "trash" -> "Pending trash"
+            pending != null -> "Pending move"
+            status == "Kept" -> "Kept"
+            status == "Deferred" -> "Deferred"
+            status == "Not classified" -> "Unclassified"
+            else -> "Other"
+        }
+    }.eachCount()
+    val summary = listOf("Kept", "Pending trash", "Pending move", "Deferred",
+        "Unclassified", "Unavailable", "Other").mapNotNull { label ->
+        counts[label]?.let { "$it $label" }
+    }.joinToString(" · ")
     if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.labelSmall)
 }
 
