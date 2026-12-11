@@ -253,6 +253,7 @@ internal fun SimilaritySheet(
         attempt++
     }
     val duplicateSets = remember(duplicateResult) { exactDuplicateSets(duplicateResult?.groups.orEmpty()) }
+    val duplicateInventory = remember(duplicateSets) { duplicateInventory(duplicateSets) }
     val verifiedDuplicateMembers = remember(duplicateSets) {
         duplicateSets.flatMap { it.copies }.toHashSet()
     }
@@ -269,6 +270,14 @@ internal fun SimilaritySheet(
     val chooseDuplicateAlbum = duplicateSourceAlbums.size > 32
     val duplicateAnchor = remember(duplicateSourceAlbums, duplicateAnchorKey, chooseDuplicateAlbum) {
         if (chooseDuplicateAlbum) duplicateSourceAlbums.firstOrNull { albumKey(it) == duplicateAnchorKey } else null
+    }
+    // Do not resurrect an omitted/removed anchor after a later rescan.
+    // A transient loading state is not evidence that an album disappeared.
+    LaunchedEffect(duplicateResult, duplicateAnchorKey) {
+        if (duplicateResult != null && duplicateAnchorKey != null &&
+            duplicateSourceAlbums.none { albumKey(it) == duplicateAnchorKey }) {
+            duplicateAnchorKey = null
+        }
     }
     val duplicatePairs = remember(duplicateResult, duplicateAnchor, duplicateByFile) {
         if (duplicateByFile || (chooseDuplicateAlbum && duplicateAnchor == null)) emptyList()
@@ -498,8 +507,8 @@ internal fun SimilaritySheet(
                         } else LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                     else -> {
-                        Text("${duplicateSets.size} groups · ${duplicateSets.sumOf { it.copies.size }} copies",
-                            style = MaterialTheme.typography.bodySmall)
+                        Text("${duplicateInventory.groups} groups · ${duplicateInventory.copies} copies · ${duplicateInventory.extraCopies} extra",
+                            modifier = Modifier.testTag("duplicateInventory"), style = MaterialTheme.typography.bodySmall)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             FilterChip(selected = duplicateByFile, onClick = { duplicateByFile = true },
                                 leadingIcon = if (duplicateByFile) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,

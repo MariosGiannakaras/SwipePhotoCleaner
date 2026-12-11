@@ -220,6 +220,26 @@ class SimilarityDeviceTest {
             val sets = exactDuplicateSets(expanded.groups)
             assertEquals(setOf(setOf(a1,b1,third), setOf(a2,b2), setOf(unique,same)),
                 sets.map { set -> set.copies.map { it.uri }.toSet() }.toSet())
+            val inventory = duplicateInventory(sets)
+            assertEquals(3, inventory.groups)
+            assertEquals(7L, inventory.copies)
+            assertEquals(4L, inventory.extraCopies)
+            val allPairs = duplicateFolderPairs(expanded.groups)
+            assertEquals(3, allPairs.size)
+            // Red participates in three pairs; the blue atom adds one
+            // match to A/B. The same-folder green atom appears in none.
+            assertEquals(8, allPairs.sumOf { it.photos.size })
+            val ab = allPairs.single { it.first == pair.first && it.second == pair.second }
+            assertEquals(2, ab.exactSets.size)
+            assertFalse(ab.preservesOtherCopies(ab.decisions(false, false)) { false })
+            assertTrue(ab.preservesOtherCopies(ab.decisions(false, false)) { it.uri == third })
+            assertTrue(ab.preservesOtherCopies(ab.decisions(true, false)) { false })
+            val thirdAlbum = DuplicateAlbum(expandedPhotos.single { it.uri == third }.volume,
+                expandedPhotos.single { it.uri == third }.path)
+            val anchored = duplicateFolderPairs(expanded.groups, thirdAlbum)
+            assertEquals(2, anchored.size)
+            assertTrue(anchored.all { it.first == thirdAlbum || it.second == thirdAlbum })
+            assertTrue(anchored.all { it.photos.none { photo -> photo.uri == unique || photo.uri == same } })
             val priorityCounts = duplicatePriorityAlbumCounts(sets)
             assertEquals(mapOf(pair.first to 2, pair.second to 2,
                 DuplicateAlbum(expandedPhotos.single { it.uri == third }.volume,
@@ -228,6 +248,11 @@ class SimilarityDeviceTest {
             assertEquals(setOf(b1,b2), priority.decisions.filterValues { it == "keep" }.keys.map { it.uri }.toSet())
             assertEquals(setOf(a1,a2,third), priority.decisions.filterValues { it == "trash" }.keys.map { it.uri }.toSet())
             assertTrue(verifyExactDuplicatePlan(resolver, priority))
+            val afterScan = MediaCatalog(context).loadPhotos().filter { it.uri in owned }
+            assertEquals(expandedPhotos.toSet(), afterScan.toSet())
+            owned.forEach { (uri, bytes) ->
+                assertArrayEquals(bytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+            }
             // Even a changed member of one atom prevents applying the whole pair.
             requireNotNull(resolver.openOutputStream(b1, "wt")).use { it.write(blue) }
             assertFalse(verifyDuplicateSets(resolver, pair))
@@ -356,7 +381,7 @@ class SimilarityDeviceTest {
                 openPair(second)
                 tap("sortSimilarPhotos", "Find similar")
                 tap("similarityCategory:DUPLICATE_FOLDERS", "Duplicates")
-                node("2 groups · 4 copies")
+                node("2 groups · 4 copies · 2 extra")
                 awaitNativeAction(device, "similarityCategory:DUPLICATE_FOLDERS", "Duplicates (2)", enabled = true)
                 val firstCover = duplicatePair.exactSets.first().minByOrNull { it.uri.toString() }!!
                 findVisibleListNode(device, "duplicateFileList", By.res("duplicateFile:${firstCover.uri}"), "One exact file cover")
@@ -503,7 +528,7 @@ class SimilarityDeviceTest {
                 }
                 tap("applySourceAlbums", "Apply")
                 node("2 albums")
-                node("2 groups · 4 copies")
+                node("2 groups · 4 copies · 2 extra")
                 assertFalse(device.hasObject(By.res("galleryCompareGrid")))
                 assertFalse(device.hasObject(By.text("Sort group")))
                 findVisibleListNode(device, "duplicateFileList", By.res("duplicateFile:${firstCover.uri}"), "Scoped exact group")
@@ -513,7 +538,7 @@ class SimilarityDeviceTest {
                 node(firstCover.name)
                 device.pressBack()
                 requireNotNull(device.wait(Until.findObject(By.res("galleryDuplicates")), 15_000))
-                node("2 groups · 4 copies")
+                node("2 groups · 4 copies · 2 extra")
                 assertEquals(beforePriority, dao.allPending().toSet())
                 assertNull(dao.activeEventFor(unique.toString()))
                 originals.forEach { (uri, bytes) ->
@@ -553,7 +578,7 @@ class SimilarityDeviceTest {
                     }
                 }
                 node("Last 7 days")
-                node("2 groups · 4 copies")
+                node("2 groups · 4 copies · 2 extra")
                 assertEquals(beforePriority, dao.allPending().toSet())
                 android.util.Log.i("SPC_SIMILARITY", "duplicate_equal_membership_scope_restart_verified")
                 // Provider changes while Duplicates stays open. Equal length
@@ -588,11 +613,11 @@ class SimilarityDeviceTest {
                     val exactUri = insertRescanFixture("rescan-exact-${System.nanoTime()}.jpg", original)
                     copiedUri = exactUri
                     tap("duplicateRescan", "Rescan")
-                    node("2 groups · 5 copies")
+                    node("2 groups · 5 copies · 3 extra")
                     assertEquals(1, resolver.delete(exactUri, null, null))
                     copiedUri = null
                     tap("duplicateRescan", "Rescan")
-                    node("2 groups · 4 copies")
+                    node("2 groups · 4 copies · 2 extra")
                     assertEquals(beforePriority, dao.allPending().toSet())
                     android.util.Log.i("SPC_SIMILARITY", "duplicate_rescan_fresh_provider_and_equal_size_distinct_verified")
                 } finally {

@@ -43,6 +43,15 @@ fun exactDuplicateSets(groups: List<SimilarityGroup>): List<ExactDuplicateSet> {
     return result.sortedBy { it.cover.uri.toString() }
 }
 
+/** Global counts are derived from disjoint canonical sets, never from
+ * overlapping folder-pair projections. Extra copies is an inventory count,
+ * not a proposed trash count or a claim that space has been reclaimed. */
+internal data class DuplicateInventory(val groups: Int, val copies: Long) {
+    val extraCopies: Long get() = copies - groups
+}
+internal fun duplicateInventory(sets: List<ExactDuplicateSet>): DuplicateInventory =
+    DuplicateInventory(sets.size, sets.sumOf { it.copies.size.toLong() })
+
 /** Explicit, reviewable proposal only; this does not write Room or media.
  * Every touched set must keep at least one copy, and every URI appears once. */
 class DuplicateKeepPlan(val sets: List<ExactDuplicateSet>, val keepUris: Set<String>) {
