@@ -2040,7 +2040,8 @@ fun ReviewScreen(
     eligibleSelection: Set<String>? = null,
     checkingAvailability: Boolean = false,
     availabilityCheckFailed: Boolean = false,
-    onRemoveUnavailable: (List<PendingDecision>) -> Unit = {}
+    onRemoveUnavailable: (List<PendingDecision>) -> Unit = {},
+    runningReceiptMatchesQueue: Boolean = true
 ) {
     val reviewTitle = if (isTrash) "Pending trash" else
         (path?.let { folderDisplayName(it, aliases) } ?: when (filter.target) {
@@ -2052,7 +2053,7 @@ fun ReviewScreen(
     // Do not compose mutable thumbnails, selection controls, or provisional
     // missing/locked warnings while Android/provider verification is in flight.
     // Back remains available and terminal receipts restore the live queue.
-    if (batchReceipt?.status == "running") {
+    if (batchReceipt?.status == "running" && runningReceiptMatchesQueue) {
         Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
             Header(reviewTitle, onBack, subtitle = path)
             ReviewBatchProgress(batchReceipt, Modifier.weight(1f).fillMaxWidth())
@@ -2163,7 +2164,7 @@ fun ReviewScreen(
                 Text("Filters")
             }
         }
-        BatchStatusStrip(batchReceipt, onDismissBatchReceipt)
+        BatchStatusStrip(batchReceipt, onDismissBatchReceipt, otherRunning = !runningReceiptMatchesQueue)
         if (unavailableRows.isNotEmpty()) {
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2625,7 +2626,7 @@ private fun ReviewBatchProgress(receipt: BatchReceipt, modifier: Modifier = Modi
 }
 
 @Composable
-private fun BatchStatusStrip(receipt: BatchReceipt?, onDismiss: (String) -> Unit) {
+private fun BatchStatusStrip(receipt: BatchReceipt?, onDismiss: (String) -> Unit, otherRunning: Boolean = false) {
     if (receipt == null) return
     if (receipt.status == "completed" && receipt.verified == receipt.total) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp),
@@ -2651,13 +2652,15 @@ private fun BatchStatusStrip(receipt: BatchReceipt?, onDismiss: (String) -> Unit
                 receipt.status == "completed" -> MaterialTheme.colorScheme.error
                 else -> MaterialTheme.colorScheme.onSurface
             }
-            Text(when {
+            val title = when {
                 receipt.status == "interrupted" -> "Last operation interrupted"
                 receipt.status == "completed" && receipt.verified == receipt.total -> "Last operation completed"
                 receipt.status == "completed" -> "Last operation needs review"
                 receipt.isTrash -> "Verifying system trash"
                 else -> "Moving photos"
-            }, modifier = Modifier.organizerEntrance(receipt.batchId to receipt.status),
+            }
+            Text(if (otherRunning && receipt.status == "running") "Other operation · $title" else title,
+                modifier = Modifier.organizerEntrance(receipt.batchId to receipt.status),
                 color = color, style = MaterialTheme.typography.titleSmall)
             Text(when (receipt.status) {
                 "interrupted" -> "Last recorded: ${receipt.verified} of ${receipt.total} verified. Review remaining photos before retrying."
