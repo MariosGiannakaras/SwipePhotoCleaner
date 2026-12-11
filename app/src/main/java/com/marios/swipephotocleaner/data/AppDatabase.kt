@@ -464,18 +464,19 @@ interface OrganizerDao {
         includedSourcePaths: Map<String, String>? = null,
         dateEvidence: List<DuplicateDateEvidence> = emptyList(),
         outsideEvidencePaths: Map<String, String> = emptyMap(),
-        requiredOutsideSurvivors: List<Map<String, String>> = emptyList()): Boolean {
+        requiredOutsideSurvivors: List<Map<String, String>> = emptyList(),
+        enforceSwipeExclusions: Boolean = true): Boolean {
         val eventUris = events.mapTo(HashSet(events.size)) { it.photoUri }
         val byUri = items.associateBy { it.photoUri }
         if (events.isEmpty() || eventUris.size != events.size || events.any { it.modeKey != null } ||
             byUri.size != items.size || !eventUris.containsAll(byUri.keys) ||
             !eventUris.containsAll(expectedPending.keys) || !eventUris.containsAll(expectedReviews.keys)) return false
-        // Duplicate classification must still respect the live effective rules
-        // at the actual Room transaction boundary, not just before byte I/O.
+        // Swipe-origin decisions respect the live effective rules at the
+        // transaction boundary. Independent tools retain path/identity checks.
         if (includedSourcePaths != null) {
             if (includedSourcePaths.keys != eventUris) return false
             val rules = allExclusions().asFolderRules()
-            if (includedSourcePaths.values.any { FolderRules.isExcluded(it, rules) } ||
+            if ((enforceSwipeExclusions && includedSourcePaths.values.any { FolderRules.isExcluded(it, rules) }) ||
                 items.any { includedSourcePaths[it.photoUri] != it.originalPath }) return false
         }
         // A larger exact set may rely on a copy outside the two selected
@@ -489,7 +490,7 @@ interface OrganizerDao {
                 if (group.isEmpty() || group.keys.any { it in eventUris || !seen.add(it) }) return false
                 var available = false
                 for ((uri, path) in group) {
-                    if (!FolderRules.isExcluded(path, rules) && pendingFor(uri) == null) available = true
+                    if ((!enforceSwipeExclusions || !FolderRules.isExcluded(path, rules)) && pendingFor(uri) == null) available = true
                 }
                 if (!available) return false
             }
@@ -501,7 +502,7 @@ interface OrganizerDao {
             val evidenceUris = dateEvidence.map { it.photoUri }.toSet()
             val rules = allExclusions().asFolderRules()
             if (outsideEvidencePaths.keys.any { it in eventUris || it !in evidenceUris } ||
-                outsideEvidencePaths.values.any { FolderRules.isExcluded(it, rules) } ||
+                (enforceSwipeExclusions && outsideEvidencePaths.values.any { FolderRules.isExcluded(it, rules) }) ||
                 dateEvidence.any { it.photoUri !in keeps && it.photoUri !in outsideEvidencePaths }) return false
             for (uri in outsideEvidencePaths.keys) if (pendingFor(uri) != null) return false
         }
