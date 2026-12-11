@@ -552,14 +552,13 @@ internal fun SimilaritySheet(
                             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("${pair.exactSets.size} matching files · ${pair.photos.size} copies",
                                     style = MaterialTheme.typography.titleSmall)
-                                DuplicateAlbumDetails(pair.first, pair.firstCount)
-                                DuplicateAlbumDetails(pair.second, pair.secondCount)
+                                DuplicatePairAlbums(pair)
                                 if (actions != null) DuplicateLocalSummary(pair.photos, actions)
                                 // Lazy, horizontally browsable, one representative per exact set.
                                 LazyRow(Modifier.fillMaxWidth().testTag("duplicateCoverStrip"),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     items(covers, key = { it.uri.toString() }) { photo ->
-                                        Box(Modifier.size(64.dp).clip(RoundedCornerShape(8.dp))
+                                        Box(Modifier.size(84.dp).clip(RoundedCornerShape(8.dp))
                                             .testTag("duplicatePreview:${photo.uri}")
                                             .semantics { contentDescription = "Preview ${photo.name}" }
                                             .clickable { openCover(photo) }) {
@@ -567,10 +566,7 @@ internal fun SimilaritySheet(
                                         }
                                     }
                                 }
-                                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    TextButton(onClick = { covers.firstOrNull()?.let { openCover(it) } }) {
-                                        Text("Inspect matching copies")
-                                    }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     if (actions?.applyDuplicateFolders != null) FilledTonalButton(
                                         onClick = { selectedDuplicatePair = pair },
                                         modifier = Modifier.testTag("manageDuplicateFolders")
