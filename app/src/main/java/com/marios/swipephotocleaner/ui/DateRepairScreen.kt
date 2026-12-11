@@ -94,9 +94,11 @@ internal fun DateRepairScreen(
     val scope = session.dateScope
     val eligible = remember(photos, exclusions) { photos.filter { !FolderRules.isExcluded(it.path, exclusions) } }
     val albums = remember(eligible) { sourceAlbums(eligible, eligible) }
-    val albumPhotos = remember(eligible, session.folders, session.noAlbums) {
-        eligible.filter { !session.noAlbums && (session.folders.isEmpty() ||
-            SortScope.folderKey(it.volume, it.path) in session.folders) }
+    val albumScope = remember(session.folders, session.noAlbums, session.allExcept) {
+        SortScope(folders = session.folders, noAlbumsSelected = session.noAlbums, allExcept = session.allExcept)
+    }
+    val albumPhotos = remember(eligible, albumScope) {
+        eligible.filter { albumScope.containsFolder(it.volume, it.path) }
     }
     val key = remember(albumPhotos, photoAccess, videoAccess, originalAccess, scope, zone) {
         ScanInput(albumPhotos.toHashSet(), originalAccess, photoAccess, videoAccess, scope, zone)
@@ -175,7 +177,7 @@ internal fun DateRepairScreen(
                         }
                     }
                 }
-                CompactScopeButton(if (session.noAlbums) "No albums" else if (session.folders.isEmpty()) "All albums"
+                CompactScopeButton(if (session.noAlbums) "No albums" else if (session.allExcept) "All except ${session.folders.size}" else if (session.folders.isEmpty()) "All albums"
                     else if (session.folders.size == 1) "1 album" else "${session.folders.size} albums",
                     onClick = { albumMenu = true }, enabled = !busy, modifier = Modifier.testTag("dateRepairAlbums"))
             }
@@ -451,9 +453,9 @@ internal fun DateRepairScreen(
             }, singleDay = choice != DateScopeChoice.RANGE)
     }
     if (albumMenu && !busy) SourceAlbumSheet(albums, session.folders, eligible.size, galleryReady,
-        onApply = { keys, none, _ -> session.changeAlbums(keys, none); albumMenu = false },
+        onApply = { keys, none, _, except -> session.changeAlbums(keys, none, except); albumMenu = false },
         onDismiss = { albumMenu = false }, galleryFailed = galleryFailed, onRetryGallery = onRetry,
-        aliases = aliases, allLabel = "All media", noAlbumsSelected = session.noAlbums, countSuffix = "available items")
+        aliases = aliases, allLabel = "All media", noAlbumsSelected = session.noAlbums, countSuffix = "available items", allExcept = session.allExcept)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
