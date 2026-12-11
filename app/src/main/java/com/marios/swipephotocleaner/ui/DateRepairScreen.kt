@@ -536,7 +536,7 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                 fun stamp(value: Long?): String = value?.takeIf { it > 0L }?.let {
                     val instant = Instant.ofEpochMilli(it).atZone(zone)
                     instant.toLocalDate().toString() + " " +
-                        instant.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss XXX", java.util.Locale.ROOT))
+                        instant.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss.SSS XXX", java.util.Locale.ROOT))
                 } ?: "Unknown"
                 Text("Gallery time zone: ${zone.id}", style = MaterialTheme.typography.labelSmall)
                 Text("Indexed capture: ${stamp(photo.captureMs)}", style = MaterialTheme.typography.bodySmall)
@@ -546,6 +546,8 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                 if (current) row.evidence.forEach { hint ->
                     val label = when (hint.source) {
                         CaptureEvidenceSource.EXIF_ORIGINAL -> "EXIF original"
+                        CaptureEvidenceSource.EXIF_DIGITIZED_HINT -> "EXIF digitized (unverified)"
+                        CaptureEvidenceSource.EXIF_MODIFIED_HINT -> "EXIF modification (unverified)"
                         CaptureEvidenceSource.VIDEO_ORIGINAL -> "Original video"
                         CaptureEvidenceSource.CORROBORATED_ORIGINAL -> "Corroborated original"
                         CaptureEvidenceSource.FILENAME -> "Filename hint"
