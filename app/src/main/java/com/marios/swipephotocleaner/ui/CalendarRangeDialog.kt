@@ -111,7 +111,8 @@ internal fun CalendarRangeDialog(
                                 modifier = Modifier.heightIn(max = 300.dp)) {
                                 Month.values().forEach { option ->
                                     val candidate = YearMonth.of(shown.year, option)
-                                    DropdownMenuItem(text = { Text(option.getDisplayName(TextStyle.FULL, Locale.ENGLISH)) },
+                                    CompactMenuItem(text = { Text(option.getDisplayName(TextStyle.FULL, Locale.ENGLISH)) },
+                                        leadingIcon = { CompactMenuCheck(option == shown.month) },
                                         enabled = candidate <= latest && candidate >= earliest,
                                         modifier = Modifier.testTag("dateMonth:${option.value}"),
                                         onClick = { show(candidate); pickMonth = false })
@@ -124,7 +125,8 @@ internal fun CalendarRangeDialog(
                             DropdownMenu(expanded = pickYear, onDismissRequest = { pickYear = false },
                                 modifier = Modifier.heightIn(max = 300.dp)) {
                                 (latest.year downTo earliest.year).forEach { option ->
-                                    DropdownMenuItem(text = { Text(option.toString()) },
+                                    CompactMenuItem(text = { Text(option.toString()) },
+                                        leadingIcon = { CompactMenuCheck(option == shown.year) },
                                         modifier = Modifier.testTag("dateYear:$option"),
                                         onClick = { show(YearMonth.of(option, shown.month)); pickYear = false })
                                 }
