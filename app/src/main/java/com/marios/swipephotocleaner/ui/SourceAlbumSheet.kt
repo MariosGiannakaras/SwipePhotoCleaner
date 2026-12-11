@@ -5,7 +5,6 @@ import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,7 +12,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,7 +26,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.core.FolderRules
@@ -106,6 +105,7 @@ internal fun SourceAlbumSheet(
     val draft = draftList.toSet()
     var draftSubfolders by rememberSaveable { mutableStateOf(includeSubfolders == true) }
     val availableAlbums = if (draftSubfolders) albumsWithSubfolders else albums
+    val availableKeys = remember(availableAlbums) { availableAlbums.mapTo(HashSet()) { it.key } }
     var draftAll by rememberSaveable { mutableStateOf(allExcept || (selected.isEmpty() && !noAlbumsSelected)) }
     fun choose(keys: Set<String>, all: Boolean = draftAll) {
         draftList = ArrayList(keys)
@@ -138,8 +138,16 @@ internal fun SourceAlbumSheet(
         if (!galleryReady) return@LaunchedEffect
         val album = matchingTreeAlbum(Uri.parse(result), availableAlbums)
         if (album != null) {
-            choose(if (draftAll) draft - album.key else draft + album.key)
-            error = null
+            val included = draftScope.containsFolder(album.volume, album.path)
+            val proposed = if (draftAll) draft - album.key else draft + album.key
+            val proposedScope = SortScope(folders = proposed, includeSubfolders = draftSubfolders,
+                noAlbumsSelected = !draftAll && proposed.isEmpty(), allExcept = draftAll && proposed.isNotEmpty())
+            if (!proposedScope.containsFolder(album.volume, album.path)) {
+                error = "This album is omitted by a selected parent. Change the parent selection first."
+            } else {
+                if (!included) choose(proposed)
+                error = null
+            }
         } else {
             error = if (allLabel == "All photos") "This folder has no eligible accessible photos, or is not a local album." else "This folder has no eligible accessible media, or is not a local album."
         }
@@ -194,7 +202,7 @@ internal fun SourceAlbumSheet(
             ) {
                 item(key = "all") {
                     SourceAlbumRow(allLabel, "$total $countSuffix", null, draftAll && draft.isEmpty(),
-                        "sourceAlbumAll") { choose(emptySet(), all = true) }
+                        "sourceAlbumAll", partial = draftAll && draft.isNotEmpty()) { choose(emptySet(), all = true) }
                 }
                 item(key = "none") {
                     TextButton(onClick = { choose(emptySet(), all = false) },
@@ -216,7 +224,7 @@ internal fun SourceAlbumSheet(
                     Text("No matching albums", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (galleryReady && draft.any { key -> availableAlbums.none { it.key == key } }) {
+            if (galleryReady && draft.any { it !in availableKeys }) {
                 Text(if (draftAll) "An omitted album is currently unavailable. Its exclusion is retained." else "A selected album is currently unavailable. Choose $allLabel to clear the filter.",
                     Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall)
             }
@@ -226,8 +234,14 @@ internal fun SourceAlbumSheet(
                 Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall)
             }
-            Button(onClick = { onApply(draft, !draftAll && draft.isEmpty(), draftSubfolders, draftAll && draft.isNotEmpty()) }, enabled = galleryReady && pendingTree == null, modifier = Modifier.fillMaxWidth()
-                .padding(horizontal = 20.dp).testTag("applySourceAlbums")) { Text("Apply") }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)
+                    .testTag("cancelSourceAlbums")) { Text("Cancel") }
+                Button(onClick = { onApply(draft, !draftAll && draft.isEmpty(), draftSubfolders, draftAll && draft.isNotEmpty()) },
+                    enabled = galleryReady && pendingTree == null,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("applySourceAlbums")) { Text("Apply") }
+            }
         }
     }
 }
@@ -241,15 +255,23 @@ private fun SourceAlbumRow(
     tag: String,
     detail: String? = null,
     enabled: Boolean = true,
+    partial: Boolean = false,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val state = when {
+        partial -> ToggleableState.Indeterminate
+        selected -> ToggleableState.On
+        else -> ToggleableState.Off
+    }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape)
-            .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
-            .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
-            .selectable(selected = selected, enabled = enabled, role = Role.Checkbox, onClick = onClick).testTag(tag)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp))
+            .selectable(selected = selected, enabled = enabled, role = Role.Checkbox, onClick = onClick)
+            .semantics { stateDescription = when (state) {
+                ToggleableState.On -> "Selected"
+                ToggleableState.Off -> "Not selected"
+                ToggleableState.Indeterminate -> "All except selected omissions"
+            } }.testTag(tag)
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -267,9 +289,6 @@ private fun SourceAlbumRow(
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-            if (selected) Icon(Icons.Default.Check, contentDescription = "Selected",
-                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-        }
+        TriStateCheckbox(state = state, onClick = null, enabled = enabled)
     }
 }
