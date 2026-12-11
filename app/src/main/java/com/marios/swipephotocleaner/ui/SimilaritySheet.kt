@@ -23,6 +23,7 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -261,7 +262,13 @@ internal fun SimilaritySheet(
     var duplicateByFile by remember { mutableStateOf(session?.duplicateByFile ?: true) }
     LaunchedEffect(duplicateByFile) { session?.duplicateByFile = duplicateByFile }
     val duplicateFileListState = rememberLazyListState()
-    var duplicateAnchor by remember(duplicateResult) { mutableStateOf<DuplicateAlbum?>(null) }
+    // Retain a volume/path anchor across Review, refresh and recomposition.
+    // Only an anchor present in the newly verified result may constrain pairs.
+    var duplicateAnchorKey by rememberSaveable { mutableStateOf<String?>(null) }
+    fun albumKey(album: DuplicateAlbum) = com.marios.swipephotocleaner.core.SortScope.folderKey(album.volume, album.path)
+    val duplicateAnchor = remember(duplicateSourceAlbums, duplicateAnchorKey) {
+        duplicateSourceAlbums.firstOrNull { albumKey(it) == duplicateAnchorKey }
+    }
     val chooseDuplicateAlbum = duplicateSourceAlbums.size > 32
     val duplicatePairs = remember(duplicateResult, duplicateAnchor, duplicateByFile) {
         if (duplicateByFile || (chooseDuplicateAlbum && duplicateAnchor == null)) emptyList()
@@ -515,13 +522,13 @@ internal fun SimilaritySheet(
                             Text("Choose a folder to see all other folders with matching copies.")
                             LazyColumn(Modifier.fillMaxWidth().then(if (standalone != null) Modifier.weight(1f) else Modifier.heightIn(max = 400.dp))) {
                                 items(duplicateSourceAlbums) { album ->
-                                    TextButton(onClick = { duplicateAnchor = album }, modifier = Modifier.fillMaxWidth()) {
+                                    TextButton(onClick = { duplicateAnchorKey = albumKey(album) }, modifier = Modifier.fillMaxWidth()) {
                                         Text("${album.path} · ${album.volume}")
                                     }
                                 }
                             }
                         } else {
-                            if (chooseDuplicateAlbum) TextButton(onClick = { duplicateAnchor = null }) { Text("Choose another folder") }
+                            if (chooseDuplicateAlbum) TextButton(onClick = { duplicateAnchorKey = null }) { Text("Choose another folder") }
                             if (duplicatePairs.isEmpty()) Text("No cross-folder duplicates found.")
                         }
                     }
@@ -542,7 +549,7 @@ internal fun SimilaritySheet(
                 if (duplicateResult != null && !duplicateByFile && duplicatePairs.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().then(if (standalone != null) Modifier.weight(1f) else Modifier.heightIn(max = 400.dp))
                     .testTag("duplicateFolderPairs"), state = duplicateListState,
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(duplicatePairs) { pair ->
+                    items(duplicatePairs, key = { albumKey(it.first) + ":" + albumKey(it.second) }) { pair ->
                         val covers = pair.previewPhotos
                         val previewGroup = remember(pair) { SimilarityGroup(SimilarityKind.DUPLICATE_FOLDERS, covers) }
                         fun openCover(photo: GalleryPhoto) {
