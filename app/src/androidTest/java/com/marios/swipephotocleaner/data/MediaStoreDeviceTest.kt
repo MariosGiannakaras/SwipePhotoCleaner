@@ -2906,14 +2906,48 @@ class MediaStoreDeviceTest {
                 assertEquals(1, receipt.verified)
                 assertFalse(receipt.isTrash)
                 assertEquals(right, dao.operationFor(receipt.batchId)?.destinationPath)
-                assertNotNull(device.wait(Until.findObject(By.text("1 unavailable entry")), 10_000))
-                assertNotNull(device.wait(Until.findObject(By.text("No available pending media")), 10_000))
+                assertNull("Verified move must remove its pending decision", dao.pendingFor(valid.toString()))
+                assertEquals("failed", dao.pendingFor(stale.toString())?.operationState)
+                assertEquals(inspected.selectionFingerprint(), dao.pendingFor(stale.toString())?.selectionFingerprint())
+                // Observe a coherent terminal Review from one refreshed native tree.
+                // A receipt and one visible warning alone do not prove the empty
+                // state, nor distinguish an expanded or still-verifying queue.
+                val tags = setOf("reviewUnavailableCount", "reviewToggleUnavailable",
+                    "reviewEmptyState", "reviewAvailabilityStatus", "reviewGrid",
+                    "reviewSelectionCount", "reviewSelectionToggle")
+                val deadline = SystemClock.uptimeMillis() + 15_000L
+                var previous = emptyMap<String, NativeNodeSnapshot>()
+                var observed = emptyMap<String, NativeNodeSnapshot>()
+                var stable = false
+                do {
+                    observed = freshNativeNodes(tags)
+                    val coherent = observed["reviewUnavailableCount"] != null &&
+                        observed["reviewToggleUnavailable"]?.enabled == true &&
+                        observed["reviewAvailabilityStatus"] == null &&
+                        (observed["reviewEmptyState"] != null || observed["reviewGrid"] != null)
+                    if (coherent && observed == previous) {
+                        stable = true
+                        break
+                    }
+                    previous = if (coherent) observed else emptyMap()
+                    SystemClock.sleep(300)
+                } while (SystemClock.uptimeMillis() < deadline)
+                if (!stable || observed["reviewUnavailableCount"]?.text != "1 unavailable entry" ||
+                    observed["reviewToggleUnavailable"]?.stateDescription != "Collapsed" ||
+                    observed["reviewEmptyState"]?.text != "No available pending media" ||
+                    observed["reviewGrid"] != null || observed["reviewSelectionCount"] != null ||
+                    observed["reviewSelectionToggle"]?.enabled != false) {
+                    throw AssertionError("Terminal partial Review not coherent: $observed; " +
+                        foregroundSnapshot(device) + "; " + nativeWindowEvidence("review"))
+                }
                 assertFalse("Stale row must not remain selected", device.hasObject(By.text("1 selected")))
                 captureVisualEvidence("review-partial-result")
                 requireNotNull(device.wait(Until.findObject(By.text("Dismiss")), 8_000)).click()
                 // Explicit inspection exposes the failed record and details,
                 // but cannot re-authorize the changed source or block another row.
-                requireNotNull(device.wait(Until.findObject(By.res("reviewToggleUnavailable")), 8_000)).click()
+                val (showX, showY) = awaitNativeAction(device, "reviewToggleUnavailable",
+                    "Show unavailable", enabled = true, expectedState = "Collapsed", stableForMs = 300L)
+                assertTrue("Open the exact unavailable-entry action", device.click(showX, showY))
                 assertNotNull(device.wait(Until.findObject(By.text("1 needs attention")), 8_000))
                 assertNotNull(device.wait(Until.findObject(By.text("Unavailable")), 8_000))
                 val execute = device.findObject(By.res("reviewExecute:move"))

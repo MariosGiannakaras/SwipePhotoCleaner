@@ -63,10 +63,23 @@ def digest(path):
 
 def hierarchy():
     path = '/data/local/tmp/spc-d23-window.xml'
-    shell('rm', '-f', path)
-    shell('uiautomator', 'dump', path)
-    raw = adb('exec-out', 'cat', path)
-    return raw, ET.fromstring(raw)
+    # A new Activity/window can briefly produce empty or malformed XML even
+    # when uiautomator returns success. Poll only fresh read-only observations;
+    # never replay a launch, tap, swipe or media operation on this boundary.
+    for attempt in range(3):
+        shell('rm', '-f', path)
+        shell('uiautomator', 'dump', path)
+        raw = adb('exec-out', 'cat', path)
+        try:
+            root = ET.fromstring(raw)
+            if root.tag != 'hierarchy':
+                raise ET.ParseError('unexpected hierarchy root')
+            return raw, root
+        except ET.ParseError as error:
+            print(f'D23_VIEWPORT_HIERARCHY_INVALID attempt={attempt+1}/3 bytes={len(raw)} reason={error}', flush=True)
+            if attempt == 2:
+                raise RuntimeError('No valid fresh viewport hierarchy after three observations') from error
+            time.sleep(.25)
 
 
 def bounds(node):

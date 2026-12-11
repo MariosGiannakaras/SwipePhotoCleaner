@@ -2212,7 +2212,7 @@ fun ReviewScreen(
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (availabilityCheckFailed) "Some media could not be verified. No decisions were removed."
                     else "Checking media access. Only verified entries can be selected.",
-                    Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Modifier.weight(1f).testTag("reviewAvailabilityStatus"), style = MaterialTheme.typography.bodySmall)
                 if (availabilityCheckFailed) TextButton(onClick = onRetryVerification, enabled = !busy) { Text("Retry") }
             }
         }
@@ -2241,7 +2241,8 @@ fun ReviewScreen(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(if (checkingAvailability) "Waiting for media verification"
                     else if (unavailableRows.isNotEmpty()) "No available pending media"
-                    else if (wholeQueue.isNotEmpty()) "No pending media match these filters" else "No pending photos")
+                    else if (wholeQueue.isNotEmpty()) "No pending media match these filters" else "No pending photos",
+                    Modifier.testTag("reviewEmptyState"))
             }
         } else {
             LazyVerticalGrid(

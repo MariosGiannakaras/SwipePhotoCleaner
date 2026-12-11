@@ -70,6 +70,23 @@ class DriverTest(unittest.TestCase):
         self.assertNotEqual(original, context([row.replace('4 KB', '5 KB') for row in rows]))
         self.assertNotEqual(original, context([row.replace('[100,80]', '[90,80]') for row in rows]))
 
+    def test_hierarchy_polls_only_fresh_observations(self):
+        valid = b'<hierarchy><node/></hierarchy>'
+        with patch.object(d, 'shell') as shell_mock, patch.object(d, 'adb', side_effect=[b'', b'<broken>', valid]) as adb_mock, patch.object(d.time, 'sleep'):
+            raw, root = d.hierarchy()
+            self.assertEqual(raw, valid)
+            self.assertEqual(root.tag, 'hierarchy')
+            self.assertEqual(adb_mock.call_count, 3)
+            self.assertEqual([call.args[:2] for call in shell_mock.call_args_list],
+                             [('rm', '-f'), ('uiautomator', 'dump')] * 3)
+
+    def test_hierarchy_invalid_observations_fail_closed(self):
+        with patch.object(d, 'shell') as shell_mock, patch.object(d, 'adb', side_effect=[b'', b'<unrelated/>', b'<broken>']) as adb_mock, patch.object(d.time, 'sleep'):
+            with self.assertRaisesRegex(RuntimeError, 'No valid fresh viewport hierarchy'):
+                d.hierarchy()
+            self.assertEqual(adb_mock.call_count, 3)
+            self.assertEqual(shell_mock.call_count, 6)
+
     def test_package_identity_fails_on_ambiguity(self):
         with patch.object(d, 'shell', return_value='versionCode=19 minSdk=30\nversionName=0.1.18'):
             self.assertEqual(d.package_version(), (19, '0.1.18'))
