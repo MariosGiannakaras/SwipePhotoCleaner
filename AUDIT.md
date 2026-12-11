@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D23-30 — targeted verification dispatch confirmed
+
+User-authorized targeted exact source `4ad2784bbf2db47eaa2930398111b7d46fb0eea7` on existing `ci-review-launch-correction`: [Screenshots #253](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/48867084799) observed IN_PROGRESS, exact matrix verified from Jobs API: Motion 150273218024 and Connected Extra 150273218583 only, both running. #252's separate viewport was not restarted or cancelled. No emulator result claimed yet. Final five-lane exact-source gate and Phase 3 whole-app audit remain mandatory; no release dispatched.
+
 ## D23-29 — explicitly authorized two-lane targeted verification
 
 User requests separate validation of #252's failed Connected Extra and Motion while its independent viewport continues. Re-running failed old jobs would execute the immutable old SHA, not D23-28 corrections. Reuse existing historical branch `ci-review-launch-correction` (verified ancestor, 413 commits behind D23-28, zero ahead); add its exact push trigger and two-lane matrix to existing Screenshots workflow, extend emulator step guards for the targeted branch only, retain all existing lane execution and strict report/visual gates. Full ci-emulator matrix and source-only ci-validation remain unchanged; ordinary main pushes do not dispatch; distinct ref-based concurrency does not cancel #252. Static round-trip comparison of workflow to exact D23-28 blob: only trigger/comments/matrix/ 26 step guards changed; inverse transformation byte-identical. No local workflow execution/Android validation; final gate still PENDING. Explicit user-authorized targeted run is diagnostic only and cannot substitute for final integrated exact-source validation or release. No signed APK.
