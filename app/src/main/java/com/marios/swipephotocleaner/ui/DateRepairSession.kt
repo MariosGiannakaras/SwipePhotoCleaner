@@ -49,14 +49,22 @@ internal data class DateRefreshOutcome(val requested: List<GalleryPhoto>,
 internal fun DateRepairRow.canRefreshIndex(): Boolean =
     !indexProtected && hasIndexRefreshEvidence()
 
-/** Date preview is a frozen read-only snapshot. An unrelated insertion
- * does not invalidate previously checked exact identities. A change to any
- * original row, permissions, time zone or date scope still fails closed. */
+/** Date preview is a frozen read-only snapshot of the actual date scope.
+ * Changes outside that scope must not discard previously checked results. */
+internal fun ScanInput.dateCandidates(): Set<GalleryPhoto> {
+    val scope = dateScope ?: return emptySet()
+    val zone = dateZone ?: return emptySet()
+    if (scope.from == null && scope.to == null) return photos
+    return photos.filterTo(HashSet()) {
+        scope.includes(com.marios.swipephotocleaner.core.effectiveGalleryDate(it.captureMs, it.modifiedMs), zone)
+    }
+}
+
 internal fun ScanInput.retainsDateSnapshot(current: ScanInput): Boolean =
     dateScope != null && dateZone != null &&
         dateScope == current.dateScope && dateZone == current.dateZone &&
         photoAccess == current.photoAccess && videoAccess == current.videoAccess &&
-        originalAccess == current.originalAccess && current.photos.containsAll(photos)
+        originalAccess == current.originalAccess && current.photos.containsAll(dateCandidates())
 
 /** Activity ViewModel owns the scan, simulation and in-memory progress.
  * Home navigation retains read-only work; explicit cancel/scope changes
@@ -155,7 +163,7 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
     fun invalidateInput(key: ScanInput) {
         val started = scan.input ?: return
         if (!started.retainsDateSnapshot(key)) invalidateSnapshot()
-        else unscannedAdditions = key.photos.size - started.photos.size
+        else unscannedAdditions = key.dateCandidates().size - started.dateCandidates().size
     }
 
     fun start(key: ScanInput, photos: List<GalleryPhoto>) {
