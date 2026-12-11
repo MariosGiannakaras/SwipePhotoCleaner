@@ -200,7 +200,9 @@ class MediaStoreDeviceTest {
                     findHomeNode(device, By.res("pairEdit:$pairId"), "Edit theme pair").click()
                     node(By.text("Edit pair"))
                     captureVisualEvidence("appearance-editor-$suffix")
-                    node(By.res("pairEditorLeftPicker")).click()
+                    val (pickerX, pickerY) = awaitNativeAction(device, "pairEditorLeftPicker",
+                        "Choose left folder", enabled = true, stableForMs = 300L, minTargetDp = 48)
+                    assertTrue("Open exact saved-pair left folder action", device.click(pickerX, pickerY))
                     node(By.res("folderPickerSearch"))
                     assertThemedPhotoStatusBar(scenario, "Full-screen folder picker $suffix")
                     captureVisualEvidence("appearance-folder-picker-$suffix")
@@ -2166,16 +2168,19 @@ class MediaStoreDeviceTest {
                     requireNotNull(device.wait(Until.findObject(By.res("pairEditorLeftName")), 15_000)) {
                         "Pair editor form did not open: " + foregroundSnapshot(device)
                     }
-                    // Both distinct actionable buttons must exist. Exercise
-                    // both actual folder dialogs, including native Back.
-                    requireNotNull(device.wait(
-                        Until.findObject(By.res("pairEditorLeftPicker").enabled(true)), 12_000)) {
-                        "Left folder picker missing: " + foregroundSnapshot(device)
-                    }
-                    assertNotNull("Right folder picker missing",
-                        device.wait(Until.findObject(By.res("pairEditorRightPicker").enabled(true)), 12_000))
-                    requireNotNull(device.wait(
-                        Until.findObject(By.res("pairEditorLeftPicker").enabled(true)), 12_000)).click()
+                    // Both folder buttons are visually present in #251, but
+                    // the native cached selector missed the left trailing icon.
+                    // Require each action's own accessible identity, label and
+                    // stable full-size bounds; no guessed coordinates or retry.
+                    fun pickerAction(side: String): Pair<Int, Int> =
+                        awaitNativeAction(device, "pairEditor${side}Picker",
+                            "Choose ${side.lowercase()} folder", enabled = true,
+                            stableForMs = 300L, minTargetDp = 48)
+                    val initialLeft = pickerAction("Left")
+                    val initialRight = pickerAction("Right")
+                    assertNotEquals("Separate folder picker targets", initialLeft, initialRight)
+                    val (leftX, leftY) = pickerAction("Left")
+                    assertTrue("Open exact new-pair left folder action", device.click(leftX, leftY))
                     requireNotNull(device.wait(Until.findObject(By.res("folderPickerSearch")), 12_000)) {
                         "Left folder dialog did not appear: " + foregroundSnapshot(device)
                     }
@@ -2187,8 +2192,8 @@ class MediaStoreDeviceTest {
                     assertTrue("Left folder sheet title did not disappear",
                         device.wait(Until.gone(By.text("Choose folder")), 12_000) == true)
                     device.waitForIdle()
-                    requireNotNull(device.wait(
-                        Until.findObject(By.res("pairEditorRightPicker").enabled(true)), 12_000)).click()
+                    val (rightX, rightY) = pickerAction("Right")
+                    assertTrue("Open exact new-pair right folder action", device.click(rightX, rightY))
                     requireNotNull(device.wait(Until.findObject(By.res("folderPickerSearch")), 12_000)) {
                         "Right folder dialog did not appear: " + foregroundSnapshot(device)
                     }
@@ -2208,7 +2213,8 @@ class MediaStoreDeviceTest {
                         device.wait(Until.gone(By.res("pairEditorLeftName")), 10_000) == true)
                 } catch (failure: Throwable) {
                     runCatching { captureVisualEvidence("pair-editor-navigation-diagnostic", awaitIdle = false) }
-                    throw failure
+                    throw AssertionError("Pair editor navigation: ${failure.message}; " +
+                        foregroundSnapshot(device) + "; " + nativeWindowEvidence("pairEditor"), failure)
                 }
 
                 awaitStableHomeControl(device, By.res("folderPreview:$rightPath"), "Synthetic destination").click()

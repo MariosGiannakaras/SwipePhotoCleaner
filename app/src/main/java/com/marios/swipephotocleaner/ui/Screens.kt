@@ -829,8 +829,9 @@ private fun PairDestinationEditor(
                     label = { Text("Destination path") }, isError = pathError != null,
                     trailingIcon = {
                         IconButton(onClick = onPicker, enabled = !saving,
-                            modifier = Modifier.size(48.dp).testTag("pairEditor${side}Picker")) {
-                            Icon(Icons.Default.Folder, contentDescription = "Choose ${side.lowercase()} folder")
+                            modifier = Modifier.size(48.dp).testTag("pairEditor${side}Picker")
+                                .semantics { contentDescription = "Choose ${side.lowercase()} folder" }) {
+                            Icon(Icons.Default.Folder, contentDescription = null)
                         }
                     })
             }
