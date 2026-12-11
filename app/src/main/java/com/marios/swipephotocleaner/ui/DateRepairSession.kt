@@ -66,6 +66,42 @@ internal fun ScanInput.retainsDateSnapshot(current: ScanInput): Boolean =
         photoAccess == current.photoAccess && videoAccess == current.videoAccess &&
         originalAccess == current.originalAccess && current.photos.containsAll(dateCandidates())
 
+/** A single explicit rescan waits for a new authoritative catalog revision.
+ * Preserve only read-only proposals whose exact row and evidence reappear. */
+internal data class DateRescanDraft(
+    val input: ScanInput, val afterRevision: Int,
+    val rows: Map<GalleryPhoto, DateRepairRow>, val selected: Set<GalleryPhoto>,
+    val manualDays: Map<GalleryPhoto, LocalDate>, val category: DateRows, val after: Boolean
+) {
+    fun matches(key: ScanInput): Boolean =
+        input.dateScope == key.dateScope && input.dateZone == key.dateZone &&
+            input.photoAccess == key.photoAccess && input.videoAccess == key.videoAccess &&
+            input.originalAccess == key.originalAccess
+
+    fun ready(key: ScanInput, revision: Int): Boolean = revision > afterRevision && matches(key)
+
+    fun restore(result: DateRepairScan): DateRescanRestored {
+        val valid = if (result.zone != input.dateZone) emptyMap() else
+            result.rows.filter { it.status == DateMetadataStatus.READ && rows[it.photo] == it }
+                .associateBy { it.photo }
+        val today = LocalDate.now(result.zone)
+        val manual = manualDays.filter { (photo, day) ->
+            valid[photo]?.assessment?.category == DateRepairCategory.NEEDS_REVIEW &&
+                day.year >= 1970 && day <= today
+        }
+        val chosen = selected.filterTo(HashSet()) {
+            it in valid && (it in manual || valid[it]?.assessment?.suggestedInstant != null)
+        }
+        val kept = (chosen + manual.keys).size
+        return DateRescanRestored(chosen, manual, kept, (selected + manualDays.keys).size - kept)
+    }
+}
+
+internal data class DateRescanRestored(
+    val selected: Set<GalleryPhoto>, val manualDays: Map<GalleryPhoto, LocalDate>,
+    val kept: Int, val dropped: Int
+)
+
 /** Activity ViewModel owns the scan, simulation and in-memory progress.
  * Home navigation retains read-only work; explicit cancel/scope changes
  * invalidate it. No durable authorization or process-survival promise. */
@@ -93,6 +129,11 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
     var manualDays by mutableStateOf(emptyMap<GalleryPhoto, LocalDate>())
         private set
 
+    var rescanRequest by mutableStateOf<DateRescanDraft?>(null)
+        private set
+    var rescanRestored by mutableStateOf<DateRescanRestored?>(null)
+        private set
+
     var refreshProgress by mutableStateOf<DateRefreshOutcome?>(null)
         private set
     var refreshOutcome by mutableStateOf<DateRefreshOutcome?>(null)
@@ -100,6 +141,7 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
 
     fun resetScan() {
         scan.reset()
+        rescanRequest = null; rescanRestored = null
         selected = emptySet(); manualDays = emptyMap(); after = false
         unscannedAdditions = 0; snapshotInvalidated = false
         category = DateRows.ALL; resultListState = LazyListState()
@@ -156,7 +198,7 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
     }
 
     fun invalidateAccess(photo: MediaAccess, video: MediaAccess, original: Boolean) {
-        val key = scan.input ?: return
+        val key = scan.input ?: rescanRequest?.input ?: return
         if (key.photoAccess != photo || key.videoAccess != video || key.originalAccess != original) invalidateSnapshot()
     }
 
@@ -166,15 +208,45 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         else unscannedAdditions = key.dateCandidates().size - started.dateCandidates().size
     }
 
-    fun start(key: ScanInput, photos: List<GalleryPhoto>) {
+    fun requestRescan(expected: DateRepairScan, revision: Int): Boolean {
+        val input = scan.input ?: return false
+        if (scan.result !== expected || refreshProgress != null) return false
+        val chosen = selected + manualDays.keys
+        val draft = DateRescanDraft(input, revision,
+            expected.rows.filter { it.photo in chosen }.associateBy { it.photo },
+            selected.toSet(), manualDays.toMap(), category, after)
+        resetScan()
+        rescanRequest = draft
+        return true
+    }
+
+    fun resumeRescan(key: ScanInput, photos: List<GalleryPhoto>, revision: Int) {
+        val draft = rescanRequest ?: return
+        if (!draft.matches(key)) { invalidateSnapshot(); return }
+        if (draft.ready(key, revision)) start(key, photos, draft)
+    }
+
+    fun start(key: ScanInput, photos: List<GalleryPhoto>, draft: DateRescanDraft? = null) {
         // A stale native click after a confirmation or scope change must
         // not crash the screen or start an obsolete scan.
-        if (key.photos != photos.toSet() || key.dateScope != dateScope || refreshProgress != null) return
+        if (key.photos != photos.toSet() || key.dateScope != dateScope || refreshProgress != null ||
+            (draft != null && (rescanRequest !== draft || !draft.matches(key)))) return
+        val zone = key.dateZone ?: return
         refreshOutcome = null
-        val zone = requireNotNull(key.dateZone)
         resetScan()
         val frozenPhotos = photos.toList()
-        scan.start(jobs, key, 0 to 0) { update ->
+        scan.start(jobs, key, 0 to 0, onPublished = { result ->
+            if (draft != null) {
+                val restored = draft.restore(result)
+                selected = restored.selected
+                manualDays = restored.manualDays
+                after = draft.after
+                category = draft.category.takeIf { choice ->
+                    choice == DateRows.ALL || result.rows.any { it.group() == choice }
+                } ?: DateRows.ALL
+                rescanRestored = restored
+            }
+        }) { update ->
             notifiedOperation(app, "Checking capture dates", { result: DateRepairScan ->
                 "${result.rows.count { it.assessment?.suggestedInstant != null }} suggestions · ${result.rows.count { it.status != DateMetadataStatus.READ }} not checked"
             }) { notice ->

@@ -819,6 +819,20 @@ class SimilarityDeviceTest {
                 findVisibleListNode(device, "homeList", By.res("homeDateRepair"), "Date Repair").click()
                 node(By.res("dateRepairResults"))
                 verifySelectedPreview("after-home-return")
+                var priorScan: DateRepairScan? = null
+                scenario.onActivity { activity ->
+                    priorScan = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.scan.result
+                }
+                assertNotNull(priorScan)
+                tap("dateRepairRescan", "Rescan")
+                node(By.res("dateRepairRescanSummary").text("1 previous drafts retained · 0 cleared"))
+                scenario.onActivity { activity ->
+                    val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                    assertNotNull(session.scan.result)
+                    assertNotSame(priorScan, session.scan.result)
+                    assertNull(session.rescanRequest)
+                }
+                verifySelectedPreview("after-rescan")
                 tap("dateRepairClear", "Clear")
                 node(By.text("0 selected · Preview only"))
                 scenario.onActivity { activity ->
@@ -1072,6 +1086,39 @@ class SimilarityDeviceTest {
                 assertTrue(session.snapshotInvalidated)
                 assertTrue(session.selected.isEmpty())
                 assertTrue(session.manualDays.isEmpty())
+            }
+            publish(scanResult)
+            scenario.onActivity { activity ->
+                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                val original = requireNotNull(session.scan.input)
+                session.selectAll(rows)
+                session.chooseManualDay(rows.last(), time.toLocalDate(), true)
+                session.showAfter(true)
+                assertFalse(session.requestRescan(scanResult.copy(), 100))
+                assertTrue(session.requestRescan(scanResult, 100))
+                val draft = requireNotNull(session.rescanRequest)
+                assertNull(session.scan.result)
+                assertFalse(draft.ready(original, 100))
+                assertTrue(draft.ready(original, 101))
+                assertFalse(draft.ready(original.copy(originalAccess = false), 101))
+                assertFalse(draft.ready(original.copy(dateZone = ZoneId.of("Europe/Athens")), 101))
+                val changed = rows.first().copy(descriptorModifiedMs = now + 1000)
+                val restored = draft.restore(scanResult.copy(rows = listOf(changed, rows.last())))
+                assertEquals(setOf(rows.last().photo), restored.selected)
+                assertEquals(mapOf(rows.last().photo to time.toLocalDate()), restored.manualDays)
+                assertEquals(1, restored.kept)
+                assertEquals(2, restored.dropped)
+                val same = draft.restore(scanResult.copy())
+                assertEquals(rows.map { it.photo }.toSet(), same.selected)
+                assertEquals(3, same.kept)
+                assertEquals(0, same.dropped)
+                session.resumeRescan(original, original.photos.toList(), 100)
+                assertSame(draft, session.rescanRequest)
+                assertNull(session.scan.input)
+                session.invalidateAccess(MediaAccess.DENIED, MediaAccess.FULL, true)
+                assertNull(session.rescanRequest)
+                assertTrue(session.snapshotInvalidated)
+                assertTrue(session.selected.isEmpty())
             }
             // Deterministic active-work case: addition while the existing
             // coroutine is suspended must preserve the same input and progress.

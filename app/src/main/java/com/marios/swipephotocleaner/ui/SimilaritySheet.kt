@@ -67,6 +67,7 @@ internal class RetainedScan<R, P> {
     private var generation = 0L
 
     fun start(scope: CoroutineScope, key: ScanInput, initial: P,
+        onPublished: (R) -> Unit = {},
         scan: suspend (suspend (P) -> Unit) -> R) {
         if (input == key && (job?.isActive == true || result != null || failed)) return
         reset()
@@ -80,7 +81,10 @@ internal class RetainedScan<R, P> {
                         if (generation == token) progress = next
                     }
                 }
-                if (generation == token) result = value
+                if (generation == token) {
+                    onPublished(value)
+                    result = value
+                }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { if (generation == token) failed = true }
             catch (_: LinkageError) { if (generation == token) failed = true }

@@ -53,7 +53,7 @@ internal enum class DateRows(val label: String) {
     ALL("All"), SUGGESTED("Suggested"), REVIEW("Needs review"), IGNORED("Ignored"),
     UNCHANGED("Unchanged"), UNREAD("Not checked")
 }
-private fun DateRepairRow.group(): DateRows = when (assessment?.category) {
+internal fun DateRepairRow.group(): DateRows = when (assessment?.category) {
     DateRepairCategory.SUGGESTED -> DateRows.SUGGESTED
     DateRepairCategory.NEEDS_REVIEW -> DateRows.REVIEW
     DateRepairCategory.IGNORED -> DateRows.IGNORED
@@ -77,7 +77,7 @@ private fun DateRepairRow.reason(): String = when (assessment?.reason) {
 @OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun DateRepairScreen(
-    photos: List<GalleryPhoto>, galleryReady: Boolean, galleryFailed: Boolean,
+    photos: List<GalleryPhoto>, galleryReady: Boolean, galleryFailed: Boolean, galleryRevision: Int,
     photoAccess: MediaAccess, videoAccess: MediaAccess, originalAccess: Boolean,
     aliases: Map<String, String>, session: DateRepairSession,
     isCurrent: (GalleryPhoto) -> Boolean, onRetry: () -> Unit, onClose: () -> Unit,
@@ -103,7 +103,13 @@ internal fun DateRepairScreen(
     val key = remember(albumPhotos, photoAccess, videoAccess, originalAccess, scope, zone) {
         ScanInput(albumPhotos.toHashSet(), originalAccess, photoAccess, videoAccess, scope, zone)
     }
-    LaunchedEffect(galleryReady, key) { if (galleryReady) session.invalidateInput(key) }
+    val waitingRescan = session.rescanRequest != null
+    LaunchedEffect(galleryReady, galleryRevision, key, foreground, busy, waitingRescan) {
+        if (galleryReady) {
+            session.invalidateInput(key)
+            if (foreground && !busy) session.resumeRescan(key, albumPhotos, galleryRevision)
+        }
+    }
     var chooseDate by remember { mutableStateOf<DateScopeChoice?>(null) }
     var dateMenu by remember { mutableStateOf(false) }
     var albumMenu by remember { mutableStateOf(false) }
@@ -224,6 +230,14 @@ internal fun DateRepairScreen(
             } else if (busy) {
                 Text(if (indexCompletionPending) "Waiting for Android's scan response. Photo changes are paused."
                     else "Another media operation is active.", style = MaterialTheme.typography.bodySmall)
+            } else if (waitingRescan) {
+                Text(if (galleryFailed) "Unable to refresh gallery for rescan." else "Refreshing gallery for rescan…",
+                    style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("dateRepairRescanWaiting"))
+                if (galleryFailed) TextButton(onClick = onRetry) { Text("Retry gallery") }
+                else LinearProgressIndicator(Modifier.fillMaxWidth())
+                TextButton(onClick = { session.resetScan() }, modifier = Modifier.testTag("dateRepairCancelRescan")) {
+                    Text("Cancel rescan")
+                }
             } else if (!galleryReady) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     if (galleryFailed) TextButton(onClick = onRetry) { Text("Retry gallery") }
@@ -267,6 +281,13 @@ internal fun DateRepairScreen(
                     modifier = Modifier.testTag("dateRepairNewItems"))
                 Text("${result.rows.size - (counts[DateRows.UNREAD] ?: 0)} checked · ${counts[DateRows.SUGGESTED] ?: 0} suggested · ${counts[DateRows.REVIEW] ?: 0} need review",
                     style = MaterialTheme.typography.bodyMedium)
+                session.rescanRestored?.takeIf { it.kept + it.dropped > 0 }?.let {
+                    Text("${it.kept} previous drafts retained · ${it.dropped} cleared",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.testTag("dateRepairRescanSummary"))
+                    if (it.dropped > 0) Text("Changed or unavailable files or date evidence were not retained.",
+                        style = MaterialTheme.typography.labelSmall)
+                }
                 val historicalChanges = remember(result) { result.rows.count { it.moveHistory != null } }
                 if (historicalChanges > 0) Text("$historicalChanges differ from an earlier indexed date",
                     style = MaterialTheme.typography.labelSmall)
@@ -308,8 +329,8 @@ internal fun DateRepairScreen(
                     TextButton(onClick = { session.clearSelection(result) }, enabled = selected.isNotEmpty(),
                         modifier = Modifier.testTag("dateRepairClear")) { Text("Clear") }
                     TextButton(onClick = {
-                        if (session.scan.result === result) { session.resetScan(); onRetry() }
-                    }) { Text("Rescan") }
+                        if (session.requestRescan(result, galleryRevision)) onRetry()
+                    }, modifier = Modifier.testTag("dateRepairRescan")) { Text("Rescan") }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("${selected.size} selected · " + (if (DATE_INDEX_REFRESH_ENABLED) "Simulated until verified" else "Preview only"),

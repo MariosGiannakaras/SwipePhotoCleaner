@@ -910,7 +910,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 val failed = (access != MediaAccess.DENIED && snapshot.photoFailed) ||
                                     (videoAccess != MediaAccess.DENIED && snapshot.videoFailed) || !anyMediaAccess
                                 DateRepairScreen(photos, galleryCurrent && !failed && anyMediaAccess,
-                                    galleryCurrent && failed, access, videoAccess,
+                                    galleryCurrent && failed, permissionRefresh, access, videoAccess,
                                     granted(Manifest.permission.ACCESS_MEDIA_LOCATION), aliases,
                                     dateRepairSession, { vm.isGalleryPhotoCurrent(it, permissionRefresh) },
                                     ::refreshGalleryForUser, ::back, ::requestOperationNotifications,
