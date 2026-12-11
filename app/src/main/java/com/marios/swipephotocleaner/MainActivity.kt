@@ -1025,15 +1025,15 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onRetryVerification = ::refreshGalleryForUser,
                                 onArchiveUnresolved = vm::archiveUnresolvedOperations,
                                 selectionMode = selectionMode, selected = selected,
-                                busy = reviewBusy,
+                                busy = reviewBusy || batchReceipt?.status == "running",
+                                runningReceiptMatchesQueue = batchReceipt?.let { receipt ->
+                                    reviewReceiptMatchesQueue(receipt.isTrash, currentOperation?.destinationPath,
+                                        reviewTrash, reviewPath, reviewFilter.target, reviewFilter.destination)
+                                } ?: false,
                                 batchReceipt = batchReceipt?.takeIf { receipt ->
-                                    val matchesTarget = (reviewTrash && receipt.isTrash) ||
-                                        (reviewPath != null && !reviewTrash && !receipt.isTrash &&
-                                            currentOperation?.destinationPath == reviewPath) ||
-                                        (reviewPath == null && !reviewTrash &&
-                                            (reviewFilter.target == "all" || (reviewFilter.target == "trash") == receipt.isTrash) &&
-                                            (reviewFilter.destination == null || !receipt.isTrash &&
-                                                currentOperation?.destinationPath == reviewFilter.destination))
+                                    val matchesTarget = reviewReceiptMatchesQueue(receipt.isTrash,
+                                        currentOperation?.destinationPath, reviewTrash, reviewPath,
+                                        reviewFilter.target, reviewFilter.destination)
                                     val successful = receipt.status == "completed" && receipt.verified == receipt.total
                                     receipt.status == "running" || (matchesTarget && (!successful || successMessage != null))
                                 },
