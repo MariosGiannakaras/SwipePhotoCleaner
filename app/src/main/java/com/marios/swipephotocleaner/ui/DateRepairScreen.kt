@@ -295,19 +295,21 @@ internal fun DateRepairScreen(
                             }
                         }
                     }
-                    FilterChip(selected = !session.after, onClick = { session.showAfter(false) },
+                    FilterChip(selected = !session.after, onClick = { session.showAfter(false, result) },
                         label = { Text("Before") }, modifier = Modifier.testTag("dateRepairBefore"))
-                    FilterChip(selected = session.after, onClick = { session.showAfter(true) },
+                    FilterChip(selected = session.after, onClick = { session.showAfter(true, result) },
                         label = { Text("After") }, modifier = Modifier.testTag("dateRepairAfter"))
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp),
                     itemVerticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = {
-                        session.selectAll(result.rows.filter { it.photo in currentSet && isCurrent(it.photo) })
+                        session.selectAll(result.rows.filter { it.photo in currentSet && isCurrent(it.photo) }, result)
                     }, enabled = (counts[DateRows.SUGGESTED] ?: 0) > 0) { Text("Select suggested") }
-                    TextButton(onClick = session::clearSelection, enabled = selected.isNotEmpty(),
+                    TextButton(onClick = { session.clearSelection(result) }, enabled = selected.isNotEmpty(),
                         modifier = Modifier.testTag("dateRepairClear")) { Text("Clear") }
-                    TextButton(onClick = { session.resetScan(); onRetry() }) { Text("Rescan") }
+                    TextButton(onClick = {
+                        if (session.scan.result === result) { session.resetScan(); onRetry() }
+                    }) { Text("Rescan") }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("${selected.size} selected · " + (if (DATE_INDEX_REFRESH_ENABLED) "Simulated until verified" else "Preview only"),
@@ -326,11 +328,17 @@ internal fun DateRepairScreen(
                     items(rows, key = { it.photo.uri.toString() }) { row ->
                         val current = row.photo in currentSet && isCurrent(row.photo) && row.status != DateMetadataStatus.STALE
                         DateRepairResultRow(row, row.photo in selected, current, zone, manualDays[row.photo],
-                            after = session.after, onToggle = { session.toggle(row, current) },
-                            onPreview = {
-                                if (current && isCurrent(row.photo)) previewTarget = row
+                            after = session.after, onToggle = {
+                                session.toggle(row, current && isCurrent(row.photo), result)
                             },
-                            onChooseManual = { manualTarget = row }, onRemoveManual = { session.removeManualDay(row) })
+                            onPreview = {
+                                if (session.scan.result === result && current && isCurrent(row.photo)) previewTarget = row
+                            },
+                            onChooseManual = {
+                                if (session.scan.result === result && current && isCurrent(row.photo)) manualTarget = row
+                            }, onRemoveManual = {
+                                session.removeManualDay(row, current && isCurrent(row.photo), result)
+                            })
                     }
                 }
             }
@@ -430,7 +438,7 @@ internal fun DateRepairScreen(
             ?.takeIf { it.year >= 1970 && it <= LocalDate.now(zone) }?.let { CalendarRange(it, it) }
         CalendarRangeDialog(initial, zone, onDismiss = { manualTarget = null },
             onApply = { chosen ->
-                session.chooseManualDay(row, chosen.start, isCurrent(row.photo))
+                session.chooseManualDay(row, chosen.start, isCurrent(row.photo), result)
                 manualTarget = null
             }, singleDay = true)
     }

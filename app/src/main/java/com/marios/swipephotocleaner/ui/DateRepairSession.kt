@@ -186,21 +186,25 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         }
     }
 
-    private fun live(row: DateRepairRow, current: Boolean): Boolean =
-        current && row.status == DateMetadataStatus.READ && scan.result?.rows?.contains(row) == true
+    // Identical rows can be published by a later scan. An old UI event
+    // must not change the new scan's preview selection or manual drafts.
+    private fun live(row: DateRepairRow, current: Boolean, expected: DateRepairScan?): Boolean =
+        current && expected != null && scan.result === expected &&
+            row.status == DateMetadataStatus.READ && row in expected.rows
 
-    fun toggle(row: DateRepairRow, current: Boolean) {
-        if (live(row, current) &&
+    fun toggle(row: DateRepairRow, current: Boolean, expected: DateRepairScan? = scan.result) {
+        if (live(row, current, expected) &&
             (row.assessment?.suggestedInstant != null || row.photo in manualDays))
             selected = if (row.photo in selected) selected - row.photo else selected + row.photo
     }
 
-    fun chooseManualDay(row: DateRepairRow, day: LocalDate, current: Boolean) {
-        if (!live(row, current) || row.assessment?.category != DateRepairCategory.NEEDS_REVIEW) return
+    fun chooseManualDay(row: DateRepairRow, day: LocalDate, current: Boolean,
+        expected: DateRepairScan? = scan.result) {
+        if (!live(row, current, expected) || row.assessment?.category != DateRepairCategory.NEEDS_REVIEW) return
         val zone = scan.result?.zone ?: return
         if (day > LocalDate.now(zone) || day.year < 1970) return
         if (dateRepairPreviewStamp(row.effectiveMs, null, null, false, zone).day == day) {
-            removeManualDay(row)
+            removeManualDay(row, current, expected)
             return
         }
         // Explicit review-only day. Never fill midnight, infer a time or offset,
@@ -209,13 +213,16 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         selected = selected + row.photo
     }
 
-    fun removeManualDay(row: DateRepairRow) {
+    fun removeManualDay(row: DateRepairRow, current: Boolean,
+        expected: DateRepairScan? = scan.result) {
+        if (!live(row, current, expected) || row.photo !in manualDays) return
         manualDays = manualDays - row.photo
         selected = selected - row.photo
     }
 
-    fun selectAll(rows: List<DateRepairRow>) {
-        val live = scan.result?.rows?.toHashSet().orEmpty()
+    fun selectAll(rows: List<DateRepairRow>, expected: DateRepairScan? = scan.result) {
+        if (expected == null || scan.result !== expected) return
+        val live = expected.rows.toHashSet()
         val current = rows.filter { it in live && it.status == DateMetadataStatus.READ }
         val allowed = current.mapTo(HashSet()) { it.photo }
         selected = selected.filterTo(HashSet()) { it in manualDays && it in allowed } +
@@ -236,6 +243,10 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         return true
     }
 
-    fun clearSelection() { selected = emptySet() }
-    fun showAfter(value: Boolean) { after = value }
+    fun clearSelection(expected: DateRepairScan? = scan.result) {
+        if (expected != null && scan.result === expected) selected = emptySet()
+    }
+    fun showAfter(value: Boolean, expected: DateRepairScan? = scan.result) {
+        if (expected != null && scan.result === expected) after = value
+    }
 }

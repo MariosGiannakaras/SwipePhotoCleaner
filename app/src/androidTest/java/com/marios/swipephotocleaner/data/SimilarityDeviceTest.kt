@@ -1151,6 +1151,20 @@ class SimilarityDeviceTest {
                 val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
                 session.chooseManualDay(rows.last(), time.toLocalDate(), true)
                 session.selectAll(rows)
+                // Structurally identical replacement rows do not make a
+                // queued action from a prior scan current.
+                val originalSelection = session.selected
+                val originalManual = session.manualDays
+                session.toggle(rows.first(), true, scanResult)
+                session.chooseManualDay(rows.last(), time.toLocalDate().plusDays(1), true, scanResult)
+                session.removeManualDay(rows.last(), true, scanResult)
+                session.removeManualDay(rows.last(), false, replacement)
+                session.selectAll(emptyList(), scanResult)
+                session.clearSelection(scanResult)
+                session.showAfter(true, scanResult)
+                assertEquals(originalSelection, session.selected)
+                assertEquals(originalManual, session.manualDays)
+                assertFalse(session.after)
                 // Structural equality is not enough: a prior scan instance
                 // cannot authorize the next operation even for identical rows.
                 assertFalse(session.beginRefresh(requireNotNull(staleApproval)))
