@@ -143,7 +143,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             scopes.getLong("$mode:periodStart", Long.MIN_VALUE).takeUnless { it == Long.MIN_VALUE },
             scopes.getLong("$mode:periodEnd", Long.MIN_VALUE).takeUnless { it == Long.MIN_VALUE },
             scopes.getBoolean("$mode:includeSubfolders", false),
-            scopes.getBoolean("$mode:noAlbumsSelected", false)
+            scopes.getBoolean("$mode:noAlbumsSelected", false),
+            scopes.getBoolean("$mode:allExcept", false)
         ).normalized()
     } catch (failure: Exception) {
         report("Could not read the saved source filter. Retry before sorting.")
@@ -168,7 +169,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         .putLong("$mode:periodStart", value.periodStart ?: Long.MIN_VALUE)
                         .putLong("$mode:periodEnd", value.periodEnd ?: Long.MIN_VALUE)
                         .putBoolean("$mode:includeSubfolders", value.includeSubfolders)
-                        .putBoolean("$mode:noAlbumsSelected", value.noAlbumsSelected).commit()
+                        .putBoolean("$mode:noAlbumsSelected", value.noAlbumsSelected)
+                        .putBoolean("$mode:allExcept", value.allExcept).commit()
                     if (persist(scope.normalized())) true else {
                         // SharedPreferences changes memory even on disk failure.
                         // Restore the old filter best-effort and keep the UI unchanged.
