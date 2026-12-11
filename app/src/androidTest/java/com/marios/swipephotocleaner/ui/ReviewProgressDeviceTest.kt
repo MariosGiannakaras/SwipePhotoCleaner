@@ -96,6 +96,8 @@ class ReviewProgressDeviceTest {
         compose.onNodeWithText("1346/1488 checked · 1346 verified").assertExists()
         compose.onNodeWithText("1 selected").assertExists()
         compose.onNodeWithTag("reviewExecute:move").assertIsNotEnabled()
+        compose.waitForIdle()
+        device.executeShellCommand("screencap -p $dir/review-other-batch-progress.png")
         compose.runOnIdle {
             assertEquals(0, calls)
             reviewPath.value = null
