@@ -8,6 +8,17 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D22-249-REAUDIT-03 — fresh preview, gesture and Sort owner review
+
+Exact tested source `dba5874dfd1a4fd39b0da2211219e2a80ce088d4`. Fresh source review of PhotoDecodeGeometry, SwipeGesturePolicy, PreviewPresentation, OriginalPhoto, GalleryPhotoPreview, PhotoGestures, PreviewDecoders, PhotoDifferenceReader, VisualCopy, AlbumPreviewScreen, OrganizerMotion, PhotoDifference, PhotoRegistration, PhotoWidgets lines 117–1304, PhotoInfoSheet including external viewer/video playback, Screens Sort owner lines 1100–2000 and OrganizerViewModel 575–840.
+
+- Original and preview identity: metadata-keyed bitmap state, cancellable loading, bounded decode dimensions/pixel count, two-slot original decode; SVG input/resource/depth/expansion restrictions, external reference rejection and controlled fallback. Missing/invalid decode is not classification authority.
+- Viewer: fitted image, bounded zoom/pan, pointer arbitration, held A/B normalized transform, exact group/current membership, conservative registration and aligned overlap, error states; read-only external-viewer grant for exact URI and lifecycle-owned video playback. Album neighbor continuity and correction target are tied to exact media identities.
+- Sort: permission/scope/cursor load gates, exact visible source and destination checks, stable burst membership, scoped history and remaining counts, vertical browsing versus horizontal local classification; pending decision/cursor transaction, rejection rollback and no physical file operation from swipe. Review remains the separate consent boundary. Mode/permission key cancels stale pointer/bitmap compositions. Group result eligibility is rechecked before entering Sort.
+- Motion: nominal 300ms bounded visible frame progression, frozen outgoing bitmap/label, cancellation and reduced-motion behavior; existing verified #249 motion evidence right 405ms/11 frames, left 394ms/12 frames both complete/no_error=true. No fresh native execution or screenshot acquisition in this checkpoint.
+
+No new confirmed actionable production blocker in the inspected scope. Remaining fresh coverage includes Home/pair editor/folder settings/config/storage, Review UI and route remainder, remaining DAO/VM/Activity and resource/build owner ranges; do not mark whole-app re-audit or audit PASS before reconciliation. Date Repair remains preview-only, previously accepted bounded native transition diagnostic LOW (not contrast PASS), physical Samsung/TalkBack unverified. No production changes, new CI dispatch or APK.
+
 ## D22-249-REAUDIT-02 — fresh catalog, exact duplicates, similarity and Date Repair owner review
 
 Exact tested source `dba5874dfd1a4fd39b0da2211219e2a80ce088d4`. Main at start of this checkpoint differs from tested revision in AUDIT/STATUS only (five commits ahead, zero behind). Read complete MediaCatalog, GalleryPresentation, SimilarityGrouping, SimilarityCache, DuplicateFolders, DuplicateDateEvidence, BurstGroups, BurstNames, SimilarityScanner, GalleryCompareScreen, ComparisonActions, EmbeddingIndex, PhotoSimilarity, SimilaritySheet (51–681), DuplicateFolderDecisionDialog, DuplicateKeepPlanDialog, DateRepair, CaptureMetadata, IndexRefreshPolicy, XmpDateHints, DateRepairSession, DateRepairReader, DateRepairIndexRefresh, OperationNotification and DateRepairScreen; direct owner ranges MainActivity 600–652 and 845–985, OrganizerViewModel 248–288, 841–1074 and 1296–1382, AppDatabase 462–537. No new source or test execution.
