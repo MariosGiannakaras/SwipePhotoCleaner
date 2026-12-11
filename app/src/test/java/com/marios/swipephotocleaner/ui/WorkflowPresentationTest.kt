@@ -44,5 +44,25 @@ class WorkflowPresentationTest {
         assertEquals(ReviewBatchProgressModel(7, 0, 0), reviewBatchProgress(7, -1, 5))
         assertNull(reviewBatchProgress(0, 4, 4).percent)
         assertEquals(100, reviewBatchProgress(Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE).percent)
+        val folder = "Pictures/Chosen/"
+        val other = "Pictures/Other/"
+        fun matches(trash: Boolean, destination: String?, reviewTrash: Boolean = false,
+            path: String? = null, target: String = "all", filterDestination: String? = null) =
+            reviewReceiptMatchesQueue(trash, destination, reviewTrash, path, target, filterDestination)
+        assertTrue(matches(true, null, reviewTrash = true))
+        assertFalse(matches(false, folder, reviewTrash = true))
+        assertTrue(matches(false, folder, path = folder))
+        assertFalse(matches(false, folder, path = other))
+        assertFalse(matches(false, null, path = folder))
+        assertFalse(matches(true, null, path = folder))
+        assertTrue(matches(true, null))
+        assertTrue(matches(false, folder))
+        assertTrue(matches(false, folder, target = "folder"))
+        assertFalse(matches(true, null, target = "folder"))
+        assertTrue(matches(true, null, target = "trash"))
+        assertFalse(matches(false, folder, target = "trash"))
+        assertTrue(matches(false, folder, filterDestination = folder))
+        assertFalse(matches(false, folder, filterDestination = other))
+        assertFalse(matches(true, null, filterDestination = folder))
     }
 }
