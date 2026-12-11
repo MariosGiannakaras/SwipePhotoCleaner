@@ -1,12 +1,30 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PENDING
-WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 4
-RUNTIME_EVIDENCE: PENDING
-VISUAL_EVIDENCE: PENDING
-REGRESSION_EVIDENCE: PENDING
-AUDITED_SOURCE_COMMIT: PENDING
+AUDIT_STATUS: PASS
+WHOLE_APP_REAUDIT: VERIFIED
+OPEN_BLOCKING_FINDINGS: 0
+RUNTIME_EVIDENCE: VERIFIED
+VISUAL_EVIDENCE: VERIFIED
+REGRESSION_EVIDENCE: VERIFIED
+AUDITED_SOURCE_COMMIT: dba5874dfd1a4fd39b0da2211219e2a80ce088d4
+
+## D22-M10-249 — independent Phase 3 sign-off, v0.1.18 (2026-12-11)
+
+Scope: exact integrated source `dba5874dfd1a4fd39b0da2211219e2a80ce088d4`, [Screenshots #249](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/48761075887). Fresh post-CI source/resource review D22-249-REAUDIT-01–05 covers all 74 inventoried production Kotlin owners, 18 XML resources, manifest, three notice/license assets and build/gate owners; cross-feature adversarial matrix and limitations above/below remain integral to this sign-off. Compared exact source to main `e6b43497bc3200fcd6a2ff10376ce734ffddc475`: 13 ahead, zero behind, exact merge base, only AUDIT.md and STATUS.md. No open PR, queued or in-progress Actions runs at inspection. No production or test change in this checkpoint.
+
+**Current evidence independently reconciled:** fetched all four actual job logs and job conclusions: connected 149900862941, extra 149900863538, motion 149900863472, recovery 149900863414, all SUCCESS. Actual count/inventory lines: 218 JVM plus 42+31+1 Android = 292/292, zero failures/errors/skips/missing/unexpected/duplicates. Merged release manifest 0.1.18/code19, compiled legacy ABI, A11 limited/boundary, host encoder 13/13 and launch 29/29, real separate-UID selected scope and live-consent revoke, three-photo restart with two moves/EXIF/original bytes, all nine recovery stages. Earlier exact #249 individually reviewed 182/182 WebP captures (89+68+7+18), including current scoped Review correction; this checkpoint reuses that recorded visual inspection, not a new rendering or fresh emulator run.
+
+| Historical finding family | Final disposition within current release scope |
+| --- | --- |
+| Field follow-up: native MANAGE_MEDIA/consent, retained scan/background continuity, exact duplicate survivor and Review/notification/modal/configuration corrections, D22 date/history and protected-state safety | CLOSED for current supported scope by recorded pre-CI corrections, exact #249 runtime/visual results and fresh M09 ownership chains. Native authorization still required, no automatic physical mutation or stale approval replay; no promise of process survival for ordinary scans. |
+| D234-01/03–09 and D235-01–07 | CLOSED for tested regression scope. Recorded corrections cover original XMP/source evidence, exact provider identity, interrupted recovery, truthful progress, strict config/scope, route-owned history, canonical URI/shared collection identity, bounded errors and mixed exclusion/count presentation. #249 includes all corrected sources and exact suites; no claim that every hypothetical race was reproduced. |
+| V231-01–03, V236-01/02, R238-01, approved compact UI batch, D240-01–03, V241-01 and H248-01 | CLOSED for the corrected app-owned/evidence scope: prior source/failure diagnoses, current all-lane success and 182 reviewed captures. The #235 unsupported visual claim stays retracted; no reliance on missing historical images. D247-01 matching/unrelated receipt routing CLOSED by actual isolated Compose regression, compact captured state, separate real provider/recovery checks; not proof of simultaneous live-provider injected scenario. H248-01 exact strict host inventory now passes. |
+| D234-02 / issue #1 positive stale-index correction | OUTSIDE this release's active capability per PLAN preview-only decision. Actual #249 provider log: capability_enabled=false, eligible=false, request_boundary=false, NOT_ELIGIBLE, before=after=original=1593642600125, bytes_unchanged=true. Fixed false UI/VM/engine boundary; preview remains available. Issue #1 stays open, no positive repair or Samsung ordering claim. |
+| V237-01 native gesture-handle transition | Accepted bounded platform residual only under PLAN's recorded interpretation of user continuation. Actual #249 LOW, eight consecutive frames 197–204 below 3:1/4.5:1, worst 1.0673, settled video 5.5963/native 5.5509. No worsening versus accepted #247 and no threshold relaxation; NOT a contrast/accessibility PASS. Reopen for persistent, expanded or app-owned defect. |
+
+The old four-count directive was a pending historical aggregate, not a current four-item failure report. Above and D22-249-REAUDIT-01–05 reconcile the substantive current-scope findings, including later corrections; no confirmed blocker/critical/high/actionable-medium issue remains for the supported release scope. Do not equate this with exhaustive absence of bugs. Physical Samsung/One UI/Gallery, actual TalkBack traversal, arbitrary external provider races, large real libraries, OEM battery/codec behavior and positive Date Repair remain unverified. Previously interpreted scope decisions are recorded in PLAN; no new scope waiver here. No local Git/Android run: git ls-remote failed DNS in this session. Mechanical gate source read; gate execution remains required by actual release runner.
+
+**Phase 1–3 PASS, M10 complete for exact audited source.** Release preflight still must confirm current main, published baseline, signing/install/upgrade and actual publication. No signed APK built or delivered in this checkpoint.
 
 ## D22-249-REAUDIT-05 — root, persistence, resource and consolidated independent audit
 

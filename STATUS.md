@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-11 M10 #249 independent sign-off, Phase 4/4, 10/12.** Exact tested `dba5874dfd1a4fd39b0da2211219e2a80ce088d4`, all four jobs/logs SUCCESS, exact 292/292 tests, nine recovery stages, 182/182 prior individually reviewed captures. All 74 production Kotlin owners and resources reconciled in D22-249-REAUDIT-01–05; historical findings and supported scope reconciled in D22-M10-249. AUDIT_STATUS PASS, WHOLE_APP_REAUDIT VERIFIED, zero current-scope blocking findings; no new runtime/visual execution or production changes. Date Repair preview-only/issue #1 open; V237-01 bounded accepted LOW, not contrast PASS; physical Samsung/TalkBack unverified. M11 first unfinished: fresh release baseline/version/ref preflight, deliberate nonforce ci-release advance, actual gate/signed build/install/upgrade. M12 verified delivery pending. No APK yet. User action: None required.
+
 **ACTIVE — 2026-12-11 #249 fresh post-CI re-audit checkpoint 05, Phase 3/4, 9/12.** M09 complete: direct review of all 74 inventoried Kotlin source owners across checkpoints 01–05, manifest/resources, build and gate source; consolidated adversarial chain matrix in AUDIT D22-249-REAUDIT-05. Exact tested `dba5874dfd1a4fd39b0da2211219e2a80ce088d4`; main delta before recording only AUDIT/STATUS. Existing #249 292/292 tests, nine recovery stages and 182/182 reviewed captures retained. No new confirmed actionable production defect or runtime execution. M10 first unfinished: historical blocker/regression/scope and final mechanical directive reconciliation. Date Repair preview-only; V237-01 narrow accepted LOW, not contrast PASS; physical Samsung/TalkBack unverified. No new production changes, CI, signed APK or gate execution. User action: None required.
 
 **ACTIVE — 2026-12-11 #249 fresh post-CI re-audit checkpoint 04, Phase 3/4, 8/12.** Exact tested `dba5874dfd1a4fd39b0da2211219e2a80ce088d4`; main delta at start docs only, no open PR. Home/Editor/Settings/Review, folder hierarchy/scopes, reorder/range gestures, storage, config transfer and local correction owners reviewed in AUDIT D22-249-REAUDIT-04. Actual connected 218/218 JVM +42/42 native inventories, provider performance and 20/20 move/trash terminal markers rechecked. No new confirmed blocker or runtime execution. M09 first unfinished; continue remaining root/VM/DAO/presentation/resource/build coverage and exact source matrix before M10. No production changes, new CI or signed APK. User action: None required.
@@ -1330,7 +1332,7 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
 | M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
 | M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
 | M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
@@ -1338,7 +1340,7 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
-- **Current next checkpoint (M10 #249):** Reconcile historical blockers and scoped acceptance, exact CI/regression evidence and mechanical audit directives; then release preflight only after Phase 3 PASS.
+- **Current next checkpoint (M11 #249):** Phase 3 PASS recorded; verify fresh baseline/version/ref and deliberately dispatch the fail-closed signed release workflow, then verify install/launch/upgrade and publication before M12.
 
 - **Current next checkpoint (D247-01):** Finish scoped receipt correction and focused regression checks, deliberate exact integrated CI, then current visual/independent audit reconciliation. No APK before PASS.
 
