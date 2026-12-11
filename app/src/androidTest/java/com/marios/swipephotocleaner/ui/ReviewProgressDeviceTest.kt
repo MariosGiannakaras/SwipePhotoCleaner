@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
@@ -39,17 +40,21 @@ class ReviewProgressDeviceTest {
         val selected = mutableStateOf(pending.value.map { it.photoUri }.toSet())
         var calls = 0
         val filter = mutableStateOf(ReviewFilter())
+        val reviewPath = mutableStateOf<String?>(null)
+        val reviewTrash = mutableStateOf(true)
         var filterApplies = 0
         compose.setContent {
             MaterialTheme {
-                ReviewScreen(path = null, isTrash = true, pending = pending.value,
+                ReviewScreen(path = reviewPath.value, isTrash = reviewTrash.value, pending = pending.value,
                     photos = emptyList(), selectionMode = true, selected = selected.value,
                     initialScroll = 0, initialScrollOffset = 0,
                     onToggleMode = { calls++ }, onToggle = { calls++ }, onSelectAll = { calls++ },
                     onSetSelection = { calls++ }, onPreview = { _, _, _ -> calls++ },
                     onChangeDestination = { _, _ -> calls++ }, onRemove = { calls++ },
                     onExecute = { calls++ }, onBack = {}, busy = receipt.value.status == "running",
-                    batchReceipt = receipt.value, canExecute = { false }, filter = filter.value,
+                    batchReceipt = receipt.value, canExecute = { !reviewTrash.value }, filter = filter.value,
+                    runningReceiptMatchesQueue = reviewReceiptMatchesQueue(receipt.value.isTrash, null,
+                        reviewTrash.value, reviewPath.value, filter.value.target, filter.value.destination),
                     onFilter = { filter.value = it; filterApplies++ })
             }
         }
@@ -78,7 +83,23 @@ class ReviewProgressDeviceTest {
         val dir = "/data/local/tmp/SwipePhotoCleanerM07"
         device.executeShellCommand("mkdir -p $dir")
         device.executeShellCommand("screencap -p $dir/review-batch-progress.png")
+        // Another destination stays visible, but cannot execute concurrently.
         compose.runOnIdle {
+            reviewPath.value = "Pictures/Other/"
+            reviewTrash.value = false
+            pending.value = listOf(row(999).copy(target = "folder", destinationPath = "Pictures/Other/"))
+            selected.value = setOf(pending.value.single().photoUri)
+        }
+        compose.onNodeWithTag("reviewBatchProgress").assertDoesNotExist()
+        compose.onNodeWithTag("reviewGrid").assertExists()
+        compose.onNodeWithText("Other operation · Verifying system trash").assertExists()
+        compose.onNodeWithText("1346/1488 checked · 1346 verified").assertExists()
+        compose.onNodeWithText("1 selected").assertExists()
+        compose.onNodeWithTag("reviewExecute:move").assertIsNotEnabled()
+        compose.runOnIdle {
+            assertEquals(0, calls)
+            reviewPath.value = null
+            reviewTrash.value = true
             pending.value = listOf(row(1, "failed", "System verification failed"))
             selected.value = setOf(pending.value.single().photoUri)
             receipt.value = receipt.value.copy(processed = 1488, verified = 1487, status = "completed")
