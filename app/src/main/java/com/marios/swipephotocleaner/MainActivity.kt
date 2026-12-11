@@ -761,7 +761,8 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
             (if (duplicateEntry) duplicateSession else compareSession).cancelIncomplete()
         }
         if (route == "sort") sortSimilarityRoute.cancelIncomplete()
-        if (route == "dateRepair") dateRepairSession.clear()
+        // Date Repair is read-only. Home retains the ViewModel's scan/draft;
+        // the next authoritative gallery snapshot revalidates exact identities.
         // Leaving for Home is not an explicit Clear group / Clear picks.
         // The scope key and exact current identity checks determine whether
         // the saved selection/group is reusable when re-entering.

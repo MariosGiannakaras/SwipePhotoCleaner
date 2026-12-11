@@ -784,6 +784,13 @@ class SimilarityDeviceTest {
                 }
                 verifySelectedPreview("after-dark")
                 capture("date-repair-after-dark")
+                // Home navigation must not discard the actual scan, category,
+                // manual draft or selection; no second scan action is sent.
+                device.pressBack()
+                node(By.text("SwipePhotoCleaner"))
+                findVisibleListNode(device, "homeList", By.res("homeDateRepair"), "Date Repair").click()
+                node(By.res("dateRepairResults"))
+                verifySelectedPreview("after-home-return")
                 tap("dateRepairClear", "Clear")
                 node(By.text("0 selected · Preview only"))
                 scenario.onActivity { activity ->
@@ -1002,6 +1009,61 @@ class SimilarityDeviceTest {
             }
         }
         try {
+            publish(scanResult)
+            scenario.onActivity { activity ->
+                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                val original = requireNotNull(session.scan.input)
+                val added = rows[0].photo.copy(id = 100L,
+                    uri = Uri.parse("content://media/external_primary/images/media/100"), name = "new.jpg")
+                session.selectAll(rows)
+                session.chooseManualDay(rows.last(), time.toLocalDate(), true)
+                session.invalidateInput(original.copy(photos = original.photos + added))
+                assertSame(scanResult, session.scan.result)
+                assertEquals(1, session.unscannedAdditions)
+                assertEquals(rows.map { it.photo }.toSet(), session.selected)
+                assertEquals(time.toLocalDate(), session.manualDays[rows.last().photo])
+                assertNull("A changed complete scope cannot authorize an old refresh", session.approval())
+                // Identity, not just URI/count, must be checked.
+                val changed = rows[0].photo.copy(modifiedMs = now + 1000)
+                session.invalidateInput(original.copy(photos = original.photos - rows[0].photo + changed))
+                assertNull(session.scan.result)
+                assertTrue(session.snapshotInvalidated)
+                assertTrue(session.selected.isEmpty())
+                assertTrue(session.manualDays.isEmpty())
+            }
+            // Deterministic active-work case: addition while the existing
+            // coroutine is suspended must preserve the same input and progress.
+            val addGate = CompletableDeferred<Unit>()
+            val runningKey = ScanInput(rows.mapTo(HashSet()) { it.photo }, true, MediaAccess.FULL,
+                MediaAccess.FULL, DateRepairScope(), zone)
+            try {
+                scenario.onActivity { activity ->
+                    val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                    val session = vm.dateRepairSession
+                    session.resetScan()
+                    session.scan.start(requireNotNull(vm.compareSession.scope), runningKey, 1 to 3) {
+                        addGate.await()
+                        scanResult
+                    }
+                    val extraPhoto = rows[0].photo.copy(id = 101L,
+                        uri = Uri.parse("content://media/external_primary/images/media/101"), name = "extra.jpg")
+                    session.invalidateInput(runningKey.copy(photos = runningKey.photos + extraPhoto))
+                    assertSame(runningKey, session.scan.input)
+                    assertEquals(1 to 3, session.scan.progress)
+                    assertEquals(1, session.unscannedAdditions)
+                }
+                addGate.complete(Unit)
+                withTimeout(10_000) {
+                    var ready = false
+                    while (!ready) {
+                        scenario.onActivity { activity ->
+                            val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                            ready = session.scan.result === scanResult
+                        }
+                        if (!ready) delay(50)
+                    }
+                }
+            } finally { addGate.complete(Unit) }
             val protectedRows = rows.mapIndexed { i, row -> if (i == 0) row.copy(indexProtected = true) else row }
             publish(scanResult.copy(rows = protectedRows))
             scenario.onActivity { activity ->

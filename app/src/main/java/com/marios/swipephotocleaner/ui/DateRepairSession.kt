@@ -1,6 +1,8 @@
 package com.marios.swipephotocleaner.ui
 
 import android.content.Context
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -47,11 +49,27 @@ internal data class DateRefreshOutcome(val requested: List<GalleryPhoto>,
 internal fun DateRepairRow.canRefreshIndex(): Boolean =
     !indexProtected && hasIndexRefreshEvidence()
 
+/** Date preview is a frozen read-only snapshot. An unrelated insertion
+ * does not invalidate previously checked exact identities. A change to any
+ * original row, permissions, time zone or date scope still fails closed. */
+internal fun ScanInput.retainsDateSnapshot(current: ScanInput): Boolean =
+    dateScope != null && dateZone != null &&
+        dateScope == current.dateScope && dateZone == current.dateZone &&
+        photoAccess == current.photoAccess && videoAccess == current.videoAccess &&
+        originalAccess == current.originalAccess && current.photos.containsAll(photos)
+
 /** Activity ViewModel owns the scan, simulation and in-memory progress.
- * No file write or durable authorization. Explicit exit/scope changes cancel
- * the scan; an already submitted operation has a separate owner. */
+ * Home navigation retains read-only work; explicit cancel/scope changes
+ * invalidate it. No durable authorization or process-survival promise. */
 internal class DateRepairSession(private val app: Context, private val jobs: CoroutineScope) {
     val scan = RetainedScan<DateRepairScan, Pair<Int, Int>>()
+    var unscannedAdditions by mutableIntStateOf(0)
+        private set
+    var snapshotInvalidated by mutableStateOf(false)
+        private set
+    var category by mutableStateOf(DateRows.ALL)
+    var resultListState by mutableStateOf(LazyListState())
+        private set
     var dateScope by mutableStateOf(DateRepairScope())
         private set
     var folders by mutableStateOf(emptySet<String>())
@@ -70,12 +88,22 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
     var refreshOutcome by mutableStateOf<DateRefreshOutcome?>(null)
         private set
 
-    fun resetScan() { scan.reset(); selected = emptySet(); manualDays = emptyMap(); after = false }
+    fun resetScan() {
+        scan.reset()
+        selected = emptySet(); manualDays = emptyMap(); after = false
+        unscannedAdditions = 0; snapshotInvalidated = false
+        category = DateRows.ALL; resultListState = LazyListState()
+    }
+
+    private fun invalidateSnapshot() {
+        resetScan()
+        snapshotInvalidated = true
+    }
 
     fun approval(): DateRefreshApproval? {
         val result = scan.result ?: return null
         val input = scan.input ?: return null
-        if (input.photoAccess != MediaAccess.FULL || !input.originalAccess || refreshProgress != null) return null
+        if (input.photoAccess != MediaAccess.FULL || !input.originalAccess || refreshProgress != null || unscannedAdditions != 0) return null
         val chosen = result.rows.filter { it.photo in selected }
         if (chosen.size != selected.size) return null
         val eligible = chosen.filter { it.photo !in manualDays && it.canRefreshIndex() }
@@ -118,11 +146,13 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
 
     fun invalidateAccess(photo: MediaAccess, video: MediaAccess, original: Boolean) {
         val key = scan.input ?: return
-        if (key.photoAccess != photo || key.videoAccess != video || key.originalAccess != original) resetScan()
+        if (key.photoAccess != photo || key.videoAccess != video || key.originalAccess != original) invalidateSnapshot()
     }
 
     fun invalidateInput(key: ScanInput) {
-        if (scan.input != null && scan.input != key) resetScan()
+        val started = scan.input ?: return
+        if (!started.retainsDateSnapshot(key)) invalidateSnapshot()
+        else unscannedAdditions = key.photos.size - started.photos.size
     }
 
     fun start(key: ScanInput, photos: List<GalleryPhoto>) {
@@ -132,11 +162,12 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         refreshOutcome = null
         val zone = requireNotNull(key.dateZone)
         resetScan()
+        val frozenPhotos = photos.toList()
         scan.start(jobs, key, 0 to 0) { update ->
             notifiedOperation(app, "Checking capture dates", { result: DateRepairScan ->
                 "${result.rows.count { it.assessment?.suggestedInstant != null }} suggestions · ${result.rows.count { it.status != DateMetadataStatus.READ }} not checked"
             }) { notice ->
-                DateRepairReader(app).scan(photos, requireNotNull(key.dateScope), zone) { done, total ->
+                DateRepairReader(app).scan(frozenPhotos, requireNotNull(key.dateScope), zone) { done, total ->
                     update(done to total)
                     notice.progress("Reading capture dates", done, total)
                 }

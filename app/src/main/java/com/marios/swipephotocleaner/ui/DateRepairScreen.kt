@@ -50,7 +50,7 @@ import java.time.ZoneId
 private enum class DateScopeChoice(val label: String) {
     ALL("All dates"), FROM("From date"), TO("To date"), RANGE("Date range")
 }
-private enum class DateRows(val label: String) {
+internal enum class DateRows(val label: String) {
     ALL("All"), SUGGESTED("Suggested"), REVIEW("Needs review"), IGNORED("Ignored"),
     UNCHANGED("Unchanged"), UNREAD("Not checked")
 }
@@ -105,7 +105,7 @@ internal fun DateRepairScreen(
     var chooseDate by remember { mutableStateOf<DateScopeChoice?>(null) }
     var dateMenu by remember { mutableStateOf(false) }
     var albumMenu by remember { mutableStateOf(false) }
-    var category by remember(session.scan.result) { mutableStateOf(DateRows.ALL) }
+    var category by session::category
     var categoryMenu by remember(session.scan.result) { mutableStateOf(false) }
     val (count, undatedExcluded) = remember(albumPhotos, scope, zone) {
         var included = 0
@@ -116,7 +116,12 @@ internal fun DateRepairScreen(
         }
         included to undated
     }
-    val sameInput = session.scan.input == key
+    // During a temporary refresh, hide old rows until the authoritative
+    // gallery confirms the started identities. An insertion alone retains
+    // the original work and its fixed progress denominator.
+    val sameInput = remember(session.scan.input, key) {
+        session.scan.input?.retainsDateSnapshot(key) == true
+    }
     val result = session.scan.result.takeIf { galleryReady && sameInput && !busy }
     val failed = galleryReady && sameInput && session.scan.failed
     val progress = session.scan.progress.takeIf { sameInput }
@@ -124,7 +129,7 @@ internal fun DateRepairScreen(
     val currentSet = remember(photos) { photos.toHashSet() }
     val selected = session.selected
     val manualDays = session.manualDays
-    val resultsListState = rememberLazyListState()
+    val resultsListState = session.resultListState
     var previewTarget by remember(result) { mutableStateOf<DateRepairRow?>(null) }
     var manualTarget by remember(result) { mutableStateOf<DateRepairRow?>(null) }
     var reviewOpen by remember(result, selected, manualDays) { mutableStateOf(false) }
@@ -223,6 +228,10 @@ internal fun DateRepairScreen(
                     else CircularProgressIndicator()
                 }
             } else if (running) {
+                if (session.unscannedAdditions > 0) Text(
+                    "${session.unscannedAdditions} new album items · not in this scan",
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.testTag("dateRepairNewItems"))
                 val (done, total) = requireNotNull(progress)
                 Text("Checking capture dates · $done / $total", style = MaterialTheme.typography.bodyMedium)
                 if (total > 0) LinearProgressIndicator(progress = { (done.toFloat() / total).coerceIn(0f, 1f) },
@@ -230,6 +239,10 @@ internal fun DateRepairScreen(
                 else LinearProgressIndicator(Modifier.fillMaxWidth())
                 TextButton(onClick = { session.resetScan() }) { Text("Cancel scan") }
             } else if (result == null) {
+                if (session.snapshotInvalidated) Text(
+                    "Gallery items or access changed. Scan again.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("dateRepairInvalidated"))
                 Text(if (failed) "Unable to complete scan. Retry when the gallery is available."
                     else if (count == 1) "1 available item" else "$count available items", style = MaterialTheme.typography.bodyMedium)
                 if (undatedExcluded > 0) Text("$undatedExcluded undated items excluded",
@@ -246,6 +259,10 @@ internal fun DateRepairScreen(
                 if (count == 0) TextButton(onClick = onRetry) { Text("Refresh gallery") }
             } else {
                 val counts = remember(result) { result.rows.groupingBy { it.group() }.eachCount() }
+                if (session.unscannedAdditions > 0) Text(
+                    "${session.unscannedAdditions} new album items · not in this scan",
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.testTag("dateRepairNewItems"))
                 Text("${result.rows.size - (counts[DateRows.UNREAD] ?: 0)} checked · ${counts[DateRows.SUGGESTED] ?: 0} suggested · ${counts[DateRows.REVIEW] ?: 0} need review",
                     style = MaterialTheme.typography.bodyMedium)
                 val historicalChanges = remember(result) { result.rows.count { it.moveHistory != null } }
@@ -469,10 +486,16 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                     if (current) GalleryImage(photo.uri, Modifier.fillMaxSize(), 160, ContentScale.Crop, photo)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(if (after && selected && proposed != null) "$proposed (simulated)" else
-                        if (proposed != null) "$before → $proposed" else before,
+                    // Display the date that actually controls the current
+                    // timeline. Unselected proposals do not change After.
+                    Text(if (after && selected && proposed != null) "$proposed (simulated)" else before,
                         modifier = Modifier.testTag("dateRepairDisplayedDay:${photo.uri}"),
                         style = MaterialTheme.typography.titleMedium)
+                    if (proposed != null && (!after || !selected))
+                        Text("Proposed: $proposed" + if (selected) " · selected" else "",
+                            style = MaterialTheme.typography.labelSmall)
+                    if (after && selected && proposed != null)
+                        Text("Current: $before", style = MaterialTheme.typography.labelSmall)
                     Text(photo.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium)
                     if (manualDay != null) Text("Manual day only · time and offset not assumed", style = MaterialTheme.typography.labelSmall)
@@ -508,10 +531,16 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                 }
             }
             if (expanded) {
-                Text("Indexed capture: ${date(photo.captureMs)}", style = MaterialTheme.typography.bodySmall)
-                Text("Indexed modified: ${date(photo.modifiedMs)}", style = MaterialTheme.typography.bodySmall)
-                Text("Imported: ${date(photo.addedMs)}", style = MaterialTheme.typography.bodySmall)
-                row.descriptorModifiedMs?.let { Text("Provider file modified: ${date(it)}", style = MaterialTheme.typography.bodySmall) }
+                fun stamp(value: Long?): String = value?.takeIf { it > 0L }?.let {
+                    val instant = Instant.ofEpochMilli(it).atZone(zone)
+                    instant.toLocalDate().toString() + " " +
+                        instant.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss XXX", java.util.Locale.ROOT))
+                } ?: "Unknown"
+                Text("Gallery time zone: ${zone.id}", style = MaterialTheme.typography.labelSmall)
+                Text("Indexed capture: ${stamp(photo.captureMs)}", style = MaterialTheme.typography.bodySmall)
+                Text("Indexed modified: ${stamp(photo.modifiedMs)}", style = MaterialTheme.typography.bodySmall)
+                Text("Imported: ${stamp(photo.addedMs)}", style = MaterialTheme.typography.bodySmall)
+                row.descriptorModifiedMs?.let { Text("Provider file modified: ${stamp(it)}", style = MaterialTheme.typography.bodySmall) }
                 if (current) row.evidence.forEach { hint ->
                     val label = when (hint.source) {
                         CaptureEvidenceSource.EXIF_ORIGINAL -> "EXIF original"
