@@ -14,6 +14,7 @@ import com.marios.swipephotocleaner.core.DateRepairScope
 import com.marios.swipephotocleaner.core.IndexRefreshResult
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.core.indexRefreshTarget
+import com.marios.swipephotocleaner.core.mediaStoreSecondsToMillis
 import com.marios.swipephotocleaner.core.verifiedIndexRefreshResult
 import java.io.File
 import java.time.ZoneId
@@ -163,8 +164,8 @@ internal class DateRepairIndexRefresh(private val context: Context) {
                 number(4) != photo.size || number(5) != photo.addedGeneration ||
                 number(6) != 0L || number(7) != 0L) return@use null
             val updated = photo.copy(captureMs = number(8)?.takeIf { it > 0L },
-                modifiedMs = number(9)?.let { Math.multiplyExact(it, 1000L) },
-                addedMs = number(10)?.takeIf { it > 0L }?.let { Math.multiplyExact(it, 1000L) },
+                modifiedMs = mediaStoreSecondsToMillis(number(9)),
+                addedMs = mediaStoreSecondsToMillis(number(10)),
                 generation = number(11)?.takeIf { it > 0L })
             val raw = cursor.getString(12) ?: return@use null
             val file = File(raw)
