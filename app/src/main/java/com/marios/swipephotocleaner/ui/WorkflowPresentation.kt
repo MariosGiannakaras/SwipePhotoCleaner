@@ -50,3 +50,14 @@ internal fun reviewBatchProgress(total: Int, processed: Int, verified: Int): Rev
     val checked = processed.coerceIn(0, boundedTotal)
     return ReviewBatchProgressModel(boundedTotal, checked, verified.coerceIn(0, checked))
 }
+
+/** Receipt routing is presentation only, never execution authority. An unknown
+ * move destination must not replace a specific folder's Review grid. */
+internal fun reviewReceiptMatchesQueue(
+    receiptTrash: Boolean, receiptDestination: String?, reviewTrash: Boolean,
+    reviewPath: String?, filterTarget: String, filterDestination: String?
+): Boolean = (reviewTrash && receiptTrash) ||
+    (reviewPath != null && !reviewTrash && !receiptTrash && receiptDestination == reviewPath) ||
+    (reviewPath == null && !reviewTrash &&
+        (filterTarget == "all" || (filterTarget == "trash") == receiptTrash) &&
+        (filterDestination == null || !receiptTrash && receiptDestination == filterDestination))
