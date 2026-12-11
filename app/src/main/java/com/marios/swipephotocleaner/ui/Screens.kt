@@ -1254,10 +1254,10 @@ internal fun SortDeckScreen(
     val groupPhotos = remember(activeGroup) { activeGroup?.photos?.toHashSet() }
     // A subtree toggle can leave the dated lists and selected folder keys
     // equal; its flag is independently part of both membership caches.
-    val scoped = remember(datedSources, scope.folders, scope.includeSubfolders, scope.noAlbumsSelected, groupPhotos) {
+    val scoped = remember(datedSources, scope.folders, scope.includeSubfolders, scope.noAlbumsSelected, scope.allExcept, groupPhotos) {
         datedSources.filter { scope.containsFolder(it.volume, it.path) && (groupPhotos == null || it in groupPhotos) }
     }
-    val baseOptions = remember(remaining, scope.folders, scope.includeSubfolders, scope.noAlbumsSelected) {
+    val baseOptions = remember(remaining, scope.folders, scope.includeSubfolders, scope.noAlbumsSelected, scope.allExcept) {
         remaining.filter { scope.containsFolder(it.volume, it.path) }
     }
     val similarityOptions = remember(baseOptions) { baseOptions.filter { it.kind == MediaKind.PHOTO } }
@@ -1309,7 +1309,7 @@ internal fun SortDeckScreen(
     val knownBytes = remember(options) { options.sumOf { it.size.coerceAtLeast(0L) } }
     val unknownSizes = remember(options) { options.any { it.size <= 0L } }
     val context = LocalContext.current
-    val sourceLabel = if (scope.noAlbumsSelected) "No albums selected" else when (scope.folders.size) {
+    val sourceLabel = if (scope.noAlbumsSelected) "No albums selected" else if (scope.allExcept) "All except ${scope.folders.size}" else when (scope.folders.size) {
         0 -> scope.mediaType.allSourcesLabel
         1 -> albums.firstOrNull { it.key in scope.folders }?.let { folderDisplayName(it.path, aliases) } ?: "Unavailable album"
         else -> "${scope.folders.size} albums"
@@ -2009,8 +2009,9 @@ internal fun SortDeckScreen(
             noAlbumsSelected = scope.noAlbumsSelected,
             includeSubfolders = scope.includeSubfolders,
             albumsWithSubfolders = if (scope.includeSubfolders) albums else alternateAlbums,
-            onApply = { folders, none, subfolders ->
-                setScope(scope.copy(folders = folders, noAlbumsSelected = none, includeSubfolders = subfolders))
+            allExcept = scope.allExcept,
+            onApply = { folders, none, subfolders, allExcept ->
+                setScope(scope.copy(folders = folders, noAlbumsSelected = none, includeSubfolders = subfolders, allExcept = allExcept))
                 showAlbums = false
             }, onDismiss = { showAlbums = false })
     }
