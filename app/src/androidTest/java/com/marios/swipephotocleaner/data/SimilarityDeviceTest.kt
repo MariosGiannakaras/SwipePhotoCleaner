@@ -2632,6 +2632,15 @@ class SimilarityDeviceTest {
         requireNotNull(device.wait(Until.findObject(By.textStartsWith("All except 1 ·")), 15_000))
         val reopenedField = requireNotNull(device.wait(Until.findObject(By.res("sourceAlbumSearch")), 15_000))
         reopenedField.text = photo.path.trimEnd('/').substringAfterLast('/')
+        // An explicit Cancel must discard the draft, even with search active.
+        findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbumNone"), "Clear album selection").click()
+        requireNotNull(device.wait(Until.findObject(By.textStartsWith("No albums selected ·")), 15_000))
+        requireNotNull(device.wait(Until.findObject(By.res("cancelSourceAlbums")), 15_000)).click()
+        requireNotNull(device.wait(Until.findObject(By.text("All except 1")), 15_000))
+        requireNotNull(device.wait(Until.findObject(By.res("galleryCompareAlbums")), 15_000)).click()
+        requireNotNull(device.wait(Until.findObject(By.textStartsWith("All except 1 ·")), 15_000))
+        requireNotNull(device.wait(Until.findObject(By.res("sourceAlbumSearch")), 15_000)).text =
+            photo.path.trimEnd('/').substringAfterLast('/')
         // Clear all before positive selection; the same album is no longer omitted.
         findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbumNone"), "Clear album selection").click()
         requireNotNull(device.wait(Until.findObject(By.textStartsWith("No albums selected ·")), 15_000))
