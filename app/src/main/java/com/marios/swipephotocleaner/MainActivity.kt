@@ -893,15 +893,15 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     actions = ComparisonActions(
                                         pending.associateBy { it.photoUri },
                                         localReviewState.orEmpty().associateBy { it.photoUri },
-                                        kept.associateBy { it.photoUri }, exclusions.asFolderRules(), knownPaths, photos, aliases,
+                                        kept.associateBy { it.photoUri }, emptyMap(), knownPaths, photos, aliases,
                                         { vm.isGalleryPhotoCurrent(it, permissionRefresh) },
-                                        { items, action, path, rows, reviews, done -> vm.comparisonAction(items, action, path, permissionRefresh, rows, reviews, done) },
+                                        { items, action, path, rows, reviews, done -> vm.comparisonAction(items, action, path, permissionRefresh, rows, reviews, done, enforceSwipeExclusions = false) },
                                         ::openReview,
                                         { folders, first, second, rows, reviews, done ->
-                                            vm.decideDuplicateFolders(folders, first, second, permissionRefresh, rows, reviews, done)
+                                            vm.decideDuplicateFolders(folders, first, second, permissionRefresh, rows, reviews, done, enforceSwipeExclusions = false)
                                         },
                                         { plan, rows, reviews, done ->
-                                            vm.decideExactDuplicates(plan, permissionRefresh, rows, reviews, done)
+                                            vm.decideExactDuplicates(plan, permissionRefresh, rows, reviews, done, enforceSwipeExclusions = false)
                                         }
                                     )
                                 )
@@ -911,7 +911,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     (videoAccess != MediaAccess.DENIED && snapshot.videoFailed) || !anyMediaAccess
                                 DateRepairScreen(photos, galleryCurrent && !failed && anyMediaAccess,
                                     galleryCurrent && failed, access, videoAccess,
-                                    granted(Manifest.permission.ACCESS_MEDIA_LOCATION), exclusions.asFolderRules(), aliases,
+                                    granted(Manifest.permission.ACCESS_MEDIA_LOCATION), emptyMap(), aliases,
                                     dateRepairSession, { vm.isGalleryPhotoCurrent(it, permissionRefresh) },
                                     ::refreshGalleryForUser, ::back, ::requestOperationNotifications,
                                     operationBusy = reviewBusy || approvedUris.isNotEmpty() || preparingConsent.isNotEmpty(),
