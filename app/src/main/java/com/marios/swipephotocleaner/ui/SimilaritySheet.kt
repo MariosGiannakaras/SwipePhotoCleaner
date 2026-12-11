@@ -266,10 +266,10 @@ internal fun SimilaritySheet(
     // Only an anchor present in the newly verified result may constrain pairs.
     var duplicateAnchorKey by rememberSaveable { mutableStateOf<String?>(null) }
     fun albumKey(album: DuplicateAlbum) = com.marios.swipephotocleaner.core.SortScope.folderKey(album.volume, album.path)
-    val duplicateAnchor = remember(duplicateSourceAlbums, duplicateAnchorKey) {
-        duplicateSourceAlbums.firstOrNull { albumKey(it) == duplicateAnchorKey }
-    }
     val chooseDuplicateAlbum = duplicateSourceAlbums.size > 32
+    val duplicateAnchor = remember(duplicateSourceAlbums, duplicateAnchorKey, chooseDuplicateAlbum) {
+        if (chooseDuplicateAlbum) duplicateSourceAlbums.firstOrNull { albumKey(it) == duplicateAnchorKey } else null
+    }
     val duplicatePairs = remember(duplicateResult, duplicateAnchor, duplicateByFile) {
         if (duplicateByFile || (chooseDuplicateAlbum && duplicateAnchor == null)) emptyList()
         else duplicateFolderPairs(duplicateResult?.groups.orEmpty(), duplicateAnchor)
