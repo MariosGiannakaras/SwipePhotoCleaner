@@ -131,6 +131,18 @@ class SortScopeTest {
         assertFalse(none.copy(includeSubfolders = true).containsFolder(primary, "Pictures/Child/"))
         assertNotEquals(all.cursorKey("keep-trash"), none.cursorKey("keep-trash"))
         assertEquals(all.cursorKey("keep-trash"), none.copy(noAlbumsSelected = false).cursorKey("keep-trash"))
+        val blocked = SortScope.folderKey(primary, "Pictures/Organized/")
+        val complement = SortScope(setOf(blocked), allExcept = true)
+        assertFalse(complement.containsFolder(primary, "Pictures/Organized/"))
+        assertTrue(complement.containsFolder(primary, "Pictures/Organized/Child/"))
+        assertFalse(complement.copy(includeSubfolders = true).containsFolder(primary, "Pictures/Organized/Child/"))
+        assertTrue(complement.copy(includeSubfolders = true).containsFolder(primary, "Pictures/OrganizedOther/"))
+        assertTrue(complement.containsFolder("secondary", "Pictures/Organized/"))
+        assertTrue(complement.containsFolder(primary, "Pictures/NewlyAdded/"))
+        assertNotEquals(complement.cursorKey("keep-trash"), all.cursorKey("keep-trash"))
+        assertNotEquals(complement.cursorKey("keep-trash"), complement.copy(allExcept = false).cursorKey("keep-trash"))
+        assertEquals(all.cursorKey("keep-trash"), complement.copy(folders = emptySet()).cursorKey("keep-trash"))
+        assertFalse(complement.copy(folders = setOf("invalid-key")).containsFolder(primary, "DCIM/Camera/"))
     }
 
     @Test fun inactiveDateBoundsAreIgnoredAndClearedWithoutChangingLegacyCursor() {
