@@ -4,7 +4,7 @@
 set -euo pipefail
 lane="${1:-}"
 case "$lane" in
-    connected|connected-extra|recovery|motion) ;;
+    connected|connected-extra|recovery|motion|viewport) ;;
     *) echo "::error::Unknown emulator lane: $lane"; exit 2 ;;
 esac
 printf '%s\n' 'boot:START' > "$RUNNER_TEMP/spc-emulator-stages.txt"
@@ -76,6 +76,11 @@ elif [[ "$lane" == motion ]]; then
         echo "::error::Independent actual cold launch verification failed ($launch_result)"
         exit "$launch_result"
     fi
+elif [[ "$lane" == viewport ]]; then
+    printf '%s\n' 'viewport:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
+    python3 tools/capture-photo-viewport.py "$RUNNER_TEMP/spc-viewport-baseline/SwipePhotoCleaner-0.1.18.apk" \
+        app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/spc-viewport-captures"
+    printf '%s\n' 'viewport:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
 else
     printf '%s\n' 'prepare:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
     # No app or media was installed on the fresh full-resolution recovery runner.

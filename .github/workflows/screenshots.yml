@@ -28,7 +28,7 @@ jobs:
       matrix:
         # A single exact-source workflow, with separate disposable emulators.
         # Source-only validation retains a single job.
-        lane: ${{ github.ref == 'refs/heads/ci-emulator' && fromJSON('["connected","connected-extra","recovery","motion"]') || fromJSON('["connected"]') }}
+        lane: ${{ github.ref == 'refs/heads/ci-emulator' && fromJSON('["connected","connected-extra","recovery","motion","viewport"]') || fromJSON('["connected"]') }}
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
@@ -228,6 +228,7 @@ jobs:
           "$RUNNER_TEMP/spc-visual-env/bin/python" -m pip install --disable-pip-version-check Pillow==12.1.1
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-compact-visual-evidence.py
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-photo-viewport.py
+          "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-capture-photo-viewport.py
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-emulator-display.py
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-launch-motion.py
           "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-swipe-motion.py
@@ -248,6 +249,16 @@ jobs:
       - name: Verify actual ephemeral debug APK manifest
         if: github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected'
         run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 20 --version 0.1.19 --debug
+      - name: Pin previously distributed APK for disposable viewport comparison
+        if: github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'viewport'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/spc-viewport-baseline"
+          gh release download v0.1.18 --repo "$GITHUB_REPOSITORY" --pattern SwipePhotoCleaner-0.1.18.apk --dir "$RUNNER_TEMP/spc-viewport-baseline"
+          (cd "$RUNNER_TEMP/spc-viewport-baseline"; printf '%s\n' '54cb3b61bb8683add28ca57e16a6e2cf11602bff5fec8e8c9e2aec9f7aa3d0d5  SwipePhotoCleaner-0.1.18.apk' | sha256sum -c -)
       - name: Select emulator CPU count from available host cores
         if: github.ref == 'refs/heads/ci-emulator'
         id: emulator_cpu
@@ -292,28 +303,35 @@ jobs:
             python3 tools/configure-motion-avd.py "$SPC_EMULATOR_LANE" "${ANDROID_AVD_HOME:-$HOME/.android/avd}/test.avd/config.ini"
           script: |
             bash tools/run-m07-emulator-lane.sh "$SPC_EMULATOR_LANE"
+      - name: Require independent matched viewport stage
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'viewport'
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'boot:START' 'boot:PASS' 'viewport:START' 'viewport:PASS' > "$RUNNER_TEMP/spc-expected-viewport-stages.txt"
+          diff -u "$RUNNER_TEMP/spc-expected-viewport-stages.txt" "$RUNNER_TEMP/spc-emulator-stages.txt"
       - name: Summarize AndroidJUnit results and synthetic provider metrics
         id: android_summary
-        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery' && matrix.lane != 'viewport'
         shell: bash
         run: python3 tools/summarize-ci-evidence.py android --lane connected --expected-tests ${{ matrix.lane == 'connected' && 42 || matrix.lane == 'connected-extra' && 31 || 1 }} --shard '${{ matrix.lane }}' --sources app/src/androidTest/java --reports app/build/outputs/androidTest-results/connected --trace "$RUNNER_TEMP/spc-a05-performance.txt" --stages "$RUNNER_TEMP/spc-emulator-stages.txt"
       - name: 'Android evidence ${{ steps.android_summary.outputs.counts }}'
-        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery' && matrix.lane != 'viewport'
         run: 'true'
       - name: 'Android test inventory ${{ steps.android_summary.outputs.inventory }} integrity=${{ steps.android_summary.outputs.report_integrity }}'
-        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery' && matrix.lane != 'viewport'
         run: 'true'
       - name: 'Android failure 1 ${{ steps.android_summary.outputs.failure_1 }}'
-        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery' && steps.android_summary.outputs.failure_1 != 'NONE'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery' && matrix.lane != 'viewport' && steps.android_summary.outputs.failure_1 != 'NONE'
         run: 'true'
       - name: 'Android failure 2 ${{ steps.android_summary.outputs.failure_2 }} additional=${{ steps.android_summary.outputs.additional_failures }}'
-        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery' && steps.android_summary.outputs.failure_2 != 'NONE'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery' && matrix.lane != 'viewport' && steps.android_summary.outputs.failure_2 != 'NONE'
         run: 'true'
       - name: 'Native stage evidence ${{ steps.android_summary.outputs.stages }}'
-        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery' && matrix.lane != 'viewport'
         run: 'true'
       - name: 'Audit regressions ${{ steps.android_summary.outputs.cases }}'
-        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery'
+        if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane != 'recovery' && matrix.lane != 'viewport'
         run: 'true'
       - name: 'A05 provider decode ${{ steps.android_summary.outputs.perf_decode }}'
         if: always() && github.ref == 'refs/heads/ci-emulator' && matrix.lane == 'connected'

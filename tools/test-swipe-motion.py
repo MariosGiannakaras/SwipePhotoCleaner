@@ -54,7 +54,7 @@ class SwipeMotionTest(unittest.TestCase):
     def test_avd_config_changes_only_motion_physical_profile(self):
         path = self.root / "config.ini"
         original = "hw.lcd.width=1080\nhw.lcd.height=2400\nhw.lcd.density=420\nskin.name=1080x2400\nhw.cpu.ncore=3\ndisk.dataPartition.size=7G\n"
-        for lane in ("connected", "connected-extra", "recovery"):
+        for lane in ("connected", "connected-extra", "recovery", "viewport"):
             path.write_text(original)
             self.assertFalse(avd.configure(lane, path))
             self.assertEqual(path.read_text(), original)

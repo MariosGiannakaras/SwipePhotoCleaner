@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Host-only checks of the dedicated viewport driver; no adb or APK."""
+import importlib.util
+from pathlib import Path
+import unittest
+import xml.etree.ElementTree as ET
+from unittest.mock import patch
+
+SPEC = importlib.util.spec_from_file_location('driver', Path(__file__).with_name('capture-photo-viewport.py'))
+d = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(d)
+
+
+class DriverTest(unittest.TestCase):
+    def test_exact_matrix(self):
+        rows = list(d.cases())
+        self.assertEqual(len(rows), 48)
+        self.assertEqual(len(set(rows)), 48)
+        for density, font in d.CONFIGS:
+            self.assertEqual(sum(r[:2] == (density, font) for r in rows), 24)
+        self.assertEqual(1080 * 160 // 480, 360)
+
+    def test_bundle_requires_unique_fields(self):
+        self.assertEqual(d.bundle('Result: Bundle[{uri=content://media/1, size=1}]'),
+                         {'uri': 'content://media/1', 'size': '1'})
+        for value in ('Error', 'Result: Bundle[{uri=1, uri=2}]', 'Result: Bundle[{broken}]'):
+            with self.assertRaises(RuntimeError):
+                d.bundle(value)
+
+    def test_insets_require_unique_visible_bars(self):
+        a = 'InsetsSource id=1 type=statusBars frame=[0,0][1080,63] visible=true'
+        b = 'InsetsSource id=2 type=navigationBars frame=[0,2337][1080,2400] visible=true'
+        self.assertEqual(d.insets(a+'\n'+b), [('navigationBars', '[0,2337][1080,2400]'), ('statusBars', '[0,0][1080,63]')])
+        for value in (a, a+'\n'+b.replace('true','false'), a+'\n'+b+'\n'+b.replace('2337','2330')):
+            with self.assertRaises(RuntimeError):
+                d.insets(value)
+
+    def test_actions_require_exact_package_tag_and_label(self):
+        row = f'<node package="{d.APP}" resource-id="row" clickable="true" enabled="true" bounds="[0,0][100,80]"><node text="Apply"/></node>'
+        root = ET.fromstring('<hierarchy>'+row+'</hierarchy>')
+        self.assertEqual(d.bounds(d.tagged(root, 'row', 'Apply')), (0,0,100,80))
+        self.assertIsNone(d.tagged(root, 'row', 'Cancel'))
+        self.assertIsNone(d.tagged(ET.fromstring('<hierarchy>'+row+row+'</hierarchy>'), 'row'))
+        self.assertIsNone(d.text_action(ET.fromstring('<hierarchy>'+row+row+'</hierarchy>'), 'Apply'))
+        self.assertIsNone(d.tagged(ET.fromstring('<hierarchy>'+row.replace(d.APP,'android')+'</hierarchy>'), 'row'))
+
+    def test_package_identity_fails_on_ambiguity(self):
+        with patch.object(d, 'shell', return_value='versionCode=19 minSdk=30\nversionName=0.1.18'):
+            self.assertEqual(d.package_version(), (19, '0.1.18'))
+        with patch.object(d, 'shell', return_value='versionCode=19\nversionCode=20\nversionName=0.1.18'):
+            with self.assertRaises(RuntimeError):
+                d.package_version()
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

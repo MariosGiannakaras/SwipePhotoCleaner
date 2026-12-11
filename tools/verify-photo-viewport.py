@@ -19,7 +19,8 @@ MARKS = (((20, 210, 65), (.08, .08, .20, .20)),
          ((244, 206, 25), (.08, .80, .20, .92)),
          ((30, 220, 225), (.80, .80, .92, .92)))
 MATCH_KEYS = ("uri", "width", "height", "density", "font_scale", "night",
-              "media_type", "mode", "scope", "insets", "access", "fixture_sha256", "pattern")
+              "media_type", "mode", "scope", "insets", "access", "fixture_sha256", "pattern",
+              "scope_video_uri", "scope_video_sha256", "destinations")
 
 
 def require(condition, message):
