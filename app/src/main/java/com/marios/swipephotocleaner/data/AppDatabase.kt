@@ -146,7 +146,9 @@ interface OrganizerDao {
     @Query("""SELECT photoUri FROM pending_decisions WHERE photoUri IN (:uris)
         UNION SELECT photoUri FROM keep_reviews WHERE photoUri IN (:uris)
         UNION SELECT photoUri FROM decision_events WHERE photoUri IN (:uris)
-            AND state IN ('active', 'processed', 'processed_revisited', 'unresolved')""")
+            AND state IN ('active', 'processed', 'processed_revisited', 'unresolved')
+        UNION SELECT photoUri FROM repair_journal WHERE photoUri IN (:uris)
+            AND stage NOT IN ('VERIFIED', 'UNCHANGED')""")
     suspend fun dateRefreshProtectedUris(uris: List<String>): List<String>
 
     @Query("SELECT * FROM sort_progress WHERE anchorId IN (:ids)")
@@ -161,6 +163,21 @@ interface OrganizerDao {
 
     @Query("SELECT EXISTS(SELECT 1 FROM repair_journal WHERE stage NOT IN ('VERIFIED', 'UNCHANGED'))")
     suspend fun hasUnresolvedRepairJournal(): Boolean
+
+    @Query("SELECT EXISTS(SELECT 1 FROM repair_journal WHERE photoUri = :uri AND stage NOT IN ('VERIFIED', 'UNCHANGED'))")
+    suspend fun hasUnresolvedRepairFor(uri: String): Boolean
+
+    @Query("""SELECT EXISTS(SELECT 1 FROM repair_journal WHERE sourceRowId = :id
+        AND (:volume IS NULL OR volume = :volume) AND stage NOT IN ('VERIFIED', 'UNCHANGED'))""")
+    suspend fun hasUnresolvedRepairAnchor(id: Long, volume: String?): Boolean
+
+    suspend fun repairAnchorProtected(cursor: SortProgress?): Boolean =
+        cursor != null && hasUnresolvedRepairAnchor(cursor.anchorId, cursor.anchorVolume)
+
+    suspend fun repairEventProtected(event: DecisionEvent): Boolean =
+        hasUnresolvedRepairFor(event.photoUri) || repairAnchorProtected(event.previousCursor()) ||
+            repairAnchorProtected(event.expectedCursor())
+
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertRepairJournal(entry: RepairJournalEntry): Long
@@ -250,6 +267,7 @@ interface OrganizerDao {
     /** Review edits are all-or-nothing; stale/in-flight rows cannot be replaced or removed. */
     @Transaction
     suspend fun retargetSelected(uris: Set<String>, rawPath: String): QueueEditResult {
+        if (unresolvedRepairJournals().any { it.photoUri in uris }) return QueueEditResult.SELECTION_CHANGED
         val path = FolderRules.normalize(rawPath) ?: return QueueEditResult.INVALID_DESTINATION
         val rows = allPending().filter { it.photoUri in uris }
         if (uris.isEmpty() || rows.size != uris.size ||
@@ -272,6 +290,7 @@ interface OrganizerDao {
      * provider operation. Existing verified-operation evidence is cleared. */
     @Transaction
     suspend fun retargetUnified(uris: Set<String>, target: String, rawPath: String?): QueueEditResult {
+        if (unresolvedRepairJournals().any { it.photoUri in uris }) return QueueEditResult.SELECTION_CHANGED
         val path = if (target == "folder") rawPath?.let(FolderRules::normalize)
             ?: return QueueEditResult.INVALID_DESTINATION else null
         if (target !in listOf("folder", "trash")) return QueueEditResult.INVALID_DESTINATION
@@ -294,6 +313,7 @@ interface OrganizerDao {
 
     @Transaction
     suspend fun keepSelected(rows: List<PendingDecision>, events: List<DecisionEvent>): QueueEditResult {
+        if (events.any { repairEventProtected(it) }) return QueueEditResult.SELECTION_CHANGED
         val uris = rows.map { it.photoUri }.toSet()
         if (rows.isEmpty() || uris.size != rows.size || events.map { it.photoUri }.toSet() != uris ||
             events.any { it.action != "keep" } || rows.any { it.operationLocked } ||
@@ -304,6 +324,7 @@ interface OrganizerDao {
 
     @Transaction
     suspend fun removeSelected(uris: Set<String>, expected: List<PendingDecision>? = null): QueueEditResult {
+        if (unresolvedRepairJournals().any { it.photoUri in uris }) return QueueEditResult.SELECTION_CHANGED
         val rows = allPending().filter { it.photoUri in uris }
         if (uris.isEmpty() || rows.size != uris.size || rows.any { it.operationLocked } ||
             (expected != null && (expected.size != uris.size || rows.toSet() != expected.toSet())))
@@ -364,6 +385,7 @@ interface OrganizerDao {
     /** A completed swipe must persist its decision and next cursor together. */
     @Transaction
     suspend fun queueAndAdvance(item: PendingDecision, cursor: SortProgress): Boolean {
+        if (hasUnresolvedRepairFor(item.photoUri) || repairAnchorProtected(cursor)) return false
         if (pendingFor(item.photoUri) != null) return false
         savePending(item)
         saveProgress(cursor)
@@ -372,6 +394,7 @@ interface OrganizerDao {
 
     @Transaction
     suspend fun keepAndAdvance(review: KeepReview, cursor: SortProgress): Boolean {
+        if (hasUnresolvedRepairFor(review.photoUri) || repairAnchorProtected(cursor)) return false
         if (pendingFor(review.photoUri) != null || keptFor(review.photoUri) != null) return false
         markKept(review)
         saveProgress(cursor)
@@ -385,6 +408,7 @@ interface OrganizerDao {
         previousCursor: SortProgress,
         expectedCursor: SortProgress
     ): Boolean {
+        if (hasUnresolvedRepairFor(photoUri) || repairAnchorProtected(previousCursor)) return false
         if (previousCursor.modeKey != expectedCursor.modeKey ||
             progressFor(previousCursor.modeKey) != expectedCursor) return false
         if (wasKeep) {
@@ -444,6 +468,7 @@ interface OrganizerDao {
      * but cannot prove which current file was kept. */
     @Transaction
     suspend fun recordDecision(event: DecisionEvent, item: PendingDecision?): Boolean {
+        if (repairEventProtected(event)) return false
         val uri = event.photoUri
         if (event.id != 0L || event.undoOrderId != null || event.state != "active" || pendingFor(uri) != null) return false
         if (event.modeKey != null && isProcessedInMode(uri, event.identity, baseSortMode(event.modeKey))) return false
@@ -475,6 +500,7 @@ interface OrganizerDao {
 
     @Transaction
     suspend fun recordDecisionSet(events: List<DecisionEvent>, items: List<PendingDecision>): Boolean {
+        if (events.any { repairEventProtected(it) }) return false
         val eventUris = events.mapTo(HashSet(events.size)) { it.photoUri }
         val byUri = items.associateBy { it.photoUri }
         if (events.isEmpty() || eventUris.size != events.size || byUri.size != items.size ||
@@ -506,6 +532,13 @@ interface OrganizerDao {
         outsideEvidencePaths: Map<String, String> = emptyMap(),
         requiredOutsideSurvivors: List<Map<String, String>> = emptyList(),
         enforceSwipeExclusions: Boolean = true): Boolean {
+        // A protected frame is neither an actionable selection nor evidence
+        // for retaining another copy. Read once before any group mutation.
+        val protectedUris = unresolvedRepairJournals().mapTo(HashSet()) { it.photoUri }
+        if (events.any { it.photoUri in protectedUris || repairEventProtected(it) } ||
+            dateEvidence.any { it.photoUri in protectedUris } ||
+            outsideEvidencePaths.keys.any { it in protectedUris } ||
+            requiredOutsideSurvivors.any { group -> group.keys.any { it in protectedUris } }) return false
         val eventUris = events.mapTo(HashSet(events.size)) { it.photoUri }
         val byUri = items.associateBy { it.photoUri }
         if (events.isEmpty() || eventUris.size != events.size || events.any { it.modeKey != null } ||
@@ -608,6 +641,7 @@ interface OrganizerDao {
 
     @Transaction
     suspend fun revisitProcessed(uri: String, identity: String, base: String): Boolean {
+        if (hasUnresolvedRepairFor(uri)) return false
         if (pendingFor(uri) != null) return false
         val review = activeEventFor(uri)
         if (review?.identity == identity && (review.action == "defer" ||
@@ -730,6 +764,7 @@ interface OrganizerDao {
     /** Re-review changes only local classification, never provider bytes. */
     @Transaction
     suspend fun revisitReview(uri: String, identity: String): Boolean {
+        if (hasUnresolvedRepairFor(uri)) return false
         if (pendingFor(uri) != null) return false
         val event = activeEventFor(uri)
         if (event == null) {
@@ -755,6 +790,7 @@ interface OrganizerDao {
     @Transaction
     suspend fun undoRecorded(id: Long, verifiedIdentity: String?, unavailableNewer: Set<Long> = emptySet()): LocalUndoResult {
         val event = eventFor(id) ?: return LocalUndoResult.STALE
+        if (repairEventProtected(event)) return LocalUndoResult.UNAVAILABLE
         if (event.state != "active" || newerActiveEvents(id).any { it.id !in unavailableNewer } ||
             activeEventFor(event.photoUri)?.id != event.id) return LocalUndoResult.STALE
         val pending = pendingFor(event.photoUri)
@@ -801,6 +837,7 @@ interface OrganizerDao {
     suspend fun undoDecisionBatch(batchId: String, expected: Map<Long, String>,
         unavailableNewer: Set<Long>): LocalUndoResult {
         val members = activeDecisionBatch(batchId)
+        if (members.any { repairEventProtected(it) }) return LocalUndoResult.UNAVAILABLE
         if (members.isEmpty() || members.map { it.id }.toSet() != expected.keys)
             return LocalUndoResult.STALE
         var restored = false
@@ -883,7 +920,13 @@ interface OrganizerDao {
     suspend fun progressFor(key: String): SortProgress?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun saveProgress(progress: SortProgress)
+    suspend fun writeSortProgress(progress: SortProgress)
+
+    @Transaction
+    suspend fun saveProgress(progress: SortProgress) {
+        check(!repairAnchorProtected(progress)) { "A previous photo repair is unresolved." }
+        writeSortProgress(progress)
+    }
 }
 
 @Database(

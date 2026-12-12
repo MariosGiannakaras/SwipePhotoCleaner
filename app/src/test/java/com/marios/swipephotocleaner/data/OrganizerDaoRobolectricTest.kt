@@ -132,6 +132,39 @@ class OrganizerDaoRobolectricTest {
         assertEquals(initial, dao.repairJournalFor(initial.operationId))
         assertTrue(dao.hasUnresolvedRepairJournal())
         assertFalse(dao.prepareRepairJournal(initial.copy(operationId = "other")))
+        val protectedRow = pending(source.uri)
+        val protectedAnchor = SortProgress("pair:repair-protected", 200L, source.rowId, source.volume)
+        val unrelatedAnchor = protectedAnchor.copy(anchorId = source.rowId + 1)
+        val unrelatedUri = "synthetic:repair-fence-unrelated"
+        val protectedEvent = event(source.uri, "keep")
+        val unrelatedEvent = event(unrelatedUri, "keep")
+        assertTrue(dao.hasUnresolvedRepairFor(source.uri))
+        assertTrue(dao.hasUnresolvedRepairAnchor(source.rowId, null))
+        assertTrue(dao.hasUnresolvedRepairAnchor(source.rowId, source.volume))
+        assertFalse(dao.hasUnresolvedRepairAnchor(source.rowId, "other"))
+        assertEquals(listOf(source.uri), dao.dateRefreshProtectedUris(listOf(source.uri, unrelatedUri)))
+        assertFalse(dao.queueAndAdvance(protectedRow, unrelatedAnchor))
+        assertFalse(dao.keepAndAdvance(KeepReview(source.uri), unrelatedAnchor))
+        assertFalse(dao.recordDecision(protectedEvent, null))
+        assertFalse(dao.recordDecisionSet(listOf(unrelatedEvent, protectedEvent), emptyList()))
+        assertFalse(dao.correctDecisionSet(listOf(protectedEvent), emptyList(), emptyMap(), emptyMap()))
+        assertFalse(dao.correctDecisionSet(listOf(unrelatedEvent), emptyList(), emptyMap(), emptyMap(),
+            includedSourcePaths = mapOf(unrelatedUri to "Pictures/Fixture/"),
+            requiredOutsideSurvivors = listOf(mapOf(source.uri to source.folder))))
+        assertTrue(runCatching { dao.saveProgress(protectedAnchor) }.isFailure)
+        assertTrue(runCatching { dao.saveProgress(protectedAnchor.copy(anchorVolume = null)) }.isFailure)
+        assertNull(dao.progressFor(protectedAnchor.modeKey))
+        assertNull(dao.activeEventFor(unrelatedUri))
+        assertNull(dao.pendingFor(source.uri))
+        assertNull(dao.keptFor(source.uri))
+        // Unaffected local work need not be discarded or blocked.
+        dao.saveProgress(unrelatedAnchor)
+        assertEquals(unrelatedAnchor, dao.progressFor(unrelatedAnchor.modeKey))
+        assertTrue(dao.recordDecision(unrelatedEvent, null))
+        val unrelatedActive = requireNotNull(dao.activeEventFor(unrelatedUri))
+        assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoRecorded(unrelatedActive.id, unrelatedActive.identity))
+        assertNull(dao.keptFor(unrelatedUri))
+        assertNull(dao.activeEventFor(unrelatedUri))
         assertFalse(dao.advanceRepairJournal(initial.operationId, "PREPARED", "VERIFIED", 2))
         assertFalse(dao.advanceRepairJournal(initial.operationId, "PREPARED", "RENAME_INTENT", 2))
         val stages = listOf("PREPARED", "TOUCH_INTENT", "FIRST_SCAN_INTENT", "FIRST_SCAN_RETURNED",
@@ -147,6 +180,8 @@ class OrganizerDaoRobolectricTest {
             assertEquals(date, observed.plan())
         }
         assertFalse(dao.hasUnresolvedRepairJournal())
+        assertFalse(dao.hasUnresolvedRepairFor(source.uri))
+        assertFalse(dao.hasUnresolvedRepairAnchor(source.rowId, source.volume))
         assertFalse(dao.prepareRepairJournal(initial))
         val burst = com.marios.swipephotocleaner.core.RepairRecoveryPlan(source,
             targetName = "20200701_223000_001_saved.jpg")
@@ -164,6 +199,10 @@ class OrganizerDaoRobolectricTest {
         db.openHelper.writableDatabase.execSQL("UPDATE repair_journal SET stage = 'UNKNOWN' WHERE operationId = 'repair-burst'")
         assertTrue(dao.hasUnresolvedRepairJournal())
         assertFalse(dao.prepareRepairJournal(initial.copy(operationId = "fourth")))
+        assertTrue(dao.hasUnresolvedRepairFor(source.uri))
+        assertFalse(dao.recordDecision(protectedEvent, null))
+        assertTrue(runCatching { dao.saveProgress(protectedAnchor) }.isFailure)
+        assertEquals(unrelatedAnchor, dao.progressFor(unrelatedAnchor.modeKey))
         assertEquals(initial.copy(stage = "VERIFIED", updatedAtMs = 8), dao.repairJournalFor(initial.operationId))
     }
 
