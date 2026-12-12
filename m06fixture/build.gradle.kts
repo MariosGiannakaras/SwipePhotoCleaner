@@ -10,7 +10,13 @@ android {
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
-        applicationId = "com.marios.swipephotocleaner.m06fixture"
+        // Isolated visibility probe only. Ordinary CI fixtures keep their
+        // existing application ID and explicitly queried provider authority.
+        val hiddenOwner = project.providers.gradleProperty("spcD24HiddenOwner").orNull
+        require(hiddenOwner == null || hiddenOwner == "true")
+        applicationId = if (hiddenOwner == "true")
+            "com.marios.swipephotocleaner.d24hiddenowner"
+        else "com.marios.swipephotocleaner.m06fixture"
         minSdk = 30
         targetSdk = 37
         versionCode = 1

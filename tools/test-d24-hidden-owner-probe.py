@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Exercise the exact host gates with a mock ADB call boundary, not Android."""
+import contextlib
+import importlib.util
+import io
+import os
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+SPEC = importlib.util.spec_from_file_location('probe', Path(__file__).with_name('run-d24-hidden-owner-probe.py'))
+p = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(p)
+FOLDER = 'Pictures/SPCD24Foreign_123/'
+SELECTED = 'content://media/external_primary/images/media/17'
+PEER = 'content://media/external_primary/images/media/18'
+DATA = dict(owner=p.OWNER, selected=SELECTED, peer=PEER, folder=FOLDER)
+
+
+def bundle(**fields):
+    return 'Result: Bundle[{' + ', '.join(f'{k}={v}' for k, v in fields.items()) + '}]'
+
+
+def report():
+    return '\n'.join([f'INSTRUMENTATION_STATUS: class={p.CLASS}', f'INSTRUMENTATION_STATUS: test={p.METHOD}',
+                      'INSTRUMENTATION_STATUS_CODE: 1', f'INSTRUMENTATION_STATUS: class={p.CLASS}',
+                      f'INSTRUMENTATION_STATUS: test={p.METHOD}', 'INSTRUMENTATION_STATUS_CODE: 0',
+                      'OK (1 test)', 'INSTRUMENTATION_CODE: -1'])
+
+
+def marker(package='false', provider='false', owner='false', preview=None):
+    return ('I/SPC_D24_FOREIGN( 123): FOREIGN_HIDDEN_OWNER_PROBE '
+            f'package_visible={package} provider_visible={provider} owner_visible={owner} '
+            f'preview_eligible={owner if preview is None else preview} unchanged=true '
+            'no_grants=true no_journal=true actual_write=NOT_RUN')
+
+
+class MockAdb:
+    def __init__(self, fail=None, trace=None):
+        self.fail = fail
+        self.trace = trace or marker()
+        self.calls = []
+        self.package_reads = 0
+        self.owner_reads = 0
+
+    def __call__(self, *args, timeout=60):
+        self.calls.append(args)
+        if args == ('shell', 'getprop', 'ro.build.version.sdk'):
+            return '36' if self.fail == 'sdk' else '37'
+        if args == ('shell', 'pm', 'list', 'packages', '-U'):
+            self.package_reads += 1
+            base = 'package:android uid:1000'
+            if self.package_reads == 1:
+                return base + ('\npackage:' + p.APP + ' uid:10001' if self.fail == 'dirty' else '')
+            owner_uid = 10001 if self.fail == 'same-uid' else 10003
+            return base + f'\npackage:{p.APP} uid:10001\npackage:{p.APP}.test uid:10002\npackage:{p.OWNER} uid:{owner_uid}' + (
+                f'\npackage:{p.NORMAL} uid:10004' if self.fail == 'normal' else '')
+        if args[0] == 'install' or args[:3] == ('shell', 'pm', 'grant') or args == ('logcat', '-c'):
+            return ''
+        if args[:3] == ('shell', 'content', 'call'):
+            assert args[4] == 'content://' + p.OWNER
+            method, arg = args[6], args[8]
+            if method == 'createHiddenOwnerRepairFixtures':
+                assert arg == 'reindex'
+                return bundle(**(DATA | {'peer': SELECTED} if self.fail == 'seed' else DATA))
+            if method == 'verifyHiddenOwnerRepairFixture':
+                self.owner_reads += 1
+                kind = 'selected' if arg == SELECTED else 'peer'
+                assert arg == DATA[kind]
+                owner = 'wrong' if self.fail == 'pre-owner' and self.owner_reads == 1 or self.fail == 'post-owner' and self.owner_reads == 3 else p.OWNER
+                return bundle(owner=owner, uri=arg, folder=FOLDER,
+                              name='date_probe.jpg' if kind == 'selected' else 'reindex_peer.jpg')
+            if method == 'cleanup':
+                return bundle(deleted='0' if self.fail == 'cleanup' else '1')
+        if args[:3] == ('shell', 'am', 'instrument'):
+            assert args[args.index('spcHiddenSelected')+1] == SELECTED
+            assert args[args.index('spcHiddenPeer')+1] == PEER
+            assert args[args.index('spcHiddenFolder')+1] == FOLDER
+            assert args[args.index('spcRepairProbeOnly')+1] == p.MODE
+            if self.fail == 'instrument-exit':
+                raise RuntimeError('instrumentation exit')
+            return report().replace('OK (1 test)', 'FAILURES!!!') if self.fail == 'instrument-report' else report()
+        if args[:2] == ('logcat', '-d'):
+            return self.trace
+        raise AssertionError(args)
+
+    def methods(self):
+        return [a[6] for a in self.calls if a[:3] == ('shell', 'content', 'call')]
+
+    def instruments(self):
+        return sum(a[:3] == ('shell', 'am', 'instrument') for a in self.calls)
+
+
+class Tests(unittest.TestCase):
+    def test_seed(self):
+        self.assertEqual(p.seed(bundle(**DATA)), DATA)
+        for change in ({'owner': 'wrong'}, {'folder': 'Pictures/user/'}, {'selected': PEER},
+                       {'selected': 'content://media/external/images/media/17'}, {'selected': SELECTED+'/x'},
+                       {'selected': SELECTED.replace('/17', '/0')}, {'peer': 'file:///x'}):
+            with self.subTest(change=change), self.assertRaises(RuntimeError):
+                p.seed(bundle(**(DATA | change)))
+        for raw in ('', 'Error: Bundle[{}]', bundle(**DATA)[:-1], bundle(**DATA, unexpected='x'),
+                    bundle(**DATA).replace('owner=', 'selected='), bundle(owner=p.OWNER)):
+            with self.subTest(raw=raw), self.assertRaises(RuntimeError):
+                p.seed(raw)
+
+    def test_packages(self):
+        self.assertEqual(p.packages('package:android uid:1000'), {'android': 1000})
+        for raw in ('package:android', 'package:android uid:abc', 'package:android uid:1000\npackage:android uid:1001'):
+            with self.subTest(raw=raw), self.assertRaises(RuntimeError):
+                p.packages(raw)
+
+    def test_result(self):
+        for owner in ('false', 'true'):
+            for package in ('false', 'true'):
+                for provider in ('false', 'true'):
+                    with self.subTest(owner=owner, package=package, provider=provider):
+                        self.assertIn(f'owner_visible={owner} preview_eligible={owner}', p.result(report(), marker(package, provider, owner)))
+        for trace in ('', marker()+'\n'+marker(), marker(preview='true'), marker().replace('no_grants=true', 'no_grants=false'),
+                      marker().replace('unchanged=true', 'unchanged=false'), marker().replace('no_journal=true', 'no_journal=false'),
+                      marker().replace('actual_write=NOT_RUN', 'actual_write=PASS'), marker()+'\nI/SPC_D24_FOREIGN( 123): FOREIGN_EXTRA'):
+            with self.subTest(trace=trace), self.assertRaises(RuntimeError):
+                p.result(report(), trace)
+        for raw in (report().replace('OK (1 test)', 'OK (2 tests)'), report()+'\nOK (1 test)',
+                    report().replace('STATUS_CODE: 0', 'STATUS_CODE: -2'), report().replace(p.METHOD, 'other'),
+                    report()+'\nINSTRUMENTATION_STATUS: stack=bad', report()+'\nINSTRUMENTATION_FAILED: x',
+                    report().replace('INSTRUMENTATION_CODE: -1', 'INSTRUMENTATION_CODE: 0')):
+            with self.subTest(raw=raw), self.assertRaises(RuntimeError):
+                p.result(raw, marker())
+
+    def test_run_success(self):
+        for trace in (marker(), marker('false', 'false', 'true'), marker('true', 'true', 'true')):
+            mock = MockAdb(trace=trace)
+            with patch.dict(os.environ, {'RUNNER_ENVIRONMENT': 'github-hosted'}), contextlib.redirect_stdout(io.StringIO()) as out:
+                p.run(mock)
+            self.assertEqual(mock.instruments(), 1)
+            self.assertEqual(mock.methods(), ['createHiddenOwnerRepairFixtures'] + ['verifyHiddenOwnerRepairFixture']*4 + ['cleanup']*2)
+            self.assertEqual(out.getvalue().count('D24_HIDDEN_OWNER_RESULT'), 1)
+            self.assertIn('owner_verified_before_after=true cleanup=true external_samsung=NOT_RUN', out.getvalue())
+
+    def test_run_fail_closed(self):
+        for failure, count in (('sdk', 0), ('dirty', 0), ('same-uid', 0), ('normal', 0), ('seed', 0),
+                               ('pre-owner', 0), ('instrument-exit', 1), ('instrument-report', 1), ('post-owner', 1), ('cleanup', 1)):
+            with self.subTest(failure=failure):
+                mock = MockAdb(fail=failure)
+                with patch.dict(os.environ, {'RUNNER_ENVIRONMENT': 'github-hosted'}), contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(RuntimeError):
+                    p.run(mock)
+                self.assertEqual(mock.instruments(), count)
+                self.assertNotIn('D24_HIDDEN_OWNER_RESULT', out.getvalue())
+                if failure != 'cleanup':
+                    self.assertNotIn('cleanup', mock.methods())
+        mock = MockAdb()
+        with patch.dict(os.environ, {'RUNNER_ENVIRONMENT': 'other'}), self.assertRaises(RuntimeError):
+            p.run(mock)
+        self.assertFalse(mock.calls)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

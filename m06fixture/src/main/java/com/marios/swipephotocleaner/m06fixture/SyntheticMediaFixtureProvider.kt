@@ -29,6 +29,26 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
         val resolver = requireNotNull(context).contentResolver
         return when (method) {
             "createRepairFixtures" -> createRepairFixtures(requireNotNull(arg))
+            "createHiddenOwnerRepairFixtures" -> {
+                // Invoked only by the disposable host shell. The target app
+                // never contacts this unqueried fixture package.
+                require(requireNotNull(context).packageName == HIDDEN_OWNER && arg == "reindex")
+                val created = createRepairFixtures("reindex")
+                val uris = requireNotNull(created.getStringArrayList("uris")).map(Uri::parse)
+                check(uris.size == 2 && uris.toSet().size == 2)
+                val evidence = uris.associateWith(::hiddenOwnerIdentity)
+                val selected = evidence.entries.single { it.value.getString("name") == "date_probe.jpg" }
+                val peer = evidence.entries.single { it.value.getString("name") == "reindex_peer.jpg" }
+                val folder = requireNotNull(created.getString("folder"))
+                check(evidence.values.all { it.getString("folder") == folder })
+                Bundle().apply {
+                    putString("selected", selected.key.toString())
+                    putString("peer", peer.key.toString())
+                    putString("folder", folder)
+                    putString("owner", HIDDEN_OWNER)
+                }
+            }
+            "verifyHiddenOwnerRepairFixture" -> hiddenOwnerIdentity(Uri.parse(requireNotNull(arg)))
             "create" -> {
                 val uri = requireNotNull(resolver.insert(
                     MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
@@ -280,6 +300,40 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
         }
     }
 
+
+    /** Host-side independent owner proof, limited to synthetic reindex rows. */
+    private fun hiddenOwnerIdentity(uri: Uri): Bundle {
+        val ctx = requireNotNull(context)
+        require(ctx.packageName == HIDDEN_OWNER)
+        val segments = uri.pathSegments
+        require(segments.size == 4 && segments[0] == MediaStore.VOLUME_EXTERNAL_PRIMARY &&
+            segments[1] == "images" && segments[2] == "media")
+        val id = requireNotNull(segments[3].toLongOrNull())
+        require(id > 0 && uri == android.content.ContentUris.withAppendedId(
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), id))
+        return requireNotNull(ctx.contentResolver.query(uri, arrayOf(
+            MediaStore.MediaColumns.OWNER_PACKAGE_NAME, MediaStore.MediaColumns.RELATIVE_PATH,
+            MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.IS_PENDING,
+            MediaStore.MediaColumns.IS_TRASHED), null, null, null)).use { cursor ->
+            check(cursor.moveToFirst() && cursor.count == 1)
+            check(cursor.getString(0) == HIDDEN_OWNER)
+            val folder = cursor.getString(1)
+            val name = cursor.getString(2)
+            check(folder.matches(Regex("Pictures/SPCD24Foreign_[0-9]+/")))
+            check(name in setOf("date_probe.jpg", "reindex_peer.jpg"))
+            check(cursor.getInt(3) == 0 && cursor.getInt(4) == 0)
+            Bundle().apply {
+                putString("owner", HIDDEN_OWNER)
+                putString("uri", uri.toString())
+                putString("folder", folder)
+                putString("name", name)
+            }
+        }
+    }
+
+    private companion object {
+        const val HIDDEN_OWNER = "com.marios.swipephotocleaner.d24hiddenowner"
+    }
 
     /** Fixed nonpersonal D24 JPEG fixtures, created only by this foreign UID.
      * Caller cannot supply a path, timestamp, payload or arbitrary filename. */

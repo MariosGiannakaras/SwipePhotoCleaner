@@ -17,9 +17,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # #14 passed JVM and found st_dev changes across a real reboot.
-        # Same-boot restart and reboot/remount safety are separate experiments.
-        scope: [reindex-recovery-restart, reindex-recovery]
+        # #15 verified exact same-boot recovery and reboot/remount refusal.
+        # Characterize an ordinary separate owner absent from manifest queries.
+        scope: [unqueried-owner]
     env:
       SPC_D24_SCOPE: ${{ matrix.scope }}
     runs-on: ubuntu-latest
@@ -36,10 +36,8 @@ jobs:
           # Only the primary lane provisions the JVM SDK; retain its Gradle
           # dependency cache on the deliberately advanced validation branch.
           cache-read-only: true
-      - name: Validate recovery host gates before Android build
-        run: |
-          bash -n tools/run-d24-repair-probe.sh
-          python3 tools/test-d24-recovery-host.py
+      - name: Validate independent owner characterization host gates
+        run: python3 tools/test-d24-hidden-owner-probe.py
       - name: Install Android SDK 37.2 with stable command-line tools
         run: bash tools/install-android-sdk.sh
       # Diagnose plugin/repository configuration separately from the protobuf task.
@@ -144,7 +142,7 @@ jobs:
         # Build on this disposable runner before reserving 4 GiB for the AVD.
         # The connected command can then reuse packaging outputs and report XML
         # within its bounded runtime; never upload or release these debug APKs.
-        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest :m06fixture:assembleDebug --no-daemon --max-workers=2 --stacktrace
+        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest :m06fixture:assembleDebug -PspcD24HiddenOwner=true --no-daemon --max-workers=2 --stacktrace
       - name: Select emulator CPU count from available host cores
         id: emulator_cpu
         shell: bash
@@ -172,7 +170,7 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
-          script: bash tools/run-d24-repair-probe.sh
+          script: python3 tools/run-d24-hidden-owner-probe.py
 
   targeted-jvm:
     # #14 passed these exact unchanged JVM/Room sources. Reactivate only when

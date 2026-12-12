@@ -155,6 +155,91 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
     /** Independent capability experiment on fresh, already-published
      * synthetic foreign media. No pending=1, payload/timestamp write,
      * fallback or retry. A failed dispatch leaves disposable fixtures alone. */
+    /** Separate shell-seeded package is deliberately absent from the debug
+     * manifest's queries. Do not contact its provider or acquire a URI grant.
+     * A hidden owner must fail preview, not become an owner-less write path. */
+    suspend fun characterizeUnqueriedOwner(selectedRaw: String, peerRaw: String, folder: String) {
+        val hiddenOwner = "com.marios.swipephotocleaner.d24hiddenowner"
+        require(folder.matches(Regex("Pictures/SPCD24Foreign_[0-9]+/")))
+        fun canonical(raw: String): Uri {
+            require(raw.matches(Regex("content://media/external_primary/images/media/[1-9][0-9]*")))
+            return Uri.parse(raw)
+        }
+        val selected = canonical(selectedRaw)
+        val peer = canonical(peerRaw)
+        assertNotEquals(selected, peer)
+        assertFalse(MediaStore.canManageMedia(context))
+        val packageVisible = try {
+            context.packageManager.getApplicationInfo(hiddenOwner, 0)
+            true
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        }
+        val providerVisible = context.packageManager.resolveContentProvider(hiddenOwner, 0) != null
+        // Report package and provider visibility independently; neither is consent.
+        val reader = RepairInventoryReader(context)
+        val before = requireNotNull(reader.snapshot(selected))
+        val peerBefore = requireNotNull(reader.snapshot(peer))
+        val target = Instant.parse("2020-07-01T22:30:00.125Z").toEpochMilli()
+        val stale = Instant.parse("2021-07-01T22:30:00.125Z").toEpochMilli()
+        assertEquals(stale, before.file.captureMs)
+        assertEquals(target, peerBefore.file.captureMs)
+        assertEquals("date_probe.jpg", before.file.name)
+        assertEquals("reindex_peer.jpg", peerBefore.file.name)
+        assertEquals(folder, before.file.folder)
+        assertEquals(folder, peerBefore.file.folder)
+        assertEquals(before.inventory, peerBefore.inventory)
+        assertEquals(setOf("date_probe.jpg", "reindex_peer.jpg"), before.inventory.diskNames)
+        assertEquals(setOf(selectedRaw, peerRaw), before.inventory.indexedNames.keys)
+        val metadata = listOf(selected, peer).associateWith { reindexMetadata(it) }
+        val owners = metadata.values.map { it[MediaStore.MediaColumns.OWNER_PACKAGE_NAME] }.toSet()
+        assertTrue("Unexpected or inconsistent owner visibility", owners == setOf(null) || owners == setOf(hiddenOwner))
+        val visible = owners == setOf(hiddenOwner)
+        for (uri in listOf(selected, peer)) {
+            val row = metadata.getValue(uri)
+            assertEquals("0", row[MediaStore.MediaColumns.IS_PENDING])
+            assertEquals("0", row[MediaStore.MediaColumns.IS_TRASHED])
+            assertNull(row[MediaStore.MediaColumns.DATE_EXPIRES])
+            assertFalse(granted(uri))
+            assertEquals(visible, RepairReindexMetadata.read(context, uri) != null)
+        }
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val dao = db.dao()
+            val photo = MediaCatalog(context).loadPhotos().single { it.uri == selected }
+            val zone = ZoneId.systemDefault()
+            val row = DateRepairReader(context).scan(listOf(photo), DateRepairScope(), zone,
+                includeHistory = false) { _, _ -> }.rows.single()
+            assertTrue(row.hasIndexRefreshEvidence())
+            val coordinator = RepairConsentCoordinator(context, dao, providerReindexEnabled = true)
+            val review = coordinator.previewDate(row, zone)
+            if (visible) {
+                val exact = requireNotNull(review)
+                assertEquals(target, exact.plan.targetCaptureMs)
+                assertEquals(before, exact.snapshot)
+                assertEquals(metadata.getValue(selected), requireNotNull(exact.reindexMetadata).values)
+                // No consent or write in this characterization. A rejected
+                // confirmation must never reserve or create a request.
+                assertNull(coordinator.request(exact) { false })
+            } else {
+                assertNull("Hidden owner must refuse preview", review)
+            }
+            assertFalse(dao.hasUnresolvedRepairJournal())
+            db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM repair_journal").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+                assertFalse(cursor.moveToNext())
+            }
+            assertFalse(MediaBatchRuntime.busy.value)
+            assertEquals(before, reader.snapshot(selected))
+            assertEquals(peerBefore, reader.snapshot(peer))
+            assertTrue(metadata.all { (uri, values) -> reindexMetadata(uri) == values })
+            assertFalse(granted(selected))
+            assertFalse(granted(peer))
+            Log.i(TAG, "FOREIGN_HIDDEN_OWNER_PROBE package_visible=$packageVisible provider_visible=$providerVisible owner_visible=$visible preview_eligible=$visible unchanged=true no_grants=true no_journal=true actual_write=NOT_RUN")
+        } finally { db.close() }
+    }
+
     suspend fun runReindex(journaled: Boolean = false, recoverReturned: Boolean = false) {
         require(!recoverReturned || journaled)
         val provider = requireNotNull(context.packageManager.resolveContentProvider(requireNotNull(fixture.authority), 0))

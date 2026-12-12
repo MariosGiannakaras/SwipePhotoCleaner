@@ -7,7 +7,7 @@
         <activity android:name=".DisplayProbeActivity" android:exported="true" />
         <provider
             android:name=".SyntheticMediaFixtureProvider"
-            android:authorities="com.marios.swipephotocleaner.m06fixture"
+            android:authorities="${applicationId}"
             android:exported="true" />
     </application>
 </manifest>
