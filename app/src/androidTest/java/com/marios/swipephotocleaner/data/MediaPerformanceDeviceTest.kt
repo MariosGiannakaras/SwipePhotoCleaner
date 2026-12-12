@@ -54,9 +54,11 @@ class MediaPerformanceDeviceTest {
         )
         val probeMode = InstrumentationRegistry.getArguments().getString("spcRepairProbeOnly")
         if (probeMode != null) {
-            require(probeMode in setOf("date", "burst", "foreign-date", "foreign-burst", "foreign-reindex", "foreign-reindex-journal", "foreign-reindex-recovery"))
-            if (probeMode == "foreign-reindex-recovery")
+            require(probeMode in setOf("date", "burst", "foreign-date", "foreign-burst", "foreign-reindex", "foreign-reindex-journal", "foreign-reindex-recovery-start", "foreign-reindex-recovery-resume"))
+            if (probeMode == "foreign-reindex-recovery-start")
                 RepairForeignCapabilityProbe(context).runReindex(journaled = true, recoverReturned = true)
+            else if (probeMode == "foreign-reindex-recovery-resume")
+                RepairForeignCapabilityProbe(context).resumeInterruptedReindex()
             else if (probeMode == "foreign-reindex-journal") RepairForeignCapabilityProbe(context).runReindex(journaled = true)
             else if (probeMode == "foreign-reindex") RepairForeignCapabilityProbe(context).runReindex()
             else if (probeMode.startsWith("foreign-")) RepairForeignCapabilityProbe(context).run(probeMode.removePrefix("foreign-"))

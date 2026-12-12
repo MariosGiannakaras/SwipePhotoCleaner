@@ -210,8 +210,9 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 dispatched = true
                 if (recoverReturned) {
                     verifyInterruptedReindex(selected, peer, before, peerBefore, metadata, target) { unchangedBefore() }
-                    completed = true
-                    Log.i(TAG, "FOREIGN_RECOVERY_PROBE verified=true real_consent=true selected_only=true bytes_unchanged=true mtime_preserved=true publication_preserved=true actual_process_kill=NOT_RUN external_samsung=NOT_RUN")
+                    // Preserve only these disposable fixtures and the closed
+                    // journal for the independent post-reboot invocation.
+                    Log.i(TAG, "FOREIGN_RECOVERY_START durable_return=true fixtures_retained=true")
                 } else {
                     verifyJournaledReindex(selected, peer, before, peerBefore, metadata, target) { unchangedBefore() }
                     completed = true
@@ -394,9 +395,9 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         assertTrue(context.deleteDatabase(databaseName))
     }
 
-    /** Inject a stop after the actual durable RETURNED transition and before
-     * VERIFIED, close/reopen the real Room database and destroy the granting
-     * Activity. This is not an OS process-kill test. No second provider write. */
+    /** Inject a stop after durable RETURNED and before VERIFIED. Close Room,
+     * retain only synthetic fixture evidence, then let the host reboot the AVD.
+     * Activity destruction alone did not remove the grant in run #13. */
     private suspend fun verifyInterruptedReindex(
         selected: Uri, peer: Uri,
         before: com.marios.swipephotocleaner.core.RepairSnapshot,
@@ -404,7 +405,10 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         metadata: Map<Uri, Map<String, String?>>, target: Long,
         unchangedBefore: suspend () -> Unit
     ) {
-        val databaseName = "d24-recovery-" + java.util.UUID.randomUUID().toString() + ".db"
+        val databaseName = RECOVERY_DB
+        val prefs = context.getSharedPreferences(RECOVERY_PREFS, Context.MODE_PRIVATE)
+        assertTrue(prefs.all.isEmpty())
+        assertFalse(context.getDatabasePath(databaseName).exists())
         val reader = RepairInventoryReader(context)
         var durable: RepairJournalEntry? = null
         var returned: com.marios.swipephotocleaner.core.RepairSnapshot? = null
@@ -484,16 +488,69 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         } finally { db.close() }
         val entry = requireNotNull(durable)
         val expected = requireNotNull(returned)
-        val reopened = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
+        assertTrue(prefs.edit().putString("operation", entry.operationId)
+            .putString("selected", selected.toString()).putString("peer", peer.toString())
+            .putString("selectedEvidence", fixtureEvidence(expected, metadata.getValue(selected)))
+            .putString("peerEvidence", fixtureEvidence(peerBefore, metadata.getValue(peer))).commit())
+    }
+
+    /** Independent instrumentation invocation after host-verified boot-ID
+     * change. No granting Activity, consent request or media write in resume.
+     * Require actual absent grants, never assume reboot implies revocation. */
+    suspend fun resumeInterruptedReindex() {
+        val prefs = context.getSharedPreferences(RECOVERY_PREFS, Context.MODE_PRIVATE)
+        assertEquals(setOf("operation", "selected", "peer", "selectedEvidence", "peerEvidence"), prefs.all.keys)
+        val selected = Uri.parse(requireNotNull(prefs.getString("selected", null)))
+        val peer = Uri.parse(requireNotNull(prefs.getString("peer", null)))
+        val provider = requireNotNull(context.packageManager.resolveContentProvider(requireNotNull(fixture.authority), 0))
+        assertNotEquals(Process.myUid(), provider.applicationInfo.uid)
+        assertFalse(MediaStore.canManageMedia(context))
+        assertTrue(context.getDatabasePath(RECOVERY_DB).exists())
+        val reader = RepairInventoryReader(context)
+        val reopened = Room.databaseBuilder(context, AppDatabase::class.java, RECOVERY_DB).build()
         try {
             val dao = reopened.dao()
-            assertEquals(listOf(entry), dao.unresolvedRepairJournals())
+            val entry = dao.unresolvedRepairJournals().single()
+            assertEquals(prefs.getString("operation", null), entry.operationId)
+            assertEquals(selected.toString(), entry.photoUri)
+            assertEquals("REINDEX_RETURNED", entry.stage)
+            val plan = entry.plan()
+            val before = plan.before
+            assertTrue(before.folder.startsWith("Pictures/SPCD24Foreign_"))
+            assertEquals("date_probe.jpg", before.name)
             assertFalse(MediaBatchRuntime.busy.value)
-            // Wait for observed grant removal after Activity destruction, not
-            // for a provider mutation or a repaired-date assertion.
-            repeat(20) { if (granted(selected)) delay(100) }
-            assertFalse(granted(selected))
-            assertFalse(granted(peer))
+            val selectedGrant = granted(selected)
+            val peerGrant = granted(peer)
+            if (selectedGrant || peerGrant)
+                Log.i(TAG, "FOREIGN_RECOVERY_FAILURE stage=post_reboot_grant selected=$selectedGrant peer=$peerGrant")
+            assertFalse("Selected write grant survived reboot", selectedGrant)
+            assertFalse("Peer write grant survived reboot", peerGrant)
+            val expected = requireNotNull(reader.snapshot(selected)) { "Selected snapshot unavailable after reboot" }
+            val peerBefore = requireNotNull(reader.snapshot(peer)) { "Peer snapshot unavailable after reboot" }
+            if (!before.sameIncarnation(expected.file)) {
+                val b = expected.file
+                Log.i(TAG, "FOREIGN_RECOVERY_FAILURE stage=post_reboot_identity version=" +
+                    (before.version == b.version) + " added_generation=" + (before.addedGeneration == b.addedGeneration) +
+                    " generation=" + (entry.reindexReturnedGeneration == b.generation) +
+                    " device=" + (before.device == b.device) + " inode=" + (before.inode == b.inode) +
+                    " bytes=" + (before.sha256 == b.sha256) + " size=" + (before.size == b.size) +
+                    " mtime=" + (before.mtimeMs == b.mtimeMs))
+            }
+            assertTrue("Selected incarnation changed after reboot", before.sameIncarnation(expected.file))
+            assertEquals(before.folder, peerBefore.file.folder)
+            assertEquals("reindex_peer.jpg", peerBefore.file.name)
+            assertEquals(setOf(selected.toString(), peer.toString()), expected.inventory.indexedNames.keys)
+            assertEquals(expected.inventory, peerBefore.inventory)
+            val metadata = listOf(selected, peer).associateWith { reindexMetadata(it) }
+            val selectedExact = prefs.getString("selectedEvidence", null) == fixtureEvidence(expected, metadata.getValue(selected))
+            val peerExact = prefs.getString("peerEvidence", null) == fixtureEvidence(peerBefore, metadata.getValue(peer))
+            if (!selectedExact || !peerExact)
+                Log.i(TAG, "FOREIGN_RECOVERY_FAILURE stage=post_reboot_evidence selected=$selectedExact peer=$peerExact")
+            assertTrue("Selected readback changed after reboot", selectedExact)
+            assertTrue("Peer readback changed after reboot", peerExact)
+            assertTrue(com.marios.swipephotocleaner.core.matchesReturnedReindex(plan,
+                entry.reindexEvidenceFingerprint, entry.reindexReturnedGeneration, expected,
+                metadata.getValue(selected), scannerMayBeOutstanding = false))
             Log.i(TAG, "FOREIGN_RECOVERY_REOPEN exact_returned=true grant_absent=true")
             assertFalse(reconcileReturnedReindex(context, dao, entry.copy(stage = "REINDEX_INTENT")))
             assertFalse(reconcileReturnedReindex(context, dao, entry.copy(reindexReturnedGeneration = null)))
@@ -508,7 +565,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             val corrupted = requireNotNull(dao.repairJournalFor(entry.operationId))
             assertFalse(reconcileReturnedReindex(context, dao, corrupted))
             assertEquals(corrupted, dao.repairJournalFor(entry.operationId))
-            assertEquals(expected, reader.snapshot(selected, before.file))
+            assertEquals(expected, reader.snapshot(selected, before))
             reopened.openHelper.writableDatabase.execSQL(
                 "UPDATE repair_journal SET reindexEvidenceFingerprint = ? WHERE operationId = ?",
                 arrayOf(entry.reindexEvidenceFingerprint, entry.operationId))
@@ -521,12 +578,38 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             assertFalse(reconcileReturnedReindex(context, dao, entry))
             assertFalse(granted(selected))
             assertFalse(granted(peer))
-            assertEquals(expected, reader.snapshot(selected, before.file))
+            assertEquals(expected, reader.snapshot(selected, before))
             assertEquals(peerBefore, reader.snapshot(peer))
             assertTrue(metadata.all { (uri, values) -> reindexMetadata(uri) == values })
             Log.i(TAG, "FOREIGN_RECOVERY_CLOSED terminal=VERIFIED exact_generation=true no_grant=true replay_refused=true")
         } finally { reopened.close() }
-        assertTrue(context.deleteDatabase(databaseName))
+        assertTrue(context.deleteDatabase(RECOVERY_DB))
+        assertTrue(prefs.edit().clear().commit())
+        for (uri in listOf(selected, peer)) {
+            val cleaned = requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null))
+            assertEquals(1, cleaned.getInt("deleted"))
+        }
+        Log.i(TAG, "FOREIGN_RECOVERY_PROBE verified=true real_consent=true selected_only=true bytes_unchanged=true mtime_preserved=true publication_preserved=true reboot_resume=true external_samsung=NOT_RUN")
+    }
+
+    /** Test-only lossless equality serialization of bounded synthetic evidence.
+     * Arrays preserve null, strings and exact numeric fields; no personal data. */
+    private fun fixtureEvidence(snapshot: com.marios.swipephotocleaner.core.RepairSnapshot,
+        metadata: Map<String, String?>): String {
+        val b = snapshot.file
+        val inv = snapshot.inventory
+        check(inv.protectedPeers.isEmpty())
+        fun array(values: Iterable<Any?>): org.json.JSONArray = org.json.JSONArray().apply {
+            for (value in values) put(value ?: org.json.JSONObject.NULL)
+        }
+        return array(listOf(
+            array(listOf(b.uri, b.rowId, b.volume, b.folder, b.name, b.absolutePath, b.mime,
+                b.version, b.addedGeneration, b.generation, b.addedMs, b.captureMs, b.modifiedMs,
+                b.size, b.device, b.inode, b.mtimeMs, b.sha256)),
+            array(inv.diskNames.sorted()),
+            array(inv.indexedNames.toSortedMap().map { (uri, name) -> array(listOf(uri, name)) }),
+            array(metadata.toSortedMap().map { (key, value) -> array(listOf(key, value)) })
+        )).toString()
     }
 
     private fun reindexMetadata(uri: Uri): Map<String, String?> {
@@ -583,5 +666,9 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         } finally { scenario.close() }
     }
 
-    private companion object { const val TAG = "SPC_D24_FOREIGN" }
+    private companion object {
+        const val TAG = "SPC_D24_FOREIGN"
+        const val RECOVERY_DB = "d24-recovery-reboot.db"
+        const val RECOVERY_PREFS = "d24-recovery-reboot"
+    }
 }

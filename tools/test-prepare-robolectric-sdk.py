@@ -126,6 +126,14 @@ class PrepareSdkTests(unittest.TestCase):
         self.assertIn("org.robolectric:android-all-instrumented:15-robolectric-14663667-2-i7", build)
         self.assertIn('layout.buildDirectory.dir("robolectric-sdks")', build)
         self.assertIn("dependsOn(prepareRobolectricSdk)", build)
+        repair = (ROOT / ".github/workflows/repair-probe.yml").read_text()
+        targeted = repair.split("  targeted-jvm:", 1)[1]
+        self.assertIn("cache-read-only: false", targeted)
+        self.assertLess(targeted.index("python3 tools/test-prepare-robolectric-sdk.py"),
+                        targeted.index("run: bash tools/prepare-robolectric-sdk.sh"))
+        self.assertLess(targeted.index("run: bash tools/prepare-robolectric-sdk.sh"),
+                        targeted.index(":app:testDebugUnitTest"))
+        self.assertNotIn("prepare-robolectric-sdk.sh", repair.split("  targeted-jvm:", 1)[0])
         for name in ("screenshots.yml", "build-apk.yml"):
             with self.subTest(workflow=name):
                 workflow = (ROOT / ".github/workflows" / name).read_text()

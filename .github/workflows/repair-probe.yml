@@ -20,7 +20,9 @@ jobs:
         # #10 already established the owned/foreign-burst outcome and
         # unchanged timestamp failure. Isolate the distinct provider-only
         # hypothesis; prior diagnostic and integrated gates are not waived.
-        scope: [reindex-journal, reindex-recovery]
+        # #13 passed the unchanged normal journaled production route.
+        # Recheck only the corrected independent recovery experiment.
+        scope: [reindex-recovery]
     env:
       SPC_D24_SCOPE: ${{ matrix.scope }}
     runs-on: ubuntu-latest
@@ -185,13 +187,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.0'
-          cache-read-only: true
+          cache-read-only: false
       - name: Install Android SDK 37.2 with stable command-line tools
         run: bash tools/install-android-sdk.sh
       - name: Diagnose pinned Gradle plugin resolution before provisioning
         run: timeout --signal=TERM --kill-after=30s 6m gradle help --no-daemon --console=plain --info --stacktrace
       - name: Provision security-pinned protobuf runtime
         run: bash tools/prepare-protobuf.sh
+      - name: Validate bounded dependency provisioning host rules
+        run: python3 tools/test-prepare-robolectric-sdk.py
+      - name: Provision pinned Robolectric SDK (bounded transient artifact retry)
+        run: bash tools/prepare-robolectric-sdk.sh
       - name: Run exact D24 JVM state machine and Room boundary regressions
         run: >-
           gradle :app:testDebugUnitTest --no-daemon --max-workers=2 --stacktrace
