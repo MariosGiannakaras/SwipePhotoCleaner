@@ -216,35 +216,56 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertTrue(granted(selected))
                 Log.i(TAG, "FOREIGN_REINDEX_INTENT published_before=true selected_only=true")
                 dispatched = true
+                var updateFailure: Exception? = null
                 val count = try {
                     resolver.update(selected, ContentValues().apply {
                         put(MediaStore.MediaColumns.IS_PENDING, 0)
                     }, null, null)
                 } catch (failure: Exception) {
+                    updateFailure = failure
                     Log.i(TAG, "FOREIGN_REINDEX_EXCEPTION kind=" + failure.javaClass.simpleName)
-                    throw failure
+                    null
                 }
-                Log.i(TAG, "FOREIGN_REINDEX_RETURN count=$count")
-                assertEquals(1, count)
-                suspend fun verifyReadback(): com.marios.swipephotocleaner.core.RepairSnapshot {
-                    val after = requireNotNull(reader.snapshot(selected, before.file))
-                    assertEquals(target, after.file.captureMs)
-                    assertTrue(after.file.generation >= before.file.generation)
-                    assertEquals(before.file, after.file.copy(captureMs = before.file.captureMs,
-                        generation = before.file.generation))
-                    assertEquals(before.inventory, after.inventory)
-                    assertEquals(peerBefore, reader.snapshot(peer))
-                    for (uri in uris) assertEquals(metadata.getValue(uri), reindexMetadata(uri))
-                    assertFalse(granted(peer))
-                    assertTrue(granted(selected))
-                    return after
+                Log.i(TAG, "FOREIGN_REINDEX_RETURN count=" + (count ?: "NONE"))
+                suspend fun readback(stage: String): Pair<com.marios.swipephotocleaner.core.RepairSnapshot?, Boolean> {
+                    val after = reader.snapshot(selected, before.file)
+                    val other = reader.snapshot(peer)
+                    val observedMetadata = uris.associateWith {
+                        runCatching { reindexMetadata(it) }.getOrNull()
+                    }
+                    val date = after?.file?.captureMs == target
+                    val identity = after != null && after.file.generation >= before.file.generation &&
+                        after.file.copy(captureMs = before.file.captureMs, generation = before.file.generation) == before.file
+                    val inventory = after?.inventory == before.inventory
+                    val peerExact = other == peerBefore
+                    val selectedMetadata = observedMetadata[selected] == metadata[selected]
+                    val peerMetadata = observedMetadata[peer] == metadata[peer]
+                    val selectedGrant = granted(selected)
+                    val peerGrant = granted(peer)
+                    val exact = date && identity && inventory && peerExact && selectedMetadata &&
+                        peerMetadata && selectedGrant && !peerGrant
+                    if (!exact) {
+                        val captureState = when (after?.file?.captureMs) {
+                            target -> "TARGET"
+                            stale -> "STALE"
+                            null -> "MISSING"
+                            else -> "OTHER"
+                        }
+                        Log.i(TAG, "FOREIGN_REINDEX_FAILURE stage=$stage capture=$captureState identity=$identity inventory=$inventory peer=$peerExact selected_metadata=$selectedMetadata peer_metadata=$peerMetadata selected_grant=$selectedGrant peer_grant=$peerGrant")
+                    }
+                    Log.i(TAG, "FOREIGN_REINDEX_READBACK stage=$stage exact=$exact")
+                    return after to exact
                 }
-                val immediate = verifyReadback()
-                Log.i(TAG, "FOREIGN_REINDEX_READBACK stage=immediate exact=true")
-                // Fixed independent observation, not polling until success.
+                // Independently observe both boundaries even if the update
+                // throws, returns zero, or immediate evidence is incomplete.
+                // This is a fixed observation, never a retry or success poll.
+                val immediate = readback("immediate")
                 delay(1_500)
-                assertEquals(immediate, verifyReadback())
-                Log.i(TAG, "FOREIGN_REINDEX_READBACK stage=settled exact=true")
+                val settled = readback("settled")
+                updateFailure?.let { throw it }
+                assertEquals(1, count)
+                assertTrue("Immediate and settled exact readbacks required", immediate.second && settled.second)
+                assertEquals(immediate.first, settled.first)
             }
             completed = true
             Log.i(TAG, "FOREIGN_REINDEX_PROBE verified=true real_consent=true selected_only=true bytes_unchanged=true mtime_preserved=true publication_preserved=true external_samsung=NOT_RUN")

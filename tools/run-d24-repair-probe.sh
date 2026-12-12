@@ -52,16 +52,22 @@ run_probe() (
     test "$(grep -c 'REPAIR_READER_PROBE exact_row_bytes_identity=true alias_rejected=true' "$trace")" = "$expected_readers"
   elif [[ "$scope" == reindex ]]; then
     test "$mode" = reindex
-    test "$(grep -c 'FOREIGN_ANDROID_CONSENT approve=false result=0$' "$trace")" = 1
-    test "$(grep -c 'FOREIGN_ANDROID_CONSENT approve=true result=-1$' "$trace")" = 1
-    test "$(grep -c 'FOREIGN_REINDEX_DENIAL unchanged=true selected_grant=false peer_grant=false$' "$trace")" = 1
-    test "$(grep -c 'FOREIGN_REINDEX_INTENT published_before=true selected_only=true$' "$trace")" = 1
-    test "$(grep -c 'FOREIGN_REINDEX_RETURN count=1$' "$trace")" = 1
-    test "$(grep -c 'FOREIGN_REINDEX_READBACK stage=immediate exact=true$' "$trace")" = 1
-    test "$(grep -c 'FOREIGN_REINDEX_READBACK stage=settled exact=true$' "$trace")" = 1
-    test "$(grep -c 'FOREIGN_REINDEX_READBACK ' "$trace")" = 2
-    test "$(grep -c 'FOREIGN_REINDEX_PROBE verified=true real_consent=true selected_only=true bytes_unchanged=true mtime_preserved=true publication_preserved=true external_samsung=NOT_RUN$' "$trace")" = 1
-    test "$(grep -Ec 'FOREIGN_REINDEX_EXCEPTION|FOREIGN_TIMESTAMP_ATTEMPT ' "$trace" || true)" = 0
+    # Compare complete ordered trace, including contradictory/extra markers.
+    # logcat -v brief emits one I/TAG( PID): message per Log.i invocation.
+    observed="$(sed -nE 's@^I/SPC_D24_FOREIGN\( *[0-9]+\): (FOREIGN_.*)$@\1@p' "$trace")"
+    expected="$(cat <<'MARKERS'
+FOREIGN_ANDROID_CONSENT approve=false result=0
+FOREIGN_REINDEX_DENIAL unchanged=true selected_grant=false peer_grant=false
+FOREIGN_ANDROID_CONSENT approve=true result=-1
+FOREIGN_REINDEX_INTENT published_before=true selected_only=true
+FOREIGN_REINDEX_RETURN count=1
+FOREIGN_REINDEX_READBACK stage=immediate exact=true
+FOREIGN_REINDEX_READBACK stage=settled exact=true
+FOREIGN_REINDEX_PROBE verified=true real_consent=true selected_only=true bytes_unchanged=true mtime_preserved=true publication_preserved=true external_samsung=NOT_RUN
+MARKERS
+)"
+    test "$observed" = "$expected"
+    test "$(grep '^INSTRUMENTATION_STATUS_CODE:' "$report")" = $'INSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS_CODE: 0'
   else
     test "$(grep -c 'FOREIGN_ANDROID_CONSENT approve=false result=0$' "$trace")" = 1
     test "$(grep -c 'FOREIGN_ANDROID_CONSENT approve=true result=-1$' "$trace")" = 1
