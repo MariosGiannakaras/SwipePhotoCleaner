@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-47 — deliberate exact-source journaled diagnostic dispatch
+
+Verified exact main 54d664565bbe435f2c97b2a609c08c5e8d25a617, five ahead/zero behind #11, only scoped core/journal/consent/Android adapter, regression/instrumentation, host/workflow and status/audit paths. Exact standalone core 675 PASS; host blob 6771408bef4cee4d9f056d5cbbd0dfc2cbb39f8d and 66/66 host mock preflight. #11 terminal SUCCESS; no existing run on new SHA, nonforce advance ci-d24-probe with exact ref readback; [run 49019254106](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/49019254106) #12 observed IN_PROGRESS. New journaled scope and independent targeted JVM only; no rerun of unchanged timestamp or direct reindex capability. Android compile/native NOT_RUN at dispatch; reconcile actual results and terminal Room reopen, review recovery and owner visibility before UI enablement. No integrated/release dispatch or external Samsung proof.
+
 ## D24-46 — journaled diagnostic exact host preflight
 
 Actual local /tmp/d24-reindex-journal-host/run-d24-repair-probe.sh, 6567 bytes, git hash-object 6771408bef4cee4d9f056d5cbbd0dfc2cbb39f8d matches remote. bash -n PASS. Executed Bash mock ADB plus Python subprocess controller: D24_JOURNAL_HOST_CASES passed=66 positives=4 negatives=62. Four positive scopes (owned, foreign, direct reindex, journaled reindex), 31 negatives per direct/journaled route: each of eight missing/duplicate/wrong markers, order, unexpected timestamp, exception, contradiction, unknown marker, extra instrumentation status and nonzero invocation; all expected exits, exact scope/instrumentation routing, fixture installation count and trace boundaries. This is host-only, not Android execution. Local Kotlin verified nullable comparison smart-cast as a syntax check, not Android compilation. Prior exact core harness 675 PASS. No ordinary CI/APK dispatch. Next exact-source new journaled diagnostic and targeted JVM; re-evaluate owner visibility, publication/metadata and persistent recovery before any enablement.
