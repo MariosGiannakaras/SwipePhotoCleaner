@@ -306,6 +306,10 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             try {
                 MediaBatchRuntime.markInterruptedIfIdle(dao)
+                queueLock.withLock {
+                    if (dao.hasUnresolvedRepairJournal())
+                        report("A previous photo repair is unresolved. Photo changes are paused until it is verified.")
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -1340,6 +1344,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 notifiedOperation(context, "Refreshing capture date index",
                     { _: Unit -> outcome.summary }) { notice ->
                     queueLock.withLock {
+                        check(!dao.hasUnresolvedRepairJournal()) { "A previous photo repair is unresolved. Photo changes are paused until it is verified." }
                         // Do not change any existing queue, Keep, Undo or cursor
                         // identity. These cases are explicitly unavailable until
                         // a durable identity-migration protocol is verified.

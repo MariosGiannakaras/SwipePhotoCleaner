@@ -312,6 +312,48 @@ class MediaOperationsRobolectricTest {
         // by deliberately not executing; only the original queued row may exist.
         assertEquals(item, database.dao().pendingFor(item.photoUri))
         assertEquals(0, provider.updateCount)
+        repairFenceBlocksOtherProviderOperations(item)
+    }
+
+    /** Exercise both consent and execution boundaries, including an unrelated
+     * media URI and unknown persisted stage. No new @Test inventory. */
+    private suspend fun repairFenceBlocksOtherProviderOperations(item: PendingDecision) {
+        val dao = database.dao()
+        val source = com.marios.swipephotocleaner.core.RepairFileEvidence(
+            "content://media/external_primary/images/media/24", 24, "external_primary",
+            "Pictures/Fixture/", "20200701_223000_001.jpg",
+            "/storage/emulated/0/Pictures/Fixture/20200701_223000_001.jpg", "image/jpeg",
+            "version", 12, 14, 1797092526000, 1625178600125, 1797092526000,
+            921, 43, 106562, 1797092526032, "a".repeat(64))
+        val date = com.marios.swipephotocleaner.core.RepairRecoveryPlan(source, 1593642600125, 1797092524032)
+        val journal = RepairJournalEntry.prepared("fence-test", date, 1)
+        assertTrue(dao.prepareRepairJournal(journal))
+        val ops = MediaOperations(context, dao, versionFor = { "synthetic-db" })
+        val bytes = provider.items.getValue(102).file.readBytes()
+        suspend fun blocked() {
+            for (trash in listOf(false, true)) {
+                val row = if (trash) item.copy(target = "trash", destinationPath = null) else item
+                val consent = runCatching { ops.prepareConsentRequest(listOf(row), trash, row.destinationPath) }
+                assertTrue(consent.exceptionOrNull()?.message.orEmpty().contains("previous photo repair is unresolved"))
+                val execution = runCatching { ops.executeAfterConsent(listOf(row), trash) }
+                assertTrue(execution.exceptionOrNull()?.message.orEmpty().contains("previous photo repair is unresolved"))
+                assertEquals(item, dao.pendingFor(item.photoUri))
+                assertEquals(0, provider.updateCount)
+                assertArrayEquals(bytes, provider.items.getValue(102).file.readBytes())
+            }
+        }
+        blocked()
+        assertTrue(dao.advanceRepairJournal(journal.operationId, "PREPARED", "UNCHANGED", 2))
+        assertFalse(dao.hasUnresolvedRepairJournal())
+        // Unknown persisted stages must block even after a process restart.
+        database.openHelper.writableDatabase.execSQL("UPDATE repair_journal SET stage = 'UNKNOWN' WHERE operationId = 'fence-test'")
+        blocked()
+        // Test fixture only: restore the known terminal row to prove the
+        // physical operation boundary is not permanently closed.
+        database.openHelper.writableDatabase.execSQL("UPDATE repair_journal SET stage = 'UNCHANGED' WHERE operationId = 'fence-test'")
+        assertEquals(1, ops.executeAfterConsent(listOf(item), false).completed)
+        assertEquals(1, provider.updateCount)
+        assertArrayEquals(bytes, provider.items.getValue(102).file.readBytes())
     }
 
     @Test fun externalRenameBeforeApprovalCannotMoveImage() = runBlocking {

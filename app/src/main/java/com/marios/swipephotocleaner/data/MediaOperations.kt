@@ -147,6 +147,9 @@ class MediaOperations(
     suspend fun prepareConsentRequest(queue: List<PendingDecision>, trash: Boolean, destination: String?): PendingIntent =
         operationLock.withLock {
             withContext(Dispatchers.IO) {
+                // Check the durable fence before even creating a system trash
+                // request: Android may perform trash before returning consent.
+                check(!dao.hasUnresolvedRepairJournal()) { "A previous photo repair is unresolved. Photo changes are paused until it is verified." }
                 // The provider boundary independently rejects duplicate URIs,
                 // oversized batches, wrong destinations and locked rows before
                 // reading a single file or creating a native intent sender.
@@ -346,6 +349,9 @@ class MediaOperations(
     ): BatchOutcome =
         operationLock.withLock {
         withContext(Dispatchers.IO) {
+            // Independently recheck after Activity consent and before any
+            // local receipt/queue or physical move operation in this executor.
+            check(!dao.hasUnresolvedRepairJournal()) { "A previous photo repair is unresolved. Photo changes are paused until it is verified." }
             require(trashReceipt == null ||
                 (trash && trashReceipt.isTrash && trashReceipt.total == queue.size &&
                     trashReceipt.processed == 0 && trashReceipt.verified == 0 && trashReceipt.status == "running"))
