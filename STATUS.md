@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-12 D23 checkpoint 46 — Phase 3 PASS, 10/12.** Independent entire-app post-#255 audit completed: 75 Kotlin owners, 18 resource XML, manifest, 3 license/notice assets, relevant build/release owners; current source/readiness/consent/Review/Sort/Home/Settings/preview/scan and chained failure matrix recorded in AUDIT.md. Exact #255 five lanes SUCCESS, 218 JVM + 74 native, nine recovery stages, 278/278 prior actually inspected proxies and 48 matched viewport cases with zero smaller fitted images. Four D23 blocking families reconciled, no confirmed open blocker in supported scope. Audit directives PASS/VERIFIED, exact source cedc187ebc615e76593ec8bc783082cd99248b0e. V237-01 remains bounded accepted LOW, not contrast PASS; physical Samsung/TalkBack, positive Date Repair and physical Burst Ungroup unverified/unsupported. M09/M10 complete, Phase 4/4 active; M11 first unfinished. Fresh actual distributed v0.1.18 baseline API metadata matches pinned checksum; v0.1.19 tag absent. Next deliberate exact audited main release advance, actual gate/signed build/install/upgrade/publish checks. No APK yet, no new runtime execution. User action: None required.
+
 **ACTIVE — 2026-12-12 D23 checkpoint 45 — independent Phase 3 audit slice 7, 8/12.** Fresh full exact #255 source review of gesture/calendar, MediaCatalog, configuration parser/SAF transfer, storage accounting/header, ordinary/trash notification presentation, shared Review/Sort/Workflow/Gallery presentation, folder picker/tree, pair geometry and compact controls. No new confirmed blocker in slice. M09 first unfinished; next remaining Screens.kt owners, PairReorder, MainActivity integration/launch, theme/motion/resources and release checks, then causal matrix. No new runtime execution, CI or signed APK. Phase 3 directives PENDING. User action: None required.
 
 **ACTIVE — 2026-12-12 D23 checkpoint 44 — independent Phase 3 audit slice 6, 8/12.** Fresh full exact #255 review of PhotoDecodeGeometry/PreviewDecoders/OriginalPhoto, PhotoDifference/PhotoRegistration/VisualCopy/PhotoDifferenceReader, PhotoWidgets and GalleryPhotoPreview/GalleryCompareScreen/PreviewPresentation/AlbumPreviewScreen/PhotoInfoSheet. Bounded decode, exact media identity, read-only heatmap, A/B hold/split, local gesture separation, video/viewer lifecycle checked. Actual #255 Extra logs re-read for original detail/split pixels/recreation/local correction Undo/original bytes; all five jobs terminal success. No new confirmed blocker in slice. M09 first unfinished; next gestures/calendar and remaining Sort/Review/Home/Settings/Activity bindings, catalog/config/storage/notifications/resources/release checks. No new runtime execution, CI or signed APK. Phase 3 directives PENDING. User action: None required.
@@ -1427,8 +1429,8 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
 | M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
 | M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
 | M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
@@ -1436,7 +1438,7 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
-- **Current checkpoint (D23):** #255 integrated technical gate and 278/278 visual review complete (D23-38). M09 first unfinished: fresh independent whole-app adversarial source audit and chained use-case matrix, then reconcile M10 and release gates. No signed APK before fresh Phase 3 audit PASS.
+- **Current checkpoint (D23):** Independent post-#255 whole-app re-audit and M10 reconciliation PASS (D23-46), 10/12, Phase 4/4. M11 first unfinished: deliberate audited main release advance, actual signing/install/upgrade/publication evidence. No APK claimed until verified.
 
 - **Current next checkpoint (D247-01):** Finish scoped receipt correction and focused regression checks, deliberate exact integrated CI, then current visual/independent audit reconciliation. No APK before PASS.
 
