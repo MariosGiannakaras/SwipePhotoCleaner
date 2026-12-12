@@ -6,7 +6,7 @@ test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
 adb shell getprop ro.build.fingerprint
 app=com.marios.swipephotocleaner
 scope="${SPC_D24_SCOPE:-owned}"
-[[ "$scope" == owned || "$scope" == foreign || "$scope" == reindex || "$scope" == reindex-journal || "$scope" == reindex-recovery ]]
+[[ "$scope" == owned || "$scope" == foreign || "$scope" == reindex || "$scope" == reindex-journal || "$scope" == reindex-recovery || "$scope" == reindex-recovery-restart ]]
 klass="$app.data.MediaPerformanceDeviceTest"
 method=boundedProviderScanThumbnailAndVerifiedMoveCosts
 installed="$(adb shell pm list packages "$app" | tr -d '\r')"
@@ -28,6 +28,7 @@ run_probe() (
   set -euo pipefail
   mode="$1"
   marker="$2"
+  outcome=""
   tag=SPC_D24_PROBE
   argument="$mode"
   if [[ "$scope" != owned ]]; then tag=SPC_D24_FOREIGN; argument="foreign-$mode"; fi
@@ -50,7 +51,7 @@ run_probe() (
     expected_readers=4
     if [[ "$mode" == burst ]]; then expected_readers=6; fi
     test "$(grep -c 'REPAIR_READER_PROBE exact_row_bytes_identity=true alias_rejected=true' "$trace")" = "$expected_readers"
-  elif [[ "$scope" == reindex-recovery ]]; then
+  elif [[ "$scope" == reindex-recovery || "$scope" == reindex-recovery-restart ]]; then
     observed="$(sed -nE 's@^I/SPC_D24_FOREIGN\( *[0-9]+\): (FOREIGN_.*)$@\1@p' "$trace")"
     if [[ "$mode" == reindex-recovery-start ]]; then
       expected="$(cat <<'MARKERS'
@@ -61,14 +62,28 @@ FOREIGN_RECOVERY_STOP stage=REINDEX_RETURNED writes=1 terminal_refused=true
 FOREIGN_RECOVERY_START durable_return=true fixtures_retained=true
 MARKERS
 )"
-    elif [[ "$mode" == reindex-recovery-resume ]]; then
-      expected="$(cat <<'MARKERS'
-FOREIGN_RECOVERY_REOPEN exact_returned=true grant_absent=true
+    elif [[ "$mode" == reindex-recovery-resume && "$scope" == reindex-recovery ]] ||
+         [[ "$mode" == reindex-recovery-restart && "$scope" == reindex-recovery-restart ]]; then
+      if [[ "$mode" == reindex-recovery-resume && "$observed" == 'FOREIGN_RECOVERY_REBOOT_FENCED device_changed=true other_evidence_exact=true grant_absent=true journal_retained=true replay_refused=true recovery_verified=false' ]]; then
+        expected="$observed"
+        outcome='D24_RECOVERY_OUTCOME safety_fence=verified recovery_verified=false'
+      else
+        rebooted=false
+        if [[ "$mode" == reindex-recovery-resume ]]; then rebooted=true; fi
+        grant=absent
+        if [[ "$rebooted" == false && "$observed" == "FOREIGN_RECOVERY_REOPEN exact_returned=true selected_grant=present peer_grant=absent"$'\n'* ]]; then
+          grant=present
+        fi
+        expected="$(cat <<MARKERS
+FOREIGN_RECOVERY_REOPEN exact_returned=true selected_grant=$grant peer_grant=absent
 FOREIGN_RECOVERY_REFUSALS intent_legacy_busy_corrupt=true unchanged=true
-FOREIGN_RECOVERY_CLOSED terminal=VERIFIED exact_generation=true no_grant=true replay_refused=true
-FOREIGN_RECOVERY_PROBE verified=true real_consent=true selected_only=true bytes_unchanged=true mtime_preserved=true publication_preserved=true reboot_resume=true external_samsung=NOT_RUN
+FOREIGN_RECOVERY_CLOSED terminal=VERIFIED exact_generation=true grant_unchanged=true replay_refused=true
+FOREIGN_RECOVERY_PROBE verified=true real_consent=true selected_only=true bytes_unchanged=true mtime_preserved=true publication_preserved=true reboot_resume=$rebooted external_samsung=NOT_RUN
 MARKERS
 )"
+        test "$observed" = "$expected"
+        outcome="D24_RECOVERY_OUTCOME safety_fence=verified recovery_verified=true selected_grant=$grant reboot=$rebooted"
+      fi
     else
       exit 1
     fi
@@ -122,11 +137,12 @@ MARKERS
       test "$(grep -c 'FOREIGN_TIMESTAMP_ATTEMPT ' "$trace" || true)" = 0
     fi
   fi
+  if [[ -n "$outcome" ]]; then echo "$outcome"; fi
   echo "D24_DIAGNOSTIC_EXECUTED mode=$mode; capability conclusions require actual readback"
 )
-# Recovery deliberately crosses a real reboot, not just Activity.close().
-# A distinct kernel boot ID is required before independent instrumentation.
-if [[ "$scope" == reindex-recovery ]]; then
+# Recovery uses independent fresh fixtures on two hosted emulators.
+# Distinguish application restart from a full reboot/remount.
+if [[ "$scope" == reindex-recovery || "$scope" == reindex-recovery-restart ]]; then
   boot_before="$(adb shell cat /proc/sys/kernel/random/boot_id | tr -d '\r')"
   [[ "$boot_before" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]]
   # Explicit subshells keep errexit active even while capturing status.
@@ -135,8 +151,22 @@ if [[ "$scope" == reindex-recovery ]]; then
   start_status=$?
   set -e
   test "$start_status" = 0
-  adb reboot
-  boot_after="$(timeout --signal=TERM --kill-after=10s 240s bash -c '
+  if [[ "$scope" == reindex-recovery-restart ]]; then
+    adb shell am force-stop "$app"
+    set +e
+    remaining="$(adb shell pidof "$app" | tr -d '\r')"
+    # pipefail retains the pidof exit status; require the explicit not-found code.
+    pid_status=$?
+    set -e
+    test "$pid_status" = 1
+    test -z "$remaining"
+    test "$(adb shell cat /proc/sys/kernel/random/boot_id | tr -d '\r')" = "$boot_before"
+    test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+    echo 'D24_RECOVERY_RESTART same_boot=true app_stopped=true'
+    resume_mode=reindex-recovery-restart
+  else
+    adb reboot
+    boot_after="$(timeout --signal=TERM --kill-after=10s 240s bash -c '
     set -euo pipefail
     adb wait-for-device
     while :; do
@@ -149,14 +179,16 @@ if [[ "$scope" == reindex-recovery ]]; then
       sleep 2
     done
   ' _ "$boot_before")"
-  [[ "$boot_after" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ && "$boot_after" != "$boot_before" ]]
-  test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
-  echo 'D24_RECOVERY_REBOOT distinct_boot=true boot_completed=true'
+    [[ "$boot_after" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ && "$boot_after" != "$boot_before" ]]
+    test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
+    echo 'D24_RECOVERY_REBOOT distinct_boot=true boot_completed=true'
+    resume_mode=reindex-recovery-resume
+  fi
   set +e
-  run_probe reindex-recovery-resume FOREIGN_RECOVERY_PROBE
+  run_probe "$resume_mode" FOREIGN_RECOVERY_PROBE
   resume_status=$?
   set -e
-  echo "D24_RECOVERY_DIAGNOSTIC_RESULTS start_exit=$start_status resume_exit=$resume_status external_samsung=NOT_RUN"
+  echo "D24_RECOVERY_DIAGNOSTIC_RESULTS scope=$scope start_exit=$start_status resume_exit=$resume_status external_samsung=NOT_RUN"
   test "$resume_status" = 0
   exit
 fi

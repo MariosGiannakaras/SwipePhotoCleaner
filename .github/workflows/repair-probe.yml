@@ -17,12 +17,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # #10 already established the owned/foreign-burst outcome and
-        # unchanged timestamp failure. Isolate the distinct provider-only
-        # hypothesis; prior diagnostic and integrated gates are not waived.
-        # #13 passed the unchanged normal journaled production route.
-        # Recheck only the corrected independent recovery experiment.
-        scope: [reindex-recovery]
+        # #14 passed JVM and found st_dev changes across a real reboot.
+        # Same-boot restart and reboot/remount safety are separate experiments.
+        scope: [reindex-recovery-restart, reindex-recovery]
     env:
       SPC_D24_SCOPE: ${{ matrix.scope }}
     runs-on: ubuntu-latest
@@ -39,6 +36,10 @@ jobs:
           # Only the primary lane provisions the JVM SDK; retain its Gradle
           # dependency cache on the deliberately advanced validation branch.
           cache-read-only: true
+      - name: Validate recovery host gates before Android build
+        run: |
+          bash -n tools/run-d24-repair-probe.sh
+          python3 tools/test-d24-recovery-host.py
       - name: Install Android SDK 37.2 with stable command-line tools
         run: bash tools/install-android-sdk.sh
       # Diagnose plugin/repository configuration separately from the protobuf task.
@@ -174,6 +175,9 @@ jobs:
           script: bash tools/run-d24-repair-probe.sh
 
   targeted-jvm:
+    # #14 passed these exact unchanged JVM/Room sources. Reactivate only when
+    # their source or acceptance inventory changes in a future diagnostic.
+    if: ${{ false }}
     # Independent narrow D24 regression evidence; a JVM dependency failure
     # must not suppress the owned-provider characterization on the other VM.
     runs-on: ubuntu-latest

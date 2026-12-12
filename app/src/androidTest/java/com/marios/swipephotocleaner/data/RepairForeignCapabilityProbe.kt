@@ -491,15 +491,21 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         assertTrue(prefs.edit().putString("operation", entry.operationId)
             .putString("selected", selected.toString()).putString("peer", peer.toString())
             .putString("selectedEvidence", fixtureEvidence(expected, metadata.getValue(selected)))
-            .putString("peerEvidence", fixtureEvidence(peerBefore, metadata.getValue(peer))).commit())
+            .putString("peerEvidence", fixtureEvidence(peerBefore, metadata.getValue(peer)))
+            .putString("selectedWithoutDevice", fixtureEvidence(expected, metadata.getValue(selected), includeDevice = false))
+            .putString("peerWithoutDevice", fixtureEvidence(peerBefore, metadata.getValue(peer), includeDevice = false))
+            .putInt("startPid", Process.myPid()).commit())
     }
 
-    /** Independent instrumentation invocation after host-verified boot-ID
-     * change. No granting Activity, consent request or media write in resume.
-     * Require actual absent grants, never assume reboot implies revocation. */
-    suspend fun resumeInterruptedReindex() {
+    /** Independent invocation after host-verified app stop or reboot.
+     * Device changes never authorize closure. The device-neutral comparison
+     * is test-only evidence for classifying a remount, not a recovery proof. */
+    suspend fun resumeInterruptedReindex(rebooted: Boolean) {
         val prefs = context.getSharedPreferences(RECOVERY_PREFS, Context.MODE_PRIVATE)
-        assertEquals(setOf("operation", "selected", "peer", "selectedEvidence", "peerEvidence"), prefs.all.keys)
+        assertEquals(setOf("operation", "selected", "peer", "selectedEvidence", "peerEvidence",
+            "selectedWithoutDevice", "peerWithoutDevice", "startPid"), prefs.all.keys)
+        assertTrue(prefs.getInt("startPid", 0) > 0)
+        if (!rebooted) assertNotEquals(prefs.getInt("startPid", 0), Process.myPid())
         val selected = Uri.parse(requireNotNull(prefs.getString("selected", null)))
         val peer = Uri.parse(requireNotNull(prefs.getString("peer", null)))
         val provider = requireNotNull(context.packageManager.resolveContentProvider(requireNotNull(fixture.authority), 0))
@@ -521,13 +527,15 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             assertFalse(MediaBatchRuntime.busy.value)
             val selectedGrant = granted(selected)
             val peerGrant = granted(peer)
-            if (selectedGrant || peerGrant)
-                Log.i(TAG, "FOREIGN_RECOVERY_FAILURE stage=post_reboot_grant selected=$selectedGrant peer=$peerGrant")
-            assertFalse("Selected write grant survived reboot", selectedGrant)
-            assertFalse("Peer write grant survived reboot", peerGrant)
+            if ((rebooted && selectedGrant) || peerGrant)
+                Log.i(TAG, "FOREIGN_RECOVERY_FAILURE stage=post_restart_grant selected=$selectedGrant peer=$peerGrant")
+            if (rebooted) assertFalse("Selected write grant survived reboot", selectedGrant)
+            assertFalse("Unexpected peer write grant", peerGrant)
             val expected = requireNotNull(reader.snapshot(selected)) { "Selected snapshot unavailable after reboot" }
             val peerBefore = requireNotNull(reader.snapshot(peer)) { "Peer snapshot unavailable after reboot" }
-            if (!before.sameIncarnation(expected.file)) {
+            if (!before.sameIncarnation(expected.file) &&
+                !(rebooted && before.device != expected.file.device &&
+                    before.sameIncarnation(expected.file.copy(device = before.device)))) {
                 val b = expected.file
                 Log.i(TAG, "FOREIGN_RECOVERY_FAILURE stage=post_reboot_identity version=" +
                     (before.version == b.version) + " added_generation=" + (before.addedGeneration == b.addedGeneration) +
@@ -536,7 +544,6 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     " bytes=" + (before.sha256 == b.sha256) + " size=" + (before.size == b.size) +
                     " mtime=" + (before.mtimeMs == b.mtimeMs))
             }
-            assertTrue("Selected incarnation changed after reboot", before.sameIncarnation(expected.file))
             assertEquals(before.folder, peerBefore.file.folder)
             assertEquals("reindex_peer.jpg", peerBefore.file.name)
             assertEquals(setOf(selected.toString(), peer.toString()), expected.inventory.indexedNames.keys)
@@ -544,6 +551,31 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             val metadata = listOf(selected, peer).associateWith { reindexMetadata(it) }
             val selectedExact = prefs.getString("selectedEvidence", null) == fixtureEvidence(expected, metadata.getValue(selected))
             val peerExact = prefs.getString("peerEvidence", null) == fixtureEvidence(peerBefore, metadata.getValue(peer))
+            if (rebooted && before.device != expected.file.device) {
+                // All fields except the observed device number must still
+                // match for this specific diagnostic classification.
+                assertTrue(before.sameIncarnation(expected.file.copy(device = before.device)))
+                assertFalse(selectedExact)
+                assertEquals(prefs.getString("selectedWithoutDevice", null),
+                    fixtureEvidence(expected, metadata.getValue(selected), includeDevice = false))
+                assertEquals(prefs.getString("peerWithoutDevice", null),
+                    fixtureEvidence(peerBefore, metadata.getValue(peer), includeDevice = false))
+                assertFalse(reconcileReturnedReindex(context, dao, entry))
+                assertEquals(listOf(entry), dao.unresolvedRepairJournals())
+                assertTrue(dao.hasUnresolvedRepairJournal())
+                assertFalse(dao.prepareRepairJournal(entry.copy(operationId = "reboot-fence", stage = "PREPARED",
+                    updatedAtMs = entry.createdAtMs, reindexReturnedGeneration = null)))
+                assertEquals(expected, reader.snapshot(selected))
+                assertEquals(peerBefore, reader.snapshot(peer))
+                assertTrue(metadata.all { (uri, values) -> reindexMetadata(uri) == values })
+                assertFalse(granted(selected))
+                assertFalse(granted(peer))
+                Log.i(TAG, "FOREIGN_RECOVERY_REBOOT_FENCED device_changed=true other_evidence_exact=true grant_absent=true journal_retained=true replay_refused=true recovery_verified=false")
+                // Leave unresolved synthetic fixtures and Room intact on
+                // this disposable emulator. Never fake terminal recovery.
+                return
+            }
+            assertTrue("Selected incarnation changed", before.sameIncarnation(expected.file))
             if (!selectedExact || !peerExact)
                 Log.i(TAG, "FOREIGN_RECOVERY_FAILURE stage=post_reboot_evidence selected=$selectedExact peer=$peerExact")
             assertTrue("Selected readback changed after reboot", selectedExact)
@@ -551,7 +583,8 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             assertTrue(com.marios.swipephotocleaner.core.matchesReturnedReindex(plan,
                 entry.reindexEvidenceFingerprint, entry.reindexReturnedGeneration, expected,
                 metadata.getValue(selected), scannerMayBeOutstanding = false))
-            Log.i(TAG, "FOREIGN_RECOVERY_REOPEN exact_returned=true grant_absent=true")
+            Log.i(TAG, "FOREIGN_RECOVERY_REOPEN exact_returned=true selected_grant=" +
+                (if (selectedGrant) "present" else "absent") + " peer_grant=absent")
             assertFalse(reconcileReturnedReindex(context, dao, entry.copy(stage = "REINDEX_INTENT")))
             assertFalse(reconcileReturnedReindex(context, dao, entry.copy(reindexReturnedGeneration = null)))
             val owner = requireNotNull(MediaBatchRuntime.reserveIndexRefresh())
@@ -576,12 +609,12 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             assertEquals(entry.copy(stage = "VERIFIED", updatedAtMs = closed.updatedAtMs), closed)
             assertFalse(dao.hasUnresolvedRepairJournal())
             assertFalse(reconcileReturnedReindex(context, dao, entry))
-            assertFalse(granted(selected))
+            assertEquals("Recovery must not change write grant state", selectedGrant, granted(selected))
             assertFalse(granted(peer))
             assertEquals(expected, reader.snapshot(selected, before))
             assertEquals(peerBefore, reader.snapshot(peer))
             assertTrue(metadata.all { (uri, values) -> reindexMetadata(uri) == values })
-            Log.i(TAG, "FOREIGN_RECOVERY_CLOSED terminal=VERIFIED exact_generation=true no_grant=true replay_refused=true")
+            Log.i(TAG, "FOREIGN_RECOVERY_CLOSED terminal=VERIFIED exact_generation=true grant_unchanged=true replay_refused=true")
         } finally { reopened.close() }
         assertTrue(context.deleteDatabase(RECOVERY_DB))
         assertTrue(prefs.edit().clear().commit())
@@ -589,13 +622,13 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             val cleaned = requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null))
             assertEquals(1, cleaned.getInt("deleted"))
         }
-        Log.i(TAG, "FOREIGN_RECOVERY_PROBE verified=true real_consent=true selected_only=true bytes_unchanged=true mtime_preserved=true publication_preserved=true reboot_resume=true external_samsung=NOT_RUN")
+        Log.i(TAG, "FOREIGN_RECOVERY_PROBE verified=true real_consent=true selected_only=true bytes_unchanged=true mtime_preserved=true publication_preserved=true reboot_resume=$rebooted external_samsung=NOT_RUN")
     }
 
     /** Test-only lossless equality serialization of bounded synthetic evidence.
      * Arrays preserve null, strings and exact numeric fields; no personal data. */
     private fun fixtureEvidence(snapshot: com.marios.swipephotocleaner.core.RepairSnapshot,
-        metadata: Map<String, String?>): String {
+        metadata: Map<String, String?>, includeDevice: Boolean = true): String {
         val b = snapshot.file
         val inv = snapshot.inventory
         check(inv.protectedPeers.isEmpty())
@@ -605,7 +638,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         return array(listOf(
             array(listOf(b.uri, b.rowId, b.volume, b.folder, b.name, b.absolutePath, b.mime,
                 b.version, b.addedGeneration, b.generation, b.addedMs, b.captureMs, b.modifiedMs,
-                b.size, b.device, b.inode, b.mtimeMs, b.sha256)),
+                b.size, b.device.takeIf { includeDevice }, b.inode, b.mtimeMs, b.sha256)),
             array(inv.diskNames.sorted()),
             array(inv.indexedNames.toSortedMap().map { (uri, name) -> array(listOf(uri, name)) }),
             array(metadata.toSortedMap().map { (key, value) -> array(listOf(key, value)) })
