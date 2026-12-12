@@ -6,6 +6,7 @@ import java.time.*
 
 class DateRepairTest {
     @Test fun currentGalleryScopeAndConservativeCaptureEvidence() {
+        recoveryObservationChecks { expected, actual -> assertEquals(expected, actual) }
 
         assertEquals(97_125L, RepairMutationPolicy.temporaryScanMtime(100_125L, 98_000L, 200_000L))
         assertEquals(98_125L, RepairMutationPolicy.temporaryScanMtime(100_125L, null, 200_000L))
