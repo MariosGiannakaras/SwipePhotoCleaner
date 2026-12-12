@@ -49,6 +49,9 @@ class MediaPerformanceDeviceTest {
         instrumentation.uiAutomation.grantRuntimePermission(
             context.packageName, Manifest.permission.READ_MEDIA_IMAGES
         )
+        instrumentation.uiAutomation.grantRuntimePermission(
+            context.packageName, Manifest.permission.ACCESS_MEDIA_LOCATION
+        )
         val probeMode = InstrumentationRegistry.getArguments().getString("spcRepairProbeOnly")
         if (probeMode != null) {
             require(probeMode in setOf("date", "burst"))

@@ -12,6 +12,11 @@ import android.system.StructStat
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.exifinterface.media.ExifInterface
+import androidx.room.Room
+import com.marios.swipephotocleaner.core.RepairFileEvidence
+import com.marios.swipephotocleaner.core.RepairObservation
+import com.marios.swipephotocleaner.core.RepairRecoveryPlan
+import com.marios.swipephotocleaner.core.observeRepair
 import com.marios.swipephotocleaner.core.RepairMutationPolicy
 import java.io.File
 import java.io.FileInputStream
@@ -56,6 +61,55 @@ internal class RepairCapabilityProbe(private val context: Context) {
             // Leave all owned fixtures to disposable emulator teardown in that case.
             if (!scannerOutstanding) owned.forEach { resolver.delete(it, null, null) }
         }
+    }
+
+    // Independent production read-only evidence must match the test-owned
+    // probe's original/direct descriptor and exact provider observations.
+    private suspend fun verifyReader(uri: Uri, expected: Snapshot): RepairFileEvidence {
+        val reader = RepairEvidenceReader(context)
+        val evidence = requireNotNull(reader.read(uri)) { "Production repair evidence unavailable for owned fixture" }
+        assertEquals(RepairFileEvidence(uri.toString(), expected.id, expected.volume, expected.folder,
+            expected.name, expected.path, "image/jpeg", expected.version, expected.addedGeneration,
+            requireNotNull(expected.generation), requireNotNull(expected.added) * 1000L,
+            expected.capture?.takeIf { it > 0L }, requireNotNull(expected.modified) * 1000L,
+            expected.size, expected.device, expected.inode, expected.mtime, expected.sha), evidence)
+        assertEquals(expected.size, expected.indexedSize)
+        val reviewed = MediaCatalog(context).loadPhotos().single { it.uri == uri }
+        assertTrue(evidence.matchesReviewed(reviewed))
+        assertFalse(evidence.matchesReviewed(reviewed.copy(name = "different.jpg")))
+        assertNull(reader.read(uri.buildUpon().appendQueryParameter("alias", "1").build()))
+        Log.i(TAG, "REPAIR_READER_PROBE exact_row_bytes_identity=true alias_rejected=true")
+        return evidence
+    }
+
+    /** Test-only database, never the application's live journal. Prove a
+     * pre-write intent remains unresolved across a real Room close/reopen;
+     * this does not authorize or execute the later owned fixture mutation. */
+    private suspend fun verifyJournalPersistence(plan: RepairRecoveryPlan) {
+        val dbName = "d24-repair-journal-" + System.nanoTime() + ".db"
+        val entry = RepairJournalEntry.prepared("synthetic-probe", plan, 1)
+        val next = if (plan.targetName == null) "TOUCH_INTENT" else "RENAME_INTENT"
+        val expected = entry.copy(stage = next, updatedAtMs = 2)
+        try {
+            val first = Room.databaseBuilder(context, AppDatabase::class.java, dbName).build()
+            try {
+                assertEquals(16, first.openHelper.writableDatabase.version)
+                val dao = first.dao()
+                assertTrue(dao.prepareRepairJournal(entry))
+                assertTrue(dao.advanceRepairJournal(entry.operationId, "PREPARED", next, 2))
+                assertEquals(expected, dao.repairJournalFor(entry.operationId))
+            } finally { first.close() }
+            val reopened = Room.databaseBuilder(context, AppDatabase::class.java, dbName).build()
+            try {
+                val dao = reopened.dao()
+                assertEquals(listOf(expected), dao.unresolvedRepairJournals())
+                assertEquals(plan, requireNotNull(dao.repairJournalFor(entry.operationId)).plan())
+                assertTrue(dao.hasUnresolvedRepairJournal())
+                assertFalse(dao.prepareRepairJournal(entry.copy(operationId = "new")))
+                assertFalse(dao.advanceRepairJournal(entry.operationId, "PREPARED", next, 3))
+            } finally { reopened.close() }
+            Log.i(TAG, "REPAIR_JOURNAL_PROBE durable_intent_reopened=true replay_rejected=true stage=$next")
+        } finally { context.deleteDatabase(dbName) }
     }
 
     private suspend fun probeDate() {
@@ -146,6 +200,10 @@ internal class RepairCapabilityProbe(private val context: Context) {
             assertEquals(inventory.values.toSet(), diskBefore)
             val target = requireNotNull(RepairMutationPolicy.ungroupName(before.name, diskBefore))
             assertEquals("20200701_223000_001_saved_2.jpg", target)
+            val plan = RepairRecoveryPlan(verifyReader(first, before), targetName = target)
+            verifyReader(retained, neighbor)
+            verifyReader(collision, occupied)
+            verifyJournalPersistence(plan)
             // Exact selected URI only. All other fixture files must survive.
             assertEquals(before, snapshot(first))
             assertEquals(neighbor, snapshot(retained))
@@ -159,6 +217,9 @@ internal class RepairCapabilityProbe(private val context: Context) {
             assertEquals(occupied, snapshot(collision))
             assertEquals(inventory + (first to target), names())
             assertEquals(diskBefore - before.name + target, physicalNames(renamed.path))
+            assertEquals(RepairObservation.INTENDED_STATE_OBSERVED, observeRepair(plan, verifyReader(first, renamed), false))
+            verifyReader(retained, neighbor)
+            verifyReader(collision, occupied)
             val datesPreserved = before.capture != null && before.capture == renamed.capture &&
                 before.modified == renamed.modified && before.mtime == renamed.mtime
             Log.i(TAG, "BURST_PROVIDER_PROBE renamed=true bytes_unchanged=true dates_preserved=$datesPreserved " +
@@ -374,6 +435,8 @@ internal class RepairCapabilityProbe(private val context: Context) {
         assertEquals(baseline.mtime, unchanged.mtime)
         val temporary = requireNotNull(RepairMutationPolicy.temporaryScanMtime(
             baseline.mtime, unchanged.modified?.times(1000L), System.currentTimeMillis()))
+        val plan = RepairRecoveryPlan(verifyReader(uri, unchanged), EXPECTED, temporary)
+        verifyJournalPersistence(plan)
         val file = File(baseline.path)
         var restored: Snapshot? = null
         assertEquals(unchanged, snapshot(uri))
@@ -390,10 +453,12 @@ internal class RepairCapabilityProbe(private val context: Context) {
             val touched = snapshot(uri)
             sameFile(baseline, touched)
             assertEquals(temporary, touched.mtime)
+            assertEquals(RepairObservation.TEMPORARY_MTIME_OBSERVED, observeRepair(plan, verifyReader(uri, touched), false))
             touchedCapture = touched.capture
             scan(uri, baseline.path)
             changed = settled(uri, allowStaleSize = true)
             sameFile(baseline, changed)
+            assertEquals(RepairObservation.TEMPORARY_MTIME_OBSERVED, observeRepair(plan, verifyReader(uri, changed), false))
         } finally {
             // Only restore an unchanged owned file; never race an outstanding scanner.
             if (!scannerOutstanding) {
@@ -410,6 +475,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
         val final = requireNotNull(restored)
         assertEquals(providerInventory, names())
         assertEquals(diskInventory, physicalNames(final.path))
+        assertEquals(RepairObservation.INTENDED_STATE_OBSERVED, observeRepair(plan, verifyReader(uri, final), false))
         val exact = baseline.capture != EXPECTED && final.capture == EXPECTED && final.indexedSize == final.size
         val preserved = final.modified == baseline.modified
         Log.i(TAG, "DATE_PROVIDER_PROBE stale=${baseline.capture != EXPECTED} " +

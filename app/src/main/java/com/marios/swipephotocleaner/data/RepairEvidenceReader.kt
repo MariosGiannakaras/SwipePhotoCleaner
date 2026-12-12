@@ -1,0 +1,149 @@
+package com.marios.swipephotocleaner.data
+
+import android.content.Context
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
+import android.system.Os
+import android.system.OsConstants
+import android.system.StructStat
+import com.marios.swipephotocleaner.core.MediaKind
+import com.marios.swipephotocleaner.core.RepairFileEvidence
+import com.marios.swipephotocleaner.core.mediaStoreSecondsToMillis
+import java.io.File
+import java.io.FileDescriptor
+import java.io.FileInputStream
+import java.io.InputStream
+import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+
+/** Read-only evidence for bounded repair. Independently hash the canonical
+ * direct path and require-original provider descriptor. A transient provider
+ * mount device ID is not a persistent file identity (observed in D24 #5).
+ * Never assume equal length alone proves identity, or acquire a write grant. */
+internal class RepairEvidenceReader(private val context: Context) {
+    private val resolver = context.contentResolver
+
+    private data class Row(
+        val id: Long, val volume: String, val folder: String, val name: String,
+        val path: String, val mime: String, val version: String, val addedGeneration: Long,
+        val generation: Long, val addedMs: Long, val rawCaptureMs: Long?,
+        val modifiedMs: Long, val size: Long
+    )
+
+    suspend fun read(uri: Uri): RepairFileEvidence? = withContext(Dispatchers.IO) {
+        try {
+            currentCoroutineContext().ensureActive()
+            if (mediaKindForUri(uri) != MediaKind.PHOTO ||
+                uri.pathSegments.firstOrNull() != MediaStore.VOLUME_EXTERNAL_PRIMARY ||
+                mediaReadAccess(context, MediaKind.PHOTO) != MediaAccess.FULL) return@withContext null
+            val row = readRow(uri) ?: return@withContext null
+            val file = File(row.path)
+            if (!file.isAbsolute || file.canonicalPath != row.path || file.name != row.name ||
+                !row.path.endsWith("/" + row.folder + row.name)) return@withContext null
+            val initial = Os.stat(row.path)
+            val mtime = file.lastModified()
+            if (!regular(initial, row.size) || mtime <= 0L || mtime / 1000L != initial.st_mtime)
+                return@withContext null
+            val direct = FileInputStream(file).use { input ->
+                hashStable(input, input.fd, initial, requireSameView = true)
+            } ?: return@withContext null
+            val descriptor = resolver.openFileDescriptor(MediaStore.setRequireOriginal(uri), "r")
+                ?: return@withContext null
+            val original = ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
+                hashStable(input, descriptor.fileDescriptor, initial, requireSameView = false)
+            } ?: return@withContext null
+            if (direct != original || !stableStat(initial, Os.stat(row.path)) ||
+                file.lastModified() != mtime || file.canonicalPath != row.path ||
+                readRow(uri) != row || mediaReadAccess(context, MediaKind.PHOTO) != MediaAccess.FULL ||
+                !stableStat(initial, Os.stat(row.path)) || file.lastModified() != mtime)
+                return@withContext null
+            RepairFileEvidence(uri.toString(), row.id, row.volume, row.folder, row.name, row.path,
+                row.mime, row.version, row.addedGeneration, row.generation, row.addedMs,
+                row.rawCaptureMs?.takeIf { it > 0L }, row.modifiedMs, row.size,
+                initial.st_dev, initial.st_ino, mtime, original).takeIf { it.valid() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun readRow(uri: Uri): Row? {
+        val volume = MediaStore.VOLUME_EXTERNAL_PRIMARY
+        val version = mediaDatabaseVersion(context, volume) ?: return null
+        val columns = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.VOLUME_NAME,
+            MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.GENERATION_ADDED, MediaStore.MediaColumns.GENERATION_MODIFIED,
+            MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.DATE_TAKEN,
+            MediaStore.MediaColumns.DATE_MODIFIED, MediaStore.MediaColumns.IS_PENDING,
+            MediaStore.MediaColumns.IS_TRASHED)
+        return resolver.query(uri, columns, null, null, null)?.use { c ->
+            if (!c.moveToFirst()) return@use null
+            fun n(index: Int): Long? = if (c.isNull(index)) null else c.getLong(index)
+            val id = n(0)?.takeIf { it > 0L && it.toString() == uri.lastPathSegment } ?: return@use null
+            val folder = c.getString(2) ?: return@use null
+            val name = c.getString(3) ?: return@use null
+            val path = c.getString(4) ?: return@use null
+            val mime = c.getString(5) ?: return@use null
+            val size = n(6)?.takeIf { it > 0L } ?: return@use null
+            val addedGeneration = n(7)?.takeIf { it > 0L } ?: return@use null
+            val generation = n(8)?.takeIf { it >= addedGeneration } ?: return@use null
+            val addedMs = mediaStoreSecondsToMillis(n(9)) ?: return@use null
+            val capture = n(10)
+            val modifiedMs = mediaStoreSecondsToMillis(n(11)) ?: return@use null
+            if (c.getString(1) != volume || mime != "image/jpeg" ||
+                name.substringAfterLast('.', "").lowercase() !in setOf("jpg", "jpeg") ||
+                name.any { it == '/' || it == '\\' || it.isISOControl() } ||
+                folder.isBlank() || folder.startsWith('/') || !folder.endsWith('/') ||
+                folder.dropLast(1).split('/').any { it.isBlank() || it == "." || it == ".." ||
+                    '\\' in it || it.any(Char::isISOControl) } ||
+                (capture != null && capture < 0L) || n(12) != 0L || n(13) != 0L ||
+                c.moveToNext() || mediaDatabaseVersion(context, volume) != version) return@use null
+            Row(id, volume, folder, name, path, mime, version, addedGeneration, generation,
+                addedMs, capture, modifiedMs, size)
+        }
+    }
+
+    private fun regular(stat: StructStat, expected: Long): Boolean =
+        OsConstants.S_ISREG(stat.st_mode) && stat.st_ino > 0L && stat.st_size == expected
+
+    private fun stableStat(a: StructStat, b: StructStat): Boolean =
+        a.st_dev == b.st_dev && a.st_ino == b.st_ino && a.st_size == b.st_size &&
+            a.st_mtime == b.st_mtime && a.st_ctime == b.st_ctime && a.st_mode == b.st_mode
+
+    private suspend fun hashStable(input: InputStream, fd: FileDescriptor, path: StructStat,
+        requireSameView: Boolean): String? {
+        val before = Os.fstat(fd)
+        if (!regular(before, path.st_size) || before.st_ino != path.st_ino ||
+            (requireSameView && !stableStat(path, before))) return null
+        val md = MessageDigest.getInstance("SHA-256")
+        val job = currentCoroutineContext()
+        val buffer = ByteArray(64 * 1024)
+        var count = 0L
+        while (true) {
+            job.ensureActive()
+            val n = input.read(buffer)
+            if (n < 0) break
+            if (n == 0 || n.toLong() > before.st_size - count) return null
+            count += n
+            md.update(buffer, 0, n)
+        }
+        if (count != before.st_size || !stableStat(before, Os.fstat(fd))) return null
+        return md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+    }
+}
+
+/** Consent/review must bind the exact current row, not just URI or filename. */
+internal fun RepairFileEvidence.matchesReviewed(photo: GalleryPhoto): Boolean =
+    valid() && photo.kind == MediaKind.PHOTO && photo.sizeKnown && photo.durationMs == null &&
+        uri == photo.uri.toString() && rowId == photo.id && volume == photo.volume &&
+        folder == photo.path && name == photo.name && version == photo.databaseVersion &&
+        addedGeneration == photo.addedGeneration && generation == photo.generation &&
+        addedMs == photo.addedMs && captureMs == photo.captureMs && modifiedMs == photo.modifiedMs &&
+        size == photo.size

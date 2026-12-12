@@ -36,6 +36,10 @@ run_probe() (
   grep -Fxq 'OK (1 test)' "$report"
   adb logcat -d -v brief -s SPC_D24_PROBE:I > "$trace"
   test "$(grep -c "$marker " "$trace")" = 1
+  test "$(grep -c 'REPAIR_JOURNAL_PROBE durable_intent_reopened=true replay_rejected=true ' "$trace")" = 1
+  expected_readers=4
+  if [[ "$mode" == burst ]]; then expected_readers=6; fi
+  test "$(grep -c 'REPAIR_READER_PROBE exact_row_bytes_identity=true alias_rejected=true' "$trace")" = "$expected_readers"
   echo "D24_DIAGNOSTIC_EXECUTED mode=$mode; capability conclusions require actual readback"
 )
 # Run both independent fixtures even if one fails. Burst first so a
