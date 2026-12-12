@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-03 — disposable owned provider probe source
+
+Added RepairCapabilityProbe to existing A05 instrumented method, no additional @Test methods. Synthetic app-owned JPEG fixtures only, original stream SHA-256, canonical path/volume/URI/incarnation/device/inode/size/added timestamp, file inventory and nonselected snapshot assertions. Date probe observes initial/post-EXIF provider state, unchanged scan, distinct temporary mtime scan, exact mtime restoration and second scan; does not force DATE_TAKEN or report an already-correct fixture as positive. Burst probe tests selected in-place DISPLAY_NAME collision suffix and logs actual date preservation; external Gallery NOT_RUN. Native compile/execution NOT_RUN; no permission/production mutation changes. Neither capability is established. No CI or APK dispatch.
+
 ## D24-02 — bounded mutation planning and mandatory adversarial test matrix
 
 Added pure RepairMutationPolicy: recognized burst names only, bounded 100 collision-safe suffix attempts, case-insensitive directory inventory, preserved extension, <=255 UTF-8 bytes, positive nonfuture temporary mtime distinct at scanner-second precision. Extended existing BurstNamesTest and DateRepairTest methods, preserving JUnit inventory. Actual standalone Kotlin/JVM host check: kotlinc /tmp/spc-d24/*.kt -include-runtime -d /tmp/spc-d24/check.jar && java -jar /tmp/spc-d24/check.jar, D24_POLICY_PASS assertions=25. Exact policy 2031 bytes FNV1a a5c06777 SHA256 8b1354e5d56fe5f9ad0c01ab7a7cf38868362a5c9c80a1209294d6d0f0c5d551; unchanged BurstNames 1678 bytes FNV1a 320da90c, both checked against committed content. Initial copied helper mismatch corrected and rerun before recording. This is not Gradle or native evidence. User mandates extensive edge/chained logic/usage/file-integrity tests after both additions; matrix in PLAN. No production mutation or Android test run. Both blockers and PENDING directives remain. Next controlled native capability experiments, then production consent/journal/recovery from proven methods. No CI or APK dispatch; explicit hold.

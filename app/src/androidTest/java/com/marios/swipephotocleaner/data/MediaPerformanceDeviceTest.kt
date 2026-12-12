@@ -182,6 +182,7 @@ class MediaPerformanceDeviceTest {
             val dateUri = create(49, 96, 96, false)
             dateFixture = dateUri
             verifyDateRepairProviderFixture(context, dateUri, catalog, ::digest)
+            RepairCapabilityProbe(context).run()
         } finally {
             db.close()
             // Never delete foreign/user media; only URIs created by this test.
