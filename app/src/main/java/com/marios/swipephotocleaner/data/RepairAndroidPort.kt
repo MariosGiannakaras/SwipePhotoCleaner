@@ -10,9 +10,12 @@ import com.marios.swipephotocleaner.core.RepairExecutionPort
 import com.marios.swipephotocleaner.core.RepairFileEvidence
 import com.marios.swipephotocleaner.core.RepairRecoveryPlan
 import com.marios.swipephotocleaner.core.RepairSnapshot
+import com.marios.swipephotocleaner.core.RepairObservation
+import com.marios.swipephotocleaner.core.observeRepair
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -31,7 +34,8 @@ internal class RepairAndroidPort(
     private val owner: String,
     private val plan: RepairRecoveryPlan,
     private val consentLive: () -> Boolean,
-    private val writeMtime: (suspend (RepairFileEvidence, Long) -> Boolean)? = null
+    private val writeMtime: (suspend (RepairFileEvidence, Long) -> Boolean)? = null,
+    private val reindexMetadata: RepairReindexMetadata? = null
 ) : RepairExecutionPort {
     private val id = UUID.randomUUID().toString()
     private val uri = Uri.parse(plan.before.uri)
@@ -44,11 +48,18 @@ internal class RepairAndroidPort(
             mediaReadAccess(context, MediaKind.PHOTO) == MediaAccess.FULL &&
             context.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED &&
-            (plan.targetName != null || writeMtime != null) &&
+            (if (plan.providerReindex) reindexMetadata?.let { it.uri == plan.before.uri && it.valid() } == true
+             else plan.targetName != null || writeMtime != null) &&
             !dao.hasDateRefreshConflict(plan.before.uri, plan.before.rowId, plan.before.volume)
 
-    override suspend fun snapshot(): RepairSnapshot? =
-        inventory.snapshot(uri, plan.before, protectBurstPeers = plan.targetName != null)
+    override suspend fun snapshot(): RepairSnapshot? {
+        if (plan.providerReindex && (reindexMetadata == null ||
+            RepairReindexMetadata.read(context, uri) != reindexMetadata)) return null
+        val observed = inventory.snapshot(uri, plan.before, protectBurstPeers = plan.targetName != null)
+            ?: return null
+        if (plan.providerReindex && RepairReindexMetadata.read(context, uri) != reindexMetadata) return null
+        return observed
+    }
 
     override suspend fun prepare(): Boolean {
         if (prepared || !authorized()) return false
@@ -79,7 +90,7 @@ internal class RepairAndroidPort(
                 plan.before.mtimeMs -> "RESTORE_INTENT"
                 else -> return@withContext false
             }
-            if (plan.targetName != null || !exactIntent(expected, stage)) return@withContext false
+            if (plan.providerReindex || plan.targetName != null || !exactIntent(expected, stage)) return@withContext false
             writer(expected, millis)
         }
 
@@ -97,6 +108,28 @@ internal class RepairAndroidPort(
             }, null, null) == 1
         }
 
+    /** Single already-published row update. Keep the durable intent on
+     * failure, exception, cancellation or any uncertain readback. Never
+     * switch to timestamp mutation or retry. This is opt-in diagnostics only. */
+    override suspend fun reindex(expected: RepairFileEvidence): Boolean =
+        withContext(Dispatchers.IO) {
+            if (!plan.providerReindex || expected != plan.before ||
+                !exactIntent(expected, "REINDEX_INTENT")) return@withContext false
+            val before = snapshot() ?: return@withContext false
+            if (before.file != expected || !authorized()) return@withContext false
+            currentCoroutineContext().ensureActive()
+            val count = resolver.update(uri, ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }, null, null)
+            val immediate = snapshot()
+            delay(1_500)
+            val settled = snapshot()
+            count == 1 && immediate != null && immediate == settled &&
+                immediate.inventory == before.inventory &&
+                observeRepair(plan, immediate.file, scannerMayBeOutstanding = false) ==
+                    RepairObservation.INTENDED_STATE_OBSERVED && authorized()
+        }
+
     override suspend fun scan(expected: RepairFileEvidence): Boolean =
         withContext(Dispatchers.IO) {
             val stage = when (expected.mtimeMs) {
@@ -104,7 +137,7 @@ internal class RepairAndroidPort(
                 plan.before.mtimeMs -> "RESTORE_SCAN_INTENT"
                 else -> return@withContext false
             }
-            if (plan.targetName != null || !exactIntent(expected, stage)) return@withContext false
+            if (plan.providerReindex || plan.targetName != null || !exactIntent(expected, stage)) return@withContext false
             val callback = withTimeoutOrNull(20_000L) {
                 suspendCancellableCoroutine<Pair<String?, Uri?>?> { continuation ->
                     if (!continuation.isActive) return@suspendCancellableCoroutine

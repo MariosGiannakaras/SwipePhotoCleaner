@@ -24,11 +24,14 @@ import kotlinx.coroutines.sync.withLock
  * persistent grant. Missing original time or unsupported peers fail closed. */
 internal data class RepairReview(
     val photo: GalleryPhoto, val snapshot: RepairSnapshot,
-    val plan: RepairRecoveryPlan, val dateZone: ZoneId? = null
+    val plan: RepairRecoveryPlan, val dateZone: ZoneId? = null,
+    val reindexMetadata: RepairReindexMetadata? = null
 ) {
     fun valid(): Boolean = plan.valid() && plan.before == snapshot.file &&
         snapshot.file.matchesReviewed(photo) && snapshot.inventory.expectedAfter(plan) != null &&
-        ((plan.targetName == null) == (dateZone != null))
+        ((plan.targetName == null) == (dateZone != null)) &&
+        (if (plan.providerReindex) reindexMetadata?.let { it.uri == plan.before.uri && it.valid() } == true
+        else reindexMetadata == null)
 }
 
 internal class RepairConsentRequest internal constructor(
@@ -43,6 +46,7 @@ internal class RepairConsentRequest internal constructor(
 internal class RepairConsentCoordinator(
     private val context: Context,
     private val dao: OrganizerDao,
+    private val providerReindexEnabled: Boolean = false,
     private val timestampWriter: (suspend (RepairFileEvidence, Long) -> Boolean)? = null
 ) {
     private val reader = RepairInventoryReader(context)
@@ -54,10 +58,13 @@ internal class RepairConsentCoordinator(
             zone != ZoneId.systemDefault()) return null
         val snapshot = reader.snapshot(row.photo.uri) ?: return null
         val file = snapshot.file
-        val mtime = RepairMutationPolicy.temporaryScanMtime(file.mtimeMs, file.modifiedMs,
-            System.currentTimeMillis()) ?: return null
+        val reindexMetadata = if (providerReindexEnabled)
+            RepairReindexMetadata.read(context, row.photo.uri) ?: return null else null
+        val mtime = if (providerReindexEnabled) null else
+            RepairMutationPolicy.temporaryScanMtime(file.mtimeMs, file.modifiedMs,
+                System.currentTimeMillis()) ?: return null
         val review = RepairReview(row.photo, snapshot,
-            RepairRecoveryPlan(file, targetCaptureMs = expected, temporaryMtimeMs = mtime), zone)
+            RepairRecoveryPlan(file, targetCaptureMs = expected, temporaryMtimeMs = mtime), zone, reindexMetadata)
         return review.takeIf { it.valid() && freshReview(it) }
     }
 
@@ -94,15 +101,20 @@ internal class RepairConsentCoordinator(
                 RepairMutationPolicy.ungroupName(review.photo.name, review.snapshot.inventory.diskNames +
                     review.snapshot.inventory.indexedNames.values) != review.plan.targetName) return false
         }
+        if (review.plan.providerReindex && (!providerReindexEnabled ||
+            RepairReindexMetadata.read(context, review.photo.uri) != review.reindexMetadata)) return false
         return reader.snapshot(review.photo.uri, review.plan.before,
-            protectBurstPeers = review.plan.targetName != null) == review.snapshot
+            protectBurstPeers = review.plan.targetName != null) == review.snapshot &&
+            (!review.plan.providerReindex ||
+                RepairReindexMetadata.read(context, review.photo.uri) == review.reindexMetadata)
     }
 
     /** Caller must have explicitly confirmed this exact review. Reserve before
      * returning the OS request, never authorize from the request itself. */
     suspend fun request(review: RepairReview, stillReviewed: () -> Boolean): RepairConsentRequest? =
         MediaBatchRuntime.queueLock.withLock {
-            if (pending != null || (review.dateZone != null && timestampWriter == null) ||
+            if (pending != null || (review.plan.providerReindex && !providerReindexEnabled) ||
+                (review.dateZone != null && !review.plan.providerReindex && timestampWriter == null) ||
                 !stillReviewed()) return@withLock null
             val owner = MediaBatchRuntime.reserveIndexRefresh() ?: return@withLock null
             try {
@@ -136,7 +148,8 @@ internal class RepairConsentCoordinator(
                     !hasWriteGrant(review) || !freshReview(review) ||
                     !stillReviewed() || !hasWriteGrant(review)) return@withLock result
                 val port = RepairAndroidPort(context, dao, request.owner, review.plan,
-                    consentLive = { hasWriteGrant(review) }, writeMtime = timestampWriter)
+                    consentLive = { hasWriteGrant(review) }, writeMtime = timestampWriter,
+                    reindexMetadata = review.reindexMetadata.takeIf { providerReindexEnabled })
                 result = executeRepairPlan(review.plan, review.snapshot, port)
                 result
             } catch (cancelled: CancellationException) {
