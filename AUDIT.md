@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-15 — exact dependency diagnostic dispatch
+
+Verified main b2ed6868a2d52853962bf585660d849e858b2dc5, comparison with #4 two ahead/zero behind, only repair-probe.yml (four insertions) plus AUDIT/STATUS; exact new preflight read back. Nonforce fast-forward ci-d24-probe from b3237738b1d99254de1ed3fa357dd4108d4ddded to b2ed6868a2d52853962bf585660d849e858b2dc5; ref readback and push run 48996314697 (#5) IN_PROGRESS verified. No new compile, configuration or native result yet. No duplicate retry, integrated CI or release dispatch. Both capabilities remain blocking; inspect actual preflight and independent native logs before production enablement.
+
 ## D24-14 — #4 configuration failure and isolated dependency diagnostic
 
 [Actual probe #4](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/48993360659), job 150692759136, exact b3237738b1d99254de1ed3fa357dd4108d4ddded terminal FAILURE. SDK install succeeded; `tools/prepare-protobuf.sh` attempt 1 failed in root build.gradle.kts line 1 before its task ran: UnknownPluginException for `org.jetbrains.kotlin.plugin.compose:org.jetbrains.kotlin.plugin.compose.gradle.plugin:2.4.21` across Google, Maven Central and Gradle Plugin Portal. The script correctly refused retry (no eligible transient protobuf artifact GET); emulator, debug compilation and both native methods NOT_RUN. No evidence of a source defect or permanent removal: #3 job 150686817874 actually completed protobuf task and debug build with identical build configuration; #3→main only diagnostic Kotlin and documentation changed. [Official plugin listing](https://plugins.gradle.org/plugin/org.jetbrains.kotlin.plugin.compose/2.4.21) confirms exact version published 2026-10-08, not artifact reachability from the runner. Local bounded curl GET checks for both Maven Central and Plugin Portal marker POMs failed DNS (curl exit 6), and no local Gradle/adb. Root cause beyond plugin resolution remains unverified.
