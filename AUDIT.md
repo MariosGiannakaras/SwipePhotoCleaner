@@ -1,12 +1,16 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-WHOLE_APP_REAUDIT: VERIFIED
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: cedc187ebc615e76593ec8bc783082cd99248b0e
+AUDIT_STATUS: PENDING
+WHOLE_APP_REAUDIT: PENDING
+OPEN_BLOCKING_FINDINGS: 2
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+AUDITED_SOURCE_COMMIT: PENDING
+
+## D24-01 — explicit release hold and two required active capabilities (2026-12-12)
+
+User explicitly stops final APK creation and requires actual Date Repair and physical Burst Ungroup before final delivery. Build APK #23 (48966345755) was already terminal SUCCESS when inspected, including signed install/upgrade and publication. Release v0.1.19 id 479405160, tag exact 88a1d7212913eb7a3b5207ae391e150bb753570b, APK digest sha256:d0964a5fc5402fc86fcbcb3e33d23bed7497336630ca087333d74c1a918c4edc, published 2026-12-12T11:14:34Z. This is historical supported-scope release, not fulfillment of the new final requirement. No deletion, relabeling or replacement of existing tag/assets. Reopen two blocking feature families D24-DATE and D24-BURST. PENDING mechanical gate now; explicit hold supersedes standing authorization until actual supported positive evidence and user lift. No production source changed yet. No signed APK dispatch. Current first milestone M03 (required implementations incomplete); M04 also reopened because new physical mutations require consent/recovery implementation. M05–12 pending for new candidate. Prior #255 and #23 evidence retained, not new-scope evidence.
 
 ## D23-46 — independent Phase 3 whole-app closure and M09/M10 sign-off (v0.1.19)
 

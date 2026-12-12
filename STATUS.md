@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-12 D24 checkpoint 01 — explicit final-release hold, 2/12, Phase 1/4.** User requires real Date Repair and external Gallery Burst Ungroup before final APK; prior Build APK #23 already completed SUCCESS and published v0.1.19 before current inspection. Existing release remains historical; do not delete, overwrite or distribute as final. Two new blocking capability families; M03/M04 reopened, M05–12 pending. Audit directives reset; no new signed release until hold lifted and full gates pass. First implement bounded positive native experiments for date refresh and exact in-place burst rename, then consent/journal/recovery and supported production features. Physical Samsung verification remains required. User action: None required at this stage.
+
 **ACTIVE — 2026-12-12 D23 checkpoint 46 — Phase 3 PASS, 10/12.** Independent entire-app post-#255 audit completed: 75 Kotlin owners, 18 resource XML, manifest, 3 license/notice assets, relevant build/release owners; current source/readiness/consent/Review/Sort/Home/Settings/preview/scan and chained failure matrix recorded in AUDIT.md. Exact #255 five lanes SUCCESS, 218 JVM + 74 native, nine recovery stages, 278/278 prior actually inspected proxies and 48 matched viewport cases with zero smaller fitted images. Four D23 blocking families reconciled, no confirmed open blocker in supported scope. Audit directives PASS/VERIFIED, exact source cedc187ebc615e76593ec8bc783082cd99248b0e. V237-01 remains bounded accepted LOW, not contrast PASS; physical Samsung/TalkBack, positive Date Repair and physical Burst Ungroup unverified/unsupported. M09/M10 complete, Phase 4/4 active; M11 first unfinished. Fresh actual distributed v0.1.18 baseline API metadata matches pinned checksum; v0.1.19 tag absent. Next deliberate exact audited main release advance, actual gate/signed build/install/upgrade/publish checks. No APK yet, no new runtime execution. User action: None required.
 
 **ACTIVE — 2026-12-12 D23 checkpoint 45 — independent Phase 3 audit slice 7, 8/12.** Fresh full exact #255 source review of gesture/calendar, MediaCatalog, configuration parser/SAF transfer, storage accounting/header, ordinary/trash notification presentation, shared Review/Sort/Workflow/Gallery presentation, folder picker/tree, pair geometry and compact controls. No new confirmed blocker in slice. M09 first unfinished; next remaining Screens.kt owners, PairReorder, MainActivity integration/launch, theme/motion/resources and release checks, then causal matrix. No new runtime execution, CI or signed APK. Phase 3 directives PENDING. User action: None required.
@@ -1423,14 +1425,14 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | --- | --- | --- | --- |
 | M01 | 1/4 | Approved product and repository workflow instructions | [x] |
 | M02 | 1/4 | Android/Compose module and entry point committed | [x] |
-| M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
-| M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
-| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
-| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
+| M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [ ] |
+| M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [ ] |
+| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [ ] |
+| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
 | M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
