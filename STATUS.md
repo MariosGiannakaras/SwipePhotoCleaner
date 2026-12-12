@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-12 D23 checkpoint 38 — #255 full visual gate complete, Phase 3/4, 8/12.** All 278/278 actual log images individually visually reviewed: 182 primary/supplemental + 96 viewport (48 baseline/candidate pairs). No new confirmed blocking visual regression; all 48 measured viewport cases increase stage height, zero fitted-pixel decreases. V237-01 remains measured LOW within previously accepted native transient scope, not contrast PASS. M07/M08 complete. M09 first unfinished: fresh independent whole-app adversarial audit at exact tested source, then M10 and release gates. No APK, no new CI. User action: None required.
+
 **ACTIVE — 2026-12-12 D23 checkpoint 37 — #255 primary visual review, Phase 2/4, 6/12.** Individually viewed all 182 actual WebP blocks from current Motion 18, Recovery 7, Connected 89 and Extra 68. No new confirmed stable-screen blocker at proxy resolution. Date Repair preview-only, notification endpoints 20/20, both real swipe directions and actual launch settled endpoints reviewed. V237-01 remains measured LOW but within previously accepted native transient scope; no contrast PASS. Actual Viewport 96 images still require visual review despite 48/48 measured PASS. M07 first unfinished, then Phase 3 fresh whole-app re-audit. No APK. User action: None required.
 
 **ACTIVE — 2026-12-12 D23 checkpoint 36 — #255 integrated technical gate PASS, Phase 2/4, 6/12.** Exact `cedc187ebc615e76593ec8bc783082cd99248b0e`, [#255](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/48886156384): all five jobs terminal SUCCESS, compile/lint, 218 JVM + 42+31+1 native = 292/292, zero failures/errors/skips/missing/unexpected/duplicates, nine recovery stages, independent cold launch and motion calibration/connected/screenshots PASS. Viewport actual 48 matched rows/96 captures; +28–30 px in all, fitted pixels increased 14/equal 34/none reduced. Cold launch same PID 4946, actual unchanged total 6228115456 bytes, available 5011181568→4830806016 (−180375552 bytes), matching labels 5.0/1.2→4.8/1.4 GB; actual full pixel bands and toolbar match PASS, no tolerance increase. Launch navigation contrast diagnostic LOW: six frames below 3, seven below 4.5, worst 1.0609, settled native 5.5509; preserve actual residual and prior decision scope, no new visual sign-off. Main delta since tested source documentation only. M05/M06 complete, M07 first unfinished; reconcile full current image inventory and independently inspect actual captures before Phase 3 fresh whole-app re-audit. No signed APK. User action: None required.
@@ -1409,8 +1411,8 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
 | M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
 | M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
 | M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
 | M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
@@ -1420,7 +1422,7 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
-- **Current checkpoint (D23):** #255 exact-source five-lane technical gate PASS (D23-36). M07 first unfinished: inspect actual visual evidence for all six screens and required states, reconcile current contrast residual with prior accepted scope, then independent whole-app re-audit. No signed APK before fresh Phase 3 audit PASS.
+- **Current checkpoint (D23):** #255 integrated technical gate and 278/278 visual review complete (D23-38). M09 first unfinished: fresh independent whole-app adversarial source audit and chained use-case matrix, then reconcile M10 and release gates. No signed APK before fresh Phase 3 audit PASS.
 
 - **Current next checkpoint (D247-01):** Finish scoped receipt correction and focused regression checks, deliberate exact integrated CI, then current visual/independent audit reconciliation. No APK before PASS.
 
