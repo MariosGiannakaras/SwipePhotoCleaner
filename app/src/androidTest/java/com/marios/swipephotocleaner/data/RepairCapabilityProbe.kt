@@ -7,6 +7,8 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.provider.MediaStore
 import android.system.Os
+import android.system.OsConstants
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import com.marios.swipephotocleaner.core.RepairMutationPolicy
@@ -30,15 +32,26 @@ internal class RepairCapabilityProbe(private val context: Context) {
 
     private data class Snapshot(
         val id: Long, val volume: String, val folder: String, val name: String,
-        val path: String, val size: Long, val addedGeneration: Long,
+        val path: String, val size: Long, val indexedSize: Long?, val addedGeneration: Long,
         val added: Long?, val capture: Long?, val modified: Long?,
         val generation: Long?, val version: String,
         val device: Long, val inode: Long, val mtime: Long, val sha: String
     )
 
-    suspend fun run() {
+    suspend fun run(mode: String = "both") {
+        require(mode in setOf("both", "date", "burst"))
         try {
-            val date = create("date_probe.jpg")
+            if (mode != "burst") probeDate()
+            if (mode != "date") probeBurst()
+        } finally {
+            // A timed-out scan is not cancelled by coroutine cancellation.
+            // Leave all owned fixtures to disposable emulator teardown in that case.
+            if (!scannerOutstanding) owned.forEach { resolver.delete(it, null, null) }
+        }
+    }
+
+    private suspend fun probeDate() {
+            val date = create("date_probe.jpg", originalDate = true, captureDate = "2021:07:01 22:30:00")
             val initial = settled(date)
             // Construct a genuine original date in an owned synthetic fixture.
             // Providers may eagerly refresh this write; never force DATE_TAKEN.
@@ -50,10 +63,28 @@ internal class RepairCapabilityProbe(private val context: Context) {
                     saveAttributes()
                 }
             }
-            val baseline = settled(date)
-            Log.i(TAG, "DATE_FIXTURE initial=${initial.capture} postExif=${baseline.capture} expected=$EXPECTED")
+            // A stale SIZE is an observable index discrepancy, not an unsafe physical
+            // identity. Permit it only for this known synthetic fixture before scan.
+            val baseline = settled(date, allowStaleSize = true)
+            assertEquals(initial.id, baseline.id)
+            assertEquals(initial.addedGeneration, baseline.addedGeneration)
+            assertEquals(initial.version, baseline.version)
+            assertEquals(initial.path, baseline.path)
+            assertEquals(initial.device, baseline.device)
+            assertEquals(initial.inode, baseline.inode)
+            assertNotEquals(initial.sha, baseline.sha)
+            requireNotNull(resolver.openFileDescriptor(date, "r")).use {
+                val exif = ExifInterface(it.fileDescriptor)
+                assertEquals("2020:07:01 22:30:00", exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
+                assertEquals("+00:00", exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL))
+                assertEquals("125", exif.getAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL))
+            }
+            Log.i(TAG, "DATE_FIXTURE initial=${initial.capture} postExif=${baseline.capture} expected=$EXPECTED " +
+                "initial_size=${initial.size} indexed_size=${baseline.indexedSize} physical_size=${baseline.size}")
             characterizeDate(date, baseline)
+    }
 
+    private suspend fun probeBurst() {
             val first = create("20200701_223000_001.jpg", android.graphics.Color.RED, true)
             val retained = create("20200701_223000_002.jpg", android.graphics.Color.GREEN, true)
             val collision = create("20200701_223000_001_saved.jpg", android.graphics.Color.BLUE, true)
@@ -83,14 +114,10 @@ internal class RepairCapabilityProbe(private val context: Context) {
                 "modified_before=${before.modified} modified_after=${renamed.modified} " +
                 "mtime_before=${before.mtime} mtime_after=${renamed.mtime} " +
                 "sha_before=${before.sha} sha_after=${renamed.sha} inventory=${inventory.size} external_gallery=NOT_RUN")
-        } finally {
-            // A timed-out scan is not cancelled by coroutine cancellation.
-            // Leave all owned fixtures to disposable emulator teardown in that case.
-            if (!scannerOutstanding) owned.forEach { resolver.delete(it, null, null) }
-        }
     }
 
-    private fun create(name: String, color: Int = android.graphics.Color.BLUE, originalDate: Boolean = false): Uri {
+    private fun create(name: String, color: Int = android.graphics.Color.BLUE, originalDate: Boolean = false,
+        captureDate: String = "2020:07:01 22:30:00"): Uri {
         val uri = requireNotNull(resolver.insert(collection, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
@@ -108,7 +135,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
         if (originalDate) {
             requireNotNull(resolver.openFileDescriptor(uri, "rw")).use {
                 ExifInterface(it.fileDescriptor).apply {
-                    setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2020:07:01 22:30:00")
+                    setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, captureDate)
                     setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, "+00:00")
                     setAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, "125")
                     saveAttributes()
@@ -153,37 +180,60 @@ internal class RepairCapabilityProbe(private val context: Context) {
                 file.name == c.getString(3) && path.endsWith("/" + folder + file.name))
             check(n(11) == 0L && n(12) == 0L)
             val stat = Os.stat(path)
+            val indexedSize = n(5)
+            val mtime = file.lastModified()
+            check(OsConstants.S_ISREG(stat.st_mode) && stat.st_ino > 0 && stat.st_size > 0 && mtime > 0) {
+                "Invalid physical identity: inode=${stat.st_ino} size=${stat.st_size} mtime=$mtime"
+            }
             val md = MessageDigest.getInstance("SHA-256")
-            requireNotNull(resolver.openInputStream(MediaStore.setRequireOriginal(uri))).use { input ->
+            var countBytes = 0L
+            val descriptor = requireNotNull(resolver.openFileDescriptor(MediaStore.setRequireOriginal(uri), "r"))
+            ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
+                val fdStat = Os.fstat(descriptor.fileDescriptor)
+                check(fdStat.st_dev == stat.st_dev && fdStat.st_ino == stat.st_ino &&
+                    fdStat.st_size == stat.st_size) {
+                    "Original descriptor differs: path dev/inode/size=${stat.st_dev}/${stat.st_ino}/${stat.st_size} " +
+                        "descriptor=${fdStat.st_dev}/${fdStat.st_ino}/${fdStat.st_size}"
+                }
                 val buffer = ByteArray(8192)
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
+                    countBytes += count
+                    check(countBytes <= stat.st_size)
                     md.update(buffer, 0, count)
                 }
             }
+            val endStat = Os.stat(path)
+            check(countBytes == stat.st_size && endStat.st_dev == stat.st_dev &&
+                endStat.st_ino == stat.st_ino && endStat.st_size == stat.st_size &&
+                endStat.st_mtime == stat.st_mtime && endStat.st_ctime == stat.st_ctime &&
+                file.lastModified() == mtime) { "Physical file changed during read" }
             val sha = md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
             val volume = c.getString(1)
-            val result = Snapshot(c.getLong(0), volume, folder, file.name, path, c.getLong(5),
+            val result = Snapshot(c.getLong(0), volume, folder, file.name, path, stat.st_size, indexedSize,
                 c.getLong(6), n(7), n(8), n(9), n(10), MediaStore.getVersion(context, volume),
-                stat.st_dev, stat.st_ino, file.lastModified(), sha)
-            check(result.size == stat.st_size && result.inode > 0 && result.mtime > 0 && !c.moveToNext())
+                stat.st_dev, stat.st_ino, mtime, sha)
+            check(!c.moveToNext()) { "Multiple provider rows for exact URI" }
             result
         }
     }
 
-    private suspend fun settled(uri: Uri): Snapshot = withTimeout(15_000L) {
-        var previous = snapshot(uri)
+    private suspend fun settled(uri: Uri, allowStaleSize: Boolean = false): Snapshot = withTimeout(15_000L) {
+        var previous: Snapshot? = null
         var stable = android.os.SystemClock.elapsedRealtime()
         while (true) {
-            delay(150)
             val current = snapshot(uri)
+            val coherent = current.indexedSize == current.size
             if (current != previous) {
+                Log.i(TAG, "ROW name=${current.name} indexed_size=${current.indexedSize} physical_size=${current.size} " +
+                    "capture=${current.capture} modified=${current.modified} mtime=${current.mtime} coherent=$coherent")
                 previous = current
                 stable = android.os.SystemClock.elapsedRealtime()
-            } else if (android.os.SystemClock.elapsedRealtime() - stable >= 1500) {
+            } else if ((coherent || allowStaleSize) && android.os.SystemClock.elapsedRealtime() - stable >= 1500) {
                 return@withTimeout current
             }
+            delay(150)
         }
         error("unreachable")
     }
@@ -221,7 +271,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
     private suspend fun characterizeDate(uri: Uri, baseline: Snapshot) {
         assertEquals(baseline, snapshot(uri))
         scan(uri, baseline.path)
-        val unchanged = settled(uri)
+        val unchanged = settled(uri, allowStaleSize = true)
         sameFile(baseline, unchanged)
         assertEquals(baseline.mtime, unchanged.mtime)
         val temporary = requireNotNull(RepairMutationPolicy.temporaryScanMtime(
@@ -242,7 +292,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
             assertEquals(temporary, touched.mtime)
             touchedCapture = touched.capture
             scan(uri, baseline.path)
-            changed = settled(uri)
+            changed = settled(uri, allowStaleSize = true)
             sameFile(baseline, changed)
         } finally {
             // Only restore an unchanged owned file; never race an outstanding scanner.
@@ -252,18 +302,20 @@ internal class RepairCapabilityProbe(private val context: Context) {
                 assertEquals(temporary, current.mtime)
                 assertTrue(file.setLastModified(baseline.mtime))
                 scan(uri, baseline.path)
-                restored = settled(uri)
+                restored = settled(uri, allowStaleSize = true)
                 sameFile(baseline, requireNotNull(restored))
                 assertEquals(baseline.mtime, requireNotNull(restored).mtime)
             }
         }
         val final = requireNotNull(restored)
-        val exact = baseline.capture != EXPECTED && final.capture == EXPECTED
+        val exact = baseline.capture != EXPECTED && final.capture == EXPECTED && final.indexedSize == final.size
         val preserved = final.modified == baseline.modified
         Log.i(TAG, "DATE_PROVIDER_PROBE stale=${baseline.capture != EXPECTED} " +
              "before=${baseline.capture} unchanged_scan=${unchanged.capture} after_mtime_before_scan=$touchedCapture touched_scan=${changed?.capture} " +
             "restored_scan=${final.capture} expected=$EXPECTED exact_correction=$exact " +
-            "indexed_modified_preserved=$preserved bytes_unchanged=true mtime_restored=true " +
+            "indexed_modified_preserved=$preserved indexed_size_coherent=${final.indexedSize == final.size} " +
+            "before_indexed_size=${baseline.indexedSize} final_indexed_size=${final.indexedSize} physical_size=${final.size} " +
+            "bytes_unchanged=true mtime_restored=true " +
             "sha_before=${baseline.sha} sha_after=${final.sha} external_gallery=NOT_RUN")
     }
 
