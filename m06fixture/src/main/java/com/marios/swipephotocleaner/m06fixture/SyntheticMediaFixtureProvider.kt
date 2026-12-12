@@ -7,6 +7,10 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.ExifInterface
 import java.io.File
+import java.io.RandomAccessFile
+import java.time.Instant
+import android.system.Os
+import android.system.OsConstants
 import java.security.MessageDigest
 import java.security.DigestInputStream
 import android.net.Uri
@@ -24,6 +28,7 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         val resolver = requireNotNull(context).contentResolver
         return when (method) {
+            "createRepairFixtures" -> createRepairFixtures(requireNotNull(arg))
             "create" -> {
                 val uri = requireNotNull(resolver.insert(
                     MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
@@ -272,6 +277,102 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
                 Bundle().apply { putInt("deleted", resolver.delete(uri, null, null)) }
             }
             else -> throw IllegalArgumentException("Unsupported synthetic fixture method")
+        }
+    }
+
+
+    /** Fixed nonpersonal D24 JPEG fixtures, created only by this foreign UID.
+     * Caller cannot supply a path, timestamp, payload or arbitrary filename. */
+    private fun createRepairFixtures(mode: String): Bundle {
+        require(mode in setOf("burst", "date"))
+        val resolver = requireNotNull(context).contentResolver
+        val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val folder = "Pictures/SPCD24Foreign_" + System.nanoTime() + "/"
+        val created = arrayListOf<Uri>()
+        fun create(name: String, color: Int, capture: String): Uri {
+            val uri = requireNotNull(resolver.insert(collection, ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }))
+            created += uri
+            val bitmap = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(color)
+                requireNotNull(resolver.openOutputStream(uri, "w")).use {
+                    check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it))
+                }
+            } finally { bitmap.recycle() }
+            requireNotNull(resolver.openFileDescriptor(uri, "rw")).use {
+                ExifInterface(it.fileDescriptor).apply {
+                    setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, capture)
+                    setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, "+00:00")
+                    setAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, "125")
+                    saveAttributes()
+                }
+            }
+            check(resolver.update(uri, ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }, null, null) == 1)
+            return uri
+        }
+        try {
+            if (mode == "burst") {
+                create("20200701_223000_001.jpg", Color.RED, "2020:07:01 22:30:00")
+                create("20200701_223000_002.jpg", Color.GREEN, "2020:07:01 22:30:00")
+                create("20200701_223000_001_saved.jpg", Color.BLUE, "2020:07:01 22:30:00")
+            } else {
+                val uri = create("date_probe.jpg", Color.MAGENTA, "2021:07:01 22:30:00")
+                val stale = Instant.parse("2021-07-01T22:30:00.125Z").toEpochMilli()
+                fun row(): Pair<String, Long> = requireNotNull(resolver.query(uri,
+                    arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.DATE_TAKEN,
+                        MediaStore.MediaColumns.OWNER_PACKAGE_NAME, MediaStore.MediaColumns.RELATIVE_PATH),
+                    null, null, null)).use { cursor ->
+                    check(cursor.moveToFirst() && !cursor.isNull(1))
+                    check(cursor.getString(2) == requireNotNull(context).packageName && cursor.getString(3) == folder)
+                    val result = cursor.getString(0) to cursor.getLong(1)
+                    check(!cursor.moveToNext())
+                    result
+                }
+                val initial = row()
+                check(initial.second == stale)
+                val file = File(initial.first)
+                check(file.isFile && file.canonicalPath == file.path && file.length() in 1L..65536L)
+                val originalMtime = file.lastModified()
+                val original = file.readBytes()
+                val stat = Os.stat(file.path)
+                val old = "2021:07:01 22:30:00".toByteArray(Charsets.US_ASCII)
+                val replacement = "2020:07:01 22:30:00".toByteArray(Charsets.US_ASCII)
+                val range = requireNotNull(ExifInterface(file.path).getAttributeRange(ExifInterface.TAG_DATETIME_ORIGINAL))
+                check(range.size == 2 && range[0] >= 0L && range[1] in old.size.toLong()..(old.size + 1).toLong() &&
+                    range[0] <= original.size - range[1])
+                val offset = range[0].toInt()
+                check(original.copyOfRange(offset, offset + old.size).contentEquals(old))
+                val expected = original.copyOf().also { replacement.copyInto(it, offset) }
+                RandomAccessFile(file, "rw").use { handle ->
+                    val actual = Os.fstat(handle.fd)
+                    check(OsConstants.S_ISREG(actual.st_mode) && actual.st_dev == stat.st_dev &&
+                        actual.st_ino == stat.st_ino && actual.st_size == original.size.toLong())
+                    val readback = ByteArray(original.size)
+                    handle.readFully(readback)
+                    check(readback.contentEquals(original))
+                    handle.seek(range[0])
+                    handle.write(replacement)
+                    handle.fd.sync()
+                    check(handle.length() == original.size.toLong() &&
+                        file.setLastModified(originalMtime) && file.lastModified() == originalMtime)
+                }
+                check(file.readBytes().contentEquals(expected) && file.lastModified() == originalMtime)
+                check(row() == initial) { "Foreign fixture was eagerly indexed; no stale correction established" }
+            }
+            return Bundle().apply {
+                putStringArrayList("uris", ArrayList(created.map(Uri::toString)))
+                putString("folder", folder)
+            }
+        } catch (failure: Exception) {
+            created.forEach { runCatching { resolver.delete(it, null, null) } }
+            throw failure
         }
     }
 
