@@ -29,6 +29,10 @@ jobs:
           cache-read-only: true
       - name: Install Android SDK 37.2 with stable command-line tools
         run: bash tools/install-android-sdk.sh
+      # Diagnose plugin/repository configuration separately from the protobuf task.
+      # No retry or continue-on-error: unresolved configuration blocks the probe.
+      - name: Diagnose pinned Gradle plugin resolution before provisioning
+        run: timeout --signal=TERM --kill-after=30s 6m gradle help --no-daemon --console=plain --info --stacktrace
       - name: Provision security-pinned protobuf runtime (bounded transient download retry)
         run: bash tools/prepare-protobuf.sh
       # Source compilation and lint do not need the Robolectric runtime SDK.
