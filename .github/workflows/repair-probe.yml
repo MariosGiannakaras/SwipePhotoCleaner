@@ -13,6 +13,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   characterize:
+    name: characterize (${{ matrix.scope }})
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [owned, foreign]
+    env:
+      SPC_D24_SCOPE: ${{ matrix.scope }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -131,7 +138,7 @@ jobs:
         # Build on this disposable runner before reserving 4 GiB for the AVD.
         # The connected command can then reuse packaging outputs and report XML
         # within its bounded runtime; never upload or release these debug APKs.
-        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --max-workers=2 --stacktrace
+        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest :m06fixture:assembleDebug --no-daemon --max-workers=2 --stacktrace
       - name: Select emulator CPU count from available host cores
         id: emulator_cpu
         shell: bash
