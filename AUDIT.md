@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-21 — exact reader/journal diagnostic dispatch
+
+Verified main c32d7d5616b012de960639c9cf90843af0b789ce, six ahead/zero behind #5; only scoped repair recovery policy, journal/Room migration, evidence reader, matching tests/host script and AUDIT/STATUS. #5 job terminal; nonforce advance ci-d24-probe from b2ed6868a2d52853962bf585660d849e858b2dc5 to exact source, readback verified. [Run 48999054495](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/48999054495) #6 observed IN_PROGRESS. No new compile/runtime result or integrated CI or release dispatch. Retrieve actual owned JPEG evidence and Room reopen/replay markers before wiring production operations. Both release blockers, separate-UID consent and external Samsung Gallery remain.
+
 ## D24-20 — exact extended host diagnostic gate checks
 
 Actual `bash -n /tmp/d24-recovery/run-d24-repair-probe.sh`, exact 2617-byte script Git blob c68d59e155f92237af7582be2866a8fa240f1f96 matched remote. First local Python-process mock timed out (no pass claimed); equivalent Bash mock and Python subprocess controller then executed 15/15 cases: success plus separate burst/date failed instrumentation, missing/duplicate capability, journal and reader markers. Both isolated traces and single summary emitted in every case; 14 negatives failed closed, only positive returned 0. No Android execution or source test result implied. New exact reader/Room compilation and owned-provider verification pending isolated diagnostic dispatch. No integrated CI or release.
