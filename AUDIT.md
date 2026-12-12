@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-11 — exact mount-view diagnostic dispatch
+
+Verified remote correction 0f5ad29d049c5785cef4c3354fc91d7e12f56583, probe blob e44542f291d57cbe87dc12a0c565fa217e6d6f74. Comparison with #2: two ahead, zero behind, only RepairCapabilityProbe.kt and AUDIT/STATUS. Nonforce advanced ci-d24-probe from 1e0ca6c to corrected SHA; verified remote branch and run 48991479573 IN_PROGRESS. Corrected runtime not yet verified. No integrated CI or release dispatch; both blocking capabilities remain.
+
 ## D24-10 — actual #2 independent failures and mount-view evidence correction
 
 Actual run 48983538841, exact 1e0ca6cdec66df425e722524abc6ecd969d97011, job 150661680014 terminal FAILURE; SDK/debug compilation and install succeeded. Both independent instrumentation invocations failed before capability operations: burst path dev/inode/size 43/106551/921, provider 65030/106551/921; date 43/106562/921 versus 65030/106562/921. D24_DIAGNOSTIC_RESULTS burst_exit=1 date_exit=1 external_samsung=NOT_RUN, no capability markers. Device ID equality across views is disproven in this environment; FUSE/backing-device explanation is plausible but unverified. Correct only synthetic test: direct path and original provider descriptor independently read and hash; retain inode and length equality, regular-file status, per-view stable dev/inode/size/mtime/ctime/mode before/after, exact count and SHA equality, path stability and independent identity continuity across snapshots, EXIF fixture update and rename/mtime operations. Distinct device IDs are recorded, not silently discarded; no production identity check relaxed. Reviewed static source; corrected Android compile/runtime NOT_RUN. No production mutation, permissions, integrated CI or release changes. Both capability blockers remain.
