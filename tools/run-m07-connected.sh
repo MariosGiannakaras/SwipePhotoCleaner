@@ -5,7 +5,7 @@ set -euo pipefail
 lane="${1:?Connected lane required}"
 classes="$(python3 tools/connected_test_plan.py "$lane")"
 trace="$(mktemp)"
-adb logcat -v brief -s SPC_M07_GESTURE:I SPC_A05_PERF:I SPC_DATE_REPAIR_FIXTURE:I SPC_SIMILARITY:I SPC_CONSENT_STATE:I SPC_BATCH_NOTIFICATION:I NotificationService:W AndroidRuntime:E libc:F DEBUG:E > "$trace" 2>&1 &
+adb logcat -v brief -s SPC_M07_GESTURE:I SPC_A05_PERF:I SPC_DATE_REPAIR_FIXTURE:I SPC_D24_PROBE:I SPC_SIMILARITY:I SPC_CONSENT_STATE:I SPC_BATCH_NOTIFICATION:I NotificationService:W AndroidRuntime:E libc:F DEBUG:E > "$trace" 2>&1 &
 log_pid=$!
 motion_pid=""
 motion_dir=""
@@ -56,6 +56,9 @@ cleanup() {
     echo "A05_DATE_REPAIR_FIXTURE_TRACE_BEGIN"
     grep -F "SPC_DATE_REPAIR_FIXTURE" "$trace" | tail -n 40 || true
     echo "A05_DATE_REPAIR_FIXTURE_TRACE_END"
+    echo "D24_REPAIR_PROBE_TRACE_BEGIN"
+    grep -F "SPC_D24_PROBE" "$trace" | tail -n 40 || true
+    echo "D24_REPAIR_PROBE_TRACE_END"
     echo "M07_GESTURE_HOST_TRACE_END"
     rm -f "$trace"
 }

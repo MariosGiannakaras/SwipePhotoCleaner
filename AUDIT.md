@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-04 — isolated diagnostic route and fixture refinement
+
+Distinct burst colors/payloads, original EXIF before publication, actual nullable provider date preserved only if nonnull, exact before/after hashes and date observation immediately after mtime change. A05 probe-only instrumentation argument for the dedicated single-method disposable run; ordinary A05 path unchanged except the new probe at end. Dedicated push-only ci-d24-probe workflow inherits known Android 37 SDK/image setup, assembles ephemeral debug app/test prerequisites without publishing; isolated script validates exact native class/method start and finish, successful instrumentation status, both provider markers, and prints logs even on failure. No full CI/release dispatch, no source capability enablement. Local Android SDK/Gradle/adb unavailable; Android compile and native result NOT_RUN pending isolated run. Actual external Samsung Gallery and separate UID consent remain unverified. Diagnostic success is not a capability PASS.
+
 ## D24-03 — disposable owned provider probe source
 
 Added RepairCapabilityProbe to existing A05 instrumented method, no additional @Test methods. Synthetic app-owned JPEG fixtures only, original stream SHA-256, canonical path/volume/URI/incarnation/device/inode/size/added timestamp, file inventory and nonselected snapshot assertions. Date probe observes initial/post-EXIF provider state, unchanged scan, distinct temporary mtime scan, exact mtime restoration and second scan; does not force DATE_TAKEN or report an already-correct fixture as positive. Burst probe tests selected in-place DISPLAY_NAME collision suffix and logs actual date preservation; external Gallery NOT_RUN. Native compile/execution NOT_RUN; no permission/production mutation changes. Neither capability is established. No CI or APK dispatch.

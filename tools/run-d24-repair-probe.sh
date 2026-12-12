@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Owned synthetic JPEGs only. Run inside a fresh hosted diagnostic emulator.
+set -euo pipefail
+test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
+adb shell getprop ro.build.fingerprint
+app=com.marios.swipephotocleaner
+klass="$app.data.MediaPerformanceDeviceTest"
+method=boundedProviderScanThumbnailAndVerifiedMoveCosts
+installed="$(adb shell pm list packages "$app" | tr -d '\r')"
+test -z "$installed"
+adb install app/build/outputs/apk/debug/app-debug.apk
+adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell pm grant "$app" android.permission.READ_MEDIA_IMAGES
+adb shell pm grant "$app" android.permission.ACCESS_MEDIA_LOCATION
+adb logcat -c
+report="$(mktemp)"
+trace="$(mktemp)"
+cleanup() {
+  adb logcat -d -v brief -s SPC_D24_PROBE:I AndroidRuntime:E > "$trace" 2>&1 || true
+  echo D24_REPAIR_PROBE_TRACE_BEGIN
+  cat "$trace"
+  echo D24_REPAIR_PROBE_TRACE_END
+  rm -f "$report" "$trace"
+}
+trap cleanup EXIT
+timeout --signal=TERM --kill-after=20s 8m adb shell am instrument -w -r \
+  -e class "$klass#$method" -e spcRepairProbeOnly true \
+  "$app.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r' | tee "$report"
+test "$(grep -Fxc "INSTRUMENTATION_STATUS: class=$klass" "$report")" = 2
+test "$(grep -Fxc "INSTRUMENTATION_STATUS: test=$method" "$report")" = 2
+test "$(grep -Fxc 'INSTRUMENTATION_STATUS_CODE: 1' "$report")" = 1
+test "$(grep -Fxc 'INSTRUMENTATION_STATUS_CODE: 0' "$report")" = 1
+test "$(grep -Fxc 'INSTRUMENTATION_CODE: -1' "$report")" = 1
+grep -Fxq 'OK (1 test)' "$report"
+adb logcat -d -v brief -s SPC_D24_PROBE:I > "$trace"
+test "$(grep -c 'DATE_PROVIDER_PROBE ' "$trace")" = 1
+test "$(grep -c 'BURST_PROVIDER_PROBE ' "$trace")" = 1
+echo 'D24_DIAGNOSTIC_EXECUTED: capability conclusions require actual readback; external Samsung Gallery NOT_RUN'

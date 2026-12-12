@@ -54,12 +54,13 @@ internal class RepairCapabilityProbe(private val context: Context) {
             Log.i(TAG, "DATE_FIXTURE initial=${initial.capture} postExif=${baseline.capture} expected=$EXPECTED")
             characterizeDate(date, baseline)
 
-            val first = create("20200701_223000_001.jpg")
-            val retained = create("20200701_223000_002.jpg")
-            val collision = create("20200701_223000_001_saved.jpg")
+            val first = create("20200701_223000_001.jpg", android.graphics.Color.RED, true)
+            val retained = create("20200701_223000_002.jpg", android.graphics.Color.GREEN, true)
+            val collision = create("20200701_223000_001_saved.jpg", android.graphics.Color.BLUE, true)
             val before = settled(first)
             val neighbor = settled(retained)
             val occupied = settled(collision)
+            check(setOf(before.sha, neighbor.sha, occupied.sha).size == 3)
             val inventory = names()
             val target = requireNotNull(RepairMutationPolicy.ungroupName(before.name, inventory.values))
             assertEquals("20200701_223000_001_saved_2.jpg", target)
@@ -75,12 +76,13 @@ internal class RepairCapabilityProbe(private val context: Context) {
             assertEquals(neighbor, snapshot(retained))
             assertEquals(occupied, snapshot(collision))
             assertEquals(inventory + (first to target), names())
-            val datesPreserved = before.capture == renamed.capture &&
+            val datesPreserved = before.capture != null && before.capture == renamed.capture &&
                 before.modified == renamed.modified && before.mtime == renamed.mtime
             Log.i(TAG, "BURST_PROVIDER_PROBE renamed=true bytes_unchanged=true dates_preserved=$datesPreserved " +
                 "capture_before=${before.capture} capture_after=${renamed.capture} " +
                 "modified_before=${before.modified} modified_after=${renamed.modified} " +
-                "mtime_before=${before.mtime} mtime_after=${renamed.mtime} external_gallery=NOT_RUN")
+                "mtime_before=${before.mtime} mtime_after=${renamed.mtime} " +
+                "sha_before=${before.sha} sha_after=${renamed.sha} inventory=${inventory.size} external_gallery=NOT_RUN")
         } finally {
             // A timed-out scan is not cancelled by coroutine cancellation.
             // Leave all owned fixtures to disposable emulator teardown in that case.
@@ -88,7 +90,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
         }
     }
 
-    private fun create(name: String): Uri {
+    private fun create(name: String, color: Int = android.graphics.Color.BLUE, originalDate: Boolean = false): Uri {
         val uri = requireNotNull(resolver.insert(collection, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
@@ -98,11 +100,21 @@ internal class RepairCapabilityProbe(private val context: Context) {
         owned += uri
         val image = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
         try {
-            image.eraseColor(android.graphics.Color.BLUE)
+            image.eraseColor(color)
             requireNotNull(resolver.openOutputStream(uri, "w")).use {
                 check(image.compress(Bitmap.CompressFormat.JPEG, 90, it))
             }
         } finally { image.recycle() }
+        if (originalDate) {
+            requireNotNull(resolver.openFileDescriptor(uri, "rw")).use {
+                ExifInterface(it.fileDescriptor).apply {
+                    setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2020:07:01 22:30:00")
+                    setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, "+00:00")
+                    setAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, "125")
+                    saveAttributes()
+                }
+            }
+        }
         check(resolver.update(uri, ContentValues().apply {
             put(MediaStore.MediaColumns.IS_PENDING, 0)
         }, null, null) == 1)
@@ -223,10 +235,12 @@ internal class RepairCapabilityProbe(private val context: Context) {
             return
         }
         var changed: Snapshot? = null
+        var touchedCapture: Long? = null
         try {
             val touched = snapshot(uri)
             sameFile(baseline, touched)
             assertEquals(temporary, touched.mtime)
+            touchedCapture = touched.capture
             scan(uri, baseline.path)
             changed = settled(uri)
             sameFile(baseline, changed)
@@ -247,9 +261,10 @@ internal class RepairCapabilityProbe(private val context: Context) {
         val exact = baseline.capture != EXPECTED && final.capture == EXPECTED
         val preserved = final.modified == baseline.modified
         Log.i(TAG, "DATE_PROVIDER_PROBE stale=${baseline.capture != EXPECTED} " +
-            "before=${baseline.capture} unchanged_scan=${unchanged.capture} touched_scan=${changed?.capture} " +
+             "before=${baseline.capture} unchanged_scan=${unchanged.capture} after_mtime_before_scan=$touchedCapture touched_scan=${changed?.capture} " +
             "restored_scan=${final.capture} expected=$EXPECTED exact_correction=$exact " +
-            "indexed_modified_preserved=$preserved bytes_unchanged=true mtime_restored=true external_gallery=NOT_RUN")
+            "indexed_modified_preserved=$preserved bytes_unchanged=true mtime_restored=true " +
+            "sha_before=${baseline.sha} sha_after=${final.sha} external_gallery=NOT_RUN")
     }
 
     private companion object {

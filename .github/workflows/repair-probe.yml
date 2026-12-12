@@ -1,0 +1,158 @@
+name: D24 repair capability probe
+
+# Isolated diagnostic only. No ordinary main/PR trigger, release signing,
+# publication, uploaded APK or replacement for integrated release evidence.
+on:
+  push:
+    branches:
+      - ci-d24-probe
+permissions:
+  contents: read
+concurrency:
+  group: d24-repair-probe
+  cancel-in-progress: false
+jobs:
+  characterize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+          # Only the primary lane provisions the JVM SDK; retain its Gradle
+          # dependency cache on the deliberately advanced validation branch.
+          cache-read-only: true
+      - name: Install Android SDK 37.2 with stable command-line tools
+        run: bash tools/install-android-sdk.sh
+      - name: Provision security-pinned protobuf runtime (bounded transient download retry)
+        run: bash tools/prepare-protobuf.sh
+      # Source compilation and lint do not need the Robolectric runtime SDK.
+      # Keep their evidence independently visible if Maven Central is unavailable.
+      - name: Enable hardware-accelerated Android emulator
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Reclaim disposable runner disk space for Android 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          # API 37.2 requires a 7.2 GiB AVD userdata partition in addition
+          # to its installed image. The previous runner had only 2.6 GiB free.
+          # Only the GitHub-hosted, disposable VM may be cleaned.
+          if [[ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
+            echo "::error::Refusing to remove preinstalled tools on a non-hosted runner"
+            exit 1
+          fi
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Disk before removing unused preinstalled toolchains:"
+          df -h "$HOME" "$sdk_root"
+          # Neither application module builds native code or needs .NET,
+          # Haskell or Boost. Preserve Gradle, Java, Android platforms,
+          # build-tools, cmdline-tools, emulator and platform-tools.
+          for path in /usr/share/dotnet /opt/ghc /usr/local/share/boost "$sdk_root/ndk"; do
+            if [[ -d "$path" ]]; then
+              echo "Reclaiming unused hosted runner toolchain: $path"
+              sudo rm -rf -- "$path"
+            fi
+          done
+          echo "Disk after cleanup (before image installation):"
+          df -h "$HOME" "$sdk_root"
+      - name: Resolve available stable Android 17 system image with modern SDK tools
+        id: android17_image
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          trap 'echo "::error::Android 17 resolver exited at line $LINENO (status $?)"' ERR
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          # Same absolute SDK discovery that succeeded in the SDK 35 step.
+          # Hosted setup does not guarantee sdkmanager is already on PATH.
+          sdkmanager_bin="$(find "$sdk_root/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
+          if [[ -z "$sdkmanager_bin" || ! -x "$sdkmanager_bin" ]]; then
+            echo "::error::No executable sdkmanager under $sdk_root/cmdline-tools"
+            exit 1
+          fi
+          echo "Android 17 resolver: using $sdkmanager_bin"
+          sdk_version() {
+            local raw parsed
+            raw="$("$1" --sdk_root="$sdk_root" --version)" || return 1
+            parsed="$(printf '%s\n' "$raw" | awk '{ gsub(/^[[:space:]]+|[[:space:]]+$/, "", $0); if ($0 ~ /^[0-9]+(\.[0-9]+)*$/) v=$0 } END { print v }')"
+            if [[ -z "$parsed" ]]; then
+              echo "::error::Unrecognized sdkmanager version: $raw" >&2
+              return 1
+            fi
+            printf '%s\n' "$parsed"
+          }
+          version="$(sdk_version "$sdkmanager_bin")"
+          echo "Android 17 resolver: installed tools $version"
+          # Major.Minor API packages require modern avdmanager, not hosted 12.x.
+          if (( ${version%%.*} < 22 )); then
+            echo "Android 17 resolver: installing command-line tools 22.0"
+            "$sdkmanager_bin" --sdk_root="$sdk_root" --install "cmdline-tools;22.0" --channel=0
+            sdkmanager_bin="$sdk_root/cmdline-tools/22.0/bin/sdkmanager"
+          fi
+          tool_bin="$(dirname "$sdkmanager_bin")"
+          if [[ ! -x "$sdkmanager_bin" || ! -x "$tool_bin/avdmanager" ]]; then
+            echo "::error::SDK tools missing after resolver setup: $tool_bin"
+            exit 1
+          fi
+          version="$(sdk_version "$sdkmanager_bin")"
+          if (( ${version%%.*} < 22 )); then
+            echo "::error::Expected SDK tools 22 or newer; got $version"
+            exit 1
+          fi
+          echo "Android 17 resolver: modern tools $version at $tool_bin"
+          export PATH="$tool_bin:$PATH"
+          printf '%s\n' "$tool_bin" >> "$GITHUB_PATH"
+          echo "Android 17 resolver: querying stable SDK catalog"
+          # sdkmanager publishes separate major.minor runtime image identifiers;
+          # do not force the runner to install a nonexistent android-37 platform.
+          "$sdkmanager_bin" --sdk_root="$sdk_root" --list --channel=0 > "$RUNNER_TEMP/spc-sdk-packages.txt"
+          package="$(awk -F '|' '{ p=$1; gsub(/^[[:space:]]+|[[:space:]]+$/, "", p); if (p ~ /^system-images;android-37(\.[0-9]+)?;google_apis(_ps16k)?;x86_64$/) print p }' "$RUNNER_TEMP/spc-sdk-packages.txt" | sort -Vu | tail -n 1)"
+          if [[ -z "$package" ]]; then
+            echo "::error::No stable Android 17 x86_64 Google APIs system image is available"
+            grep -E 'system-images;android-37([.]|;)' "$RUNNER_TEMP/spc-sdk-packages.txt" || true
+            exit 1
+          fi
+          IFS=';' read -r _ api_package target _arch <<< "$package"
+          printf 'api=%s\ntarget=%s\npackage=%s\n' "${api_package#android-}" "$target" "$package" >> "$GITHUB_OUTPUT"
+          echo "Selected Android 17 image: $package"
+      - name: Prepare ephemeral debug app, instrumentation and fixture before emulator boot
+        # Build on this disposable runner before reserving 4 GiB for the AVD.
+        # The connected command can then reuse packaging outputs and report XML
+        # within its bounded runtime; never upload or release these debug APKs.
+        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --max-workers=2 --stacktrace
+      - name: Select emulator CPU count from available host cores
+        id: emulator_cpu
+        shell: bash
+        run: |
+          set -euo pipefail
+          available="$(nproc)"
+          [[ "$available" =~ ^[0-9]+$ ]] && (( available >= 2 ))
+          # Leave one host core for SwiftShader, adb and Gradle when possible.
+          # Four guest cores on the four-core host passed boot but #191 had
+          # GPU buffer errors and several independent interactive failures.
+          cores=$(( available > 3 ? 3 : 2 ))
+          # Motion is isolated; reserve two host cores on the observed 4-core runner.
+          printf 'cores=%s\n' "$cores" >> "$GITHUB_OUTPUT"
+          echo "Emulator guest cores=$cores of $available available host cores"
+      - name: Run isolated D24 probe on actual Android MediaStore
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          system-image-api-level: ${{ steps.android17_image.outputs.api }}
+          target: ${{ steps.android17_image.outputs.target }}
+          arch: x86_64
+          profile: pixel_7
+          avd-name: test
+          cores: ${{ steps.emulator_cpu.outputs.cores }}
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          script: bash tools/run-d24-repair-probe.sh

@@ -49,6 +49,10 @@ class MediaPerformanceDeviceTest {
         instrumentation.uiAutomation.grantRuntimePermission(
             context.packageName, Manifest.permission.READ_MEDIA_IMAGES
         )
+        if (InstrumentationRegistry.getArguments().getString("spcRepairProbeOnly") == "true") {
+            RepairCapabilityProbe(context).run()
+            return@runBlocking
+        }
         val resolver = context.contentResolver
         val run = System.nanoTime()
         val source = "Pictures/SPCA05_${run}/"
