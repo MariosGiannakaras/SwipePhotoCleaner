@@ -61,7 +61,9 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertFalse("Unexpected preexisting write grant", granted(photo.uri))
             }
             val selected = photos.single { it.name == if (mode == "burst") "20200701_223000_001.jpg" else "date_probe.jpg" }
-            val writer = RepairDescriptorTimestampWriter(context)
+            val writer = RepairDescriptorTimestampWriter(context) { stage, kind, errno ->
+                Log.i(TAG, "FOREIGN_TIMESTAMP_FAILURE stage=$stage kind=$kind errno=" + (errno ?: "NONE"))
+            }
             val attempts = arrayListOf<TimestampAttempt>()
             val coordinator = RepairConsentCoordinator(context, dao) { expected, millis ->
                 val result = writer.attempt(expected, millis)
@@ -103,6 +105,11 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 for (other in uris.filter { it != selected.uri }) assertFalse("Unselected frame gained write grant", granted(other))
                 val executed = coordinator.complete(approved, result) { true }
                 Log.i(TAG, "FOREIGN_REPAIR_EXECUTOR mode=$mode result=" + executed.name)
+                if (executed != RepairExecutionResult.VERIFIED) {
+                    val observed = reader.snapshot(selected.uri, review.plan.before, mode == "burst")
+                    Log.i(TAG, "FOREIGN_REPAIR_FAILED_READBACK mode=$mode exact_original=" +
+                        (observed == review.snapshot) + " unresolved_journal=" + dao.hasUnresolvedRepairJournal())
+                }
                 assertEquals(RepairExecutionResult.VERIFIED, executed)
                 assertEquals(RepairExecutionResult.REFUSED, coordinator.complete(approved, result) { true })
             }
