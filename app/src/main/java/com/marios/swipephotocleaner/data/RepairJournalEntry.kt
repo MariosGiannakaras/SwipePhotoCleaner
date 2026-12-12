@@ -27,20 +27,27 @@ data class RepairJournalEntry(
         createdAtMs == updatedAtMs && stage == RepairJournalStage.PREPARED.name && plan().valid()
 
     internal fun permitsTransition(next: String): Boolean {
-        if (!plan().valid() || operationId.isBlank() || createdAtMs <= 0 || updatedAtMs < createdAtMs) return false
+        val plan = plan()
+        if (!plan.valid() || operationId.isBlank() || createdAtMs <= 0 || updatedAtMs < createdAtMs) return false
         val from = RepairJournalStage.entries.firstOrNull { it.name == stage } ?: return false
         val to = RepairJournalStage.entries.firstOrNull { it.name == next } ?: return false
         if (from in setOf(RepairJournalStage.UNRESOLVED, RepairJournalStage.VERIFIED, RepairJournalStage.UNCHANGED)) return false
         if (to == RepairJournalStage.UNRESOLVED) return true
         return when (from) {
             RepairJournalStage.PREPARED -> to == RepairJournalStage.UNCHANGED ||
-                to == if (targetName == null) RepairJournalStage.TOUCH_INTENT else RepairJournalStage.RENAME_INTENT
-            RepairJournalStage.TOUCH_INTENT -> targetName == null && to == RepairJournalStage.FIRST_SCAN_INTENT
-            RepairJournalStage.FIRST_SCAN_INTENT -> targetName == null && to == RepairJournalStage.FIRST_SCAN_RETURNED
-            RepairJournalStage.FIRST_SCAN_RETURNED -> targetName == null && to == RepairJournalStage.RESTORE_INTENT
-            RepairJournalStage.RESTORE_INTENT -> targetName == null && to == RepairJournalStage.RESTORE_SCAN_INTENT
-            RepairJournalStage.RESTORE_SCAN_INTENT -> targetName == null && to == RepairJournalStage.RESTORE_SCAN_RETURNED
-            RepairJournalStage.RESTORE_SCAN_RETURNED -> targetName == null && to == RepairJournalStage.VERIFIED
+                to == when {
+                    targetName != null -> RepairJournalStage.RENAME_INTENT
+                    plan.providerReindex -> RepairJournalStage.REINDEX_INTENT
+                    else -> RepairJournalStage.TOUCH_INTENT
+                }
+            RepairJournalStage.REINDEX_INTENT -> plan.providerReindex && to == RepairJournalStage.REINDEX_RETURNED
+            RepairJournalStage.REINDEX_RETURNED -> plan.providerReindex && to == RepairJournalStage.VERIFIED
+            RepairJournalStage.TOUCH_INTENT -> temporaryMtimeMs != null && to == RepairJournalStage.FIRST_SCAN_INTENT
+            RepairJournalStage.FIRST_SCAN_INTENT -> temporaryMtimeMs != null && to == RepairJournalStage.FIRST_SCAN_RETURNED
+            RepairJournalStage.FIRST_SCAN_RETURNED -> temporaryMtimeMs != null && to == RepairJournalStage.RESTORE_INTENT
+            RepairJournalStage.RESTORE_INTENT -> temporaryMtimeMs != null && to == RepairJournalStage.RESTORE_SCAN_INTENT
+            RepairJournalStage.RESTORE_SCAN_INTENT -> temporaryMtimeMs != null && to == RepairJournalStage.RESTORE_SCAN_RETURNED
+            RepairJournalStage.RESTORE_SCAN_RETURNED -> temporaryMtimeMs != null && to == RepairJournalStage.VERIFIED
             RepairJournalStage.RENAME_INTENT -> targetName != null && to == RepairJournalStage.VERIFIED
             else -> false
         }
@@ -63,5 +70,5 @@ data class RepairJournalEntry(
 internal enum class RepairJournalStage {
     PREPARED, TOUCH_INTENT, FIRST_SCAN_INTENT, FIRST_SCAN_RETURNED,
     RESTORE_INTENT, RESTORE_SCAN_INTENT, RESTORE_SCAN_RETURNED, RENAME_INTENT,
-    UNRESOLVED, VERIFIED, UNCHANGED
+    REINDEX_INTENT, REINDEX_RETURNED, UNRESOLVED, VERIFIED, UNCHANGED
 }

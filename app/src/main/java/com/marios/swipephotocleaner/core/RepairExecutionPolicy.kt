@@ -44,6 +44,9 @@ internal interface RepairExecutionPort {
     suspend fun setMtime(expected: RepairFileEvidence, millis: Long): Boolean
     suspend fun rename(expected: RepairFileEvidence, name: String): Boolean
     suspend fun scan(expected: RepairFileEvidence): Boolean
+    // Default refusal keeps existing adapters incapable of the new route
+    // unless they explicitly implement its provider and metadata proof.
+    suspend fun reindex(expected: RepairFileEvidence): Boolean = false
 }
 
 /** One attempt, never replay a persisted intent. Caller owns the global
@@ -79,6 +82,13 @@ internal suspend fun executeRepairPlan(plan: RepairRecoveryPlan, reviewed: Repai
             !port.rename(plan.before, name)) return unresolved
         val after = observed(finalInventory, RepairObservation.INTENDED_STATE_OBSERVED) ?: return unresolved
         return if (fresh(after) && transition("RENAME_INTENT", "VERIFIED")) verified else unresolved
+    }
+    if (plan.providerReindex) {
+        if (!transition("PREPARED", "REINDEX_INTENT") || !fresh(reviewed) ||
+            !port.reindex(plan.before)) return unresolved
+        if (!transition("REINDEX_INTENT", "REINDEX_RETURNED")) return unresolved
+        val after = observed(finalInventory, RepairObservation.INTENDED_STATE_OBSERVED) ?: return unresolved
+        return if (fresh(after) && transition("REINDEX_RETURNED", "VERIFIED")) verified else unresolved
     }
     val temporary = requireNotNull(plan.temporaryMtimeMs)
     if (!transition("PREPARED", "TOUCH_INTENT") || !fresh(reviewed) ||

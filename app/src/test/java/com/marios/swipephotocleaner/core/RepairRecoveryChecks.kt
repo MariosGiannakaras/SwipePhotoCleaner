@@ -40,6 +40,18 @@ internal fun recoveryObservationChecks(checkEqual: (RepairObservation, RepairObs
     expect(date, restored.copy(version = "changed"), unknown)
     expect(date, restored.copy(size = 922), unknown)
     expect(date, original.copy(generation = 16), unknown)
+    val reindex = date.copy(temporaryMtimeMs = null)
+    expect(reindex, original, unchanged)
+    expect(reindex, restored, intended)
+    expect(reindex, restored, unknown, true)
+    expect(reindex, touched, unknown)
+    expect(reindex, restored.copy(generation = 13), unknown)
+    expect(reindex, restored.copy(sha256 = "b".repeat(64)), unknown)
+    expect(reindex, restored.copy(modifiedMs = touched.modifiedMs), unknown)
+    expect(reindex, restored.copy(captureMs = expected + 1), unknown)
+    expect(reindex, restored.copy(inode = 106563), unknown)
+    expect(reindex, restored.copy(name = target), unknown)
+    expect(reindex.copy(targetCaptureMs = null), original, unknown)
     expect(date.copy(temporaryMtimeMs = temporary - 1), restored, unknown)
     expect(date.copy(targetCaptureMs = original.captureMs), original, unknown)
     expect(date.copy(targetName = target), original, unknown)
@@ -75,7 +87,8 @@ internal suspend fun repairExecutionChecks(checkEqual: (Any?, Any?) -> Unit) {
     val inventory = RepairInventory(setOf(original.name, "neighbor.jpg"),
         mapOf(original.uri to original.name, "content://media/external_primary/images/media/25" to "neighbor.jpg"))
     val initial = RepairSnapshot(original, inventory)
-    for (plan in listOf(date, burst)) {
+    val reindex = date.copy(temporaryMtimeMs = null)
+    for (plan in listOf(date, burst, reindex)) {
         class Port(private val fail: String?, private val corrupt: Boolean = false) : RepairExecutionPort {
             var current = initial
             var stage = ""
@@ -111,6 +124,15 @@ internal suspend fun repairExecutionChecks(checkEqual: (Any?, Any?) -> Unit) {
                 if (corrupt) current = current.copy(inventory = current.inventory.copy(diskNames = setOf(name)))
                 return true
             }
+            override suspend fun reindex(expected: RepairFileEvidence): Boolean {
+                check(plan.providerReindex && current.file == expected && stage == "REINDEX_INTENT")
+                actions += stage
+                if (fail == "write-" + stage) return false
+                current = current.copy(file = expected.copy(captureMs = plan.targetCaptureMs,
+                    generation = expected.generation + 1))
+                if (corrupt) current = current.copy(file = current.file.copy(mtimeMs = expected.mtimeMs + 1))
+                return true
+            }
             override suspend fun scan(expected: RepairFileEvidence): Boolean {
                 check(current.file == expected)
                 check(stage == "FIRST_SCAN_INTENT" || stage == "RESTORE_SCAN_INTENT")
@@ -125,7 +147,9 @@ internal suspend fun repairExecutionChecks(checkEqual: (Any?, Any?) -> Unit) {
         val success = Port(null)
         checkEqual(RepairExecutionResult.VERIFIED, executeRepairPlan(plan, initial, success))
         checkEqual("VERIFIED", success.stage)
+        if (plan.providerReindex) checkEqual(listOf("REINDEX_INTENT"), success.actions)
         val boundaries = if (plan.targetName != null) listOf("RENAME_INTENT", "write-RENAME_INTENT", "VERIFIED")
+            else if (plan.providerReindex) listOf("REINDEX_INTENT", "write-REINDEX_INTENT", "REINDEX_RETURNED", "VERIFIED")
             else listOf("TOUCH_INTENT", "write-TOUCH_INTENT", "FIRST_SCAN_INTENT", "write-FIRST_SCAN_INTENT",
                 "FIRST_SCAN_RETURNED", "RESTORE_INTENT", "write-RESTORE_INTENT", "RESTORE_SCAN_INTENT",
                 "write-RESTORE_SCAN_INTENT", "RESTORE_SCAN_RETURNED", "VERIFIED")

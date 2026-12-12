@@ -38,6 +38,10 @@ internal data class RepairRecoveryPlan(
     val before: RepairFileEvidence, val targetCaptureMs: Long? = null,
     val temporaryMtimeMs: Long? = null, val targetName: String? = null
 ) {
+    // Null temporary time with a capture target denotes provider-only reindex.
+    // Existing timestamp plans and persisted journal rows retain their meaning.
+    val providerReindex: Boolean get() = targetCaptureMs != null && temporaryMtimeMs == null && targetName == null
+
     fun valid(): Boolean {
         if (!before.valid()) return false
         if (targetName != null) {
@@ -52,9 +56,10 @@ internal data class RepairRecoveryPlan(
             } && targetName.toByteArray(Charsets.UTF_8).size <= 255 && BurstNames.parse(targetName) == null
         }
         val expected = targetCaptureMs ?: return false
+        if (expected <= 0 || expected == before.captureMs || expected > before.mtimeMs) return false
+        if (providerReindex) return true
         val temporary = temporaryMtimeMs ?: return false
-        return expected > 0 && expected != before.captureMs && expected <= before.mtimeMs &&
-            temporary == RepairMutationPolicy.temporaryScanMtime(before.mtimeMs, before.modifiedMs, before.mtimeMs)
+        return temporary == RepairMutationPolicy.temporaryScanMtime(before.mtimeMs, before.modifiedMs, before.mtimeMs)
     }
 }
 
@@ -80,6 +85,9 @@ internal fun observeRepair(plan: RepairRecoveryPlan, observed: RepairFileEvidenc
         else RepairObservation.UNRESOLVED
     }
     if (observed.name != before.name || observed.absolutePath != before.absolutePath) return RepairObservation.UNRESOLVED
+    if (plan.providerReindex) return if (observed.mtimeMs == before.mtimeMs &&
+        observed.modifiedMs == before.modifiedMs && observed.captureMs == plan.targetCaptureMs)
+        RepairObservation.INTENDED_STATE_OBSERVED else RepairObservation.UNRESOLVED
     val temporary = requireNotNull(plan.temporaryMtimeMs)
     if (observed.mtimeMs == temporary &&
         (observed.captureMs == before.captureMs || observed.captureMs == plan.targetCaptureMs) &&
