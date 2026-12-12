@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-09 — corrected diagnostic dispatch
+
+Advanced dedicated ci-d24-probe nonforce from 97cfd3f to exact 1e0ca6cdec66df425e722524abc6ecd969d97011; verified remote branch and run 48983538841 IN_PROGRESS. The host mock regression is not native evidence. No signed APK, integrated CI or release dispatch. Await actual independent burst/date instrumentation evidence before production paths.
+
 ## D24-08 — exact diagnostic host control regression
 
 Actual local bash -n /tmp/d24-probe-check/probe.sh and Python subprocess mock-ADB harness: 7/7 scenarios PASS (ok, fail_burst, fail_date, missing_burst, missing_date, duplicate_burst, duplicate_date). Both independent phases executed in each case, exactly two isolated trace begin markers; six negatives returned 1 and positive returned 0. Exact script verified against remote 2309 bytes/FNV1a 1d9be857. Mocked host control only, no Android/MediaStore result. No production changes or signed release.
