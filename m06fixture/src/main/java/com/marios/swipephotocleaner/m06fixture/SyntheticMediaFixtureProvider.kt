@@ -284,7 +284,7 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
     /** Fixed nonpersonal D24 JPEG fixtures, created only by this foreign UID.
      * Caller cannot supply a path, timestamp, payload or arbitrary filename. */
     private fun createRepairFixtures(mode: String): Bundle {
-        require(mode in setOf("burst", "date"))
+        require(mode in setOf("burst", "date", "reindex"))
         val resolver = requireNotNull(context).contentResolver
         val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val folder = "Pictures/SPCD24Foreign_" + System.nanoTime() + "/"
@@ -323,6 +323,7 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
                 create("20200701_223000_002.jpg", Color.GREEN, "2020:07:01 22:30:00")
                 create("20200701_223000_001_saved.jpg", Color.BLUE, "2020:07:01 22:30:00")
             } else {
+                if (mode == "reindex") create("reindex_peer.jpg", Color.CYAN, "2020:07:01 22:30:00")
                 val uri = create("date_probe.jpg", Color.MAGENTA, "2021:07:01 22:30:00")
                 val stale = Instant.parse("2021-07-01T22:30:00.125Z").toEpochMilli()
                 fun row(): Pair<String, Long> = requireNotNull(resolver.query(uri,

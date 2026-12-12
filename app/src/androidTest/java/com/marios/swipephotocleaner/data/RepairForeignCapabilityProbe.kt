@@ -2,6 +2,8 @@ package com.marios.swipephotocleaner.data
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContentValues
+import android.content.IntentSender
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -9,6 +11,7 @@ import android.os.Process
 import android.provider.MediaStore
 import android.util.Log
 import androidx.room.Room
+import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -23,6 +26,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
+import kotlinx.coroutines.delay
 
 /** Actual separate-UID consent and exact executor diagnostic. No production
  * feature enablement; fixture owner alone creates and cleans synthetic media. */
@@ -89,7 +93,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             val reader = RepairInventoryReader(context)
             val denied = requireNotNull(coordinator.request(review) { true })
             assertNull("Only one live consent request", coordinator.request(review) { true })
-            withActualConsent(denied, approve = false) { result ->
+            withActualConsent(denied.intent.intentSender, approve = false) { result ->
                 assertEquals(Activity.RESULT_CANCELED, result)
                 assertEquals(RepairExecutionResult.REFUSED, coordinator.complete(denied, result) { true })
             }
@@ -99,7 +103,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             assertEquals(RepairExecutionResult.REFUSED, coordinator.complete(denied, Activity.RESULT_OK) { true })
             Log.i(TAG, "FOREIGN_REPAIR_DENIAL no_journal=true bytes_unchanged=true replay_rejected=true mode=$mode")
             val approved = requireNotNull(coordinator.request(review) { true })
-            withActualConsent(approved, approve = true) { result ->
+            withActualConsent(approved.intent.intentSender, approve = true) { result ->
                 assertEquals(Activity.RESULT_OK, result)
                 assertTrue("Android did not grant the reviewed URI", granted(selected.uri))
                 for (other in uris.filter { it != selected.uri }) assertFalse("Unselected frame gained write grant", granted(other))
@@ -145,19 +149,145 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         }
     }
 
+    /** Independent capability experiment on fresh, already-published
+     * synthetic foreign media. No pending=1, payload/timestamp write,
+     * fallback or retry. A failed dispatch leaves disposable fixtures alone. */
+    suspend fun runReindex() {
+        val provider = requireNotNull(context.packageManager.resolveContentProvider(requireNotNull(fixture.authority), 0))
+        assertNotEquals(Process.myUid(), provider.applicationInfo.uid)
+        assertFalse(MediaStore.canManageMedia(context))
+        val created = requireNotNull(resolver.call(fixture, "createRepairFixtures", "reindex", null))
+        val uris = requireNotNull(created.getStringArrayList("uris")).map(Uri::parse)
+        val folder = requireNotNull(created.getString("folder"))
+        assertTrue(folder.startsWith("Pictures/SPCD24Foreign_"))
+        assertEquals(2, uris.size)
+        assertEquals(2, uris.toSet().size)
+        var dispatched = false
+        var completed = false
+        try {
+            val reader = RepairInventoryReader(context)
+            val snapshots = uris.associateWith { requireNotNull(reader.snapshot(it)) }
+            val selected = snapshots.entries.single { it.value.file.name == "date_probe.jpg" }.key
+            val peer = snapshots.entries.single { it.value.file.name == "reindex_peer.jpg" }.key
+            val before = snapshots.getValue(selected)
+            val peerBefore = snapshots.getValue(peer)
+            val stale = Instant.parse("2021-07-01T22:30:00.125Z").toEpochMilli()
+            val target = Instant.parse("2020-07-01T22:30:00.125Z").toEpochMilli()
+            assertEquals(stale, before.file.captureMs)
+            assertEquals(target, peerBefore.file.captureMs)
+            assertEquals(setOf("date_probe.jpg", "reindex_peer.jpg"), before.inventory.diskNames)
+            assertEquals(uris.map(Uri::toString).toSet(), before.inventory.indexedNames.keys)
+            assertEquals(before.inventory, peerBefore.inventory)
+            for (snapshot in snapshots.values) assertEquals(folder, snapshot.file.folder)
+            requireNotNull(resolver.openFileDescriptor(MediaStore.setRequireOriginal(selected), "r")).use {
+                val exif = ExifInterface(it.fileDescriptor)
+                assertEquals("2020:07:01 22:30:00", exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
+                assertEquals("+00:00", exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL))
+                assertEquals("125", exif.getAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL))
+            }
+            val metadata = uris.associateWith { reindexMetadata(it) }
+            for (uri in uris) {
+                val row = metadata.getValue(uri)
+                assertEquals(fixture.authority, row[MediaStore.MediaColumns.OWNER_PACKAGE_NAME])
+                assertEquals("0", row[MediaStore.MediaColumns.IS_PENDING])
+                assertEquals("0", row[MediaStore.MediaColumns.IS_TRASHED])
+                assertNull(row[MediaStore.MediaColumns.DATE_EXPIRES])
+                assertFalse(granted(uri))
+            }
+            suspend fun unchangedBefore() {
+                for (uri in uris) {
+                    assertEquals(snapshots.getValue(uri), reader.snapshot(uri))
+                    assertEquals(metadata.getValue(uri), reindexMetadata(uri))
+                }
+            }
+            val denied = MediaStore.createWriteRequest(resolver, listOf(selected))
+            withActualConsent(denied.intentSender, approve = false) { result ->
+                assertEquals(Activity.RESULT_CANCELED, result)
+                assertFalse(granted(selected))
+                assertFalse(granted(peer))
+                unchangedBefore()
+            }
+            Log.i(TAG, "FOREIGN_REINDEX_DENIAL unchanged=true selected_grant=false peer_grant=false")
+            val approved = MediaStore.createWriteRequest(resolver, listOf(selected))
+            withActualConsent(approved.intentSender, approve = true) { result ->
+                assertEquals(Activity.RESULT_OK, result)
+                unchangedBefore()
+                assertFalse(granted(peer))
+                assertTrue(granted(selected))
+                Log.i(TAG, "FOREIGN_REINDEX_INTENT published_before=true selected_only=true")
+                dispatched = true
+                val count = try {
+                    resolver.update(selected, ContentValues().apply {
+                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    }, null, null)
+                } catch (failure: Exception) {
+                    Log.i(TAG, "FOREIGN_REINDEX_EXCEPTION kind=" + failure.javaClass.simpleName)
+                    throw failure
+                }
+                Log.i(TAG, "FOREIGN_REINDEX_RETURN count=$count")
+                assertEquals(1, count)
+                suspend fun verifyReadback(): com.marios.swipephotocleaner.core.RepairSnapshot {
+                    val after = requireNotNull(reader.snapshot(selected, before.file))
+                    assertEquals(target, after.file.captureMs)
+                    assertTrue(after.file.generation >= before.file.generation)
+                    assertEquals(before.file, after.file.copy(captureMs = before.file.captureMs,
+                        generation = before.file.generation))
+                    assertEquals(before.inventory, after.inventory)
+                    assertEquals(peerBefore, reader.snapshot(peer))
+                    for (uri in uris) assertEquals(metadata.getValue(uri), reindexMetadata(uri))
+                    assertFalse(granted(peer))
+                    assertTrue(granted(selected))
+                    return after
+                }
+                val immediate = verifyReadback()
+                Log.i(TAG, "FOREIGN_REINDEX_READBACK stage=immediate exact=true")
+                // Fixed independent observation, not polling until success.
+                delay(1_500)
+                assertEquals(immediate, verifyReadback())
+                Log.i(TAG, "FOREIGN_REINDEX_READBACK stage=settled exact=true")
+            }
+            completed = true
+            Log.i(TAG, "FOREIGN_REINDEX_PROBE verified=true real_consent=true selected_only=true bytes_unchanged=true mtime_preserved=true publication_preserved=true external_samsung=NOT_RUN")
+        } finally {
+            if (!dispatched || completed) uris.forEach { uri ->
+                val cleaned = requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null))
+                assertEquals(1, cleaned.getInt("deleted"))
+            }
+        }
+    }
+
+    private fun reindexMetadata(uri: Uri): Map<String, String?> {
+        val columns = arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME,
+            MediaStore.MediaColumns.IS_PENDING, MediaStore.MediaColumns.IS_TRASHED,
+            MediaStore.MediaColumns.IS_FAVORITE, MediaStore.MediaColumns.DATE_EXPIRES,
+            MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT,
+            MediaStore.MediaColumns.ORIENTATION, MediaStore.MediaColumns.TITLE,
+            MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.DATE_MODIFIED)
+        return requireNotNull(resolver.query(uri, columns, null, null, null)).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            val result = columns.mapIndexed { index, name ->
+                name to if (cursor.isNull(index)) null else cursor.getString(index)
+            }.toMap()
+            assertFalse(cursor.moveToNext())
+            result
+        }
+    }
+
     private fun granted(uri: Uri): Boolean =
         context.checkUriPermission(uri, Process.myPid(), Process.myUid(),
             Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
 
     /** Keep the actual granting Activity alive for the entire execution.
      * Never substitute a fabricated RESULT_OK for native consent. */
-    private suspend fun withActualConsent(request: RepairConsentRequest, approve: Boolean,
+    private suspend fun withActualConsent(sender: IntentSender, approve: Boolean,
         onResult: suspend (Int) -> Unit) {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         ConsentProbeActivity.results.clear()
         val scenario = ActivityScenario.launch<ConsentProbeActivity>(Intent(context, ConsentProbeActivity::class.java))
         try {
-            scenario.onActivity { it.ask(request.intent.intentSender) }
+            scenario.onActivity { it.ask(sender) }
             val buttonId = if (approve) "button1" else "button2"
             val label = if (approve) "Allow" else "Cancel"
             val action = device.wait(Until.findObject(By.res("android", buttonId)), 12_000)
