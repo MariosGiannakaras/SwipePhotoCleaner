@@ -6,6 +6,16 @@ import java.time.*
 
 class DateRepairTest {
     @Test fun currentGalleryScopeAndConservativeCaptureEvidence() {
+
+        assertEquals(97_125L, RepairMutationPolicy.temporaryScanMtime(100_125L, 98_000L, 200_000L))
+        assertEquals(98_125L, RepairMutationPolicy.temporaryScanMtime(100_125L, null, 200_000L))
+        assertEquals(97_125L, RepairMutationPolicy.temporaryScanMtime(100_125L, 98_125L, 100_125L))
+        assertNull(RepairMutationPolicy.temporaryScanMtime(1_000L, null, 200_000L))
+        assertNull(RepairMutationPolicy.temporaryScanMtime(201_000L, null, 200_000L))
+        assertNull(RepairMutationPolicy.temporaryScanMtime(Long.MIN_VALUE, null, 200_000L))
+        assertEquals(Long.MAX_VALUE - 2_000L,
+            RepairMutationPolicy.temporaryScanMtime(Long.MAX_VALUE, null, Long.MAX_VALUE))
+        assertNull(RepairMutationPolicy.temporaryScanMtime(100_125L, null, 0L))
         val zone = ZoneId.of("Europe/Athens")
         fun instant(day: String) = LocalDate.parse(day).atStartOfDay(zone).toInstant().toEpochMilli()
         val old = LocalDateTime.parse("2020-07-01T22:30:00")
