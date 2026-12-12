@@ -60,3 +60,93 @@ internal fun recoveryObservationChecks(checkEqual: (RepairObservation, RepairObs
     expect(burst.copy(before = original.copy(folder = "Pictures/../Fixture/")), renamed, unknown)
     expect(burst.copy(before = original.copy(uri = original.uri + "?alias=1")), renamed, unknown)
 }
+
+/** Exercise the actual pure orchestration with a deterministic fake port.
+ * Fail every durable/physical boundary and reject stale/changed inventory. */
+internal suspend fun repairExecutionChecks(checkEqual: (Any?, Any?) -> Unit) {
+    val original = RepairFileEvidence("content://media/external_primary/images/media/24", 24,
+        "external_primary", "Pictures/Fixture/", "20200701_223000_001.jpg",
+        "/storage/emulated/0/Pictures/Fixture/20200701_223000_001.jpg", "image/jpeg",
+        "version", 12, 14, 1797092526000, 1625178600125, 1797092526000,
+        921, 43, 106562, 1797092526032, "a".repeat(64))
+    val target = "20200701_223000_001_saved_2.jpg"
+    val date = RepairRecoveryPlan(original, 1593642600125, 1797092524032)
+    val burst = RepairRecoveryPlan(original, targetName = target)
+    val inventory = RepairInventory(setOf(original.name, "neighbor.jpg"),
+        mapOf(original.uri to original.name, "content://media/external_primary/images/media/25" to "neighbor.jpg"))
+    val initial = RepairSnapshot(original, inventory)
+    for (plan in listOf(date, burst)) {
+        class Port(private val fail: String?, private val corrupt: Boolean = false) : RepairExecutionPort {
+            var current = initial
+            var stage = ""
+            val actions = mutableListOf<String>()
+            override suspend fun authorized() = fail != "authorization"
+            override suspend fun snapshot() = current
+            override suspend fun prepare(): Boolean {
+                if (fail == "PREPARED") return false
+                stage = "PREPARED"
+                return true
+            }
+            override suspend fun advance(from: String, to: String): Boolean {
+                check(stage == from)
+                if (fail == to) return false
+                stage = to
+                return true
+            }
+            override suspend fun setMtime(expected: RepairFileEvidence, millis: Long): Boolean {
+                check(current.file == expected)
+                check(stage == "TOUCH_INTENT" || stage == "RESTORE_INTENT")
+                actions += stage
+                if (fail == "write-" + stage) return false
+                current = current.copy(file = expected.copy(mtimeMs = millis))
+                return true
+            }
+            override suspend fun rename(expected: RepairFileEvidence, name: String): Boolean {
+                check(stage == "RENAME_INTENT" && current.file == expected)
+                actions += stage
+                if (fail == "write-" + stage) return false
+                current = RepairSnapshot(expected.copy(name = name,
+                    absolutePath = expected.absolutePath.substringBeforeLast('/') + "/" + name,
+                    generation = expected.generation + 1), requireNotNull(inventory.expectedAfter(plan)))
+                if (corrupt) current = current.copy(inventory = current.inventory.copy(diskNames = setOf(name)))
+                return true
+            }
+            override suspend fun scan(expected: RepairFileEvidence): Boolean {
+                check(current.file == expected)
+                check(stage == "FIRST_SCAN_INTENT" || stage == "RESTORE_SCAN_INTENT")
+                actions += stage
+                if (fail == "write-" + stage) return false
+                current = current.copy(file = expected.copy(captureMs = plan.targetCaptureMs,
+                    modifiedMs = expected.mtimeMs / 1000 * 1000, generation = expected.generation + 1))
+                if (corrupt) current = current.copy(file = current.file.copy(sha256 = "b".repeat(64)))
+                return true
+            }
+        }
+        val success = Port(null)
+        checkEqual(RepairExecutionResult.VERIFIED, executeRepairPlan(plan, initial, success))
+        checkEqual("VERIFIED", success.stage)
+        val boundaries = if (plan.targetName != null) listOf("RENAME_INTENT", "write-RENAME_INTENT", "VERIFIED")
+            else listOf("TOUCH_INTENT", "write-TOUCH_INTENT", "FIRST_SCAN_INTENT", "write-FIRST_SCAN_INTENT",
+                "FIRST_SCAN_RETURNED", "RESTORE_INTENT", "write-RESTORE_INTENT", "RESTORE_SCAN_INTENT",
+                "write-RESTORE_SCAN_INTENT", "RESTORE_SCAN_RETURNED", "VERIFIED")
+        for (fail in boundaries) {
+            val port = Port(fail)
+            checkEqual(RepairExecutionResult.UNRESOLVED, executeRepairPlan(plan, initial, port))
+            checkEqual(false, port.stage == "VERIFIED")
+        }
+        for (fail in listOf("authorization", "PREPARED")) {
+            val port = Port(fail)
+            checkEqual(RepairExecutionResult.REFUSED, executeRepairPlan(plan, initial, port))
+            checkEqual(emptyList<String>(), port.actions)
+        }
+        val corrupt = Port(null, true)
+        checkEqual(RepairExecutionResult.UNRESOLVED, executeRepairPlan(plan, initial, corrupt))
+        checkEqual(false, corrupt.stage == "VERIFIED")
+        val stale = Port(null).also { it.current = initial.copy(file = original.copy(generation = 15)) }
+        checkEqual(RepairExecutionResult.REFUSED, executeRepairPlan(plan, initial, stale))
+        checkEqual(emptyList<String>(), stale.actions)
+    }
+    checkEqual(null, inventory.copy(diskNames = inventory.diskNames + target.uppercase()).expectedAfter(burst))
+    checkEqual(null, inventory.copy(indexedNames = inventory.indexedNames + ("alias" to original.name)).expectedAfter(burst))
+    checkEqual(null, inventory.copy(diskNames = setOf(original.name)).expectedAfter(date))
+}
