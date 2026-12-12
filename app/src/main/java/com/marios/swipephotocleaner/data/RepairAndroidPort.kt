@@ -12,6 +12,7 @@ import com.marios.swipephotocleaner.core.RepairRecoveryPlan
 import com.marios.swipephotocleaner.core.RepairSnapshot
 import com.marios.swipephotocleaner.core.RepairObservation
 import com.marios.swipephotocleaner.core.observeRepair
+import com.marios.swipephotocleaner.core.reindexEvidenceFingerprint
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
@@ -43,13 +44,19 @@ internal class RepairAndroidPort(
     private val inventory = RepairInventoryReader(context)
     private val resolver = context.contentResolver
     private var prepared = false
+    private val reindexFingerprint = reindexReviewed?.let { reviewed ->
+        reindexMetadata?.takeIf { it.uri == plan.before.uri && it.valid() }?.let { metadata ->
+            if (reviewed.file == plan.before)
+                reindexEvidenceFingerprint(plan, reviewed.inventory, metadata.values) else null
+        }
+    }
 
     override suspend fun authorized(): Boolean =
         plan.valid() && MediaBatchRuntime.ownsIndexReservation(owner) && consentLive() &&
             mediaReadAccess(context, MediaKind.PHOTO) == MediaAccess.FULL &&
             context.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED &&
-            (if (plan.providerReindex) reindexMetadata?.let { it.uri == plan.before.uri && it.valid() } == true &&
+            (if (plan.providerReindex) reindexFingerprint != null && reindexMetadata?.let { it.uri == plan.before.uri && it.valid() } == true &&
                 reindexReviewed?.file == plan.before && reindexReviewed.inventory.validFor(plan.before)
              else plan.targetName != null || writeMtime != null) &&
             !dao.hasDateRefreshConflict(plan.before.uri, plan.before.rowId, plan.before.volume)
@@ -66,13 +73,15 @@ internal class RepairAndroidPort(
     override suspend fun prepare(): Boolean {
         if (prepared || !authorized()) return false
         val now = System.currentTimeMillis()
-        return dao.prepareRepairJournal(RepairJournalEntry.prepared(id, plan, now)).also { prepared = it }
+        return dao.prepareRepairJournal(RepairJournalEntry.prepared(id, plan, now, reindexFingerprint))
+            .also { prepared = it }
     }
 
     override suspend fun advance(from: String, to: String): Boolean {
         if (!prepared) return false
         val current = dao.repairJournalFor(id) ?: return false
-        if (current.plan() != plan || current.stage != from) return false
+        if (current.plan() != plan || current.stage != from ||
+            current.reindexEvidenceFingerprint != reindexFingerprint) return false
         if (to != "UNCHANGED" && !authorized()) return false
         return dao.advanceRepairJournal(id, from, to, maxOf(current.updatedAtMs, System.currentTimeMillis()))
     }
@@ -81,6 +90,7 @@ internal class RepairAndroidPort(
         currentCoroutineContext().ensureActive()
         val entry = dao.repairJournalFor(id) ?: return false
         return prepared && entry.plan() == plan && entry.stage == stage &&
+            entry.reindexEvidenceFingerprint == reindexFingerprint &&
             authorized() && snapshot()?.file == expected && authorized()
     }
 
@@ -118,7 +128,9 @@ internal class RepairAndroidPort(
             if (!plan.providerReindex || expected != plan.before ||
                 !exactIntent(expected, "REINDEX_INTENT")) return@withContext false
             val before = snapshot() ?: return@withContext false
-            if (before != reindexReviewed || before.file != expected || !authorized()) return@withContext false
+            if (before != reindexReviewed || before.file != expected || !authorized() ||
+                reindexEvidenceFingerprint(plan, before.inventory, requireNotNull(reindexMetadata).values) !=
+                    reindexFingerprint) return@withContext false
             currentCoroutineContext().ensureActive()
             val count = resolver.update(uri, ContentValues().apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)

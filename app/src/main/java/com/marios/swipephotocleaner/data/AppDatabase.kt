@@ -945,7 +945,7 @@ interface OrganizerDao {
         DuplicateDateEvidence::class,
         RepairJournalEntry::class
     ],
-    version = 16,
+    version = 17,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -971,7 +971,7 @@ abstract class AppDatabase : RoomDatabase() {
                 DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10,
                 DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12,
                 DatabaseMigrations.MIGRATION_12_13, DatabaseMigrations.MIGRATION_13_14, DatabaseMigrations.MIGRATION_14_15,
-                DatabaseMigrations.MIGRATION_15_16).build().also { INSTANCE = it }
+                DatabaseMigrations.MIGRATION_15_16, DatabaseMigrations.MIGRATION_16_17).build().also { INSTANCE = it }
         }
     }
 }

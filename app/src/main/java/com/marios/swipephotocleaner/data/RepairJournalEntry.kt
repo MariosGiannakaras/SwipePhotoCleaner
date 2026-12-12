@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.marios.swipephotocleaner.core.RepairFileEvidence
 import com.marios.swipephotocleaner.core.RepairRecoveryPlan
+import com.marios.swipephotocleaner.core.validReindexEvidenceFingerprint
 
 /** Durable, non-authorizing write-ahead record. No saved consent or auto-replay.
  * Unknown stages are deliberately nonterminal; never replace an existing row. */
@@ -16,15 +17,21 @@ data class RepairJournalEntry(
     val addedMs: Long, val captureMs: Long?, val modifiedMs: Long,
     val size: Long, val device: Long, val inode: Long, val mtimeMs: Long, val sha256: String,
     val targetCaptureMs: Long?, val temporaryMtimeMs: Long?, val targetName: String?,
-    val stage: String, val createdAtMs: Long, val updatedAtMs: Long
+    val stage: String, val createdAtMs: Long, val updatedAtMs: Long,
+    val reindexEvidenceFingerprint: String? = null
 ) {
     internal fun plan() = RepairRecoveryPlan(
         RepairFileEvidence(photoUri, sourceRowId, volume, folder, name, absolutePath, mime,
             sourceVersion, addedGeneration, generation, addedMs, captureMs, modifiedMs,
             size, device, inode, mtimeMs, sha256), targetCaptureMs, temporaryMtimeMs, targetName)
 
+    private fun validEvidenceBinding(plan: RepairRecoveryPlan): Boolean =
+        if (plan.providerReindex) validReindexEvidenceFingerprint(reindexEvidenceFingerprint)
+        else reindexEvidenceFingerprint == null
+
     internal fun isNew(): Boolean = operationId.isNotBlank() && createdAtMs > 0 &&
-        createdAtMs == updatedAtMs && stage == RepairJournalStage.PREPARED.name && plan().valid()
+        createdAtMs == updatedAtMs && stage == RepairJournalStage.PREPARED.name &&
+        plan().valid() && validEvidenceBinding(plan())
 
     internal fun permitsTransition(next: String): Boolean {
         val plan = plan()
@@ -33,6 +40,11 @@ data class RepairJournalEntry(
         val to = RepairJournalStage.entries.firstOrNull { it.name == next } ?: return false
         if (from in setOf(RepairJournalStage.UNRESOLVED, RepairJournalStage.VERIFIED, RepairJournalStage.UNCHANGED)) return false
         if (to == RepairJournalStage.UNRESOLVED) return true
+        // Legacy rows lack the original reviewed evidence. Never promote
+        // an old/corrupt intent or returned stage to VERIFIED. PREPARED
+        // alone can still be closed by the existing read-only no-write path.
+        if (from == RepairJournalStage.PREPARED && to == RepairJournalStage.UNCHANGED) return true
+        if (!validEvidenceBinding(plan)) return false
         return when (from) {
             RepairJournalStage.PREPARED -> to == RepairJournalStage.UNCHANGED ||
                 to == when {
@@ -54,12 +66,13 @@ data class RepairJournalEntry(
     }
 
     companion object {
-        internal fun prepared(id: String, plan: RepairRecoveryPlan, nowMs: Long): RepairJournalEntry {
+        internal fun prepared(id: String, plan: RepairRecoveryPlan, nowMs: Long,
+            reindexEvidenceFingerprint: String? = null): RepairJournalEntry {
             val b = plan.before
             return RepairJournalEntry(id, b.uri, b.rowId, b.volume, b.folder, b.name, b.absolutePath,
                 b.mime, b.version, b.addedGeneration, b.generation, b.addedMs, b.captureMs, b.modifiedMs,
                 b.size, b.device, b.inode, b.mtimeMs, b.sha256, plan.targetCaptureMs, plan.temporaryMtimeMs,
-                plan.targetName, RepairJournalStage.PREPARED.name, nowMs, nowMs)
+                plan.targetName, RepairJournalStage.PREPARED.name, nowMs, nowMs, reindexEvidenceFingerprint)
         }
     }
 }

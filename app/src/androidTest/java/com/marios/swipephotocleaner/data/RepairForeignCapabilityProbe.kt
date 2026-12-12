@@ -360,6 +360,9 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 }
                 val entry = requireNotNull(dao.repairJournalFor(entryId))
                 assertEquals(review.plan, entry.plan())
+                assertEquals(com.marios.swipephotocleaner.core.reindexEvidenceFingerprint(review.plan,
+                    review.snapshot.inventory, requireNotNull(review.reindexMetadata).values), entry.reindexEvidenceFingerprint)
+                assertTrue(com.marios.swipephotocleaner.core.validReindexEvidenceFingerprint(entry.reindexEvidenceFingerprint))
                 assertEquals("VERIFIED", entry.stage)
                 assertFalse(dao.prepareRepairJournal(RepairJournalEntry.prepared(entryId, review.plan, System.currentTimeMillis())))
                 terminal = entry

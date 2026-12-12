@@ -139,4 +139,11 @@ object DatabaseMigrations {
         }
     }
 
+    val MIGRATION_16_17 = object : Migration(16, 17) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // Historical records cannot acquire a fabricated reviewed baseline.
+            db.execSQL("ALTER TABLE repair_journal ADD COLUMN reindexEvidenceFingerprint TEXT")
+        }
+    }
+
 }

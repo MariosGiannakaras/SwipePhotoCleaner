@@ -16,6 +16,7 @@ import com.marios.swipephotocleaner.core.RepairRecoveryPlan
 import com.marios.swipephotocleaner.core.RepairSnapshot
 import com.marios.swipephotocleaner.core.executeRepairPlan
 import com.marios.swipephotocleaner.core.indexRefreshTarget
+import com.marios.swipephotocleaner.core.reindexEvidenceFingerprint
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.withLock
@@ -30,8 +31,10 @@ internal data class RepairReview(
     fun valid(): Boolean = plan.valid() && plan.before == snapshot.file &&
         snapshot.file.matchesReviewed(photo) && snapshot.inventory.expectedAfter(plan) != null &&
         ((plan.targetName == null) == (dateZone != null)) &&
-        (if (plan.providerReindex) reindexMetadata?.let { it.uri == plan.before.uri && it.valid() } == true
-        else reindexMetadata == null)
+        (if (plan.providerReindex) reindexMetadata?.let {
+            it.uri == plan.before.uri && it.valid() &&
+                reindexEvidenceFingerprint(plan, snapshot.inventory, it.values) != null
+        } == true else reindexMetadata == null)
 }
 
 internal class RepairConsentRequest internal constructor(

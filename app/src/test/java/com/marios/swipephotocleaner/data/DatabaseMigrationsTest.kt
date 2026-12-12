@@ -128,6 +128,7 @@ class DatabaseMigrationsTest {
 
     @Test fun opensRealVersionOneDatabaseWithPendingRowsViaRoomSix() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
+        verifyLegacyRepairEvidenceMigration(context)
         val name = "legacy-v1-to-v2-test.db"
         context.deleteDatabase(name)
         try {
@@ -164,7 +165,7 @@ class DatabaseMigrationsTest {
             }
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
                 .addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
-                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5, DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7, DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10, DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12, DatabaseMigrations.MIGRATION_12_13, DatabaseMigrations.MIGRATION_13_14, DatabaseMigrations.MIGRATION_14_15, DatabaseMigrations.MIGRATION_15_16)
+                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5, DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7, DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10, DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12, DatabaseMigrations.MIGRATION_12_13, DatabaseMigrations.MIGRATION_13_14, DatabaseMigrations.MIGRATION_14_15, DatabaseMigrations.MIGRATION_15_16, DatabaseMigrations.MIGRATION_16_17)
                 .allowMainThreadQueries()
                 .build()
             try {
@@ -174,7 +175,7 @@ class DatabaseMigrationsTest {
                 assertNull(migrated.dao().duplicateDateEvidenceFor(uri))
                 assertFalse(migrated.dao().hasUnresolvedRepairJournal())
                 assertTrue(migrated.dao().unresolvedRepairJournals().isEmpty())
-                assertEquals(16, migrated.openHelper.writableDatabase.version)
+                assertEquals(17, migrated.openHelper.writableDatabase.version)
                 assertNull(migrated.dao().lastBatchReceipt())
                 assertTrue(migrated.dao().observeLocalReviews().first().isEmpty())
                 assertTrue(migrated.dao().observeUndoEvent().first().isEmpty())
@@ -213,4 +214,37 @@ class DatabaseMigrationsTest {
             context.deleteDatabase(name)
         }
     }
+
+    private fun verifyLegacyRepairEvidenceMigration(context: Context) {
+        val name = "repair-evidence-v16-test.db"
+        context.deleteDatabase(name)
+        try {
+            context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { db ->
+                db.execSQL("CREATE TABLE repair_journal (operationId TEXT NOT NULL PRIMARY KEY, stage TEXT NOT NULL)")
+                db.execSQL("INSERT INTO repair_journal VALUES ('legacy-intent', 'REINDEX_INTENT'), ('legacy-returned', 'REINDEX_RETURNED'), ('legacy-terminal', 'VERIFIED')")
+                db.version = 16
+            }
+            val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(name).callback(object : SupportSQLiteOpenHelper.Callback(17) {
+                    override fun onCreate(db: SupportSQLiteDatabase) = error("Unexpected fresh DB")
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                        DatabaseMigrations.MIGRATION_16_17.migrate(db)
+                    }
+                }).build()
+            val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
+            try {
+                helper.writableDatabase.query("SELECT operationId, stage, reindexEvidenceFingerprint FROM repair_journal ORDER BY operationId").use {
+                    for ((id, stage) in listOf("legacy-intent" to "REINDEX_INTENT",
+                        "legacy-returned" to "REINDEX_RETURNED", "legacy-terminal" to "VERIFIED")) {
+                        assertTrue(it.moveToNext())
+                        assertEquals(id, it.getString(0))
+                        assertEquals(stage, it.getString(1))
+                        assertTrue(it.isNull(2))
+                    }
+                    assertFalse(it.moveToNext())
+                }
+            } finally { helper.close() }
+        } finally { context.deleteDatabase(name) }
+    }
+
 }

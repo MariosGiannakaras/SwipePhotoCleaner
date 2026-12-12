@@ -88,6 +88,34 @@ internal suspend fun repairExecutionChecks(checkEqual: (Any?, Any?) -> Unit) {
         mapOf(original.uri to original.name, "content://media/external_primary/images/media/25" to "neighbor.jpg"))
     val initial = RepairSnapshot(original, inventory)
     val reindex = date.copy(temporaryMtimeMs = null)
+    // Exact, order-independent and bounded equality evidence; not permission.
+    val metadata = (1..15).associate { "key$it" to if (it == 1) null else "value$it" }
+    fun fingerprint(plan: RepairRecoveryPlan = reindex, observed: RepairInventory = inventory,
+        fields: Map<String, String?> = metadata) = reindexEvidenceFingerprint(plan, observed, fields)
+    val digest = requireNotNull(fingerprint())
+    checkEqual(true, validReindexEvidenceFingerprint(digest))
+    checkEqual(digest, fingerprint(observed = inventory.copy(
+        diskNames = inventory.diskNames.reversed().toSet(),
+        indexedNames = inventory.indexedNames.entries.reversed().associate { it.toPair() }),
+        fields = metadata.entries.reversed().associate { it.toPair() }))
+    for (key in metadata.keys) checkEqual(false, digest == fingerprint(fields = metadata + (key to "changed")))
+    checkEqual(false, digest == fingerprint(fields = metadata + ("key1" to "")))
+    checkEqual(false, fingerprint(fields = metadata + ("key1" to "a:b")) ==
+        fingerprint(fields = metadata + ("key1" to "a\u0000b")))
+    checkEqual(false, fingerprint(fields = metadata + ("key1" to "\uD800")) ==
+        fingerprint(fields = metadata + ("key1" to "\uFFFD")))
+    checkEqual(false, digest == fingerprint(plan = reindex.copy(targetCaptureMs = 1593642600126)))
+    checkEqual(false, digest == fingerprint(plan = reindex.copy(before = original.copy(generation = 15))))
+    checkEqual(false, digest == fingerprint(observed = inventory.copy(diskNames = inventory.diskNames + "other.jpg")))
+    checkEqual(false, digest == fingerprint(observed = inventory.copy(indexedNames = mapOf(original.uri to original.name))))
+    checkEqual(null, fingerprint(plan = date))
+    checkEqual(null, fingerprint(plan = burst))
+    checkEqual(null, fingerprint(fields = metadata - "key1"))
+    checkEqual(null, fingerprint(fields = metadata + ("key1" to "x".repeat(4097))))
+    checkEqual(null, fingerprint(observed = inventory.copy(diskNames = inventory.diskNames + "x".repeat(1025))))
+    checkEqual(false, validReindexEvidenceFingerprint(null))
+    checkEqual(false, validReindexEvidenceFingerprint("v2:" + digest.substring(3)))
+    checkEqual(false, validReindexEvidenceFingerprint("v1:" + "g".repeat(64)))
     for (plan in listOf(date, burst, reindex)) {
         class Port(private val fail: String?, private val corrupt: Boolean = false) : RepairExecutionPort {
             var current = initial
