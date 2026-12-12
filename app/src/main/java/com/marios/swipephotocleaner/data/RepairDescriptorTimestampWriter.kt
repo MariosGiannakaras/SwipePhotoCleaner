@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.Process
-import android.provider.MediaStore
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
@@ -51,8 +50,13 @@ internal class RepairDescriptorTimestampWriter(
             try {
                 if (reader.read(uri) != expected || !granted(uri))
                     return@withContext TimestampAttempt.STALE
-                stage = "OPEN_ORIGINAL_RW"
-                val descriptor = resolver.openFileDescriptor(MediaStore.setRequireOriginal(uri), "rw")
+                // Open exactly the URI approved by createWriteRequest. Adding
+                // requireOriginal changes the grant identity on some providers.
+                // The independent reader still requires original bytes, and
+                // the held RW descriptor must match its complete SHA and inode
+                // before any timestamp operation. Never use a truncating mode.
+                stage = "OPEN_GRANTED_RW"
+                val descriptor = resolver.openFileDescriptor(uri, "rw")
                     ?: run {
                         diagnostic?.invoke(stage, "NULL_DESCRIPTOR", null)
                         return@withContext TimestampAttempt.DESCRIPTOR_UNAVAILABLE

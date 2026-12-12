@@ -103,6 +103,10 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertEquals(Activity.RESULT_OK, result)
                 assertTrue("Android did not grant the reviewed URI", granted(selected.uri))
                 for (other in uris.filter { it != selected.uri }) assertFalse("Unselected frame gained write grant", granted(other))
+                if (mode == "date") {
+                    Log.i(TAG, "FOREIGN_TIMESTAMP_GRANTS exact=" + granted(selected.uri) +
+                        " require_original=" + granted(MediaStore.setRequireOriginal(selected.uri)))
+                }
                 val executed = coordinator.complete(approved, result) { true }
                 Log.i(TAG, "FOREIGN_REPAIR_EXECUTOR mode=$mode result=" + executed.name)
                 if (executed != RepairExecutionResult.VERIFIED) {
