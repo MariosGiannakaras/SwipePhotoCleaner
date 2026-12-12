@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-28 — host gate and independent JVM diagnostic
+
+Actual local `bash -n /tmp/d24/run-d24-repair-probe.sh` matched remote Git blob 191d675acf9ea1804363e87ee5bf4c106287d58d (2731 bytes). Executed 19 mock-ADB cases: positive; burst/date failure; missing/duplicate capability/journal/reader/executor markers per phase. Both invocations and trace boundaries present every case; all 18 negatives nonzero. Host control only. Local git ls-remote failed DNS; no Android SDK/Gradle. Add independent targeted JVM job to the isolated diagnostic workflow, exact DateRepairTest.currentGalleryScopeAndConservativeCaptureEvidence, OrganizerDaoRobolectricTest.interruptedReceiptDoesNotAuthorizeOrModifyPendingRows and MediaOperationsRobolectricTest.cancelledConsentDoesNotCallExecutorAndPreservesDecision. XML check requires exact three method identities once each with no failures/errors/skips; no integrated suite or release dispatch. Native/JVM execution pending actual run. Parallel independent runners avoid suppressing provider evidence if Robolectric dependency provisioning fails. Both production capabilities remain disabled and final hold applies.
+
 ## D24-27 — native executor diagnostic coverage
 
 Existing A05 isolated probe now invokes executeRepairPlan with actual RepairAndroidPort and Room against the same disposable owned fixtures, independent evidence and original positive capability markers. Verify terminal VERIFIED journal/plan, no unresolved record, old review replay REFUSED, exact two peers and three names for burst. Date still independently captures touch and first-scan state through a test-owned path writer, restores and reads final state; explicitly not a foreign-UID or production timestamp writer. Host requires exactly one new REPAIR_EXECUTOR_PROBE marker per isolated phase and previous four/six reader and journal markers. No new @Test inventory. Source/structural only, Android compilation and runtime pending. No UI capability or release gate changed.

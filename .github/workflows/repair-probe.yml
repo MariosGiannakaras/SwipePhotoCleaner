@@ -160,3 +160,54 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           script: bash tools/run-d24-repair-probe.sh
+
+  targeted-jvm:
+    # Independent narrow D24 regression evidence; a JVM dependency failure
+    # must not suppress the owned-provider characterization on the other VM.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+          cache-read-only: true
+      - name: Install Android SDK 37.2 with stable command-line tools
+        run: bash tools/install-android-sdk.sh
+      - name: Diagnose pinned Gradle plugin resolution before provisioning
+        run: timeout --signal=TERM --kill-after=30s 6m gradle help --no-daemon --console=plain --info --stacktrace
+      - name: Provision security-pinned protobuf runtime
+        run: bash tools/prepare-protobuf.sh
+      - name: Run exact D24 JVM state machine and Room boundary regressions
+        run: >-
+          gradle :app:testDebugUnitTest --no-daemon --max-workers=2 --stacktrace
+          --tests 'com.marios.swipephotocleaner.core.DateRepairTest.currentGalleryScopeAndConservativeCaptureEvidence'
+          --tests 'com.marios.swipephotocleaner.data.OrganizerDaoRobolectricTest.interruptedReceiptDoesNotAuthorizeOrModifyPendingRows'
+          --tests 'com.marios.swipephotocleaner.data.MediaOperationsRobolectricTest.cancelledConsentDoesNotCallExecutorAndPreservesDecision'
+      - name: Require exact three successful method identities
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from collections import Counter
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          expected = Counter({
+              ("com.marios.swipephotocleaner.core.DateRepairTest", "currentGalleryScopeAndConservativeCaptureEvidence"): 1,
+              ("com.marios.swipephotocleaner.data.OrganizerDaoRobolectricTest", "interruptedReceiptDoesNotAuthorizeOrModifyPendingRows"): 1,
+              ("com.marios.swipephotocleaner.data.MediaOperationsRobolectricTest", "cancelledConsentDoesNotCallExecutorAndPreservesDecision"): 1,
+          })
+          observed = Counter()
+          for report in sorted(Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml")):
+              root = ET.parse(report).getroot()
+              for case in root.iter("testcase"):
+                  assert not any(case.find(tag) is not None for tag in ("failure", "error", "skipped")), ET.tostring(case)
+                  identity = (case.attrib["classname"], case.attrib["name"])
+                  observed[identity] += 1
+                  print("D24_JVM_METHOD_PASS", *identity)
+          assert observed == expected, (observed, expected)
+          print("D24_JVM_EXACT_METHODS verified=3")
+          PY
