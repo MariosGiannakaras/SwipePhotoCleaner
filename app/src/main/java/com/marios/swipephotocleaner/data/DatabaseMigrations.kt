@@ -124,4 +124,19 @@ object DatabaseMigrations {
         }
     }
 
+    val MIGRATION_15_16 = object : Migration(15, 16) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("""CREATE TABLE IF NOT EXISTS repair_journal (
+                operationId TEXT NOT NULL PRIMARY KEY, photoUri TEXT NOT NULL,
+                sourceRowId INTEGER NOT NULL, volume TEXT NOT NULL, folder TEXT NOT NULL,
+                name TEXT NOT NULL, absolutePath TEXT NOT NULL, mime TEXT NOT NULL,
+                sourceVersion TEXT NOT NULL, addedGeneration INTEGER NOT NULL,
+                generation INTEGER NOT NULL, addedMs INTEGER NOT NULL, captureMs INTEGER,
+                modifiedMs INTEGER NOT NULL, size INTEGER NOT NULL, device INTEGER NOT NULL,
+                inode INTEGER NOT NULL, mtimeMs INTEGER NOT NULL, sha256 TEXT NOT NULL,
+                targetCaptureMs INTEGER, temporaryMtimeMs INTEGER, targetName TEXT,
+                stage TEXT NOT NULL, createdAtMs INTEGER NOT NULL, updatedAtMs INTEGER NOT NULL)""".trimIndent())
+        }
+    }
+
 }

@@ -1,0 +1,67 @@
+package com.marios.swipephotocleaner.data
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import com.marios.swipephotocleaner.core.RepairFileEvidence
+import com.marios.swipephotocleaner.core.RepairRecoveryPlan
+
+/** Durable, non-authorizing write-ahead record. No saved consent or auto-replay.
+ * Unknown stages are deliberately nonterminal; never replace an existing row. */
+@Entity(tableName = "repair_journal")
+data class RepairJournalEntry(
+    @PrimaryKey val operationId: String,
+    val photoUri: String, val sourceRowId: Long, val volume: String, val folder: String,
+    val name: String, val absolutePath: String, val mime: String,
+    val sourceVersion: String, val addedGeneration: Long, val generation: Long,
+    val addedMs: Long, val captureMs: Long?, val modifiedMs: Long,
+    val size: Long, val device: Long, val inode: Long, val mtimeMs: Long, val sha256: String,
+    val targetCaptureMs: Long?, val temporaryMtimeMs: Long?, val targetName: String?,
+    val stage: String, val createdAtMs: Long, val updatedAtMs: Long
+) {
+    internal fun plan() = RepairRecoveryPlan(
+        RepairFileEvidence(photoUri, sourceRowId, volume, folder, name, absolutePath, mime,
+            sourceVersion, addedGeneration, generation, addedMs, captureMs, modifiedMs,
+            size, device, inode, mtimeMs, sha256), targetCaptureMs, temporaryMtimeMs, targetName)
+
+    internal fun isNew(): Boolean = operationId.isNotBlank() && createdAtMs > 0 &&
+        createdAtMs == updatedAtMs && stage == RepairJournalStage.PREPARED.name && plan().valid()
+
+    internal fun permitsTransition(next: String): Boolean {
+        if (!plan().valid() || operationId.isBlank() || createdAtMs <= 0 || updatedAtMs < createdAtMs) return false
+        val from = RepairJournalStage.entries.firstOrNull { it.name == stage } ?: return false
+        val to = RepairJournalStage.entries.firstOrNull { it.name == next } ?: return false
+        if (from in setOf(RepairJournalStage.UNRESOLVED, RepairJournalStage.VERIFIED, RepairJournalStage.UNCHANGED)) return false
+        if (to == RepairJournalStage.UNRESOLVED) return true
+        return when (from) {
+            RepairJournalStage.PREPARED -> to == RepairJournalStage.UNCHANGED ||
+                to == if (targetName == null) RepairJournalStage.TOUCH_INTENT else RepairJournalStage.RENAME_INTENT
+            RepairJournalStage.TOUCH_INTENT -> targetName == null && to == RepairJournalStage.FIRST_SCAN_INTENT
+            RepairJournalStage.FIRST_SCAN_INTENT -> targetName == null && to == RepairJournalStage.FIRST_SCAN_RETURNED
+            RepairJournalStage.FIRST_SCAN_RETURNED -> targetName == null && to == RepairJournalStage.RESTORE_INTENT
+            RepairJournalStage.RESTORE_INTENT -> targetName == null && to == RepairJournalStage.RESTORE_SCAN_INTENT
+            RepairJournalStage.RESTORE_SCAN_INTENT -> targetName == null && to == RepairJournalStage.RESTORE_SCAN_RETURNED
+            RepairJournalStage.RESTORE_SCAN_RETURNED -> targetName == null && to == RepairJournalStage.VERIFIED
+            RepairJournalStage.RENAME_INTENT -> targetName != null && to == RepairJournalStage.VERIFIED
+            else -> false
+        }
+    }
+
+    companion object {
+        internal fun prepared(id: String, plan: RepairRecoveryPlan, nowMs: Long): RepairJournalEntry {
+            val b = plan.before
+            return RepairJournalEntry(id, b.uri, b.rowId, b.volume, b.folder, b.name, b.absolutePath,
+                b.mime, b.version, b.addedGeneration, b.generation, b.addedMs, b.captureMs, b.modifiedMs,
+                b.size, b.device, b.inode, b.mtimeMs, b.sha256, plan.targetCaptureMs, plan.temporaryMtimeMs,
+                plan.targetName, RepairJournalStage.PREPARED.name, nowMs, nowMs)
+        }
+    }
+}
+
+/** INTENT means the external operation may have started, not that it succeeded.
+ * RETURNED requires actual scanner completion evidence, and VERIFIED requires
+ * exact fresh readback/inventory and local-state reconciliation by the caller. */
+internal enum class RepairJournalStage {
+    PREPARED, TOUCH_INTENT, FIRST_SCAN_INTENT, FIRST_SCAN_RETURNED,
+    RESTORE_INTENT, RESTORE_SCAN_INTENT, RESTORE_SCAN_RETURNED, RENAME_INTENT,
+    UNRESOLVED, VERIFIED, UNCHANGED
+}

@@ -152,6 +152,46 @@ interface OrganizerDao {
     @Query("SELECT * FROM sort_progress WHERE anchorId IN (:ids)")
     suspend fun dateRefreshProtectedAnchors(ids: List<Long>): List<SortProgress>
 
+    // Durable repair records are not consent or proof of a physical mutation.
+    @Query("SELECT * FROM repair_journal WHERE operationId = :operationId LIMIT 1")
+    suspend fun repairJournalFor(operationId: String): RepairJournalEntry?
+
+    @Query("SELECT * FROM repair_journal WHERE stage NOT IN ('VERIFIED', 'UNCHANGED') ORDER BY createdAtMs, operationId")
+    suspend fun unresolvedRepairJournals(): List<RepairJournalEntry>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM repair_journal WHERE stage NOT IN ('VERIFIED', 'UNCHANGED'))")
+    suspend fun hasUnresolvedRepairJournal(): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertRepairJournal(entry: RepairJournalEntry): Long
+
+    @Query("""UPDATE repair_journal SET stage = :nextStage, updatedAtMs = :updatedAtMs
+        WHERE operationId = :operationId AND stage = :expectedStage AND updatedAtMs = :expectedUpdatedAtMs""")
+    suspend fun compareAndSetRepairStage(operationId: String, expectedStage: String,
+        expectedUpdatedAtMs: Long, nextStage: String, updatedAtMs: Long): Int
+
+    /** One unresolved repair at a time; no replacement and no stale local
+     * decision/cursor mutation. Callers must also hold the shared operation lock. */
+    @Transaction
+    suspend fun prepareRepairJournal(entry: RepairJournalEntry): Boolean {
+        if (!entry.isNew() || hasUnresolvedRepairJournal() ||
+            hasDateRefreshConflict(entry.photoUri, entry.sourceRowId, entry.volume)) return false
+        return insertRepairJournal(entry) != -1L
+    }
+
+    /** Persist an intent BEFORE each external operation. Do not mark RETURNED
+     * or VERIFIED without callback/readback and local reconciliation evidence.
+     * Terminal/unresolved rows never authorize a replay. */
+    @Transaction
+    suspend fun advanceRepairJournal(operationId: String, expectedStage: String,
+        nextStage: String, updatedAtMs: Long): Boolean {
+        val current = repairJournalFor(operationId) ?: return false
+        if (current.stage != expectedStage || updatedAtMs < current.updatedAtMs ||
+            !current.permitsTransition(nextStage)) return false
+        return compareAndSetRepairStage(operationId, expectedStage, current.updatedAtMs,
+            nextStage, updatedAtMs) == 1
+    }
+
     @Query("SELECT * FROM pending_decisions WHERE photoUri = :uri LIMIT 1")
     suspend fun pendingFor(uri: String): PendingDecision?
 
@@ -859,9 +899,10 @@ interface OrganizerDao {
         OperationReceipt::class,
         DecisionPredecessor::class,
         MoveDateEvidence::class,
-        DuplicateDateEvidence::class
+        DuplicateDateEvidence::class,
+        RepairJournalEntry::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -886,7 +927,8 @@ abstract class AppDatabase : RoomDatabase() {
                 DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7,
                 DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10,
                 DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12,
-                DatabaseMigrations.MIGRATION_12_13, DatabaseMigrations.MIGRATION_13_14, DatabaseMigrations.MIGRATION_14_15).build().also { INSTANCE = it }
+                DatabaseMigrations.MIGRATION_12_13, DatabaseMigrations.MIGRATION_13_14, DatabaseMigrations.MIGRATION_14_15,
+                DatabaseMigrations.MIGRATION_15_16).build().also { INSTANCE = it }
         }
     }
 }

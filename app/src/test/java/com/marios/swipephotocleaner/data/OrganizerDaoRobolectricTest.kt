@@ -113,7 +113,62 @@ class OrganizerDaoRobolectricTest {
         assertEquals(flight, dao.pendingFor(flight.photoUri))
     }
 
+    /** Same existing test inventory; exercise real Room transitions, not the
+     * provider or permission boundary. */
+    private suspend fun repairJournalRoundTrip() {
+        val source = com.marios.swipephotocleaner.core.RepairFileEvidence(
+            "content://media/external_primary/images/media/24", 24, "external_primary",
+            "Pictures/Fixture/", "20200701_223000_001.jpg",
+            "/storage/emulated/0/Pictures/Fixture/20200701_223000_001.jpg", "image/jpeg",
+            "version", 12, 14, 1797092526000, 1625178600125, 1797092526000,
+            921, 43, 106562, 1797092526032, "a".repeat(64))
+        val date = com.marios.swipephotocleaner.core.RepairRecoveryPlan(source, 1593642600125, 1797092524032)
+        val initial = RepairJournalEntry.prepared("repair-date", date, 1)
+        assertFalse(dao.prepareRepairJournal(initial.copy(sha256 = "bad")))
+        dao.savePending(pending(source.uri))
+        assertFalse(dao.prepareRepairJournal(initial))
+        dao.removePending(listOf(source.uri))
+        assertTrue(dao.prepareRepairJournal(initial))
+        assertEquals(initial, dao.repairJournalFor(initial.operationId))
+        assertTrue(dao.hasUnresolvedRepairJournal())
+        assertFalse(dao.prepareRepairJournal(initial.copy(operationId = "other")))
+        assertFalse(dao.advanceRepairJournal(initial.operationId, "PREPARED", "VERIFIED", 2))
+        assertFalse(dao.advanceRepairJournal(initial.operationId, "PREPARED", "RENAME_INTENT", 2))
+        val stages = listOf("PREPARED", "TOUCH_INTENT", "FIRST_SCAN_INTENT", "FIRST_SCAN_RETURNED",
+            "RESTORE_INTENT", "RESTORE_SCAN_INTENT", "RESTORE_SCAN_RETURNED", "VERIFIED")
+        for (index in 0 until stages.lastIndex) {
+            val from = stages[index]
+            val to = stages[index + 1]
+            val now = index + 2L
+            assertTrue(dao.advanceRepairJournal(initial.operationId, from, to, now))
+            assertFalse(dao.advanceRepairJournal(initial.operationId, from, to, now))
+            val observed = requireNotNull(dao.repairJournalFor(initial.operationId))
+            assertEquals(initial.copy(stage = to, updatedAtMs = now), observed)
+            assertEquals(date, observed.plan())
+        }
+        assertFalse(dao.hasUnresolvedRepairJournal())
+        assertFalse(dao.prepareRepairJournal(initial))
+        val burst = com.marios.swipephotocleaner.core.RepairRecoveryPlan(source,
+            targetName = "20200701_223000_001_saved.jpg")
+        val rename = RepairJournalEntry.prepared("repair-burst", burst, 10)
+        assertTrue(dao.prepareRepairJournal(rename))
+        assertFalse(dao.advanceRepairJournal(rename.operationId, "PREPARED", "TOUCH_INTENT", 11))
+        assertFalse(dao.advanceRepairJournal(rename.operationId, "PREPARED", "RENAME_INTENT", 9))
+        assertTrue(dao.advanceRepairJournal(rename.operationId, "PREPARED", "RENAME_INTENT", 11))
+        assertTrue(dao.advanceRepairJournal(rename.operationId, "RENAME_INTENT", "UNRESOLVED", 12))
+        assertFalse(dao.advanceRepairJournal(rename.operationId, "UNRESOLVED", "VERIFIED", 13))
+        assertEquals(listOf(rename.copy(stage = "UNRESOLVED", updatedAtMs = 12)),
+            dao.unresolvedRepairJournals())
+        assertFalse(dao.prepareRepairJournal(initial.copy(operationId = "third")))
+        // An unknown persisted stage must keep the global repair fence closed.
+        db.openHelper.writableDatabase.execSQL("UPDATE repair_journal SET stage = 'UNKNOWN' WHERE operationId = 'repair-burst'")
+        assertTrue(dao.hasUnresolvedRepairJournal())
+        assertFalse(dao.prepareRepairJournal(initial.copy(operationId = "fourth")))
+        assertEquals(initial.copy(stage = "VERIFIED", updatedAtMs = 8), dao.repairJournalFor(initial.operationId))
+    }
+
     @Test fun interruptedReceiptDoesNotAuthorizeOrModifyPendingRows() = runBlocking {
+        repairJournalRoundTrip()
         val queued = pending("synthetic:unattempted")
         val flight = pending("synthetic:uncertain").copy(operationState = "in_flight")
         dao.savePending(queued)
