@@ -19,6 +19,8 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.marios.swipephotocleaner.core.DateRepairScope
 import com.marios.swipephotocleaner.core.RepairExecutionResult
+import com.marios.swipephotocleaner.core.RepairExecutionPort
+import com.marios.swipephotocleaner.core.executeRepairPlan
 import com.marios.swipephotocleaner.core.RepairObservation
 import com.marios.swipephotocleaner.core.observeRepair
 import com.marios.swipephotocleaner.testsupport.ConsentProbeActivity
@@ -27,6 +29,7 @@ import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.withLock
 
 /** Actual separate-UID consent and exact executor diagnostic. No production
  * feature enablement; fixture owner alone creates and cleans synthetic media. */
@@ -152,7 +155,8 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
     /** Independent capability experiment on fresh, already-published
      * synthetic foreign media. No pending=1, payload/timestamp write,
      * fallback or retry. A failed dispatch leaves disposable fixtures alone. */
-    suspend fun runReindex(journaled: Boolean = false) {
+    suspend fun runReindex(journaled: Boolean = false, recoverReturned: Boolean = false) {
+        require(!recoverReturned || journaled)
         val provider = requireNotNull(context.packageManager.resolveContentProvider(requireNotNull(fixture.authority), 0))
         assertNotEquals(Process.myUid(), provider.applicationInfo.uid)
         assertFalse(MediaStore.canManageMedia(context))
@@ -204,9 +208,15 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 // Any failure in the journaled experiment retains synthetic
                 // fixtures on the disposable AVD, never retries a write.
                 dispatched = true
-                verifyJournaledReindex(selected, peer, before, peerBefore, metadata, target) { unchangedBefore() }
-                completed = true
-                Log.i(TAG, "FOREIGN_JOURNALED_REINDEX_PROBE verified=true real_consent=true selected_only=true bytes_unchanged=true mtime_preserved=true publication_preserved=true external_samsung=NOT_RUN")
+                if (recoverReturned) {
+                    verifyInterruptedReindex(selected, peer, before, peerBefore, metadata, target) { unchangedBefore() }
+                    completed = true
+                    Log.i(TAG, "FOREIGN_RECOVERY_PROBE verified=true real_consent=true selected_only=true bytes_unchanged=true mtime_preserved=true publication_preserved=true actual_process_kill=NOT_RUN external_samsung=NOT_RUN")
+                } else {
+                    verifyJournaledReindex(selected, peer, before, peerBefore, metadata, target) { unchangedBefore() }
+                    completed = true
+                    Log.i(TAG, "FOREIGN_JOURNALED_REINDEX_PROBE verified=true real_consent=true selected_only=true bytes_unchanged=true mtime_preserved=true publication_preserved=true external_samsung=NOT_RUN")
+                }
                 return
             }
             val denied = MediaStore.createWriteRequest(resolver, listOf(selected))
@@ -363,6 +373,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertEquals(com.marios.swipephotocleaner.core.reindexEvidenceFingerprint(review.plan,
                     review.snapshot.inventory, requireNotNull(review.reindexMetadata).values), entry.reindexEvidenceFingerprint)
                 assertTrue(com.marios.swipephotocleaner.core.validReindexEvidenceFingerprint(entry.reindexEvidenceFingerprint))
+                assertEquals(requireNotNull(observed).file.generation, entry.reindexReturnedGeneration)
                 assertEquals("VERIFIED", entry.stage)
                 assertFalse(dao.prepareRepairJournal(RepairJournalEntry.prepared(entryId, review.plan, System.currentTimeMillis())))
                 terminal = entry
@@ -379,6 +390,141 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             assertFalse(reopened.dao().advanceRepairJournal(entry.operationId, "VERIFIED", "REINDEX_INTENT",
                 maxOf(entry.updatedAtMs, System.currentTimeMillis())))
             Log.i(TAG, "FOREIGN_JOURNALED_REINDEX_REOPEN durable_terminal=true replay_refused=true")
+        } finally { reopened.close() }
+        assertTrue(context.deleteDatabase(databaseName))
+    }
+
+    /** Inject a stop after the actual durable RETURNED transition and before
+     * VERIFIED, close/reopen the real Room database and destroy the granting
+     * Activity. This is not an OS process-kill test. No second provider write. */
+    private suspend fun verifyInterruptedReindex(
+        selected: Uri, peer: Uri,
+        before: com.marios.swipephotocleaner.core.RepairSnapshot,
+        peerBefore: com.marios.swipephotocleaner.core.RepairSnapshot,
+        metadata: Map<Uri, Map<String, String?>>, target: Long,
+        unchangedBefore: suspend () -> Unit
+    ) {
+        val databaseName = "d24-recovery-" + java.util.UUID.randomUUID().toString() + ".db"
+        val reader = RepairInventoryReader(context)
+        var durable: RepairJournalEntry? = null
+        var returned: com.marios.swipephotocleaner.core.RepairSnapshot? = null
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
+        try {
+            val dao = db.dao()
+            val photo = MediaCatalog(context).loadPhotos().single { it.uri == selected }
+            val zone = ZoneId.systemDefault()
+            val row = DateRepairReader(context).scan(listOf(photo), DateRepairScope(), zone,
+                includeHistory = false) { _, _ -> }.rows.single()
+            val review = requireNotNull(RepairConsentCoordinator(context, dao,
+                providerReindexEnabled = true).previewDate(row, zone))
+            assertTrue(review.plan.providerReindex)
+            assertEquals(target, review.plan.targetCaptureMs)
+            assertEquals(before, review.snapshot)
+            assertEquals(metadata.getValue(selected), requireNotNull(review.reindexMetadata).values)
+            assertFalse(dao.hasUnresolvedRepairJournal())
+            unchangedBefore()
+            val denied = MediaStore.createWriteRequest(resolver, listOf(selected))
+            withActualConsent(denied.intentSender, approve = false) { result ->
+                assertEquals(Activity.RESULT_CANCELED, result)
+                assertFalse(granted(selected))
+                assertFalse(granted(peer))
+                assertFalse(dao.hasUnresolvedRepairJournal())
+                unchangedBefore()
+            }
+            Log.i(TAG, "FOREIGN_RECOVERY_DENIAL unchanged=true no_journal=true")
+            val approved = MediaStore.createWriteRequest(resolver, listOf(selected))
+            withActualConsent(approved.intentSender, approve = true) { result ->
+                assertEquals(Activity.RESULT_OK, result)
+                assertTrue(granted(selected))
+                assertFalse(granted(peer))
+                unchangedBefore()
+                MediaBatchRuntime.queueLock.withLock {
+                    val owner = requireNotNull(MediaBatchRuntime.reserveIndexRefresh())
+                    try {
+                        val realPort = RepairAndroidPort(context, dao, owner, review.plan,
+                            consentLive = { granted(selected) }, reindexMetadata = review.reindexMetadata,
+                            reindexReviewed = review.snapshot)
+                        var writes = 0
+                        var stopped = 0
+                        val faultPort = object : RepairExecutionPort by realPort {
+                            override suspend fun reindex(expected: com.marios.swipephotocleaner.core.RepairFileEvidence): Boolean {
+                                writes++
+                                return realPort.reindex(expected)
+                            }
+                            override suspend fun advance(from: String, to: String): Boolean {
+                                if (from == "REINDEX_RETURNED" && to == "VERIFIED") {
+                                    stopped++
+                                    return false
+                                }
+                                return realPort.advance(from, to)
+                            }
+                        }
+                        assertEquals(RepairExecutionResult.UNRESOLVED,
+                            executeRepairPlan(review.plan, review.snapshot, faultPort))
+                        assertEquals(1, writes)
+                        assertEquals(1, stopped)
+                        val observed = requireNotNull(reader.snapshot(selected, before.file))
+                        val entry = dao.unresolvedRepairJournals().single()
+                        assertEquals("REINDEX_RETURNED", entry.stage)
+                        assertEquals(review.plan, entry.plan())
+                        assertEquals(observed.file.generation, entry.reindexReturnedGeneration)
+                        assertTrue(com.marios.swipephotocleaner.core.matchesReturnedReindex(review.plan,
+                            entry.reindexEvidenceFingerprint, entry.reindexReturnedGeneration, observed,
+                            reindexMetadata(selected), scannerMayBeOutstanding = false))
+                        assertEquals(peerBefore, reader.snapshot(peer))
+                        assertTrue(metadata.all { (uri, values) -> reindexMetadata(uri) == values })
+                        durable = entry
+                        returned = observed
+                    } finally {
+                        MediaBatchRuntime.finish(owner, "Synthetic stop before terminal verification.")
+                    }
+                }
+            }
+            Log.i(TAG, "FOREIGN_RECOVERY_STOP stage=REINDEX_RETURNED writes=1 terminal_refused=true")
+        } finally { db.close() }
+        val entry = requireNotNull(durable)
+        val expected = requireNotNull(returned)
+        val reopened = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
+        try {
+            val dao = reopened.dao()
+            assertEquals(listOf(entry), dao.unresolvedRepairJournals())
+            assertFalse(MediaBatchRuntime.busy.value)
+            // Wait for observed grant removal after Activity destruction, not
+            // for a provider mutation or a repaired-date assertion.
+            repeat(20) { if (granted(selected)) delay(100) }
+            assertFalse(granted(selected))
+            assertFalse(granted(peer))
+            Log.i(TAG, "FOREIGN_RECOVERY_REOPEN exact_returned=true grant_absent=true")
+            assertFalse(reconcileReturnedReindex(context, dao, entry.copy(stage = "REINDEX_INTENT")))
+            assertFalse(reconcileReturnedReindex(context, dao, entry.copy(reindexReturnedGeneration = null)))
+            val owner = requireNotNull(MediaBatchRuntime.reserveIndexRefresh())
+            try { assertFalse(reconcileReturnedReindex(context, dao, entry)) }
+            finally { MediaBatchRuntime.finish(owner, "Synthetic concurrent reservation released.") }
+            // Corrupt only the disposable journal, never the media. A valid
+            // but different fingerprint must fail actual independent readback.
+            reopened.openHelper.writableDatabase.execSQL(
+                "UPDATE repair_journal SET reindexEvidenceFingerprint = ? WHERE operationId = ?",
+                arrayOf("v1:" + "0".repeat(64), entry.operationId))
+            val corrupted = requireNotNull(dao.repairJournalFor(entry.operationId))
+            assertFalse(reconcileReturnedReindex(context, dao, corrupted))
+            assertEquals(corrupted, dao.repairJournalFor(entry.operationId))
+            assertEquals(expected, reader.snapshot(selected, before.file))
+            reopened.openHelper.writableDatabase.execSQL(
+                "UPDATE repair_journal SET reindexEvidenceFingerprint = ? WHERE operationId = ?",
+                arrayOf(entry.reindexEvidenceFingerprint, entry.operationId))
+            assertEquals(entry, dao.repairJournalFor(entry.operationId))
+            Log.i(TAG, "FOREIGN_RECOVERY_REFUSALS intent_legacy_busy_corrupt=true unchanged=true")
+            assertTrue(reconcileReturnedReindex(context, dao, entry))
+            val closed = requireNotNull(dao.repairJournalFor(entry.operationId))
+            assertEquals(entry.copy(stage = "VERIFIED", updatedAtMs = closed.updatedAtMs), closed)
+            assertFalse(dao.hasUnresolvedRepairJournal())
+            assertFalse(reconcileReturnedReindex(context, dao, entry))
+            assertFalse(granted(selected))
+            assertFalse(granted(peer))
+            assertEquals(expected, reader.snapshot(selected, before.file))
+            assertEquals(peerBefore, reader.snapshot(peer))
+            assertTrue(metadata.all { (uri, values) -> reindexMetadata(uri) == values })
+            Log.i(TAG, "FOREIGN_RECOVERY_CLOSED terminal=VERIFIED exact_generation=true no_grant=true replay_refused=true")
         } finally { reopened.close() }
         assertTrue(context.deleteDatabase(databaseName))
     }

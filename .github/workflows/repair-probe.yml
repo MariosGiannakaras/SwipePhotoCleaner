@@ -20,7 +20,7 @@ jobs:
         # #10 already established the owned/foreign-burst outcome and
         # unchanged timestamp failure. Isolate the distinct provider-only
         # hypothesis; prior diagnostic and integrated gates are not waived.
-        scope: [reindex-journal]
+        scope: [reindex-journal, reindex-recovery]
     env:
       SPC_D24_SCOPE: ${{ matrix.scope }}
     runs-on: ubuntu-latest
@@ -198,7 +198,8 @@ jobs:
           --tests 'com.marios.swipephotocleaner.core.DateRepairTest.currentGalleryScopeAndConservativeCaptureEvidence'
           --tests 'com.marios.swipephotocleaner.data.OrganizerDaoRobolectricTest.interruptedReceiptDoesNotAuthorizeOrModifyPendingRows'
           --tests 'com.marios.swipephotocleaner.data.MediaOperationsRobolectricTest.cancelledConsentDoesNotCallExecutorAndPreservesDecision'
-      - name: Require exact three successful method identities
+          --tests 'com.marios.swipephotocleaner.data.DatabaseMigrationsTest.opensRealVersionOneDatabaseWithPendingRowsViaRoomSix'
+      - name: Require exact four successful method identities
         shell: bash
         run: |
           python3 - <<'PY'
@@ -209,6 +210,7 @@ jobs:
               ("com.marios.swipephotocleaner.core.DateRepairTest", "currentGalleryScopeAndConservativeCaptureEvidence"): 1,
               ("com.marios.swipephotocleaner.data.OrganizerDaoRobolectricTest", "interruptedReceiptDoesNotAuthorizeOrModifyPendingRows"): 1,
               ("com.marios.swipephotocleaner.data.MediaOperationsRobolectricTest", "cancelledConsentDoesNotCallExecutorAndPreservesDecision"): 1,
+              ("com.marios.swipephotocleaner.data.DatabaseMigrationsTest", "opensRealVersionOneDatabaseWithPendingRowsViaRoomSix"): 1,
           })
           observed = Counter()
           for report in sorted(Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml")):
@@ -219,5 +221,5 @@ jobs:
                   observed[identity] += 1
                   print("D24_JVM_METHOD_PASS", *identity)
           assert observed == expected, (observed, expected)
-          print("D24_JVM_EXACT_METHODS verified=3")
+          print("D24_JVM_EXACT_METHODS verified=4")
           PY

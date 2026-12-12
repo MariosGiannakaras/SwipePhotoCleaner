@@ -116,6 +116,38 @@ internal suspend fun repairExecutionChecks(checkEqual: (Any?, Any?) -> Unit) {
     checkEqual(false, validReindexEvidenceFingerprint(null))
     checkEqual(false, validReindexEvidenceFingerprint("v2:" + digest.substring(3)))
     checkEqual(false, validReindexEvidenceFingerprint("v1:" + "g".repeat(64)))
+    val returned = initial.copy(file = original.copy(captureMs = reindex.targetCaptureMs, generation = 15))
+    fun matches(plan: RepairRecoveryPlan = reindex, hash: String? = digest, generation: Long? = 15,
+        observation: RepairSnapshot? = returned, fields: Map<String, String?>? = metadata,
+        outstanding: Boolean = false) =
+        matchesReturnedReindex(plan, hash, generation, observation, fields, outstanding)
+    checkEqual(true, matches())
+    checkEqual(false, matches(outstanding = true))
+    checkEqual(false, matches(plan = date))
+    checkEqual(false, matches(plan = burst))
+    checkEqual(false, matches(hash = null))
+    checkEqual(false, matches(hash = "v1:" + "b".repeat(64)))
+    checkEqual(false, matches(generation = null))
+    checkEqual(false, matches(generation = 14))
+    checkEqual(false, matches(generation = 16))
+    checkEqual(false, matches(observation = null))
+    checkEqual(false, matches(fields = null))
+    val returnedFile = returned.file
+    for (changed in listOf(returnedFile.copy(captureMs = original.captureMs),
+        returnedFile.copy(captureMs = null), returnedFile.copy(captureMs = reindex.targetCaptureMs!! + 1),
+        returnedFile.copy(generation = 16), returnedFile.copy(generation = 14),
+        returnedFile.copy(sha256 = "b".repeat(64)), returnedFile.copy(mtimeMs = original.mtimeMs + 1),
+        returnedFile.copy(modifiedMs = original.modifiedMs + 1000), returnedFile.copy(size = original.size + 1),
+        returnedFile.copy(inode = original.inode + 1), returnedFile.copy(device = original.device + 1),
+        returnedFile.copy(addedGeneration = original.addedGeneration + 1),
+        returnedFile.copy(addedMs = original.addedMs + 1), returnedFile.copy(version = "other"),
+        returnedFile.copy(name = target), returnedFile.copy(absolutePath = original.absolutePath + ".jpg"),
+        returnedFile.copy(uri = original.uri + "?alias=1"))) {
+        checkEqual(false, matches(observation = returned.copy(file = changed)))
+    }
+    for (key in metadata.keys) checkEqual(false, matches(fields = metadata + (key to "changed")))
+    checkEqual(false, matches(observation = returned.copy(inventory = inventory.copy(diskNames = inventory.diskNames + "other.jpg"))))
+    checkEqual(false, matches(observation = returned.copy(inventory = inventory.copy(indexedNames = mapOf(original.uri to original.name)))))
     for (plan in listOf(date, burst, reindex)) {
         class Port(private val fail: String?, private val corrupt: Boolean = false) : RepairExecutionPort {
             var current = initial

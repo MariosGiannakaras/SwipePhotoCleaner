@@ -18,7 +18,8 @@ data class RepairJournalEntry(
     val size: Long, val device: Long, val inode: Long, val mtimeMs: Long, val sha256: String,
     val targetCaptureMs: Long?, val temporaryMtimeMs: Long?, val targetName: String?,
     val stage: String, val createdAtMs: Long, val updatedAtMs: Long,
-    val reindexEvidenceFingerprint: String? = null
+    val reindexEvidenceFingerprint: String? = null,
+    val reindexReturnedGeneration: Long? = null
 ) {
     internal fun plan() = RepairRecoveryPlan(
         RepairFileEvidence(photoUri, sourceRowId, volume, folder, name, absolutePath, mime,
@@ -31,15 +32,26 @@ data class RepairJournalEntry(
 
     internal fun isNew(): Boolean = operationId.isNotBlank() && createdAtMs > 0 &&
         createdAtMs == updatedAtMs && stage == RepairJournalStage.PREPARED.name &&
-        plan().valid() && validEvidenceBinding(plan())
+        plan().valid() && validEvidenceBinding(plan()) && reindexReturnedGeneration == null
 
-    internal fun permitsTransition(next: String): Boolean {
+    internal fun permitsTransition(next: String, returnedGeneration: Long? = null): Boolean {
         val plan = plan()
         if (!plan.valid() || operationId.isBlank() || createdAtMs <= 0 || updatedAtMs < createdAtMs) return false
         val from = RepairJournalStage.entries.firstOrNull { it.name == stage } ?: return false
         val to = RepairJournalStage.entries.firstOrNull { it.name == next } ?: return false
         if (from in setOf(RepairJournalStage.UNRESOLVED, RepairJournalStage.VERIFIED, RepairJournalStage.UNCHANGED)) return false
+        // The returned generation is captured once, alongside the actual
+        // successful provider return and exact settled observation.
+        val recordingReturn = from == RepairJournalStage.REINDEX_INTENT && to == RepairJournalStage.REINDEX_RETURNED
+        if (recordingReturn) {
+            if (!plan.providerReindex || reindexReturnedGeneration != null ||
+                returnedGeneration == null || returnedGeneration < generation) return false
+        } else if (returnedGeneration != null) return false
         if (to == RepairJournalStage.UNRESOLVED) return true
+        if (from == RepairJournalStage.REINDEX_RETURNED) {
+            if (!plan.providerReindex || reindexReturnedGeneration == null ||
+                reindexReturnedGeneration < generation) return false
+        } else if (reindexReturnedGeneration != null) return false
         // Legacy rows lack the original reviewed evidence. Never promote
         // an old/corrupt intent or returned stage to VERIFIED. PREPARED
         // alone can still be closed by the existing read-only no-write path.

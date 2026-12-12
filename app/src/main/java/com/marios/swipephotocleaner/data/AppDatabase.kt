@@ -182,10 +182,11 @@ interface OrganizerDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertRepairJournal(entry: RepairJournalEntry): Long
 
-    @Query("""UPDATE repair_journal SET stage = :nextStage, updatedAtMs = :updatedAtMs
+    @Query("""UPDATE repair_journal SET stage = :nextStage, updatedAtMs = :updatedAtMs,
+        reindexReturnedGeneration = :returnedGeneration
         WHERE operationId = :operationId AND stage = :expectedStage AND updatedAtMs = :expectedUpdatedAtMs""")
     suspend fun compareAndSetRepairStage(operationId: String, expectedStage: String,
-        expectedUpdatedAtMs: Long, nextStage: String, updatedAtMs: Long): Int
+        expectedUpdatedAtMs: Long, nextStage: String, updatedAtMs: Long, returnedGeneration: Long?): Int
 
     /** One unresolved repair at a time; no replacement and no stale local
      * decision/cursor mutation. Callers must also hold the shared operation lock. */
@@ -201,12 +202,26 @@ interface OrganizerDao {
      * Terminal/unresolved rows never authorize a replay. */
     @Transaction
     suspend fun advanceRepairJournal(operationId: String, expectedStage: String,
-        nextStage: String, updatedAtMs: Long): Boolean {
+        nextStage: String, updatedAtMs: Long, returnedGeneration: Long? = null): Boolean {
         val current = repairJournalFor(operationId) ?: return false
         if (current.stage != expectedStage || updatedAtMs < current.updatedAtMs ||
-            !current.permitsTransition(nextStage)) return false
+            !current.permitsTransition(nextStage, returnedGeneration)) return false
+        if (expectedStage == "REINDEX_RETURNED" && nextStage == "VERIFIED" &&
+            hasDateRefreshConflict(current.photoUri, current.sourceRowId, current.volume)) return false
         return compareAndSetRepairStage(operationId, expectedStage, current.updatedAtMs,
-            nextStage, updatedAtMs) == 1
+            nextStage, updatedAtMs, returnedGeneration ?: current.reindexReturnedGeneration) == 1
+    }
+
+    /** Read-only recovery may close only the exact independently observed
+     * returned row, never an intent or an unrelated changed journal. */
+    @Transaction
+    suspend fun closeObservedReturnedReindex(expected: RepairJournalEntry, nowMs: Long): Boolean {
+        if (expected.stage != "REINDEX_RETURNED" || !expected.permitsTransition("VERIFIED") ||
+            nowMs < expected.updatedAtMs || unresolvedRepairJournals() != listOf(expected) ||
+            repairJournalFor(expected.operationId) != expected ||
+            hasDateRefreshConflict(expected.photoUri, expected.sourceRowId, expected.volume)) return false
+        return compareAndSetRepairStage(expected.operationId, expected.stage, expected.updatedAtMs,
+            "VERIFIED", nowMs, expected.reindexReturnedGeneration) == 1
     }
 
     @Query("SELECT * FROM pending_decisions WHERE photoUri = :uri LIMIT 1")
@@ -945,7 +960,7 @@ interface OrganizerDao {
         DuplicateDateEvidence::class,
         RepairJournalEntry::class
     ],
-    version = 17,
+    version = 18,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -971,7 +986,8 @@ abstract class AppDatabase : RoomDatabase() {
                 DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10,
                 DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12,
                 DatabaseMigrations.MIGRATION_12_13, DatabaseMigrations.MIGRATION_13_14, DatabaseMigrations.MIGRATION_14_15,
-                DatabaseMigrations.MIGRATION_15_16, DatabaseMigrations.MIGRATION_16_17).build().also { INSTANCE = it }
+                DatabaseMigrations.MIGRATION_15_16, DatabaseMigrations.MIGRATION_16_17,
+                 DatabaseMigrations.MIGRATION_17_18).build().also { INSTANCE = it }
         }
     }
 }

@@ -10,9 +10,8 @@ import com.marios.swipephotocleaner.core.RepairExecutionPort
 import com.marios.swipephotocleaner.core.RepairFileEvidence
 import com.marios.swipephotocleaner.core.RepairRecoveryPlan
 import com.marios.swipephotocleaner.core.RepairSnapshot
-import com.marios.swipephotocleaner.core.RepairObservation
-import com.marios.swipephotocleaner.core.observeRepair
 import com.marios.swipephotocleaner.core.reindexEvidenceFingerprint
+import com.marios.swipephotocleaner.core.matchesReturnedReindex
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +21,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.resume
 
 /** Android adapter for the journaled execution policy. The caller must own
@@ -44,6 +44,7 @@ internal class RepairAndroidPort(
     private val inventory = RepairInventoryReader(context)
     private val resolver = context.contentResolver
     private var prepared = false
+    private var returnedReindex: RepairSnapshot? = null
     private val reindexFingerprint = reindexReviewed?.let { reviewed ->
         reindexMetadata?.takeIf { it.uri == plan.before.uri && it.valid() }?.let { metadata ->
             if (reviewed.file == plan.before)
@@ -83,7 +84,14 @@ internal class RepairAndroidPort(
         if (current.plan() != plan || current.stage != from ||
             current.reindexEvidenceFingerprint != reindexFingerprint) return false
         if (to != "UNCHANGED" && !authorized()) return false
-        return dao.advanceRepairJournal(id, from, to, maxOf(current.updatedAtMs, System.currentTimeMillis()))
+        var generation: Long? = null
+        if (plan.providerReindex && (to == "REINDEX_RETURNED" || to == "VERIFIED")) {
+            val returned = returnedReindex ?: return false
+            if (snapshot() != returned || !authorized()) return false
+            if (to == "REINDEX_RETURNED") generation = returned.file.generation
+            else if (current.reindexReturnedGeneration != returned.file.generation) return false
+        }
+        return dao.advanceRepairJournal(id, from, to, maxOf(current.updatedAtMs, System.currentTimeMillis()), generation)
     }
 
     private suspend fun exactIntent(expected: RepairFileEvidence, stage: String): Boolean {
@@ -91,6 +99,7 @@ internal class RepairAndroidPort(
         val entry = dao.repairJournalFor(id) ?: return false
         return prepared && entry.plan() == plan && entry.stage == stage &&
             entry.reindexEvidenceFingerprint == reindexFingerprint &&
+            entry.reindexReturnedGeneration == null &&
             authorized() && snapshot()?.file == expected && authorized()
     }
 
@@ -138,10 +147,13 @@ internal class RepairAndroidPort(
             val immediate = snapshot()
             delay(1_500)
             val settled = snapshot()
-            count == 1 && immediate != null && immediate == settled &&
-                immediate.inventory == before.inventory &&
-                observeRepair(plan, immediate.file, scannerMayBeOutstanding = false) ==
-                    RepairObservation.INTENDED_STATE_OBSERVED && authorized()
+            if (count != 1 || immediate == null || immediate != settled ||
+                immediate.inventory != before.inventory ||
+                !matchesReturnedReindex(plan, reindexFingerprint, immediate.file.generation,
+                    immediate, requireNotNull(reindexMetadata).values, scannerMayBeOutstanding = false) ||
+                !authorized()) return@withContext false
+            returnedReindex = immediate
+            true
         }
 
     override suspend fun scan(expected: RepairFileEvidence): Boolean =
@@ -188,4 +200,50 @@ internal suspend fun closeUnstartedRepair(context: Context, dao: OrganizerDao,
         MediaBatchRuntime.busy.value || MediaBatchRuntime.awaitingConsent.value.isNotEmpty()) return false
     return dao.advanceRepairJournal(entry.operationId, "PREPARED", "UNCHANGED",
         maxOf(entry.updatedAtMs, System.currentTimeMillis()))
+}
+
+/** Opt-in read-only recovery of a previously returned provider reindex.
+ * REINDEX_RETURNED records a successful synchronous call and two exact
+ * observations. An intent, legacy row, changed generation, hidden owner,
+ * missing permission or possible outstanding scanner stays unresolved.
+ * Not called by production startup/UI until native recovery is verified.
+ * No URI grant, provider update, scan, timestamp write, retry or rollback. */
+internal suspend fun reconcileReturnedReindex(context: Context, dao: OrganizerDao,
+    entry: RepairJournalEntry): Boolean = MediaBatchRuntime.queueLock.withLock {
+    val plan = entry.plan()
+    if (entry.stage != "REINDEX_RETURNED" || !entry.permitsTransition("VERIFIED") ||
+        !plan.providerReindex || MediaBatchRuntime.indexCompletionPending.value ||
+        dao.unresolvedRepairJournals() != listOf(entry)) return@withLock false
+    val owner = MediaBatchRuntime.reserveIndexRefresh() ?: return@withLock false
+    var closed = false
+    try {
+        suspend fun ready(): Boolean = MediaBatchRuntime.ownsIndexReservation(owner) &&
+            mediaReadAccess(context, MediaKind.PHOTO) == MediaAccess.FULL &&
+            context.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            dao.repairJournalFor(entry.operationId) == entry &&
+            !dao.hasDateRefreshConflict(entry.photoUri, entry.sourceRowId, entry.volume)
+        val uri = Uri.parse(entry.photoUri)
+        val reader = RepairInventoryReader(context)
+        suspend fun observation(): Pair<RepairSnapshot, RepairReindexMetadata>? {
+            if (!ready()) return null
+            val metadata = RepairReindexMetadata.read(context, uri) ?: return null
+            val snapshot = reader.snapshot(uri, plan.before) ?: return null
+            if (RepairReindexMetadata.read(context, uri) != metadata || !ready() ||
+                !matchesReturnedReindex(plan, entry.reindexEvidenceFingerprint, entry.reindexReturnedGeneration,
+                    snapshot, metadata.values, scannerMayBeOutstanding = MediaBatchRuntime.indexCompletionPending.value))
+                return null
+            return snapshot to metadata
+        }
+        val first = observation() ?: return@withLock false
+        delay(1_500)
+        val second = observation() ?: return@withLock false
+        if (first != second || !ready()) return@withLock false
+        currentCoroutineContext().ensureActive()
+        closed = dao.closeObservedReturnedReindex(entry, maxOf(entry.updatedAtMs, System.currentTimeMillis()))
+        closed
+    } finally {
+        MediaBatchRuntime.finish(owner, if (closed) "Previous photo repair verified in Android MediaStore."
+            else "Previous photo repair remains unresolved.", closed)
+    }
 }

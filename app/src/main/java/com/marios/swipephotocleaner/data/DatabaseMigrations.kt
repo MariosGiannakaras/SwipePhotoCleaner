@@ -146,4 +146,12 @@ object DatabaseMigrations {
         }
     }
 
+    val MIGRATION_17_18 = object : Migration(17, 18) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // Earlier returned rows lack the exact observed generation.
+            // Retain them as unresolved; never invent completion proof.
+            db.execSQL("ALTER TABLE repair_journal ADD COLUMN reindexReturnedGeneration INTEGER")
+        }
+    }
+
 }

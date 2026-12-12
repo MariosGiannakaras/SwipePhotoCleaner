@@ -129,6 +129,7 @@ class DatabaseMigrationsTest {
     @Test fun opensRealVersionOneDatabaseWithPendingRowsViaRoomSix() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         verifyLegacyRepairEvidenceMigration(context)
+        verifyLegacyReturnedGenerationMigration(context)
         val name = "legacy-v1-to-v2-test.db"
         context.deleteDatabase(name)
         try {
@@ -165,7 +166,7 @@ class DatabaseMigrationsTest {
             }
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
                 .addMigrations(DatabaseMigrations.MIGRATION_1_2, DatabaseMigrations.MIGRATION_2_3,
-                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5, DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7, DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10, DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12, DatabaseMigrations.MIGRATION_12_13, DatabaseMigrations.MIGRATION_13_14, DatabaseMigrations.MIGRATION_14_15, DatabaseMigrations.MIGRATION_15_16, DatabaseMigrations.MIGRATION_16_17)
+                    DatabaseMigrations.MIGRATION_3_4, DatabaseMigrations.MIGRATION_4_5, DatabaseMigrations.MIGRATION_5_6, DatabaseMigrations.MIGRATION_6_7, DatabaseMigrations.MIGRATION_7_8, DatabaseMigrations.MIGRATION_8_9, DatabaseMigrations.MIGRATION_9_10, DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12, DatabaseMigrations.MIGRATION_12_13, DatabaseMigrations.MIGRATION_13_14, DatabaseMigrations.MIGRATION_14_15, DatabaseMigrations.MIGRATION_15_16, DatabaseMigrations.MIGRATION_16_17, DatabaseMigrations.MIGRATION_17_18)
                 .allowMainThreadQueries()
                 .build()
             try {
@@ -175,7 +176,7 @@ class DatabaseMigrationsTest {
                 assertNull(migrated.dao().duplicateDateEvidenceFor(uri))
                 assertFalse(migrated.dao().hasUnresolvedRepairJournal())
                 assertTrue(migrated.dao().unresolvedRepairJournals().isEmpty())
-                assertEquals(17, migrated.openHelper.writableDatabase.version)
+                assertEquals(18, migrated.openHelper.writableDatabase.version)
                 assertNull(migrated.dao().lastBatchReceipt())
                 assertTrue(migrated.dao().observeLocalReviews().first().isEmpty())
                 assertTrue(migrated.dao().observeUndoEvent().first().isEmpty())
@@ -240,6 +241,41 @@ class DatabaseMigrationsTest {
                         assertEquals(id, it.getString(0))
                         assertEquals(stage, it.getString(1))
                         assertTrue(it.isNull(2))
+                    }
+                    assertFalse(it.moveToNext())
+                }
+            } finally { helper.close() }
+        } finally { context.deleteDatabase(name) }
+    }
+
+
+    private fun verifyLegacyReturnedGenerationMigration(context: Context) {
+        val name = "repair-returned-v17-test.db"
+        context.deleteDatabase(name)
+        try {
+            context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { db ->
+                db.execSQL("CREATE TABLE repair_journal (operationId TEXT NOT NULL PRIMARY KEY, stage TEXT NOT NULL, reindexEvidenceFingerprint TEXT)")
+                db.execSQL("INSERT INTO repair_journal VALUES ('legacy-returned', 'REINDEX_RETURNED', ?), ('legacy-terminal', 'VERIFIED', ?)",
+                    arrayOf("v1:" + "a".repeat(64), "v1:" + "b".repeat(64)))
+                db.version = 17
+            }
+            val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(name).callback(object : SupportSQLiteOpenHelper.Callback(18) {
+                    override fun onCreate(db: SupportSQLiteDatabase) = error("Unexpected fresh DB")
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                        DatabaseMigrations.MIGRATION_17_18.migrate(db)
+                    }
+                }).build()
+            val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
+            try {
+                helper.writableDatabase.query("SELECT operationId, stage, reindexEvidenceFingerprint, reindexReturnedGeneration FROM repair_journal ORDER BY operationId").use {
+                    for ((id, stage, hash) in listOf(Triple("legacy-returned", "REINDEX_RETURNED", "a"),
+                        Triple("legacy-terminal", "VERIFIED", "b"))) {
+                        assertTrue(it.moveToNext())
+                        assertEquals(id, it.getString(0))
+                        assertEquals(stage, it.getString(1))
+                        assertEquals("v1:" + hash.repeat(64), it.getString(2))
+                        assertTrue(it.isNull(3))
                     }
                     assertFalse(it.moveToNext())
                 }

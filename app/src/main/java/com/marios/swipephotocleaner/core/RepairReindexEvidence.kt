@@ -44,3 +44,17 @@ internal fun reindexEvidenceFingerprint(plan: RepairRecoveryPlan, inventory: Rep
 
 internal fun validReindexEvidenceFingerprint(value: String?): Boolean =
     value?.matches(Regex("v1:[0-9a-f]{64}")) == true
+
+/** Readback must match the exact generation captured after the synchronous
+ * provider return. A later reindex or unrelated row change is not the same
+ * completed operation, even if the capture date happens to match. */
+internal fun matchesReturnedReindex(plan: RepairRecoveryPlan, fingerprint: String?,
+    returnedGeneration: Long?, observed: RepairSnapshot?, metadata: Map<String, String?>?,
+    scannerMayBeOutstanding: Boolean): Boolean {
+    if (!plan.providerReindex || !validReindexEvidenceFingerprint(fingerprint) ||
+        returnedGeneration == null || returnedGeneration < plan.before.generation ||
+        observed == null || metadata == null || observed.file.generation != returnedGeneration ||
+        observeRepair(plan, observed.file, scannerMayBeOutstanding) != RepairObservation.INTENDED_STATE_OBSERVED)
+        return false
+    return reindexEvidenceFingerprint(plan, observed.inventory, metadata) == fingerprint
+}
