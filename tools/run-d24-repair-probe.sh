@@ -16,10 +16,6 @@ adb shell pm grant "$app" android.permission.ACCESS_MEDIA_LOCATION
 report="$(mktemp)"
 trace="$(mktemp)"
 cleanup() {
-  adb logcat -d -v brief -s SPC_D24_PROBE:I AndroidRuntime:E > "$trace" 2>&1 || true
-  echo D24_REPAIR_PROBE_TRACE_BEGIN
-  cat "$trace"
-  echo D24_REPAIR_PROBE_TRACE_END
   rm -f "$report" "$trace"
 }
 trap cleanup EXIT
@@ -28,7 +24,7 @@ run_probe() (
   mode="$1"
   marker="$2"
   adb logcat -c
-  trap 'adb logcat -d -v brief -s SPC_D24_PROBE:I AndroidRuntime:E || true' EXIT
+  trap 'echo "D24_REPAIR_PROBE_TRACE_BEGIN mode=$mode"; adb logcat -d -v brief -s SPC_D24_PROBE:I AndroidRuntime:E || true; echo "D24_REPAIR_PROBE_TRACE_END mode=$mode"' EXIT
   timeout --signal=TERM --kill-after=20s 8m adb shell am instrument -w -r \
     -e class "$klass#$method" -e spcRepairProbeOnly "$mode" \
     "$app.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r' | tee "$report"

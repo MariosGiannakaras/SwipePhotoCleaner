@@ -93,7 +93,9 @@ internal class RepairCapabilityProbe(private val context: Context) {
             val occupied = settled(collision)
             check(setOf(before.sha, neighbor.sha, occupied.sha).size == 3)
             val inventory = names()
-            val target = requireNotNull(RepairMutationPolicy.ungroupName(before.name, inventory.values))
+            val diskBefore = physicalNames(before.path)
+            assertEquals(inventory.values.toSet(), diskBefore)
+            val target = requireNotNull(RepairMutationPolicy.ungroupName(before.name, diskBefore))
             assertEquals("20200701_223000_001_saved_2.jpg", target)
             // Exact selected URI only. All other fixture files must survive.
             assertEquals(before, snapshot(first))
@@ -107,6 +109,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
             assertEquals(neighbor, snapshot(retained))
             assertEquals(occupied, snapshot(collision))
             assertEquals(inventory + (first to target), names())
+            assertEquals(diskBefore - before.name + target, physicalNames(renamed.path))
             val datesPreserved = before.capture != null && before.capture == renamed.capture &&
                 before.modified == renamed.modified && before.mtime == renamed.mtime
             Log.i(TAG, "BURST_PROVIDER_PROBE renamed=true bytes_unchanged=true dates_preserved=$datesPreserved " +
@@ -146,6 +149,11 @@ internal class RepairCapabilityProbe(private val context: Context) {
             put(MediaStore.MediaColumns.IS_PENDING, 0)
         }, null, null) == 1)
         return uri
+    }
+
+    private fun physicalNames(path: String): Set<String> {
+        val parent = requireNotNull(File(path).parentFile)
+        return requireNotNull(parent.list()).toSet()
     }
 
     private fun names(): Map<Uri, String> {
@@ -270,6 +278,9 @@ internal class RepairCapabilityProbe(private val context: Context) {
 
     private suspend fun characterizeDate(uri: Uri, baseline: Snapshot) {
         assertEquals(baseline, snapshot(uri))
+        val providerInventory = names()
+        val diskInventory = physicalNames(baseline.path)
+        assertEquals(providerInventory.values.toSet(), diskInventory)
         scan(uri, baseline.path)
         val unchanged = settled(uri, allowStaleSize = true)
         sameFile(baseline, unchanged)
@@ -281,6 +292,8 @@ internal class RepairCapabilityProbe(private val context: Context) {
         assertEquals(unchanged, snapshot(uri))
         if (!file.setLastModified(temporary)) {
             assertEquals(unchanged, snapshot(uri))
+            assertEquals(providerInventory, names())
+            assertEquals(diskInventory, physicalNames(baseline.path))
             Log.i(TAG, "DATE_PROVIDER_PROBE outcome=MTIME_WRITE_UNAVAILABLE stale=${baseline.capture != EXPECTED}")
             return
         }
@@ -308,6 +321,8 @@ internal class RepairCapabilityProbe(private val context: Context) {
             }
         }
         val final = requireNotNull(restored)
+        assertEquals(providerInventory, names())
+        assertEquals(diskInventory, physicalNames(final.path))
         val exact = baseline.capture != EXPECTED && final.capture == EXPECTED && final.indexedSize == final.size
         val preserved = final.modified == baseline.modified
         Log.i(TAG, "DATE_PROVIDER_PROBE stale=${baseline.capture != EXPECTED} " +
