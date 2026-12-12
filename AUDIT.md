@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-05 — isolated diagnostic dispatch
+
+Deliberately created dedicated ci-d24-probe from 51d43c7 and advanced nonforce to exact 97cfd3f9c6d005fa3e5175aac56713f60945a68d; verified remote branch ref and actual push-triggered run 48974707638 IN_PROGRESS. Only diagnostic workflow dispatched. No Android compile/runtime claim yet, no integrated CI or release workflow, no distributed or signed release APK. Preserve both blocking capability families; reconcile actual logs before production implementation.
+
 ## D24-04 — isolated diagnostic route and fixture refinement
 
 Distinct burst colors/payloads, original EXIF before publication, actual nullable provider date preserved only if nonnull, exact before/after hashes and date observation immediately after mtime change. A05 probe-only instrumentation argument for the dedicated single-method disposable run; ordinary A05 path unchanged except the new probe at end. Dedicated push-only ci-d24-probe workflow inherits known Android 37 SDK/image setup, assembles ephemeral debug app/test prerequisites without publishing; isolated script validates exact native class/method start and finish, successful instrumentation status, both provider markers, and prints logs even on failure. No full CI/release dispatch, no source capability enablement. Local Android SDK/Gradle/adb unavailable; Android compile and native result NOT_RUN pending isolated run. Actual external Samsung Gallery and separate UID consent remain unverified. Diagnostic success is not a capability PASS.
