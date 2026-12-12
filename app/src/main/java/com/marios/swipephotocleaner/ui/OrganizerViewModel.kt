@@ -56,6 +56,7 @@ import com.marios.swipephotocleaner.data.QueueEditResult
 import com.marios.swipephotocleaner.data.MediaBatchRuntime
 import com.marios.swipephotocleaner.core.DATE_INDEX_REFRESH_ENABLED
 import com.marios.swipephotocleaner.data.DateRepairIndexRefresh
+import com.marios.swipephotocleaner.data.closeUnstartedRepair
 import com.marios.swipephotocleaner.core.IndexRefreshResult
 import java.time.ZoneId
 import com.marios.swipephotocleaner.data.recoverableRoomRows
@@ -307,6 +308,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             try {
                 MediaBatchRuntime.markInterruptedIfIdle(dao)
                 queueLock.withLock {
+                    for (entry in dao.unresolvedRepairJournals())
+                        closeUnstartedRepair(application, dao, entry)
                     if (dao.hasUnresolvedRepairJournal())
                         report("A previous photo repair is unresolved. Photo changes are paused until it is verified.")
                 }

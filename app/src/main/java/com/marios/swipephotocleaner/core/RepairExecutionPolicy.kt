@@ -4,20 +4,26 @@ package com.marios.swipephotocleaner.core
  * names are keyed by canonical row URI, not display name. No authorization. */
 internal data class RepairInventory(
     val diskNames: Set<String>,
-    val indexedNames: Map<String, String>
+    val indexedNames: Map<String, String>,
+    val protectedPeers: Map<String, RepairFileEvidence> = emptyMap()
 ) {
     fun validFor(source: RepairFileEvidence): Boolean =
         diskNames.size in 1..4096 && indexedNames.size in 1..4096 &&
             source.name in diskNames && indexedNames[source.uri] == source.name &&
             indexedNames.values.all { it in diskNames } &&
-            indexedNames.values.toSet().size == indexedNames.size
+            indexedNames.values.toSet().size == indexedNames.size &&
+            protectedPeers.size <= 64 && protectedPeers.all { (uri, evidence) ->
+                uri != source.uri && uri == evidence.uri && evidence.valid() &&
+                    evidence.folder == source.folder && evidence.volume == source.volume &&
+                    indexedNames[uri] == evidence.name
+            }
 
     fun expectedAfter(plan: RepairRecoveryPlan): RepairInventory? {
         if (!plan.valid() || !validFor(plan.before)) return null
         val target = plan.targetName ?: return this
         if ((diskNames + indexedNames.values).any { it.equals(target, ignoreCase = true) }) return null
         return RepairInventory(diskNames - plan.before.name + target,
-            indexedNames + (plan.before.uri to target))
+            indexedNames + (plan.before.uri to target), protectedPeers)
     }
 }
 
@@ -54,10 +60,10 @@ internal suspend fun executeRepairPlan(plan: RepairRecoveryPlan, reviewed: Repai
     if (!port.authorized() || port.snapshot() != reviewed || !port.authorized() || !port.prepare()) return refused
     // A prepared journal is not a write intent. Only this stage can be closed
     // as unchanged without asserting completion of a prior external request.
-    suspend fun beforeFirstIntent(): Boolean {
-        if (port.authorized() && port.snapshot() == reviewed && port.authorized()) return true
-        if (port.snapshot() == reviewed) port.advance("PREPARED", "UNCHANGED")
-        return false
+    suspend fun beforeFirstIntent(): RepairExecutionResult? {
+        if (port.authorized() && port.snapshot() == reviewed && port.authorized()) return null
+        return if (port.snapshot() == reviewed && port.advance("PREPARED", "UNCHANGED"))
+            RepairExecutionResult.UNCHANGED else unresolved
     }
     suspend fun fresh(expected: RepairSnapshot): Boolean =
         port.authorized() && port.snapshot() == expected && port.authorized()
@@ -66,7 +72,7 @@ internal suspend fun executeRepairPlan(plan: RepairRecoveryPlan, reviewed: Repai
     suspend fun observed(inventory: RepairInventory, state: RepairObservation): RepairSnapshot? =
         port.snapshot()?.takeIf { it.inventory == inventory &&
             observeRepair(plan, it.file, scannerMayBeOutstanding = false) == state }
-    if (!beforeFirstIntent()) return unresolved
+    beforeFirstIntent()?.let { return it }
     val name = plan.targetName
     if (name != null) {
         if (!transition("PREPARED", "RENAME_INTENT") || !fresh(reviewed) ||

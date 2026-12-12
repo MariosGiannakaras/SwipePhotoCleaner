@@ -53,6 +53,10 @@ internal object MediaBatchRuntime {
     /** Register each scanner request before dispatch. The callback owns its
      * independent completion token even after the awaiting coroutine expires.
      * No other provider operation may start while the outcome is unresolved. */
+    @Synchronized fun ownsIndexReservation(owner: String): Boolean =
+        activeId == owner && indexOwner == owner && busy.value &&
+            !_indexCompletionPending.value && indexRequest == null && awaitingConsent.value.isEmpty()
+
     @Synchronized fun beginIndexRequest(owner: String): String? {
         if (activeId != owner || indexOwner != owner || !busy.value ||
             _indexCompletionPending.value || indexRequest != null ||
