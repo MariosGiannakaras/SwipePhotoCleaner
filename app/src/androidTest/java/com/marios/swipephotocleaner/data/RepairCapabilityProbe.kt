@@ -8,11 +8,15 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.system.Os
 import android.system.OsConstants
+import android.system.StructStat
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import com.marios.swipephotocleaner.core.RepairMutationPolicy
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileDescriptor
+import java.io.InputStream
 import java.security.MessageDigest
 import java.time.Instant
 import kotlin.coroutines.resume
@@ -35,7 +39,9 @@ internal class RepairCapabilityProbe(private val context: Context) {
         val path: String, val size: Long, val indexedSize: Long?, val addedGeneration: Long,
         val added: Long?, val capture: Long?, val modified: Long?,
         val generation: Long?, val version: String,
-        val device: Long, val inode: Long, val mtime: Long, val sha: String
+        val device: Long, val inode: Long, val mtime: Long, val sha: String,
+        val directDevice: Long, val directInode: Long,
+        val providerDevice: Long, val providerInode: Long
     )
 
     suspend fun run(mode: String = "both") {
@@ -72,6 +78,10 @@ internal class RepairCapabilityProbe(private val context: Context) {
             assertEquals(initial.path, baseline.path)
             assertEquals(initial.device, baseline.device)
             assertEquals(initial.inode, baseline.inode)
+            assertEquals(initial.directDevice, baseline.directDevice)
+            assertEquals(initial.directInode, baseline.directInode)
+            assertEquals(initial.providerDevice, baseline.providerDevice)
+            assertEquals(initial.providerInode, baseline.providerInode)
             assertNotEquals(initial.sha, baseline.sha)
             requireNotNull(resolver.openFileDescriptor(date, "r")).use {
                 val exif = ExifInterface(it.fileDescriptor)
@@ -193,38 +203,65 @@ internal class RepairCapabilityProbe(private val context: Context) {
             check(OsConstants.S_ISREG(stat.st_mode) && stat.st_ino > 0 && stat.st_size > 0 && mtime > 0) {
                 "Invalid physical identity: inode=${stat.st_ino} size=${stat.st_size} mtime=$mtime"
             }
-            val md = MessageDigest.getInstance("SHA-256")
-            var countBytes = 0L
+            // The public path and original MediaStore descriptor can expose
+            // different device IDs (observed on Android 17). Do not equate
+            // mount identities. Independently read both views, keep each
+            // descriptor stable, and require matching inode, length and SHA.
+            val direct = FileInputStream(file).use { input ->
+                readStable(input, input.fd, stat, "direct")
+            }
             val descriptor = requireNotNull(resolver.openFileDescriptor(MediaStore.setRequireOriginal(uri), "r"))
-            ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
-                val fdStat = Os.fstat(descriptor.fileDescriptor)
-                check(fdStat.st_dev == stat.st_dev && fdStat.st_ino == stat.st_ino &&
-                    fdStat.st_size == stat.st_size) {
-                    "Original descriptor differs: path dev/inode/size=${stat.st_dev}/${stat.st_ino}/${stat.st_size} " +
-                        "descriptor=${fdStat.st_dev}/${fdStat.st_ino}/${fdStat.st_size}"
-                }
-                val buffer = ByteArray(8192)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    countBytes += count
-                    check(countBytes <= stat.st_size)
-                    md.update(buffer, 0, count)
-                }
+            val original = ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
+                readStable(input, descriptor.fileDescriptor, stat, "original")
             }
             val endStat = Os.stat(path)
-            check(countBytes == stat.st_size && endStat.st_dev == stat.st_dev &&
-                endStat.st_ino == stat.st_ino && endStat.st_size == stat.st_size &&
-                endStat.st_mtime == stat.st_mtime && endStat.st_ctime == stat.st_ctime &&
-                file.lastModified() == mtime) { "Physical file changed during read" }
-            val sha = md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+            check(stableStat(stat, endStat) && file.lastModified() == mtime) {
+                "Physical file changed during independent reads"
+            }
+            check(direct.sha == original.sha) {
+                "Original descriptor and direct path SHA-256 differ"
+            }
+            val sha = original.sha
             val volume = c.getString(1)
             val result = Snapshot(c.getLong(0), volume, folder, file.name, path, stat.st_size, indexedSize,
                 c.getLong(6), n(7), n(8), n(9), n(10), MediaStore.getVersion(context, volume),
-                stat.st_dev, stat.st_ino, mtime, sha)
+                stat.st_dev, stat.st_ino, mtime, sha,
+                direct.device, direct.inode, original.device, original.inode)
             check(!c.moveToNext()) { "Multiple provider rows for exact URI" }
             result
         }
+    }
+
+    private data class ReadEvidence(val device: Long, val inode: Long, val sha: String)
+
+    private fun stableStat(before: StructStat, after: StructStat): Boolean =
+        before.st_dev == after.st_dev && before.st_ino == after.st_ino &&
+            before.st_size == after.st_size && before.st_mtime == after.st_mtime &&
+            before.st_ctime == after.st_ctime && before.st_mode == after.st_mode
+
+    private fun readStable(input: InputStream, fd: FileDescriptor, pathStat: StructStat,
+        source: String): ReadEvidence {
+        val before = Os.fstat(fd)
+        check(OsConstants.S_ISREG(before.st_mode) && before.st_ino == pathStat.st_ino &&
+            before.st_size == pathStat.st_size) {
+            "$source descriptor mismatch: path dev/inode/size=${pathStat.st_dev}/${pathStat.st_ino}/${pathStat.st_size} " +
+                "descriptor=${before.st_dev}/${before.st_ino}/${before.st_size}"
+        }
+        val md = MessageDigest.getInstance("SHA-256")
+        var countBytes = 0L
+        val buffer = ByteArray(8192)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            countBytes += count
+            check(countBytes <= before.st_size)
+            md.update(buffer, 0, count)
+        }
+        check(countBytes == before.st_size && stableStat(before, Os.fstat(fd))) {
+            "$source descriptor changed during read or returned wrong byte count"
+        }
+        return ReadEvidence(before.st_dev, before.st_ino,
+            md.digest().joinToString("") { "%02x".format(it.toInt() and 255) })
     }
 
     private suspend fun settled(uri: Uri, allowStaleSize: Boolean = false): Snapshot = withTimeout(15_000L) {
@@ -235,7 +272,9 @@ internal class RepairCapabilityProbe(private val context: Context) {
             val coherent = current.indexedSize == current.size
             if (current != previous) {
                 Log.i(TAG, "ROW name=${current.name} indexed_size=${current.indexedSize} physical_size=${current.size} " +
-                    "capture=${current.capture} modified=${current.modified} mtime=${current.mtime} coherent=$coherent")
+                    "capture=${current.capture} modified=${current.modified} mtime=${current.mtime} coherent=$coherent " +
+                    "path_dev_inode=${current.device}/${current.inode} direct_dev_inode=${current.directDevice}/${current.directInode} " +
+                    "provider_dev_inode=${current.providerDevice}/${current.providerInode} independent_sha_match=true")
                 previous = current
                 stable = android.os.SystemClock.elapsedRealtime()
             } else if ((coherent || allowStaleSize) && android.os.SystemClock.elapsedRealtime() - stable >= 1500) {
@@ -258,6 +297,10 @@ internal class RepairCapabilityProbe(private val context: Context) {
         assertEquals(before.version, after.version)
         assertEquals(before.device, after.device)
         assertEquals(before.inode, after.inode)
+        assertEquals(before.directDevice, after.directDevice)
+        assertEquals(before.directInode, after.directInode)
+        assertEquals(before.providerDevice, after.providerDevice)
+        assertEquals(before.providerInode, after.providerInode)
         assertEquals(before.sha, after.sha)
     }
 
