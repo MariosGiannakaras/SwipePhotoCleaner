@@ -18,6 +18,9 @@ import com.marios.swipephotocleaner.core.RepairObservation
 import com.marios.swipephotocleaner.core.RepairRecoveryPlan
 import com.marios.swipephotocleaner.core.observeRepair
 import com.marios.swipephotocleaner.core.RepairMutationPolicy
+import com.marios.swipephotocleaner.core.RepairExecutionResult
+import com.marios.swipephotocleaner.core.executeRepairPlan
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileDescriptor
@@ -59,7 +62,8 @@ internal class RepairCapabilityProbe(private val context: Context) {
         } finally {
             // A timed-out scan is not cancelled by coroutine cancellation.
             // Leave all owned fixtures to disposable emulator teardown in that case.
-            if (!scannerOutstanding) owned.forEach { resolver.delete(it, null, null) }
+            if (!scannerOutstanding && !MediaBatchRuntime.indexCompletionPending.value)
+                owned.forEach { resolver.delete(it, null, null) }
         }
     }
 
@@ -208,9 +212,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
             assertEquals(before, snapshot(first))
             assertEquals(neighbor, snapshot(retained))
             assertEquals(occupied, snapshot(collision))
-            assertEquals(1, resolver.update(first, ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, target)
-            }, null, null))
+            executeOwnedPort(plan)
             val renamed = settled(first)
             sameFile(before, renamed, target)
             assertEquals(neighbor, snapshot(retained))
@@ -437,42 +439,40 @@ internal class RepairCapabilityProbe(private val context: Context) {
             baseline.mtime, unchanged.modified?.times(1000L), System.currentTimeMillis()))
         val plan = RepairRecoveryPlan(verifyReader(uri, unchanged), EXPECTED, temporary)
         verifyJournalPersistence(plan)
-        val file = File(baseline.path)
-        var restored: Snapshot? = null
-        assertEquals(unchanged, snapshot(uri))
-        if (!file.setLastModified(temporary)) {
-            assertEquals(unchanged, snapshot(uri))
-            assertEquals(providerInventory, names())
-            assertEquals(diskInventory, physicalNames(baseline.path))
-            Log.i(TAG, "DATE_PROVIDER_PROBE outcome=MTIME_WRITE_UNAVAILABLE stale=${baseline.capture != EXPECTED}")
-            return
-        }
-        var changed: Snapshot? = null
         var touchedCapture: Long? = null
-        try {
-            val touched = snapshot(uri)
-            sameFile(baseline, touched)
-            assertEquals(temporary, touched.mtime)
-            assertEquals(RepairObservation.TEMPORARY_MTIME_OBSERVED, observeRepair(plan, verifyReader(uri, touched), false))
-            touchedCapture = touched.capture
-            scan(uri, baseline.path)
-            changed = settled(uri, allowStaleSize = true)
-            sameFile(baseline, changed)
-            assertEquals(RepairObservation.TEMPORARY_MTIME_OBSERVED, observeRepair(plan, verifyReader(uri, changed), false))
-        } finally {
-            // Only restore an unchanged owned file; never race an outstanding scanner.
-            if (!scannerOutstanding) {
-                val current = snapshot(uri)
-                sameFile(baseline, current)
+        var changed: Snapshot? = null
+        assertEquals(unchanged, snapshot(uri))
+        // Test-owned synthetic file only. This intentionally characterizes
+        // the prior path-based method, not foreign-UID production capability.
+        executeOwnedPort(plan) { expected, millis ->
+            val current = snapshot(uri)
+            sameFile(baseline, current)
+            assertEquals(expected.mtimeMs, current.mtime)
+            assertEquals(expected.sha256, current.sha)
+            val file = File(current.path)
+            if (millis == temporary) {
+                val written = file.setLastModified(millis)
+                if (written) {
+                    val touched = snapshot(uri)
+                    sameFile(baseline, touched)
+                    assertEquals(temporary, touched.mtime)
+                    assertEquals(RepairObservation.TEMPORARY_MTIME_OBSERVED,
+                        observeRepair(plan, verifyReader(uri, touched), false))
+                    touchedCapture = touched.capture
+                }
+                written
+            } else {
+                assertEquals(baseline.mtime, millis)
                 assertEquals(temporary, current.mtime)
-                assertTrue(file.setLastModified(baseline.mtime))
-                scan(uri, baseline.path)
-                restored = settled(uri, allowStaleSize = true)
-                sameFile(baseline, requireNotNull(restored))
-                assertEquals(baseline.mtime, requireNotNull(restored).mtime)
+                assertEquals(RepairObservation.TEMPORARY_MTIME_OBSERVED,
+                    observeRepair(plan, verifyReader(uri, current), false))
+                changed = current
+                file.setLastModified(millis)
             }
         }
-        val final = requireNotNull(restored)
+        val final = settled(uri)
+        sameFile(baseline, final)
+        assertEquals(baseline.mtime, final.mtime)
         assertEquals(providerInventory, names())
         assertEquals(diskInventory, physicalNames(final.path))
         assertEquals(RepairObservation.INTENDED_STATE_OBSERVED, observeRepair(plan, verifyReader(uri, final), false))
@@ -485,6 +485,45 @@ internal class RepairCapabilityProbe(private val context: Context) {
             "before_indexed_size=${baseline.indexedSize} final_indexed_size=${final.indexedSize} physical_size=${final.size} " +
             "bytes_unchanged=true mtime_restored=true " +
             "sha_before=${baseline.sha} sha_after=${final.sha} external_gallery=NOT_RUN")
+    }
+
+    /** Execute the actual shared policy and Android adapter against the
+     * independent owned fixtures. No production capability switch or grant. */
+    private suspend fun executeOwnedPort(plan: RepairRecoveryPlan,
+        writer: (suspend (RepairFileEvidence, Long) -> Boolean)? = null) {
+        val uri = Uri.parse(plan.before.uri)
+        check(uri in owned)
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val owner = requireNotNull(MediaBatchRuntime.reserveIndexRefresh())
+        try {
+            MediaBatchRuntime.queueLock.withLock {
+                val dao = db.dao()
+                val reviewed = requireNotNull(RepairInventoryReader(context).snapshot(uri,
+                    plan.before, protectBurstPeers = plan.targetName != null))
+                assertEquals(plan.before, reviewed.file)
+                if (plan.targetName != null) {
+                    assertEquals(2, reviewed.inventory.protectedPeers.size)
+                    assertEquals(3, reviewed.inventory.diskNames.size)
+                }
+                val port = RepairAndroidPort(context, dao, owner, plan,
+                    consentLive = { uri in owned }, writeMtime = writer)
+                assertEquals(RepairExecutionResult.VERIFIED, executeRepairPlan(plan, reviewed, port))
+                assertFalse(dao.hasUnresolvedRepairJournal())
+                db.openHelper.readableDatabase.query("SELECT operationId, stage FROM repair_journal").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("VERIFIED", cursor.getString(1))
+                    val id = cursor.getString(0)
+                    assertFalse(cursor.moveToNext())
+                    assertEquals(plan, requireNotNull(dao.repairJournalFor(id)).plan())
+                }
+                // The old exact review cannot replay the completed write.
+                assertEquals(RepairExecutionResult.REFUSED, executeRepairPlan(plan, reviewed, port))
+                Log.i(TAG, "REPAIR_EXECUTOR_PROBE verified_stage=true replay_rejected=true owned_only=true")
+            }
+        } finally {
+            MediaBatchRuntime.finish(owner, "Disposable repair characterization finished")
+            db.close()
+        }
     }
 
     private companion object {

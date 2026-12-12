@@ -37,6 +37,7 @@ run_probe() (
   adb logcat -d -v brief -s SPC_D24_PROBE:I > "$trace"
   test "$(grep -c "$marker " "$trace")" = 1
   test "$(grep -c 'REPAIR_JOURNAL_PROBE durable_intent_reopened=true replay_rejected=true ' "$trace")" = 1
+  test "$(grep -c 'REPAIR_EXECUTOR_PROBE verified_stage=true replay_rejected=true owned_only=true' "$trace")" = 1
   expected_readers=4
   if [[ "$mode" == burst ]]; then expected_readers=6; fi
   test "$(grep -c 'REPAIR_READER_PROBE exact_row_bytes_identity=true alias_rejected=true' "$trace")" = "$expected_readers"
