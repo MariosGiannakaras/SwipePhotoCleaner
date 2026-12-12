@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-08 — exact diagnostic host control regression
+
+Actual local bash -n /tmp/d24-probe-check/probe.sh and Python subprocess mock-ADB harness: 7/7 scenarios PASS (ok, fail_burst, fail_date, missing_burst, missing_date, duplicate_burst, duplicate_date). Both independent phases executed in each case, exactly two isolated trace begin markers; six negatives returned 1 and positive returned 0. Exact script verified against remote 2309 bytes/FNV1a 1d9be857. Mocked host control only, no Android/MediaStore result. No production changes or signed release.
+
 ## D24-07 — physical inventory and isolated trace integrity
 
 Both owned fixture probes now compare provider inventory against direct directory listing, exact physical count/names before and after each capability; rename collision inventory derives from actual directory entries. Per-phase EXIT log prints once with mode-specific boundaries, final outer cleanup only removes temporary host files. No native run claimed. No production mutation or release dispatch.
