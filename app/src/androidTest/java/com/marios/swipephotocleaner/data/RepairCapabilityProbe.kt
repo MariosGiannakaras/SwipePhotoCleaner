@@ -17,6 +17,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileDescriptor
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.time.Instant
 import kotlin.coroutines.resume
@@ -33,6 +34,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
     private val folder = "Pictures/SPCD24_" + System.nanoTime() + "/"
     private val owned = linkedSetOf<Uri>()
     private var scannerOutstanding = false
+    private val lastProviderDevice = mutableMapOf<Uri, Long>()
 
     private data class Snapshot(
         val id: Long, val volume: String, val folder: String, val name: String,
@@ -41,7 +43,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
         val generation: Long?, val version: String,
         val device: Long, val inode: Long, val mtime: Long, val sha: String,
         val directDevice: Long, val directInode: Long,
-        val providerDevice: Long, val providerInode: Long
+        val providerInode: Long
     )
 
     suspend fun run(mode: String = "both") {
@@ -59,19 +61,13 @@ internal class RepairCapabilityProbe(private val context: Context) {
     private suspend fun probeDate() {
             val date = create("date_probe.jpg", originalDate = true, captureDate = "2021:07:01 22:30:00")
             val initial = settled(date)
-            // Construct a genuine original date in an owned synthetic fixture.
-            // Providers may eagerly refresh this write; never force DATE_TAKEN.
-            requireNotNull(resolver.openFileDescriptor(date, "rw")).use {
-                ExifInterface(it.fileDescriptor).apply {
-                    setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2020:07:01 22:30:00")
-                    setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, "+00:00")
-                    setAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, "125")
-                    saveAttributes()
-                }
-            }
-            // A stale SIZE is an observable index discrepancy, not an unsafe physical
-            // identity. Permit it only for this known synthetic fixture before scan.
-            val baseline = settled(date, allowStaleSize = true)
+            // #3 showed ordinary EXIF saveAttributes is eagerly indexed. Try
+            // an alternative *fixture construction*, never a production repair:
+            // a same-length EXIF edit with the old mtime restored before close.
+            // No provider column writes, private databases, or personal files.
+            assertEquals(Instant.parse("2021-07-01T22:30:00.125Z").toEpochMilli(), initial.capture)
+            patchOwnedFixtureDate(date, initial)
+            val baseline = settled(date)
             assertEquals(initial.id, baseline.id)
             assertEquals(initial.addedGeneration, baseline.addedGeneration)
             assertEquals(initial.version, baseline.version)
@@ -80,8 +76,9 @@ internal class RepairCapabilityProbe(private val context: Context) {
             assertEquals(initial.inode, baseline.inode)
             assertEquals(initial.directDevice, baseline.directDevice)
             assertEquals(initial.directInode, baseline.directInode)
-            assertEquals(initial.providerDevice, baseline.providerDevice)
             assertEquals(initial.providerInode, baseline.providerInode)
+            assertEquals(initial.size, baseline.size)
+            assertEquals(initial.mtime, baseline.mtime)
             assertNotEquals(initial.sha, baseline.sha)
             requireNotNull(resolver.openFileDescriptor(date, "r")).use {
                 val exif = ExifInterface(it.fileDescriptor)
@@ -89,9 +86,51 @@ internal class RepairCapabilityProbe(private val context: Context) {
                 assertEquals("+00:00", exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL))
                 assertEquals("125", exif.getAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL))
             }
-            Log.i(TAG, "DATE_FIXTURE initial=${initial.capture} postExif=${baseline.capture} expected=$EXPECTED " +
+            Log.i(TAG, "DATE_FIXTURE method=same_length_mtime_preserved initial=${initial.capture} postExif=${baseline.capture} expected=$EXPECTED " +
                 "initial_size=${initial.size} indexed_size=${baseline.indexedSize} physical_size=${baseline.size}")
             characterizeDate(date, baseline)
+    }
+
+    private fun patchOwnedFixtureDate(uri: Uri, initial: Snapshot) {
+        check(uri in owned && initial.size in 1L..65536L)
+        assertEquals(initial, snapshot(uri))
+        val file = File(initial.path)
+        val old = "2021:07:01 22:30:00".toByteArray(Charsets.US_ASCII)
+        val replacement = "2020:07:01 22:30:00".toByteArray(Charsets.US_ASCII)
+        val range = requireNotNull(ExifInterface(file.absolutePath)
+            .getAttributeRange(ExifInterface.TAG_DATETIME_ORIGINAL))
+        check(range.size == 2 && range[0] >= 0L &&
+            range[1] in old.size.toLong()..(old.size + 1).toLong() &&
+            range[0] <= initial.size - range[1])
+        val offset = range[0].toInt()
+        val before = file.readBytes()
+        check(before.size.toLong() == initial.size)
+        check(MessageDigest.getInstance("SHA-256").digest(before)
+            .joinToString("") { "%02x".format(it.toInt() and 255) } == initial.sha)
+        check(before.copyOfRange(offset, offset + old.size).contentEquals(old))
+        if (range[1] == (old.size + 1).toLong()) check(before[offset + old.size] == 0.toByte())
+        val expected = before.copyOf().also { replacement.copyInto(it, offset) }
+        check(!before.contentEquals(expected) && expected.size == before.size)
+        RandomAccessFile(file, "rw").use { handle ->
+            val stat = Os.fstat(handle.fd)
+            check(OsConstants.S_ISREG(stat.st_mode) && stat.st_dev == initial.directDevice &&
+                stat.st_ino == initial.directInode && stat.st_size == initial.size)
+            val readback = ByteArray(before.size)
+            handle.readFully(readback)
+            check(readback.contentEquals(before))
+            handle.seek(range[0])
+            handle.write(replacement)
+            handle.fd.sync()
+            check(handle.length() == initial.size)
+            // Preserve the scanner's existing size/time inputs before close;
+            // the provider may nevertheless reindex. Observe, never assume.
+            check(file.setLastModified(initial.mtime) && file.lastModified() == initial.mtime) {
+                "Fixture mtime could not be preserved"
+            }
+        }
+        check(file.readBytes().contentEquals(expected)) { "Fixture bytes outside intended date changed" }
+        check(file.lastModified() == initial.mtime)
+        Log.i(TAG, "DATE_FIXTURE_PATCH same_length=true original_mtime_restored=true exact_expected_bytes=true")
     }
 
     private suspend fun probeBurst() {
@@ -222,11 +261,17 @@ internal class RepairCapabilityProbe(private val context: Context) {
                 "Original descriptor and direct path SHA-256 differ"
             }
             val sha = original.sha
+            // Separate opens may alternate FUSE/backing-device identities even
+            // for an unchanged URI. Per-open fstat checks remain strict.
+            if (lastProviderDevice.put(uri, original.device) != original.device) {
+                Log.i(TAG, "DESCRIPTOR_VIEW uri=$uri path_dev=${stat.st_dev} direct_dev=${direct.device} " +
+                    "provider_dev=${original.device} inode=${original.inode} independent_sha_match=true")
+            }
             val volume = c.getString(1)
             val result = Snapshot(c.getLong(0), volume, folder, file.name, path, stat.st_size, indexedSize,
                 c.getLong(6), n(7), n(8), n(9), n(10), MediaStore.getVersion(context, volume),
                 stat.st_dev, stat.st_ino, mtime, sha,
-                direct.device, direct.inode, original.device, original.inode)
+                direct.device, direct.inode, original.inode)
             check(!c.moveToNext()) { "Multiple provider rows for exact URI" }
             result
         }
@@ -274,7 +319,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
                 Log.i(TAG, "ROW name=${current.name} indexed_size=${current.indexedSize} physical_size=${current.size} " +
                     "capture=${current.capture} modified=${current.modified} mtime=${current.mtime} coherent=$coherent " +
                     "path_dev_inode=${current.device}/${current.inode} direct_dev_inode=${current.directDevice}/${current.directInode} " +
-                    "provider_dev_inode=${current.providerDevice}/${current.providerInode} independent_sha_match=true")
+                    "provider_inode=${current.providerInode} independent_sha_match=true")
                 previous = current
                 stable = android.os.SystemClock.elapsedRealtime()
             } else if ((coherent || allowStaleSize) && android.os.SystemClock.elapsedRealtime() - stable >= 1500) {
@@ -299,7 +344,6 @@ internal class RepairCapabilityProbe(private val context: Context) {
         assertEquals(before.inode, after.inode)
         assertEquals(before.directDevice, after.directDevice)
         assertEquals(before.directInode, after.directInode)
-        assertEquals(before.providerDevice, after.providerDevice)
         assertEquals(before.providerInode, after.providerInode)
         assertEquals(before.sha, after.sha)
     }
