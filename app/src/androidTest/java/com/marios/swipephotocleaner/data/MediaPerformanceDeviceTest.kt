@@ -54,8 +54,9 @@ class MediaPerformanceDeviceTest {
         )
         val probeMode = InstrumentationRegistry.getArguments().getString("spcRepairProbeOnly")
         if (probeMode != null) {
-            require(probeMode in setOf("date", "burst"))
-            RepairCapabilityProbe(context).run(probeMode)
+            require(probeMode in setOf("date", "burst", "foreign-date", "foreign-burst"))
+            if (probeMode.startsWith("foreign-")) RepairForeignCapabilityProbe(context).run(probeMode.removePrefix("foreign-"))
+            else RepairCapabilityProbe(context).run(probeMode)
             return@runBlocking
         }
         val resolver = context.contentResolver
