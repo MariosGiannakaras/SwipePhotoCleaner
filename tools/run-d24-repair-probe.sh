@@ -6,7 +6,7 @@ test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
 adb shell getprop ro.build.fingerprint
 app=com.marios.swipephotocleaner
 scope="${SPC_D24_SCOPE:-owned}"
-[[ "$scope" == owned || "$scope" == foreign || "$scope" == reindex ]]
+[[ "$scope" == owned || "$scope" == foreign || "$scope" == reindex || "$scope" == reindex-journal ]]
 klass="$app.data.MediaPerformanceDeviceTest"
 method=boundedProviderScanThumbnailAndVerifiedMoveCosts
 installed="$(adb shell pm list packages "$app" | tr -d '\r')"
@@ -50,6 +50,22 @@ run_probe() (
     expected_readers=4
     if [[ "$mode" == burst ]]; then expected_readers=6; fi
     test "$(grep -c 'REPAIR_READER_PROBE exact_row_bytes_identity=true alias_rejected=true' "$trace")" = "$expected_readers"
+  elif [[ "$scope" == reindex-journal ]]; then
+    test "$mode" = reindex-journal
+    observed="$(sed -nE 's@^I/SPC_D24_FOREIGN\( *[0-9]+\): (FOREIGN_.*)$@\1@p' "$trace")"
+    expected="$(cat <<'MARKERS'
+FOREIGN_JOURNALED_REINDEX_PREFLIGHT disabled_stale_invalid_refused=true
+FOREIGN_ANDROID_CONSENT approve=false result=0
+FOREIGN_JOURNALED_REINDEX_DENIAL unchanged=true no_journal=true replay_refused=true
+FOREIGN_ANDROID_CONSENT approve=true result=-1
+FOREIGN_JOURNALED_REINDEX_RESULT result=VERIFIED exact=true unresolved=false
+FOREIGN_JOURNALED_REINDEX_JOURNAL terminal=VERIFIED exact_plan=true replay_refused=true
+FOREIGN_JOURNALED_REINDEX_REOPEN durable_terminal=true replay_refused=true
+FOREIGN_JOURNALED_REINDEX_PROBE verified=true real_consent=true selected_only=true bytes_unchanged=true mtime_preserved=true publication_preserved=true external_samsung=NOT_RUN
+MARKERS
+)"
+    test "$observed" = "$expected"
+    test "$(grep '^INSTRUMENTATION_STATUS_CODE:' "$report")" = $'INSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS_CODE: 0'
   elif [[ "$scope" == reindex ]]; then
     test "$mode" = reindex
     # Compare complete ordered trace, including contradictory/extra markers.
@@ -85,12 +101,12 @@ MARKERS
   echo "D24_DIAGNOSTIC_EXECUTED mode=$mode; capability conclusions require actual readback"
 )
 # Isolate the provider-only hypothesis on its own fresh emulator.
-if [[ "$scope" == reindex ]]; then
+if [[ "$scope" == reindex || "$scope" == reindex-journal ]]; then
   set +e
-  run_probe reindex FOREIGN_REINDEX_PROBE
+  run_probe "$scope" FOREIGN_REINDEX_PROBE
   reindex_status=$?
   set -e
-  echo "D24_REINDEX_DIAGNOSTIC_RESULTS reindex_exit=$reindex_status external_samsung=NOT_RUN"
+  echo "D24_REINDEX_DIAGNOSTIC_RESULTS scope=$scope reindex_exit=$reindex_status external_samsung=NOT_RUN"
   test "$reindex_status" = 0
   exit
 fi

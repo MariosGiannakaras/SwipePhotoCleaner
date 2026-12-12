@@ -58,11 +58,13 @@ internal class RepairConsentCoordinator(
             zone != ZoneId.systemDefault()) return null
         val snapshot = reader.snapshot(row.photo.uri) ?: return null
         val file = snapshot.file
-        val reindexMetadata = if (providerReindexEnabled)
-            RepairReindexMetadata.read(context, row.photo.uri) ?: return null else null
-        val mtime = if (providerReindexEnabled) null else
+        val reindexMetadata = if (providerReindexEnabled) {
+            RepairReindexMetadata.read(context, row.photo.uri) ?: return null
+        } else null
+        val mtime = if (providerReindexEnabled) null else {
             RepairMutationPolicy.temporaryScanMtime(file.mtimeMs, file.modifiedMs,
                 System.currentTimeMillis()) ?: return null
+        }
         val review = RepairReview(row.photo, snapshot,
             RepairRecoveryPlan(file, targetCaptureMs = expected, temporaryMtimeMs = mtime), zone, reindexMetadata)
         return review.takeIf { it.valid() && freshReview(it) }
@@ -149,7 +151,8 @@ internal class RepairConsentCoordinator(
                     !stillReviewed() || !hasWriteGrant(review)) return@withLock result
                 val port = RepairAndroidPort(context, dao, request.owner, review.plan,
                     consentLive = { hasWriteGrant(review) }, writeMtime = timestampWriter,
-                    reindexMetadata = review.reindexMetadata.takeIf { providerReindexEnabled })
+                    reindexMetadata = review.reindexMetadata.takeIf { providerReindexEnabled },
+                    reindexReviewed = review.snapshot.takeIf { review.plan.providerReindex })
                 result = executeRepairPlan(review.plan, review.snapshot, port)
                 result
             } catch (cancelled: CancellationException) {

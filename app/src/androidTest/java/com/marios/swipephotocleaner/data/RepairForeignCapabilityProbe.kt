@@ -152,7 +152,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
     /** Independent capability experiment on fresh, already-published
      * synthetic foreign media. No pending=1, payload/timestamp write,
      * fallback or retry. A failed dispatch leaves disposable fixtures alone. */
-    suspend fun runReindex() {
+    suspend fun runReindex(journaled: Boolean = false) {
         val provider = requireNotNull(context.packageManager.resolveContentProvider(requireNotNull(fixture.authority), 0))
         assertNotEquals(Process.myUid(), provider.applicationInfo.uid)
         assertFalse(MediaStore.canManageMedia(context))
@@ -199,6 +199,15 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     assertEquals(snapshots.getValue(uri), reader.snapshot(uri))
                     assertEquals(metadata.getValue(uri), reindexMetadata(uri))
                 }
+            }
+            if (journaled) {
+                // Any failure in the journaled experiment retains synthetic
+                // fixtures on the disposable AVD, never retries a write.
+                dispatched = true
+                verifyJournaledReindex(selected, peer, before, peerBefore, metadata, target) { unchangedBefore() }
+                completed = true
+                Log.i(TAG, "FOREIGN_JOURNALED_REINDEX_PROBE verified=true real_consent=true selected_only=true bytes_unchanged=true mtime_preserved=true publication_preserved=true external_samsung=NOT_RUN")
+                return
             }
             val denied = MediaStore.createWriteRequest(resolver, listOf(selected))
             withActualConsent(denied.intentSender, approve = false) { result ->
@@ -275,6 +284,100 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertEquals(1, cleaned.getInt("deleted"))
             }
         }
+    }
+
+    /** Native test of the actual opt-in coordinator, durable Room journal
+     * and Android port. The independent direct #11 experiment remains available. */
+    private suspend fun verifyJournaledReindex(
+        selected: Uri, peer: Uri,
+        before: com.marios.swipephotocleaner.core.RepairSnapshot,
+        peerBefore: com.marios.swipephotocleaner.core.RepairSnapshot,
+        metadata: Map<Uri, Map<String, String?>>, target: Long,
+        unchangedBefore: suspend () -> Unit
+    ) {
+        val databaseName = "d24-reindex-" + java.util.UUID.randomUUID().toString() + ".db"
+        var terminal: RepairJournalEntry? = null
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
+        try {
+            val dao = db.dao()
+            val photo = MediaCatalog(context).loadPhotos().single { it.uri == selected }
+            val zone = ZoneId.systemDefault()
+            val row = DateRepairReader(context).scan(listOf(photo), DateRepairScope(), zone,
+                includeHistory = false) { _, _ -> }.rows.single()
+            val coordinator = RepairConsentCoordinator(context, dao, providerReindexEnabled = true)
+            val review = requireNotNull(coordinator.previewDate(row, zone))
+            assertTrue(review.plan.providerReindex)
+            assertEquals(target, review.plan.targetCaptureMs)
+            assertEquals(before, review.snapshot)
+            assertEquals(metadata.getValue(selected), requireNotNull(review.reindexMetadata).values)
+            assertNull(RepairConsentCoordinator(context, dao).request(review) { true })
+            assertNull(coordinator.request(review) { false })
+            val invalidMetadata = requireNotNull(review.reindexMetadata).copy(
+                values = review.reindexMetadata.values + (MediaStore.MediaColumns.IS_PENDING to "1"))
+            assertNull(coordinator.request(review.copy(reindexMetadata = invalidMetadata)) { true })
+            assertFalse(dao.hasUnresolvedRepairJournal())
+            unchangedBefore()
+            Log.i(TAG, "FOREIGN_JOURNALED_REINDEX_PREFLIGHT disabled_stale_invalid_refused=true")
+            val denied = requireNotNull(coordinator.request(review) { true })
+            assertNull(coordinator.request(review) { true })
+            withActualConsent(denied.intent.intentSender, approve = false) { result ->
+                assertEquals(Activity.RESULT_CANCELED, result)
+                assertEquals(RepairExecutionResult.REFUSED, coordinator.complete(denied, result) { true })
+                assertFalse(granted(selected))
+                assertFalse(granted(peer))
+                assertFalse(dao.hasUnresolvedRepairJournal())
+                unchangedBefore()
+            }
+            assertEquals(RepairExecutionResult.REFUSED, coordinator.complete(denied, Activity.RESULT_OK) { true })
+            Log.i(TAG, "FOREIGN_JOURNALED_REINDEX_DENIAL unchanged=true no_journal=true replay_refused=true")
+            val approved = requireNotNull(coordinator.request(review) { true })
+            withActualConsent(approved.intent.intentSender, approve = true) { result ->
+                assertEquals(Activity.RESULT_OK, result)
+                assertTrue(granted(selected))
+                assertFalse(granted(peer))
+                unchangedBefore()
+                val executed = coordinator.complete(approved, result) { true }
+                val observed = RepairInventoryReader(context).snapshot(selected, before.file)
+                val peerExact = RepairInventoryReader(context).snapshot(peer) == peerBefore
+                val metadataExact = metadata.all { (uri, values) -> runCatching { reindexMetadata(uri) }.getOrNull() == values }
+                val exact = observed != null &&
+                    observed.file.copy(captureMs = before.file.captureMs, generation = before.file.generation) == before.file &&
+                    observed.file.captureMs == target && observed.file.generation >= before.file.generation &&
+                    observed.inventory == before.inventory && peerExact && metadataExact &&
+                    granted(selected) && !granted(peer)
+                Log.i(TAG, "FOREIGN_JOURNALED_REINDEX_RESULT result=" + executed.name +
+                    " exact=" + exact + " unresolved=" + dao.hasUnresolvedRepairJournal())
+                assertEquals(RepairExecutionResult.VERIFIED, executed)
+                assertTrue(exact)
+                assertFalse(dao.hasUnresolvedRepairJournal())
+                assertEquals(RepairExecutionResult.REFUSED, coordinator.complete(approved, result) { true })
+                assertNull(coordinator.request(review) { true })
+                val entryId = db.openHelper.readableDatabase.query("SELECT operationId FROM repair_journal").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    val id = cursor.getString(0)
+                    assertFalse(cursor.moveToNext())
+                    id
+                }
+                val entry = requireNotNull(dao.repairJournalFor(entryId))
+                assertEquals(review.plan, entry.plan())
+                assertEquals("VERIFIED", entry.stage)
+                assertFalse(dao.prepareRepairJournal(RepairJournalEntry.prepared(entryId, review.plan, System.currentTimeMillis())))
+                terminal = entry
+                Log.i(TAG, "FOREIGN_JOURNALED_REINDEX_JOURNAL terminal=VERIFIED exact_plan=true replay_refused=true")
+            }
+        } finally {
+            db.close()
+        }
+        val entry = requireNotNull(terminal)
+        val reopened = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
+        try {
+            assertEquals(entry, reopened.dao().repairJournalFor(entry.operationId))
+            assertFalse(reopened.dao().hasUnresolvedRepairJournal())
+            assertFalse(reopened.dao().advanceRepairJournal(entry.operationId, "VERIFIED", "REINDEX_INTENT",
+                maxOf(entry.updatedAtMs, System.currentTimeMillis())))
+            Log.i(TAG, "FOREIGN_JOURNALED_REINDEX_REOPEN durable_terminal=true replay_refused=true")
+        } finally { reopened.close() }
+        assertTrue(context.deleteDatabase(databaseName))
     }
 
     private fun reindexMetadata(uri: Uri): Map<String, String?> {

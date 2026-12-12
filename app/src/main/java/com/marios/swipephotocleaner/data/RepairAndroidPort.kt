@@ -35,7 +35,8 @@ internal class RepairAndroidPort(
     private val plan: RepairRecoveryPlan,
     private val consentLive: () -> Boolean,
     private val writeMtime: (suspend (RepairFileEvidence, Long) -> Boolean)? = null,
-    private val reindexMetadata: RepairReindexMetadata? = null
+    private val reindexMetadata: RepairReindexMetadata? = null,
+    private val reindexReviewed: RepairSnapshot? = null
 ) : RepairExecutionPort {
     private val id = UUID.randomUUID().toString()
     private val uri = Uri.parse(plan.before.uri)
@@ -48,7 +49,8 @@ internal class RepairAndroidPort(
             mediaReadAccess(context, MediaKind.PHOTO) == MediaAccess.FULL &&
             context.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED &&
-            (if (plan.providerReindex) reindexMetadata?.let { it.uri == plan.before.uri && it.valid() } == true
+            (if (plan.providerReindex) reindexMetadata?.let { it.uri == plan.before.uri && it.valid() } == true &&
+                reindexReviewed?.file == plan.before && reindexReviewed.inventory.validFor(plan.before)
              else plan.targetName != null || writeMtime != null) &&
             !dao.hasDateRefreshConflict(plan.before.uri, plan.before.rowId, plan.before.volume)
 
@@ -116,7 +118,7 @@ internal class RepairAndroidPort(
             if (!plan.providerReindex || expected != plan.before ||
                 !exactIntent(expected, "REINDEX_INTENT")) return@withContext false
             val before = snapshot() ?: return@withContext false
-            if (before.file != expected || !authorized()) return@withContext false
+            if (before != reindexReviewed || before.file != expected || !authorized()) return@withContext false
             currentCoroutineContext().ensureActive()
             val count = resolver.update(uri, ContentValues().apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)

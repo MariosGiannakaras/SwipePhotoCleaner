@@ -20,7 +20,7 @@ jobs:
         # #10 already established the owned/foreign-burst outcome and
         # unchanged timestamp failure. Isolate the distinct provider-only
         # hypothesis; prior diagnostic and integrated gates are not waived.
-        scope: [reindex]
+        scope: [reindex-journal]
     env:
       SPC_D24_SCOPE: ${{ matrix.scope }}
     runs-on: ubuntu-latest
