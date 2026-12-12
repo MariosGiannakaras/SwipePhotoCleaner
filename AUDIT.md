@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-13 — exact independent fixture diagnostic dispatch
+
+Verified remote correction b3237738b1d99254de1ed3fa357dd4108d4ddded, probe blob f75c3e1d231c93e18e280c5702f399c5ea3530bb. Comparison with #3: two ahead, zero behind, only RepairCapabilityProbe.kt and AUDIT/STATUS. Nonforce advanced ci-d24-probe from 0f5ad29 to corrected SHA; verified remote branch and run 48993360659 IN_PROGRESS. Corrected runtime not yet verified. No integrated CI or release dispatch; both blocking capabilities remain.
+
 ## D24-12 — actual #3 provider-view transitions and stale-fixture construction
 
 Actual #3 run 48991479573, job 150686817874, exact 0f5ad29d049c5785cef4c3354fc91d7e12f56583 terminal FAILURE after debug compile/install. Both phases reached independent original/direct reads successfully: matching SHA, count, inode and path, device 43/65030 alternation across separate provider opens. Burst retained row id 19, inode 106555, 921 bytes, same SHA, generation 12 and every other snapshot field, failed solely providerDevice 65030→43 at line 112 before rename. Date row id 24 inode 106555, 953 bytes, same SHA, generation 52 and every other field failed solely providerDevice 65030→43 at line 323 before scan. Date EXIF fixture initial 1625178600125 / 921 bytes; transient stale row 1625178600125 / indexed 921 physical 953; provider settled to exact original 1593642600125 / coherent 953. No positive repair or rename, both markers absent. Provider device is per-open observation; retain stable fstat within each open, exact inode/size/SHA across independent views, stable direct/path dev/inode and entire row snapshot. Log actual provider-device transitions separately. No production change.
