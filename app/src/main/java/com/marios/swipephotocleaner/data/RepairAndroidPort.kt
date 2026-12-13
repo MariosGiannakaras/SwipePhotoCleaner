@@ -348,6 +348,7 @@ internal suspend fun reconcileReturnedReindex(context: Context, dao: OrganizerDa
             mediaReadAccess(context, MediaKind.PHOTO) == MediaAccess.FULL &&
             context.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            dao.unresolvedRepairJournals() == listOf(entry) &&
             dao.repairJournalFor(entry.operationId) == entry &&
             !dao.hasDateRefreshConflict(entry.photoUri, entry.sourceRowId, entry.volume)
         val uri = Uri.parse(entry.photoUri)

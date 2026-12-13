@@ -94,6 +94,19 @@ internal data class RepairBurstReceipt(val photoUri: String, val result: RepairE
 internal data class RepairBurstBatchResult(val receipts: List<RepairBurstReceipt>, val stop: RepairBurstStop) {
     val allVerified: Boolean get() = stop == RepairBurstStop.COMPLETE && receipts.isNotEmpty() &&
         receipts.all { it.result == RepairExecutionResult.VERIFIED }
+
+    /** A partial or interrupted batch is not a successful operation.
+     * An unresolved frame may already have changed; never report it as
+     * untouched or eligible for an automatic retry. */
+    fun completionMessage(): String {
+        val verified = receipts.count { it.result == RepairExecutionResult.VERIFIED }
+        val unresolved = receipts.count { it.result == RepairExecutionResult.UNRESOLVED }
+        val notStarted = receipts.size - verified - unresolved
+        return if (allVerified)
+            "Selected burst frames verified in Android MediaStore: $verified of ${receipts.size}."
+        else "Burst ungroup stopped. Verified $verified of ${receipts.size}; " +
+            "unresolved $unresolved, not started $notStarted."
+    }
 }
 
 /** Single in-memory review/consent lifecycle, shared with physical Move/Trash
@@ -373,11 +386,8 @@ internal class RepairConsentCoordinator(
             stop = RepairBurstStop.INTERRUPTED
             result()
         } finally {
-            val count = receipts.count { it.result == RepairExecutionResult.VERIFIED }
-            val message = if (stop == RepairBurstStop.COMPLETE)
-                "Selected burst frames verified in Android MediaStore: $count of ${receipts.size}."
-            else "Burst ungroup stopped. Verified $count of ${receipts.size}; remaining frames were not completed."
-            MediaBatchRuntime.finish(request.owner, message, count > 0)
+            val outcome = result()
+            MediaBatchRuntime.finish(request.owner, outcome.completionMessage(), outcome.allVerified)
         }
     }
 

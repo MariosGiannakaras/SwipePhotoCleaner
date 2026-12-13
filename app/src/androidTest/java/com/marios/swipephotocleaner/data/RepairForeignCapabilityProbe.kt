@@ -166,6 +166,15 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             uncertain.verifyTerminal { true })
         assertTrue(runCatching { uncertain.verifyTerminal { error("readback interrupted") } }.isFailure)
         assertEquals(RepairExecutionResult.UNRESOLVED, uncertain.result)
+        val verifiedReceipt = uncertain.copy(photoUri = "verified", result = RepairExecutionResult.VERIFIED)
+        val pendingReceipt = uncertain.copy(photoUri = "not-run", result = null)
+        val partialOutcome = RepairBurstBatchResult(listOf(verifiedReceipt, uncertain, pendingReceipt),
+            RepairBurstStop.EVIDENCE_CHANGED)
+        assertFalse(partialOutcome.allVerified)
+        assertEquals("Burst ungroup stopped. Verified 1 of 3; unresolved 1, not started 1.",
+            partialOutcome.completionMessage())
+        assertFalse(RepairBurstBatchResult(listOf(verifiedReceipt), RepairBurstStop.INTERRUPTED).allVerified)
+        assertFalse(RepairBurstBatchResult(emptyList(), RepairBurstStop.COMPLETE).allVerified)
         val provider = requireNotNull(context.packageManager.resolveContentProvider(requireNotNull(fixture.authority), 0))
         assertNotEquals(Process.myUid(), provider.applicationInfo.uid)
         assertFalse(MediaStore.canManageMedia(context))
@@ -257,6 +266,9 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                         })
                     assertEquals(expectedStop, outcome.stop)
                     assertEquals(scenario != "stop", outcome.allVerified)
+                    val reported = requireNotNull(MediaBatchRuntime.result.value)
+                    assertEquals(outcome.allVerified, reported.success)
+                    assertEquals(outcome.completionMessage(), reported.message)
                     assertEquals(selected.map { it.uri.toString() }, outcome.receipts.map { it.photoUri })
                     assertEquals(List(expectedCount) { RepairExecutionResult.VERIFIED } +
                         List(selected.size - expectedCount) { null }, outcome.receipts.map { it.result })
@@ -1030,6 +1042,18 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 "UPDATE repair_journal SET reindexEvidenceFingerprint = ? WHERE operationId = ?",
                 arrayOf(entry.reindexEvidenceFingerprint, entry.operationId))
             assertEquals(entry, dao.repairJournalFor(entry.operationId))
+            // A second unresolved row must not be silently adopted or
+            // closed by read-only recovery, even when media is unchanged.
+            val extra = entry.copy(operationId = "recovery-second-row")
+            assertTrue(dao.insertRepairJournal(extra) != -1L)
+            assertFalse(reconcileReturnedReindex(context, dao, entry))
+            assertEquals(entry, dao.repairJournalFor(entry.operationId))
+            assertEquals(extra, dao.repairJournalFor(extra.operationId))
+            assertEquals(expected, reader.snapshot(selected, before))
+            assertEquals(peerBefore, reader.snapshot(peer))
+            reopened.openHelper.writableDatabase.execSQL(
+                "DELETE FROM repair_journal WHERE operationId = ?", arrayOf(extra.operationId))
+            assertEquals(listOf(entry), dao.unresolvedRepairJournals())
             Log.i(TAG, "FOREIGN_RECOVERY_REFUSALS intent_legacy_busy_corrupt=true unchanged=true")
             assertTrue(reconcileReturnedReindex(context, dao, entry))
             val closed = requireNotNull(dao.repairJournalFor(entry.operationId))
