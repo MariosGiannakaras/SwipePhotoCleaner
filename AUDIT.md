@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-70 — consolidated diagnostic advance
+
+Exact source 6a6660d59d8409947e39dd838c5e4a0c8a98441e compared with previous ci-d24-probe 497f1eb8cf76fd30872877828444d759aca7146b: 13 ahead, 0 behind; scoped 18 paths. Prior run #16 complete SUCCESS; no matching push run before advance. Nonforce ref update and readback exact. Workflow run 49089420016 observed in_progress, conclusion=pending. This is one deliberate batched capability diagnostic, needed because ordinary owner visibility and selected consent, actual write/recovery, and native batch behavior cannot be established by local mocks or pure Kotlin; no local Android SDK/Gradle/adb. Five separate disposable native lanes plus four-method JVM/Room gate; no unchanged read-only #16 replay or integrated/release dispatch. No Android execution result inferred from branch advancement. Keep positive cross-remount and actual Samsung Gallery proof pending.
+
 ## D24-69 — mock host preflight for selected Burst batch and interrupted write
 
 New checked-in tools/test-d24-batch-kill-host.py (blob a577f75d3313ff08dab29bd5a5825caeaf81a7b5) checks one exact batch invocation, ordered markers and fail-closed missing/duplicate/reordered/wrong evidence; live kill mock requires exact PID, force-stop once, same boot, absence of ordinary instrumentation success, distinct resume PID, fenced result without recovery claim and no resume after unsafe start. Actual local `python -m py_compile` and execution: 77 cases PASS (2 positive, 75 negative). Local shell script was a faithful extraction of shared setup, run_probe and both new branches from d2a08167893416068cbc9da11c418211ae5e7870 (8,085 chars, matching Java-style hash -1999715896); unrelated branches omitted. Thus full unmodified shell execution is pending, not claimed PASS. Workflow requires the checked-in full-script harness in both affected lanes before provisioning. No production changes, no new CI or Android evidence; actual kill is after provider return before durable RETURNED, not during provider call. Existing release hold and all gates unchanged.
