@@ -9,6 +9,7 @@ import java.time.*
 class DateRepairTest {
     @Test fun currentGalleryScopeAndConservativeCaptureEvidence() {
         recoveryObservationChecks { expected, actual -> assertEquals(expected, actual) }
+        repairTimestampEvidenceChecks { expected, actual -> assertEquals(expected, actual) }
         kotlinx.coroutines.runBlocking {
             repairExecutionChecks { expected, actual -> assertEquals(expected, actual) }
             assertEquals(8, repairConsentLifecycleChecks())

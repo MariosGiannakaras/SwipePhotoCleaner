@@ -567,9 +567,37 @@ internal class RepairCapabilityProbe(private val context: Context) {
                     assertFalse(dao.hasUnresolvedRepairJournal())
                     assertEquals(reviewed, mismatchedReview.snapshot())
                 }
+                if (plan.temporaryMtimeMs != null) {
+                    val missingTimestampReview = RepairAndroidPort(context, dao, owner, plan,
+                        consentLive = { uri in owned }, reviewStillCurrent = { true }, writeMtime = writer)
+                    assertFalse(missingTimestampReview.authorized())
+                    assertFalse(missingTimestampReview.prepare())
+                    val changedInventory = reviewed.inventory.copy(diskNames = reviewed.inventory.diskNames + "unreviewed.txt")
+                    val staleTimestampReview = RepairAndroidPort(context, dao, owner, plan,
+                        consentLive = { uri in owned }, reviewStillCurrent = { true }, writeMtime = writer,
+                        timestampReviewed = reviewed.copy(inventory = changedInventory))
+                    assertFalse(staleTimestampReview.prepare())
+                    assertFalse(dao.hasUnresolvedRepairJournal())
+                    // A writer that reports success without changing the file
+                    // cannot advance the journal or dispatch a scanner.
+                    val falseReturnDb = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+                    try {
+                        val falseDao = falseReturnDb.dao()
+                        val falseReturn = RepairAndroidPort(context, falseDao, owner, plan,
+                            consentLive = { uri in owned }, reviewStillCurrent = { true },
+                            writeMtime = { _, _ -> true }, timestampReviewed = reviewed)
+                        assertTrue(falseReturn.prepare())
+                        assertTrue(falseReturn.advance("PREPARED", "TOUCH_INTENT"))
+                        assertTrue(falseReturn.setMtime(plan.before, requireNotNull(plan.temporaryMtimeMs)))
+                        assertFalse(falseReturn.advance("TOUCH_INTENT", "FIRST_SCAN_INTENT"))
+                        assertEquals("TOUCH_INTENT", falseDao.unresolvedRepairJournals().single().stage)
+                        assertEquals(reviewed, falseReturn.snapshot())
+                    } finally { falseReturnDb.close() }
+                }
                 val expiredReview = RepairAndroidPort(context, dao, owner, plan,
                     consentLive = { uri in owned }, reviewStillCurrent = { false }, writeMtime = writer,
-                    renameReviewed = reviewed.takeIf { plan.targetName != null }, renameMetadata = metadata, renamePeers = peerMetadata)
+                    renameReviewed = reviewed.takeIf { plan.targetName != null }, renameMetadata = metadata, renamePeers = peerMetadata,
+                    timestampReviewed = reviewed.takeIf { plan.temporaryMtimeMs != null })
                 assertFalse(expiredReview.initialReviewCurrent())
                 assertFalse(expiredReview.prepare())
                 assertEquals(RepairExecutionResult.REFUSED, executeRepairPlan(plan, reviewed, expiredReview))
@@ -582,7 +610,8 @@ internal class RepairCapabilityProbe(private val context: Context) {
                     val isolatedDao = isolated.dao()
                     val noWrite = RepairAndroidPort(context, isolatedDao, owner, plan,
                         consentLive = { uri in owned }, reviewStillCurrent = { true }, writeMtime = writer,
-                        renameReviewed = reviewed.takeIf { plan.targetName != null }, renameMetadata = metadata, renamePeers = peerMetadata)
+                        renameReviewed = reviewed.takeIf { plan.targetName != null }, renameMetadata = metadata, renamePeers = peerMetadata,
+                    timestampReviewed = reviewed.takeIf { plan.temporaryMtimeMs != null })
                     val intent = if (plan.targetName != null) "RENAME_INTENT" else "TOUCH_INTENT"
                     val next = if (plan.targetName != null) "VERIFIED" else "FIRST_SCAN_INTENT"
                     assertTrue(noWrite.prepare())
@@ -605,7 +634,8 @@ internal class RepairCapabilityProbe(private val context: Context) {
                 } finally { isolated.close() }
                 val port = RepairAndroidPort(context, dao, owner, plan,
                     consentLive = { uri in owned }, reviewStillCurrent = { true }, writeMtime = writer,
-                    renameReviewed = reviewed.takeIf { plan.targetName != null }, renameMetadata = metadata, renamePeers = peerMetadata)
+                    renameReviewed = reviewed.takeIf { plan.targetName != null }, renameMetadata = metadata, renamePeers = peerMetadata,
+                    timestampReviewed = reviewed.takeIf { plan.temporaryMtimeMs != null })
                 assertEquals(RepairExecutionResult.VERIFIED, executeRepairPlan(plan, reviewed, port))
                 if (plan.targetName != null) assertTrue(requireNotNull(metadata).matchesRename(
                     requireNotNull(RepairReindexMetadata.read(context, uri)), plan.before.name, requireNotNull(plan.targetName)))

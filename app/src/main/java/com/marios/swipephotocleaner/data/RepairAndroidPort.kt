@@ -14,6 +14,7 @@ import com.marios.swipephotocleaner.core.RepairRecoveryPlan
 import com.marios.swipephotocleaner.core.RepairSnapshot
 import com.marios.swipephotocleaner.core.reindexEvidenceFingerprint
 import com.marios.swipephotocleaner.core.matchesReturnedReindex
+import com.marios.swipephotocleaner.core.timestampTransitionMatches
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +48,8 @@ internal class RepairAndroidPort(
     // the selected item returns and before its durable terminal receipt.
     private val otherRenameFilesExact: (suspend () -> Boolean)? = null,
     private val renameMetadata: RepairReindexMetadata? = null,
-    private val renamePeers: Map<String, RepairReindexMetadata> = emptyMap()
+    private val renamePeers: Map<String, RepairReindexMetadata> = emptyMap(),
+    private val timestampReviewed: RepairSnapshot? = null
 ) : RepairExecutionPort {
     private val id = UUID.randomUUID().toString()
     private val uri = Uri.parse(plan.before.uri)
@@ -55,6 +57,7 @@ internal class RepairAndroidPort(
     private val resolver = context.contentResolver
     private var prepared = false
     private var preparedSnapshot: RepairSnapshot? = null
+    private var timestampStageSnapshot: RepairSnapshot? = null
     // Exact row produced by this attempt, not a later adopted database row.
     private var expectedJournal: RepairJournalEntry? = null
     // In-memory only; the durable journal is the cross-process replay fence.
@@ -89,7 +92,8 @@ internal class RepairAndroidPort(
                  renamePeers.size <= 127 && plan.before.uri !in renamePeers &&
                  renameReviewed.inventory.protectedPeers.all { (key, file) -> renamePeers[key]?.matchesFile(file) == true } &&
                  (renamePeers.keys == renameReviewed.inventory.protectedPeers.keys || otherRenameFilesExact != null)
-             else writeMtime != null) &&
+             else writeMtime != null && timestampReviewed?.file == plan.before &&
+                 timestampReviewed.inventory.validFor(plan.before)) &&
             !dao.hasDateRefreshConflict(plan.before.uri, plan.before.rowId, plan.before.volume)
 
     override suspend fun snapshot(): RepairSnapshot? {
@@ -115,6 +119,7 @@ internal class RepairAndroidPort(
                 RepairReindexMetadata.read(context, uri) != renameMetadata ||
                 !RepairReindexMetadata.stillExact(context, renamePeers) || !outsideRenameFilesCurrent())) ||
             (plan.providerReindex && before != reindexReviewed) ||
+            (plan.temporaryMtimeMs != null && before != timestampReviewed) ||
             !initialReviewCurrent() || !authorized()) return false
         val now = System.currentTimeMillis()
         val entry = RepairJournalEntry.prepared(id, plan, now, reindexFingerprint)
@@ -122,6 +127,7 @@ internal class RepairAndroidPort(
             prepared = inserted
             if (inserted) {
                 preparedSnapshot = before
+                if (plan.temporaryMtimeMs != null) timestampStageSnapshot = before
                 expectedJournal = entry
             }
         }
@@ -149,6 +155,17 @@ internal class RepairAndroidPort(
                 !RepairReindexMetadata.stillExact(context, renamePeers) ||
                 !outsideRenameFilesCurrent() || !authorized()) return false
         }
+        // A successful timestamp writer or exact scanner callback does not
+        // itself prove the new indexed/physical state. Independently bind
+        // every forward transition to the observation from this attempt.
+        var nextTimestampSnapshot: RepairSnapshot? = null
+        if (plan.temporaryMtimeMs != null && to != "UNCHANGED" && to != "UNRESOLVED") {
+            val reviewed = timestampReviewed ?: return false
+            val previous = timestampStageSnapshot ?: return false
+            val observed = snapshot() ?: return false
+            if (!timestampTransitionMatches(plan, reviewed, previous, observed, from, to) || !authorized()) return false
+            nextTimestampSnapshot = observed
+        }
         var generation: Long? = null
         if (plan.providerReindex && (to == "REINDEX_RETURNED" || to == "VERIFIED")) {
             val returned = returnedReindex ?: return false
@@ -159,8 +176,11 @@ internal class RepairAndroidPort(
         val now = maxOf(current.updatedAtMs, System.currentTimeMillis())
         return dao.advanceRepairJournal(id, from, to, now, generation, expectedRow = current)
             .also { advanced ->
-                if (advanced) expectedJournal = current.copy(stage = to, updatedAtMs = now,
-                    reindexReturnedGeneration = generation ?: current.reindexReturnedGeneration)
+                if (advanced) {
+                    expectedJournal = current.copy(stage = to, updatedAtMs = now,
+                        reindexReturnedGeneration = generation ?: current.reindexReturnedGeneration)
+                    if (nextTimestampSnapshot != null) timestampStageSnapshot = nextTimestampSnapshot
+                }
             }
     }
 
@@ -173,7 +193,8 @@ internal class RepairAndroidPort(
             dao.unresolvedRepairJournals() != listOf(entry) || !authorized()) return null
         val observed = snapshot() ?: return null
         val before = preparedSnapshot ?: return null
-        return observed.takeIf { it.file == expected && it.inventory == before.inventory && authorized() }
+        return observed.takeIf { it.file == expected && it.inventory == before.inventory &&
+            (plan.temporaryMtimeMs == null || it == timestampStageSnapshot) && authorized() }
     }
 
     private suspend fun beginAttempt(stage: String): Boolean {

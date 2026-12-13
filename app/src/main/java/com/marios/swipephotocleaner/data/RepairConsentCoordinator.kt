@@ -402,7 +402,8 @@ internal class RepairConsentCoordinator(
                     reindexMetadata = review.reindexMetadata.takeIf { providerReindexEnabled },
                     reindexReviewed = review.snapshot.takeIf { review.plan.providerReindex },
                     renameReviewed = review.snapshot.takeIf { review.plan.targetName != null },
-                    renameMetadata = review.renameMetadata, renamePeers = review.renamePeers)
+                    renameMetadata = review.renameMetadata, renamePeers = review.renamePeers,
+                    timestampReviewed = review.snapshot.takeIf { review.plan.temporaryMtimeMs != null })
                 result = executeRepairPlan(review.plan, review.snapshot, port)
                 result
             } catch (cancelled: CancellationException) {
