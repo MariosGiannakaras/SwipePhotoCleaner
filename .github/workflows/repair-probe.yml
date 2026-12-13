@@ -40,6 +40,11 @@ jobs:
       - name: Validate independent owner characterization host gates
         if: matrix.scope == 'unqueried-owner-write'
         run: python3 tools/test-d24-hidden-owner-probe.py
+      - name: Validate Burst batch and interrupted-write host gates
+        if: matrix.scope == 'burst-batch' || matrix.scope == 'reindex-kill'
+        run: |
+          bash -n tools/run-d24-repair-probe.sh
+          python3 tools/test-d24-batch-kill-host.py
       - name: Install Android SDK 37.2 with stable command-line tools
         run: bash tools/install-android-sdk.sh
       # Diagnose plugin/repository configuration separately from the protobuf task.
