@@ -35,6 +35,7 @@ internal class RepairAndroidPort(
     private val owner: String,
     private val plan: RepairRecoveryPlan,
     private val consentLive: () -> Boolean,
+    private val reviewStillCurrent: () -> Boolean,
     private val writeMtime: (suspend (RepairFileEvidence, Long) -> Boolean)? = null,
     private val reindexMetadata: RepairReindexMetadata? = null,
     private val reindexReviewed: RepairSnapshot? = null,
@@ -52,6 +53,11 @@ internal class RepairAndroidPort(
                 reindexEvidenceFingerprint(plan, reviewed.inventory, metadata.values) else null
         }
     }
+
+    // Future UI callers may read main-thread selection state. Never treat a
+    // stale review as fresh solely because Android still holds a URI grant.
+    override suspend fun initialReviewCurrent(): Boolean =
+        withContext(Dispatchers.Main.immediate) { reviewStillCurrent() }
 
     override suspend fun authorized(): Boolean =
         plan.valid() && MediaBatchRuntime.ownsIndexReservation(owner) && consentLive() &&
@@ -75,10 +81,11 @@ internal class RepairAndroidPort(
     }
 
     override suspend fun prepare(): Boolean {
-        if (prepared || !authorized()) return false
+        if (prepared || !initialReviewCurrent() || !authorized()) return false
         // The exact approved directory, including peer identities, must still
         // match before creating a rename journal. Do not bind a later inventory.
         if (plan.targetName != null && (snapshot() != renameReviewed || !authorized())) return false
+        if (!initialReviewCurrent() || !authorized()) return false
         val now = System.currentTimeMillis()
         return dao.prepareRepairJournal(RepairJournalEntry.prepared(id, plan, now, reindexFingerprint))
             .also { prepared = it }
@@ -89,7 +96,8 @@ internal class RepairAndroidPort(
         val current = dao.repairJournalFor(id) ?: return false
         if (current.plan() != plan || current.stage != from ||
             current.reindexEvidenceFingerprint != reindexFingerprint) return false
-        if (to != "UNCHANGED" && !authorized()) return false
+        if (to != "UNCHANGED" && (!authorized() ||
+                (from == "PREPARED" && !initialReviewCurrent()))) return false
         var generation: Long? = null
         if (plan.providerReindex && (to == "REINDEX_RETURNED" || to == "VERIFIED")) {
             val returned = returnedReindex ?: return false
@@ -118,6 +126,8 @@ internal class RepairAndroidPort(
                 else -> return@withContext false
             }
             if (plan.providerReindex || plan.targetName != null || !exactIntent(expected, stage)) return@withContext false
+            if (stage == "TOUCH_INTENT" && (!initialReviewCurrent() || !authorized())) return@withContext false
+            currentCoroutineContext().ensureActive()
             writer(expected, millis)
         }
 
@@ -127,7 +137,8 @@ internal class RepairAndroidPort(
                 !exactIntent(expected, "RENAME_INTENT")) return@withContext false
             val current = snapshot() ?: return@withContext false
             if (current != renameReviewed || current.file != expected ||
-                current.inventory.expectedAfter(plan) == null || !authorized()) return@withContext false
+                current.inventory.expectedAfter(plan) == null || !initialReviewCurrent() ||
+                !authorized()) return@withContext false
             currentCoroutineContext().ensureActive()
             // Only DISPLAY_NAME of the exact approved row; never a direct
             // filesystem rename, replacement, copy or delete fallback.
@@ -144,9 +155,9 @@ internal class RepairAndroidPort(
             if (!plan.providerReindex || expected != plan.before ||
                 !exactIntent(expected, "REINDEX_INTENT")) return@withContext false
             val before = snapshot() ?: return@withContext false
-            if (before != reindexReviewed || before.file != expected || !authorized() ||
+            if (before != reindexReviewed || before.file != expected ||
                 reindexEvidenceFingerprint(plan, before.inventory, requireNotNull(reindexMetadata).values) !=
-                    reindexFingerprint) return@withContext false
+                    reindexFingerprint || !initialReviewCurrent() || !authorized()) return@withContext false
             currentCoroutineContext().ensureActive()
             val count = resolver.update(uri, ContentValues().apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)

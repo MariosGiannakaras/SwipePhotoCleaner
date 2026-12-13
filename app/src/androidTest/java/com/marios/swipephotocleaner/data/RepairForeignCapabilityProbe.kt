@@ -531,7 +531,8 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     val owner = requireNotNull(MediaBatchRuntime.reserveIndexRefresh())
                     try {
                         val realPort = RepairAndroidPort(context, dao, owner, review.plan,
-                            consentLive = { granted(selected) }, reindexMetadata = review.reindexMetadata,
+                            consentLive = { granted(selected) }, reviewStillCurrent = { true },
+                            reindexMetadata = review.reindexMetadata,
                             reindexReviewed = review.snapshot)
                         var writes = 0
                         var stopped = 0

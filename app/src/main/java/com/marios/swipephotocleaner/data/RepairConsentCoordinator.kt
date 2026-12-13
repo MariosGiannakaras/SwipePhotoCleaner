@@ -153,7 +153,8 @@ internal class RepairConsentCoordinator(
                     !hasWriteGrant(review) || !freshReview(review) ||
                     !stillReviewed() || !hasWriteGrant(review)) return@withLock result
                 val port = RepairAndroidPort(context, dao, request.owner, review.plan,
-                    consentLive = { hasWriteGrant(review) }, writeMtime = timestampWriter,
+                    consentLive = { hasWriteGrant(review) }, reviewStillCurrent = stillReviewed,
+                    writeMtime = timestampWriter,
                     reindexMetadata = review.reindexMetadata.takeIf { providerReindexEnabled },
                     reindexReviewed = review.snapshot.takeIf { review.plan.providerReindex },
                     renameReviewed = review.snapshot.takeIf { review.plan.targetName != null })

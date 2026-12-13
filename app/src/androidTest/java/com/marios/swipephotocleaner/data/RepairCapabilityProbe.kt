@@ -505,7 +505,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
                     assertEquals(2, reviewed.inventory.protectedPeers.size)
                     assertEquals(3, reviewed.inventory.diskNames.size)
                     val missingReview = RepairAndroidPort(context, dao, owner, plan,
-                        consentLive = { uri in owned })
+                        consentLive = { uri in owned }, reviewStillCurrent = { true })
                     assertFalse(missingReview.authorized())
                     assertFalse(missingReview.prepare())
                     // A structurally valid but different inventory must not be
@@ -514,14 +514,22 @@ internal class RepairCapabilityProbe(private val context: Context) {
                         diskNames = reviewed.inventory.diskNames + "spc_unreviewed_entry.txt")
                     assertNotNull(otherInventory.expectedAfter(plan))
                     val mismatchedReview = RepairAndroidPort(context, dao, owner, plan,
-                        consentLive = { uri in owned },
+                        consentLive = { uri in owned }, reviewStillCurrent = { true },
                         renameReviewed = reviewed.copy(inventory = otherInventory))
                     assertFalse(mismatchedReview.prepare())
                     assertFalse(dao.hasUnresolvedRepairJournal())
                     assertEquals(reviewed, mismatchedReview.snapshot())
                 }
+                val expiredReview = RepairAndroidPort(context, dao, owner, plan,
+                    consentLive = { uri in owned }, reviewStillCurrent = { false }, writeMtime = writer,
+                    renameReviewed = reviewed.takeIf { plan.targetName != null })
+                assertFalse(expiredReview.initialReviewCurrent())
+                assertFalse(expiredReview.prepare())
+                assertEquals(RepairExecutionResult.REFUSED, executeRepairPlan(plan, reviewed, expiredReview))
+                assertFalse(dao.hasUnresolvedRepairJournal())
+                assertEquals(reviewed, expiredReview.snapshot())
                 val port = RepairAndroidPort(context, dao, owner, plan,
-                    consentLive = { uri in owned }, writeMtime = writer,
+                    consentLive = { uri in owned }, reviewStillCurrent = { true }, writeMtime = writer,
                     renameReviewed = reviewed.takeIf { plan.targetName != null })
                 assertEquals(RepairExecutionResult.VERIFIED, executeRepairPlan(plan, reviewed, port))
                 assertFalse(dao.hasUnresolvedRepairJournal())

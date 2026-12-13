@@ -45,6 +45,9 @@ internal enum class RepairExecutionResult { REFUSED, UNCHANGED, VERIFIED, UNRESO
  * Scanner return must prove the exact callback path and URI. */
 internal interface RepairExecutionPort {
     suspend fun authorized(): Boolean
+    // Separate the live user selection from authorization to finish an already
+    // started attempt (especially restoring a temporary timestamp).
+    suspend fun initialReviewCurrent(): Boolean = true
     suspend fun snapshot(): RepairSnapshot?
     suspend fun prepare(): Boolean
     suspend fun advance(from: String, to: String): Boolean
@@ -67,11 +70,13 @@ internal suspend fun executeRepairPlan(plan: RepairRecoveryPlan, reviewed: Repai
     val verified = RepairExecutionResult.VERIFIED
     if (!plan.valid() || reviewed.file != plan.before) return refused
     val finalInventory = reviewed.inventory.expectedAfter(plan) ?: return refused
-    if (!port.authorized() || port.snapshot() != reviewed || !port.authorized() || !port.prepare()) return refused
+    if (!port.initialReviewCurrent() || !port.authorized() || port.snapshot() != reviewed ||
+        !port.initialReviewCurrent() || !port.authorized() || !port.prepare()) return refused
     // A prepared journal is not a write intent. Only this stage can be closed
     // as unchanged without asserting completion of a prior external request.
     suspend fun beforeFirstIntent(): RepairExecutionResult? {
-        if (port.authorized() && port.snapshot() == reviewed && port.authorized()) return null
+        if (port.initialReviewCurrent() && port.authorized() && port.snapshot() == reviewed &&
+            port.initialReviewCurrent() && port.authorized()) return null
         return if (port.snapshot() == reviewed && port.advance("PREPARED", "UNCHANGED"))
             RepairExecutionResult.UNCHANGED else unresolved
     }
@@ -86,12 +91,14 @@ internal suspend fun executeRepairPlan(plan: RepairRecoveryPlan, reviewed: Repai
     val name = plan.targetName
     if (name != null) {
         if (!transition("PREPARED", "RENAME_INTENT") || !fresh(reviewed) ||
+            !port.initialReviewCurrent() ||
             !port.rename(plan.before, name)) return unresolved
         val after = observed(finalInventory, RepairObservation.INTENDED_STATE_OBSERVED) ?: return unresolved
         return if (fresh(after) && transition("RENAME_INTENT", "VERIFIED")) verified else unresolved
     }
     if (plan.providerReindex) {
         if (!transition("PREPARED", "REINDEX_INTENT") || !fresh(reviewed) ||
+            !port.initialReviewCurrent() ||
             !port.reindex(plan.before)) return unresolved
         if (!transition("REINDEX_INTENT", "REINDEX_RETURNED")) return unresolved
         val after = observed(finalInventory, RepairObservation.INTENDED_STATE_OBSERVED) ?: return unresolved
@@ -99,6 +106,7 @@ internal suspend fun executeRepairPlan(plan: RepairRecoveryPlan, reviewed: Repai
     }
     val temporary = requireNotNull(plan.temporaryMtimeMs)
     if (!transition("PREPARED", "TOUCH_INTENT") || !fresh(reviewed) ||
+            !port.initialReviewCurrent() ||
         !port.setMtime(plan.before, temporary)) return unresolved
     val touched = observed(reviewed.inventory, RepairObservation.TEMPORARY_MTIME_OBSERVED) ?: return unresolved
     if (!transition("TOUCH_INTENT", "FIRST_SCAN_INTENT") || !fresh(touched) ||
