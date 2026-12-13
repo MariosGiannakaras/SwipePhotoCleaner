@@ -202,9 +202,11 @@ interface OrganizerDao {
      * Terminal/unresolved rows never authorize a replay. */
     @Transaction
     suspend fun advanceRepairJournal(operationId: String, expectedStage: String,
-        nextStage: String, updatedAtMs: Long, returnedGeneration: Long? = null): Boolean {
+        nextStage: String, updatedAtMs: Long, returnedGeneration: Long? = null,
+        expectedRow: RepairJournalEntry? = null): Boolean {
         val current = repairJournalFor(operationId) ?: return false
-        if (current.stage != expectedStage || updatedAtMs < current.updatedAtMs ||
+        if ((expectedRow != null && current != expectedRow) ||
+            current.stage != expectedStage || updatedAtMs < current.updatedAtMs ||
             !current.permitsTransition(nextStage, returnedGeneration)) return false
         // Enforce the single-attempt fence and local-state invariant inside
         // the transaction at every forward step, not only reindex completion.

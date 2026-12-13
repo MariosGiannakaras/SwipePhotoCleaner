@@ -55,6 +55,8 @@ internal class RepairAndroidPort(
     private val resolver = context.contentResolver
     private var prepared = false
     private var preparedSnapshot: RepairSnapshot? = null
+    // Exact row produced by this attempt, not a later adopted database row.
+    private var expectedJournal: RepairJournalEntry? = null
     // In-memory only; the durable journal is the cross-process replay fence.
     // All access is serialized by the caller's global queue lock.
     private val attemptedStages = mutableSetOf<String>()
@@ -115,17 +117,20 @@ internal class RepairAndroidPort(
             (plan.providerReindex && before != reindexReviewed) ||
             !initialReviewCurrent() || !authorized()) return false
         val now = System.currentTimeMillis()
-        return dao.prepareRepairJournal(RepairJournalEntry.prepared(id, plan, now, reindexFingerprint))
-            .also { inserted ->
-                prepared = inserted
-                if (inserted) preparedSnapshot = before
+        val entry = RepairJournalEntry.prepared(id, plan, now, reindexFingerprint)
+        return dao.prepareRepairJournal(entry).also { inserted ->
+            prepared = inserted
+            if (inserted) {
+                preparedSnapshot = before
+                expectedJournal = entry
             }
+        }
     }
 
     override suspend fun advance(from: String, to: String): Boolean {
         if (!prepared) return false
-        val current = dao.repairJournalFor(id) ?: return false
-        if (current.plan() != plan || current.stage != from ||
+        val current = expectedJournal ?: return false
+        if (dao.repairJournalFor(id) != current || current.plan() != plan || current.stage != from ||
             current.reindexEvidenceFingerprint != reindexFingerprint) return false
         if (to != "UNCHANGED" && (!authorized() ||
                 (from == "PREPARED" && !initialReviewCurrent()))) return false
@@ -151,21 +156,31 @@ internal class RepairAndroidPort(
             if (to == "REINDEX_RETURNED") generation = returned.file.generation
             else if (current.reindexReturnedGeneration != returned.file.generation) return false
         }
-        return dao.advanceRepairJournal(id, from, to, maxOf(current.updatedAtMs, System.currentTimeMillis()), generation)
+        val now = maxOf(current.updatedAtMs, System.currentTimeMillis())
+        return dao.advanceRepairJournal(id, from, to, now, generation, expectedRow = current)
+            .also { advanced ->
+                if (advanced) expectedJournal = current.copy(stage = to, updatedAtMs = now,
+                    reindexReturnedGeneration = generation ?: current.reindexReturnedGeneration)
+            }
     }
 
     private suspend fun exactIntent(expected: RepairFileEvidence, stage: String): RepairSnapshot? {
         currentCoroutineContext().ensureActive()
-        val entry = dao.repairJournalFor(id) ?: return null
+        val entry = expectedJournal ?: return null
         if (!prepared || stage in attemptedStages || entry.plan() != plan || entry.stage != stage ||
             entry.reindexEvidenceFingerprint != reindexFingerprint ||
-            entry.reindexReturnedGeneration != null || !authorized()) return null
+            entry.reindexReturnedGeneration != null ||
+            dao.unresolvedRepairJournals() != listOf(entry) || !authorized()) return null
         val observed = snapshot() ?: return null
         val before = preparedSnapshot ?: return null
         return observed.takeIf { it.file == expected && it.inventory == before.inventory && authorized() }
     }
 
     private suspend fun beginAttempt(stage: String): Boolean {
+        currentCoroutineContext().ensureActive()
+        val entry = expectedJournal ?: return false
+        if (entry.stage != stage || !authorized() ||
+            dao.unresolvedRepairJournals() != listOf(entry)) return false
         currentCoroutineContext().ensureActive()
         return attemptedStages.add(stage)
     }
@@ -234,7 +249,7 @@ internal class RepairAndroidPort(
         if (RepairReindexMetadata.read(context, uri) != metadata ||
             !RepairReindexMetadata.stillExact(context, renamePeers) || !outsideRenameFilesCurrent()) return null
         val entry = dao.repairJournalFor(id) ?: return null
-        return (returned to metadata).takeIf { entry.stage == "VERIFIED" && entry.plan() == plan &&
+        return (returned to metadata).takeIf { entry == expectedJournal && entry.stage == "VERIFIED" && entry.plan() == plan &&
             entry.reindexEvidenceFingerprint == null && entry.reindexReturnedGeneration == null }
     }
 
@@ -311,7 +326,7 @@ internal suspend fun closeUnstartedRepair(context: Context, dao: OrganizerDao,
     if (current != entry.plan().before || dao.repairJournalFor(entry.operationId) != entry ||
         MediaBatchRuntime.busy.value || MediaBatchRuntime.awaitingConsent.value.isNotEmpty()) return false
     return dao.advanceRepairJournal(entry.operationId, "PREPARED", "UNCHANGED",
-        maxOf(entry.updatedAtMs, System.currentTimeMillis()))
+        maxOf(entry.updatedAtMs, System.currentTimeMillis()), expectedRow = entry)
 }
 
 /** Opt-in read-only recovery of a previously returned provider reindex.

@@ -588,7 +588,19 @@ internal class RepairCapabilityProbe(private val context: Context) {
                     assertTrue(noWrite.prepare())
                     assertTrue(noWrite.advance("PREPARED", intent))
                     assertFalse(noWrite.advance(intent, next))
-                    assertEquals(intent, isolatedDao.unresolvedRepairJournals().single().stage)
+                    val journal = isolatedDao.unresolvedRepairJournals().single()
+                    assertEquals(intent, journal.stage)
+                    assertEquals(reviewed, noWrite.snapshot())
+                    // Simulate an independently altered but still valid
+                    // intent. Never adopt it or invoke a real writer.
+                    isolated.openHelper.writableDatabase.execSQL(
+                        "UPDATE repair_journal SET updatedAtMs = ? WHERE operationId = ?",
+                        arrayOf(journal.updatedAtMs + 1L, journal.operationId))
+                    if (plan.targetName != null)
+                        assertFalse(noWrite.rename(plan.before, requireNotNull(plan.targetName)))
+                    else assertFalse(noWrite.setMtime(plan.before, requireNotNull(plan.temporaryMtimeMs)))
+                    assertEquals(journal.copy(updatedAtMs = journal.updatedAtMs + 1L),
+                        isolatedDao.unresolvedRepairJournals().single())
                     assertEquals(reviewed, noWrite.snapshot())
                 } finally { isolated.close() }
                 val port = RepairAndroidPort(context, dao, owner, plan,

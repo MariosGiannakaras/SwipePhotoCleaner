@@ -130,6 +130,9 @@ class OrganizerDaoRobolectricTest {
         dao.removePending(listOf(source.uri))
         assertTrue(dao.prepareRepairJournal(initial))
         assertEquals(initial, dao.repairJournalFor(initial.operationId))
+        assertFalse(dao.advanceRepairJournal(initial.operationId, "PREPARED", "TOUCH_INTENT", 2,
+            expectedRow = initial.copy(createdAtMs = 2L, updatedAtMs = 2L)))
+        assertEquals(initial, dao.repairJournalFor(initial.operationId))
         assertTrue(dao.hasUnresolvedRepairJournal())
         assertFalse(dao.prepareRepairJournal(initial.copy(operationId = "other")))
         val protectedRow = pending(source.uri)
