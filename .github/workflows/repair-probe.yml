@@ -47,6 +47,7 @@ jobs:
         run: |
           bash -n tools/run-d24-repair-probe.sh
           python3 tools/test-d24-owned-trace.py
+          python3 tools/test-d24-owned-journal-host.py
       - name: Validate independent owner characterization host gates
         if: matrix.scope == 'unqueried-owner-write'
         run: python3 tools/test-d24-hidden-owner-probe.py
