@@ -36,8 +36,9 @@ def marker(package='false', provider='false', owner='false', preview=None):
 
 
 class MockAdb:
-    def __init__(self, fail=None, trace=None):
+    def __init__(self, fail=None, trace=None, exercise_write=False):
         self.fail = fail
+        self.exercise_write = exercise_write
         self.trace = trace or marker()
         self.calls = []
         self.package_reads = 0
@@ -76,7 +77,7 @@ class MockAdb:
             assert args[args.index('spcHiddenSelected')+1] == SELECTED
             assert args[args.index('spcHiddenPeer')+1] == PEER
             assert args[args.index('spcHiddenFolder')+1] == FOLDER
-            assert args[args.index('spcRepairProbeOnly')+1] == p.MODE
+            assert args[args.index('spcRepairProbeOnly')+1] == p.MODE + ('-write' if self.exercise_write else '')
             if self.fail == 'instrument-exit':
                 raise RuntimeError('instrumentation exit')
             return report().replace('OK (1 test)', 'FAILURES!!!') if self.fail == 'instrument-report' else report()
@@ -137,6 +138,45 @@ class Tests(unittest.TestCase):
             self.assertEqual(mock.methods(), ['createHiddenOwnerRepairFixtures'] + ['verifyHiddenOwnerRepairFixture']*4 + ['cleanup']*2)
             self.assertEqual(out.getvalue().count('D24_HIDDEN_OWNER_RESULT'), 1)
             self.assertIn('owner_verified_before_after=true cleanup=true external_samsung=NOT_RUN', out.getvalue())
+
+    def test_write_result_and_independent_owner_gate(self):
+        lines = [
+            'FOREIGN_HIDDEN_WRITE_PREFLIGHT package_visible=false provider_visible=false owner_visible=false production_preview=false',
+            'FOREIGN_ANDROID_CONSENT approve=false result=0',
+            'FOREIGN_HIDDEN_WRITE_DENIAL unchanged=true no_journal=true',
+            'FOREIGN_ANDROID_CONSENT approve=true result=-1',
+            'FOREIGN_HIDDEN_WRITE_GRANT selected_only=true owner_visible=false',
+            'FOREIGN_HIDDEN_WRITE_RETURN stage=REINDEX_RETURNED exact=true owner_host_check=pending',
+            'FOREIGN_HIDDEN_WRITE_PROBE actual_write=true real_consent=true bytes_dates_peers_preserved=true production_owner_gate_unchanged=true external_samsung=NOT_RUN',
+        ]
+
+        def trace(items):
+            return '\n'.join('I/SPC_D24_FOREIGN( 123): ' + line for line in items)
+
+        for visible in ('true', 'false'):
+            actual = lines.copy()
+            actual[4] = actual[4].replace('owner_visible=false', 'owner_visible=' + visible)
+            self.assertIn('owner_visible_granted=' + visible, p.result(report(), trace(actual), exercise_write=True))
+        for index in range(len(lines)):
+            for bad in (lines[:index] + lines[index+1:],
+                        lines[:index] + [lines[index]] + lines[index:],
+                        lines[:index] + [lines[index] + ' invalid=true'] + lines[index+1:]):
+                with self.subTest(bad=bad), self.assertRaises(RuntimeError):
+                    p.result(report(), trace(bad), exercise_write=True)
+        for failure in (None, 'post-owner', 'cleanup'):
+            mock = MockAdb(fail=failure, trace=trace(lines), exercise_write=True)
+            with patch.dict(os.environ, {'RUNNER_ENVIRONMENT': 'github-hosted'}), contextlib.redirect_stdout(io.StringIO()) as out:
+                if failure is None:
+                    p.run(mock, exercise_write=True)
+                    self.assertIn('D24_HIDDEN_OWNER_WRITE_RESULT', out.getvalue())
+                    self.assertIn('owner_verified_before_after=true cleanup=true', out.getvalue())
+                else:
+                    with self.assertRaises(RuntimeError):
+                        p.run(mock, exercise_write=True)
+                    self.assertNotIn('D24_HIDDEN_OWNER_WRITE_RESULT', out.getvalue())
+                    if failure == 'post-owner':
+                        self.assertNotIn('cleanup', mock.methods())
+            self.assertEqual(mock.instruments(), 1)
 
     def test_run_fail_closed(self):
         for failure, count in (('sdk', 0), ('dirty', 0), ('same-uid', 0), ('normal', 0), ('seed', 0),

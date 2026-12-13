@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Characterize unqueried synthetic media ownership, without a write request."""
+"""Independently verify synthetic owner before/after a read-only or exact-consent write probe."""
 import os
 import re
 import subprocess
@@ -62,7 +62,7 @@ def owner_evidence(raw, data, kind):
     require(actual == expected, 'Fixture owner evidence mismatch')
 
 
-def result(report, trace):
+def result(report, trace, exercise_write=False):
     lines = report.splitlines()
     for line, count in ((f'INSTRUMENTATION_STATUS: class={CLASS}', 2),
                         (f'INSTRUMENTATION_STATUS: test={METHOD}', 2),
@@ -74,6 +74,25 @@ def result(report, trace):
             'Instrumentation failure evidence')
     observed = [m.group(1) for line in trace.splitlines()
                 if (m := re.fullmatch(r'I/SPC_D24_FOREIGN\( *[0-9]+\): (FOREIGN_.*)', line))]
+    if exercise_write:
+        require(len(observed) == 7, 'Wrong hidden-owner write trace length')
+        before = re.fullmatch(r'FOREIGN_HIDDEN_WRITE_PREFLIGHT package_visible=(true|false) '
+                              r'provider_visible=(true|false) owner_visible=(true|false) production_preview=(true|false)',
+                              observed[0])
+        grant = re.fullmatch(r'FOREIGN_HIDDEN_WRITE_GRANT selected_only=true owner_visible=(true|false)', observed[4])
+        require(before is not None and grant is not None, 'Invalid hidden-owner evidence')
+        package, provider, owner, preview = before.groups()
+        require(owner == preview, 'Production owner policy mismatch')
+        require(observed[1:4] == ['FOREIGN_ANDROID_CONSENT approve=false result=0',
+                                 'FOREIGN_HIDDEN_WRITE_DENIAL unchanged=true no_journal=true',
+                                 'FOREIGN_ANDROID_CONSENT approve=true result=-1'], 'Invalid actual consent trace')
+        require(observed[5:] == [
+            'FOREIGN_HIDDEN_WRITE_RETURN stage=REINDEX_RETURNED exact=true owner_host_check=pending',
+            'FOREIGN_HIDDEN_WRITE_PROBE actual_write=true real_consent=true bytes_dates_peers_preserved=true production_owner_gate_unchanged=true external_samsung=NOT_RUN'
+        ], 'Invalid write return evidence')
+        return (f'D24_HIDDEN_OWNER_WRITE_RESULT package_visible={package} provider_visible={provider} '
+                f'owner_visible_before={owner} owner_visible_granted={grant.group(1)} actual_write=true '
+                'production_owner_gate_unchanged=true')
     require(len(observed) == 1, 'Expected one owner observation')
     marker = re.fullmatch(r'FOREIGN_HIDDEN_OWNER_PROBE package_visible=(true|false) provider_visible=(true|false) '
                           r'owner_visible=(true|false) preview_eligible=(true|false) unchanged=true '
@@ -84,7 +103,7 @@ def result(report, trace):
     return f'D24_HIDDEN_OWNER_RESULT package_visible={package} provider_visible={provider} owner_visible={owner} preview_eligible={preview} actual_write=NOT_RUN'
 
 
-def run(call=adb):
+def run(call=adb, exercise_write=False):
     require(os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted', 'Requires disposable hosted runner')
     require(call('shell', 'getprop', 'ro.build.version.sdk') == '37', 'Wrong Android SDK')
     initial = packages(call('shell', 'pm', 'list', 'packages', '-U'))
@@ -107,14 +126,14 @@ def run(call=adb):
     call('logcat', '-c')
     try:
         report = call('shell', 'am', 'instrument', '-w', '-r', '-e', 'class', CLASS+'#'+METHOD,
-                      '-e', 'spcRepairProbeOnly', MODE, '-e', 'spcHiddenSelected', data['selected'],
+                      '-e', 'spcRepairProbeOnly', MODE + ('-write' if exercise_write else ''), '-e', 'spcHiddenSelected', data['selected'],
                       '-e', 'spcHiddenPeer', data['peer'], '-e', 'spcHiddenFolder', data['folder'],
                       APP+'.test/androidx.test.runner.AndroidJUnitRunner', timeout=480)
         print(report, flush=True)
     finally:
         trace = call('logcat', '-d', '-v', 'brief', '-s', 'SPC_D24_FOREIGN:I', 'AndroidRuntime:E')
         print(trace, flush=True)
-    outcome = result(report, trace)
+    outcome = result(report, trace, exercise_write=exercise_write)
     for kind in ('selected', 'peer'):
         owner_evidence(fixture('verifyHiddenOwnerRepairFixture', data[kind]), data, kind)
     for kind in ('selected', 'peer'):
@@ -123,4 +142,6 @@ def run(call=adb):
 
 
 if __name__ == '__main__':
-    run()
+    scope = os.environ.get('SPC_D24_SCOPE', 'unqueried-owner')
+    require(scope in ('unqueried-owner', 'unqueried-owner-write'), 'Unexpected hidden-owner scope')
+    run(exercise_write=scope == 'unqueried-owner-write')

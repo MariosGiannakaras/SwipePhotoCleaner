@@ -280,9 +280,9 @@ MARKERS
   test "$(grep -Fxc "INSTRUMENTATION_STATUS: class=$klass" "$trace")" = 1
   test "$(grep -Fxc "INSTRUMENTATION_STATUS: test=$method" "$trace")" = 1
   test "$(grep -Fxc 'INSTRUMENTATION_STATUS_CODE: 1' "$trace")" = 1
-  ! grep -Fxq 'OK (1 test)' "$trace"
-  ! grep -Fxq 'INSTRUMENTATION_STATUS_CODE: 0' "$trace"
-  ! grep -Fxq 'INSTRUMENTATION_CODE: -1' "$trace"
+  test "$(grep -Fxc 'OK (1 test)' "$trace" || true)" = 0
+  test "$(grep -Fxc 'INSTRUMENTATION_STATUS_CODE: 0' "$trace" || true)" = 0
+  test "$(grep -Fxc 'INSTRUMENTATION_CODE: -1' "$trace" || true)" = 0
   echo "D24_KILL_START live_pid=$kill_pid app_stopped=true same_boot=true actual_write_returned=true"
   run_probe reindex-kill-resume FOREIGN_KILL_PROBE
   echo 'D24_KILL_DIAGNOSTIC_RESULTS safety_fence=true recovery_verified=false external_samsung=NOT_RUN'

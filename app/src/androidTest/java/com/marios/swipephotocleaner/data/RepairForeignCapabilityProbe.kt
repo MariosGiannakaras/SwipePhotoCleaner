@@ -344,7 +344,8 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
     /** Separate shell-seeded package is deliberately absent from the debug
      * manifest's queries. Do not contact its provider or acquire a URI grant.
      * A hidden owner must fail preview, not become an owner-less write path. */
-    suspend fun characterizeUnqueriedOwner(selectedRaw: String, peerRaw: String, folder: String) {
+    suspend fun characterizeUnqueriedOwner(selectedRaw: String, peerRaw: String, folder: String,
+        exerciseWrite: Boolean = false) {
         val hiddenOwner = "com.marios.swipephotocleaner.d24hiddenowner"
         require(folder.matches(Regex("Pictures/SPCD24Foreign_[0-9]+/")))
         fun canonical(raw: String): Uri {
@@ -422,8 +423,115 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             assertTrue(metadata.all { (uri, values) -> reindexMetadata(uri) == values })
             assertFalse(granted(selected))
             assertFalse(granted(peer))
-            Log.i(TAG, "FOREIGN_HIDDEN_OWNER_PROBE package_visible=$packageVisible provider_visible=$providerVisible owner_visible=$visible preview_eligible=$visible unchanged=true no_grants=true no_journal=true actual_write=NOT_RUN")
+            if (exerciseWrite) {
+                Log.i(TAG, "FOREIGN_HIDDEN_WRITE_PREFLIGHT package_visible=$packageVisible provider_visible=$providerVisible owner_visible=$visible production_preview=$visible")
+                characterizeHiddenOwnerWrite(selected, peer, before, peerBefore, metadata, target, hiddenOwner)
+            } else {
+                Log.i(TAG, "FOREIGN_HIDDEN_OWNER_PROBE package_visible=$packageVisible provider_visible=$providerVisible owner_visible=$visible preview_eligible=$visible unchanged=true no_grants=true no_journal=true actual_write=NOT_RUN")
+            }
         } finally { db.close() }
+    }
+
+    /** Test-only independent capability measurement. The shell harness
+     * proves the actual synthetic owner immediately before and after.
+     * Never supply inferred ownership to the production coordinator/port.
+     * No extra permissions, no owner field write and no payload write.
+     * The diagnostic journal stops at RETURNED; host proof is separate. */
+    private suspend fun characterizeHiddenOwnerWrite(
+        selected: Uri, peer: Uri,
+        before: com.marios.swipephotocleaner.core.RepairSnapshot,
+        peerBefore: com.marios.swipephotocleaner.core.RepairSnapshot,
+        metadata: Map<Uri, Map<String, String?>>, target: Long, fixtureOwner: String
+    ) {
+        val reader = RepairInventoryReader(context)
+        val ownerKey = MediaStore.MediaColumns.OWNER_PACKAGE_NAME
+        // The independent host verifies fixtureOwner; this normalization is
+        // test evidence only, not a way to discover private app ownership.
+        fun normalized(values: Map<String, String?>): Map<String, String?> {
+            assertTrue(values.containsKey(ownerKey))
+            assertTrue(values[ownerKey] == null || values[ownerKey] == fixtureOwner)
+            return values + (ownerKey to fixtureOwner)
+        }
+        val expectedMetadata = metadata.mapValues { normalized(it.value) }
+        val plan = com.marios.swipephotocleaner.core.RepairRecoveryPlan(before.file, targetCaptureMs = target)
+        assertTrue(plan.providerReindex)
+        val fingerprint = requireNotNull(com.marios.swipephotocleaner.core.reindexEvidenceFingerprint(
+            plan, before.inventory, expectedMetadata.getValue(selected)))
+        val dbName = "d24-hidden-write-" + java.util.UUID.randomUUID().toString() + ".db"
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName).build()
+        try {
+            val dao = db.dao()
+            suspend fun unchangedBefore() {
+                assertEquals(before, reader.snapshot(selected))
+                assertEquals(peerBefore, reader.snapshot(peer))
+                for (uri in listOf(selected, peer)) {
+                    assertEquals(expectedMetadata.getValue(uri), normalized(reindexMetadata(uri)))
+                }
+                assertFalse(dao.hasUnresolvedRepairJournal())
+            }
+            val denied = MediaStore.createWriteRequest(resolver, listOf(selected))
+            withActualConsent(denied.intentSender, approve = false) { result ->
+                assertEquals(Activity.RESULT_CANCELED, result)
+                assertFalse(granted(selected))
+                assertFalse(granted(peer))
+                unchangedBefore()
+            }
+            Log.i(TAG, "FOREIGN_HIDDEN_WRITE_DENIAL unchanged=true no_journal=true")
+            val approved = MediaStore.createWriteRequest(resolver, listOf(selected))
+            withActualConsent(approved.intentSender, approve = true) { result ->
+                assertEquals(Activity.RESULT_OK, result)
+                assertTrue(granted(selected))
+                assertFalse(granted(peer))
+                unchangedBefore()
+                val visibleAfterGrant = reindexMetadata(selected)[ownerKey] == fixtureOwner
+                Log.i(TAG, "FOREIGN_HIDDEN_WRITE_GRANT selected_only=true owner_visible=$visibleAfterGrant")
+                val id = java.util.UUID.randomUUID().toString()
+                val entry = RepairJournalEntry.prepared(id, plan, System.currentTimeMillis(), fingerprint)
+                assertTrue(dao.prepareRepairJournal(entry))
+                assertTrue(dao.advanceRepairJournal(id, "PREPARED", "REINDEX_INTENT",
+                    maxOf(entry.updatedAtMs, System.currentTimeMillis())))
+                val intent = requireNotNull(dao.repairJournalFor(id))
+                assertEquals("REINDEX_INTENT", intent.stage)
+                assertEquals(plan, intent.plan())
+                assertEquals(fingerprint, intent.reindexEvidenceFingerprint)
+                assertEquals(before, reader.snapshot(selected))
+                assertEquals(peerBefore, reader.snapshot(peer))
+                assertTrue(granted(selected))
+                assertFalse(granted(peer))
+                // Same one-column public provider operation as #11; only
+                // the test fixture has independent external owner evidence.
+                assertEquals(1, resolver.update(selected, ContentValues().apply {
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)
+                }, null, null))
+                suspend fun readback(): com.marios.swipephotocleaner.core.RepairSnapshot {
+                    val observed = requireNotNull(reader.snapshot(selected, before.file))
+                    assertEquals(RepairObservation.INTENDED_STATE_OBSERVED, observeRepair(plan, observed.file, false))
+                    assertEquals(before.inventory, observed.inventory)
+                    assertEquals(peerBefore, reader.snapshot(peer))
+                    for (uri in listOf(selected, peer)) {
+                        assertEquals(expectedMetadata.getValue(uri), normalized(reindexMetadata(uri)))
+                    }
+                    assertTrue(com.marios.swipephotocleaner.core.matchesReturnedReindex(plan,
+                        fingerprint, observed.file.generation, observed,
+                        normalized(reindexMetadata(selected)), scannerMayBeOutstanding = false))
+                    assertTrue(granted(selected))
+                    assertFalse(granted(peer))
+                    return observed
+                }
+                val immediate = readback()
+                delay(1_500)
+                assertEquals(immediate, readback())
+                assertTrue(dao.advanceRepairJournal(id, "REINDEX_INTENT", "REINDEX_RETURNED",
+                    maxOf(intent.updatedAtMs, System.currentTimeMillis()), immediate.file.generation))
+                val returned = dao.unresolvedRepairJournals().single()
+                assertEquals("REINDEX_RETURNED", returned.stage)
+                assertEquals(immediate.file.generation, returned.reindexReturnedGeneration)
+                assertEquals(fingerprint, returned.reindexEvidenceFingerprint)
+                // No terminal production proof from test-only normalization.
+                Log.i(TAG, "FOREIGN_HIDDEN_WRITE_RETURN stage=REINDEX_RETURNED exact=true owner_host_check=pending")
+            }
+        } finally { db.close() }
+        Log.i(TAG, "FOREIGN_HIDDEN_WRITE_PROBE actual_write=true real_consent=true bytes_dates_peers_preserved=true production_owner_gate_unchanged=true external_samsung=NOT_RUN")
     }
 
     suspend fun runReindex(journaled: Boolean = false, recoverReturned: Boolean = false,
