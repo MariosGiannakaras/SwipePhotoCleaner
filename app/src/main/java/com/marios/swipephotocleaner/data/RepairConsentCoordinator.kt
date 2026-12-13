@@ -155,7 +155,8 @@ internal class RepairConsentCoordinator(
                 val port = RepairAndroidPort(context, dao, request.owner, review.plan,
                     consentLive = { hasWriteGrant(review) }, writeMtime = timestampWriter,
                     reindexMetadata = review.reindexMetadata.takeIf { providerReindexEnabled },
-                    reindexReviewed = review.snapshot.takeIf { review.plan.providerReindex })
+                    reindexReviewed = review.snapshot.takeIf { review.plan.providerReindex },
+                    renameReviewed = review.snapshot.takeIf { review.plan.targetName != null })
                 result = executeRepairPlan(review.plan, review.snapshot, port)
                 result
             } catch (cancelled: CancellationException) {

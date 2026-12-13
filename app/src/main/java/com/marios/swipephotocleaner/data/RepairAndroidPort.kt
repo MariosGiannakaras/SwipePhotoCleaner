@@ -37,7 +37,8 @@ internal class RepairAndroidPort(
     private val consentLive: () -> Boolean,
     private val writeMtime: (suspend (RepairFileEvidence, Long) -> Boolean)? = null,
     private val reindexMetadata: RepairReindexMetadata? = null,
-    private val reindexReviewed: RepairSnapshot? = null
+    private val reindexReviewed: RepairSnapshot? = null,
+    private val renameReviewed: RepairSnapshot? = null
 ) : RepairExecutionPort {
     private val id = UUID.randomUUID().toString()
     private val uri = Uri.parse(plan.before.uri)
@@ -59,7 +60,9 @@ internal class RepairAndroidPort(
                 android.content.pm.PackageManager.PERMISSION_GRANTED &&
             (if (plan.providerReindex) reindexFingerprint != null && reindexMetadata?.let { it.uri == plan.before.uri && it.valid() } == true &&
                 reindexReviewed?.file == plan.before && reindexReviewed.inventory.validFor(plan.before)
-             else plan.targetName != null || writeMtime != null) &&
+             else if (plan.targetName != null) renameReviewed?.file == plan.before &&
+                 renameReviewed.inventory.expectedAfter(plan) != null
+             else writeMtime != null) &&
             !dao.hasDateRefreshConflict(plan.before.uri, plan.before.rowId, plan.before.volume)
 
     override suspend fun snapshot(): RepairSnapshot? {
@@ -73,6 +76,9 @@ internal class RepairAndroidPort(
 
     override suspend fun prepare(): Boolean {
         if (prepared || !authorized()) return false
+        // The exact approved directory, including peer identities, must still
+        // match before creating a rename journal. Do not bind a later inventory.
+        if (plan.targetName != null && (snapshot() != renameReviewed || !authorized())) return false
         val now = System.currentTimeMillis()
         return dao.prepareRepairJournal(RepairJournalEntry.prepared(id, plan, now, reindexFingerprint))
             .also { prepared = it }
@@ -120,8 +126,9 @@ internal class RepairAndroidPort(
             if (name != plan.targetName || expected != plan.before ||
                 !exactIntent(expected, "RENAME_INTENT")) return@withContext false
             val current = snapshot() ?: return@withContext false
-            if (current.file != expected || current.inventory.expectedAfter(plan) == null ||
-                !authorized()) return@withContext false
+            if (current != renameReviewed || current.file != expected ||
+                current.inventory.expectedAfter(plan) == null || !authorized()) return@withContext false
+            currentCoroutineContext().ensureActive()
             // Only DISPLAY_NAME of the exact approved row; never a direct
             // filesystem rename, replacement, copy or delete fallback.
             resolver.update(uri, ContentValues().apply {

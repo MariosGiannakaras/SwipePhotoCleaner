@@ -504,9 +504,25 @@ internal class RepairCapabilityProbe(private val context: Context) {
                 if (plan.targetName != null) {
                     assertEquals(2, reviewed.inventory.protectedPeers.size)
                     assertEquals(3, reviewed.inventory.diskNames.size)
+                    val missingReview = RepairAndroidPort(context, dao, owner, plan,
+                        consentLive = { uri in owned })
+                    assertFalse(missingReview.authorized())
+                    assertFalse(missingReview.prepare())
+                    // A structurally valid but different inventory must not be
+                    // accepted in place of the exact reviewed directory.
+                    val otherInventory = reviewed.inventory.copy(
+                        diskNames = reviewed.inventory.diskNames + "spc_unreviewed_entry.txt")
+                    assertNotNull(otherInventory.expectedAfter(plan))
+                    val mismatchedReview = RepairAndroidPort(context, dao, owner, plan,
+                        consentLive = { uri in owned },
+                        renameReviewed = reviewed.copy(inventory = otherInventory))
+                    assertFalse(mismatchedReview.prepare())
+                    assertFalse(dao.hasUnresolvedRepairJournal())
+                    assertEquals(reviewed, mismatchedReview.snapshot())
                 }
                 val port = RepairAndroidPort(context, dao, owner, plan,
-                    consentLive = { uri in owned }, writeMtime = writer)
+                    consentLive = { uri in owned }, writeMtime = writer,
+                    renameReviewed = reviewed.takeIf { plan.targetName != null })
                 assertEquals(RepairExecutionResult.VERIFIED, executeRepairPlan(plan, reviewed, port))
                 assertFalse(dao.hasUnresolvedRepairJournal())
                 db.openHelper.readableDatabase.query("SELECT operationId, stage FROM repair_journal").use { cursor ->
