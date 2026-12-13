@@ -5,9 +5,13 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Process
 import android.provider.MediaStore
 import com.marios.swipephotocleaner.core.BurstNames
+import com.marios.swipephotocleaner.core.RepairBurstBatch
+import com.marios.swipephotocleaner.core.RepairBurstBatchState
+import com.marios.swipephotocleaner.core.RepairBurstStep
 import com.marios.swipephotocleaner.core.DateRepairScope
 import com.marios.swipephotocleaner.core.RepairExecutionResult
 import com.marios.swipephotocleaner.core.RepairFileEvidence
@@ -19,6 +23,8 @@ import com.marios.swipephotocleaner.core.indexRefreshTarget
 import com.marios.swipephotocleaner.core.reindexEvidenceFingerprint
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
 
 /** Immutable exact single-frame review. A review is not consent or a
@@ -41,6 +47,34 @@ internal class RepairConsentRequest internal constructor(
     val intent: PendingIntent, internal val owner: String, internal val review: RepairReview
 )
 
+/** Original, immutable selection; the batch planner never adds a frame. */
+internal class RepairBurstBatchReview internal constructor(
+    photos: List<GalleryPhoto>, val batch: RepairBurstBatch
+) {
+    val photos: List<GalleryPhoto> = photos.toList()
+
+    fun valid(): Boolean = photos.size == batch.steps.size &&
+        photos.zip(batch.steps).all { (photo, step) ->
+            RepairReview(photo, step.reviewed, step.plan).valid()
+        }
+}
+
+internal class RepairBurstConsentRequest internal constructor(
+    val intent: PendingIntent, internal val owner: String, internal val review: RepairBurstBatchReview
+)
+
+internal enum class RepairBurstStop {
+    COMPLETE, REFUSED, REVIEW_CHANGED, ITEM_STOPPED, EVIDENCE_CHANGED, INTERRUPTED
+}
+
+/** A null result means NOT_RUN, never success or an inferred rollback. */
+internal data class RepairBurstReceipt(val photoUri: String, val result: RepairExecutionResult?)
+
+internal data class RepairBurstBatchResult(val receipts: List<RepairBurstReceipt>, val stop: RepairBurstStop) {
+    val allVerified: Boolean get() = stop == RepairBurstStop.COMPLETE && receipts.isNotEmpty() &&
+        receipts.all { it.result == RepairExecutionResult.VERIFIED }
+}
+
 /** Single in-memory review/consent lifecycle, shared with physical Move/Trash
  * reservation. Never persist or replay a request after Activity/process loss.
  * The visible Activity must deliver its actual result and keep its grant
@@ -54,6 +88,7 @@ internal class RepairConsentCoordinator(
 ) {
     private val reader = RepairInventoryReader(context)
     private var pending: RepairConsentRequest? = null
+    private var pendingBurst: RepairBurstConsentRequest? = null
 
     suspend fun previewDate(row: DateRepairRow, zone: ZoneId): RepairReview? {
         val expected = indexRefreshTarget(row.assessment, row.xmpIncomplete) ?: return null
@@ -87,6 +122,48 @@ internal class RepairConsentCoordinator(
         return review.takeIf { it.valid() && freshReview(it) }
     }
 
+    /** Gather all selected original reviews before any member is renamed.
+     * The common batch proof refuses mixed/stale groups and collision drift. */
+    suspend fun previewBurstBatch(photos: List<GalleryPhoto>): RepairBurstBatchReview? {
+        val selected = photos.toList()
+        if (selected.size !in 1..RepairBurstBatch.MAX_SELECTED ||
+            selected.map { it.uri }.toSet().size != selected.size) return null
+        val steps = ArrayList<RepairBurstStep>(selected.size)
+        for (photo in selected) {
+            val review = previewBurst(photo) ?: return null
+            steps += RepairBurstStep(review.plan, review.snapshot)
+        }
+        val batch = RepairBurstBatch.create(steps) ?: return null
+        return RepairBurstBatchReview(selected, batch).takeIf { it.valid() }
+    }
+
+    private suspend fun freshBatch(review: RepairBurstBatchReview): Boolean {
+        if (!review.valid() || review.batch.stateAfter(emptyList()) == null ||
+            dao.hasUnresolvedRepairJournal()) return false
+        for ((photo, step) in review.photos.zip(review.batch.steps)) {
+            if (!freshReview(RepairReview(photo, step.reviewed, step.plan))) return false
+        }
+        return true
+    }
+
+    /** Outside the current per-frame peer scope, protect the union of the
+     * original batch's collision candidates as well. A live snapshot checks
+     * the selected row, its related peers and complete directory separately. */
+    private suspend fun otherTrackedExact(state: RepairBurstBatchState, snapshot: RepairSnapshot): Boolean {
+        val covered = snapshot.inventory.protectedPeers + (snapshot.file.uri to snapshot.file)
+        if (covered.any { (uri, evidence) -> state.trackedFiles[uri] != evidence }) return false
+        val evidenceReader = RepairEvidenceReader(context)
+        for ((uri, evidence) in state.trackedFiles) {
+            if (uri !in covered && evidenceReader.read(Uri.parse(uri)) != evidence) return false
+        }
+        return true
+    }
+
+    private suspend fun liveBatchSnapshot(state: RepairBurstBatchState, snapshot: RepairSnapshot,
+        original: RepairFileEvidence): Boolean =
+        otherTrackedExact(state, snapshot) &&
+            reader.snapshot(Uri.parse(original.uri), original, protectBurstPeers = true) == snapshot
+
     private suspend fun freshReview(review: RepairReview): Boolean {
         if (!review.valid() || dao.hasUnresolvedRepairJournal() ||
             dao.hasDateRefreshConflict(review.plan.before.uri, review.plan.before.rowId, review.plan.before.volume))
@@ -118,7 +195,7 @@ internal class RepairConsentCoordinator(
      * returning the OS request, never authorize from the request itself. */
     suspend fun request(review: RepairReview, stillReviewed: () -> Boolean): RepairConsentRequest? =
         MediaBatchRuntime.queueLock.withLock {
-            if (pending != null || (review.plan.providerReindex && !providerReindexEnabled) ||
+            if (pending != null || pendingBurst != null || (review.plan.providerReindex && !providerReindexEnabled) ||
                 (review.dateZone != null && !review.plan.providerReindex && timestampWriter == null) ||
                 !stillReviewed()) return@withLock null
             val owner = MediaBatchRuntime.reserveIndexRefresh() ?: return@withLock null
@@ -133,9 +210,122 @@ internal class RepairConsentCoordinator(
             }
         }
 
-    private fun hasWriteGrant(review: RepairReview): Boolean =
-        context.checkUriPermission(review.photo.uri, Process.myPid(), Process.myUid(),
+    /** Exactly the approved selected URI list, never the tracked peer set.
+     * The same process-local operation reservation spans the whole attempt. */
+    suspend fun requestBurstBatch(review: RepairBurstBatchReview,
+        stillReviewed: () -> Boolean): RepairBurstConsentRequest? = MediaBatchRuntime.queueLock.withLock {
+        if (pending != null || pendingBurst != null || !stillReviewed()) return@withLock null
+        val owner = MediaBatchRuntime.reserveIndexRefresh() ?: return@withLock null
+        try {
+            if (!MediaBatchRuntime.ownsIndexReservation(owner) ||
+                !freshBatch(review) || !stillReviewed()) return@withLock null
+            val intent = MediaStore.createWriteRequest(context.contentResolver, review.photos.map { it.uri })
+            RepairBurstConsentRequest(intent, owner, review).also { pendingBurst = it }
+        } finally {
+            if (pendingBurst?.owner != owner)
+                MediaBatchRuntime.finish(owner, "Burst ungroup was not requested. Review again.")
+        }
+    }
+
+    private fun hasWriteGrant(uri: Uri): Boolean =
+        context.checkUriPermission(uri, Process.myPid(), Process.myUid(),
             Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
+
+    private fun hasWriteGrant(review: RepairReview): Boolean = hasWriteGrant(review.photo.uri)
+
+    /** Each step must have a successful durable terminal receipt before
+     * its returned snapshot may extend the expected batch state. No resume,
+     * rollback or retry on refusal, cancellation, external change or failure.
+     * stillReviewed binds the immutable approved selection (not the changing
+     * catalog names of members this attempt already verified). */
+    suspend fun completeBurstBatch(request: RepairBurstConsentRequest, resultCode: Int,
+        stillReviewed: () -> Boolean): RepairBurstBatchResult = MediaBatchRuntime.queueLock.withLock {
+        val review = request.review
+        val receipts = review.photos.map { RepairBurstReceipt(it.uri.toString(), null) }.toMutableList()
+        var stop = RepairBurstStop.REFUSED
+        fun result() = RepairBurstBatchResult(receipts.toList(), stop)
+        if (pendingBurst !== request) return@withLock result()
+        pendingBurst = null
+        var activeIndex: Int? = null
+        val completed = ArrayList<RepairSnapshot>(receipts.size)
+        suspend fun currentSelection(): Boolean =
+            withContext(Dispatchers.Main.immediate) { stillReviewed() }
+        try {
+            if (resultCode != Activity.RESULT_OK || !currentSelection() ||
+                !MediaBatchRuntime.ownsIndexReservation(request.owner) ||
+                review.photos.any { !hasWriteGrant(it.uri) } || !freshBatch(review) ||
+                !currentSelection() || review.photos.any { !hasWriteGrant(it.uri) }) return@withLock result()
+            for ((index, photo) in review.photos.withIndex()) {
+                if (!currentSelection() || !MediaBatchRuntime.ownsIndexReservation(request.owner) ||
+                    !hasWriteGrant(photo.uri)) {
+                    stop = RepairBurstStop.REVIEW_CHANGED
+                    return@withLock result()
+                }
+                val state = review.batch.stateAfter(completed)
+                val step = state?.next
+                if (state == null || step == null || step.plan.before.uri != photo.uri.toString() ||
+                    !step.reviewed.file.matchesReviewed(photo) ||
+                    dao.hasUnresolvedRepairJournal() ||
+                    dao.hasDateRefreshConflict(step.plan.before.uri, step.plan.before.rowId, step.plan.before.volume) ||
+                    !liveBatchSnapshot(state, step.reviewed, step.plan.before)) {
+                    stop = RepairBurstStop.EVIDENCE_CHANGED
+                    return@withLock result()
+                }
+                activeIndex = index
+                val port = RepairAndroidPort(context, dao, request.owner, step.plan,
+                    consentLive = { hasWriteGrant(photo.uri) }, reviewStillCurrent = stillReviewed,
+                    renameReviewed = step.reviewed,
+                    beforeRenameProof = { otherTrackedExact(state, step.reviewed) })
+                val executed = executeRepairPlan(step.plan, step.reviewed, port)
+                receipts[index] = RepairBurstReceipt(photo.uri.toString(), executed)
+                activeIndex = null
+                if (executed != RepairExecutionResult.VERIFIED) {
+                    stop = RepairBurstStop.ITEM_STOPPED
+                    return@withLock result()
+                }
+                val returned = port.verifiedRenameReturn()
+                if (returned == null) {
+                    stop = RepairBurstStop.EVIDENCE_CHANGED
+                    return@withLock result()
+                }
+                completed += returned
+                val after = review.batch.stateAfter(completed)
+                if (after == null || !liveBatchSnapshot(after, returned, step.plan.before)) {
+                    stop = RepairBurstStop.EVIDENCE_CHANGED
+                    return@withLock result()
+                }
+            }
+            stop = if (review.batch.stateAfter(completed)?.let { it.next == null } == true)
+                RepairBurstStop.COMPLETE else RepairBurstStop.EVIDENCE_CHANGED
+            result()
+        } catch (cancelled: CancellationException) {
+            activeIndex?.let { index ->
+                receipts[index] = receipts[index].copy(result = RepairExecutionResult.UNRESOLVED)
+            }
+            stop = RepairBurstStop.INTERRUPTED
+            throw cancelled
+        } catch (_: Exception) {
+            activeIndex?.let { index ->
+                receipts[index] = receipts[index].copy(result = RepairExecutionResult.UNRESOLVED)
+            }
+            stop = RepairBurstStop.INTERRUPTED
+            result()
+        } finally {
+            val count = receipts.count { it.result == RepairExecutionResult.VERIFIED }
+            val message = if (stop == RepairBurstStop.COMPLETE)
+                "Selected burst frames verified in Android MediaStore: $count of ${receipts.size}."
+            else "Burst ungroup stopped. Verified $count of ${receipts.size}; remaining frames were not completed."
+            MediaBatchRuntime.finish(request.owner, message, count > 0)
+        }
+    }
+
+    suspend fun cancelBurstBatch(request: RepairBurstConsentRequest) {
+        MediaBatchRuntime.queueLock.withLock {
+            if (pendingBurst !== request) return@withLock
+            pendingBurst = null
+            MediaBatchRuntime.finish(request.owner, "Burst ungroup cancelled. No write requested.")
+        }
+    }
 
     /** Call from the actual Activity result while the exact granting Activity
      * remains alive. Cancellation consumes the token. A stale/duplicate result

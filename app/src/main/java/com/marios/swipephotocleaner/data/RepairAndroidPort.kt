@@ -41,7 +41,8 @@ internal class RepairAndroidPort(
     private val writeMtime: (suspend (RepairFileEvidence, Long) -> Boolean)? = null,
     private val reindexMetadata: RepairReindexMetadata? = null,
     private val reindexReviewed: RepairSnapshot? = null,
-    private val renameReviewed: RepairSnapshot? = null
+    private val renameReviewed: RepairSnapshot? = null,
+    private val beforeRenameProof: (suspend () -> Boolean)? = null
 ) : RepairExecutionPort {
     private val id = UUID.randomUUID().toString()
     private val uri = Uri.parse(plan.before.uri)
@@ -166,6 +167,7 @@ internal class RepairAndroidPort(
         withContext(Dispatchers.IO) {
             if (name != plan.targetName || expected != plan.before) return@withContext false
             val stage = "RENAME_INTENT"
+            if (beforeRenameProof?.invoke() == false) return@withContext false
             val current = exactIntent(expected, stage) ?: return@withContext false
             val finalInventory = current.inventory.expectedAfter(plan) ?: return@withContext false
             if (current != renameReviewed || !initialReviewCurrent() ||
@@ -186,6 +188,17 @@ internal class RepairAndroidPort(
             returnedStages.add(stage)
             true
         }
+
+    /** Only this live port's exact observed successful return plus its own
+     * durable terminal journal can extend an approved batch. Not a replay or
+     * current-provider proof; the batch caller independently re-reads state. */
+    suspend fun verifiedRenameReturn(): RepairSnapshot? {
+        if (plan.targetName == null || "RENAME_INTENT" !in returnedStages) return null
+        val returned = returnedRename ?: return null
+        val entry = dao.repairJournalFor(id) ?: return null
+        return returned.takeIf { entry.stage == "VERIFIED" && entry.plan() == plan &&
+            entry.reindexEvidenceFingerprint == null && entry.reindexReturnedGeneration == null }
+    }
 
     /** Single already-published row update. Keep the durable intent on
      * failure, exception, cancellation or any uncertain readback. Never

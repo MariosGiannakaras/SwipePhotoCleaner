@@ -68,7 +68,7 @@ internal class RepairBurstBatch private constructor(
         // Same per-frame peer bound as the repair reader. Bound the total
         // tracked evidence too so multiple distinct collision sets cannot
         // expand a batch into an unbounded hashing workload.
-        private const val MAX_SELECTED = 64
+        const val MAX_SELECTED = 64
         private const val MAX_TRACKED = 128
 
         fun create(selected: List<RepairBurstStep>): RepairBurstBatch? {
