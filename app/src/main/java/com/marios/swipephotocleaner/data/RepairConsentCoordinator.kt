@@ -23,6 +23,9 @@ import com.marios.swipephotocleaner.core.indexRefreshTarget
 import com.marios.swipephotocleaner.core.reindexEvidenceFingerprint
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
@@ -255,6 +258,7 @@ internal class RepairConsentCoordinator(
      * returning the OS request, never authorize from the request itself. */
     suspend fun request(review: RepairReview, stillReviewed: () -> Boolean): RepairConsentRequest? =
         MediaBatchRuntime.queueLock.withLock {
+            currentCoroutineContext().ensureActive()
             val current = { currentSingleReview(review, stillReviewed) }
             if (pending != null || pendingBurst != null || (review.plan.providerReindex && !providerReindexEnabled) ||
                 (review.dateZone != null && !review.plan.providerReindex && timestampWriter == null) ||
@@ -263,7 +267,9 @@ internal class RepairConsentCoordinator(
             try {
                 if (!MediaBatchRuntime.ownsIndexReservation(owner) ||
                     !freshReview(review) || !isReviewCurrent(current)) return@withLock null
+                currentCoroutineContext().ensureActive()
                 val intent = MediaStore.createWriteRequest(context.contentResolver, listOf(review.photo.uri))
+                currentCoroutineContext().ensureActive()
                 RepairConsentRequest(intent, owner, review).also { pending = it }
             } finally {
                 if (pending?.owner != owner)
@@ -275,12 +281,15 @@ internal class RepairConsentCoordinator(
      * The same process-local operation reservation spans the whole attempt. */
     suspend fun requestBurstBatch(review: RepairBurstBatchReview,
         stillReviewed: () -> Boolean): RepairBurstConsentRequest? = MediaBatchRuntime.queueLock.withLock {
+        currentCoroutineContext().ensureActive()
         if (pending != null || pendingBurst != null || !isReviewCurrent(stillReviewed)) return@withLock null
         val owner = MediaBatchRuntime.reserveIndexRefresh() ?: return@withLock null
         try {
             if (!MediaBatchRuntime.ownsIndexReservation(owner) ||
                 !freshBatch(review) || !isReviewCurrent(stillReviewed)) return@withLock null
+            currentCoroutineContext().ensureActive()
             val intent = MediaStore.createWriteRequest(context.contentResolver, review.photos.map { it.uri })
+            currentCoroutineContext().ensureActive()
             RepairBurstConsentRequest(intent, owner, review).also { pendingBurst = it }
         } finally {
             if (pendingBurst?.owner != owner)
@@ -301,7 +310,7 @@ internal class RepairConsentCoordinator(
      * catalog names of members this attempt already verified). */
     suspend fun completeBurstBatch(request: RepairBurstConsentRequest, resultCode: Int,
         stillReviewed: () -> Boolean, onVerified: (RepairBurstReceipt) -> Unit = {}): RepairBurstBatchResult =
-        MediaBatchRuntime.queueLock.withLock {
+        withRepairCompletionLock(MediaBatchRuntime.queueLock, { cancelBurstBatch(request) }) withLock@ {
         val review = request.review
         val receipts = review.photos.map { RepairBurstReceipt(it.uri.toString(), null) }.toMutableList()
         var stop = RepairBurstStop.REFUSED
@@ -392,10 +401,14 @@ internal class RepairConsentCoordinator(
     }
 
     suspend fun cancelBurstBatch(request: RepairBurstConsentRequest) {
-        MediaBatchRuntime.queueLock.withLock {
-            if (pendingBurst !== request) return@withLock
-            pendingBurst = null
-            MediaBatchRuntime.finish(request.owner, "Burst ungroup cancelled. No write requested.")
+        // Activity destruction may call this from an already cancelled scope.
+        // Release only an unconsumed request; an active attempt owns its fence.
+        withContext(NonCancellable) {
+            MediaBatchRuntime.queueLock.withLock {
+                if (pendingBurst !== request) return@withLock
+                pendingBurst = null
+                MediaBatchRuntime.finish(request.owner, "Burst ungroup cancelled. No write requested.")
+            }
         }
     }
 
@@ -404,7 +417,7 @@ internal class RepairConsentCoordinator(
      * cannot release another request or authorize any provider operation. */
     suspend fun complete(request: RepairConsentRequest, resultCode: Int,
         stillReviewed: () -> Boolean): RepairExecutionResult =
-        MediaBatchRuntime.queueLock.withLock {
+        withRepairCompletionLock(MediaBatchRuntime.queueLock, { cancel(request) }) withLock@ {
             if (pending !== request) return@withLock RepairExecutionResult.REFUSED
             pending = null
             val review = request.review
@@ -442,10 +455,12 @@ internal class RepairConsentCoordinator(
         }
 
     suspend fun cancel(request: RepairConsentRequest) {
-        MediaBatchRuntime.queueLock.withLock {
-            if (pending !== request) return@withLock
-            pending = null
-            MediaBatchRuntime.finish(request.owner, "Photo repair cancelled. No write requested.")
+        withContext(NonCancellable) {
+            MediaBatchRuntime.queueLock.withLock {
+                if (pending !== request) return@withLock
+                pending = null
+                MediaBatchRuntime.finish(request.owner, "Photo repair cancelled. No write requested.")
+            }
         }
     }
 }

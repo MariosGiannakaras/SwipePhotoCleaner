@@ -31,6 +31,9 @@ import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
 /** Actual separate-UID consent and exact executor diagnostic. No production
@@ -38,6 +41,16 @@ import kotlinx.coroutines.sync.withLock
 internal class RepairForeignCapabilityProbe(private val context: Context) {
     private val resolver = context.contentResolver
     private val fixture = Uri.parse("content://com.marios.swipephotocleaner.m06fixture")
+
+    /** Hold the actual queue lock so the completion/cancel coroutine must
+     * suspend before consuming its request. Join only after releasing it. */
+    private suspend fun cancelWhileWaiting(action: suspend () -> Unit) = coroutineScope {
+        val job = MediaBatchRuntime.queueLock.withLock {
+            launch(start = CoroutineStart.UNDISPATCHED) { action() }.also { it.cancel() }
+        }
+        job.join()
+        assertTrue(job.isCancelled)
+    }
 
     suspend fun run(mode: String) {
         require(mode in setOf("burst", "date"))
@@ -96,6 +109,21 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertEquals(2, review.snapshot.inventory.protectedPeers.size)
             }
             val reader = RepairInventoryReader(context)
+            val abandoned = requireNotNull(coordinator.request(review) { true })
+            cancelWhileWaiting { coordinator.complete(abandoned, Activity.RESULT_OK) { true } }
+            assertFalse(MediaBatchRuntime.busy.value)
+            assertFalse(dao.hasUnresolvedRepairJournal())
+            assertFalse(granted(selected.uri))
+            assertEquals(review.snapshot, reader.snapshot(selected.uri, review.plan.before, mode == "burst"))
+            val replacement = requireNotNull(coordinator.request(review) { true })
+            cancelWhileWaiting { coordinator.complete(abandoned, Activity.RESULT_OK) { true } }
+            assertTrue(MediaBatchRuntime.ownsIndexReservation(replacement.owner))
+            cancelWhileWaiting { coordinator.cancel(replacement) }
+            assertFalse(MediaBatchRuntime.busy.value)
+            assertEquals(RepairExecutionResult.REFUSED, coordinator.complete(replacement, Activity.RESULT_OK) { true })
+            assertFalse(dao.hasUnresolvedRepairJournal())
+            assertFalse(granted(selected.uri))
+            assertEquals(review.snapshot, reader.snapshot(selected.uri, review.plan.before, mode == "burst"))
             val denied = requireNotNull(coordinator.request(review) { true })
             assertNull("Only one live consent request", coordinator.request(review) { true })
             withActualConsent(denied.intent.intentSender, approve = false) { result ->
@@ -232,6 +260,18 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 untouched()
                 Log.i(TAG, "FOREIGN_BURST_BATCH_PREFLIGHT scenario=$scenario selected=" + selected.size + " tracked=3 exact=true")
                 if (scenario == "all") {
+                    val abandoned = requireNotNull(coordinator.requestBurstBatch(review) { true })
+                    cancelWhileWaiting { coordinator.completeBurstBatch(abandoned, Activity.RESULT_OK, stillReviewed = { true }) }
+                    assertFalse(MediaBatchRuntime.busy.value)
+                    untouched()
+                    val replacement = requireNotNull(coordinator.requestBurstBatch(review) { true })
+                    cancelWhileWaiting { coordinator.completeBurstBatch(abandoned, Activity.RESULT_OK, stillReviewed = { true }) }
+                    assertTrue(MediaBatchRuntime.ownsIndexReservation(replacement.owner))
+                    cancelWhileWaiting { coordinator.cancelBurstBatch(replacement) }
+                    assertFalse(MediaBatchRuntime.busy.value)
+                    assertEquals(RepairBurstStop.REFUSED,
+                        coordinator.completeBurstBatch(replacement, Activity.RESULT_OK, stillReviewed = { true }).stop)
+                    untouched()
                     val denied = requireNotNull(coordinator.requestBurstBatch(review) { true })
                     withActualConsent(denied.intent.intentSender, approve = false) { result ->
                         assertEquals(Activity.RESULT_CANCELED, result)
@@ -740,6 +780,17 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             assertFalse(dao.hasUnresolvedRepairJournal())
             unchangedBefore()
             Log.i(TAG, "FOREIGN_JOURNALED_REINDEX_PREFLIGHT disabled_stale_invalid_refused=true")
+            val abandoned = requireNotNull(coordinator.request(review) { true })
+            cancelWhileWaiting { coordinator.complete(abandoned, Activity.RESULT_OK) { true } }
+            assertFalse(MediaBatchRuntime.busy.value)
+            unchangedBefore()
+            val replacement = requireNotNull(coordinator.request(review) { true })
+            cancelWhileWaiting { coordinator.complete(abandoned, Activity.RESULT_OK) { true } }
+            assertTrue(MediaBatchRuntime.ownsIndexReservation(replacement.owner))
+            cancelWhileWaiting { coordinator.cancel(replacement) }
+            assertFalse(MediaBatchRuntime.busy.value)
+            assertEquals(RepairExecutionResult.REFUSED, coordinator.complete(replacement, Activity.RESULT_OK) { true })
+            unchangedBefore()
             val denied = requireNotNull(coordinator.request(review) { true })
             assertNull(coordinator.request(review) { true })
             withActualConsent(denied.intent.intentSender, approve = false) { result ->
