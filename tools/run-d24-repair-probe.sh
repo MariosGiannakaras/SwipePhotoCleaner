@@ -39,18 +39,12 @@ run_probe() (
     "$app.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r' | tee "$report"
   test "$(grep -Fxc "INSTRUMENTATION_STATUS: class=$klass" "$report")" = 2
   test "$(grep -Fxc "INSTRUMENTATION_STATUS: test=$method" "$report")" = 2
-  test "$(grep -Fxc 'INSTRUMENTATION_STATUS_CODE: 1' "$report")" = 1
-  test "$(grep -Fxc 'INSTRUMENTATION_STATUS_CODE: 0' "$report")" = 1
-  test "$(grep -Fxc 'INSTRUMENTATION_CODE: -1' "$report")" = 1
+  test "$(grep '^INSTRUMENTATION_STATUS_CODE:' "$report")" = $'INSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS_CODE: 0'
+  test "$(grep '^INSTRUMENTATION_CODE:' "$report")" = 'INSTRUMENTATION_CODE: -1'
   grep -Fxq 'OK (1 test)' "$report"
   adb logcat -d -v brief -s "$tag:I" > "$trace"
   if [[ "$scope" == owned ]]; then
-    test "$(grep -c "$marker " "$trace")" = 1
-    test "$(grep -c 'REPAIR_JOURNAL_PROBE durable_intent_reopened=true replay_rejected=true ' "$trace")" = 1
-    test "$(grep -c 'REPAIR_EXECUTOR_PROBE verified_stage=true replay_rejected=true owned_only=true' "$trace")" = 1
-    expected_readers=4
-    if [[ "$mode" == burst ]]; then expected_readers=6; fi
-    test "$(grep -c 'REPAIR_READER_PROBE exact_row_bytes_identity=true alias_rejected=true' "$trace")" = "$expected_readers"
+    python3 tools/check-d24-owned-trace.py "$mode" "$trace"
   elif [[ "$scope" == reindex-recovery || "$scope" == reindex-recovery-restart ]]; then
     observed="$(sed -nE 's@^I/SPC_D24_FOREIGN\( *[0-9]+\): (FOREIGN_.*)$@\1@p' "$trace")"
     if [[ "$mode" == reindex-recovery-start ]]; then
