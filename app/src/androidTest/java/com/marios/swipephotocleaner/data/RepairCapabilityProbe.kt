@@ -502,7 +502,25 @@ internal class RepairCapabilityProbe(private val context: Context) {
                 val reviewed = requireNotNull(RepairInventoryReader(context).snapshot(uri,
                     plan.before, protectBurstPeers = plan.targetName != null))
                 assertEquals(plan.before, reviewed.file)
+                val metadata = if (plan.targetName != null)
+                    requireNotNull(RepairReindexMetadata.read(context, uri)) else null
                 if (plan.targetName != null) {
+                    val original = requireNotNull(metadata)
+                    val name = MediaStore.MediaColumns.DISPLAY_NAME
+                    val title = MediaStore.MediaColumns.TITLE
+                    val target = requireNotNull(plan.targetName)
+                    val oldStem = plan.before.name.substringBeforeLast('.')
+                    val newStem = target.substringBeforeLast('.')
+                    val derived = original.copy(values = original.values + (title to oldStem))
+                    val renamed = derived.copy(values = derived.values + (name to target) + (title to newStem))
+                    assertTrue(derived.matchesRename(renamed, plan.before.name, target))
+                    assertTrue(original.matchesRename(original.copy(values = original.values + (name to target)), plan.before.name, target))
+                    for (column in original.values.keys - setOf(name, title)) {
+                        val changed = renamed.copy(values = renamed.values + (column to "unexpected"))
+                        assertFalse(derived.matchesRename(changed, plan.before.name, target))
+                    }
+                    assertFalse(derived.matchesRename(renamed.copy(values = renamed.values + (title to "unrelated")), plan.before.name, target))
+                    assertFalse(derived.matchesRename(renamed.copy(uri = "content://media/external_primary/images/media/0"), plan.before.name, target))
                     assertEquals(2, reviewed.inventory.protectedPeers.size)
                     assertEquals(3, reviewed.inventory.diskNames.size)
                     val missingReview = RepairAndroidPort(context, dao, owner, plan,
@@ -516,14 +534,14 @@ internal class RepairCapabilityProbe(private val context: Context) {
                     assertNotNull(otherInventory.expectedAfter(plan))
                     val mismatchedReview = RepairAndroidPort(context, dao, owner, plan,
                         consentLive = { uri in owned }, reviewStillCurrent = { true },
-                        renameReviewed = reviewed.copy(inventory = otherInventory))
+                        renameReviewed = reviewed.copy(inventory = otherInventory), renameMetadata = metadata)
                     assertFalse(mismatchedReview.prepare())
                     assertFalse(dao.hasUnresolvedRepairJournal())
                     assertEquals(reviewed, mismatchedReview.snapshot())
                 }
                 val expiredReview = RepairAndroidPort(context, dao, owner, plan,
                     consentLive = { uri in owned }, reviewStillCurrent = { false }, writeMtime = writer,
-                    renameReviewed = reviewed.takeIf { plan.targetName != null })
+                    renameReviewed = reviewed.takeIf { plan.targetName != null }, renameMetadata = metadata)
                 assertFalse(expiredReview.initialReviewCurrent())
                 assertFalse(expiredReview.prepare())
                 assertEquals(RepairExecutionResult.REFUSED, executeRepairPlan(plan, reviewed, expiredReview))
@@ -536,7 +554,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
                     val isolatedDao = isolated.dao()
                     val noWrite = RepairAndroidPort(context, isolatedDao, owner, plan,
                         consentLive = { uri in owned }, reviewStillCurrent = { true }, writeMtime = writer,
-                        renameReviewed = reviewed.takeIf { plan.targetName != null })
+                        renameReviewed = reviewed.takeIf { plan.targetName != null }, renameMetadata = metadata)
                     val intent = if (plan.targetName != null) "RENAME_INTENT" else "TOUCH_INTENT"
                     val next = if (plan.targetName != null) "VERIFIED" else "FIRST_SCAN_INTENT"
                     assertTrue(noWrite.prepare())
@@ -547,8 +565,10 @@ internal class RepairCapabilityProbe(private val context: Context) {
                 } finally { isolated.close() }
                 val port = RepairAndroidPort(context, dao, owner, plan,
                     consentLive = { uri in owned }, reviewStillCurrent = { true }, writeMtime = writer,
-                    renameReviewed = reviewed.takeIf { plan.targetName != null })
+                    renameReviewed = reviewed.takeIf { plan.targetName != null }, renameMetadata = metadata)
                 assertEquals(RepairExecutionResult.VERIFIED, executeRepairPlan(plan, reviewed, port))
+                if (plan.targetName != null) assertTrue(requireNotNull(metadata).matchesRename(
+                    requireNotNull(RepairReindexMetadata.read(context, uri)), plan.before.name, requireNotNull(plan.targetName)))
                 assertFalse(dao.hasUnresolvedRepairJournal())
                 db.openHelper.readableDatabase.query("SELECT operationId, stage FROM repair_journal").use { cursor ->
                     assertTrue(cursor.moveToFirst())

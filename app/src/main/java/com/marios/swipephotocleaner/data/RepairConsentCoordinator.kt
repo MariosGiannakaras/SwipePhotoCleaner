@@ -32,7 +32,8 @@ import kotlinx.coroutines.sync.withLock
 internal data class RepairReview(
     val photo: GalleryPhoto, val snapshot: RepairSnapshot,
     val plan: RepairRecoveryPlan, val dateZone: ZoneId? = null,
-    val reindexMetadata: RepairReindexMetadata? = null
+    val reindexMetadata: RepairReindexMetadata? = null,
+    val renameMetadata: RepairReindexMetadata? = null
 ) {
     fun valid(): Boolean = plan.valid() && plan.before == snapshot.file &&
         snapshot.file.matchesReviewed(photo) && snapshot.inventory.expectedAfter(plan) != null &&
@@ -40,7 +41,11 @@ internal data class RepairReview(
         (if (plan.providerReindex) reindexMetadata?.let {
             it.uri == plan.before.uri && it.valid() &&
                 reindexEvidenceFingerprint(plan, snapshot.inventory, it.values) != null
-        } == true else reindexMetadata == null)
+        } == true else reindexMetadata == null) &&
+        (if (plan.targetName != null) renameMetadata?.let {
+            it.uri == plan.before.uri && it.valid() &&
+                it.values[MediaStore.MediaColumns.DISPLAY_NAME] == plan.before.name
+        } == true else renameMetadata == null)
 }
 
 internal class RepairConsentRequest internal constructor(
@@ -49,13 +54,17 @@ internal class RepairConsentRequest internal constructor(
 
 /** Original, immutable selection; the batch planner never adds a frame. */
 internal class RepairBurstBatchReview internal constructor(
-    photos: List<GalleryPhoto>, val batch: RepairBurstBatch
+    photos: List<GalleryPhoto>, val batch: RepairBurstBatch,
+    metadata: Map<String, RepairReindexMetadata>
 ) {
     val photos: List<GalleryPhoto> = photos.toList()
+    val metadata: Map<String, RepairReindexMetadata> = metadata.toMap()
 
     fun valid(): Boolean = photos.size == batch.steps.size &&
+        metadata.keys == photos.map { it.uri.toString() }.toSet() &&
         photos.zip(batch.steps).all { (photo, step) ->
-            RepairReview(photo, step.reviewed, step.plan).valid()
+            RepairReview(photo, step.reviewed, step.plan,
+                renameMetadata = metadata[photo.uri.toString()]).valid()
         }
 }
 
@@ -118,7 +127,9 @@ internal class RepairConsentCoordinator(
             return null
         val target = RepairMutationPolicy.ungroupName(photo.name,
             snapshot.inventory.diskNames + snapshot.inventory.indexedNames.values) ?: return null
-        val review = RepairReview(photo, snapshot, RepairRecoveryPlan(snapshot.file, targetName = target))
+        val metadata = RepairReindexMetadata.read(context, photo.uri) ?: return null
+        val review = RepairReview(photo, snapshot, RepairRecoveryPlan(snapshot.file, targetName = target),
+            renameMetadata = metadata)
         return review.takeIf { it.valid() && freshReview(it) }
     }
 
@@ -129,19 +140,22 @@ internal class RepairConsentCoordinator(
         if (selected.size !in 1..RepairBurstBatch.MAX_SELECTED ||
             selected.map { it.uri }.toSet().size != selected.size) return null
         val steps = ArrayList<RepairBurstStep>(selected.size)
+        val metadata = linkedMapOf<String, RepairReindexMetadata>()
         for (photo in selected) {
             val review = previewBurst(photo) ?: return null
             steps += RepairBurstStep(review.plan, review.snapshot)
+            metadata[photo.uri.toString()] = review.renameMetadata ?: return null
         }
         val batch = RepairBurstBatch.create(steps) ?: return null
-        return RepairBurstBatchReview(selected, batch).takeIf { it.valid() }
+        return RepairBurstBatchReview(selected, batch, metadata).takeIf { it.valid() }
     }
 
     private suspend fun freshBatch(review: RepairBurstBatchReview): Boolean {
         if (!review.valid() || review.batch.stateAfter(emptyList()) == null ||
             dao.hasUnresolvedRepairJournal()) return false
         for ((photo, step) in review.photos.zip(review.batch.steps)) {
-            if (!freshReview(RepairReview(photo, step.reviewed, step.plan))) return false
+            if (!freshReview(RepairReview(photo, step.reviewed, step.plan,
+                    renameMetadata = review.metadata[photo.uri.toString()]))) return false
         }
         return true
     }
@@ -183,12 +197,16 @@ internal class RepairConsentCoordinator(
                 RepairMutationPolicy.ungroupName(review.photo.name, review.snapshot.inventory.diskNames +
                     review.snapshot.inventory.indexedNames.values) != review.plan.targetName) return false
         }
+        if (review.plan.targetName != null &&
+            RepairReindexMetadata.read(context, review.photo.uri) != review.renameMetadata) return false
         if (review.plan.providerReindex && (!providerReindexEnabled ||
             RepairReindexMetadata.read(context, review.photo.uri) != review.reindexMetadata)) return false
         return reader.snapshot(review.photo.uri, review.plan.before,
             protectBurstPeers = review.plan.targetName != null) == review.snapshot &&
             (!review.plan.providerReindex ||
-                RepairReindexMetadata.read(context, review.photo.uri) == review.reindexMetadata)
+                RepairReindexMetadata.read(context, review.photo.uri) == review.reindexMetadata) &&
+            (review.plan.targetName == null ||
+                RepairReindexMetadata.read(context, review.photo.uri) == review.renameMetadata)
     }
 
     /** Caller must have explicitly confirmed this exact review. Reserve before
@@ -276,6 +294,7 @@ internal class RepairConsentCoordinator(
                 val port = RepairAndroidPort(context, dao, request.owner, step.plan,
                     consentLive = { hasWriteGrant(photo.uri) }, reviewStillCurrent = stillReviewed,
                     renameReviewed = step.reviewed,
+                    renameMetadata = review.metadata[photo.uri.toString()],
                     beforeRenameProof = { otherTrackedExact(state, step.reviewed) })
                 val executed = executeRepairPlan(step.plan, step.reviewed, port)
                 receipts[index] = RepairBurstReceipt(photo.uri.toString(), executed)
@@ -351,7 +370,8 @@ internal class RepairConsentCoordinator(
                     writeMtime = timestampWriter,
                     reindexMetadata = review.reindexMetadata.takeIf { providerReindexEnabled },
                     reindexReviewed = review.snapshot.takeIf { review.plan.providerReindex },
-                    renameReviewed = review.snapshot.takeIf { review.plan.targetName != null })
+                    renameReviewed = review.snapshot.takeIf { review.plan.targetName != null },
+                    renameMetadata = review.renameMetadata)
                 result = executeRepairPlan(review.plan, review.snapshot, port)
                 result
             } catch (cancelled: CancellationException) {
