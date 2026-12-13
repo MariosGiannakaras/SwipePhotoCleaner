@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Synthetic JPEGs only. Owned and separate-UID lanes use independent hosted emulators.
 set -euo pipefail
+host_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 test "${RUNNER_ENVIRONMENT:-}" = github-hosted
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
 adb shell getprop ro.build.fingerprint
@@ -37,14 +38,10 @@ run_probe() (
   timeout --signal=TERM --kill-after=20s 8m adb shell am instrument -w -r \
     -e class "$klass#$method" -e spcRepairProbeOnly "$argument" \
     "$app.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r' | tee "$report"
-  test "$(grep -Fxc "INSTRUMENTATION_STATUS: class=$klass" "$report")" = 2
-  test "$(grep -Fxc "INSTRUMENTATION_STATUS: test=$method" "$report")" = 2
-  test "$(grep '^INSTRUMENTATION_STATUS_CODE:' "$report")" = $'INSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS_CODE: 0'
-  test "$(grep '^INSTRUMENTATION_CODE:' "$report")" = 'INSTRUMENTATION_CODE: -1'
-  grep -Fxq 'OK (1 test)' "$report"
+  python3 "$host_dir/check-d24-instrumentation.py" "$report" "$klass" "$method"
   adb logcat -d -v brief -s "$tag:I" > "$trace"
   if [[ "$scope" == owned ]]; then
-    python3 tools/check-d24-owned-trace.py "$mode" "$trace"
+    python3 "$host_dir/check-d24-owned-trace.py" "$mode" "$trace"
   elif [[ "$scope" == reindex-recovery || "$scope" == reindex-recovery-restart ]]; then
     observed="$(sed -nE 's@^I/SPC_D24_FOREIGN\( *[0-9]+\): (FOREIGN_.*)$@\1@p' "$trace")"
     if [[ "$mode" == reindex-recovery-start ]]; then
