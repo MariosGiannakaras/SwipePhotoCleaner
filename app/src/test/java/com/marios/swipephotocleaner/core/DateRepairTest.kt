@@ -1,5 +1,6 @@
 package com.marios.swipephotocleaner.core
 
+import com.marios.swipephotocleaner.data.repairConsentLifecycleChecks
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.*
@@ -7,7 +8,10 @@ import java.time.*
 class DateRepairTest {
     @Test fun currentGalleryScopeAndConservativeCaptureEvidence() {
         recoveryObservationChecks { expected, actual -> assertEquals(expected, actual) }
-        kotlinx.coroutines.runBlocking { repairExecutionChecks { expected, actual -> assertEquals(expected, actual) } }
+        kotlinx.coroutines.runBlocking {
+            repairExecutionChecks { expected, actual -> assertEquals(expected, actual) }
+            assertEquals(8, repairConsentLifecycleChecks())
+        }
 
         assertEquals(97_125L, RepairMutationPolicy.temporaryScanMtime(100_125L, 98_000L, 200_000L))
         assertEquals(98_125L, RepairMutationPolicy.temporaryScanMtime(100_125L, null, 200_000L))
