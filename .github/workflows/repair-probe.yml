@@ -17,9 +17,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # #15 verified exact same-boot recovery and reboot/remount refusal.
-        # Characterize an ordinary separate owner absent from manifest queries.
-        scope: [unqueried-owner]
+        # One diagnostic run, independent disposable fixtures. Revalidate changed
+        # execution paths; do not repeat the unchanged read-only #16 experiment.
+        # Existing recovery/remount evidence remains historical, not a new PASS.
+        scope: [owned, burst-batch, reindex-journal, reindex-kill, unqueried-owner-write]
     env:
       SPC_D24_SCOPE: ${{ matrix.scope }}
     runs-on: ubuntu-latest
@@ -37,6 +38,7 @@ jobs:
           # dependency cache on the deliberately advanced validation branch.
           cache-read-only: true
       - name: Validate independent owner characterization host gates
+        if: matrix.scope == 'unqueried-owner-write'
         run: python3 tools/test-d24-hidden-owner-probe.py
       - name: Install Android SDK 37.2 with stable command-line tools
         run: bash tools/install-android-sdk.sh
@@ -142,7 +144,14 @@ jobs:
         # Build on this disposable runner before reserving 4 GiB for the AVD.
         # The connected command can then reuse packaging outputs and report XML
         # within its bounded runtime; never upload or release these debug APKs.
-        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest :m06fixture:assembleDebug -PspcD24HiddenOwner=true --no-daemon --max-workers=2 --stacktrace
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture_args=()
+          if [[ "$SPC_D24_SCOPE" == unqueried-owner-write ]]; then
+            fixture_args+=(-PspcD24HiddenOwner=true)
+          fi
+          gradle :app:assembleDebug :app:assembleDebugAndroidTest :m06fixture:assembleDebug "${fixture_args[@]}" --no-daemon --max-workers=2 --stacktrace
       - name: Select emulator CPU count from available host cores
         id: emulator_cpu
         shell: bash
@@ -170,12 +179,11 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
-          script: python3 tools/run-d24-hidden-owner-probe.py
+          script: ${{ matrix.scope == 'unqueried-owner-write' && 'python3 tools/run-d24-hidden-owner-probe.py' || 'bash tools/run-d24-repair-probe.sh' }}
 
   targeted-jvm:
-    # #14 passed these exact unchanged JVM/Room sources. Reactivate only when
-    # their source or acceptance inventory changes in a future diagnostic.
-    if: ${{ false }}
+    # The pure execution and batch checks changed after #14, so this exact
+    # four-method JVM/Room inventory must be independently revalidated.
     # Independent narrow D24 regression evidence; a JVM dependency failure
     # must not suppress the owned-provider characterization on the other VM.
     runs-on: ubuntu-latest
