@@ -17,10 +17,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # One diagnostic run, independent disposable fixtures. Revalidate changed
-        # execution paths; do not repeat the unchanged read-only #16 experiment.
-        # Existing recovery/remount evidence remains historical, not a new PASS.
-        scope: [owned, burst-batch, reindex-journal, reindex-kill, unqueried-owner-write]
+        # Prepared consolidated diagnostic, independent disposable fixtures.
+        # The changed recovery implementation needs both same-boot and reboot
+        # evidence; a reboot fence is not a successful cross-remount recovery.
+        # Do not repeat the unchanged hidden-owner #16/#18 characterization.
+        scope: [owned, burst-batch, reindex-journal, reindex-kill, reindex-recovery-restart, reindex-recovery]
     env:
       SPC_D24_SCOPE: ${{ matrix.scope }}
     runs-on: ubuntu-latest
@@ -45,6 +46,11 @@ jobs:
         run: |
           bash -n tools/run-d24-repair-probe.sh
           python3 tools/test-d24-batch-kill-host.py
+      - name: Validate restart and remount recovery host gates
+        if: matrix.scope == 'reindex-recovery-restart' || matrix.scope == 'reindex-recovery'
+        run: |
+          bash -n tools/run-d24-repair-probe.sh
+          python3 tools/test-d24-recovery-host.py
       - name: Install Android SDK 37.2 with stable command-line tools
         run: bash tools/install-android-sdk.sh
       # Diagnose plugin/repository configuration separately from the protobuf task.
@@ -187,9 +193,8 @@ jobs:
           script: ${{ matrix.scope == 'unqueried-owner-write' && 'python3 tools/run-d24-hidden-owner-probe.py' || 'bash tools/run-d24-repair-probe.sh' }}
 
   targeted-jvm:
-    # Run #17 verified all four exact JVM/Room identities. Only the shared
-    # androidTest source changed; do not repeat unchanged JVM evidence.
-    if: ${{ false }}
+    # The existing four exact method identities now include changed Date,
+    # receipt/consent lifecycle and Room journal assertions. Revalidate together.
     # Independent narrow D24 regression evidence; a JVM dependency failure
     # must not suppress the owned-provider characterization on the other VM.
     runs-on: ubuntu-latest
