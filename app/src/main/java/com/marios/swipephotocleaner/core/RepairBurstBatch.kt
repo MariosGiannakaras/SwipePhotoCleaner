@@ -59,8 +59,9 @@ internal class RepairBurstBatch private constructor(
             disk = after.diskNames
             indexed = after.indexedNames
         }
-        val next = if (completed.size == steps.size) null else
+        val next = if (completed.size == steps.size) null else {
             expectedStep(steps[completed.size], files, disk, indexed) ?: return null
+        }
         return RepairBurstBatchState(next, files.toMap(), disk.toSet(), indexed.toMap())
     }
 

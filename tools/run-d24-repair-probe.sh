@@ -6,7 +6,7 @@ test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
 adb shell getprop ro.build.fingerprint
 app=com.marios.swipephotocleaner
 scope="${SPC_D24_SCOPE:-owned}"
-[[ "$scope" == owned || "$scope" == foreign || "$scope" == reindex || "$scope" == reindex-journal || "$scope" == reindex-recovery || "$scope" == reindex-recovery-restart ]]
+[[ "$scope" == owned || "$scope" == foreign || "$scope" == burst-batch || "$scope" == reindex || "$scope" == reindex-journal || "$scope" == reindex-recovery || "$scope" == reindex-recovery-restart ]]
 klass="$app.data.MediaPerformanceDeviceTest"
 method=boundedProviderScanThumbnailAndVerifiedMoveCosts
 installed="$(adb shell pm list packages "$app" | tr -d '\r')"
@@ -87,6 +87,32 @@ MARKERS
     else
       exit 1
     fi
+    test "$observed" = "$expected"
+    test "$(grep '^INSTRUMENTATION_STATUS_CODE:' "$report")" = $'INSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS_CODE: 0'
+  elif [[ "$scope" == burst-batch ]]; then
+    test "$mode" = burst-batch
+    observed="$(sed -nE 's@^I/SPC_D24_FOREIGN\( *[0-9]+\): (FOREIGN_.*)$@\1@p' "$trace")"
+    expected="$(cat <<'MARKERS'
+FOREIGN_BURST_BATCH_PREFLIGHT scenario=subset selected=1 tracked=3 exact=true
+FOREIGN_ANDROID_CONSENT approve=true result=-1
+FOREIGN_BURST_BATCH_RESULT scenario=subset selected=1 verified=1 not_run=0 stop=COMPLETE exact=true selected_grants_only=true replay_refused=true
+FOREIGN_BURST_BATCH_REOPEN scenario=subset durable=1 replay_refused=true
+FOREIGN_BURST_BATCH_CLEANUP scenario=subset count=3
+FOREIGN_BURST_BATCH_PREFLIGHT scenario=all selected=2 tracked=3 exact=true
+FOREIGN_ANDROID_CONSENT approve=false result=0
+FOREIGN_BURST_BATCH_DENIAL scenario=all unchanged=true no_journal=true replay_refused=true
+FOREIGN_ANDROID_CONSENT approve=true result=-1
+FOREIGN_BURST_BATCH_RESULT scenario=all selected=2 verified=2 not_run=0 stop=COMPLETE exact=true selected_grants_only=true replay_refused=true
+FOREIGN_BURST_BATCH_REOPEN scenario=all durable=2 replay_refused=true
+FOREIGN_BURST_BATCH_CLEANUP scenario=all count=3
+FOREIGN_BURST_BATCH_PREFLIGHT scenario=stop selected=2 tracked=3 exact=true
+FOREIGN_ANDROID_CONSENT approve=true result=-1
+FOREIGN_BURST_BATCH_RESULT scenario=stop selected=2 verified=1 not_run=1 stop=REVIEW_CHANGED exact=true selected_grants_only=true replay_refused=true
+FOREIGN_BURST_BATCH_REOPEN scenario=stop durable=1 replay_refused=true
+FOREIGN_BURST_BATCH_CLEANUP scenario=stop count=3
+FOREIGN_BURST_BATCH_PROBE subset=true all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN
+MARKERS
+)"
     test "$observed" = "$expected"
     test "$(grep '^INSTRUMENTATION_STATUS_CODE:' "$report")" = $'INSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS_CODE: 0'
   elif [[ "$scope" == reindex-journal ]]; then
@@ -190,6 +216,16 @@ if [[ "$scope" == reindex-recovery || "$scope" == reindex-recovery-restart ]]; t
   set -e
   echo "D24_RECOVERY_DIAGNOSTIC_RESULTS scope=$scope start_exit=$start_status resume_exit=$resume_status external_samsung=NOT_RUN"
   test "$resume_status" = 0
+  exit
+fi
+# One batch invocation covers independent subset/all/partial-stop fixtures.
+if [[ "$scope" == burst-batch ]]; then
+  set +e
+  run_probe burst-batch FOREIGN_BURST_BATCH_PROBE
+  batch_status=$?
+  set -e
+  echo "D24_BURST_BATCH_DIAGNOSTIC_RESULTS scope=$scope batch_exit=$batch_status external_samsung=NOT_RUN"
+  test "$batch_status" = 0
   exit
 fi
 # Isolate the provider-only hypothesis on its own fresh emulator.

@@ -239,7 +239,8 @@ internal class RepairConsentCoordinator(
      * stillReviewed binds the immutable approved selection (not the changing
      * catalog names of members this attempt already verified). */
     suspend fun completeBurstBatch(request: RepairBurstConsentRequest, resultCode: Int,
-        stillReviewed: () -> Boolean): RepairBurstBatchResult = MediaBatchRuntime.queueLock.withLock {
+        stillReviewed: () -> Boolean, onVerified: (RepairBurstReceipt) -> Unit = {}): RepairBurstBatchResult =
+        MediaBatchRuntime.queueLock.withLock {
         val review = request.review
         val receipts = review.photos.map { RepairBurstReceipt(it.uri.toString(), null) }.toMutableList()
         var stop = RepairBurstStop.REFUSED
@@ -294,6 +295,9 @@ internal class RepairConsentCoordinator(
                     stop = RepairBurstStop.EVIDENCE_CHANGED
                     return@withLock result()
                 }
+                // Report only after actual terminal journal and independent
+                // post-item proof. An invalidated review stops later items.
+                withContext(Dispatchers.Main.immediate) { onVerified(receipts[index]) }
             }
             stop = if (review.batch.stateAfter(completed)?.let { it.next == null } == true)
                 RepairBurstStop.COMPLETE else RepairBurstStop.EVIDENCE_CHANGED

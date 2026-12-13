@@ -17,6 +17,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import com.marios.swipephotocleaner.core.BurstNames
 import com.marios.swipephotocleaner.core.DateRepairScope
 import com.marios.swipephotocleaner.core.RepairExecutionResult
 import com.marios.swipephotocleaner.core.RepairExecutionPort
@@ -150,6 +151,190 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 }
             } finally { db.close() }
         }
+    }
+
+    /** Separate-UID selected subset, whole-group last frame and cancellation
+     * after the first actual terminal item. Fresh fixture per scenario.
+     * No inference of external Samsung grouping. */
+    suspend fun runBurstBatch() {
+        val provider = requireNotNull(context.packageManager.resolveContentProvider(requireNotNull(fixture.authority), 0))
+        assertNotEquals(Process.myUid(), provider.applicationInfo.uid)
+        assertFalse(MediaStore.canManageMedia(context))
+        for (scenario in listOf("subset", "all", "stop")) {
+            val created = requireNotNull(resolver.call(fixture, "createRepairFixtures", "burst", null))
+            val uris = requireNotNull(created.getStringArrayList("uris")).map(Uri::parse)
+            val folder = requireNotNull(created.getString("folder"))
+            assertTrue(folder.startsWith("Pictures/SPCD24Foreign_"))
+            assertEquals(3, uris.size)
+            assertEquals(3, uris.toSet().size)
+            val databaseName = "d24-burst-batch-" + java.util.UUID.randomUUID().toString() + ".db"
+            val db = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
+            var verifiedScenario = false
+            try {
+                val dao = db.dao()
+                val photos = MediaCatalog(context).loadPhotos().filter { it.uri in uris }
+                assertEquals(uris.toSet(), photos.map { it.uri }.toSet())
+                val first = photos.single { it.name == "20200701_223000_001.jpg" }
+                val second = photos.single { it.name == "20200701_223000_002.jpg" }
+                val collision = photos.single { it.name == "20200701_223000_001_saved.jpg" }
+                val selected = if (scenario == "subset") listOf(first) else listOf(first, second)
+                val selectedUris = selected.map { it.uri }.toSet()
+                val evidenceReader = RepairEvidenceReader(context)
+                val inventoryReader = RepairInventoryReader(context)
+                val before = linkedMapOf<Uri, com.marios.swipephotocleaner.core.RepairFileEvidence>()
+                val metadata = linkedMapOf<Uri, Map<String, String?>>()
+                for (uri in uris) {
+                    assertFalse("Unexpected preexisting write grant", granted(uri))
+                    before[uri] = requireNotNull(evidenceReader.read(uri))
+                    metadata[uri] = reindexMetadata(uri)
+                    assertEquals(fixture.authority, metadata.getValue(uri)[MediaStore.MediaColumns.OWNER_PACKAGE_NAME])
+                    assertEquals(folder, before.getValue(uri).folder)
+                }
+                val coordinator = RepairConsentCoordinator(context, dao)
+                val review = requireNotNull(coordinator.previewBurstBatch(selected))
+                val initial = requireNotNull(review.batch.stateAfter(emptyList()))
+                assertEquals(before.values.associateBy { it.uri }, initial.trackedFiles)
+                assertEquals("20200701_223000_001_saved_2.jpg", review.batch.steps.first().plan.targetName)
+                assertNull(coordinator.previewBurstBatch(emptyList()))
+                assertNull(coordinator.previewBurstBatch(listOf(first, first)))
+                assertNull(coordinator.previewBurstBatch(listOf(collision)))
+                assertNull(coordinator.requestBurstBatch(review) { false })
+                val single = requireNotNull(coordinator.previewBurst(first))
+                suspend fun untouched() {
+                    assertFalse(dao.hasUnresolvedRepairJournal())
+                    assertEquals(0, db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM repair_journal").use {
+                        assertTrue(it.moveToFirst())
+                        it.getInt(0)
+                    })
+                    for (uri in uris) {
+                        assertEquals(before.getValue(uri), evidenceReader.read(uri))
+                        assertEquals(metadata.getValue(uri), reindexMetadata(uri))
+                    }
+                }
+                untouched()
+                Log.i(TAG, "FOREIGN_BURST_BATCH_PREFLIGHT scenario=$scenario selected=" + selected.size + " tracked=3 exact=true")
+                if (scenario == "all") {
+                    val denied = requireNotNull(coordinator.requestBurstBatch(review) { true })
+                    withActualConsent(denied.intent.intentSender, approve = false) { result ->
+                        assertEquals(Activity.RESULT_CANCELED, result)
+                        val outcome = coordinator.completeBurstBatch(denied, result, stillReviewed = { true })
+                        assertEquals(RepairBurstStop.REFUSED, outcome.stop)
+                        assertTrue(outcome.receipts.all { it.result == null })
+                        for (uri in uris) assertFalse(granted(uri))
+                        untouched()
+                    }
+                    val replay = coordinator.completeBurstBatch(denied, Activity.RESULT_OK, stillReviewed = { true })
+                    assertEquals(RepairBurstStop.REFUSED, replay.stop)
+                    assertTrue(replay.receipts.all { it.result == null })
+                    untouched()
+                    Log.i(TAG, "FOREIGN_BURST_BATCH_DENIAL scenario=all unchanged=true no_journal=true replay_refused=true")
+                }
+                val approved = requireNotNull(coordinator.requestBurstBatch(review) { true })
+                assertNull(coordinator.requestBurstBatch(review) { true })
+                assertNull(coordinator.request(single) { true })
+                val live = java.util.concurrent.atomic.AtomicBoolean(true)
+                val callbacks = arrayListOf<RepairBurstReceipt>()
+                val expectedCount = if (scenario == "all") 2 else 1
+                val expectedStop = if (scenario == "stop") RepairBurstStop.REVIEW_CHANGED else RepairBurstStop.COMPLETE
+                var terminal = emptyList<RepairJournalEntry>()
+                withActualConsent(approved.intent.intentSender, approve = true) { result ->
+                    assertEquals(Activity.RESULT_OK, result)
+                    for (uri in uris) assertEquals(uri in selectedUris, granted(uri))
+                    untouched()
+                    val outcome = coordinator.completeBurstBatch(approved, result,
+                        stillReviewed = { live.get() }, onVerified = { receipt ->
+                            callbacks += receipt
+                            if (scenario == "stop") live.set(false)
+                        })
+                    assertEquals(expectedStop, outcome.stop)
+                    assertEquals(scenario != "stop", outcome.allVerified)
+                    assertEquals(selected.map { it.uri.toString() }, outcome.receipts.map { it.photoUri })
+                    assertEquals(List(expectedCount) { RepairExecutionResult.VERIFIED } +
+                        List(selected.size - expectedCount) { null }, outcome.receipts.map { it.result })
+                    assertEquals(outcome.receipts.take(expectedCount), callbacks)
+                    val expectedNames = initial.indexedNames.toMutableMap()
+                    val expectedDisk = initial.diskNames.toMutableSet()
+                    for (step in review.batch.steps.take(expectedCount)) {
+                        val target = requireNotNull(step.plan.targetName)
+                        expectedNames[step.plan.before.uri] = target
+                        assertTrue(expectedDisk.remove(step.plan.before.name))
+                        assertTrue(expectedDisk.add(target))
+                    }
+                    for (uri in uris) {
+                        val actual = requireNotNull(evidenceReader.read(uri))
+                        val step = review.batch.steps.take(expectedCount).singleOrNull { it.plan.before.uri == uri.toString() }
+                        val oldMetadata = metadata.getValue(uri)
+                        val newMetadata = reindexMetadata(uri)
+                        if (step == null) {
+                            assertEquals(before.getValue(uri), actual)
+                            assertEquals(oldMetadata, newMetadata)
+                        } else {
+                            assertEquals(RepairObservation.INTENDED_STATE_OBSERVED, observeRepair(step.plan, actual, false))
+                            val newName = requireNotNull(step.plan.targetName)
+                            assertEquals(newName, newMetadata[MediaStore.MediaColumns.DISPLAY_NAME])
+                            val oldTitle = oldMetadata[MediaStore.MediaColumns.TITLE]
+                            val newTitle = newMetadata[MediaStore.MediaColumns.TITLE]
+                            // Some MediaProvider versions derive TITLE from
+                            // DISPLAY_NAME. No unrelated/custom title rewrite.
+                            assertTrue(newTitle == oldTitle ||
+                                (oldTitle == step.plan.before.name.substringBeforeLast('.') &&
+                                    newTitle == newName.substringBeforeLast('.')))
+                            val mutable = setOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.TITLE)
+                            assertEquals(oldMetadata - mutable, newMetadata - mutable)
+                        }
+                    }
+                    val firstAfter = requireNotNull(inventoryReader.snapshot(first.uri, before.getValue(first.uri), true))
+                    assertEquals(expectedNames, firstAfter.inventory.indexedNames)
+                    assertEquals(expectedDisk, firstAfter.inventory.diskNames)
+                    assertEquals(before.getValue(collision.uri), firstAfter.inventory.protectedPeers[collision.uri])
+                    assertEquals(scenario != "all", expectedNames.values.any { BurstNames.parse(it) != null })
+                    assertFalse(dao.hasUnresolvedRepairJournal())
+                    val ids = db.openHelper.readableDatabase.query("SELECT operationId FROM repair_journal").use { cursor ->
+                        buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+                    }
+                    terminal = ids.map { requireNotNull(dao.repairJournalFor(it)) }
+                    assertEquals(expectedCount, terminal.size)
+                    assertTrue(terminal.all { it.stage == "VERIFIED" })
+                    assertEquals(review.batch.steps.take(expectedCount).map { it.plan }.toSet(), terminal.map { it.plan() }.toSet())
+                    for (uri in uris) assertEquals(uri in selectedUris, granted(uri))
+                    val replay = coordinator.completeBurstBatch(approved, result, stillReviewed = { true })
+                    assertEquals(RepairBurstStop.REFUSED, replay.stop)
+                    assertTrue(replay.receipts.all { it.result == null })
+                    assertNull(coordinator.requestBurstBatch(review) { true })
+                    assertFalse(dao.hasUnresolvedRepairJournal())
+                    Log.i(TAG, "FOREIGN_BURST_BATCH_RESULT scenario=$scenario selected=" + selected.size +
+                        " verified=$expectedCount not_run=" + (selected.size - expectedCount) +
+                        " stop=" + outcome.stop.name + " exact=true selected_grants_only=true replay_refused=true")
+                }
+                db.close()
+                val reopened = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
+                try {
+                    assertFalse(reopened.dao().hasUnresolvedRepairJournal())
+                    for (entry in terminal) {
+                        assertEquals(entry, reopened.dao().repairJournalFor(entry.operationId))
+                        assertFalse(reopened.dao().advanceRepairJournal(entry.operationId, "VERIFIED", "RENAME_INTENT",
+                            maxOf(entry.updatedAtMs, System.currentTimeMillis())))
+                    }
+                    assertEquals(expectedCount, reopened.openHelper.readableDatabase.query("SELECT COUNT(*) FROM repair_journal").use {
+                        assertTrue(it.moveToFirst())
+                        it.getInt(0)
+                    })
+                    Log.i(TAG, "FOREIGN_BURST_BATCH_REOPEN scenario=$scenario durable=$expectedCount replay_refused=true")
+                } finally { reopened.close() }
+                verifiedScenario = true
+            } finally {
+                db.close()
+                if (verifiedScenario && !MediaBatchRuntime.busy.value) {
+                    uris.forEach { uri ->
+                        val cleaned = requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null))
+                        assertEquals(1, cleaned.getInt("deleted"))
+                    }
+                    assertTrue(context.deleteDatabase(databaseName))
+                    Log.i(TAG, "FOREIGN_BURST_BATCH_CLEANUP scenario=$scenario count=3")
+                }
+            }
+        }
+        Log.i(TAG, "FOREIGN_BURST_BATCH_PROBE subset=true all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN")
     }
 
     /** Independent capability experiment on fresh, already-published
