@@ -150,12 +150,13 @@ internal suspend fun repairExecutionChecks(checkEqual: (Any?, Any?) -> Unit) {
     checkEqual(false, matches(observation = returned.copy(inventory = inventory.copy(indexedNames = mapOf(original.uri to original.name)))))
     for (plan in listOf(date, burst, reindex)) {
         class Port(private val fail: String?, private val corrupt: Boolean = false,
-            private val expireAt: String? = null) : RepairExecutionPort {
+            private val expireAt: String? = null, private val expireAfterWrite: Boolean = false) : RepairExecutionPort {
             var current = initial
             var stage = ""
             val actions = mutableListOf<String>()
             override suspend fun authorized() = fail != "authorization"
-            override suspend fun initialReviewCurrent() = expireAt == null || stage != expireAt
+            override suspend fun initialReviewCurrent() = (expireAt == null || stage != expireAt) &&
+                (!expireAfterWrite || actions.isEmpty())
             override suspend fun snapshot() = current
             override suspend fun prepare(): Boolean {
                 if (fail == "PREPARED") return false
@@ -244,14 +245,10 @@ internal suspend fun repairExecutionChecks(checkEqual: (Any?, Any?) -> Unit) {
         checkEqual(emptyList<String>(), expiredIntent.actions)
         // Once a mutation starts, finish verification/restoration using live
         // URI authorization, not the original UI selection which may change.
-        val expireAfterWrite = if (plan.targetName != null) null else if (plan.providerReindex)
-            "REINDEX_RETURNED" else "FIRST_SCAN_INTENT"
-        if (expireAfterWrite != null) {
-            val finishing = Port(null, expireAt = expireAfterWrite)
-            checkEqual(RepairExecutionResult.VERIFIED, executeRepairPlan(plan, initial, finishing))
-            checkEqual("VERIFIED", finishing.stage)
-            checkEqual(success.actions, finishing.actions)
-        }
+        val finishing = Port(null, expireAfterWrite = true)
+        checkEqual(RepairExecutionResult.VERIFIED, executeRepairPlan(plan, initial, finishing))
+        checkEqual("VERIFIED", finishing.stage)
+        checkEqual(success.actions, finishing.actions)
         val corrupt = Port(null, true)
         checkEqual(RepairExecutionResult.UNRESOLVED, executeRepairPlan(plan, initial, corrupt))
         checkEqual(false, corrupt.stage == "VERIFIED")

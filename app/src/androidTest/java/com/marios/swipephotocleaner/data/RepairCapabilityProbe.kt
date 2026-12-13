@@ -528,6 +528,22 @@ internal class RepairCapabilityProbe(private val context: Context) {
                 assertEquals(RepairExecutionResult.REFUSED, executeRepairPlan(plan, reviewed, expiredReview))
                 assertFalse(dao.hasUnresolvedRepairJournal())
                 assertEquals(reviewed, expiredReview.snapshot())
+                // A durable intent alone must not be sufficient for a
+                // terminal/returned transition without an actual provider call.
+                val isolated = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+                try {
+                    val isolatedDao = isolated.dao()
+                    val noWrite = RepairAndroidPort(context, isolatedDao, owner, plan,
+                        consentLive = { uri in owned }, reviewStillCurrent = { true }, writeMtime = writer,
+                        renameReviewed = reviewed.takeIf { plan.targetName != null })
+                    val intent = if (plan.targetName != null) "RENAME_INTENT" else "TOUCH_INTENT"
+                    val next = if (plan.targetName != null) "VERIFIED" else "FIRST_SCAN_INTENT"
+                    assertTrue(noWrite.prepare())
+                    assertTrue(noWrite.advance("PREPARED", intent))
+                    assertFalse(noWrite.advance(intent, next))
+                    assertEquals(intent, isolatedDao.unresolvedRepairJournals().single().stage)
+                    assertEquals(reviewed, noWrite.snapshot())
+                } finally { isolated.close() }
                 val port = RepairAndroidPort(context, dao, owner, plan,
                     consentLive = { uri in owned }, reviewStillCurrent = { true }, writeMtime = writer,
                     renameReviewed = reviewed.takeIf { plan.targetName != null })
