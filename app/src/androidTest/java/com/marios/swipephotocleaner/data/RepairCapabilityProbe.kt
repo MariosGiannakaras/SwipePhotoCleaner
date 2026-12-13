@@ -527,6 +527,12 @@ internal class RepairCapabilityProbe(private val context: Context) {
                         renameReviewed = reviewed, renameMetadata = metadata,
                         renamePeers = peerMetadata + (peer.key to changedPeer))
                     assertFalse(driftedPeer.prepare())
+                    val outsideRefused = RepairAndroidPort(context, dao, owner, plan,
+                        consentLive = { uri in owned }, reviewStillCurrent = { true },
+                        renameReviewed = reviewed, renameMetadata = metadata,
+                        renamePeers = peerMetadata, otherRenameFilesExact = { false })
+                    assertFalse(outsideRefused.prepare())
+                    assertEquals(RepairExecutionResult.REFUSED, executeRepairPlan(plan, reviewed, outsideRefused))
                     assertFalse(dao.hasUnresolvedRepairJournal())
                     val name = MediaStore.MediaColumns.DISPLAY_NAME
                     val title = MediaStore.MediaColumns.TITLE

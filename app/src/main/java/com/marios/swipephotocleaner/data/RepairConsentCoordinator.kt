@@ -321,7 +321,7 @@ internal class RepairConsentCoordinator(
                     renameReviewed = step.reviewed,
                     renameMetadata = expectedMetadata[photo.uri.toString()],
                     renamePeers = expectedMetadata - photo.uri.toString(),
-                    beforeRenameProof = { otherTrackedExact(state, step.reviewed) })
+                    otherRenameFilesExact = { otherTrackedExact(state, step.reviewed) })
                 val executed = executeRepairPlan(step.plan, step.reviewed, port)
                 receipts[index] = RepairBurstReceipt(photo.uri.toString(), executed)
                 activeIndex = null
