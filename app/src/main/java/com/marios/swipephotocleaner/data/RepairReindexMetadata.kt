@@ -3,6 +3,7 @@ package com.marios.swipephotocleaner.data
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
+import com.marios.swipephotocleaner.core.RepairFileEvidence
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -18,6 +19,15 @@ internal data class RepairReindexMetadata(val uri: String, val values: Map<Strin
         values[MediaStore.MediaColumns.IS_TRASHED] == "0" &&
         values[MediaStore.MediaColumns.IS_FAVORITE] in setOf("0", "1") &&
         values[MediaStore.MediaColumns.DATE_EXPIRES] == null
+
+    fun matchesFile(file: RepairFileEvidence): Boolean =
+        valid() && uri == file.uri &&
+            values[MediaStore.MediaColumns.DISPLAY_NAME] == file.name &&
+            values[MediaStore.MediaColumns.RELATIVE_PATH] == file.folder &&
+            values[MediaStore.MediaColumns.MIME_TYPE] == file.mime &&
+            values[MediaStore.MediaColumns.SIZE]?.toLongOrNull() == file.size &&
+            values[MediaStore.MediaColumns.DATE_ADDED]?.toLongOrNull() == file.addedMs / 1000L &&
+            values[MediaStore.MediaColumns.DATE_MODIFIED]?.toLongOrNull() == file.modifiedMs / 1000L
 
     /** Only the reviewed filename and its provider-derived title may change.
      * Owner/publication and all other observed columns must remain exact. */
@@ -42,6 +52,28 @@ internal data class RepairReindexMetadata(val uri: String, val values: Map<Strin
             MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.DISPLAY_NAME,
             MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.SIZE,
             MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.DATE_MODIFIED)
+
+        /** Read exactly the bounded protected row set, independently of selection/grant. */
+        suspend fun readFiles(context: Context, files: Map<String, RepairFileEvidence>): Map<String, RepairReindexMetadata>? {
+            if (files.size > 128) return null
+            val result = linkedMapOf<String, RepairReindexMetadata>()
+            for ((key, file) in files) {
+                if (key != file.uri) return null
+                val metadata = read(context, Uri.parse(key)) ?: return null
+                if (!metadata.matchesFile(file)) return null
+                result[key] = metadata
+            }
+            return result.toMap()
+        }
+
+        suspend fun stillExact(context: Context, expected: Map<String, RepairReindexMetadata>): Boolean {
+            if (expected.size > 128) return false
+            for ((key, metadata) in expected) {
+                if (key != metadata.uri || !metadata.valid() || read(context, Uri.parse(key)) != metadata)
+                    return false
+            }
+            return true
+        }
 
         suspend fun read(context: Context, uri: Uri): RepairReindexMetadata? = withContext(Dispatchers.IO) {
             try {

@@ -43,7 +43,8 @@ internal class RepairAndroidPort(
     private val reindexReviewed: RepairSnapshot? = null,
     private val renameReviewed: RepairSnapshot? = null,
     private val beforeRenameProof: (suspend () -> Boolean)? = null,
-    private val renameMetadata: RepairReindexMetadata? = null
+    private val renameMetadata: RepairReindexMetadata? = null,
+    private val renamePeers: Map<String, RepairReindexMetadata> = emptyMap()
 ) : RepairExecutionPort {
     private val id = UUID.randomUUID().toString()
     private val uri = Uri.parse(plan.before.uri)
@@ -79,8 +80,9 @@ internal class RepairAndroidPort(
                 reindexReviewed?.file == plan.before && reindexReviewed.inventory.validFor(plan.before)
              else if (plan.targetName != null) renameReviewed?.file == plan.before &&
                  renameReviewed.inventory.expectedAfter(plan) != null &&
-                 renameMetadata?.let { it.uri == plan.before.uri && it.valid() &&
-                     it.values[MediaStore.MediaColumns.DISPLAY_NAME] == plan.before.name } == true
+                 renameMetadata?.matchesFile(plan.before) == true &&
+                 renamePeers.size <= 127 && plan.before.uri !in renamePeers &&
+                 renameReviewed.inventory.protectedPeers.all { (key, file) -> renamePeers[key]?.matchesFile(file) == true }
              else writeMtime != null) &&
             !dao.hasDateRefreshConflict(plan.before.uri, plan.before.rowId, plan.before.volume)
 
@@ -100,7 +102,8 @@ internal class RepairAndroidPort(
         val before = snapshot() ?: return false
         if (before.file != plan.before || before.inventory.expectedAfter(plan) == null ||
             (plan.targetName != null && (before != renameReviewed ||
-                RepairReindexMetadata.read(context, uri) != renameMetadata)) ||
+                RepairReindexMetadata.read(context, uri) != renameMetadata ||
+                !RepairReindexMetadata.stillExact(context, renamePeers))) ||
             (plan.providerReindex && before != reindexReviewed) ||
             !initialReviewCurrent() || !authorized()) return false
         val now = System.currentTimeMillis()
@@ -120,7 +123,8 @@ internal class RepairAndroidPort(
                 (from == "PREPARED" && !initialReviewCurrent()))) return false
         if (to == "UNCHANGED" && (from != "PREPARED" ||
                 attemptedStages.isNotEmpty() || snapshot() != preparedSnapshot ||
-                (plan.targetName != null && RepairReindexMetadata.read(context, uri) != renameMetadata))) return false
+                (plan.targetName != null && (RepairReindexMetadata.read(context, uri) != renameMetadata ||
+                    !RepairReindexMetadata.stillExact(context, renamePeers))))) return false
         if (from in setOf("TOUCH_INTENT", "FIRST_SCAN_INTENT", "RESTORE_INTENT",
                 "RESTORE_SCAN_INTENT", "RENAME_INTENT", "REINDEX_INTENT") &&
             to != "UNRESOLVED" && from !in returnedStages) return false
@@ -129,7 +133,7 @@ internal class RepairAndroidPort(
             val metadata = returnedRenameMetadata ?: return false
             if (from != "RENAME_INTENT" || RepairReindexMetadata.read(context, uri) != metadata ||
                 snapshot() != returned || RepairReindexMetadata.read(context, uri) != metadata ||
-                !authorized()) return false
+                !RepairReindexMetadata.stillExact(context, renamePeers) || !authorized()) return false
         }
         var generation: Long? = null
         if (plan.providerReindex && (to == "REINDEX_RETURNED" || to == "VERIFIED")) {
@@ -181,6 +185,7 @@ internal class RepairAndroidPort(
             val finalInventory = current.inventory.expectedAfter(plan) ?: return@withContext false
             val metadata = renameMetadata ?: return@withContext false
             if (current != renameReviewed || !initialReviewCurrent() || !authorized() ||
+                !RepairReindexMetadata.stillExact(context, renamePeers) ||
                 RepairReindexMetadata.read(context, uri) != metadata ||
                 !initialReviewCurrent() || !authorized() || !beginAttempt(stage)) return@withContext false
             // Only DISPLAY_NAME of the exact approved row; never a direct
@@ -190,11 +195,14 @@ internal class RepairAndroidPort(
             }, null, null)
             val immediate = snapshot()
             val immediateMetadata = RepairReindexMetadata.read(context, uri)
+            val immediatePeersExact = RepairReindexMetadata.stillExact(context, renamePeers)
             delay(1_500)
             val settled = snapshot()
             val settledMetadata = RepairReindexMetadata.read(context, uri)
             if (count != 1 || immediate == null || immediate != settled ||
                 immediateMetadata == null || immediateMetadata != settledMetadata ||
+                !immediateMetadata.matchesFile(immediate.file) || !immediatePeersExact ||
+                !RepairReindexMetadata.stillExact(context, renamePeers) ||
                 !metadata.matchesRename(immediateMetadata, expected.name, name) ||
                 immediate.inventory != finalInventory ||
                 observeRepair(plan, immediate.file, scannerMayBeOutstanding = false) !=
@@ -208,13 +216,14 @@ internal class RepairAndroidPort(
     /** Only this live port's exact observed successful return plus its own
      * durable terminal journal can extend an approved batch. Not a replay or
      * current-provider proof; the batch caller independently re-reads state. */
-    suspend fun verifiedRenameReturn(): RepairSnapshot? {
+    suspend fun verifiedRenameReturn(): Pair<RepairSnapshot, RepairReindexMetadata>? {
         if (plan.targetName == null || "RENAME_INTENT" !in returnedStages) return null
         val returned = returnedRename ?: return null
         val metadata = returnedRenameMetadata ?: return null
-        if (RepairReindexMetadata.read(context, uri) != metadata) return null
+        if (RepairReindexMetadata.read(context, uri) != metadata ||
+            !RepairReindexMetadata.stillExact(context, renamePeers)) return null
         val entry = dao.repairJournalFor(id) ?: return null
-        return returned.takeIf { entry.stage == "VERIFIED" && entry.plan() == plan &&
+        return (returned to metadata).takeIf { entry.stage == "VERIFIED" && entry.plan() == plan &&
             entry.reindexEvidenceFingerprint == null && entry.reindexReturnedGeneration == null }
     }
 
