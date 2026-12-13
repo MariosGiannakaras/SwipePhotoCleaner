@@ -704,6 +704,14 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             assertEquals(target, review.plan.targetCaptureMs)
             assertEquals(before, review.snapshot)
             assertEquals(metadata.getValue(selected), requireNotNull(review.reindexMetadata).values)
+            assertTrue(requireNotNull(review.reindexMetadata).matchesFile(before.file))
+            val differentZone = if (zone == ZoneId.of("UTC")) ZoneId.of("Europe/Athens") else ZoneId.of("UTC")
+            assertNull(coordinator.request(review.copy(dateZone = differentZone)) { true })
+            val inconsistentMetadata = requireNotNull(review.reindexMetadata).copy(
+                values = review.reindexMetadata.values +
+                    (MediaStore.MediaColumns.SIZE to (before.file.size + 1).toString()))
+            assertFalse(review.copy(reindexMetadata = inconsistentMetadata).valid())
+            assertNull(coordinator.request(review.copy(reindexMetadata = inconsistentMetadata)) { true })
             assertNull(RepairConsentCoordinator(context, dao).request(review) { true })
             assertNull(coordinator.request(review) { false })
             val invalidMetadata = requireNotNull(review.reindexMetadata).copy(

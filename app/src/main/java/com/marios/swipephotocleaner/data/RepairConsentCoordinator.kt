@@ -40,7 +40,7 @@ internal data class RepairReview(
         snapshot.file.matchesReviewed(photo) && snapshot.inventory.expectedAfter(plan) != null &&
         ((plan.targetName == null) == (dateZone != null)) &&
         (if (plan.providerReindex) reindexMetadata?.let {
-            it.uri == plan.before.uri && it.valid() &&
+            it.matchesFile(plan.before) &&
                 reindexEvidenceFingerprint(plan, snapshot.inventory, it.values) != null
         } == true else reindexMetadata == null) &&
         (if (plan.targetName != null) renameMetadata?.matchesFile(plan.before) == true &&
@@ -225,17 +225,24 @@ internal class RepairConsentCoordinator(
     private suspend fun isReviewCurrent(stillReviewed: () -> Boolean): Boolean =
         withContext(Dispatchers.Main.immediate) { stillReviewed() }
 
+    // Date interpretation depends on the reviewed device time zone. A system
+    // change while the native consent dialog is open invalidates the review;
+    // check again at the adapter's last pre-write boundary on Main.
+    private fun currentSingleReview(review: RepairReview, stillReviewed: () -> Boolean): Boolean =
+        (review.dateZone == null || review.dateZone == ZoneId.systemDefault()) && stillReviewed()
+
     /** Caller must have explicitly confirmed this exact review. Reserve before
      * returning the OS request, never authorize from the request itself. */
     suspend fun request(review: RepairReview, stillReviewed: () -> Boolean): RepairConsentRequest? =
         MediaBatchRuntime.queueLock.withLock {
+            val current = { currentSingleReview(review, stillReviewed) }
             if (pending != null || pendingBurst != null || (review.plan.providerReindex && !providerReindexEnabled) ||
                 (review.dateZone != null && !review.plan.providerReindex && timestampWriter == null) ||
-                !isReviewCurrent(stillReviewed)) return@withLock null
+                !isReviewCurrent(current)) return@withLock null
             val owner = MediaBatchRuntime.reserveIndexRefresh() ?: return@withLock null
             try {
                 if (!MediaBatchRuntime.ownsIndexReservation(owner) ||
-                    !freshReview(review) || !isReviewCurrent(stillReviewed)) return@withLock null
+                    !freshReview(review) || !isReviewCurrent(current)) return@withLock null
                 val intent = MediaStore.createWriteRequest(context.contentResolver, listOf(review.photo.uri))
                 RepairConsentRequest(intent, owner, review).also { pending = it }
             } finally {
@@ -380,14 +387,15 @@ internal class RepairConsentCoordinator(
             if (pending !== request) return@withLock RepairExecutionResult.REFUSED
             pending = null
             val review = request.review
+            val current = { currentSingleReview(review, stillReviewed) }
             var result = RepairExecutionResult.REFUSED
             try {
-                if (resultCode != Activity.RESULT_OK || !isReviewCurrent(stillReviewed) ||
+                if (resultCode != Activity.RESULT_OK || !isReviewCurrent(current) ||
                     !MediaBatchRuntime.ownsIndexReservation(request.owner) ||
                     !hasWriteGrant(review) || !freshReview(review) ||
-                    !isReviewCurrent(stillReviewed) || !hasWriteGrant(review)) return@withLock result
+                    !isReviewCurrent(current) || !hasWriteGrant(review)) return@withLock result
                 val port = RepairAndroidPort(context, dao, request.owner, review.plan,
-                    consentLive = { hasWriteGrant(review) }, reviewStillCurrent = stillReviewed,
+                    consentLive = { hasWriteGrant(review) }, reviewStillCurrent = current,
                     writeMtime = timestampWriter,
                     reindexMetadata = review.reindexMetadata.takeIf { providerReindexEnabled },
                     reindexReviewed = review.snapshot.takeIf { review.plan.providerReindex },

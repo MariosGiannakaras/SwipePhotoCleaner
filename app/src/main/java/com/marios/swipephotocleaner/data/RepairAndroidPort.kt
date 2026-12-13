@@ -60,7 +60,7 @@ internal class RepairAndroidPort(
     private var returnedRenameMetadata: RepairReindexMetadata? = null
     private var returnedReindex: RepairSnapshot? = null
     private val reindexFingerprint = reindexReviewed?.let { reviewed ->
-        reindexMetadata?.takeIf { it.uri == plan.before.uri && it.valid() }?.let { metadata ->
+        reindexMetadata?.takeIf { it.matchesFile(plan.before) }?.let { metadata ->
             if (reviewed.file == plan.before)
                 reindexEvidenceFingerprint(plan, reviewed.inventory, metadata.values) else null
         }
@@ -76,7 +76,7 @@ internal class RepairAndroidPort(
             mediaReadAccess(context, MediaKind.PHOTO) == MediaAccess.FULL &&
             context.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED &&
-            (if (plan.providerReindex) reindexFingerprint != null && reindexMetadata?.let { it.uri == plan.before.uri && it.valid() } == true &&
+            (if (plan.providerReindex) reindexFingerprint != null && reindexMetadata?.matchesFile(plan.before) == true &&
                 reindexReviewed?.file == plan.before && reindexReviewed.inventory.validFor(plan.before)
              else if (plan.targetName != null) renameReviewed?.file == plan.before &&
                  renameReviewed.inventory.expectedAfter(plan) != null &&
@@ -91,7 +91,8 @@ internal class RepairAndroidPort(
             RepairReindexMetadata.read(context, uri) != reindexMetadata)) return null
         val observed = inventory.snapshot(uri, plan.before, protectBurstPeers = plan.targetName != null)
             ?: return null
-        if (plan.providerReindex && RepairReindexMetadata.read(context, uri) != reindexMetadata) return null
+        if (plan.providerReindex && (reindexMetadata?.matchesFile(observed.file) != true ||
+            RepairReindexMetadata.read(context, uri) != reindexMetadata)) return null
         return observed
     }
 
@@ -330,7 +331,8 @@ internal suspend fun reconcileReturnedReindex(context: Context, dao: OrganizerDa
             if (!ready()) return null
             val metadata = RepairReindexMetadata.read(context, uri) ?: return null
             val snapshot = reader.snapshot(uri, plan.before) ?: return null
-            if (RepairReindexMetadata.read(context, uri) != metadata || !ready() ||
+            if (!metadata.matchesFile(snapshot.file) ||
+                RepairReindexMetadata.read(context, uri) != metadata || !ready() ||
                 !matchesReturnedReindex(plan, entry.reindexEvidenceFingerprint, entry.reindexReturnedGeneration,
                     snapshot, metadata.values, scannerMayBeOutstanding = MediaBatchRuntime.indexCompletionPending.value))
                 return null
