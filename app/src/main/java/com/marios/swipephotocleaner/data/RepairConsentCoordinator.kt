@@ -82,7 +82,14 @@ internal enum class RepairBurstStop {
 }
 
 /** A null result means NOT_RUN, never success or an inferred rollback. */
-internal data class RepairBurstReceipt(val photoUri: String, val result: RepairExecutionResult?)
+internal data class RepairBurstReceipt(val photoUri: String, val result: RepairExecutionResult?) {
+    /** A terminal journal is necessary but not sufficient for a batch receipt.
+     * Remain unresolved until independent post-item proof succeeds. */
+    suspend fun verifyTerminal(proof: suspend () -> Boolean): RepairBurstReceipt {
+        check(result == RepairExecutionResult.UNRESOLVED)
+        return if (proof()) copy(result = RepairExecutionResult.VERIFIED) else this
+    }
+}
 
 internal data class RepairBurstBatchResult(val receipts: List<RepairBurstReceipt>, val stop: RepairBurstStop) {
     val allVerified: Boolean get() = stop == RepairBurstStop.COMPLETE && receipts.isNotEmpty() &&
@@ -323,22 +330,26 @@ internal class RepairConsentCoordinator(
                     renamePeers = expectedMetadata - photo.uri.toString(),
                     otherRenameFilesExact = { otherTrackedExact(state, step.reviewed) })
                 val executed = executeRepairPlan(step.plan, step.reviewed, port)
-                receipts[index] = RepairBurstReceipt(photo.uri.toString(), executed)
-                activeIndex = null
                 if (executed != RepairExecutionResult.VERIFIED) {
+                    receipts[index] = RepairBurstReceipt(photo.uri.toString(), executed)
+                    activeIndex = null
                     stop = RepairBurstStop.ITEM_STOPPED
                     return@withLock result()
                 }
-                val returned = port.verifiedRenameReturn()
-                if (returned == null) {
-                    stop = RepairBurstStop.EVIDENCE_CHANGED
-                    return@withLock result()
+                // A durable per-item terminal is not yet a verified batch
+                // receipt. Keep the active item unresolved through readback,
+                // including exceptions/cancellation, and never retry it.
+                receipts[index] = RepairBurstReceipt(photo.uri.toString(), RepairExecutionResult.UNRESOLVED)
+                receipts[index] = receipts[index].verifyTerminal {
+                    val returned = port.verifiedRenameReturn() ?: return@verifyTerminal false
+                    completed += returned.first
+                    expectedMetadata[photo.uri.toString()] = returned.second
+                    val after = review.batch.stateAfter(completed) ?: return@verifyTerminal false
+                    liveBatchSnapshot(after, returned.first, step.plan.before) &&
+                        RepairReindexMetadata.stillExact(context, expectedMetadata)
                 }
-                completed += returned.first
-                expectedMetadata[photo.uri.toString()] = returned.second
-                val after = review.batch.stateAfter(completed)
-                if (after == null || !liveBatchSnapshot(after, returned.first, step.plan.before) ||
-                    !RepairReindexMetadata.stillExact(context, expectedMetadata)) {
+                activeIndex = null
+                if (receipts[index].result != RepairExecutionResult.VERIFIED) {
                     stop = RepairBurstStop.EVIDENCE_CHANGED
                     return@withLock result()
                 }

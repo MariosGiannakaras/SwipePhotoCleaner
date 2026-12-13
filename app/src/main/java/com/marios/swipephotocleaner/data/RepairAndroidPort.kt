@@ -196,6 +196,7 @@ internal class RepairAndroidPort(
             if (current != renameReviewed || !initialReviewCurrent() || !authorized() ||
                 !RepairReindexMetadata.stillExact(context, renamePeers) ||
                 RepairReindexMetadata.read(context, uri) != metadata ||
+                !outsideRenameFilesCurrent() ||
                 !initialReviewCurrent() || !authorized() || !beginAttempt(stage)) return@withContext false
             // Only DISPLAY_NAME of the exact approved row; never a direct
             // filesystem rename, replacement, copy or delete fallback.

@@ -158,6 +158,14 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
      * after the first actual terminal item. Fresh fixture per scenario.
      * No inference of external Samsung grouping. */
     suspend fun runBurstBatch() {
+        // Exercise the same receipt boundary used after a real terminal
+        // journal: absent/drifted or interrupted proof cannot claim VERIFIED.
+        val uncertain = RepairBurstReceipt("test-receipt", RepairExecutionResult.UNRESOLVED)
+        assertEquals(uncertain, uncertain.verifyTerminal { false })
+        assertEquals(uncertain.copy(result = RepairExecutionResult.VERIFIED),
+            uncertain.verifyTerminal { true })
+        assertTrue(runCatching { uncertain.verifyTerminal { error("readback interrupted") } }.isFailure)
+        assertEquals(RepairExecutionResult.UNRESOLVED, uncertain.result)
         val provider = requireNotNull(context.packageManager.resolveContentProvider(requireNotNull(fixture.authority), 0))
         assertNotEquals(Process.myUid(), provider.applicationInfo.uid)
         assertFalse(MediaStore.canManageMedia(context))
