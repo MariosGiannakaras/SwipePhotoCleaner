@@ -21,6 +21,13 @@ internal data class RepairInventory(
     fun expectedAfter(plan: RepairRecoveryPlan): RepairInventory? {
         if (!plan.valid() || !validFor(plan.before)) return null
         val target = plan.targetName ?: return this
+        val source = plan.before
+        val peerRows = indexedNames.filter { (uri, name) ->
+            uri != source.uri && BurstNames.protectedPeerName(source.name, name)
+        }
+        val peerNames = diskNames.filter { it != source.name &&
+            BurstNames.protectedPeerName(source.name, it) }.toSet()
+        if (peerRows.values.toSet() != peerNames || protectedPeers.keys != peerRows.keys) return null
         if ((diskNames + indexedNames.values).any { it.equals(target, ignoreCase = true) }) return null
         return RepairInventory(diskNames - plan.before.name + target,
             indexedNames + (plan.before.uri to target), protectedPeers)

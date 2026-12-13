@@ -16,6 +16,21 @@ object BurstNames {
     private val date = DateTimeFormatter.ofPattern("uuuuMMdd_HHmmss", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT)
     private fun validDate(value: String) = runCatching { LocalDateTime.parse(value, date) }.isSuccess
 
+    private val saved = Regex("""(.+)_saved(?:_([2-9]|[1-9][0-9]|100))?(\.[^.]+)""", RegexOption.IGNORE_CASE)
+
+    /** Protect original siblings, prior policy-renamed siblings and selected-stem
+     * collision candidates. A saved name is not proof of an original burst. */
+    internal fun protectedPeerName(original: String, candidate: String): Boolean {
+        val sequence = parse(original)?.sequence ?: return false
+        if (parse(candidate)?.sequence == sequence) return true
+        val stem = original.substringBeforeLast('.') + "_saved"
+        val extension = original.substringAfterLast('.')
+        if (candidate.startsWith(stem, ignoreCase = true) &&
+            candidate.substringAfterLast('.').equals(extension, ignoreCase = true)) return true
+        val match = saved.matchEntire(candidate) ?: return false
+        return parse(match.groupValues[1] + match.groupValues[3])?.sequence == sequence
+    }
+
     fun parse(name: String): BurstName? {
         for ((prefix, pattern) in listOf("samsung" to samsung, "huawei" to huawei)) {
             val match = pattern.matchEntire(name) ?: continue

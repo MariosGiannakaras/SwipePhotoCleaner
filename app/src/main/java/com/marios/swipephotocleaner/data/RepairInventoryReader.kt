@@ -34,13 +34,8 @@ internal class RepairInventoryReader(private val context: Context) {
             val before = names(file) ?: return@withContext null
             val peers = linkedMapOf<String, RepairFileEvidence>()
             if (protectBurstPeers) {
-                val sequence = BurstNames.parse(baseline.name)?.sequence ?: return@withContext null
-                val stem = baseline.name.substringBeforeLast('.') + "_saved"
-                val extension = baseline.name.substringAfterLast('.')
-                fun related(name: String): Boolean =
-                    BurstNames.parse(name)?.sequence == sequence ||
-                        (name.startsWith(stem, ignoreCase = true) &&
-                            name.substringAfterLast('.').equals(extension, ignoreCase = true))
+                if (BurstNames.parse(baseline.name) == null) return@withContext null
+                fun related(name: String): Boolean = BurstNames.protectedPeerName(baseline.name, name)
                 val indexedPeers = before.indexed.filter { (key, name) -> key != baseline.uri && related(name) }
                 val diskPeers = before.disk.filter { it != file.name && related(it) }.toSet()
                 if (indexedPeers.size > 64 || indexedPeers.values.toSet() != diskPeers) return@withContext null

@@ -233,4 +233,47 @@ internal suspend fun repairExecutionChecks(checkEqual: (Any?, Any?) -> Unit) {
     checkEqual(null, inventory.copy(diskNames = inventory.diskNames + target.uppercase()).expectedAfter(burst))
     checkEqual(null, inventory.copy(indexedNames = inventory.indexedNames + ("alias" to original.name)).expectedAfter(burst))
     checkEqual(null, inventory.copy(diskNames = setOf(original.name)).expectedAfter(date))
+    // Prior saved sibling frames remain protected even after they no longer
+    // parse as originals. Name resemblance alone never proves a real burst.
+    val savedSibling = "20200701_223000_003_saved_100.jpg"
+    val sameBurst = "20200701_223000_002.jpg"
+    val collision = "20200701_223000_001_saved_extra.JPG"
+    val unrelated = "20200701_223001_002_saved.jpg"
+    for (name in listOf(sameBurst, savedSibling, savedSibling.uppercase(), collision,
+        "20200701_223000_004_saved.jpg", "20200701_223000_004_saved_2.jpg",
+        "20200701_223000_004_saved_99.jpg"))
+        checkEqual(true, BurstNames.protectedPeerName(original.name, name))
+    for (name in listOf(unrelated, "20200701_223000_004_saved_01.jpg",
+        "20200701_223000_004_saved_1.jpg", "20200701_223000_004_saved_101.jpg",
+        "20200701_223000_004_saved.heic", "other.jpg"))
+        checkEqual(false, BurstNames.protectedPeerName(original.name, name))
+    checkEqual(false, BurstNames.protectedPeerName("other.jpg", sameBurst))
+    checkEqual(null, BurstNames.parse(savedSibling))
+    fun peerEvidence(id: Long, name: String) = original.copy(
+        uri = "content://media/external_primary/images/media/$id", rowId = id,
+        name = name, absolutePath = original.absolutePath.substringBeforeLast('/') + "/" + name,
+        inode = original.inode + id)
+    val protectedEvidence = listOf(peerEvidence(25, sameBurst), peerEvidence(26, savedSibling),
+        peerEvidence(27, collision))
+    val otherEvidence = peerEvidence(28, unrelated)
+    val allEvidence = listOf(original) + protectedEvidence + otherEvidence
+    val protectedInventory = RepairInventory(allEvidence.map { it.name }.toSet(),
+        allEvidence.associate { it.uri to it.name }, protectedEvidence.associateBy { it.uri })
+    val expectedRename = requireNotNull(protectedInventory.expectedAfter(burst))
+    checkEqual(protectedInventory.protectedPeers, expectedRename.protectedPeers)
+    checkEqual(protectedInventory.diskNames - original.name + target, expectedRename.diskNames)
+    checkEqual(protectedInventory.indexedNames + (original.uri to target), expectedRename.indexedNames)
+    for (peer in protectedEvidence) {
+        checkEqual(null, protectedInventory.copy(protectedPeers =
+            protectedInventory.protectedPeers - peer.uri).expectedAfter(burst))
+        checkEqual(null, protectedInventory.copy(indexedNames = protectedInventory.indexedNames - peer.uri,
+            protectedPeers = protectedInventory.protectedPeers - peer.uri).expectedAfter(burst))
+    }
+    checkEqual(null, protectedInventory.copy(protectedPeers = protectedInventory.protectedPeers +
+        (otherEvidence.uri to otherEvidence)).expectedAfter(burst))
+    checkEqual(null, protectedInventory.copy(diskNames = protectedInventory.diskNames +
+        "20200701_223000_007_saved_2.jpg").expectedAfter(burst))
+    checkEqual(null, protectedInventory.copy(diskNames = protectedInventory.diskNames +
+        target.uppercase()).expectedAfter(burst))
+    checkEqual(protectedInventory, protectedInventory.expectedAfter(date))
 }
