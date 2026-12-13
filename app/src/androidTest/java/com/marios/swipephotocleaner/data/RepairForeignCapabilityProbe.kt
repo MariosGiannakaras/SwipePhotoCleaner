@@ -287,7 +287,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     val firstAfter = requireNotNull(inventoryReader.snapshot(first.uri, before.getValue(first.uri), true))
                     assertEquals(expectedNames, firstAfter.inventory.indexedNames)
                     assertEquals(expectedDisk, firstAfter.inventory.diskNames)
-                    assertEquals(before.getValue(collision.uri), firstAfter.inventory.protectedPeers[collision.uri])
+                    assertEquals(before.getValue(collision.uri), firstAfter.inventory.protectedPeers.getValue(collision.uri.toString()))
                     assertEquals(scenario != "all", expectedNames.values.any { BurstNames.parse(it) != null })
                     assertFalse(dao.hasUnresolvedRepairJournal())
                     val ids = db.openHelper.readableDatabase.query("SELECT operationId FROM repair_journal").use { cursor ->

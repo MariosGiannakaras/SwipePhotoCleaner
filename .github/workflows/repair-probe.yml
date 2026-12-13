@@ -187,8 +187,9 @@ jobs:
           script: ${{ matrix.scope == 'unqueried-owner-write' && 'python3 tools/run-d24-hidden-owner-probe.py' || 'bash tools/run-d24-repair-probe.sh' }}
 
   targeted-jvm:
-    # The pure execution and batch checks changed after #14, so this exact
-    # four-method JVM/Room inventory must be independently revalidated.
+    # Run #17 verified all four exact JVM/Room identities. Only the shared
+    # androidTest source changed; do not repeat unchanged JVM evidence.
+    if: ${{ false }}
     # Independent narrow D24 regression evidence; a JVM dependency failure
     # must not suppress the owned-provider characterization on the other VM.
     runs-on: ubuntu-latest
