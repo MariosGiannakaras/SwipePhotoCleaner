@@ -302,4 +302,104 @@ internal suspend fun repairExecutionChecks(checkEqual: (Any?, Any?) -> Unit) {
     checkEqual(null, protectedInventory.copy(diskNames = protectedInventory.diskNames +
         target.uppercase()).expectedAfter(burst))
     checkEqual(protectedInventory, protectedInventory.expectedAfter(date))
+    repairBurstBatchChecks(checkEqual)
+}
+
+private fun repairBurstBatchChecks(checkEqual: (Any?, Any?) -> Unit) {
+    fun frame(id: Long, name: String, folder: String = "Pictures/Fixture/") =
+        RepairFileEvidence("content://media/external_primary/images/media/$id", id,
+            "external_primary", folder, name, "/storage/emulated/0/$folder$name", "image/jpeg",
+            "version", 12, 14, 1797092526000, 1625178600125, 1797092526000,
+            921, 43, 106562 + id, 1797092526032, "a".repeat(64))
+    val one = frame(24, "20200701_223000_001.jpg")
+    val two = frame(25, "20200701_223000_002.jpg")
+    val three = frame(26, "20200701_223000_003.jpg")
+    val prior = frame(27, "20200701_223000_004_saved_2.jpg")
+    val collision = frame(28, "20200701_223000_001_saved.jpg")
+    val other = frame(29, "20200701_223001_001.jpg")
+    val files = listOf(one, two, three, prior, collision, other)
+    fun step(source: RepairFileEvidence, all: List<RepairFileEvidence> = files): RepairBurstStep {
+        val disk = all.map { it.name }.toSet()
+        val indexed = all.associate { it.uri to it.name }
+        val peers = all.filter { it.uri != source.uri &&
+            BurstNames.protectedPeerName(source.name, it.name) }.associateBy { it.uri }
+        val inventory = RepairInventory(disk, indexed, peers)
+        val plan = RepairRecoveryPlan(source,
+            targetName = requireNotNull(RepairMutationPolicy.ungroupName(source.name, disk)))
+        return RepairBurstStep(plan, RepairSnapshot(source, inventory))
+    }
+    fun returned(step: RepairBurstStep): RepairSnapshot {
+        val b = step.plan.before
+        val target = requireNotNull(step.plan.targetName)
+        return RepairSnapshot(b.copy(name = target,
+            absolutePath = b.absolutePath.substringBeforeLast('/') + "/" + target,
+            generation = b.generation + 1), requireNotNull(step.reviewed.inventory.expectedAfter(step.plan)))
+    }
+    val first = step(one)
+    val second = step(two)
+    val third = step(three)
+    checkEqual("20200701_223000_001_saved_2.jpg", first.plan.targetName)
+    val all = requireNotNull(RepairBurstBatch.create(listOf(first, second, third)))
+    val initial = requireNotNull(all.stateAfter(emptyList()))
+    checkEqual(first, initial.next)
+    checkEqual(setOf(one.uri, two.uri, three.uri, prior.uri, collision.uri), initial.trackedFiles.keys)
+    val afterFirst = returned(first)
+    val next = requireNotNull(requireNotNull(all.stateAfter(listOf(afterFirst))).next)
+    checkEqual(second.plan, next.plan)
+    checkEqual(afterFirst.file, next.reviewed.inventory.protectedPeers[one.uri])
+    checkEqual(prior, next.reviewed.inventory.protectedPeers[prior.uri])
+    val afterSecond = returned(next)
+    val last = requireNotNull(requireNotNull(all.stateAfter(listOf(afterFirst, afterSecond))).next)
+    checkEqual(third.plan, last.plan)
+    checkEqual(afterFirst.file, last.reviewed.inventory.protectedPeers[one.uri])
+    checkEqual(afterSecond.file, last.reviewed.inventory.protectedPeers[two.uri])
+    checkEqual(false, last.reviewed.inventory.protectedPeers.values.any { BurstNames.parse(it.name) != null })
+    val afterThird = returned(last)
+    val done = requireNotNull(all.stateAfter(listOf(afterFirst, afterSecond, afterThird)))
+    checkEqual(null, done.next)
+    checkEqual(files.size, done.indexedNames.size)
+    checkEqual(files.size, done.diskNames.size)
+    checkEqual(prior, done.trackedFiles[prior.uri])
+    checkEqual(collision, done.trackedFiles[collision.uri])
+    checkEqual(other.name, done.indexedNames[other.uri])
+    checkEqual(null, all.stateAfter(listOf(afterSecond)))
+    checkEqual(null, all.stateAfter(listOf(afterFirst, afterSecond, afterThird, afterThird)))
+    for (changed in listOf(afterFirst.file.copy(sha256 = "b".repeat(64)),
+        afterFirst.file.copy(mtimeMs = one.mtimeMs + 1),
+        afterFirst.file.copy(captureMs = one.captureMs!! + 1),
+        afterFirst.file.copy(inode = one.inode + 1),
+        afterFirst.file.copy(generation = one.generation - 1))) {
+        checkEqual(null, all.stateAfter(listOf(afterFirst.copy(file = changed))))
+    }
+    checkEqual(null, all.stateAfter(listOf(afterFirst.copy(inventory = afterFirst.inventory.copy(
+        protectedPeers = afterFirst.inventory.protectedPeers - two.uri)))))
+    checkEqual(null, all.stateAfter(listOf(afterFirst.copy(inventory = afterFirst.inventory.copy(
+        diskNames = afterFirst.inventory.diskNames + "unexpected.jpg")))))
+    val subset = requireNotNull(RepairBurstBatch.create(listOf(first, third)))
+    val subsetLast = requireNotNull(requireNotNull(subset.stateAfter(listOf(afterFirst))).next)
+    checkEqual(third.plan, subsetLast.plan)
+    checkEqual(two, subsetLast.reviewed.inventory.protectedPeers[two.uri])
+    val subsetDone = requireNotNull(subset.stateAfter(listOf(afterFirst, returned(subsetLast))))
+    checkEqual(null, subsetDone.next)
+    checkEqual(two, subsetDone.trackedFiles[two.uri])
+    checkEqual(two.name, subsetDone.indexedNames[two.uri])
+    val single = requireNotNull(RepairBurstBatch.create(listOf(first)))
+    checkEqual(null, requireNotNull(single.stateAfter(listOf(afterFirst))).next)
+    checkEqual(null, RepairBurstBatch.create(emptyList()))
+    checkEqual(null, RepairBurstBatch.create(listOf(first, first)))
+    checkEqual(null, RepairBurstBatch.create(listOf(first, step(other))))
+    checkEqual(null, RepairBurstBatch.create(listOf(first, second.copy(reviewed =
+        second.reviewed.copy(inventory = second.reviewed.inventory.copy(diskNames =
+            second.reviewed.inventory.diskNames + "unexpected.jpg"))))))
+    checkEqual(null, RepairBurstBatch.create(listOf(first, second.copy(reviewed =
+        second.reviewed.copy(inventory = second.reviewed.inventory.copy(protectedPeers =
+            second.reviewed.inventory.protectedPeers + (one.uri to one.copy(sha256 = "b".repeat(64)))))))))
+    checkEqual(null, RepairBurstBatch.create(listOf(first.copy(plan =
+        first.plan.copy(targetName = "20200701_223000_001_saved_3.jpg")))))
+    val onlyLast = listOf(three, prior, collision, other)
+    checkEqual(null, RepairBurstBatch.create(listOf(step(three, onlyLast))))
+    val duplicate = frame(30, "20200701_223000_002.JPG")
+    checkEqual(null, RepairBurstBatch.create(listOf(step(one, files + duplicate))))
+    val differentFolder = frame(30, "20200701_223000_005.jpg", "Pictures/Other/")
+    checkEqual(null, RepairBurstBatch.create(listOf(step(one, files + differentFolder))))
 }
