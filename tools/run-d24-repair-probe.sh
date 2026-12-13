@@ -6,7 +6,7 @@ test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
 adb shell getprop ro.build.fingerprint
 app=com.marios.swipephotocleaner
 scope="${SPC_D24_SCOPE:-owned}"
-[[ "$scope" == owned || "$scope" == foreign || "$scope" == burst-batch || "$scope" == reindex || "$scope" == reindex-journal || "$scope" == reindex-recovery || "$scope" == reindex-recovery-restart ]]
+[[ "$scope" == owned || "$scope" == foreign || "$scope" == burst-batch || "$scope" == reindex || "$scope" == reindex-journal || "$scope" == reindex-recovery || "$scope" == reindex-recovery-restart || "$scope" == reindex-kill ]]
 klass="$app.data.MediaPerformanceDeviceTest"
 method=boundedProviderScanThumbnailAndVerifiedMoveCosts
 installed="$(adb shell pm list packages "$app" | tr -d '\r')"
@@ -87,6 +87,16 @@ MARKERS
     else
       exit 1
     fi
+    test "$observed" = "$expected"
+    test "$(grep '^INSTRUMENTATION_STATUS_CODE:' "$report")" = $'INSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS_CODE: 0'
+  elif [[ "$scope" == reindex-kill ]]; then
+    test "$mode" = reindex-kill-resume
+    observed="$(sed -nE 's@^I/SPC_D24_FOREIGN\( *[0-9]+\): (FOREIGN_.*)$@\1@p' "$trace")"
+    first="$(printf '%s\n' "$observed" | head -n 1)"
+    [[ "$first" =~ ^FOREIGN_KILL_FENCED\ old_pid=([1-9][0-9]*)\ new_pid=([1-9][0-9]*)\ stage=REINDEX_INTENT\ exact=true\ grants_absent=true\ journal_retained=true\ replay_refused=true$ ]]
+    test "${BASH_REMATCH[1]}" = "$kill_pid"
+    test "${BASH_REMATCH[2]}" != "$kill_pid"
+    expected="$first"$'\n''FOREIGN_KILL_PROBE safety_fence=true recovery_verified=false external_samsung=NOT_RUN'
     test "$observed" = "$expected"
     test "$(grep '^INSTRUMENTATION_STATUS_CODE:' "$report")" = $'INSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS_CODE: 0'
   elif [[ "$scope" == burst-batch ]]; then
@@ -216,6 +226,66 @@ if [[ "$scope" == reindex-recovery || "$scope" == reindex-recovery-restart ]]; t
   set -e
   echo "D24_RECOVERY_DIAGNOSTIC_RESULTS scope=$scope start_exit=$start_status resume_exit=$resume_status external_samsung=NOT_RUN"
   test "$resume_status" = 0
+  exit
+fi
+# Interrupt a live process after actual provider return but before durable
+# RETURNED. Synthetic fixture only; normal start success is forbidden.
+if [[ "$scope" == reindex-kill ]]; then
+  boot_before="$(adb shell cat /proc/sys/kernel/random/boot_id | tr -d '\r')"
+  [[ "$boot_before" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]]
+  adb logcat -c
+  timeout --signal=TERM --kill-after=20s 8m adb shell am instrument -w -r \
+    -e class "$klass#$method" -e spcRepairProbeOnly foreign-reindex-kill-start \
+    "$app.test/androidx.test.runner.AndroidJUnitRunner" >"$report" 2>&1 &
+  instrument_pid=$!
+  trap 'kill "$instrument_pid" 2>/dev/null || true; cleanup' EXIT
+  kill_pid=""
+  deadline=$((SECONDS + 420))
+  while (( SECONDS < deadline )); do
+    kill -0 "$instrument_pid" 2>/dev/null || break
+    adb logcat -d -v brief -s SPC_D24_FOREIGN:I >"$trace"
+    observed="$(sed -nE 's@^I/SPC_D24_FOREIGN\( *[0-9]+\): (FOREIGN_.*)$@\1@p' "$trace")"
+    ready="$(printf '%s\n' "$observed" | tail -n 1)"
+    if [[ "$ready" =~ ^FOREIGN_KILL_READY\ stage=REINDEX_INTENT\ writes=1\ exact=true\ pid=([1-9][0-9]*)$ ]]; then
+      kill_pid="${BASH_REMATCH[1]}"
+      break
+    fi
+    sleep 1
+  done
+  test -n "$kill_pid"
+  expected="$(cat <<'MARKERS'
+FOREIGN_ANDROID_CONSENT approve=false result=0
+FOREIGN_RECOVERY_DENIAL unchanged=true no_journal=true
+FOREIGN_ANDROID_CONSENT approve=true result=-1
+MARKERS
+)"
+  test "$observed" = "$expected"$'\n'"$ready"
+  test "$(adb shell pidof "$app" | tr -d '\r')" = "$kill_pid"
+  kill -0 "$instrument_pid"
+  adb shell am force-stop "$app"
+  set +e
+  wait "$instrument_pid"
+  instrument_status=$?
+  remaining="$(adb shell pidof "$app" | tr -d '\r')"
+  pid_status=$?
+  set -e
+  trap cleanup EXIT
+  cat "$report"
+  test "$instrument_status" != 124
+  test "$instrument_status" != 137
+  test "$pid_status" = 1
+  test -z "$remaining"
+  test "$(adb shell cat /proc/sys/kernel/random/boot_id | tr -d '\r')" = "$boot_before"
+  tr -d '\r' <"$report" >"$trace"
+  test "$(grep -Fxc "INSTRUMENTATION_STATUS: class=$klass" "$trace")" = 1
+  test "$(grep -Fxc "INSTRUMENTATION_STATUS: test=$method" "$trace")" = 1
+  test "$(grep -Fxc 'INSTRUMENTATION_STATUS_CODE: 1' "$trace")" = 1
+  ! grep -Fxq 'OK (1 test)' "$trace"
+  ! grep -Fxq 'INSTRUMENTATION_STATUS_CODE: 0' "$trace"
+  ! grep -Fxq 'INSTRUMENTATION_CODE: -1' "$trace"
+  echo "D24_KILL_START live_pid=$kill_pid app_stopped=true same_boot=true actual_write_returned=true"
+  run_probe reindex-kill-resume FOREIGN_KILL_PROBE
+  echo 'D24_KILL_DIAGNOSTIC_RESULTS safety_fence=true recovery_verified=false external_samsung=NOT_RUN'
   exit
 fi
 # One batch invocation covers independent subset/all/partial-stop fixtures.

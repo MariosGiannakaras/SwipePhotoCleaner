@@ -54,7 +54,7 @@ class MediaPerformanceDeviceTest {
         )
         val probeMode = InstrumentationRegistry.getArguments().getString("spcRepairProbeOnly")
         if (probeMode != null) {
-            require(probeMode in setOf("date", "burst", "foreign-date", "foreign-burst", "foreign-burst-batch", "foreign-reindex", "foreign-reindex-journal", "foreign-reindex-recovery-start", "foreign-reindex-recovery-resume", "foreign-reindex-recovery-restart", "foreign-reindex-unqueried-owner"))
+            require(probeMode in setOf("date", "burst", "foreign-date", "foreign-burst", "foreign-burst-batch", "foreign-reindex", "foreign-reindex-journal", "foreign-reindex-recovery-start", "foreign-reindex-kill-start", "foreign-reindex-kill-resume", "foreign-reindex-recovery-resume", "foreign-reindex-recovery-restart", "foreign-reindex-unqueried-owner"))
             if (probeMode == "foreign-reindex-unqueried-owner") {
                 val args = InstrumentationRegistry.getArguments()
                 RepairForeignCapabilityProbe(context).characterizeUnqueriedOwner(
@@ -63,6 +63,10 @@ class MediaPerformanceDeviceTest {
                     requireNotNull(args.getString("spcHiddenFolder")))
             } else if (probeMode == "foreign-burst-batch")
                 RepairForeignCapabilityProbe(context).runBurstBatch()
+            else if (probeMode == "foreign-reindex-kill-start")
+                RepairForeignCapabilityProbe(context).runReindex(journaled = true, recoverReturned = true, killInFlight = true)
+            else if (probeMode == "foreign-reindex-kill-resume")
+                RepairForeignCapabilityProbe(context).resumeKilledReindex()
             else if (probeMode == "foreign-reindex-recovery-start")
                 RepairForeignCapabilityProbe(context).runReindex(journaled = true, recoverReturned = true)
             else if (probeMode == "foreign-reindex-recovery-resume")
