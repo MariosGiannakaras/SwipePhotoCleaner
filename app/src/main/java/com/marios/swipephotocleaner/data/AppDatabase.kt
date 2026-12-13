@@ -206,8 +206,13 @@ interface OrganizerDao {
         val current = repairJournalFor(operationId) ?: return false
         if (current.stage != expectedStage || updatedAtMs < current.updatedAtMs ||
             !current.permitsTransition(nextStage, returnedGeneration)) return false
-        if (expectedStage == "REINDEX_RETURNED" && nextStage == "VERIFIED" &&
-            hasDateRefreshConflict(current.photoUri, current.sourceRowId, current.volume)) return false
+        // Enforce the single-attempt fence and local-state invariant inside
+        // the transaction at every forward step, not only reindex completion.
+        // Closing an unstarted record or retaining uncertainty makes no new
+        // provider claim and must remain possible for conservative recovery.
+        if (nextStage != "UNCHANGED" && nextStage != "UNRESOLVED" &&
+            (unresolvedRepairJournals() != listOf(current) ||
+                hasDateRefreshConflict(current.photoUri, current.sourceRowId, current.volume))) return false
         return compareAndSetRepairStage(operationId, expectedStage, current.updatedAtMs,
             nextStage, updatedAtMs, returnedGeneration ?: current.reindexReturnedGeneration) == 1
     }

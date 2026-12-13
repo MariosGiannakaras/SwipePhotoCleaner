@@ -167,12 +167,26 @@ class OrganizerDaoRobolectricTest {
         assertNull(dao.activeEventFor(unrelatedUri))
         assertFalse(dao.advanceRepairJournal(initial.operationId, "PREPARED", "VERIFIED", 2))
         assertFalse(dao.advanceRepairJournal(initial.operationId, "PREPARED", "RENAME_INTENT", 2))
+        // Low-level writes simulate a stale/concurrent or legacy local state;
+        // the journal transaction itself must refuse each forward boundary.
+        val rogue = initial.copy(operationId = "unexpected-second-repair")
+        assertTrue(dao.insertRepairJournal(rogue) != -1L)
+        assertFalse(dao.advanceRepairJournal(initial.operationId, "PREPARED", "TOUCH_INTENT", 2))
+        assertEquals(initial, dao.repairJournalFor(initial.operationId))
+        db.openHelper.writableDatabase.execSQL("DELETE FROM repair_journal WHERE operationId = 'unexpected-second-repair'")
         val stages = listOf("PREPARED", "TOUCH_INTENT", "FIRST_SCAN_INTENT", "FIRST_SCAN_RETURNED",
             "RESTORE_INTENT", "RESTORE_SCAN_INTENT", "RESTORE_SCAN_RETURNED", "VERIFIED")
         for (index in 0 until stages.lastIndex) {
             val from = stages[index]
             val to = stages[index + 1]
             val now = index + 2L
+            val unchangedJournal = dao.repairJournalFor(initial.operationId)
+            val conflicting = pending(source.uri)
+            dao.savePending(conflicting)
+            assertFalse(dao.advanceRepairJournal(initial.operationId, from, to, now))
+            assertEquals(unchangedJournal, dao.repairJournalFor(initial.operationId))
+            assertEquals(conflicting, dao.pendingFor(source.uri))
+            dao.removePending(listOf(source.uri))
             assertTrue(dao.advanceRepairJournal(initial.operationId, from, to, now))
             assertFalse(dao.advanceRepairJournal(initial.operationId, from, to, now))
             val observed = requireNotNull(dao.repairJournalFor(initial.operationId))
@@ -202,6 +216,10 @@ class OrganizerDaoRobolectricTest {
         assertEquals(refresh, dao.repairJournalFor(refresh.operationId))
         assertFalse(dao.advanceRepairJournal(refresh.operationId, "PREPARED", "TOUCH_INTENT", 11))
         assertFalse(dao.advanceRepairJournal(refresh.operationId, "PREPARED", "RENAME_INTENT", 11))
+        dao.savePending(pending(source.uri))
+        assertFalse(dao.advanceRepairJournal(refresh.operationId, "PREPARED", "REINDEX_INTENT", 11))
+        assertEquals(refresh, dao.repairJournalFor(refresh.operationId))
+        dao.removePending(listOf(source.uri))
         assertTrue(dao.advanceRepairJournal(refresh.operationId, "PREPARED", "REINDEX_INTENT", 11))
         assertFalse(dao.advanceRepairJournal(refresh.operationId, "REINDEX_INTENT", "VERIFIED", 12))
         assertFalse(dao.advanceRepairJournal(refresh.operationId, "REINDEX_INTENT", "FIRST_SCAN_INTENT", 12))
@@ -211,6 +229,10 @@ class OrganizerDaoRobolectricTest {
         val intent = requireNotNull(dao.repairJournalFor(refresh.operationId))
         assertNull(intent.reindexReturnedGeneration)
         assertFalse(dao.closeObservedReturnedReindex(intent, 12))
+        dao.savePending(pending(source.uri))
+        assertFalse(dao.advanceRepairJournal(refresh.operationId, "REINDEX_INTENT", "REINDEX_RETURNED", 12, 15))
+        assertEquals(intent, dao.repairJournalFor(refresh.operationId))
+        dao.removePending(listOf(source.uri))
         assertTrue(dao.advanceRepairJournal(refresh.operationId, "REINDEX_INTENT", "REINDEX_RETURNED", 12, 15))
         assertTrue(dao.hasUnresolvedRepairJournal())
         val returned = requireNotNull(dao.repairJournalFor(refresh.operationId))
@@ -237,8 +259,20 @@ class OrganizerDaoRobolectricTest {
         assertTrue(dao.prepareRepairJournal(rename))
         assertFalse(dao.advanceRepairJournal(rename.operationId, "PREPARED", "TOUCH_INTENT", 11))
         assertFalse(dao.advanceRepairJournal(rename.operationId, "PREPARED", "RENAME_INTENT", 9))
+        dao.savePending(pending(source.uri))
+        assertFalse(dao.advanceRepairJournal(rename.operationId, "PREPARED", "RENAME_INTENT", 11))
+        assertEquals(rename, dao.repairJournalFor(rename.operationId))
+        dao.removePending(listOf(source.uri))
         assertTrue(dao.advanceRepairJournal(rename.operationId, "PREPARED", "RENAME_INTENT", 11))
+        val renameIntent = dao.repairJournalFor(rename.operationId)
+        dao.savePending(pending(source.uri))
+        assertFalse(dao.advanceRepairJournal(rename.operationId, "RENAME_INTENT", "VERIFIED", 12))
+        assertEquals(renameIntent, dao.repairJournalFor(rename.operationId))
+        // Even in conflict, retaining uncertainty must not require a grant
+        // or modify an unrelated or conflicting local decision.
         assertTrue(dao.advanceRepairJournal(rename.operationId, "RENAME_INTENT", "UNRESOLVED", 12))
+        assertNotNull(dao.pendingFor(source.uri))
+        dao.removePending(listOf(source.uri))
         assertFalse(dao.advanceRepairJournal(rename.operationId, "UNRESOLVED", "VERIFIED", 13))
         assertEquals(listOf(rename.copy(stage = "UNRESOLVED", updatedAtMs = 12)),
             dao.unresolvedRepairJournals())
