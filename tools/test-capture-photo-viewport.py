@@ -87,10 +87,20 @@ class DriverTest(unittest.TestCase):
             self.assertEqual(adb_mock.call_count, 3)
             self.assertEqual(shell_mock.call_count, 6)
 
+    def test_scope_uses_explicit_empty_selection_on_both_builds(self):
+        path = 'Pictures/ViewportPortrait/'
+        with patch.object(d, 'tap_tag') as taps, patch.object(d, 'enter_text') as search, patch.object(d, 'wait_for') as wait:
+            d.select_scope(path)
+            self.assertEqual([call.args for call in taps.call_args_list],
+                             [('sortSourceAlbums',), ('sourceAlbumNone',),
+                              ('sourceAlbum:' + d.folder_key(path),), ('applySourceAlbums', 'Apply')])
+            search.assert_called_once_with('sourceAlbumSearch', 'ViewportPortrait')
+            wait.assert_called_once()
+
     def test_package_identity_fails_on_ambiguity(self):
-        with patch.object(d, 'shell', return_value='versionCode=19 minSdk=30\nversionName=0.1.18'):
-            self.assertEqual(d.package_version(), (19, '0.1.18'))
-        with patch.object(d, 'shell', return_value='versionCode=19\nversionCode=20\nversionName=0.1.18'):
+        with patch.object(d, 'shell', return_value='versionCode=20 minSdk=30\nversionName=0.1.19'):
+            self.assertEqual(d.package_version(), (20, '0.1.19'))
+        with patch.object(d, 'shell', return_value='versionCode=20\nversionCode=21\nversionName=0.1.19'):
             with self.assertRaises(RuntimeError):
                 d.package_version()
 

@@ -240,6 +240,26 @@ class ManifestTest(unittest.TestCase):
         self.assertIn(verify_marker, verify)
         self.assertIn(verify_marker, upgrade)
         self.assertIn(f"assertEquals({code}L, context", verify)
+        # Keep the actual migration endpoint pinned to the current Room schema.
+        database = (ROOT / "app/src/main/java/com/marios/swipephotocleaner/data/AppDatabase.kt").read_text()
+        schemas = re.findall(r"^\s*version\s*=\s*(\d+)\s*,\s*$", database, re.M)
+        self.assertEqual(len(schemas), 1)
+        self.assertIn(f"assertEquals({schemas[0]}, database.openHelper.writableDatabase.version)", verify)
+        baseline_schema = re.search(r"schema=(\d+) ", stage_marker)[1]
+        self.assertIn(f"assertEquals({baseline_schema}, legacy.getVersion())", stage)
+        # The independent viewport lane must compare the same actual release,
+        # not a stale baseline with an easier viewport regression threshold.
+        screenshots = (ROOT / ".github/workflows/screenshots.yml").read_text()
+        driver = (ROOT / "tools/capture-photo-viewport.py").read_text()
+        comparator = (ROOT / "tools/verify-photo-viewport.py").read_text()
+        lane = (ROOT / "tools/run-m07-emulator-lane.sh").read_text()
+        self.assertIn(f"gh release download v{prior}", screenshots)
+        self.assertEqual(re.findall(pin, screenshots), hashes[0])
+        self.assertIn(f"BASE_SHA = '{hashes[0][0]}'", driver)
+        self.assertIn(f"spc-viewport-baseline/SwipePhotoCleaner-{prior}.apk", lane)
+        self.assertIn(f"record_version(args.baseline, {prior_code},", driver)
+        self.assertIn(f"record_version(args.candidate, {code},", driver)
+        self.assertIn(f'baseline.get("version") == {prior_code} and candidate.get("version") == {code}', comparator)
 
     def test_native_splash_targets_reuse_launcher_geometry_and_settle(self):
         res = ROOT / "app/src/main/res"

@@ -21,7 +21,7 @@ v = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(v)
 APP = v.APP
 FIXTURE = APP + '.m06fixture'
-BASE_SHA = '54cb3b61bb8683add28ca57e16a6e2cf11602bff5fec8e8c9e2aec9f7aa3d0d5'
+BASE_SHA = 'd0964a5fc5402fc86fcbcb3e33d23bed7497336630ca087333d74c1a918c4edc'
 SHAPES = ('portrait', 'landscape', 'square')
 CONFIGS = ((420, '1.0'), (480, '1.3'))
 DESTINATIONS = ('ViewportLeftDestinationWithAnIntentionallyLongName',
@@ -200,9 +200,10 @@ def folder_key(path):
     return base64.urlsafe_b64encode(f'{len(volume)}:{volume}{path}'.encode()).decode().rstrip('=')
 
 
-def select_scope(version, path):
+def select_scope(path):
     tap_tag('sortSourceAlbums')
-    tap_tag('sourceAlbumAll' if version == 19 else 'sourceAlbumNone')
+    # Both the released and candidate builds have complementary selection.
+    tap_tag('sourceAlbumNone')
     enter_text('sourceAlbumSearch', path.rstrip('/').split('/')[-1])
     tap_tag('sourceAlbum:' + folder_key(path))
     tap_tag('applySourceAlbums', 'Apply')
@@ -343,7 +344,7 @@ def record_version(apk, version, fixtures, output):
         tap(find_home_action(lambda root: tagged(root, route), route))
         select_type(media)
         photo, video = fixtures[shape]
-        select_scope(version, photo['path'])
+        select_scope(photo['path'])
         # Both package builds use the same persistent fixture UID and bytes.
         require(fixture('verifyViewport', photo['uri']) == photo, 'Photo fixture changed before capture')
         require(fixture('verifyViewport', video['uri']) == video, 'Video fixture changed before capture')
@@ -368,8 +369,8 @@ def record_version(apk, version, fixtures, output):
         (case / 'capture.json').write_text(json.dumps(meta, sort_keys=True))
         print('D23_VIEWPORT_CAPTURE ' + name + ' ' + json.dumps(v.capture_record(case), sort_keys=True), flush=True)
         emit_compact('D23_VIEWPORT_' + str(version) + '_' + name.upper().replace('.', '_').replace('-', '_'), raw, focused=True)
-        if version == 20:
-            result = v.compare(v.capture_record(output / '19' / name), v.capture_record(case))
+        if version == 21:
+            result = v.compare(v.capture_record(output / '20' / name), v.capture_record(case))
             print('D23_VIEWPORT_MATCH ' + name + ' ' + json.dumps(result, sort_keys=True), flush=True)
         back()
         wait_for(lambda root: tagged(root, 'homeList', clickable=False), 'return Home')
@@ -400,11 +401,11 @@ def main():
         fixtures[shape] = (fixture('verifyViewport', photo['uri']), fixture('verifyViewport', video['uri']))
         require(fixtures[shape][0]['sha256'] == photo['sha256'] and fixtures[shape][1]['sha256'] == video['sha256'], 'Fixture creation/readback mismatch')
     try:
-        record_version(args.baseline, 19, fixtures, args.output)
-        record_version(args.candidate, 20, fixtures, args.output)
+        record_version(args.baseline, 20, fixtures, args.output)
+        record_version(args.candidate, 21, fixtures, args.output)
         expected = {f'{d}-{f}-{int(n)}-{m}-{t}-{s}' for d, f, n, m, t, s in cases()}
         require(len(expected) == 48, 'Unexpected test matrix')
-        for version in ('19', '20'):
+        for version in ('20', '21'):
             require({p.name for p in (args.output / version).iterdir()} == expected, 'Incomplete capture matrix')
         for uri in created:
             require(fixture('cleanup', uri) == {'deleted': '1'}, 'Fixture cleanup failed')

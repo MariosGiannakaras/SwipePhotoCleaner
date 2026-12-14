@@ -8,6 +8,17 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-121 — exact #28 result and next release/baseline preflight
+
+Actual [#28](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/49348606202), exact 0aaa00979296ab93d3578c5dd73e116f5dd5ad7e: targeted JVM job 151863304861 SUCCESS; characterize job intentionally SKIPPED. Gradle BUILD SUCCESSFUL, exact report gate D24_JVM_EXACT_METHODS verified=4:
+- DateRepairTest.currentGalleryScopeAndConservativeCaptureEvidence (strict 952/32 case counts);
+- DatabaseMigrationsTest.opensRealVersionOneDatabaseWithPendingRowsViaRoomSix;
+- MediaOperationsRobolectricTest.cancelledConsentDoesNotCallExecutorAndPreservesDecision;
+- OrganizerDaoRobolectricTest.interruptedReceiptDoesNotAuthorizeOrModifyPendingRows.
+The four native #27 jobs passed on unchanged app/native source before this test-counter-only correction. No claim of full integrated/visual/external Gallery validation.
+
+Independent actionable release preparation: actual latest release metadata identifies v0.1.19, tag commit 88a1d7212913eb7a3b5207ae391e150bb753570b, APK asset 869772362, sha256:d0964a5fc5402fc86fcbcb3e33d23bed7497336630ca087333d74c1a918c4edc. Actual release AppDatabase schema15, current schema18 (15→16→17→18 migrations exist). Source still specified already-published code20/version0.1.19 and obsolete v0.1.18 baseline, and signed upgrade verification asserted schema16. Update next candidate code21/v0.1.20 and actual released baseline code20/v0.1.19 with pinned SHA across app, workflows, signer, upgrade driver, exact instrumentation markers and host mocks; verify target Room schema18, preserve legacy schema15 and all prior synthetic row/media/hash/ABI assertions. Update viewport driver/comparator, workflow/download/hash, runner and tests to exact 20→21; both versions have complementary picker, so both explicitly select None before exact folder; preserve all 48 matched configurations, 96 native captures, no regression threshold change. Extend existing manifest host pin consistency check for Room schema and independent viewport chain; add host selector regression. No actual APK read/download, signing, install, upgrade, Android/visual or host test execution in this checkpoint; static source anchors and exact public release metadata verified, direct git ls-remote failed DNS and no Gradle/adb in current runtime. Do not advance release or CI branches. Production capability remains gated and external Samsung/positive remount open.
+
 ## D24-120 — reconcile #27 exact results and repair stale aggregate assertion inventory
 
 Actual [#27](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/49344202576), exact c9ad744186067eb9fa2d732dcdb26162e151d78e, terminal FAILURE; all four native jobs SUCCESS, targeted JVM FAILURE. Actual log evidence:
