@@ -1375,7 +1375,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         activityScope: CoroutineScope, stillOnRoute: () -> Boolean,
         requestConsent: suspend (PendingIntent) -> Int) {
         val context = getApplication<Application>()
-        fun live() = repairAccessCurrent() && stillOnRoute()
+        // Observe access continuity even when the current grant is denied.
+        fun live() = stillOnRoute() && repairAccessCurrent()
         fun current() = live() && review.valid() &&
             review.photos.all { isGalleryPhotoCurrent(it, revision) }
         activityScope.launch(Dispatchers.Main.immediate) {
@@ -1445,8 +1446,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             report("Photo repair requires a live Activity confirmation.")
             return
         }
-        fun liveAccess(): Boolean = repairAccessCurrent() &&
-            ZoneId.systemDefault() == approval.scan.zone && stillOnRoute()
+        fun liveAccess(): Boolean = stillOnRoute() && repairAccessCurrent() &&
+            ZoneId.systemDefault() == approval.scan.zone
         fun reviewCurrent(): Boolean = liveAccess() &&
             dateRepairSession.scan.result === approval.scan && dateRepairSession.approval() == approval &&
             approval.rows.all { isGalleryPhotoCurrent(it.photo, revision) }

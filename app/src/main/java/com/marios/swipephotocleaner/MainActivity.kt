@@ -363,12 +363,21 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     // This token belongs to the retained ViewModel, not an Activity-local
     // counter that can collide with an old full-access snapshot on recreation.
     var permissionRefresh by remember(vm) { mutableIntStateOf(vm.nextPermissionRevision()) }
+    fun currentRepairReadAccess(): Boolean =
+        mediaReadAccess(context, MediaKind.PHOTO) == MediaAccess.FULL &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_MEDIA_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+    // Unlike the gallery revision, a normal resume with unchanged access
+    // must not invalidate an outstanding native repair confirmation.
+    val repairVisitFence = remember { RepairVisitFence(currentRepairReadAccess()) }
     fun renewPermissionRevision() {
+        repairVisitFence.observeReadAccess(currentRepairReadAccess())
         val revision = vm.nextPermissionRevision()
         vm.invalidatePhotos(revision)
         permissionRefresh = revision
     }
     fun refreshGalleryForUser() {
+        repairVisitFence.observeReadAccess(currentRepairReadAccess())
         val revision = vm.nextPermissionRevision()
         vm.markUserRefresh(revision)
         vm.invalidatePhotos(revision)
@@ -565,8 +574,14 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     var route by rememberSaveable { mutableStateOf("home") }
     // A native result belongs to this Activity and this route visit only.
     val repairRegistry = LocalActivityResultRegistryOwner.current?.activityResultRegistry
-    var dateRepairRouteEpoch by remember { mutableLongStateOf(0L) }
-    var burstRepairRouteEpoch by remember { mutableLongStateOf(0L) }
+    fun navigateTo(next: String) {
+        repairVisitFence.onRouteChange(route, next)
+        route = next
+    }
+    fun repairVisitCurrent(expectedRoute: String, visit: Any?): Boolean {
+        repairVisitFence.observeReadAccess(currentRepairReadAccess())
+        return route == expectedRoute && repairVisitFence.matches(visit)
+    }
     val routeEntrance = rememberRouteEntrance(route)
     // Save once per Activity state, not per route or gallery revision.
     var homeEntrancePlayed by rememberSaveable { mutableStateOf(false) }
@@ -716,7 +731,6 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     val pair = pairs.firstOrNull { it.id == pairId }
     val knownPaths = photos.map { it.path }.distinct()
     fun openReview(path: String?, isTrash: Boolean) {
-        if (route == "sort") burstRepairRouteEpoch++
         reviewReturnRoute = if (route == "sort" || route == "compare") route else "home"
         val sameQueue = reviewOpened && reviewPath == path && reviewTrash == isTrash
         reviewOpened = true
@@ -730,7 +744,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
             reviewScroll = 0
             reviewScrollOffset = 0
         }
-        route = "review"
+        navigateTo("review")
     }
     fun openHomePending(target: String) {
         openReview(null, false)
@@ -748,12 +762,12 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
         editorStateHolder.removeState(PAIR_EDITOR_DRAFT_KEY)
         editorGateExit = null
         pairId = id
-        route = "editor"
+        navigateTo("editor")
     }
     fun closeEditorToHome() {
         editorStateHolder.removeState(PAIR_EDITOR_DRAFT_KEY)
         editorGateExit = null
-        route = "home"
+        navigateTo("home")
     }
     fun back() {
         if (route == "editor") {
@@ -767,21 +781,17 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
             (if (duplicateEntry) duplicateSession else compareSession).cancelIncomplete()
         }
         if (route == "sort") {
-            burstRepairRouteEpoch++
             sortSimilarityRoute.cancelIncomplete()
         }
-        // Leaving Date Repair invalidates an in-flight consent/remaining
-        // repair steps even if the user re-enters before a callback returns.
-        if (route == "dateRepair") dateRepairRouteEpoch++
         // Home retains read-only scans/drafts; current gallery revalidates them.
         // Leaving for Home is not an explicit Clear group / Clear picks.
         // The scope key and exact current identity checks determine whether
         // the saved selection/group is reusable when re-entering.
-        route = when (route) {
+        navigateTo(when (route) {
             "preview" -> "review"
             "review" -> reviewReturnRoute
             else -> "home"
-        }
+        })
     }
     // A cancelled system gesture never changes routes or saves a decision.
     // Root Home is left to the system's own predictive-back animation.
@@ -816,7 +826,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                         canManagePending = route != "editor" || !pairSaving,
                         onManagePending = {
                             if (route == "editor") editorGateExit = "metadata"
-                            else { metadataMode = true; route = "home" }
+                            else { metadataMode = true; navigateTo("home") }
                         }
                     )
                 } else if (!roomReady) {
@@ -848,15 +858,15 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 pairs, pending, photos,
                                 onCreate = { enterEditor(-1L) },
                                 onEdit = ::enterEditor,
-                                onSort = { pairId = it ?: -1; route = "sort" },
+                                onSort = { pairId = it ?: -1; navigateTo("sort") },
                                 onReview = ::openReview,
                                 onReviewAll = { openHomePending("all") },
                                 onReviewMoves = { openHomePending("folder") },
                                 onReorder = vm::reorderPairs,
-                                onSettings = { route = "settings" },
-                                onCompare = { duplicateEntry = false; route = "compare" },
-                                onDuplicates = { duplicateEntry = true; route = "compare"; requestOperationNotifications() },
-                                onDateRepair = { route = "dateRepair" },
+                                onSettings = { navigateTo("settings") },
+                                onCompare = { duplicateEntry = false; navigateTo("compare") },
+                                onDuplicates = { duplicateEntry = true; navigateTo("compare"); requestOperationNotifications() },
+                                onDateRepair = { navigateTo("dateRepair") },
                                 progressKeys = progressKeys.orEmpty().toSet(),
                                 batchReceipt = batchReceipt?.takeIf {
                                     it.status != "completed" || it.verified != it.total
@@ -932,11 +942,12 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     repairEnabled = repairRegistry != null && repairUiCapability(context),
                                     onRefreshIndex = { approval ->
                                         val registry = repairRegistry
-                                        val epoch = dateRepairRouteEpoch
+                                        repairVisitFence.observeReadAccess(currentRepairReadAccess())
+                                        val visit = repairVisitFence.capture()
                                         if (registry == null) vm.report("Android photo repair confirmation is unavailable.")
                                         else vm.refreshSelectedDates(approval, permissionRefresh, consentScope,
                                             stillOnRoute = {
-                                                route == "dateRepair" && dateRepairRouteEpoch == epoch &&
+                                                repairVisitCurrent("dateRepair", visit) &&
                                                     lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
                                                     approvedUris.isEmpty() && preparingConsent.isEmpty()
                                             },
@@ -1031,12 +1042,13 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     similarityRoute = sortSimilarityRoute,
                                     onUngroupBurst = if (repairRegistry != null && repairUiCapability(context)) {
                                         { review, baseMode, reviewedScope ->
-                                            val epoch = burstRepairRouteEpoch
+                                            repairVisitFence.observeReadAccess(currentRepairReadAccess())
+                                            val visit = repairVisitFence.capture()
                                             val reviewedPair = pairId
                                             val reviewedScopeRevision = vm.scopeRevision.value
                                             vm.ungroupSelectedBurst(review, permissionRefresh, consentScope,
                                                 stillOnRoute = {
-                                                    route == "sort" && burstRepairRouteEpoch == epoch &&
+                                                    repairVisitCurrent("sort", visit) &&
                                                         pairId == reviewedPair &&
                                                         vm.scopeRevision.value == reviewedScopeRevision &&
                                                         baseMode !in vm.scopeSavingModes.value &&
@@ -1115,7 +1127,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     previewIndex = filteredReview.indexOfFirst { it.photoUri == uri }.coerceAtLeast(0)
                                     reviewScroll = scroll
                                     reviewScrollOffset = offset
-                                    route = "preview"
+                                    navigateTo("preview")
                                 },
                                 onChangeDestination = { rows, path ->
                                     val uris = rows.map { it.photoUri }.toSet()

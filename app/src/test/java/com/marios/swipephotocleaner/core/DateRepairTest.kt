@@ -3,6 +3,7 @@ package com.marios.swipephotocleaner.core
 import com.marios.swipephotocleaner.data.repairConsentLifecycleChecks
 import com.marios.swipephotocleaner.data.repairBurstOutcomeChecks
 import com.marios.swipephotocleaner.data.repairDateBatchOutcomeChecks
+import com.marios.swipephotocleaner.ui.repairVisitFenceChecks
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.*
@@ -16,6 +17,7 @@ class DateRepairTest {
             assertEquals(8, repairConsentLifecycleChecks())
             assertEquals(944, repairBurstOutcomeChecks())
             assertEquals(20, repairDateBatchOutcomeChecks())
+            assertEquals(13, repairVisitFenceChecks())
         }
 
         assertEquals(97_125L, RepairMutationPolicy.temporaryScanMtime(100_125L, 98_000L, 200_000L))
