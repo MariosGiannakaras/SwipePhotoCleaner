@@ -82,7 +82,8 @@ internal fun DateRepairScreen(
     isCurrent: (GalleryPhoto) -> Boolean, onRetry: () -> Unit, onClose: () -> Unit,
     onNotifications: () -> Unit, operationBusy: Boolean, indexCompletionPending: Boolean,
     onOriginalAccess: () -> Unit, onManageAccess: () -> Unit,
-    onRefreshIndex: (DateRefreshApproval) -> Unit, repairEnabled: Boolean = false
+    onRefreshIndex: (DateRefreshApproval) -> Unit, repairEnabled: Boolean = false,
+    physicalRepairBlocked: Boolean = false
 ) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val foreground = lifecycle.isAtLeast(Lifecycle.State.STARTED)
@@ -154,7 +155,8 @@ internal fun DateRepairScreen(
     val resultsListState = session.resultListState
     var previewTarget by remember(result) { mutableStateOf<DateRepairRow?>(null) }
     var manualTarget by remember(result) { mutableStateOf<DateRepairRow?>(null) }
-    var reviewOpen by remember(result, selected, manualDays) { mutableStateOf(false) }
+    // An observed fence transition retires the old confirmation.
+    var reviewOpen by remember(result, selected, manualDays, physicalRepairBlocked) { mutableStateOf(false) }
     val rows = remember(result, category, selected, manualDays, session.after, zone) {
         val visible = result?.rows.orEmpty().filter { category == DateRows.ALL || it.group() == category }
         if (!session.after) visible.sortedWith(compareByDescending<DateRepairRow> { it.effectiveMs ?: 0L }
@@ -396,7 +398,7 @@ internal fun DateRepairScreen(
         val candidates = if (repairEnabled)
             reviewed.filter { it.photo !in manualDays && it.canRefreshIndex() } else emptyList()
         val exact = reviewed.size == selected.size
-        val approval = if (repairEnabled)
+        val approval = if (repairEnabled && !physicalRepairBlocked)
             session.approval()?.takeIf { exact && it.rows == candidates && foreground } else null
         val candidatePhotos = candidates.mapTo(HashSet()) { it.photo }
         AlertDialog(onDismissRequest = { reviewOpen = false },
@@ -409,6 +411,9 @@ internal fun DateRepairScreen(
                         "${candidates.size} index refresh ${if (candidates.size == 1) "candidate" else "candidates"} · " +
                         "${reviewed.size - candidates.size} preview only" else "$countLabel · preview only",
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("dateRepairReviewImpact"))
+                    if (repairEnabled && physicalRepairBlocked) Text(
+                        "File changes paused. Verify the previous photo repair from Home.",
+                        modifier = Modifier.testTag("dateRepairRecoveryBlocked"), style = MaterialTheme.typography.bodySmall)
                     if (approval != null) Text("Android will ask permission for the listed refresh candidates only. Saved sorting decisions are protected.",
                         style = MaterialTheme.typography.bodySmall)
                 }
@@ -417,7 +422,7 @@ internal fun DateRepairScreen(
                 LazyColumn(Modifier.heightIn(max = 300.dp).testTag("dateRepairReviewList"),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     item {
-                        Text(if (candidates.isEmpty()) "Preview only. No file or indexed date will be changed."
+                        Text(if (candidates.isEmpty() || physicalRepairBlocked) "Preview only. No file or indexed date will be changed."
                             else "Refresh asks Android to re-read existing original EXIF. Only supported primary-volume JPEGs with exact evidence can proceed. Original bytes and filesystem timestamps are not edited.",
                             style = MaterialTheme.typography.bodySmall)
                     }
@@ -452,6 +457,7 @@ internal fun DateRepairScreen(
                             Text("${row.photo.name} · ${day ?: "Unknown"}", style = MaterialTheme.typography.bodySmall)
                             Text("${row.photo.volume} · ${row.photo.path}" +
                                 when {
+                                    row.photo in candidatePhotos && physicalRepairBlocked -> " · Refresh paused"
                                     row.photo in candidatePhotos -> " · Request index refresh"
                                     repairEnabled && row.indexProtected -> " · Preview only (saved sorting state)"
                                     else -> " · Preview only"

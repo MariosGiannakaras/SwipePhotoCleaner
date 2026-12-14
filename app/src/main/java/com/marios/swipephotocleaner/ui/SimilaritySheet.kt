@@ -447,6 +447,9 @@ internal fun SimilaritySheet(
             if (kind == SimilarityKind.BURST) {
                 Text("Recognized burst sequences in accessible, included sources · no image analysis.",
                     style = MaterialTheme.typography.bodySmall)
+                if (burstUngroup?.physicalRepairBlocked == true)
+                    Text("File changes paused. Verify the previous photo repair from Home.",
+                        modifier = Modifier.testTag("burstUngroupRecoveryBlocked"), style = MaterialTheme.typography.bodySmall)
                 if (burstUngroup != null && !originalAccess && photoAccess == MediaAccess.FULL)
                     TextButton(onClick = { requestOriginal.launch(Manifest.permission.ACCESS_MEDIA_LOCATION) }) {
                         Text("Allow original access for rename verification")

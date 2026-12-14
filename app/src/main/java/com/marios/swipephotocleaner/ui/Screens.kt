@@ -1098,7 +1098,8 @@ internal fun SortDeckScreen(
     localReviews: List<DecisionEvent> = emptyList(),
     undoEvents: List<DecisionEvent> = emptyList(),
     processedEvents: List<DecisionEvent> = emptyList(),
-    onUngroupBurst: ((com.marios.swipephotocleaner.data.RepairBurstBatchReview, String, SortScope) -> Unit)? = null
+    onUngroupBurst: ((com.marios.swipephotocleaner.data.RepairBurstBatchReview, String, SortScope) -> Unit)? = null,
+    physicalRepairBlocked: Boolean = false
 ) {
     val baseMode = if (pair == null) "keep-trash" else "pair:" + pair.id
     var storedScope by remember(baseMode) { mutableStateOf(viewModel.sortScope(baseMode)) }
@@ -1987,8 +1988,9 @@ internal fun SortDeckScreen(
     }
     val burstUngroupActions = onUngroupBurst?.let { apply ->
         BurstUngroupActions(
+            physicalRepairBlocked = physicalRepairBlocked,
             canReview = { group ->
-                !isCommitting && !scopeSaving && scopeGalleryReady &&
+                !physicalRepairBlocked && !isCommitting && !scopeSaving && scopeGalleryReady &&
                     group.kind == SimilarityKind.BURST &&
                     allBursts.any { it.photos.toSet() == group.photos.toSet() } &&
                     group.photos.all { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }
@@ -1999,7 +2001,8 @@ internal fun SortDeckScreen(
             },
             preview = { selected -> viewModel.previewBurstUngroup(selected, permissionRevision) },
             apply = { review ->
-                if (!isCommitting && !scopeSaving && review.photos.all { it in similarityEligible &&
+                if (!physicalRepairBlocked && viewModel.repairRecoveryPending.value == false &&
+                    !isCommitting && !scopeSaving && review.photos.all { it in similarityEligible &&
                         viewModel.isGalleryPhotoCurrent(it, permissionRevision) }) {
                     showSimilarity = false
                     similaritySession.cancelIncomplete()

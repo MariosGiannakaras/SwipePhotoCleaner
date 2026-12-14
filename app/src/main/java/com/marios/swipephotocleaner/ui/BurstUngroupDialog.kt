@@ -28,7 +28,8 @@ internal data class BurstUngroupActions(
     val canReview: (SimilarityGroup) -> Boolean,
     val canSelect: (GalleryPhoto) -> Boolean,
     val preview: suspend (List<GalleryPhoto>) -> RepairBurstBatchReview?,
-    val apply: (RepairBurstBatchReview) -> Unit
+    val apply: (RepairBurstBatchReview) -> Unit,
+    val physicalRepairBlocked: Boolean = false
 )
 
 internal data class BurstUngroupUiItem(val name: String, val proposedName: String,

@@ -1364,7 +1364,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     /** Preview only: read exact collision-safe names, never request consent. */
     internal suspend fun previewBurstUngroup(photos: List<GalleryPhoto>, revision: Int): RepairBurstBatchReview? {
         val chosen = photos.toList()
-        fun current() = repairAccessCurrent() && !repairUiBusy && !_working.value &&
+        fun current() = repairRecoveryPending.value == false && repairAccessCurrent() && !repairUiBusy && !_working.value &&
             chosen.isNotEmpty() && chosen.all { isGalleryPhotoCurrent(it, revision) }
         if (!current()) return null
         val review = repairCoordinator.previewBurstBatch(chosen) ?: return null
@@ -1379,9 +1379,13 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         val context = getApplication<Application>()
         // Observe access continuity even when the current grant is denied.
         fun live() = stillOnRoute() && repairAccessCurrent()
-        fun current() = live() && review.valid() &&
+        fun current() = live() && repairRecoveryPending.value == false && review.valid() &&
             review.photos.all { isGalleryPhotoCurrent(it, revision) }
         activityScope.launch(Dispatchers.Main.immediate) {
+            if (repairRecoveryPending.value != false) {
+                report("Photo changes are paused until the previous repair is verified.")
+                return@launch
+            }
             if (repairUiBusy || _working.value || !current()) {
                 report("Burst selection or access changed. Review frames again.")
                 return@launch
@@ -1450,10 +1454,14 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
         fun liveAccess(): Boolean = stillOnRoute() && repairAccessCurrent() &&
             ZoneId.systemDefault() == approval.scan.zone
-        fun reviewCurrent(): Boolean = liveAccess() &&
+        fun reviewCurrent(): Boolean = liveAccess() && repairRecoveryPending.value == false &&
             dateRepairSession.scan.result === approval.scan && dateRepairSession.approval() == approval &&
             approval.rows.all { isGalleryPhotoCurrent(it.photo, revision) }
         activityScope.launch(Dispatchers.Main.immediate) {
+            if (repairRecoveryPending.value != false) {
+                report("Photo changes are paused until the previous repair is verified.")
+                return@launch
+            }
             if (repairUiBusy || _working.value || !reviewCurrent()) {
                 report("Date selection or access changed. Review the current scan again.")
                 return@launch

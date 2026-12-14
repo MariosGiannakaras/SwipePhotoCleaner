@@ -942,6 +942,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     indexCompletionPending = indexCompletionPending,
                                     onOriginalAccess = ::allowDateOriginalAccess, onManageAccess = ::openAppSettings,
                                     repairEnabled = repairRegistry != null && repairUiCapability(context),
+                                    physicalRepairBlocked = repairRecoveryPending != false,
                                     onRefreshIndex = { approval ->
                                         val registry = repairRegistry
                                         repairVisitFence.observeReadAccess(currentRepairReadAccess())
@@ -1042,6 +1043,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     onReview = ::openReview,
                                     aliases = aliases,
                                     similarityRoute = sortSimilarityRoute,
+                                    physicalRepairBlocked = repairRecoveryPending != false,
                                     onUngroupBurst = if (repairRegistry != null && repairUiCapability(context)) {
                                         { review, baseMode, reviewedScope ->
                                             repairVisitFence.observeReadAccess(currentRepairReadAccess())

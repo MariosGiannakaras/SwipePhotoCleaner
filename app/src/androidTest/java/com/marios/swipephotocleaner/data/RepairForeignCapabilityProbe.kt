@@ -660,6 +660,27 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 }
                 uiNode(device, "repairRecoveryStatus")
 
+                // Date remains readable while an unrelated repair is fenced.
+                findVisibleListNode(device, "homeList", By.res("homeDateRepair"), "Date Repair").click()
+                uiTap(device, "dateRepairStart", "Scan dates")
+                val otherDate = selected.single { it != probeUri }
+                findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSelect:$otherDate").enabled(true),
+                    "Unrelated date proposal").click()
+                findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSelect:$otherDate").checked(true),
+                    "Selected unrelated date proposal")
+                uiTap(device, "dateRepairReview", "Review selected")
+                uiNode(device, "dateRepairRecoveryBlocked")
+                assertFalse(device.hasObject(By.res("dateRepairConfirmRefresh")))
+                uiTap(device, "dateRepairCloseReview", "Close")
+                assertEquals(probeEntry, dao.repairJournalFor(probeEntry.operationId))
+                assertEquals(journalBefore + probeEntry.operationId, uiJournalIds(db))
+                assertEquals(decisions, dao.decisionSnapshot())
+                device.pressBack()
+                findVisibleListNode(device, "homeList", By.res("homeDateRepair"), "Date Repair")
+                scenario.onActivity { activity ->
+                    ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.resetScan()
+                }
+
                 // The global physical fence must be visible in actual Review,
                 // but an unrelated exact local decision must remain editable.
                 val otherUri = peers.first()
@@ -924,6 +945,35 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 device.pressBack()
                 uiNode(device, "similarityResults")
                 assertFalse(device.hasObject(By.res("burstUngroupConfirm")))
+                unchanged()
+                val blockedEntry = RepairJournalEntry.prepared("burst-ui-fence-" + java.util.UUID.randomUUID(),
+                    plan, System.currentTimeMillis()).copy(stage = "UNRESOLVED")
+                assertTrue(dao.insertRepairJournal(blockedEntry) != -1L)
+                lateinit var burstVm: OrganizerViewModel
+                scenario.onActivity { burstVm = ViewModelProvider(it)[OrganizerViewModel::class.java] }
+                try {
+                    withTimeout(30_000) { burstVm.repairRecoveryPending.first { it == true } }
+                    uiNode(device, "burstUngroupRecoveryBlocked")
+                    awaitNativeAction(device, "burstUngroupOpen:${group.id}", "Ungroup frames",
+                        enabled = false, stableForMs = 300)
+                    awaitNativeAction(device, "similarityCompare:${group.id}", "Compare A/B",
+                        enabled = true, stableForMs = 300)
+                    assertFalse(device.hasObject(By.res("burstUngroupConfirm")))
+                    assertEquals(blockedEntry, dao.repairJournalFor(blockedEntry.operationId))
+                    assertEquals(journalBefore + blockedEntry.operationId, uiJournalIds(db))
+                    assertEquals(decisions, dao.decisionSnapshot())
+                    for (uri in uris) {
+                        assertEquals(before.getValue(uri), reader.read(uri))
+                        assertEquals(metadata.getValue(uri), reindexMetadata(uri))
+                        assertFalse(granted(uri))
+                    }
+                } finally {
+                    db.withTransaction {
+                        db.openHelper.writableDatabase.execSQL("DELETE FROM repair_journal WHERE operationId = ?",
+                            arrayOf(blockedEntry.operationId))
+                    }
+                }
+                withTimeout(30_000) { burstVm.repairRecoveryPending.first { it == false } }
                 unchanged()
                 uiTap(device, "burstUngroupOpen:${group.id}", "Ungroup frames")
                 uiNode(device, "burstUngroupDialog")
