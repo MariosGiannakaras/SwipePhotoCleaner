@@ -1097,7 +1097,8 @@ internal fun SortDeckScreen(
     similarityRoute: SortSimilarityRoute = SortSimilarityRoute(),
     localReviews: List<DecisionEvent> = emptyList(),
     undoEvents: List<DecisionEvent> = emptyList(),
-    processedEvents: List<DecisionEvent> = emptyList()
+    processedEvents: List<DecisionEvent> = emptyList(),
+    onUngroupBurst: ((com.marios.swipephotocleaner.data.RepairBurstBatchReview, String, SortScope) -> Unit)? = null
 ) {
     val baseMode = if (pair == null) "keep-trash" else "pair:" + pair.id
     var storedScope by remember(baseMode) { mutableStateOf(viewModel.sortScope(baseMode)) }
@@ -1159,7 +1160,8 @@ internal fun SortDeckScreen(
     var cursorFailed by remember(modeKey) { mutableStateOf(false) }
     var cursorAttempt by remember(modeKey) { mutableIntStateOf(0) }
     var localQueued by remember(modeKey) { mutableStateOf(setOf<String>()) }
-    var isCommitting by remember(modeKey) { mutableStateOf(false) }
+    var localCommitting by remember(modeKey) { mutableStateOf(false) }
+    val isCommitting = localCommitting || viewModel.repairUiBusy
     var decisionCommit by remember(modeKey) { mutableStateOf(false) }
     // A history lookup belongs to this mounted Sort route, not a detached
     // ViewModel callback that can replace a newer filter after navigation.
@@ -1308,10 +1310,10 @@ internal fun SortDeckScreen(
     fun setScope(updated: SortScope) {
         val normalized = updated.normalized()
         if (scopeReady && normalized != scope && !isCommitting) {
-            isCommitting = true
+            localCommitting = true
             viewModel.saveSortScope(baseMode, normalized) { saved ->
                 if (saved) storedScope = normalized
-                isCommitting = false
+                localCommitting = false
             }
         }
     }
@@ -1358,11 +1360,11 @@ internal fun SortDeckScreen(
         }
         val previousAnchor = anchor
         val nextCursor = if (atEnd) SortCursor.END else item.sortKey(scope.order)
-        isCommitting = true
+        localCommitting = true
         anchor = nextCursor
         viewModel.saveProgress(modeKey, item, permissionRevision, scope.order, atEnd) { saved ->
             if (!saved) anchor = previousAnchor
-            isCommitting = false
+            localCommitting = false
         }
         return true
     }
@@ -1383,7 +1385,7 @@ internal fun SortDeckScreen(
         val members = currentBurst.ifEmpty { listOf(photo) }
         val uris = members.map { it.uri.toString() }.toSet()
         val nextCursor = next?.let { it.sortKey(scope.order) } ?: SortCursor.END
-        isCommitting = true
+        localCommitting = true
         decisionCommit = true
         localQueued = localQueued + uris
         anchor = nextCursor
@@ -1394,7 +1396,7 @@ internal fun SortDeckScreen(
                 anchor = photo.sortKey(scope.order)
             }
             decisionCommit = false
-            isCommitting = false
+            localCommitting = false
         }
         if (members.size > 1)
             viewModel.decideBurst(members, destination, pair == null, right, modeKey, nextCursor, permissionRevision, scope.order, complete)
@@ -1436,7 +1438,7 @@ internal fun SortDeckScreen(
     val similarityAvailable = sourceAvailable && (activeGroup != null || similarityOptions.size > 1 || allBursts.isNotEmpty() ||
         scoped.count { it.kind == MediaKind.PHOTO } > 1)
     fun undo(event: DecisionEvent) {
-        isCommitting = true
+        localCommitting = true
         viewModel.undoLast(event, permissionRevision) { result ->
             if (result == LocalUndoResult.RESTORED || result == LocalUndoResult.CURSOR_UNCHANGED) {
                 localQueued = localQueued - undoBatches.getValue(event.decisionBatchId ?: "single:${event.id}").map { it.photoUri }.toSet()
@@ -1444,7 +1446,7 @@ internal fun SortDeckScreen(
                     event.previousCursor()?.let { anchor = SortKey(it.anchorCaptureMs, it.anchorId, it.anchorVolume) }
                 }
             }
-            isCommitting = false
+            localCommitting = false
         }
     }
     fun deferCurrent() {
@@ -1452,7 +1454,7 @@ internal fun SortDeckScreen(
         if (isCommitting) return
         val previous = anchor
         val nextCursor = next?.let { it.sortKey(scope.order) } ?: SortCursor.END
-        isCommitting = true
+        localCommitting = true
         localQueued = localQueued + photo.uri.toString()
         anchor = nextCursor
         viewModel.defer(photo, modeKey, nextCursor, permissionRevision, scope.order) { saved ->
@@ -1460,7 +1462,7 @@ internal fun SortDeckScreen(
                 localQueued = localQueued - photo.uri.toString()
                 anchor = previous
             }
-            isCommitting = false
+            localCommitting = false
         }
     }
 
@@ -1536,10 +1538,10 @@ internal fun SortDeckScreen(
                                     SortRange.CUSTOM -> showCustomPeriod = true
                                     SortRange.SINCE_LAST -> if (!isCommitting && !scopeSaving) {
                                         val requestedScope = Triple(baseMode, storedScope, modeKey)
-                                        isCommitting = true
+                                        localCommitting = true
                                         dateReadScope.launch {
                                             val result = try { viewModel.readLastReview(baseMode) }
-                                            finally { isCommitting = false }
+                                            finally { localCommitting = false }
                                             ensureActive()
                                             if (latestDateScope != requestedScope) return@launch
                                             result.fold(
@@ -1911,7 +1913,7 @@ internal fun SortDeckScreen(
                                     style = MaterialTheme.typography.bodySmall)
                             }
                             TextButton(enabled = !isCommitting, onClick = {
-                                isCommitting = true
+                                localCommitting = true
                                 viewModel.revisit(photo, permissionRevision) { saved ->
                                     if (saved) {
                                         localQueued = localQueued - photo.uri.toString()
@@ -1920,10 +1922,10 @@ internal fun SortDeckScreen(
                                             (groupPhotos == null || photo in groupPhotos)) {
                                             viewModel.saveProgress(modeKey, photo, permissionRevision, scope.order) { positioned ->
                                                 if (positioned) anchor = photo.sortKey(scope.order)
-                                                isCommitting = false
+                                                localCommitting = false
                                             }
-                                        } else isCommitting = false
-                                    } else isCommitting = false
+                                        } else localCommitting = false
+                                    } else localCommitting = false
                                 }
                             }) { Text("Revisit") }
                         }
@@ -1949,15 +1951,15 @@ internal fun SortDeckScreen(
                             Text(photo.name, Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 2,
                                 overflow = TextOverflow.Ellipsis)
                             TextButton(enabled = !isCommitting && scopeGalleryReady, onClick = {
-                                isCommitting = true
+                                localCommitting = true
                                 viewModel.revisitProcessed(photo, baseMode, permissionRevision) { saved ->
                                     if (saved) {
                                         showProcessed = false
                                         viewModel.saveProgress(modeKey, photo, permissionRevision, scope.order) { positioned ->
                                             if (positioned) anchor = photo.sortKey(scope.order)
-                                            isCommitting = false
+                                            localCommitting = false
                                         }
-                                    } else isCommitting = false
+                                    } else localCommitting = false
                                 }
                             }) { Text("Revisit") }
                         }
@@ -1983,6 +1985,32 @@ internal fun SortDeckScreen(
             allBursts.flatMap { it.photos }.filter { it in allowed }
         }
     }
+    val burstUngroupActions = onUngroupBurst?.let { apply ->
+        BurstUngroupActions(
+            canReview = { group ->
+                !isCommitting && !scopeSaving && scopeGalleryReady &&
+                    group.kind == SimilarityKind.BURST &&
+                    allBursts.any { it.photos.toSet() == group.photos.toSet() } &&
+                    group.photos.all { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }
+            },
+            canSelect = { photo ->
+                !isCommitting && photo in similarityEligible &&
+                    viewModel.isGalleryPhotoCurrent(photo, permissionRevision)
+            },
+            preview = { selected -> viewModel.previewBurstUngroup(selected, permissionRevision) },
+            apply = { review ->
+                if (!isCommitting && !scopeSaving && review.photos.all { it in similarityEligible &&
+                        viewModel.isGalleryPhotoCurrent(it, permissionRevision) }) {
+                    showSimilarity = false
+                    similaritySession.cancelIncomplete()
+                    apply(review, baseMode, scope)
+                }
+            }
+        )
+    }
+    if (!viewModel.repairUiBusy) viewModel.burstUngroupOutcome?.let { outcome ->
+        BurstUngroupResultDialog(outcome, onClose = viewModel::dismissBurstUngroupOutcome)
+    }
     if (showSimilarity && scopeGalleryReady) SimilaritySheet(currentScanPhotos, onGroup = { group ->
         // The current filtered snapshot is authoritative. Never widen it with
         // expired results or change the ordinary chronological cursor.
@@ -1995,7 +2023,7 @@ internal fun SortDeckScreen(
         } else viewModel.report("At least two currently eligible photos are required to sort a group.")
     }, sortEligible = similarityEligible, onClose = { showSimilarity = false; similaritySession.cancelIncomplete(); similaritySession.closeComparison(); similaritySession.closePreview() },
         isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }, actions = comparisonActions, session = similaritySession, burstPhotos = scopedBurstPhotos, duplicatePhotos = duplicatePhotos,
-        onRefreshGallery = onRetryGallery)
+        onRefreshGallery = onRetryGallery, burstUngroup = burstUngroupActions)
     if (showAlbums) {
         val alternateAlbums = remember(visibleSources, remaining, scope.includeSubfolders) {
             sourceAlbums(visibleSources, remaining, !scope.includeSubfolders)

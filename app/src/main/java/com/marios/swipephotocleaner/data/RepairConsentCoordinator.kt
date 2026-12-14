@@ -413,7 +413,8 @@ internal class RepairConsentCoordinator(
      * stillReviewed binds the immutable approved selection (not the changing
      * catalog names of members this attempt already verified). */
     suspend fun completeBurstBatch(request: RepairBurstConsentRequest, resultCode: Int,
-        stillReviewed: () -> Boolean, onVerified: (RepairBurstReceipt) -> Unit = {}): RepairBurstBatchResult =
+        stillReviewed: () -> Boolean, onVerified: suspend (RepairBurstReceipt) -> Unit = {},
+        onFinished: (RepairBurstBatchResult) -> Unit = {}): RepairBurstBatchResult =
         withRepairCompletionLock(MediaBatchRuntime.queueLock, { cancelBurstBatch(request) }) withLock@ {
         val review = request.review
         val receipts = review.photos.map { RepairBurstReceipt(it.uri.toString(), null) }.toMutableList()
@@ -501,6 +502,7 @@ internal class RepairConsentCoordinator(
         } finally {
             val outcome = result()
             MediaBatchRuntime.finish(request.owner, outcome.completionMessage(), outcome.allVerified)
+            withContext(NonCancellable + Dispatchers.Main.immediate) { onFinished(outcome) }
         }
     }
 

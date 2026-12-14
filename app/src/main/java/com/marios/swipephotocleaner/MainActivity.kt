@@ -566,6 +566,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     // A native result belongs to this Activity and this route visit only.
     val repairRegistry = LocalActivityResultRegistryOwner.current?.activityResultRegistry
     var dateRepairRouteEpoch by remember { mutableLongStateOf(0L) }
+    var burstRepairRouteEpoch by remember { mutableLongStateOf(0L) }
     val routeEntrance = rememberRouteEntrance(route)
     // Save once per Activity state, not per route or gallery revision.
     var homeEntrancePlayed by rememberSaveable { mutableStateOf(false) }
@@ -715,6 +716,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     val pair = pairs.firstOrNull { it.id == pairId }
     val knownPaths = photos.map { it.path }.distinct()
     fun openReview(path: String?, isTrash: Boolean) {
+        if (route == "sort") burstRepairRouteEpoch++
         reviewReturnRoute = if (route == "sort" || route == "compare") route else "home"
         val sameQueue = reviewOpened && reviewPath == path && reviewTrash == isTrash
         reviewOpened = true
@@ -764,7 +766,10 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
         if (route == "compare") {
             (if (duplicateEntry) duplicateSession else compareSession).cancelIncomplete()
         }
-        if (route == "sort") sortSimilarityRoute.cancelIncomplete()
+        if (route == "sort") {
+            burstRepairRouteEpoch++
+            sortSimilarityRoute.cancelIncomplete()
+        }
         // Leaving Date Repair invalidates an in-flight consent/remaining
         // repair steps even if the user re-enters before a callback returns.
         if (route == "dateRepair") dateRepairRouteEpoch++
@@ -1023,7 +1028,27 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     onRequestOperationNotifications = ::requestOperationNotifications,
                                     onReview = ::openReview,
                                     aliases = aliases,
-                                    similarityRoute = sortSimilarityRoute
+                                    similarityRoute = sortSimilarityRoute,
+                                    onUngroupBurst = if (repairRegistry != null && repairUiCapability(context)) {
+                                        { review, baseMode, reviewedScope ->
+                                            val epoch = burstRepairRouteEpoch
+                                            val reviewedPair = pairId
+                                            val reviewedScopeRevision = vm.scopeRevision.value
+                                            vm.ungroupSelectedBurst(review, permissionRefresh, consentScope,
+                                                stillOnRoute = {
+                                                    route == "sort" && burstRepairRouteEpoch == epoch &&
+                                                        pairId == reviewedPair &&
+                                                        vm.scopeRevision.value == reviewedScopeRevision &&
+                                                        baseMode !in vm.scopeSavingModes.value &&
+                                                        vm.sortScope(baseMode) == reviewedScope &&
+                                                        lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
+                                                        approvedUris.isEmpty() && preparingConsent.isEmpty()
+                                                },
+                                                requestConsent = { intent ->
+                                                    awaitRepairActivityConsent(repairRegistry, lifecycle.lifecycle, intent)
+                                                })
+                                        }
+                                    } else null
                                 )
                             }
                             "review" -> ReviewScreen(

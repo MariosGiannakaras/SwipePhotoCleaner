@@ -192,7 +192,7 @@ internal fun SimilaritySheet(
     burstPhotos: List<GalleryPhoto> = photos,
     duplicatePhotos: List<GalleryPhoto> = photos,
     standalone: SimilarityKind? = null,
-    onRefreshGallery: () -> Unit
+    onRefreshGallery: () -> Unit, burstUngroup: BurstUngroupActions? = null
 ) {
     val context = LocalContext.current
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -322,6 +322,7 @@ internal fun SimilaritySheet(
     var selectedDuplicateSet by remember(duplicateResult, originalAccess) { mutableStateOf<ExactDuplicateSet?>(null) }
     var showPriority by remember(duplicateResult, originalAccess) { mutableStateOf(false) }
     var actionGroup by remember { mutableStateOf<SimilarityGroup?>(null) }
+    var ungroupTarget by remember { mutableStateOf<SimilarityGroup?>(null) }
     var preview by interaction::preview
     // Start only from a foreground, verified gallery; the retained job can
     // finish while the Activity is stopped or its gallery is being refreshed.
@@ -360,6 +361,14 @@ internal fun SimilaritySheet(
         SimilarityKind.DUPLICATE_FOLDERS -> duplicateResult != null &&
             group.photos.all { it in verifiedDuplicateMembers }
         else -> group in result?.groups.orEmpty() && group.kind in categories
+    }
+    ungroupTarget?.let { group ->
+        if (burstUngroup != null && verifiedGroup(group) && burstUngroup.canReview(group) &&
+            originalAccess && photoAccess == MediaAccess.FULL) {
+            BurstUngroupDialog(group, burstUngroup, onClose = { ungroupTarget = null })
+            return
+        }
+        LaunchedEffect(group) { ungroupTarget = null }
     }
     comparing?.let { group ->
         val anchor = group.photos.first()
@@ -438,6 +447,10 @@ internal fun SimilaritySheet(
             if (kind == SimilarityKind.BURST) {
                 Text("Recognized burst sequences in accessible, included sources · no image analysis.",
                     style = MaterialTheme.typography.bodySmall)
+                if (burstUngroup != null && !originalAccess && photoAccess == MediaAccess.FULL)
+                    TextButton(onClick = { requestOriginal.launch(Manifest.permission.ACCESS_MEDIA_LOCATION) }) {
+                        Text("Allow original access for rename verification")
+                    }
             } else if (kind == SimilarityKind.DUPLICATE_FOLDERS) {
                 // Independent byte scan, deliberately no image model.
             } else if (failed) {
@@ -674,6 +687,14 @@ internal fun SimilaritySheet(
                                         enabled = group.kind != SimilarityKind.BURST || group.photos.all { it in photos },
                                         onClick = { actionGroup = group },
                                         modifier = Modifier.weight(1f)) { Text("Actions") }
+                                    if (group.kind == SimilarityKind.BURST && burstUngroup != null)
+                                        FilledTonalButton(enabled = foreground && originalAccess &&
+                                            photoAccess == MediaAccess.FULL && burstUngroup.canReview(group) &&
+                                            group.photos.any(burstUngroup.canSelect),
+                                            onClick = { ungroupTarget = group },
+                                            modifier = Modifier.testTag("burstUngroupOpen:${group.id}")) {
+                                            Text("Ungroup frames")
+                                        }
                                     if (onGroup != null) FilledTonalButton(
                                         enabled = eligibleCount >= 2,
                                         onClick = { onGroup(group) },

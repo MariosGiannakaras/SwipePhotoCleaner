@@ -57,6 +57,11 @@ import com.marios.swipephotocleaner.data.MediaBatchRuntime
 import com.marios.swipephotocleaner.data.RepairConsentCoordinator
 import com.marios.swipephotocleaner.data.RepairDateConsentRequest
 import com.marios.swipephotocleaner.data.RepairDateBatchResult
+import com.marios.swipephotocleaner.data.RepairBurstBatchReview
+import com.marios.swipephotocleaner.data.RepairBurstConsentRequest
+import com.marios.swipephotocleaner.data.RepairBurstBatchResult
+import com.marios.swipephotocleaner.data.RepairBurstReceipt
+import com.marios.swipephotocleaner.data.RepairBurstStop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -133,6 +138,10 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     private val repairCoordinator = RepairConsentCoordinator(application, dao, providerReindexEnabled = true)
     internal var repairUiBusy by mutableStateOf(false)
         private set
+    internal var burstUngroupOutcome by mutableStateOf<BurstUngroupUiOutcome?>(null)
+        private set
+
+    internal fun dismissBurstUngroupOutcome() { burstUngroupOutcome = null }
     // Only the non-authoritative UI scope lives in preferences. Queue, Keep,
     // and all progress/Undo transactions continue to use Room.
     private val scopes = application.getSharedPreferences("sort_scopes", android.content.Context.MODE_PRIVATE)
@@ -1315,6 +1324,87 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         // Its media revision withdraws any pre-operation snapshot immediately.
     }
 
+    private fun repairAccessCurrent(): Boolean {
+        val context = getApplication<Application>()
+        return repairUiCapability(context) &&
+            context.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            mediaReadAccess(context, MediaKind.PHOTO) == MediaAccess.FULL &&
+            _storageFaults.value.isEmpty() && !_reviewEditing.value && !_pairSaving.value &&
+            MediaBatchRuntime.awaitingConsent.value.isEmpty()
+    }
+
+    /** Preview only: read exact collision-safe names, never request consent. */
+    internal suspend fun previewBurstUngroup(photos: List<GalleryPhoto>, revision: Int): RepairBurstBatchReview? {
+        val chosen = photos.toList()
+        fun current() = repairAccessCurrent() && !repairUiBusy && !_working.value &&
+            chosen.isNotEmpty() && chosen.all { isGalleryPhotoCurrent(it, revision) }
+        if (!current()) return null
+        val review = repairCoordinator.previewBurstBatch(chosen) ?: return null
+        return review.takeIf { current() && it.photos == chosen && it.valid() }
+    }
+
+    /** Exact confirmed filename review. As with Date, the Activity owns
+     * request/result and cancellation, not a persisted ViewModel job. */
+    internal fun ungroupSelectedBurst(review: RepairBurstBatchReview, revision: Int,
+        activityScope: CoroutineScope, stillOnRoute: () -> Boolean,
+        requestConsent: suspend (PendingIntent) -> Int) {
+        val context = getApplication<Application>()
+        fun live() = repairAccessCurrent() && stillOnRoute()
+        fun current() = live() && review.valid() &&
+            review.photos.all { isGalleryPhotoCurrent(it, revision) }
+        activityScope.launch(Dispatchers.Main.immediate) {
+            if (repairUiBusy || _working.value || !current()) {
+                report("Burst selection or access changed. Review frames again.")
+                return@launch
+            }
+            repairUiBusy = true
+            burstUngroupOutcome = null
+            var request: RepairBurstConsentRequest? = null
+            var outcome: RepairBurstBatchResult? = null
+            try {
+                val prepared = repairCoordinator.requestBurstBatch(review, ::current)
+                if (prepared == null) {
+                    report("Burst evidence changed. No rename requested; review again.")
+                    return@launch
+                }
+                request = prepared
+                if (!current()) return@launch
+                currentCoroutineContext().ensureActive()
+                val code = requestConsent(prepared.intent)
+                var checked = 0
+                outcome = notifiedOperation(context, "Renaming selected burst frames",
+                    { result: RepairBurstBatchResult -> result.completionMessage() }) { notice ->
+                    repairCoordinator.completeBurstBatch(prepared, code, stillReviewed = ::live,
+                        onVerified = {
+                            checked++
+                            notice.progress("Verifying renamed frames", checked, review.photos.size)
+                        }, onFinished = { outcome = it })
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                report("Burst rename stopped. Review the current gallery and any unresolved recovery record.")
+            } finally {
+                withContext(NonCancellable + Dispatchers.Main.immediate) {
+                    try {
+                        request?.let { repairCoordinator.cancelBurstBatch(it) }
+                    } finally {
+                        // Only the coordinator can report a started write.
+                        // A request cancelled before completion is not attempted.
+                        val final = outcome ?: request?.let {
+                            RepairBurstBatchResult(review.photos.map { photo ->
+                                RepairBurstReceipt(photo.uri.toString(), null)
+                            }, RepairBurstStop.REFUSED)
+                        }
+                        if (final != null) burstUngroupOutcome = BurstUngroupUiOutcome.from(review, final)
+                        repairUiBusy = false
+                    }
+                }
+            }
+        }
+    }
+
     /** Activity-scoped diagnostic UI integration. The old scanner-only path
      * is no longer reachable from the screen. Missing capability/launcher
      * refuses before touching any session or provider. */
@@ -1330,12 +1420,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             report("Photo repair requires a live Activity confirmation.")
             return
         }
-        fun liveAccess(): Boolean = repairUiCapability(context) &&
-            context.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED &&
-            mediaReadAccess(context, MediaKind.PHOTO) == MediaAccess.FULL &&
-            _storageFaults.value.isEmpty() && !_reviewEditing.value && !_pairSaving.value &&
-            MediaBatchRuntime.awaitingConsent.value.isEmpty() &&
+        fun liveAccess(): Boolean = repairAccessCurrent() &&
             ZoneId.systemDefault() == approval.scan.zone && stillOnRoute()
         fun reviewCurrent(): Boolean = liveAccess() &&
             dateRepairSession.scan.result === approval.scan && dateRepairSession.approval() == approval &&
