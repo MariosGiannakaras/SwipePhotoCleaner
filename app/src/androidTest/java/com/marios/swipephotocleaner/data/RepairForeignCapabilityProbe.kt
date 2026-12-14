@@ -729,6 +729,47 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             }
             assertTrue(selected.all(::granted))
             assertTrue(peers.none(::granted))
+
+            // A successful repair consumes the old approval, not merely its
+            // dialog. Re-scan through the real screen using fresh catalog
+            // identities; repaired and already-correct peers must now agree.
+            uiTap(device, "dateRepairReturnToScan", "Back to scan")
+            uiTap(device, "dateRepairStart", "Scan dates")
+            uiNode(device, "dateRepairResults")
+            lateinit var rescanned: DateRepairScan
+            scenario.onActivity { activity ->
+                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                rescanned = requireNotNull(session.scan.result)
+                assertEquals(uris.toSet(), rescanned.rows.map { it.photo.uri }.toSet())
+                assertEquals(uris.size, rescanned.rows.size)
+                assertTrue(rescanned.rows.all {
+                    it.photo.captureMs == target && it.status == DateMetadataStatus.READ &&
+                        it.assessment?.category == com.marios.swipephotocleaner.core.DateRepairCategory.UNCHANGED
+                })
+                assertTrue(session.selected.isEmpty())
+                assertTrue(session.manualDays.isEmpty())
+                assertNull(session.approval())
+                assertNull(session.refreshOutcome)
+            }
+            awaitNativeAction(device, "dateRepairReview", "Review selected", enabled = false, stableForMs = 300)
+            // Independent Compare navigation must not resurrect a consumed
+            // repair or discard the fresh read-only Date snapshot.
+            device.pressBack()
+            findVisibleListNode(device, "homeList", By.res("homeCompare"), "Home Compare photos").click()
+            uiNode(device, "galleryCompare")
+            device.pressBack()
+            findVisibleListNode(device, "homeList", By.res("homeDateRepair"), "Date Repair").click()
+            uiNode(device, "dateRepairResults")
+            scenario.onActivity { activity ->
+                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                assertTrue(rescanned === session.scan.result)
+                assertTrue(session.selected.isEmpty())
+                assertNull(session.approval())
+                assertNull(session.refreshOutcome)
+            }
+            assertFalse(device.hasObject(By.res("dateRepairConfirmRefresh")))
+            assertEquals(decisions, dao.decisionSnapshot())
+            assertEquals(2, (uiJournalIds(db) - journalBefore).size)
         }
         for (uri in uris) {
             val actual = requireNotNull(reader.snapshot(uri))
@@ -852,6 +893,19 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 }
                 assertTrue(granted(selected.uri))
                 assertTrue((uris - selected.uri).none(::granted))
+
+                // Re-enter the actual Sort similarity workflow on a fresh
+                // catalog. The selected frame is no longer a burst filename;
+                // the one remaining ordinal must not form a phantom group.
+                uiTap(device, "burstUngroupDone", "Done")
+                uiTap(device, "sortSimilarPhotos", "Find similar")
+                uiTap(device, "similarityCategory:BURST", "Burst shots (0)")
+                requireNotNull(device.wait(Until.findObject(By.text(
+                    "No recognized burst sequences found.")), 30_000))
+                assertFalse(device.hasObject(By.res("similarityGroup:${group.id}")))
+                assertFalse(device.hasObject(By.res("burstUngroupOpen:${group.id}")))
+                assertEquals(decisions, dao.decisionSnapshot())
+                assertEquals(1, (uiJournalIds(db) - journalBefore).size)
             }
             for (uri in uris) {
                 val actual = requireNotNull(reader.read(uri))
