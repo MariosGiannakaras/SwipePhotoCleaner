@@ -69,7 +69,7 @@ internal fun BurstUngroupDialog(group: SimilarityGroup, actions: BurstUngroupAct
         modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("burstUngroupDialog"),
         title = { Text(if (prepared == null) "Select frames to ungroup" else "Review filename changes") },
         text = {
-            LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyColumn(Modifier.heightIn(max = 360.dp).testTag("burstUngroupList"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {
                     Text("Only selected frames will be renamed in their current folder. Original bytes and dates must stay unchanged. No photos will be deleted. External Gallery grouping is not yet verified.",
                         style = MaterialTheme.typography.bodySmall)
@@ -160,5 +160,6 @@ internal fun BurstUngroupResultDialog(outcome: BurstUngroupUiOutcome, onClose: (
                     }
                 }
             }
-        }, confirmButton = { TextButton(onClick = onClose) { Text("Done") } })
+        }, confirmButton = { TextButton(onClick = onClose,
+            modifier = Modifier.testTag("burstUngroupDone")) { Text("Done") } })
 }

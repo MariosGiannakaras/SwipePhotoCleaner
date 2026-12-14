@@ -13,6 +13,11 @@ import android.provider.MediaStore
 import android.util.Log
 import androidx.room.Room
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.ViewModelProvider
+import com.marios.swipephotocleaner.MainActivity
+import com.marios.swipephotocleaner.ui.OrganizerViewModel
+import com.marios.swipephotocleaner.ui.repairUiCapability
+import com.marios.swipephotocleaner.core.SortScope
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -346,6 +351,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null)).getInt("deleted"))
             Log.i(TAG, "FOREIGN_DATE_BATCH_CLEANUP scenario=$scenario count=4")
         }
+        verifyDateRepairMainActivity()
         Log.i(TAG, "FOREIGN_DATE_BATCH_PROBE all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN")
     }
 
@@ -559,7 +565,286 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 }
             }
         }
+        verifyBurstRepairMainActivity()
         Log.i(TAG, "FOREIGN_BURST_BATCH_PROBE subset=true all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN")
+    }
+
+    /** Observe actual MainActivity navigation, exact UI decisions and native
+     * consent. These run only on the opt-in debug disposable emulator.
+     * The separate coordinator probes above still own partial-stop evidence. */
+    private suspend fun verifyDateRepairMainActivity() {
+        assertTrue("Date UI probe requires opt-in owner capability", repairUiCapability(context))
+        val pairs = List(2) {
+            val result = requireNotNull(resolver.call(fixture, "createRepairFixtures", "reindex", null))
+            requireNotNull(result.getStringArrayList("uris")).map(Uri::parse).also { assertEquals(2, it.size) }
+        }
+        val uris = pairs.flatten()
+        assertEquals(4, uris.toSet().size)
+        val reader = RepairInventoryReader(context)
+        val before = uris.associateWith { requireNotNull(reader.snapshot(it)) }
+        val metadata = uris.associateWith { reindexMetadata(it) }
+        val selected = pairs.map { pair -> pair.single { before.getValue(it).file.name == "date_probe.jpg" } }.toSet()
+        val peers = uris.toSet() - selected
+        val target = Instant.parse("2020-07-01T22:30:00.125Z").toEpochMilli()
+        val stale = Instant.parse("2021-07-01T22:30:00.125Z").toEpochMilli()
+        assertEquals(2, selected.size)
+        assertTrue(selected.all { before.getValue(it).file.captureMs == stale })
+        assertTrue(peers.all { before.getValue(it).file.captureMs == target })
+        val db = AppDatabase.get(context)
+        val dao = db.dao()
+        val decisions = dao.decisionSnapshot()
+        val journalBefore = uiJournalIds(db)
+        assertFalse(dao.hasUnresolvedRepairJournal())
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val scope = before.values.map { SortScope.folderKey(it.file.volume, it.file.folder) }.toSet()
+        suspend fun unchanged() {
+            assertEquals(journalBefore, uiJournalIds(db))
+            assertEquals(decisions, dao.decisionSnapshot())
+            for (uri in uris) {
+                assertEquals(before.getValue(uri), reader.snapshot(uri))
+                assertEquals(metadata.getValue(uri), reindexMetadata(uri))
+                assertFalse(granted(uri))
+            }
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.changeAlbums(scope, false)
+            }
+            findVisibleListNode(device, "homeList", By.res("homeDateRepair"), "Date Repair").click()
+            uiNode(device, "dateRepairScreen")
+            fun selectAndReview() {
+                uiTap(device, "dateRepairStart", "Scan dates")
+                for (uri in selected) {
+                    val choice = findVisibleListNode(device, "dateRepairResults",
+                        By.res("dateRepairSelect:$uri").enabled(true), "Select exact stale date")
+                    assertFalse(choice.isChecked)
+                    choice.click()
+                }
+                scenario.onActivity { activity ->
+                    val approval = requireNotNull(ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.approval())
+                    assertEquals(selected, approval.rows.map { it.photo.uri }.toSet())
+                }
+                uiTap(device, "dateRepairReview", "Review selected")
+                uiNode(device, "dateRepairReviewDialog")
+                awaitNativeAction(device, "dateRepairConfirmRefresh", "Refresh (2)", enabled = true, stableForMs = 300)
+            }
+            selectAndReview()
+            // Recreate with a visible but unsubmitted review. The read-only
+            // selection may survive, never the confirmation or a native grant.
+            scenario.recreate()
+            uiNode(device, "dateRepairScreen")
+            awaitNativeAction(device, "dateRepairReview", "Review selected", enabled = true, stableForMs = 300)
+            assertFalse(device.hasObject(By.res("dateRepairConfirmRefresh")))
+            assertFalse(device.hasObject(By.res("dateRepairReviewDialog")))
+            unchanged()
+            uiTap(device, "dateRepairReview", "Review selected")
+            uiTap(device, "dateRepairConfirmRefresh", "Refresh (2)")
+            clickUiWriteConsent(device, approve = false)
+            uiNode(device, "dateRepairRefreshOutcome")
+            scenario.onActivity { activity ->
+                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                val outcome = requireNotNull(vm.dateRepairSession.refreshOutcome)
+                assertFalse(vm.repairUiBusy)
+                assertEquals(selected, outcome.requested.map { it.uri }.toSet())
+                assertEquals(0, outcome.checked)
+                assertNull(vm.dateRepairSession.approval())
+            }
+            unchanged()
+            uiTap(device, "dateRepairReturnToScan", "Back to scan")
+            selectAndReview()
+            uiTap(device, "dateRepairConfirmRefresh", "Refresh (2)")
+            clickUiWriteConsent(device, approve = true)
+            uiNode(device, "dateRepairRefreshOutcome")
+            scenario.onActivity { activity ->
+                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                val outcome = requireNotNull(vm.dateRepairSession.refreshOutcome)
+                assertFalse(vm.repairUiBusy)
+                assertEquals(selected, outcome.requested.map { it.uri }.toSet())
+                assertEquals(2, outcome.verified)
+                assertNull(vm.dateRepairSession.approval())
+            }
+            assertTrue(peers.none(::granted))
+        }
+        for (uri in uris) {
+            val actual = requireNotNull(reader.snapshot(uri))
+            val old = before.getValue(uri)
+            if (uri in selected) {
+                assertEquals(target, actual.file.captureMs)
+                assertTrue(actual.file.generation >= old.file.generation)
+                assertEquals(old, actual.copy(file = actual.file.copy(
+                    captureMs = old.file.captureMs, generation = old.file.generation)))
+            } else assertEquals(old, actual)
+            assertEquals(metadata.getValue(uri), reindexMetadata(uri))
+        }
+        assertEquals(decisions, dao.decisionSnapshot())
+        assertFalse(dao.hasUnresolvedRepairJournal())
+        val terminals = (uiJournalIds(db) - journalBefore).map { requireNotNull(dao.repairJournalFor(it)) }
+        assertEquals(2, terminals.size)
+        assertEquals(selected.map(Uri::toString).toSet(), terminals.map { it.photoUri }.toSet())
+        assertTrue(terminals.all { it.stage == "VERIFIED" })
+        assertFalse(MediaBatchRuntime.busy.value)
+        uris.forEach { uri -> assertEquals(1, requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null)).getInt("deleted")) }
+        Log.i(TAG, "FOREIGN_DATE_MAIN_UI recreate_review=true denial_unchanged=true explicit_rescan=true selected_verified=2 peers_unchanged=2 journal_verified=2")
+    }
+
+    private suspend fun verifyBurstRepairMainActivity() {
+        assertTrue("Burst UI probe requires opt-in owner capability", repairUiCapability(context))
+        val created = requireNotNull(resolver.call(fixture, "createRepairFixtures", "burst", null))
+        val uris = requireNotNull(created.getStringArrayList("uris")).map(Uri::parse)
+        assertEquals(3, uris.toSet().size)
+        val photos = MediaCatalog(context).loadPhotos().filter { it.uri in uris }
+        assertEquals(uris.toSet(), photos.map { it.uri }.toSet())
+        val group = burstGroups(photos).single()
+        val selected = group.photos.single { it.name == "20200701_223000_001.jpg" }
+        assertEquals(2, group.photos.size)
+        val reader = RepairEvidenceReader(context)
+        val before = uris.associateWith { requireNotNull(reader.read(it)) }
+        val metadata = uris.associateWith { reindexMetadata(it) }
+        val db = AppDatabase.get(context)
+        val dao = db.dao()
+        val decisions = dao.decisionSnapshot()
+        val journalBefore = uiJournalIds(db)
+        assertFalse(dao.hasUnresolvedRepairJournal())
+        val review = requireNotNull(RepairConsentCoordinator(context, dao).previewBurstBatch(listOf(selected)))
+        val plan = review.batch.steps.single().plan
+        val target = requireNotNull(plan.targetName)
+        assertEquals("20200701_223000_001_saved_2.jpg", target)
+        val pair = FolderPair(leftPath = "Pictures/SPCD24UiLeft_${System.nanoTime()}/",
+            rightPath = "Pictures/SPCD24UiRight_${System.nanoTime()}/", name = "D24 Burst UI")
+        val id = requireNotNull(dao.savePairWithOrder(pair))
+        val prefs = context.getSharedPreferences("sort_scopes", Context.MODE_PRIVATE)
+        val mode = "pair:$id"
+        assertTrue(prefs.edit().putStringSet("$mode:folders",
+            setOf(SortScope.folderKey(selected.volume, selected.path))).commit())
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        suspend fun unchanged() {
+            assertEquals(journalBefore, uiJournalIds(db))
+            assertEquals(decisions, dao.decisionSnapshot())
+            for (uri in uris) {
+                assertEquals(before.getValue(uri), reader.read(uri))
+                assertEquals(metadata.getValue(uri), reindexMetadata(uri))
+                assertFalse(granted(uri))
+            }
+        }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                findVisibleListNode(device, "homeList", By.res("pairSort:$id"), "D24 Burst UI").click()
+                fun openReview() {
+                    uiTap(device, "sortSimilarPhotos", "Find similar")
+                    uiTap(device, "similarityCategory:BURST", "Burst shots (1)")
+                    uiTap(device, "burstUngroupOpen:${group.id}", "Ungroup frames")
+                    uiNode(device, "burstUngroupDialog")
+                    val choice = findVisibleListNode(device, "burstUngroupList",
+                        By.res("burstUngroupSelect:${selected.uri}").enabled(true), "Select exact Burst frame")
+                    assertFalse(choice.isChecked)
+                    choice.click()
+                    requireNotNull(device.wait(Until.findObject(By.text("1 selected · 1 left unchanged")), 30_000))
+                    uiTap(device, "burstUngroupReview", "Review names")
+                    awaitNativeAction(device, "burstUngroupConfirm", "Ungroup (1)", enabled = true, stableForMs = 300)
+                    requireNotNull(device.wait(Until.findObject(By.text("New name: $target")), 30_000))
+                }
+                openReview()
+                // Cancel the read-only filename review; never dispatch native
+                // consent or retain a prepared selection after closing it.
+                device.pressBack()
+                uiNode(device, "similarityResults")
+                assertFalse(device.hasObject(By.res("burstUngroupConfirm")))
+                unchanged()
+                uiTap(device, "burstUngroupOpen:${group.id}", "Ungroup frames")
+                uiNode(device, "burstUngroupDialog")
+                val fresh = findVisibleListNode(device, "burstUngroupList",
+                    By.res("burstUngroupSelect:${selected.uri}").enabled(true), "Fresh Burst selection")
+                assertFalse(fresh.isChecked)
+                fresh.click()
+                uiTap(device, "burstUngroupReview", "Review names")
+                uiTap(device, "burstUngroupConfirm", "Ungroup (1)")
+                clickUiWriteConsent(device, approve = false)
+                uiNode(device, "burstUngroupResult")
+                scenario.onActivity { activity ->
+                    val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                    val outcome = requireNotNull(vm.burstUngroupOutcome)
+                    assertFalse(vm.repairUiBusy)
+                    assertEquals(selected.name, outcome.items.single().name)
+                    assertNull(outcome.items.single().result)
+                }
+                unchanged()
+                uiTap(device, "burstUngroupDone", "Done")
+                openReview()
+                uiTap(device, "burstUngroupConfirm", "Ungroup (1)")
+                clickUiWriteConsent(device, approve = true)
+                uiNode(device, "burstUngroupResult")
+                scenario.onActivity { activity ->
+                    val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                    val outcome = requireNotNull(vm.burstUngroupOutcome)
+                    assertFalse(vm.repairUiBusy)
+                    assertEquals(selected.name, outcome.items.single().name)
+                    assertEquals(target, outcome.items.single().proposedName)
+                    assertEquals(RepairExecutionResult.VERIFIED, outcome.items.single().result)
+                }
+                assertTrue((uris - selected.uri).none(::granted))
+            }
+            for (uri in uris) {
+                val actual = requireNotNull(reader.read(uri))
+                val oldMetadata = metadata.getValue(uri)
+                val newMetadata = reindexMetadata(uri)
+                if (uri == selected.uri) {
+                    assertEquals(RepairObservation.INTENDED_STATE_OBSERVED, observeRepair(plan, actual, false))
+                    assertEquals(target, newMetadata[MediaStore.MediaColumns.DISPLAY_NAME])
+                    val oldTitle = oldMetadata[MediaStore.MediaColumns.TITLE]
+                    val newTitle = newMetadata[MediaStore.MediaColumns.TITLE]
+                    assertTrue(newTitle == oldTitle || (oldTitle == selected.name.substringBeforeLast('.') &&
+                        newTitle == target.substringBeforeLast('.')))
+                    val mutable = setOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.TITLE)
+                    assertEquals(oldMetadata - mutable, newMetadata - mutable)
+                } else {
+                    assertEquals(before.getValue(uri), actual)
+                    assertEquals(oldMetadata, newMetadata)
+                }
+            }
+            val after = requireNotNull(RepairInventoryReader(context).snapshot(selected.uri, before.getValue(selected.uri), true))
+            val expectedNames = review.batch.stateAfter(emptyList())!!.trackedFiles.values
+                .associate { it.uri to if (it.uri == selected.uri.toString()) target else it.name }
+            assertEquals(expectedNames.values.toSet(), after.inventory.diskNames)
+            assertEquals(decisions, dao.decisionSnapshot())
+            assertFalse(dao.hasUnresolvedRepairJournal())
+            val terminal = (uiJournalIds(db) - journalBefore).map { requireNotNull(dao.repairJournalFor(it)) }.single()
+            assertEquals("VERIFIED", terminal.stage)
+            assertEquals(plan, terminal.plan())
+            assertFalse(MediaBatchRuntime.busy.value)
+            uris.forEach { uri -> assertEquals(1, requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null)).getInt("deleted")) }
+        } finally {
+            dao.clearPairProgress(mode)
+            dao.deletePair(pair.copy(id = id))
+            prefs.edit().remove("$mode:folders").commit()
+        }
+        Log.i(TAG, "FOREIGN_BURST_MAIN_UI cancelled_review=true denial_unchanged=true explicit_reselection=true selected_verified=1 peers_unchanged=2 journal_verified=1 external_samsung=NOT_RUN")
+    }
+
+    private fun uiJournalIds(db: AppDatabase): Set<String> =
+        db.openHelper.readableDatabase.query("SELECT operationId FROM repair_journal").use { cursor ->
+            buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) }
+        }
+
+    private fun uiNode(device: UiDevice, tag: String) =
+        requireNotNull(device.wait(Until.findObject(By.res(tag)), 30_000)) {
+            "Missing actual repair UI: $tag; " + nativeWindowEvidence("dateRepair", "burstUngroup", "similarity", "sort")
+        }
+
+    private fun uiTap(device: UiDevice, tag: String, label: String) {
+        val (x, y) = awaitNativeAction(device, tag, label, enabled = true, timeoutMs = 30_000, stableForMs = 300)
+        assertTrue(device.click(x, y))
+    }
+
+    private fun clickUiWriteConsent(device: UiDevice, approve: Boolean) {
+        val buttonId = if (approve) "button1" else "button2"
+        val label = if (approve) "Allow" else "Cancel"
+        val action = device.wait(Until.findObject(By.res("android", buttonId)), 12_000)
+            ?: device.wait(Until.findObject(By.text(label)), 4_000)
+            ?: if (!approve) device.wait(Until.findObject(By.text("Don't allow")), 4_000) else null
+        assertNotNull("Expected actual Android write consent from MainActivity", action)
+        assertNotEquals(context.packageName, device.currentPackageName)
+        assertTrue(requireNotNull(action).isEnabled)
+        action.click()
     }
 
     /** Independent capability experiment on fresh, already-published

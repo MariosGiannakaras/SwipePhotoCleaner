@@ -14,7 +14,15 @@ for scenario, selected, verified, stop in [('subset', 1, 1, 'COMPLETE'), ('all',
     if scenario == 'all':
         BURST.extend([DENY + ' bridge=activity', 'FOREIGN_BURST_BATCH_DENIAL scenario=all unchanged=true no_journal=true replay_refused=true'])
     BURST.extend([ALLOW + ' bridge=activity', f'FOREIGN_BURST_BATCH_RESULT scenario={scenario} selected={selected} verified={verified} not_run={selected-verified} stop={stop} exact=true selected_grants_only=true replay_refused=true', f'FOREIGN_BURST_BATCH_REOPEN scenario={scenario} durable={verified} replay_refused=true', f'FOREIGN_BURST_BATCH_CLEANUP scenario={scenario} count=3'])
+BURST.append('FOREIGN_BURST_MAIN_UI cancelled_review=true denial_unchanged=true explicit_reselection=true selected_verified=1 peers_unchanged=2 journal_verified=1 external_samsung=NOT_RUN')
 BURST.append('FOREIGN_BURST_BATCH_PROBE subset=true all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN')
+DATE = ['FOREIGN_REPAIR_ACTIVITY_LIFECYCLE stopped_wait=true destruction_cancel=true late_result_isolated=true recreation_isolated=true']
+for scenario, verified, stop in [('all', 2, 'COMPLETE'), ('stop', 1, 'REVIEW_CHANGED')]:
+    DATE.append(f'FOREIGN_DATE_BATCH_PREFLIGHT scenario={scenario} selected=2 tracked=4 exact=true')
+    if scenario == 'all':
+        DATE.extend([DENY + ' bridge=activity', 'FOREIGN_DATE_BATCH_DENIAL scenario=all unchanged=true no_journal=true replay_refused=true'])
+    DATE.extend([ALLOW + ' bridge=activity', f'FOREIGN_DATE_BATCH_RESULT scenario={scenario} selected=2 verified={verified} not_run={2-verified} stop={stop} exact=true selected_grants_only=true replay_refused=true', f'FOREIGN_DATE_BATCH_REOPEN scenario={scenario} durable={verified} replay_refused=true', f'FOREIGN_DATE_BATCH_CLEANUP scenario={scenario} count=4'])
+DATE.extend(['FOREIGN_DATE_MAIN_UI recreate_review=true denial_unchanged=true explicit_rescan=true selected_verified=2 peers_unchanged=2 journal_verified=2', 'FOREIGN_DATE_BATCH_PROBE all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN'])
 START = [DENY, 'FOREIGN_RECOVERY_DENIAL unchanged=true no_journal=true', ALLOW, 'FOREIGN_KILL_READY stage=REINDEX_INTENT writes=1 exact=true pid=123']
 RESUME = ['FOREIGN_KILL_FENCED old_pid=123 new_pid=456 stage=REINDEX_INTENT exact=true grants_absent=true journal_retained=true replay_refused=true', 'FOREIGN_KILL_PROBE safety_fence=true recovery_verified=false external_samsung=NOT_RUN']
 ADB = r'''#!/usr/bin/env bash
@@ -76,7 +84,7 @@ def run(case):
         d = Path(tmp)
         (d / 'calls').touch()
         (d / 'boot').write_text('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\n')
-        for phase, lines in [('foreign-burst-batch', burst), ('foreign-reindex-kill-start', start), ('foreign-reindex-kill-resume', resume)]:
+        for phase, lines in [('foreign-burst-batch', burst), ('foreign-date-batch', burst), ('foreign-reindex-kill-start', start), ('foreign-reindex-kill-resume', resume)]:
             (d / phase).write_text(''.join(line + '\n' for line in lines))
         adb = d / 'adb'
         adb.write_text(ADB)
@@ -85,12 +93,13 @@ def run(case):
         proc = subprocess.run(['bash', str(HOST)], cwd=d, env=env, capture_output=True, text=True, timeout=15)
         calls = (d / 'calls').read_text().splitlines()
         invocations = [line.split()[line.split().index('spcRepairProbeOnly')+1] for line in calls if line.startswith('shell am instrument ')]
-        expected = ['foreign-burst-batch'] if scope == 'burst-batch' else ['foreign-reindex-kill-start'] + (['foreign-reindex-kill-resume'] if resumes else [])
+        expected = ['foreign-' + scope] if scope in ('burst-batch', 'date-batch') else ['foreign-reindex-kill-start'] + (['foreign-reindex-kill-resume'] if resumes else [])
         assert invocations == expected, (name, invocations, expected, proc.stdout, proc.stderr)
         assert sum(line.startswith('shell am force-stop ') for line in calls) == force, (name, calls)
         assert (proc.returncode == 0) == ok, (name, proc.returncode, proc.stdout, proc.stderr)
         assert ('D24_KILL_DIAGNOSTIC_RESULTS safety_fence=true recovery_verified=false' in proc.stdout) == (ok and scope == 'reindex-kill'), (name, proc.stdout)
         assert ('D24_DIAGNOSTIC_EXECUTED mode=burst-batch;' in proc.stdout) == (ok and scope == 'burst-batch'), (name, proc.stdout)
+        assert ('D24_DIAGNOSTIC_EXECUTED mode=date-batch;' in proc.stdout) == (ok and scope == 'date-batch'), (name, proc.stdout)
     return name
 
 
@@ -100,8 +109,18 @@ def main():
         cases.append(('batch-' + name, 'burst-batch', lines, START, RESUME, fault, ok, 0, False))
     def kill(name, start=START, resume=RESUME, fault='', ok=False, force=1, resumes=False):
         cases.append(('kill-' + name, 'reindex-kill', BURST, start, resume, fault, ok, force, resumes))
+    def date(name, lines=DATE, fault='', ok=False):
+        cases.append(('date-' + name, 'date-batch', lines, START, RESUME, fault, ok, 0, False))
     batch('positive', ok=True)
+    date('positive', ok=True)
     kill('positive', ok=True, resumes=True)
+    for i, line in enumerate(DATE):
+        for kind, modified in [('missing', DATE[:i]+DATE[i+1:]), ('duplicate', DATE[:i]+[line]+DATE[i:]), ('wrong', DATE[:i]+[line+' wrong=true']+DATE[i+1:])]:
+            date(f'{kind}-{i}', modified)
+    date('reordered', list(reversed(DATE)))
+    date('legacy-consent', [line.replace(' bridge=activity', '') for line in DATE])
+    for fault in ['extra-status', 'test-exit']:
+        date(fault, fault=fault)
     for i, line in enumerate(BURST):
         for kind, modified in [('missing', BURST[:i]+BURST[i+1:]), ('duplicate', BURST[:i]+[line]+BURST[i:]), ('wrong', BURST[:i]+[line+' wrong=true']+BURST[i+1:])]:
             batch(f'{kind}-{i}', modified)

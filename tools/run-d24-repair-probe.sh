@@ -19,6 +19,10 @@ if [[ "$scope" != owned ]]; then
 fi
 adb shell pm grant "$app" android.permission.READ_MEDIA_IMAGES
 adb shell pm grant "$app" android.permission.ACCESS_MEDIA_LOCATION
+if [[ "$scope" == date-batch || "$scope" == burst-batch ]]; then
+  # The opt-in UI probe tests write consent, not notification permission.
+  adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
+fi
 report="$(mktemp)"
 trace="$(mktemp)"
 cleanup() {
@@ -111,6 +115,7 @@ FOREIGN_ANDROID_CONSENT approve=true result=-1 bridge=activity
 FOREIGN_BURST_BATCH_RESULT scenario=stop selected=2 verified=1 not_run=1 stop=REVIEW_CHANGED exact=true selected_grants_only=true replay_refused=true
 FOREIGN_BURST_BATCH_REOPEN scenario=stop durable=1 replay_refused=true
 FOREIGN_BURST_BATCH_CLEANUP scenario=stop count=3
+FOREIGN_BURST_MAIN_UI cancelled_review=true denial_unchanged=true explicit_reselection=true selected_verified=1 peers_unchanged=2 journal_verified=1 external_samsung=NOT_RUN
 FOREIGN_BURST_BATCH_PROBE subset=true all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN
 MARKERS
 )"
@@ -133,6 +138,7 @@ FOREIGN_ANDROID_CONSENT approve=true result=-1 bridge=activity
 FOREIGN_DATE_BATCH_RESULT scenario=stop selected=2 verified=1 not_run=1 stop=REVIEW_CHANGED exact=true selected_grants_only=true replay_refused=true
 FOREIGN_DATE_BATCH_REOPEN scenario=stop durable=1 replay_refused=true
 FOREIGN_DATE_BATCH_CLEANUP scenario=stop count=4
+FOREIGN_DATE_MAIN_UI recreate_review=true denial_unchanged=true explicit_rescan=true selected_verified=2 peers_unchanged=2 journal_verified=2
 FOREIGN_DATE_BATCH_PROBE all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN
 MARKERS
 )"

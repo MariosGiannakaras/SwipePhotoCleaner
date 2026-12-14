@@ -350,7 +350,7 @@ internal fun DateRepairScreen(
                     }, modifier = Modifier.testTag("dateRepairRescan")) { Text("Rescan") }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${selected.size} selected · " + (if (repairEnabled) "Simulated until verified" else "Preview only"),
+                    Text("${selected.size} selected · " + (if (repairEnabled) "Review before refresh" else "Preview only"),
                         Modifier.weight(1f),
                         style = MaterialTheme.typography.labelSmall)
                     FilledTonalButton(onClick = { reviewOpen = true },
