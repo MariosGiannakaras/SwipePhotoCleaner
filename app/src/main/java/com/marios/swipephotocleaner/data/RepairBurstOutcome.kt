@@ -22,10 +22,16 @@ internal data class RepairBurstReceipt(val photoUri: String, val result: RepairE
  * none of the provisional receipts can certify the final tracked state.
  * The durable per-item journals remain historical, never replayed or edited. */
 internal suspend fun verifyCompletedBurstReceipts(receipts: MutableList<RepairBurstReceipt>,
-    proof: suspend () -> Boolean): Boolean {
+    beforeProof: suspend () -> Unit = {}, proof: suspend () -> Boolean): Boolean {
     check(receipts.isNotEmpty() && receipts.all { it.result == RepairExecutionResult.VERIFIED })
-    for (index in receipts.indices)
-        receipts[index] = receipts[index].copy(result = RepairExecutionResult.UNRESOLVED)
+    try {
+        beforeProof()
+    } finally {
+        // The last progress report is also suspendable. Do not retain
+        // provisional group success if it fails before readback begins.
+        for (index in receipts.indices)
+            receipts[index] = receipts[index].copy(result = RepairExecutionResult.UNRESOLVED)
+    }
     currentCoroutineContext().ensureActive()
     if (!proof()) return false
     currentCoroutineContext().ensureActive()

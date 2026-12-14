@@ -83,19 +83,28 @@ internal class RepairDateBatchExecution(uris: List<String>) {
                 }
                 receipts[index] = receipts[index].copy(result = RepairExecutionResult.VERIFIED)
                 active = null
-                onVerified(receipts[index])
+                try {
+                    onVerified(receipts[index])
+                } finally {
+                    // Once the last item is provisionally verified, every
+                    // receipt needs fresh proof, even if progress is interrupted.
+                    if (index == receipts.lastIndex) {
+                        for (i in receipts.indices)
+                            receipts[i] = receipts[i].copy(result = RepairExecutionResult.UNRESOLVED)
+                    }
+                }
             }
-            // No further write or progress callback during the final proof.
-            // Keep each receipt unresolved until its own exact readback returns.
+            // No further write or progress callback during final proof.
+            // Restore only the receipts whose own exact readback returns.
             for (index in receipts.indices) {
                 currentCoroutineContext().ensureActive()
                 active = index
-                receipts[index] = receipts[index].copy(result = RepairExecutionResult.UNRESOLVED)
                 if (!verifyTerminal(index)) {
                     active = null
                     stop = RepairDateBatchStop.EVIDENCE_CHANGED
                     return outcome()
                 }
+                currentCoroutineContext().ensureActive()
                 receipts[index] = receipts[index].copy(result = RepairExecutionResult.VERIFIED)
                 active = null
             }

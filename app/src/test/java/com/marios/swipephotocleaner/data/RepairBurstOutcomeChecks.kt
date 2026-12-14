@@ -72,6 +72,30 @@ internal suspend fun repairBurstOutcomeChecks(): Int {
         check(receipts == downgraded)
         cases++
     }
+    for (interruption in listOf(failure, cancellation)) {
+        val receipts = provisional.toMutableList()
+        var proofCalls = 0
+        check(runCatching { verifyCompletedBurstReceipts(receipts, beforeProof = {
+            check(receipts == provisional)
+            throw interruption
+        }) {
+            proofCalls++
+            true
+        } }.exceptionOrNull() === interruption)
+        check(proofCalls == 0 && receipts == downgraded)
+        cases++
+    }
+    val finalProgress = provisional.toMutableList()
+    var progressCalls = 0
+    check(verifyCompletedBurstReceipts(finalProgress, beforeProof = {
+        check(finalProgress == provisional)
+        progressCalls++
+    }) {
+        check(progressCalls == 1 && finalProgress == downgraded)
+        true
+    })
+    check(finalProgress == provisional)
+    cases++
     val invalid = listOf(provisional.first(), uncertain).toMutableList()
     var called = false
     check(runCatching { verifyCompletedBurstReceipts(invalid) {

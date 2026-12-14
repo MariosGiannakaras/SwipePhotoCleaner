@@ -64,8 +64,23 @@ internal suspend fun repairDateBatchOutcomeChecks(): Int {
     }
     scenario(RepairDateBatchStop.EVIDENCE_CHANGED, listOf(unresolved, null, null), listOf(0), listOf(0), emptyList(),
         proof = { _, _ -> false })
-    scenario(RepairDateBatchStop.EVIDENCE_CHANGED, listOf(unresolved, verified, verified), listOf(0, 1, 2),
-        listOf(0, 1, 2, 0), listOf(0, 1, 2), proof = { _, call -> call != 4 })
+    // Failure at any final proof leaves only independently rechecked
+    // earlier receipts verified; later provisional results remain unresolved.
+    for (failedIndex in uris.indices) {
+        val finalStates = uris.indices.map { if (it < failedIndex) verified else unresolved }
+        val proofs = listOf(0, 1, 2) + (0..failedIndex).toList()
+        scenario(RepairDateBatchStop.EVIDENCE_CHANGED, finalStates, listOf(0, 1, 2),
+            proofs, listOf(0, 1, 2), proof = { _, call -> call != 4 + failedIndex })
+        scenario(RepairDateBatchStop.INTERRUPTED, finalStates, listOf(0, 1, 2),
+            proofs, listOf(0, 1, 2), proof = { _, call ->
+                if (call == 4 + failedIndex) error("synthetic final readback failure")
+                true
+            })
+    }
+    scenario(RepairDateBatchStop.INTERRUPTED, List(3) { unresolved }, listOf(0, 1, 2),
+        listOf(0, 1, 2), listOf(0, 1, 2), report = {
+            if (it == 2) error("synthetic final progress failure")
+        })
     scenario(RepairDateBatchStop.INTERRUPTED, listOf(unresolved, null, null), listOf(0), emptyList(), emptyList(),
         mutate = { error("synthetic provider failure") })
     scenario(RepairDateBatchStop.INTERRUPTED, listOf(unresolved, null, null), listOf(0), listOf(0), emptyList(),
@@ -79,6 +94,23 @@ internal suspend fun repairDateBatchOutcomeChecks(): Int {
     check(interrupted.outcome().stop == RepairDateBatchStop.INTERRUPTED &&
         interrupted.outcome().receipts.map { it.result } == listOf(unresolved, null, null))
     cases++
+    // Cancellation during the last callback or any final proof must not
+    // turn the still-unchecked suffix into verified final receipts.
+    for (failedIndex in -1..2) {
+        val batch = RepairDateBatchExecution(uris)
+        var calls = 0
+        check(runCatching { batch.run({ true }, { true }, { true }, { verified }, {
+            calls++
+            if (failedIndex >= 0 && calls == 4 + failedIndex) throw cancellation
+            true
+        }, {
+            if (failedIndex == -1 && it.photoUri == uris.last()) throw cancellation
+        }) }.exceptionOrNull() === cancellation)
+        check(batch.outcome().stop == RepairDateBatchStop.INTERRUPTED &&
+            batch.outcome().receipts.map { it.result } ==
+            uris.indices.map { if (it < failedIndex) verified else unresolved })
+        cases++
+    }
     check(RepairDateBatchResult(listOf(RepairDateReceipt("a", verified)), RepairDateBatchStop.COMPLETE)
         .completionMessage() == "Selected capture dates verified in Android MediaStore: 1 of 1.")
     check(RepairDateBatchResult(listOf(RepairDateReceipt("a", verified), RepairDateReceipt("b", unresolved),

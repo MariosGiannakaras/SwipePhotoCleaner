@@ -484,13 +484,16 @@ internal class RepairConsentCoordinator(
                 // Report only after actual terminal journal and independent
                 // post-item proof. An invalidated review stops later items.
                 finalPort = port
-                withContext(Dispatchers.Main.immediate) { onVerified(receipts[index]) }
+                if (index != receipts.lastIndex)
+                    withContext(Dispatchers.Main.immediate) { onVerified(receipts[index]) }
             }
             // The final progress callback is not the final proof. Re-observe
             // the entire tracked set, directory and last durable return once
             // more, with no subsequent write or progress callback. A failed
             // group proof cannot identify which provisional receipt drifted.
-            val exact = verifyCompletedBurstReceipts(receipts) {
+            val exact = verifyCompletedBurstReceipts(receipts, beforeProof = {
+                withContext(Dispatchers.Main.immediate) { onVerified(receipts.last()) }
+            }) {
                 val state = review.batch.stateAfter(completed) ?: return@verifyCompletedBurstReceipts false
                 val last = finalPort?.verifiedRenameReturn() ?: return@verifyCompletedBurstReceipts false
                 state.next == null && last.first == completed.lastOrNull() &&
