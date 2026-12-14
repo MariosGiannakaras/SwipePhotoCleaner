@@ -1116,6 +1116,48 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             assertFalse(dao.hasUnresolvedRepairJournal())
             assertFalse(reconcileReturnedReindex(context, dao, entry))
             assertTrue(reconcileInterruptedRepairs(context, dao))
+
+            // A PREPARED record still needs fresh exact original readback.
+            // Use the old synthetic selected plan after its verified reindex:
+            // the selected row changed, so startup must retain the stale fence.
+            val stalePrepared = entry.copy(operationId = "startup-stale-prepared", stage = "PREPARED",
+                updatedAtMs = entry.createdAtMs, reindexReturnedGeneration = null)
+            assertTrue(dao.prepareRepairJournal(stalePrepared))
+            assertFalse(reconcileInterruptedRepairs(context, dao))
+            assertEquals(listOf(stalePrepared), dao.unresolvedRepairJournals())
+            reopened.openHelper.writableDatabase.execSQL(
+                "DELETE FROM repair_journal WHERE operationId = ?", arrayOf(stalePrepared.operationId))
+
+            // Construct a separate, never-executed synthetic peer plan using
+            // actual current file and inventory evidence. Its target is only
+            // a valid test value; no provider call or consent is requested.
+            val peerTarget = minOf(requireNotNull(plan.targetCaptureMs), peerBefore.file.mtimeMs)
+                .let { if (it == peerBefore.file.captureMs) it - 1L else it }
+            val peerPlan = plan.copy(before = peerBefore.file, targetCaptureMs = peerTarget)
+            assertTrue(peerPlan.valid())
+            val peerFingerprint = requireNotNull(com.marios.swipephotocleaner.core.reindexEvidenceFingerprint(
+                peerPlan, peerBefore.inventory, metadata.getValue(peer)))
+            val prepared = RepairJournalEntry.prepared("startup-exact-prepared", peerPlan,
+                System.currentTimeMillis(), peerFingerprint)
+            assertTrue(dao.prepareRepairJournal(prepared))
+            val busyOwner = requireNotNull(MediaBatchRuntime.reserveIndexRefresh())
+            try {
+                assertFalse(reconcileInterruptedRepairs(context, dao))
+                assertEquals(listOf(prepared), dao.unresolvedRepairJournals())
+            } finally { MediaBatchRuntime.finish(busyOwner, "Synthetic concurrent reservation released.") }
+            val duplicatePrepared = prepared.copy(operationId = "startup-duplicate-prepared")
+            assertTrue(dao.insertRepairJournal(duplicatePrepared) != -1L)
+            assertFalse(reconcileInterruptedRepairs(context, dao))
+            assertEquals(setOf(prepared, duplicatePrepared), dao.unresolvedRepairJournals().toSet())
+            reopened.openHelper.writableDatabase.execSQL(
+                "DELETE FROM repair_journal WHERE operationId = ?", arrayOf(duplicatePrepared.operationId))
+            assertTrue(reconcileInterruptedRepairs(context, dao))
+            val noWrite = requireNotNull(dao.repairJournalFor(prepared.operationId))
+            assertEquals(prepared.copy(stage = "UNCHANGED", updatedAtMs = noWrite.updatedAtMs), noWrite)
+            assertEquals(closed, dao.repairJournalFor(entry.operationId))
+            assertFalse(dao.hasUnresolvedRepairJournal())
+            assertTrue(reconcileInterruptedRepairs(context, dao))
+            assertEquals(noWrite, dao.repairJournalFor(prepared.operationId))
             assertEquals("Recovery must not change write grant state", selectedGrant, granted(selected))
             assertFalse(granted(peer))
             assertEquals(expected, reader.snapshot(selected, before))

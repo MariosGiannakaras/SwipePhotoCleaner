@@ -17,11 +17,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Prepared consolidated diagnostic, independent disposable fixtures.
-        # The changed recovery implementation needs both same-boot and reboot
-        # evidence; a reboot fence is not a successful cross-remount recovery.
-        # Do not repeat the unchanged hidden-owner #16/#18 characterization.
-        scope: [owned, burst-batch, reindex-journal, reindex-kill, reindex-recovery-restart, reindex-recovery]
+        # Consolidated D24-93..95 startup recovery and Room delta only.
+        # Same-boot closure, reboot fence and in-flight kill all exercise the
+        # new startup path. Preserve #20 evidence for unchanged write scopes.
+        scope: [reindex-kill, reindex-recovery-restart, reindex-recovery]
     env:
       SPC_D24_SCOPE: ${{ matrix.scope }}
     runs-on: ubuntu-latest
