@@ -17,11 +17,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # D24-115: #25 Date, same-boot recovery and JVM passed the exact
-        # previous app/test source. Only Burst packaging lacked dependencies.
-        # This is an isolated dependency-preparation correction, not a
-        # replacement for the eventual full integrated validation.
-        scope: [burst-batch]
+        # D24-119: changed Date/Burst final proof and read-only recovery
+        # instrumentation. One bounded batch; no unchanged owner/kill lane.
+        scope: [date-batch, burst-batch, reindex-recovery-restart, reindex-recovery]
     env:
       SPC_D24_SCOPE: ${{ matrix.scope }}
     runs-on: ubuntu-latest
@@ -215,10 +213,7 @@ jobs:
           script: ${{ (matrix.scope == 'unqueried-owner-write' || matrix.scope == 'owner-permission') && 'python3 tools/run-d24-hidden-owner-probe.py' || 'bash tools/run-d24-repair-probe.sh' }}
 
   targeted-jvm:
-    # The exact four-method JVM lane already passed #25 and no app or test
-    # source changes in this diagnostic correction. Restore this lane when
-    # validating changed source; the integrated workflow is untouched.
-    if: ${{ false }}
+    # Changed exact receipt policies require JVM revalidation.
     # D24-107 and 109 changed route/access and observable Room fence tests.
     # Keep the existing exact four-method ordinary-debug compatibility scope.
     # Independent narrow D24 regression evidence; a JVM dependency failure

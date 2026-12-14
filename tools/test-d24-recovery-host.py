@@ -17,9 +17,11 @@ START = [
 ]
 FENCED = "FOREIGN_RECOVERY_REBOOT_FENCED device_changed=true other_evidence_exact=true grant_absent=true journal_retained=true replay_refused=true recovery_verified=false"
 
+WITNESS = "FOREIGN_RECOVERY_REMOUNT_WITNESS selected_ctime=same selected_mtime=same selected_path_uuid=default selected_volume_uuid=unavailable selected_volume=same peer_ctime=changed peer_mtime=same peer_path_uuid=default peer_volume_uuid=unavailable peer_volume=same read_only=true"
+
 
 def positive(grant, reboot):
-    return [
+    return ([WITNESS] if reboot else []) + [
         f"FOREIGN_RECOVERY_REOPEN exact_returned=true selected_grant={grant} peer_grant=absent",
         "FOREIGN_RECOVERY_REFUSALS intent_legacy_busy_corrupt=true unchanged=true",
         "FOREIGN_RECOVERY_CLOSED terminal=VERIFIED exact_generation=true grant_unchanged=true replay_refused=true explicit_recheck=true stale_guard_refused=true prepared_no_write=true",
@@ -112,7 +114,7 @@ def main():
     for scope, grant, boot in ((restart, "absent", False), (restart, "present", False), (reboot, "absent", True)):
         result = f"D24_RECOVERY_OUTCOME safety_fence=verified recovery_verified=true selected_grant={grant} reboot={str(boot).lower()}"
         cases.append((f"{scope}-{grant}", scope, START, positive(grant, boot), "", True, result, True))
-    cases.append(("reboot-fenced", reboot, START, [FENCED], "", True,
+    cases.append(("reboot-fenced", reboot, START, [WITNESS, FENCED], "", True,
                   "D24_RECOVERY_OUTCOME safety_fence=verified recovery_verified=false", True))
     for scope, boot in ((restart, False), (reboot, True)):
         resume = positive("absent", boot)
@@ -134,10 +136,14 @@ def main():
     for fault in ("force-stop", "still-running", "pid-error", "restart-boot-changed"):
         cases.append((fault, restart, START, positive("absent", False), fault, False, None, False))
     for fault in ("reboot-error", "same-boot", "bad-boot", "boot-not-ready"):
-        cases.append((fault, reboot, START, [FENCED], fault, False, None, False))
+        cases.append((fault, reboot, START, [WITNESS, FENCED], fault, False, None, False))
     for name, scope, resume in (("fence-wrong-mode", restart, [FENCED]),
-                                ("fence-plus-positive", reboot, [FENCED]+positive("absent", True)),
-                                ("fence-duplicate", reboot, [FENCED, FENCED]),
+                                ("fence-plus-positive", reboot, [WITNESS, FENCED]+positive("absent", True)),
+                                ("fence-duplicate", reboot, [WITNESS, FENCED, FENCED]),
+                                ("fence-missing-witness", reboot, [FENCED]),
+                                ("fence-invalid-witness", reboot, [WITNESS.replace("selected_ctime=same", "selected_ctime=unknown"), FENCED]),
+                                ("fence-duplicate-witness", reboot, [WITNESS, WITNESS, FENCED]),
+                                ("fence-wrong-witness-order", reboot, [FENCED, WITNESS]),
                                 ("reboot-grant-present", reboot, positive("present", True)),
                                 ("restart-reboot-marker", restart, positive("absent", True))):
         cases.append((name, scope, START, resume, "", False, None, True))

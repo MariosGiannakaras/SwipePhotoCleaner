@@ -1809,7 +1809,60 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             .putString("peerEvidence", fixtureEvidence(peerBefore, metadata.getValue(peer)))
             .putString("selectedWithoutDevice", fixtureEvidence(expected, metadata.getValue(selected), includeDevice = false))
             .putString("peerWithoutDevice", fixtureEvidence(peerBefore, metadata.getValue(peer), includeDevice = false))
+            .putString("selectedRemount", remountWitness(expected.file))
+            .putString("peerRemount", remountWitness(peerBefore.file))
             .putInt("startPid", Process.myPid()).commit())
+    }
+
+    // Test-only remount characterization. No value collected here authorizes
+    // journal closure, a write, or substituting a volume UUID for st_dev.
+    private fun remountWitness(file: com.marios.swipephotocleaner.core.RepairFileEvidence): String {
+        val path = java.io.File(file.absolutePath)
+        val a = android.system.Os.stat(file.absolutePath)
+        assertEquals(file.device, a.st_dev)
+        assertEquals(file.inode, a.st_ino)
+        assertEquals(file.size, a.st_size)
+        assertEquals(file.mtimeMs, path.lastModified())
+        val manager = context.getSystemService(android.os.storage.StorageManager::class.java)
+        val pathUuid = try {
+            manager?.getUuidForPath(path)?.let {
+                if (it == android.os.storage.StorageManager.UUID_DEFAULT) "default" else it.toString()
+            } ?: "unavailable"
+        } catch (_: java.io.IOException) { "unavailable" }
+          catch (_: SecurityException) { "unavailable" }
+          catch (_: IllegalArgumentException) { "unavailable" }
+        val volume = try { manager?.getStorageVolume(path) }
+            catch (_: SecurityException) { null }
+            catch (_: IllegalArgumentException) { null }
+        val volumeUuid = volume?.uuid ?: "unavailable"
+        val volumeIdentity = volume?.let {
+            "${it.mediaStoreVolumeName}:${it.isPrimary}:${it.isEmulated}:${it.state}"
+        } ?: "unavailable"
+        val b = android.system.Os.stat(file.absolutePath)
+        assertEquals(a.st_dev, b.st_dev)
+        assertEquals(a.st_ino, b.st_ino)
+        assertEquals(a.st_size, b.st_size)
+        assertEquals(a.st_ctim.tv_sec, b.st_ctim.tv_sec)
+        assertEquals(a.st_ctim.tv_nsec, b.st_ctim.tv_nsec)
+        assertEquals(a.st_mtim.tv_sec, b.st_mtim.tv_sec)
+        assertEquals(a.st_mtim.tv_nsec, b.st_mtim.tv_nsec)
+        assertEquals(file.mtimeMs, path.lastModified())
+        return listOf("${a.st_ctim.tv_sec}:${a.st_ctim.tv_nsec}",
+            "${a.st_mtim.tv_sec}:${a.st_mtim.tv_nsec}", pathUuid, volumeUuid, volumeIdentity).joinToString("|")
+    }
+
+    private fun compareRemountWitness(label: String, previous: String, current: String): String {
+        val before = previous.split('|')
+        val after = current.split('|')
+        require(before.size == 5 && after.size == 5)
+        fun compare(index: Int): String = when {
+            before[index] == "unavailable" || after[index] == "unavailable" -> "unavailable"
+            before[index] != after[index] -> "changed"
+            before[index] == "default" -> "default"
+            else -> "same"
+        }
+        return listOf("ctime", "mtime", "path_uuid", "volume_uuid", "volume")
+            .mapIndexed { index, field -> "${label}_$field=${compare(index)}" }.joinToString(" ")
     }
 
     /** Independent invocation after host-verified app stop or reboot.
@@ -1818,7 +1871,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
     suspend fun resumeInterruptedReindex(rebooted: Boolean) {
         val prefs = context.getSharedPreferences(RECOVERY_PREFS, Context.MODE_PRIVATE)
         assertEquals(setOf("operation", "selected", "peer", "selectedEvidence", "peerEvidence",
-            "selectedWithoutDevice", "peerWithoutDevice", "startPid"), prefs.all.keys)
+            "selectedWithoutDevice", "peerWithoutDevice", "selectedRemount", "peerRemount", "startPid"), prefs.all.keys)
         assertTrue(prefs.getInt("startPid", 0) > 0)
         if (!rebooted) assertNotEquals(prefs.getInt("startPid", 0), Process.myPid())
         val selected = Uri.parse(requireNotNull(prefs.getString("selected", null)))
@@ -1866,6 +1919,13 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             val metadata = listOf(selected, peer).associateWith { reindexMetadata(it) }
             val selectedExact = prefs.getString("selectedEvidence", null) == fixtureEvidence(expected, metadata.getValue(selected))
             val peerExact = prefs.getString("peerEvidence", null) == fixtureEvidence(peerBefore, metadata.getValue(peer))
+            if (rebooted) {
+                val s = compareRemountWitness("selected", requireNotNull(prefs.getString("selectedRemount", null)),
+                    remountWitness(expected.file))
+                val p = compareRemountWitness("peer", requireNotNull(prefs.getString("peerRemount", null)),
+                    remountWitness(peerBefore.file))
+                Log.i(TAG, "FOREIGN_RECOVERY_REMOUNT_WITNESS $s $p read_only=true")
+            }
             if (rebooted && before.device != expected.file.device) {
                 // All fields except the observed device number must still
                 // match for this specific diagnostic classification.
