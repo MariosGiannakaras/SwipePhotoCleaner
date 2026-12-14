@@ -13,6 +13,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   characterize:
+    # D24-120: #27 all four native lanes passed on unchanged app/native
+    # source. This test-counter-only correction needs the JVM lane alone.
+    if: ${{ false }}
     name: characterize (${{ matrix.scope }})
     strategy:
       fail-fast: false
@@ -242,7 +245,7 @@ jobs:
         run: bash tools/prepare-robolectric-sdk.sh
       - name: Run exact D24 JVM state machine and Room boundary regressions
         run: >-
-          gradle :app:testDebugUnitTest --no-daemon --max-workers=2 --stacktrace
+          gradle :app:testDebugUnitTest --no-daemon --max-workers=2 --stacktrace --info
           --tests 'com.marios.swipephotocleaner.core.DateRepairTest.currentGalleryScopeAndConservativeCaptureEvidence'
           --tests 'com.marios.swipephotocleaner.data.OrganizerDaoRobolectricTest.interruptedReceiptDoesNotAuthorizeOrModifyPendingRows'
           --tests 'com.marios.swipephotocleaner.data.MediaOperationsRobolectricTest.cancelledConsentDoesNotCallExecutorAndPreservesDecision'
