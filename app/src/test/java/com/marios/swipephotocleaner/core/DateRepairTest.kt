@@ -15,8 +15,8 @@ class DateRepairTest {
         kotlinx.coroutines.runBlocking {
             repairExecutionChecks { expected, actual -> assertEquals(expected, actual) }
             assertEquals(8, repairConsentLifecycleChecks())
-            assertEquals(944, repairBurstOutcomeChecks())
-            assertEquals(20, repairDateBatchOutcomeChecks())
+            assertEquals(949, repairBurstOutcomeChecks())
+            assertEquals(22, repairDateBatchOutcomeChecks())
             assertEquals(13, repairVisitFenceChecks())
         }
 

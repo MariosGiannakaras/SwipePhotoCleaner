@@ -425,6 +425,7 @@ internal class RepairConsentCoordinator(
         var activeIndex: Int? = null
         val completed = ArrayList<RepairSnapshot>(receipts.size)
         val expectedMetadata = review.metadata.toMutableMap()
+        var finalPort: RepairAndroidPort? = null
         suspend fun currentSelection(): Boolean =
             withContext(Dispatchers.Main.immediate) { stillReviewed() }
         try {
@@ -482,10 +483,24 @@ internal class RepairConsentCoordinator(
                 }
                 // Report only after actual terminal journal and independent
                 // post-item proof. An invalidated review stops later items.
+                finalPort = port
                 withContext(Dispatchers.Main.immediate) { onVerified(receipts[index]) }
             }
-            stop = if (review.batch.stateAfter(completed)?.let { it.next == null } == true)
-                RepairBurstStop.COMPLETE else RepairBurstStop.EVIDENCE_CHANGED
+            // The final progress callback is not the final proof. Re-observe
+            // the entire tracked set, directory and last durable return once
+            // more, with no subsequent write or progress callback. A failed
+            // group proof cannot identify which provisional receipt drifted.
+            val exact = verifyCompletedBurstReceipts(receipts) {
+                val state = review.batch.stateAfter(completed) ?: return@verifyCompletedBurstReceipts false
+                val last = finalPort?.verifiedRenameReturn() ?: return@verifyCompletedBurstReceipts false
+                state.next == null && last.first == completed.lastOrNull() &&
+                    last.second == expectedMetadata[last.first.file.uri] &&
+                    MediaBatchRuntime.ownsIndexReservation(request.owner) &&
+                    liveBatchSnapshot(state, last.first, review.batch.steps.last().plan.before) &&
+                    RepairReindexMetadata.stillExact(context, expectedMetadata) &&
+                    MediaBatchRuntime.ownsIndexReservation(request.owner)
+            }
+            stop = if (exact) RepairBurstStop.COMPLETE else RepairBurstStop.EVIDENCE_CHANGED
             result()
         } catch (cancelled: CancellationException) {
             activeIndex?.let { index ->

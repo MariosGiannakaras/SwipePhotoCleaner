@@ -85,5 +85,28 @@ internal suspend fun repairDateBatchOutcomeChecks(): Int {
         RepairDateReceipt("c", null)), RepairDateBatchStop.EVIDENCE_CHANGED).completionMessage() ==
         "Date repair stopped. Verified 1 of 3; unresolved 1, not started 1.")
     cases++
+    // A single selected Date still has a progress callback between its
+    // first proof and final result. Exercise that same boundary.
+    for (stable in listOf(true, false)) {
+        val single = RepairDateBatchExecution(listOf("only"))
+        var writes = 0
+        var proofs = 0
+        var reports = 0
+        val result = single.run({ true }, { true }, { true }, {
+            writes++
+            verified
+        }, {
+            proofs++
+            proofs == 1 || stable
+        }, {
+            reports++
+            check(it.result == verified)
+        })
+        check(writes == 1 && proofs == 2 && reports == 1)
+        check(result.stop == if (stable) RepairDateBatchStop.COMPLETE else RepairDateBatchStop.EVIDENCE_CHANGED)
+        check(result.receipts.single().result == if (stable) verified else unresolved)
+        check(result.allVerified == stable)
+        cases++
+    }
     return cases
 }

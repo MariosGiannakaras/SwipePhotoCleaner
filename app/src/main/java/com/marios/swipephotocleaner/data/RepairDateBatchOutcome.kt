@@ -87,7 +87,7 @@ internal class RepairDateBatchExecution(uris: List<String>) {
             }
             // No further write or progress callback during the final proof.
             // Keep each receipt unresolved until its own exact readback returns.
-            if (receipts.size > 1) for (index in receipts.indices) {
+            for (index in receipts.indices) {
                 currentCoroutineContext().ensureActive()
                 active = index
                 receipts[index] = receipts[index].copy(result = RepairExecutionResult.UNRESOLVED)

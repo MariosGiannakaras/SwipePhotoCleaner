@@ -1,6 +1,8 @@
 package com.marios.swipephotocleaner.data
 
 import com.marios.swipephotocleaner.core.RepairExecutionResult
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 internal enum class RepairBurstStop {
     COMPLETE, REFUSED, REVIEW_CHANGED, ITEM_STOPPED, EVIDENCE_CHANGED, INTERRUPTED
@@ -14,6 +16,22 @@ internal data class RepairBurstReceipt(val photoUri: String, val result: RepairE
         check(result == RepairExecutionResult.UNRESOLVED)
         return if (proof()) copy(result = RepairExecutionResult.VERIFIED) else this
     }
+}
+
+/** A final group-wide readback is indivisible: if it fails or is interrupted,
+ * none of the provisional receipts can certify the final tracked state.
+ * The durable per-item journals remain historical, never replayed or edited. */
+internal suspend fun verifyCompletedBurstReceipts(receipts: MutableList<RepairBurstReceipt>,
+    proof: suspend () -> Boolean): Boolean {
+    check(receipts.isNotEmpty() && receipts.all { it.result == RepairExecutionResult.VERIFIED })
+    for (index in receipts.indices)
+        receipts[index] = receipts[index].copy(result = RepairExecutionResult.UNRESOLVED)
+    currentCoroutineContext().ensureActive()
+    if (!proof()) return false
+    currentCoroutineContext().ensureActive()
+    for (index in receipts.indices)
+        receipts[index] = receipts[index].copy(result = RepairExecutionResult.VERIFIED)
+    return true
 }
 
 internal data class RepairBurstBatchResult(val receipts: List<RepairBurstReceipt>, val stop: RepairBurstStop) {

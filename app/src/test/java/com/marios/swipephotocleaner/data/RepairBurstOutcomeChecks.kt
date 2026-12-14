@@ -48,5 +48,36 @@ internal suspend fun repairBurstOutcomeChecks(): Int {
     check(runCatching { uncertain.verifyTerminal { throw cancellation } }.exceptionOrNull() === cancellation)
     check(uncertain.result == RepairExecutionResult.UNRESOLVED)
     cases++
+    // The final group check must downgrade every provisional receipt before
+    // entering suspendable readback, not after a possible exception.
+    val provisional = listOf("a", "b").map { RepairBurstReceipt(it, RepairExecutionResult.VERIFIED) }
+    val downgraded = provisional.map { it.copy(result = RepairExecutionResult.UNRESOLVED) }
+    for (accept in listOf(false, true)) {
+        val receipts = provisional.toMutableList()
+        var calls = 0
+        check(verifyCompletedBurstReceipts(receipts) {
+            calls++
+            check(receipts == downgraded)
+            accept
+        } == accept)
+        check(calls == 1 && receipts == if (accept) provisional else downgraded)
+        cases++
+    }
+    for (interruption in listOf(failure, cancellation)) {
+        val receipts = provisional.toMutableList()
+        check(runCatching { verifyCompletedBurstReceipts(receipts) {
+            check(receipts == downgraded)
+            throw interruption
+        } }.exceptionOrNull() === interruption)
+        check(receipts == downgraded)
+        cases++
+    }
+    val invalid = listOf(provisional.first(), uncertain).toMutableList()
+    var called = false
+    check(runCatching { verifyCompletedBurstReceipts(invalid) {
+        called = true; true
+    } }.exceptionOrNull() is IllegalStateException)
+    check(!called && invalid == listOf(provisional.first(), uncertain))
+    cases++
     return cases
 }
