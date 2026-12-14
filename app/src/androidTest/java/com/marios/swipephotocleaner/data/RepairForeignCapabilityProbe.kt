@@ -544,6 +544,16 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertFalse(granted(peer))
                 unchangedBefore()
                 val visibleAfterGrant = reindexMetadata(selected)[ownerKey] == fixtureOwner
+                // A write grant is not assumed to reveal the contributing
+                // package. Measure production eligibility independently for
+                // both rows; no test-only normalized owner enters that path.
+                for (uri in listOf(selected, peer)) {
+                    val raw = reindexMetadata(uri)
+                    val visible = raw[ownerKey] == fixtureOwner
+                    val production = RepairReindexMetadata.read(context, uri)
+                    assertEquals(visible, production != null)
+                    if (visible) assertEquals(raw, requireNotNull(production).values)
+                }
                 Log.i(TAG, "FOREIGN_HIDDEN_WRITE_GRANT selected_only=true owner_visible=$visibleAfterGrant")
                 val id = java.util.UUID.randomUUID().toString()
                 val entry = RepairJournalEntry.prepared(id, plan, System.currentTimeMillis(), fingerprint)

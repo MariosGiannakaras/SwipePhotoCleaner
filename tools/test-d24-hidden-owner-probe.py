@@ -129,6 +129,21 @@ class Tests(unittest.TestCase):
             with self.subTest(raw=raw), self.assertRaises(RuntimeError):
                 p.result(raw, marker())
 
+    def test_shared_method_gate_refuses_misassociated_and_contradictory_evidence(self):
+        c = f'INSTRUMENTATION_STATUS: class={p.CLASS}'
+        t = f'INSTRUMENTATION_STATUS: test={p.METHOD}'
+        start = 'INSTRUMENTATION_STATUS_CODE: 1'
+        finish = 'INSTRUMENTATION_STATUS_CODE: 0'
+        summary = 'OK (1 test)'
+        terminal = 'INSTRUMENTATION_CODE: -1'
+        for bad in ([c, c, t, start, t, finish, summary, terminal],
+                    [c, t, start, finish, c, t, summary, terminal],
+                    [c, t, start, c, t, finish, terminal, summary],
+                    report().splitlines() + ['FAILURES!!!'],
+                    report().splitlines() + ['INSTRUMENTATION_ABORTED: runner']):
+            with self.subTest(bad=bad), self.assertRaises(RuntimeError):
+                p.result('\n'.join(bad), marker())
+
     def test_run_success(self):
         for trace in (marker(), marker('false', 'false', 'true'), marker('true', 'true', 'true')):
             mock = MockAdb(trace=trace)

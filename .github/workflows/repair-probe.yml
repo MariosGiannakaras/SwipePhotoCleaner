@@ -17,10 +17,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Consolidated D24-93..95 startup recovery and Room delta only.
-        # Same-boot closure, reboot fence and in-flight kill all exercise the
-        # new startup path. Preserve #20 evidence for unchanged write scopes.
-        scope: [reindex-kill, reindex-recovery-restart, reindex-recovery]
+        # #21 verified the changed startup/Room path. The remaining
+        # indispensable diagnostic is the first actual-consent write with
+        # a shell-proven owner absent from the target app's package queries.
+        # Do not repeat unchanged recovery, visible-owner or JVM evidence.
+        scope: [unqueried-owner-write]
     env:
       SPC_D24_SCOPE: ${{ matrix.scope }}
     runs-on: ubuntu-latest
@@ -202,6 +203,9 @@ jobs:
           script: ${{ matrix.scope == 'unqueried-owner-write' && 'python3 tools/run-d24-hidden-owner-probe.py' || 'bash tools/run-d24-repair-probe.sh' }}
 
   targeted-jvm:
+    # Exact four methods passed #21; this delta changes no production/JVM
+    # source or build inputs. Preserve the lane for the next relevant run.
+    if: ${{ false }}
     # The existing four exact method identities now include changed Date,
     # receipt/consent lifecycle and Room journal assertions. Revalidate together.
     # Independent narrow D24 regression evidence; a JVM dependency failure

@@ -2,8 +2,12 @@
 """Independently verify synthetic owner before/after a read-only or exact-consent write probe."""
 import os
 import re
+import runpy
 import subprocess
 import sys
+from pathlib import Path
+
+check_instrumentation = runpy.run_path(str(Path(__file__).with_name('check-d24-instrumentation.py')))['check']
 
 APP = 'com.marios.swipephotocleaner'
 OWNER = APP + '.d24hiddenowner'
@@ -63,14 +67,11 @@ def owner_evidence(raw, data, kind):
 
 
 def result(report, trace, exercise_write=False):
-    lines = report.splitlines()
-    for line, count in ((f'INSTRUMENTATION_STATUS: class={CLASS}', 2),
-                        (f'INSTRUMENTATION_STATUS: test={METHOD}', 2),
-                        ('INSTRUMENTATION_CODE: -1', 1), ('OK (1 test)', 1)):
-        require(lines.count(line) == count, 'Wrong instrumentation identity/result: ' + line)
-    require([line for line in lines if line.startswith('INSTRUMENTATION_STATUS_CODE:')] ==
-            ['INSTRUMENTATION_STATUS_CODE: 1', 'INSTRUMENTATION_STATUS_CODE: 0'], 'Wrong instrumentation statuses')
-    require(not any(line.startswith(('INSTRUMENTATION_FAILED:', 'INSTRUMENTATION_STATUS: stack=')) for line in lines),
+    try:
+        check_instrumentation(report, CLASS, METHOD)
+    except ValueError as exc:
+        raise RuntimeError('Invalid exact instrumentation evidence: ' + str(exc)) from exc
+    require(not any(line.startswith('INSTRUMENTATION_STATUS: stack=') for line in report.splitlines()),
             'Instrumentation failure evidence')
     observed = [m.group(1) for line in trace.splitlines()
                 if (m := re.fullmatch(r'I/SPC_D24_FOREIGN\( *[0-9]+\): (FOREIGN_.*)', line))]
