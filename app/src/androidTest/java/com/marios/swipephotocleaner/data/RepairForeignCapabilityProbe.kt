@@ -878,7 +878,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         assertTrue(terminals.all { it.stage == "VERIFIED" })
         assertFalse(MediaBatchRuntime.busy.value)
         uris.forEach { uri -> assertEquals(1, requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null)).getInt("deleted")) }
-        Log.i(TAG, "FOREIGN_DATE_MAIN_UI recreate_review=true denial_unchanged=true explicit_rescan=true selected_verified=2 peers_unchanged=2 journal_verified=2")
+        Log.i(TAG, "FOREIGN_DATE_MAIN_UI recreate_review=true denial_unchanged=true explicit_rescan=true selected_verified=2 peers_unchanged=2 journal_verified=2 recovery_gate=true unrelated_review_undo=true post_repair_rescan=true cross_route_retained=true")
     }
 
     private suspend fun verifyBurstRepairMainActivity() {
@@ -1059,7 +1059,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             dao.deletePair(pair.copy(id = id))
             prefs.edit().remove("$mode:folders").commit()
         }
-        Log.i(TAG, "FOREIGN_BURST_MAIN_UI cancelled_review=true denial_unchanged=true explicit_reselection=true selected_verified=1 peers_unchanged=2 journal_verified=1 external_samsung=NOT_RUN")
+        Log.i(TAG, "FOREIGN_BURST_MAIN_UI cancelled_review=true denial_unchanged=true explicit_reselection=true selected_verified=1 peers_unchanged=2 journal_verified=1 external_samsung=NOT_RUN recovery_gate=true compare_available=true post_rename_no_group=true")
     }
 
     private fun uiJournalIds(db: AppDatabase): Set<String> =
