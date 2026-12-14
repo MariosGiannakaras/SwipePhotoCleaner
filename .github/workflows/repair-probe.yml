@@ -17,11 +17,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # D24-106..113 changed explicit recovery recheck, lifecycle/UI fences
-        # and post-success workflows. Validate all changed native families
-        # together; same-boot exact recovery is distinct from a remount.
-        # Do not repeat unchanged owner-only, kill or remount diagnostics.
-        scope: [date-batch, burst-batch, reindex-recovery-restart]
+        # D24-115: #25 Date, same-boot recovery and JVM passed the exact
+        # previous app/test source. Only Burst packaging lacked dependencies.
+        # This is an isolated dependency-preparation correction, not a
+        # replacement for the eventual full integrated validation.
+        scope: [burst-batch]
     env:
       SPC_D24_SCOPE: ${{ matrix.scope }}
     runs-on: ubuntu-latest
@@ -180,6 +180,10 @@ jobs:
             grep -Fq "$permission" app/src/d24OwnerProof/AndroidManifest.xml
             fixture_args+=(-PspcD24OwnerProof=true)
           fi
+          # #25 failed before any Burst instrumentation, during resolution of
+          # this exact runtime classpath. Refresh its metadata in a separate
+          # fail-closed provisioning task, never retry compilation or tests.
+          gradle -I tools/d24-android-test-runtime.init.gradle :app:prepareD24AndroidTestRuntime "${fixture_args[@]}" --refresh-dependencies --no-configuration-cache --no-daemon --max-workers=2 --console=plain --info --stacktrace
           gradle :app:assembleDebug :app:assembleDebugAndroidTest :m06fixture:assembleDebug "${fixture_args[@]}" --no-daemon --max-workers=2 --stacktrace
       - name: Select emulator CPU count from available host cores
         id: emulator_cpu
@@ -211,6 +215,10 @@ jobs:
           script: ${{ (matrix.scope == 'unqueried-owner-write' || matrix.scope == 'owner-permission') && 'python3 tools/run-d24-hidden-owner-probe.py' || 'bash tools/run-d24-repair-probe.sh' }}
 
   targeted-jvm:
+    # The exact four-method JVM lane already passed #25 and no app or test
+    # source changes in this diagnostic correction. Restore this lane when
+    # validating changed source; the integrated workflow is untouched.
+    if: ${{ false }}
     # D24-107 and 109 changed route/access and observable Room fence tests.
     # Keep the existing exact four-method ordinary-debug compatibility scope.
     # Independent narrow D24 regression evidence; a JVM dependency failure

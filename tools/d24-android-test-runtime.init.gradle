@@ -1,0 +1,34 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
+// Explicitly provision the actual instrumented-test runtime classpath.
+// Loaded only by the disposable CI provisioning command, never by app
+// compilation, release or the normal Gradle invocation. Do not select
+// different versions, introduce repositories, or substitute artifacts.
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.project(':app')
+    app.tasks.register('prepareD24AndroidTestRuntime') {
+        group = 'verification'
+        description = 'Resolve the exact pinned debug Android test runtime before packaging'
+        doLast {
+            def runtime = app.configurations.getByName('debugAndroidTestRuntimeClasspath')
+            // Strict artifact resolution fails on unresolved dependencies.
+            def files = runtime.incoming.artifacts.artifactFiles.files
+            if (files.isEmpty()) {
+                throw new GradleException('Empty Android test runtime classpath')
+            }
+            def selected = runtime.incoming.resolutionResult.allComponents
+                .collect { it.id }
+                .findAll { it instanceof ModuleComponentIdentifier }
+                .collect { "${it.group}:${it.module}:${it.version}".toString() }
+                .toSet()
+            // These are the coordinates missing from #25's Burst runner.
+            def required = ['org.hamcrest:hamcrest-library:1.3',
+                            'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0']
+            if (!selected.containsAll(required)) {
+                throw new GradleException("Expected Android test dependencies not selected: ${required - selected}")
+            }
+            required.each { logger.lifecycle("D24_ANDROID_TEST_RUNTIME_RESOLVED ${it}") }
+            logger.lifecycle("D24_ANDROID_TEST_RUNTIME_READY artifacts=${files.size()}")
+        }
+    }
+}
