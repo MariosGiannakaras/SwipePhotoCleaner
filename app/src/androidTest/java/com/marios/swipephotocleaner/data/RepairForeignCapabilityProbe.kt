@@ -619,6 +619,8 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                         By.res("dateRepairSelect:$uri").enabled(true), "Select exact stale date")
                     assertFalse(choice.isChecked)
                     choice.click()
+                    findVisibleListNode(device, "dateRepairResults",
+                        By.res("dateRepairSelect:$uri").checked(true), "Selected exact stale date")
                 }
                 scenario.onActivity { activity ->
                     val approval = requireNotNull(ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.approval())
@@ -663,6 +665,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertEquals(2, outcome.verified)
                 assertNull(vm.dateRepairSession.approval())
             }
+            assertTrue(selected.all(::granted))
             assertTrue(peers.none(::granted))
         }
         for (uri in uris) {
@@ -738,6 +741,8 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                         By.res("burstUngroupSelect:${selected.uri}").enabled(true), "Select exact Burst frame")
                     assertFalse(choice.isChecked)
                     choice.click()
+                    findVisibleListNode(device, "burstUngroupList",
+                        By.res("burstUngroupSelect:${selected.uri}").checked(true), "Selected exact Burst frame")
                     requireNotNull(device.wait(Until.findObject(By.text("1 selected · 1 left unchanged")), 30_000))
                     uiTap(device, "burstUngroupReview", "Review names")
                     awaitNativeAction(device, "burstUngroupConfirm", "Ungroup (1)", enabled = true, stableForMs = 300)
@@ -756,6 +761,8 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     By.res("burstUngroupSelect:${selected.uri}").enabled(true), "Fresh Burst selection")
                 assertFalse(fresh.isChecked)
                 fresh.click()
+                findVisibleListNode(device, "burstUngroupList",
+                    By.res("burstUngroupSelect:${selected.uri}").checked(true), "Selected fresh Burst frame")
                 uiTap(device, "burstUngroupReview", "Review names")
                 uiTap(device, "burstUngroupConfirm", "Ungroup (1)")
                 clickUiWriteConsent(device, approve = false)
@@ -781,6 +788,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     assertEquals(target, outcome.items.single().proposedName)
                     assertEquals(RepairExecutionResult.VERIFIED, outcome.items.single().result)
                 }
+                assertTrue(granted(selected.uri))
                 assertTrue((uris - selected.uri).none(::granted))
             }
             for (uri in uris) {
@@ -804,6 +812,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             val after = requireNotNull(RepairInventoryReader(context).snapshot(selected.uri, before.getValue(selected.uri), true))
             val expectedNames = review.batch.stateAfter(emptyList())!!.trackedFiles.values
                 .associate { it.uri to if (it.uri == selected.uri.toString()) target else it.name }
+            assertEquals(expectedNames, after.inventory.indexedNames)
             assertEquals(expectedNames.values.toSet(), after.inventory.diskNames)
             assertEquals(decisions, dao.decisionSnapshot())
             assertFalse(dao.hasUnresolvedRepairJournal())
