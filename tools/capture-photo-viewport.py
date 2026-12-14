@@ -68,7 +68,19 @@ def hierarchy():
     # never replay a launch, tap, swipe or media operation on this boundary.
     for attempt in range(3):
         shell('rm', '-f', path)
-        shell('uiautomator', 'dump', path)
+        try:
+            shell('uiautomator', 'dump', path)
+        except subprocess.CalledProcessError as error:
+            if error.returncode != 139:
+                raise
+            # #257: the read-only UIAutomator subprocess died with SIGSEGV
+            # during the baseline. Do not read a partial/stale dump or replay
+            # an input; consume one of the existing three fresh observations.
+            print(f'D23_VIEWPORT_HIERARCHY_PROCESS_EXIT attempt={attempt+1}/3 code=139', flush=True)
+            if attempt == 2:
+                raise RuntimeError('No valid fresh viewport hierarchy after three observations') from error
+            time.sleep(.25)
+            continue
         raw = adb('exec-out', 'cat', path)
         try:
             root = ET.fromstring(raw)

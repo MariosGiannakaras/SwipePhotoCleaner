@@ -335,12 +335,42 @@ class LaunchMotionTest(unittest.TestCase):
             self.assertEqual((sample, identity), (samples[4], "new"))
 
     def test_semantic_only_wait_requires_four_consecutive_observations(self):
-        # A briefly stable pre-refresh Home is not a settled recording endpoint.
-        observations = [None, "old", "old", None, "new", "different", "new", "new", "new", "new"]
-        with patch.object(motion, "observe_home_signature", side_effect=observations) as read, patch.object(motion.time, "sleep"), patch.object(motion, "native_capture") as capture:
-            self.assertEqual(motion.wait_stable_home_signature(), "new")
-            self.assertEqual(read.call_count,10)
+        # #257: a repeatedly stable stale tree still showed 1.2 GB used,
+        # while the actual latest same-process StatFs reading was 1.3 GB.
+        # Neither an unchanged stale tree nor a single correct tree passes.
+        labels = ("", "5.0 GB free", "1.3 GB used of 6.2 GB", "Photos: 0 · 0 B",
+                  "Videos: 0 · 0 B", "SwipePhotoCleaner", "Folder sorting",
+                  "Choose one or two destination folders to start sorting.")
+        bounds = tuple((0, i, 100, i+1) for i in range(8))
+        new = (labels, bounds)
+        old = (labels[:2] + ("1.2 GB used of 6.2 GB",) + labels[3:], bounds)
+        different = (labels, bounds[:-1] + ((0, 7, 101, 8),))
+        disk = motion.LaunchDisk(1797277863.841, 6228115456, 4976685056, *labels[1:3])
+        observations = [old]*4 + [new, new, None, new, different, new, new, new, new]
+        with patch.object(motion, "observe_home_signature", side_effect=observations) as read, \
+             patch.object(motion, "read_launch_disk", return_value=disk) as source, \
+             patch.object(motion.time, "sleep"), patch.object(motion, "native_capture") as capture:
+            self.assertEqual(motion.wait_stable_home_signature("4979"), (new, disk))
+            self.assertEqual(read.call_count, len(observations))
+            self.assertEqual(source.call_count, len(observations)-1)
+            self.assertTrue(all(call.args == ("4979",) for call in source.call_args_list))
             capture.assert_not_called()
+
+    def test_semantic_wait_never_accepts_missing_or_stale_disk_source(self):
+        labels = ("", "5.0 GB free", "1.2 GB used of 6.2 GB", "Photos: 0 · 0 B",
+                  "Videos: 0 · 0 B", "SwipePhotoCleaner", "Folder sorting",
+                  "Choose one or two destination folders to start sorting.")
+        signature = (labels, tuple((0, i, 100, i+1) for i in range(8)))
+        mismatch = motion.LaunchDisk(10, 6228115456, 4976685056,
+                                     "5.0 GB free", "1.3 GB used of 6.2 GB")
+        for disk in (None, mismatch):
+            with self.subTest(disk=disk), patch.object(motion, "observe_home_signature", return_value=signature), \
+                 patch.object(motion, "read_launch_disk", return_value=disk), \
+                 patch.object(motion.time, "monotonic", side_effect=[0, 1, 2, 3, 4, 5, 6]), \
+                 patch.object(motion.time, "sleep"), patch.object(motion, "native_capture") as capture:
+                with self.assertRaisesRegex(AssertionError, "source-coherent"):
+                    motion.wait_stable_home_signature("4979", seconds=5)
+                capture.assert_not_called()
 
     def test_lead_in_allows_observed_dock_settle_but_not_late_or_single_match(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -605,11 +635,13 @@ class LaunchMotionTest(unittest.TestCase):
                     if mode == "baseline-fail" and label == "launcher":
                         raise AssertionError("independent baseline failed")
                     return (baseline, "launcher") if label == "launcher" else (settled, endpoint)
-                def semantics():
+                def semantics(pid):
                     commands.append(("semantic", "home"))
+                    self.assertEqual(pid, "42")
                     if mode == "semantic-fail":
                         raise AssertionError("no coherent Home")
-                    return ("different", signature[1]) if mode == "signature-mismatch" else signature
+                    return (("different", signature[1]) if mode == "signature-mismatch" else signature,
+                            motion.read_launch_disk(pid))
                 with self.subTest(mode=mode), patch.object(motion, "adb", side_effect=fake_adb), patch.object(motion.time, "sleep"), patch.object(motion, "wait_stable_native", side_effect=observe), patch.object(motion, "wait_stable_home_signature", side_effect=semantics):
                     if mode in ("success", "storage-drift", "storage-rounded-free",
                                 "storage-rounded-used", "storage-rounding-252", "storage-observed-254"):

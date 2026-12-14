@@ -560,13 +560,20 @@ def observe_home(path):
     return (native_capture(path), signature) if signature is not None else (None, None)
 
 
-def wait_stable_home_signature(seconds=25):
-    """Observe semantic readiness only while the host video owns the display."""
+def wait_stable_home_signature(pid, seconds=25):
+    """Observe four stable Home trees corroborated by the actual disk source."""
     deadline = time.monotonic() + seconds
     previous = None
     consecutive = 0
     while time.monotonic() < deadline:
         signature = observe_home_signature()
+        disk = read_launch_disk(pid) if signature is not None else None
+        # A stale but repeatedly identical accessibility tree is not settled
+        # when the actual same-process StatFs labels already differ (#257).
+        if (signature is not None and
+                (disk is None or (disk.free_label, disk.used_label) != signature[0][1:3])):
+            print(f"LAUNCH_HOME_DISK_OBSERVATION_INCOHERENT signature={signature!r} source={disk!r}", flush=True)
+            signature = None
         if time.monotonic() > deadline:
             break
         if signature != previous:
@@ -574,10 +581,10 @@ def wait_stable_home_signature(seconds=25):
         consecutive = consecutive + 1 if signature is not None and signature == previous else int(signature is not None)
         if consecutive >= 4:
             print(f"LAUNCH_HOME_RECORDED_STABLE {signature!r}", flush=True)
-            return signature
+            return signature, disk
         previous = signature
         time.sleep(.65)
-    raise AssertionError("Native Home did not reach four consecutive stable semantic observations during recording")
+    raise AssertionError("Native Home did not reach four consecutive source-coherent semantic observations during recording")
 
 
 def wait_stable_native(root, label, observe, seconds):
@@ -658,8 +665,7 @@ def record_launch(video, samples, recorder_clean=None):
         brand_reservation(trace, pid, events)
         # Observe real completed storage values and unchanged geometry without
         # asking SurfaceFlinger for screenshots during the encoder session.
-        recorded_signature = wait_stable_home_signature()
-        recorded_disk = read_launch_disk(pid)
+        recorded_signature, recorded_disk = wait_stable_home_signature(pid)
         if adb("shell", "pidof", APP).decode().strip() != pid:
             raise AssertionError("Organizer process changed during the observed launch")
         time.sleep(.75)  # capture settled storage value animation, no UI hold

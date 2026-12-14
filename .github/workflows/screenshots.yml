@@ -276,8 +276,11 @@ jobs:
           # Four guest cores on the four-core host passed boot but #191 had
           # GPU buffer errors and several independent interactive failures.
           cores=$(( available > 3 ? 3 : 2 ))
-          # Motion is isolated; reserve two host cores on the observed 4-core runner.
-          if [[ "${{ matrix.lane }}" == motion ]]; then cores=2; fi
+          # Motion is isolated. #257 connected-extra also lost its launcher
+          # input window after a SwiftShader ColorBuffer error before any app
+          # test. Reserve two host cores on that lane as a bounded resource
+          # mitigation, not a bypass of real display/input qualification.
+          if [[ "${{ matrix.lane }}" == motion || "${{ matrix.lane }}" == connected-extra ]]; then cores=2; fi
           printf 'cores=%s\n' "$cores" >> "$GITHUB_OUTPUT"
           echo "Emulator guest cores=$cores of $available available host cores"
       - name: Run on actual Android 37 MediaStore in disposable emulator

@@ -3,6 +3,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import subprocess
 import xml.etree.ElementTree as ET
 from unittest.mock import patch
 
@@ -86,6 +87,34 @@ class DriverTest(unittest.TestCase):
                 d.hierarchy()
             self.assertEqual(adb_mock.call_count, 3)
             self.assertEqual(shell_mock.call_count, 6)
+
+    def test_hierarchy_sigsegv_consumes_only_fresh_observation(self):
+        crash = subprocess.CalledProcessError(139, ['adb', 'shell', 'uiautomator', 'dump'])
+        valid = b'<hierarchy><node/></hierarchy>'
+        with patch.object(d, 'shell', side_effect=['', crash, '', '']) as shell_mock, \
+             patch.object(d, 'adb', return_value=valid) as adb_mock, patch.object(d.time, 'sleep'):
+            raw, root = d.hierarchy()
+            self.assertEqual(raw, valid)
+            self.assertEqual(root.tag, 'hierarchy')
+            adb_mock.assert_called_once_with('exec-out', 'cat', '/data/local/tmp/spc-d23-window.xml')
+            self.assertEqual([call.args[:2] for call in shell_mock.call_args_list],
+                             [('rm', '-f'), ('uiautomator', 'dump')] * 2)
+        with patch.object(d, 'shell', side_effect=['', crash]*3) as shell_mock, \
+             patch.object(d, 'adb') as adb_mock, patch.object(d.time, 'sleep'):
+            with self.assertRaisesRegex(RuntimeError, 'No valid fresh viewport hierarchy'):
+                d.hierarchy()
+            self.assertEqual(shell_mock.call_count, 6)
+            adb_mock.assert_not_called()
+
+    def test_hierarchy_other_process_errors_are_not_reobserved(self):
+        failure = subprocess.CalledProcessError(1, ['adb', 'shell', 'uiautomator', 'dump'])
+        with patch.object(d, 'shell', side_effect=['', failure]) as shell_mock, \
+             patch.object(d, 'adb') as adb_mock, patch.object(d.time, 'sleep') as sleep:
+            with self.assertRaises(subprocess.CalledProcessError):
+                d.hierarchy()
+            self.assertEqual(shell_mock.call_count, 2)
+            adb_mock.assert_not_called()
+            sleep.assert_not_called()
 
     def test_scope_uses_explicit_empty_selection_on_both_builds(self):
         path = 'Pictures/ViewportPortrait/'
