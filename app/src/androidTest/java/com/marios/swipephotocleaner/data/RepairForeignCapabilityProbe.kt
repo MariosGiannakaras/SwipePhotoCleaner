@@ -659,6 +659,73 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     ViewModelProvider(activity)[OrganizerViewModel::class.java].clearMessage()
                 }
                 uiNode(device, "repairRecoveryStatus")
+
+                // The global physical fence must be visible in actual Review,
+                // but an unrelated exact local decision must remain editable.
+                val otherUri = peers.first()
+                val other = MediaCatalog(context).loadPhotos().single { it.uri == otherUri }
+                assertTrue(other.hasQueueIdentity())
+                val uri = otherUri.toString()
+                assertNull(dao.pendingFor(uri))
+                assertNull(dao.activeEventFor(uri))
+                db.openHelper.readableDatabase.query(
+                    "SELECT COUNT(*) FROM decision_events WHERE photoUri = ?", arrayOf(uri)).use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals(0, it.getInt(0))
+                }
+                val item = PendingDecision(uri, null, "trash", other.path, other.volume,
+                    other.name, other.captureMs, other.modifiedMs, other.size,
+                    sourceGeneration = other.generation?.takeIf { it > 0L },
+                    sourceVersion = other.databaseVersion, sourceAddedGeneration = other.addedGeneration)
+                val event = DecisionEvent(photoUri = uri, identity = other.decisionIdentity(), action = "trash",
+                    expectedQueue = item.decisionFingerprint(), modeKey = null,
+                    previousCaptureMs = null, previousId = null, previousVolume = null,
+                    expectedCaptureMs = null, expectedId = null, expectedVolume = null, createdAt = item.queuedAt)
+                try {
+                    assertTrue(dao.recordDecision(event, item))
+                    val queuedEvent = requireNotNull(dao.activeEventFor(uri))
+                    uiTap(device, "homeAllPending", "Review all pending")
+                    uiNode(device, "repairRecoveryStatus")
+                    uiTap(device, "reviewSelectionToggle", "Select")
+                    findVisibleListNode(device, "reviewGrid", By.res("reviewTile:$uri"),
+                        "Exact unrelated pending photo").click()
+                    requireNotNull(device.wait(Until.findObject(By.text("1 selected")), 30_000))
+                    awaitNativeAction(device, "reviewExecute:trash", "Move to trash (1)",
+                        enabled = false, stableForMs = 300)
+                    assertEquals(item, dao.pendingFor(uri))
+                    assertEquals(probeEntry, dao.repairJournalFor(probeEntry.operationId))
+                    uiTap(device, "reviewMoreActions", "More selection actions")
+                    uiTap(device, "reviewUndoDecision", "Undo decision")
+                    withTimeout(30_000) {
+                        while (dao.pendingFor(uri) != null) delay(100)
+                    }
+                    val correction = requireNotNull(dao.activeEventFor(uri))
+                    assertEquals("remove", correction.action)
+                    assertEquals(other.decisionIdentity(), correction.identity)
+                    val predecessor = requireNotNull(dao.predecessorFor(correction.id))
+                    assertEquals(queuedEvent.id, predecessor.priorEventId)
+                    assertEquals(item, predecessor.priorQueue)
+                    assertEquals(probeEntry, dao.repairJournalFor(probeEntry.operationId))
+                    assertEquals(journalBefore + probeEntry.operationId, uiJournalIds(db))
+                    for (candidate in uris) {
+                        assertEquals(before.getValue(candidate), reader.snapshot(candidate))
+                        assertEquals(metadata.getValue(candidate), reindexMetadata(candidate))
+                        assertFalse(granted(candidate))
+                    }
+                    device.pressBack()
+                    findVisibleListNode(device, "homeList", By.res("homeDateRepair"), "Date Repair")
+                } finally {
+                    // Only the fresh synthetic peer, proven to have no prior
+                    // decision history, may be cleaned up by this test.
+                    db.withTransaction {
+                        val sql = db.openHelper.writableDatabase
+                        sql.execSQL("DELETE FROM decision_predecessors WHERE eventId IN " +
+                            "(SELECT id FROM decision_events WHERE photoUri = ?)", arrayOf(uri))
+                        sql.execSQL("DELETE FROM pending_decisions WHERE photoUri = ?", arrayOf(uri))
+                        sql.execSQL("DELETE FROM decision_events WHERE photoUri = ?", arrayOf(uri))
+                    }
+                }
+                assertEquals(decisions, dao.decisionSnapshot())
             } finally {
                 // Raw test SQL must be enclosed in Room's transaction so the
                 // live invalidation observer sees removal of the fixture.
