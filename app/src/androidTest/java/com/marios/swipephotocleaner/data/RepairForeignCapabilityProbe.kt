@@ -610,6 +610,59 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             scenario.onActivity { activity ->
                 ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.changeAlbums(scope, false)
             }
+            // Exercise the real durable warning on the opt-in disposable
+            // app DB, without a provider write or a new system grant. The
+            // deliberately unresolved test record must not be closed by
+            // explicit verification. Only the test fixture may remove it.
+            findVisibleListNode(device, "homeList", By.res("homeDateRepair"), "Date Repair")
+            val probeUri = selected.first()
+            val photo = MediaCatalog(context).loadPhotos().single { it.uri == probeUri }
+            val zone = ZoneId.systemDefault()
+            val row = DateRepairReader(context).scan(listOf(photo), DateRepairScope(), zone,
+                includeHistory = false) { _, _ -> }.rows.single()
+            val probeReview = requireNotNull(RepairConsentCoordinator(context, dao,
+                providerReindexEnabled = true).previewDate(row, zone))
+            val fingerprint = requireNotNull(com.marios.swipephotocleaner.core.reindexEvidenceFingerprint(
+                probeReview.plan, probeReview.snapshot.inventory, requireNotNull(probeReview.reindexMetadata).values))
+            val probeEntry = RepairJournalEntry.prepared("ui-fence-" + java.util.UUID.randomUUID(),
+                probeReview.plan, System.currentTimeMillis(), fingerprint).copy(stage = "UNRESOLVED")
+            assertTrue(dao.insertRepairJournal(probeEntry) != -1L)
+            try {
+                scenario.onActivity { activity ->
+                    ViewModelProvider(activity)[OrganizerViewModel::class.java].clearMessage()
+                }
+                // Startup may concurrently report the same durable fence;
+                // dismiss only that transient message, not the persisted row.
+                val deadline = android.os.SystemClock.uptimeMillis() + 30_000L
+                while (!device.hasObject(By.res("repairRecoveryStatus")) &&
+                    android.os.SystemClock.uptimeMillis() < deadline) {
+                    scenario.onActivity { activity ->
+                        ViewModelProvider(activity)[OrganizerViewModel::class.java].clearMessage()
+                    }
+                    delay(150)
+                }
+                uiNode(device, "repairRecoveryStatus")
+                uiTap(device, "repairRecoveryVerify", "Verify repair")
+                requireNotNull(device.wait(Until.findObject(By.text(
+                    "Previous photo repair remains unresolved. No new file changes requested.")), 30_000))
+                assertEquals(probeEntry, dao.repairJournalFor(probeEntry.operationId))
+                assertEquals(decisions, dao.decisionSnapshot())
+                assertEquals(journalBefore + probeEntry.operationId, uiJournalIds(db))
+                for (uri in uris) {
+                    assertEquals(before.getValue(uri), reader.snapshot(uri))
+                    assertEquals(metadata.getValue(uri), reindexMetadata(uri))
+                    assertFalse(granted(uri))
+                }
+                scenario.onActivity { activity ->
+                    ViewModelProvider(activity)[OrganizerViewModel::class.java].clearMessage()
+                }
+                uiNode(device, "repairRecoveryStatus")
+            } finally {
+                db.openHelper.writableDatabase.execSQL("DELETE FROM repair_journal WHERE operationId = ?",
+                    arrayOf(probeEntry.operationId))
+            }
+            assertTrue(device.wait(Until.gone(By.res("repairRecoveryStatus")), 30_000))
+            unchanged()
             findVisibleListNode(device, "homeList", By.res("homeDateRepair"), "Date Repair").click()
             uiNode(device, "dateRepairScreen")
             fun selectAndReview() {

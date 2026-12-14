@@ -240,6 +240,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     val exclusions = observeSafely("exclusions", dao.observeExclusions())
     val batchReceipts = observeSafely("batch receipt", dao.observeBatchReceipt())
     val operationHistory = observeSafely("operation history", dao.observeOperationHistory())
+    val repairRecoveryPending = observeSafely("repair journal",
+        dao.observeUnresolvedRepairJournal().distinctUntilChanged())
 
     // A retained ViewModel survives Activity recreation without stuffing a
     // potentially large Select all list into the Android saved-state Bundle.

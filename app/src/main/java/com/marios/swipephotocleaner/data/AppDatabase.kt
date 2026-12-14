@@ -164,6 +164,9 @@ interface OrganizerDao {
     @Query("SELECT EXISTS(SELECT 1 FROM repair_journal WHERE stage NOT IN ('VERIFIED', 'UNCHANGED'))")
     suspend fun hasUnresolvedRepairJournal(): Boolean
 
+    @Query("SELECT EXISTS(SELECT 1 FROM repair_journal WHERE stage NOT IN ('VERIFIED', 'UNCHANGED'))")
+    fun observeUnresolvedRepairJournal(): Flow<Boolean>
+
     @Query("SELECT EXISTS(SELECT 1 FROM repair_journal WHERE photoUri = :uri AND stage NOT IN ('VERIFIED', 'UNCHANGED'))")
     suspend fun hasUnresolvedRepairFor(uri: String): Boolean
 

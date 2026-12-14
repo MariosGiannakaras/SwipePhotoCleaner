@@ -544,9 +544,11 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     val batchReceipts by vm.batchReceipts.collectAsState()
     val batchReceipt = batchReceipts?.firstOrNull()
     val operationHistory by vm.operationHistory.collectAsState()
+    val repairRecoveryPending by vm.repairRecoveryPending.collectAsState()
     val currentOperation = batchReceipt?.let { receipt -> operationHistory.orEmpty().firstOrNull { it.batchId == receipt.batchId } }
     val roomReady = storageFaults.isEmpty() && pairsState != null && decisionState != null &&
-        exclusionsState != null && operationHistory != null && batchReceipts != null && aliasState != null && progressKeys != null
+        exclusionsState != null && operationHistory != null && batchReceipts != null && aliasState != null &&
+        progressKeys != null && repairRecoveryPending != null
     val pairs = pairsState.orEmpty()
     val pending = pendingState.orEmpty()
     val exclusions = exclusionsState.orEmpty()
@@ -1085,6 +1087,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onArchiveUnresolved = vm::archiveUnresolvedOperations,
                                 selectionMode = selectionMode, selected = selected,
                                 busy = reviewBusy || batchReceipt?.status == "running",
+                                physicalRepairBlocked = repairRecoveryPending != false,
                                 runningReceiptMatchesQueue = batchReceipt?.let { receipt ->
                                     reviewReceiptMatchesQueue(receipt.isTrash, currentOperation?.destinationPath,
                                         reviewTrash, reviewPath, reviewFilter.target, reviewFilter.destination)
@@ -1150,7 +1153,11 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 canExecute = { item ->
                                     reviewAvailabilityByUri[item.photoUri] == ReviewAvailability.READY
                                 },
-                                onExecute = { uris ->
+                                onExecute = execute@ { uris ->
+                                    if (vm.repairRecoveryPending.value != false) {
+                                        vm.report("Previous photo repair is unresolved. Verify it before moving or trashing files.")
+                                        return@execute
+                                    }
                                     val rows = filteredReview.filter { it.photoUri in uris && it.photoUri in selectionCandidates }
                                     val groups = rows.groupBy { it.target to it.destinationPath }
                                     if (rows.size != uris.size || groups.size != 1) {
@@ -1203,11 +1210,21 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                 // Undo, source selector or review confirmation. Successful batch
                 // feedback expires, but the receipt remains in Home and Review.
                 val galleryFailed = anyMediaAccess && galleryCurrent && snapshot.failed
-                val feedback = message ?: if (galleryFailed) "Gallery unavailable." else successMessage
+                // Keep the durable fence visible on Home and Review even after
+                // transient feedback is dismissed. Never take space from the
+                // Sort photo stage or offer an override/replay of a repair.
+                val recoveryNotice = message == null && !galleryFailed && roomReady &&
+                    repairRecoveryPending == true && !reviewBusy &&
+                    route in setOf("home", "review")
+                val feedback = message ?: when {
+                    galleryFailed -> "Gallery unavailable."
+                    recoveryNotice -> "Previous photo repair unresolved. File changes are paused."
+                    else -> successMessage
+                }
                 if (feedback != null) {
                     val colors = MaterialTheme.colorScheme
-                    val isFailure = message == null && galleryFailed
-                    val isSuccess = message == null && !galleryFailed && successMessage != null
+                    val isFailure = message == null && (galleryFailed || recoveryNotice)
+                    val isSuccess = message == null && !galleryFailed && !recoveryNotice && successMessage != null
                     val container = when {
                         isFailure -> colors.errorContainer
                         isSuccess -> colors.tertiaryContainer
@@ -1218,7 +1235,9 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                         isSuccess -> colors.onTertiaryContainer
                         else -> colors.onSurface
                     }
-                    Surface(Modifier.fillMaxWidth(), color = container, contentColor = foreground) {
+                    Surface(Modifier.fillMaxWidth().then(if (recoveryNotice)
+                        Modifier.semantics { testTagsAsResourceId = true }.testTag("repairRecoveryStatus")
+                        else Modifier), color = container, contentColor = foreground) {
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(feedback, Modifier.weight(1f).heightIn(max = 96.dp)
@@ -1229,7 +1248,21 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 vm.clearMessage()
                                 renewPermissionRevision()
                             }) { Text("Retry") }
-                            else TextButton(onClick = {
+                            else if (recoveryNotice) {
+                                val originalGranted = granted(Manifest.permission.ACCESS_MEDIA_LOCATION)
+                                val canVerify = access == MediaAccess.FULL && originalGranted
+                                TextButton(
+                                    enabled = approvedUris.isEmpty() && preparingConsent.isEmpty() && !pairSaving,
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("repairRecoveryVerify"),
+                                    onClick = {
+                                        when {
+                                            mediaReadAccess(context, MediaKind.PHOTO) != MediaAccess.FULL -> openAppSettings()
+                                            !granted(Manifest.permission.ACCESS_MEDIA_LOCATION) -> allowDateOriginalAccess()
+                                            else -> refreshGalleryForUser()
+                                        }
+                                    }) { Text(if (canVerify) "Verify repair"
+                                        else if (access != MediaAccess.FULL) "Manage access" else "Allow originals") }
+                            } else TextButton(onClick = {
                                 if (message != null) vm.clearMessage() else vm.clearSuccess()
                             }) { Text("Dismiss") }
                         }
@@ -1270,15 +1303,18 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                         (if (confirmationRemaining > 0) " The remaining $confirmationRemaining items stay pending for a separate explicit consent." else "") +
                         (if (confirmationReady) "" else if (checkingConfirmation)
                             "\n\nChecking media availability…" else
-                            "\n\nSelection changed. Cancel and review the available items again."))
+                            "\n\nSelection changed. Cancel and review the available items again.") +
+                        (if (repairRecoveryPending != false)
+                            "\n\nA previous photo repair is unresolved. Close this review and verify it first." else ""))
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = roomReady && !reviewBusy && approvedUris.isEmpty() &&
-                            preparingConsent.isEmpty() && confirmationReady,
+                        enabled = roomReady && !reviewBusy && repairRecoveryPending == false &&
+                            approvedUris.isEmpty() && preparingConsent.isEmpty() && confirmationReady,
                         modifier = Modifier.testTag("reviewConfirmContinue"),
                         onClick = {
-                            if (preparingConsent.isNotEmpty() || approvedUris.isNotEmpty() ||
+                            if (vm.repairRecoveryPending.value != false || preparingConsent.isNotEmpty() ||
+                                approvedUris.isNotEmpty() ||
                                 !reviewConfirmationReady(chosen, reviewAvailabilityByUri)) return@TextButton
                             val entries = pending.filter { it.photoUri in chosen &&
                                 (if (confirmationTrash) it.target == "trash"

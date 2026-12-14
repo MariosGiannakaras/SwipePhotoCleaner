@@ -2096,7 +2096,8 @@ fun ReviewScreen(
     checkingAvailability: Boolean = false,
     availabilityCheckFailed: Boolean = false,
     onRemoveUnavailable: (List<PendingDecision>) -> Unit = {},
-    runningReceiptMatchesQueue: Boolean = true
+    runningReceiptMatchesQueue: Boolean = true,
+    physicalRepairBlocked: Boolean = false
 ) {
     val reviewTitle = if (isTrash) "Pending trash" else
         (path?.let { folderDisplayName(it, aliases) } ?: when (filter.target) {
@@ -2437,7 +2438,8 @@ fun ReviewScreen(
                         selectedRows.map { it.target }, queue.map { it.target }, oneQueue)
                     val executesTrash = action.trash
                     val executeLabel = action.label
-                    Button(enabled = !busy && selectedRows.isNotEmpty() && oneQueue && !selectedBlocked, onClick = { onExecute(selectedRows.map { it.photoUri }.toSet()) },
+                    Button(enabled = !busy && !physicalRepairBlocked && selectedRows.isNotEmpty() &&
+                        oneQueue && !selectedBlocked, onClick = { onExecute(selectedRows.map { it.photoUri }.toSet()) },
                         colors = if (executesTrash) ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError
