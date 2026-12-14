@@ -10,6 +10,7 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -51,20 +52,32 @@ internal suspend fun awaitRepairActivityConsent(registry: ActivityResultRegistry
         ActivityResultContracts.StartIntentSenderForResult()) { response ->
         answer.complete(response.resultCode)
     }
+    val destruction = LifecycleEventObserver { _, event ->
+        if (event == Lifecycle.Event.ON_DESTROY)
+            answer.cancel(CancellationException("Repair Activity destroyed"))
+    }
     try {
+        lifecycle.addObserver(destruction)
         currentCoroutineContext().ensureActive()
         launcher.launch(IntentSenderRequest.Builder(intent.intentSender).build())
         val result = answer.await()
         // The native result can be delivered before the Activity resumes.
         // Never start provider work while the granting Activity is stopped.
-        val state = lifecycle.currentStateFlow.first {
-            it == Lifecycle.State.DESTROYED || it.isAtLeast(Lifecycle.State.STARTED)
+        while (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            if (lifecycle.currentState == Lifecycle.State.DESTROYED)
+                throw CancellationException("Repair Activity destroyed")
+            lifecycle.currentStateFlow.first {
+                it == Lifecycle.State.DESTROYED || it.isAtLeast(Lifecycle.State.STARTED)
+            }
         }
-        if (state == Lifecycle.State.DESTROYED) throw CancellationException("Repair Activity destroyed")
         currentCoroutineContext().ensureActive()
         result
     } finally {
-        launcher.unregister()
-        answer.cancel()
+        try {
+            lifecycle.removeObserver(destruction)
+        } finally {
+            launcher.unregister()
+            answer.cancel()
+        }
     }
 }

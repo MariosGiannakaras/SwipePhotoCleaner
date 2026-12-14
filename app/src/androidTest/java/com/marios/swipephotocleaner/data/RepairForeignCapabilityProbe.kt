@@ -1,6 +1,7 @@
 package com.marios.swipephotocleaner.data
 
 import android.app.Activity
+import android.app.PendingIntent
 import android.content.Context
 import android.content.ContentValues
 import android.content.IntentSender
@@ -11,6 +12,7 @@ import android.os.Process
 import android.provider.MediaStore
 import android.util.Log
 import androidx.room.Room
+import androidx.lifecycle.lifecycleScope
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -30,6 +32,9 @@ import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
@@ -188,6 +193,8 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
     /** Actual two-date selected-only consent on independent synthetic
      * directories. Stop after the first terminal if the review changes. */
     suspend fun runDateBatch() {
+        verifyRepairActivityConsentLifecycle(context)
+        Log.i(TAG, "FOREIGN_REPAIR_ACTIVITY_LIFECYCLE stopped_wait=true destruction_cancel=true late_result_isolated=true recreation_isolated=true")
         val provider = requireNotNull(context.packageManager.resolveContentProvider(requireNotNull(fixture.authority), 0))
         assertNotEquals(Process.myUid(), provider.applicationInfo.uid)
         assertFalse(MediaStore.canManageMedia(context))
@@ -257,7 +264,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     untouched()
                     val denied = requireNotNull(coordinator.requestDateBatch(review) { true })
                     assertNull(coordinator.requestDateBatch(review) { true })
-                    withActualConsent(denied.intent.intentSender, approve = false) { result ->
+                    withActualConsent(denied.intent.intentSender, approve = false, bridgeIntent = denied.intent) { result ->
                         assertEquals(Activity.RESULT_CANCELED, result)
                         val outcome = coordinator.completeDateBatch(denied, result, stillReviewed = { true })
                         assertEquals(RepairDateBatchStop.REFUSED, outcome.stop)
@@ -271,7 +278,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 var current = true
                 val reported = mutableListOf<RepairDateReceipt>()
                 val approved = requireNotNull(coordinator.requestDateBatch(review) { current })
-                withActualConsent(approved.intent.intentSender, approve = true) { result ->
+                withActualConsent(approved.intent.intentSender, approve = true, bridgeIntent = approved.intent) { result ->
                     assertEquals(Activity.RESULT_OK, result)
                     assertTrue(selected.all(::granted))
                     assertTrue(peers.none(::granted))
@@ -430,7 +437,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                         coordinator.completeBurstBatch(replacement, Activity.RESULT_OK, stillReviewed = { true }).stop)
                     untouched()
                     val denied = requireNotNull(coordinator.requestBurstBatch(review) { true })
-                    withActualConsent(denied.intent.intentSender, approve = false) { result ->
+                    withActualConsent(denied.intent.intentSender, approve = false, bridgeIntent = denied.intent) { result ->
                         assertEquals(Activity.RESULT_CANCELED, result)
                         val outcome = coordinator.completeBurstBatch(denied, result, stillReviewed = { true })
                         assertEquals(RepairBurstStop.REFUSED, outcome.stop)
@@ -452,7 +459,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 val expectedCount = if (scenario == "all") 2 else 1
                 val expectedStop = if (scenario == "stop") RepairBurstStop.REVIEW_CHANGED else RepairBurstStop.COMPLETE
                 var terminal = emptyList<RepairJournalEntry>()
-                withActualConsent(approved.intent.intentSender, approve = true) { result ->
+                withActualConsent(approved.intent.intentSender, approve = true, bridgeIntent = approved.intent) { result ->
                     assertEquals(Activity.RESULT_OK, result)
                     for (uri in uris) assertEquals(uri in selectedUris, granted(uri))
                     untouched()
@@ -1575,12 +1582,23 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
     /** Keep the actual granting Activity alive for the entire execution.
      * Never substitute a fabricated RESULT_OK for native consent. */
     private suspend fun withActualConsent(sender: IntentSender, approve: Boolean,
-        onResult: suspend (Int) -> Unit) {
+        bridgeIntent: PendingIntent? = null, onResult: suspend (Int) -> Unit) {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         ConsentProbeActivity.results.clear()
         val scenario = ActivityScenario.launch<ConsentProbeActivity>(Intent(context, ConsentProbeActivity::class.java))
         try {
-            scenario.onActivity { it.ask(sender) }
+            val bridgeResult = CompletableDeferred<Int>()
+            scenario.onActivity { activity ->
+                if (bridgeIntent == null) activity.ask(sender)
+                else activity.lifecycleScope.launch {
+                    try {
+                        bridgeResult.complete(com.marios.swipephotocleaner.ui.awaitRepairActivityConsent(
+                            activity.activityResultRegistry, activity.lifecycle, bridgeIntent))
+                    } catch (failure: Exception) {
+                        bridgeResult.completeExceptionally(failure)
+                    }
+                }
+            }
             val buttonId = if (approve) "button1" else "button2"
             val label = if (approve) "Allow" else "Cancel"
             val action = device.wait(Until.findObject(By.res("android", buttonId)), 12_000)
@@ -1590,15 +1608,19 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             assertNotEquals(context.packageName, device.currentPackageName)
             assertTrue(requireNotNull(action).isEnabled)
             action.click()
-            val first = ConsentProbeActivity.results.poll(2, TimeUnit.SECONDS)
+            val first = if (bridgeIntent == null) ConsentProbeActivity.results.poll(2, TimeUnit.SECONDS)
+                else withTimeoutOrNull(2_000) { bridgeResult.await() }
             val actual = first ?: run {
                 val sameDialog = device.findObject(By.res("android", buttonId))
                     ?: device.findObject(By.text(label))
                 if (sameDialog != null && sameDialog.isEnabled && device.currentPackageName != context.packageName)
                     sameDialog.click()
-                requireNotNull(ConsentProbeActivity.results.poll(18, TimeUnit.SECONDS))
+                if (bridgeIntent == null) requireNotNull(ConsentProbeActivity.results.poll(18, TimeUnit.SECONDS))
+                else withTimeout(18_000) { bridgeResult.await() }
             }
-            Log.i(TAG, "FOREIGN_ANDROID_CONSENT approve=$approve result=$actual")
+            if (bridgeIntent != null)
+                Log.i(TAG, "FOREIGN_ANDROID_CONSENT approve=$approve result=$actual bridge=activity")
+            else Log.i(TAG, "FOREIGN_ANDROID_CONSENT approve=$approve result=$actual")
             onResult(actual)
         } finally { scenario.close() }
     }

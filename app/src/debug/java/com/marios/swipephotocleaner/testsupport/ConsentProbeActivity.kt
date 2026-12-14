@@ -1,6 +1,6 @@
 package com.marios.swipephotocleaner.testsupport
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.content.Intent
 import android.content.IntentSender
 import java.util.concurrent.LinkedBlockingQueue
@@ -9,7 +9,7 @@ import java.util.concurrent.LinkedBlockingQueue
  * Debug-only blank host for Android's actual MediaStore consent dialogs.
  * Not included in the release variant; never exports an activity.
  */
-class ConsentProbeActivity : Activity() {
+class ConsentProbeActivity : ComponentActivity() {
     companion object {
         const val REQUEST = 439
         val results = LinkedBlockingQueue<Int>()

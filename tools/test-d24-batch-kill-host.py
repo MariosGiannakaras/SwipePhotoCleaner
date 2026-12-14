@@ -12,8 +12,8 @@ BURST = []
 for scenario, selected, verified, stop in [('subset', 1, 1, 'COMPLETE'), ('all', 2, 2, 'COMPLETE'), ('stop', 2, 1, 'REVIEW_CHANGED')]:
     BURST.append(f'FOREIGN_BURST_BATCH_PREFLIGHT scenario={scenario} selected={selected} tracked=3 exact=true')
     if scenario == 'all':
-        BURST.extend([DENY, 'FOREIGN_BURST_BATCH_DENIAL scenario=all unchanged=true no_journal=true replay_refused=true'])
-    BURST.extend([ALLOW, f'FOREIGN_BURST_BATCH_RESULT scenario={scenario} selected={selected} verified={verified} not_run={selected-verified} stop={stop} exact=true selected_grants_only=true replay_refused=true', f'FOREIGN_BURST_BATCH_REOPEN scenario={scenario} durable={verified} replay_refused=true', f'FOREIGN_BURST_BATCH_CLEANUP scenario={scenario} count=3'])
+        BURST.extend([DENY + ' bridge=activity', 'FOREIGN_BURST_BATCH_DENIAL scenario=all unchanged=true no_journal=true replay_refused=true'])
+    BURST.extend([ALLOW + ' bridge=activity', f'FOREIGN_BURST_BATCH_RESULT scenario={scenario} selected={selected} verified={verified} not_run={selected-verified} stop={stop} exact=true selected_grants_only=true replay_refused=true', f'FOREIGN_BURST_BATCH_REOPEN scenario={scenario} durable={verified} replay_refused=true', f'FOREIGN_BURST_BATCH_CLEANUP scenario={scenario} count=3'])
 BURST.append('FOREIGN_BURST_BATCH_PROBE subset=true all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN')
 START = [DENY, 'FOREIGN_RECOVERY_DENIAL unchanged=true no_journal=true', ALLOW, 'FOREIGN_KILL_READY stage=REINDEX_INTENT writes=1 exact=true pid=123']
 RESUME = ['FOREIGN_KILL_FENCED old_pid=123 new_pid=456 stage=REINDEX_INTENT exact=true grants_absent=true journal_retained=true replay_refused=true', 'FOREIGN_KILL_PROBE safety_fence=true recovery_verified=false external_samsung=NOT_RUN']

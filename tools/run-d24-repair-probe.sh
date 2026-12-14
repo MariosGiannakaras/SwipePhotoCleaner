@@ -95,19 +95,19 @@ MARKERS
     observed="$(sed -nE 's@^I/SPC_D24_FOREIGN\( *[0-9]+\): (FOREIGN_.*)$@\1@p' "$trace")"
     expected="$(cat <<'MARKERS'
 FOREIGN_BURST_BATCH_PREFLIGHT scenario=subset selected=1 tracked=3 exact=true
-FOREIGN_ANDROID_CONSENT approve=true result=-1
+FOREIGN_ANDROID_CONSENT approve=true result=-1 bridge=activity
 FOREIGN_BURST_BATCH_RESULT scenario=subset selected=1 verified=1 not_run=0 stop=COMPLETE exact=true selected_grants_only=true replay_refused=true
 FOREIGN_BURST_BATCH_REOPEN scenario=subset durable=1 replay_refused=true
 FOREIGN_BURST_BATCH_CLEANUP scenario=subset count=3
 FOREIGN_BURST_BATCH_PREFLIGHT scenario=all selected=2 tracked=3 exact=true
-FOREIGN_ANDROID_CONSENT approve=false result=0
+FOREIGN_ANDROID_CONSENT approve=false result=0 bridge=activity
 FOREIGN_BURST_BATCH_DENIAL scenario=all unchanged=true no_journal=true replay_refused=true
-FOREIGN_ANDROID_CONSENT approve=true result=-1
+FOREIGN_ANDROID_CONSENT approve=true result=-1 bridge=activity
 FOREIGN_BURST_BATCH_RESULT scenario=all selected=2 verified=2 not_run=0 stop=COMPLETE exact=true selected_grants_only=true replay_refused=true
 FOREIGN_BURST_BATCH_REOPEN scenario=all durable=2 replay_refused=true
 FOREIGN_BURST_BATCH_CLEANUP scenario=all count=3
 FOREIGN_BURST_BATCH_PREFLIGHT scenario=stop selected=2 tracked=3 exact=true
-FOREIGN_ANDROID_CONSENT approve=true result=-1
+FOREIGN_ANDROID_CONSENT approve=true result=-1 bridge=activity
 FOREIGN_BURST_BATCH_RESULT scenario=stop selected=2 verified=1 not_run=1 stop=REVIEW_CHANGED exact=true selected_grants_only=true replay_refused=true
 FOREIGN_BURST_BATCH_REOPEN scenario=stop durable=1 replay_refused=true
 FOREIGN_BURST_BATCH_CLEANUP scenario=stop count=3
@@ -120,15 +120,16 @@ MARKERS
     test "$mode" = date-batch
     observed="$(sed -nE 's@^I/SPC_D24_FOREIGN\( *[0-9]+\): (FOREIGN_.*)$@\1@p' "$trace")"
     expected="$(cat <<'MARKERS'
+FOREIGN_REPAIR_ACTIVITY_LIFECYCLE stopped_wait=true destruction_cancel=true late_result_isolated=true recreation_isolated=true
 FOREIGN_DATE_BATCH_PREFLIGHT scenario=all selected=2 tracked=4 exact=true
-FOREIGN_ANDROID_CONSENT approve=false result=0
+FOREIGN_ANDROID_CONSENT approve=false result=0 bridge=activity
 FOREIGN_DATE_BATCH_DENIAL scenario=all unchanged=true no_journal=true replay_refused=true
-FOREIGN_ANDROID_CONSENT approve=true result=-1
+FOREIGN_ANDROID_CONSENT approve=true result=-1 bridge=activity
 FOREIGN_DATE_BATCH_RESULT scenario=all selected=2 verified=2 not_run=0 stop=COMPLETE exact=true selected_grants_only=true replay_refused=true
 FOREIGN_DATE_BATCH_REOPEN scenario=all durable=2 replay_refused=true
 FOREIGN_DATE_BATCH_CLEANUP scenario=all count=4
 FOREIGN_DATE_BATCH_PREFLIGHT scenario=stop selected=2 tracked=4 exact=true
-FOREIGN_ANDROID_CONSENT approve=true result=-1
+FOREIGN_ANDROID_CONSENT approve=true result=-1 bridge=activity
 FOREIGN_DATE_BATCH_RESULT scenario=stop selected=2 verified=1 not_run=1 stop=REVIEW_CHANGED exact=true selected_grants_only=true replay_refused=true
 FOREIGN_DATE_BATCH_REOPEN scenario=stop durable=1 replay_refused=true
 FOREIGN_DATE_BATCH_CLEANUP scenario=stop count=4
