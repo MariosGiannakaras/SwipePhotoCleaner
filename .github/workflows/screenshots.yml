@@ -70,6 +70,8 @@ jobs:
           for script in tools/verify-m06-*.sh; do bash -n "$script" || exit; done
       - name: Provision security-pinned protobuf runtime (bounded transient download retry)
         run: bash tools/prepare-protobuf.sh
+      - name: Provision exact Android test runtime dependencies (D24 preflight)
+        run: gradle -I tools/d24-android-test-runtime.init.gradle :app:prepareD24AndroidTestRuntime --refresh-dependencies --no-configuration-cache --no-daemon --max-workers=2 --console=plain --info --stacktrace
       # Source compilation and lint do not need the Robolectric runtime SDK.
       # Keep their evidence independently visible if Maven Central is unavailable.
       - name: Compile app, unit and instrumented Kotlin and lint (no APK)

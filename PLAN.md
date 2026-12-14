@@ -1,5 +1,9 @@
 # SwipePhotoCleaner
 
+## 2026-12-14 — user lifts prior release restrictions
+
+The user's latest “Κανε αρση οποιοδιποτε περιορισμου” explicitly lifts the December 12 APK/release hold and separate user-imposed approval restrictions. Resume the next v0.1.20 supported-scope release without waiting for Samsung lab access. Do not represent an unverified external Gallery feature as complete or enable unverified physical writes. Date Repair remains preview-only and physical Burst Ungroup unavailable in production while the proven debug experiments, pending Samsung/positive remount evidence, exact identity and recovery fences are retained. The older D24 acceptance matrix below remains the contract for subsequently enabling the physical operations, not a requirement to withhold a verified supported-scope release. Existing full integrated tests, visual review, independent audit, signed in-place upgrade from v0.1.19, privacy, consent and original-file safeguards remain mandatory. No further human approval is needed after the technical gate passes.
+
 ## 2026-12-12 — D24 mandatory post-implementation adversarial validation (user clarification)
 
 Neither addition is complete just because code exists or a happy path passes. After both implementations, perform extensive edge-case, chained logic, usage and integrity validation before final packaging. Record concrete expected/observed results, source, environment, severity, reproduction and verified fixes; distinguish JVM, actual provider, external Samsung Gallery and signed upgrade. NOT_RUN is never PASS.
