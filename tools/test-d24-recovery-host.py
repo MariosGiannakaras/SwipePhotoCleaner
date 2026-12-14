@@ -22,7 +22,7 @@ def positive(grant, reboot):
     return [
         f"FOREIGN_RECOVERY_REOPEN exact_returned=true selected_grant={grant} peer_grant=absent",
         "FOREIGN_RECOVERY_REFUSALS intent_legacy_busy_corrupt=true unchanged=true",
-        "FOREIGN_RECOVERY_CLOSED terminal=VERIFIED exact_generation=true grant_unchanged=true replay_refused=true",
+        "FOREIGN_RECOVERY_CLOSED terminal=VERIFIED exact_generation=true grant_unchanged=true replay_refused=true explicit_recheck=true stale_guard_refused=true prepared_no_write=true",
         "FOREIGN_RECOVERY_PROBE verified=true real_consent=true selected_only=true bytes_unchanged=true mtime_preserved=true publication_preserved=true reboot_resume=" + str(reboot).lower() + " external_samsung=NOT_RUN",
     ]
 
@@ -116,6 +116,8 @@ def main():
                   "D24_RECOVERY_OUTCOME safety_fence=verified recovery_verified=false", True))
     for scope, boot in ((restart, False), (reboot, True)):
         resume = positive("absent", boot)
+        cases.append((f"{scope}-legacy-recheck-marker", scope, START,
+                      [line.replace(" explicit_recheck=true stale_guard_refused=true prepared_no_write=true", "") for line in resume], "", False, None, True))
         for phase, lines in (("start", START), ("resume", resume)):
             for i in range(len(lines)):
                 for kind, modified in (("missing", lines[:i]+lines[i+1:]),

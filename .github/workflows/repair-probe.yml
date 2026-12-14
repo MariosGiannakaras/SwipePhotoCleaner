@@ -17,11 +17,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # #23 proved the opt-in owner permission for both single-item paths.
-        # D24-98..103 changed ordered batches and actual Activity/UI consent.
-        # Validate those two changed families in parallel on fresh emulators.
-        # Do not repeat the unchanged owner-only or recovery diagnostics.
-        scope: [date-batch, burst-batch]
+        # D24-106..113 changed explicit recovery recheck, lifecycle/UI fences
+        # and post-success workflows. Validate all changed native families
+        # together; same-boot exact recovery is distinct from a remount.
+        # Do not repeat unchanged owner-only, kill or remount diagnostics.
+        scope: [date-batch, burst-batch, reindex-recovery-restart]
     env:
       SPC_D24_SCOPE: ${{ matrix.scope }}
     runs-on: ubuntu-latest
@@ -211,10 +211,8 @@ jobs:
           script: ${{ (matrix.scope == 'unqueried-owner-write' || matrix.scope == 'owner-permission') && 'python3 tools/run-d24-hidden-owner-probe.py' || 'bash tools/run-d24-repair-probe.sh' }}
 
   targeted-jvm:
-    # D24-98 changed ordered Date callbacks and terminal receipt handling;
-    # revalidate the existing exact four methods on ordinary debug.
-    # The existing four exact method identities now include changed Date,
-    # receipt/consent lifecycle and Room journal assertions. Revalidate together.
+    # D24-107 and 109 changed route/access and observable Room fence tests.
+    # Keep the existing exact four-method ordinary-debug compatibility scope.
     # Independent narrow D24 regression evidence; a JVM dependency failure
     # must not suppress the owned-provider characterization on the other VM.
     runs-on: ubuntu-latest

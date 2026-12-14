@@ -2002,7 +2002,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             assertEquals(expected, reader.snapshot(selected, before))
             assertEquals(peerBefore, reader.snapshot(peer))
             assertTrue(metadata.all { (uri, values) -> reindexMetadata(uri) == values })
-            Log.i(TAG, "FOREIGN_RECOVERY_CLOSED terminal=VERIFIED exact_generation=true grant_unchanged=true replay_refused=true")
+            Log.i(TAG, "FOREIGN_RECOVERY_CLOSED terminal=VERIFIED exact_generation=true grant_unchanged=true replay_refused=true explicit_recheck=true stale_guard_refused=true prepared_no_write=true")
         } finally { reopened.close() }
         assertTrue(context.deleteDatabase(RECOVERY_DB))
         assertTrue(prefs.edit().clear().commit())
