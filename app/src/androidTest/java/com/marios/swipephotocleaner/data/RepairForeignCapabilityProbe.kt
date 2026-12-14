@@ -12,6 +12,7 @@ import android.os.Process
 import android.provider.MediaStore
 import android.util.Log
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.ViewModelProvider
 import com.marios.swipephotocleaner.MainActivity
@@ -40,6 +41,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
@@ -658,9 +660,16 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 }
                 uiNode(device, "repairRecoveryStatus")
             } finally {
-                db.openHelper.writableDatabase.execSQL("DELETE FROM repair_journal WHERE operationId = ?",
-                    arrayOf(probeEntry.operationId))
+                // Raw test SQL must be enclosed in Room's transaction so the
+                // live invalidation observer sees removal of the fixture.
+                db.withTransaction {
+                    db.openHelper.writableDatabase.execSQL("DELETE FROM repair_journal WHERE operationId = ?",
+                        arrayOf(probeEntry.operationId))
+                }
             }
+            lateinit var recoveryVm: OrganizerViewModel
+            scenario.onActivity { recoveryVm = ViewModelProvider(it)[OrganizerViewModel::class.java] }
+            withTimeout(30_000) { recoveryVm.repairRecoveryPending.first { it == false } }
             assertTrue(device.wait(Until.gone(By.res("repairRecoveryStatus")), 30_000))
             unchanged()
             findVisibleListNode(device, "homeList", By.res("homeDateRepair"), "Date Repair").click()

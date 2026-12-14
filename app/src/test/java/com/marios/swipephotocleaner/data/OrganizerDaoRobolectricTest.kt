@@ -5,6 +5,8 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -124,6 +126,39 @@ class OrganizerDaoRobolectricTest {
             921, 43, 106562, 1797092526032, "a".repeat(64))
         val date = com.marios.swipephotocleaner.core.RepairRecoveryPlan(source, 1593642600125, 1797092524032)
         val initial = RepairJournalEntry.prepared("repair-date", date, 1)
+        // Observe actual Room invalidations, not just independent EXISTS
+        // queries. Keep the collector alive through every stage transition.
+        coroutineScope {
+            val observed = Channel<Boolean>(Channel.UNLIMITED)
+            val subscription = launch(Dispatchers.IO) {
+                dao.observeUnresolvedRepairJournal().distinctUntilChanged().collect { observed.send(it) }
+            }
+            suspend fun expect(value: Boolean) {
+                assertEquals(value, withTimeout(10_000) { observed.receive() })
+                assertEquals(value, dao.hasUnresolvedRepairJournal())
+            }
+            val probe = initial.copy(operationId = "repair-observer-prepared")
+            val unknown = initial.copy(operationId = "repair-observer-unknown", stage = "UNKNOWN")
+            try {
+                expect(false)
+                assertTrue(dao.prepareRepairJournal(probe))
+                expect(true)
+                assertTrue(dao.closeObservedUnstartedRepair(probe, 2))
+                expect(false)
+                assertTrue(dao.insertRepairJournal(unknown) != -1L)
+                expect(true)
+                assertFalse(dao.closeObservedUnstartedRepair(unknown, 3))
+                assertEquals(unknown, dao.repairJournalFor(unknown.operationId))
+                db.withTransaction {
+                    db.openHelper.writableDatabase.execSQL("DELETE FROM repair_journal WHERE operationId = ?",
+                        arrayOf(unknown.operationId))
+                }
+                expect(false)
+            } finally {
+                subscription.cancelAndJoin()
+                observed.close()
+            }
+        }
         assertFalse(dao.prepareRepairJournal(initial.copy(sha256 = "bad")))
         dao.savePending(pending(source.uri))
         assertFalse(dao.prepareRepairJournal(initial))

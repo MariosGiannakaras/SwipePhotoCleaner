@@ -8,6 +8,10 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-109 — exact observable fence regression
+
+Do not mistake disappearance of a transient status row for clearance of the durable fence. D24-108's native fixture cleanup now runs inside Room withTransaction and waits for the retained ViewModel's actual observed false state before continuing. In existing OrganizerDaoRobolectricTest.interruptedReceiptDoesNotAuthorizeOrModifyPendingRows, keep one actual Room query collector alive while PREPARED is inserted, closed UNCHANGED, an unknown row is inserted/refused, and only the synthetic row is removed. Require exact ordered false/true/false/true/false and authoritative DAO agreement, preserving existing other assertions and method identities. No production deletion method or observer bypass. New test definitions and static source checks only, native/Room/Gradle NOT_RUN. No CI or release dispatch.
+
 ## D24-108 — durable recovery feedback and Review execution gate
 
 Finding: physical mutations are correctly refused by the durable journal guard, but a dismissed transient startup/repair message leaves no persistent explanation or direct recheck on an idle Home/Review. The ordinary Review execution button could still offer a confirmation which must ultimately fail. Reuse the root's existing compact feedback row, not a new screen or an overlay on the photo deck. Observe the same Room EXISTS predicate as backend checks, use existing recoverable observation and unknown-state gate, provide one explicit read-only verification/access action and preserve other transient feedback. No override, retry of mutation, or change to local decision actions. The Review execute/confirmation/dispatch guards check the observable journal state, in addition to independent authoritative provider/Room preflight. Existing opt-in Date native method now defines a deliberately unresolved synthetic row test, exact no-write/no-grant/no-decision-change refusal, persistent warning after transient dismissal, and only test-owned record cleanup. No new instrumentation identity or schema change. New Android build/Room/UI execution NOT_RUN.
