@@ -26,6 +26,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -560,8 +561,11 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     val indexCompletionPending by vm.indexCompletionPending.collectAsState()
     val pairSaving by vm.pairSaving.collectAsState()
     val reviewEditing by vm.reviewEditing.collectAsState()
-    val reviewBusy = working || reviewEditing
+    val reviewBusy = working || reviewEditing || vm.repairUiBusy
     var route by rememberSaveable { mutableStateOf("home") }
+    // A native result belongs to this Activity and this route visit only.
+    val repairRegistry = LocalActivityResultRegistryOwner.current?.activityResultRegistry
+    var dateRepairRouteEpoch by remember { mutableLongStateOf(0L) }
     val routeEntrance = rememberRouteEntrance(route)
     // Save once per Activity state, not per route or gallery revision.
     var homeEntrancePlayed by rememberSaveable { mutableStateOf(false) }
@@ -761,8 +765,10 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
             (if (duplicateEntry) duplicateSession else compareSession).cancelIncomplete()
         }
         if (route == "sort") sortSimilarityRoute.cancelIncomplete()
-        // Date Repair is read-only. Home retains the ViewModel's scan/draft;
-        // the next authoritative gallery snapshot revalidates exact identities.
+        // Leaving Date Repair invalidates an in-flight consent/remaining
+        // repair steps even if the user re-enters before a callback returns.
+        if (route == "dateRepair") dateRepairRouteEpoch++
+        // Home retains read-only scans/drafts; current gallery revalidates them.
         // Leaving for Home is not an explicit Clear group / Clear picks.
         // The scope key and exact current identity checks determine whether
         // the saved selection/group is reusable when re-entering.
@@ -918,7 +924,21 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     operationBusy = reviewBusy || approvedUris.isNotEmpty() || preparingConsent.isNotEmpty(),
                                     indexCompletionPending = indexCompletionPending,
                                     onOriginalAccess = ::allowDateOriginalAccess, onManageAccess = ::openAppSettings,
-                                    onRefreshIndex = { vm.refreshSelectedDates(it, permissionRefresh) })
+                                    repairEnabled = repairRegistry != null && repairUiCapability(context),
+                                    onRefreshIndex = { approval ->
+                                        val registry = repairRegistry
+                                        val epoch = dateRepairRouteEpoch
+                                        if (registry == null) vm.report("Android photo repair confirmation is unavailable.")
+                                        else vm.refreshSelectedDates(approval, permissionRefresh, consentScope,
+                                            stillOnRoute = {
+                                                route == "dateRepair" && dateRepairRouteEpoch == epoch &&
+                                                    lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
+                                                    approvedUris.isEmpty() && preparingConsent.isEmpty()
+                                            },
+                                            requestConsent = { intent ->
+                                                awaitRepairActivityConsent(registry, lifecycle.lifecycle, intent)
+                                            })
+                                    })
                             }
                             "editor" -> RetainedPairEditorRoute(editorStateHolder, pairId, pair, ::back) { resolved ->
                                 PairEditorScreen(

@@ -344,7 +344,8 @@ internal class RepairConsentCoordinator(
      * is provisional per-item progress; the returned result is authoritative.
      * No retry or fallback after an uncertain item. */
     suspend fun completeDateBatch(request: RepairDateConsentRequest, resultCode: Int,
-        stillReviewed: () -> Boolean, onVerified: (RepairDateReceipt) -> Unit = {}): RepairDateBatchResult =
+        stillReviewed: () -> Boolean, onVerified: suspend (RepairDateReceipt) -> Unit = {},
+        onFinished: (RepairDateBatchResult) -> Unit = {}): RepairDateBatchResult =
         withRepairCompletionLock(MediaBatchRuntime.queueLock, { cancelDateBatch(request) }) withLock@ {
             val review = request.review
             val uris = review.reviews.map { it.photo.uri.toString() }
@@ -384,6 +385,9 @@ internal class RepairConsentCoordinator(
             } finally {
                 val outcome = batch.outcome()
                 MediaBatchRuntime.finish(request.owner, outcome.completionMessage(), outcome.allVerified)
+                // Publish the exact partial/uncertain result even if the
+                // Activity's execution scope was cancelled. No provider work.
+                withContext(NonCancellable + Dispatchers.Main.immediate) { onFinished(outcome) }
             }
         }
 

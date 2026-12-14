@@ -54,8 +54,13 @@ import com.marios.swipephotocleaner.data.localOperationResult
 import com.marios.swipephotocleaner.data.OperationNotification
 import com.marios.swipephotocleaner.data.QueueEditResult
 import com.marios.swipephotocleaner.data.MediaBatchRuntime
-import com.marios.swipephotocleaner.core.DATE_INDEX_REFRESH_ENABLED
-import com.marios.swipephotocleaner.data.DateRepairIndexRefresh
+import com.marios.swipephotocleaner.data.RepairConsentCoordinator
+import com.marios.swipephotocleaner.data.RepairDateConsentRequest
+import com.marios.swipephotocleaner.data.RepairDateBatchResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import com.marios.swipephotocleaner.data.reconcileInterruptedRepairs
 import com.marios.swipephotocleaner.core.IndexRefreshResult
 import java.time.ZoneId
@@ -125,6 +130,9 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     }
     private val database = AppDatabase.get(application)
     private val dao = database.dao()
+    private val repairCoordinator = RepairConsentCoordinator(application, dao, providerReindexEnabled = true)
+    internal var repairUiBusy by mutableStateOf(false)
+        private set
     // Only the non-authoritative UI scope lives in preferences. Queue, Keep,
     // and all progress/Undo transactions continue to use Room.
     private val scopes = application.getSharedPreferences("sort_scopes", android.content.Context.MODE_PRIVATE)
@@ -1307,82 +1315,90 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         // Its media revision withdraws any pre-operation snapshot immediately.
     }
 
-    /** Called only by the explicit review action. The shared process-wide
-     * busy reservation excludes other provider work; queueLock excludes local
-     * decisions and reconciliation. The original scan is consumed once. */
-    internal fun refreshSelectedDates(approval: DateRefreshApproval, revision: Int) {
-        // Refuse even a valid prepared review before touching the session,
-        // queue lock, busy reservation, notifications or provider.
-        if (!DATE_INDEX_REFRESH_ENABLED) {
+    /** Activity-scoped diagnostic UI integration. The old scanner-only path
+     * is no longer reachable from the screen. Missing capability/launcher
+     * refuses before touching any session or provider. */
+    internal fun refreshSelectedDates(approval: DateRefreshApproval, revision: Int,
+        activityScope: CoroutineScope? = null, stillOnRoute: () -> Boolean = { false },
+        requestConsent: (suspend (PendingIntent) -> Int)? = null) {
+        val context = getApplication<Application>()
+        if (!repairUiCapability(context)) {
             report("Date Repair is preview only. No dates were changed.")
             return
         }
-        val context = getApplication<Application>()
-        fun originalGranted() = context.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (dateRepairSession.approval() != approval || _storageFaults.value.isNotEmpty() ||
-            _reviewEditing.value || _pairSaving.value || !originalGranted() ||
-            approval.rows.any { !isGalleryPhotoCurrent(it.photo, revision) }) {
-            report("Date selection or access changed. Review the current scan again.")
+        if (activityScope == null || requestConsent == null) {
+            report("Photo repair requires a live Activity confirmation.")
             return
         }
-        viewModelScope.launch {
-            val id = MediaBatchRuntime.reserveIndexRefresh()
-            if (id == null) { report("Another media operation is active. Review dates again afterward."); return@launch }
-            var outcome = DateRefreshOutcome(approval.rows.map { it.photo })
+        fun liveAccess(): Boolean = repairUiCapability(context) &&
+            context.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            mediaReadAccess(context, MediaKind.PHOTO) == MediaAccess.FULL &&
+            _storageFaults.value.isEmpty() && !_reviewEditing.value && !_pairSaving.value &&
+            MediaBatchRuntime.awaitingConsent.value.isEmpty() &&
+            ZoneId.systemDefault() == approval.scan.zone && stillOnRoute()
+        fun reviewCurrent(): Boolean = liveAccess() &&
+            dateRepairSession.scan.result === approval.scan && dateRepairSession.approval() == approval &&
+            approval.rows.all { isGalleryPhotoCurrent(it.photo, revision) }
+        activityScope.launch(Dispatchers.Main.immediate) {
+            if (repairUiBusy || _working.value || !reviewCurrent()) {
+                report("Date selection or access changed. Review the current scan again.")
+                return@launch
+            }
+            repairUiBusy = true
+            var request: RepairDateConsentRequest? = null
             var started = false
-            var inFlight: GalleryPhoto? = null
+            var outcome = DateRefreshOutcome(approval.rows.map { it.photo })
             try {
-                if (!dateRepairSession.beginRefresh(approval)) {
+                val review = repairCoordinator.previewDateBatch(approval.rows, approval.scan.zone)
+                if (review == null || !reviewCurrent()) {
+                    report("Selected photos could not all be verified. No repair requested; review again.")
+                    return@launch
+                }
+                val prepared = repairCoordinator.requestDateBatch(review, ::reviewCurrent)
+                if (prepared == null) {
+                    report("Date selection or evidence changed. No repair requested.")
+                    return@launch
+                }
+                request = prepared
+                if (!reviewCurrent() || !dateRepairSession.beginRefresh(approval)) {
                     report("Date selection changed. Review the current scan again.")
                     return@launch
                 }
                 started = true
-                val engine = DateRepairIndexRefresh(context)
-                val zone = approval.scan.zone
-                notifiedOperation(context, "Refreshing capture date index",
-                    { _: Unit -> outcome.summary }) { notice ->
-                    queueLock.withLock {
-                        check(!dao.hasUnresolvedRepairJournal()) { "A previous photo repair is unresolved. Photo changes are paused until it is verified." }
-                        // Do not change any existing queue, Keep, Undo or cursor
-                        // identity. These cases are explicitly unavailable until
-                        // a durable identity-migration protocol is verified.
-                        for (row in approval.rows) {
-                            val photo = row.photo
-                            fun live(): Boolean = originalGranted() &&
-                                mediaReadAccess(context, MediaKind.PHOTO) == MediaAccess.FULL &&
-                                MediaBatchRuntime.awaitingConsent.value.isEmpty() &&
-                                _storageFaults.value.isEmpty() && ZoneId.systemDefault() == zone &&
-                                isGalleryPhotoCurrent(photo, revision)
-                            if (!live()) break
-                            val conflict = dao.hasDateRefreshConflict(photo.uri.toString(), photo.id, photo.volume)
-                            inFlight = photo
-                            val result = if (conflict) IndexRefreshResult.STALE_OR_UNAVAILABLE
-                                else engine.refresh(row, zone, indexOwner = id, stillApproved = ::live)
-                            outcome = outcome.record(photo, result)
-                            inFlight = null
+                // A normal resume invalidates the catalog revision, not this
+                // exact consumed approval. The port re-reads live provider
+                // identity, metadata, journal, grants and time zone before use.
+                fun active(): Boolean = liveAccess() && dateRepairSession.isActiveRefresh(approval)
+                currentCoroutineContext().ensureActive()
+                val code = requestConsent(prepared.intent)
+                val result = notifiedOperation(context, "Repairing indexed capture dates",
+                    { batch: RepairDateBatchResult -> batch.completionMessage() }) { notice ->
+                    repairCoordinator.completeDateBatch(prepared, code, stillReviewed = ::active,
+                        onVerified = { receipt ->
+                            val photo = outcome.requested.single { it.uri.toString() == receipt.photoUri }
+                            outcome = outcome.record(photo, IndexRefreshResult.VERIFIED)
                             dateRepairSession.updateRefresh(outcome)
                             notice.progress("Checking indexed capture dates", outcome.checked, outcome.total)
-                            // A timed-out/mismatched callback may still be active
-                            // in the OS. Do not start another scanner request.
-                            if (result == IndexRefreshResult.REQUEST_UNVERIFIED) break
-                        }
-                    }
+                        },
+                        onFinished = { batch -> outcome = outcome.withBatchResult(batch) })
                 }
+                outcome = outcome.withBatchResult(result)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                // No replay; the current request (if any) remains unknown.
+                report("Date repair stopped. Review the current gallery and any unresolved recovery record.")
             } finally {
-                inFlight?.let { photo ->
-                    if (photo !in outcome.results)
-                        outcome = outcome.record(photo, IndexRefreshResult.REQUEST_UNVERIFIED)
+                // Activity destruction/cancellation must release only the
+                // matching unconsumed request; active journal intents stay fenced.
+                withContext(NonCancellable + Dispatchers.Main.immediate) {
+                    try {
+                        request?.let { repairCoordinator.cancelDateBatch(it) }
+                    } finally {
+                        if (started) dateRepairSession.finishRefresh(outcome)
+                        repairUiBusy = false
+                    }
                 }
-                if (started) dateRepairSession.finishRefresh(outcome)
-                // Existing runtime result/revision invalidates old gallery,
-                // thumbnails and cached scan input even after partial failure.
-                MediaBatchRuntime.finish(id, if (started) outcome.summary else "Date refresh not started",
-                    started && outcome.verified == outcome.total)
             }
         }
     }

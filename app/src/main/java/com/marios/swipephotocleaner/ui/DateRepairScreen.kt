@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
-import com.marios.swipephotocleaner.core.DATE_INDEX_REFRESH_ENABLED
 import com.marios.swipephotocleaner.core.CalendarRange
 import com.marios.swipephotocleaner.core.CaptureEvidenceSource
 import com.marios.swipephotocleaner.core.DateRepairCategory
@@ -83,7 +82,7 @@ internal fun DateRepairScreen(
     isCurrent: (GalleryPhoto) -> Boolean, onRetry: () -> Unit, onClose: () -> Unit,
     onNotifications: () -> Unit, operationBusy: Boolean, indexCompletionPending: Boolean,
     onOriginalAccess: () -> Unit, onManageAccess: () -> Unit,
-    onRefreshIndex: (DateRefreshApproval) -> Unit
+    onRefreshIndex: (DateRefreshApproval) -> Unit, repairEnabled: Boolean = false
 ) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val foreground = lifecycle.isAtLeast(Lifecycle.State.STARTED)
@@ -210,7 +209,7 @@ internal fun DateRepairScreen(
                 LinearProgressIndicator(progress = { refreshing.checked.toFloat() / refreshing.total },
                     modifier = Modifier.fillMaxWidth())
                 Text(refreshing.summary, style = MaterialTheme.typography.bodySmall)
-                Text("Android may leave indexed dates unchanged. You can return Home; no further repair is started automatically.",
+                Text("Progress is provisional until final verification. Returning Home stops further items; an active item may still need verification.",
                     style = MaterialTheme.typography.bodySmall)
             } else if (session.refreshOutcome != null && (!busy || indexCompletionPending)) {
                 val outcome = requireNotNull(session.refreshOutcome)
@@ -278,7 +277,7 @@ internal fun DateRepairScreen(
                     else if (count == 1) "1 available item" else "$count available items", style = MaterialTheme.typography.bodyMedium)
                 if (undatedExcluded > 0) Text("$undatedExcluded undated items excluded",
                     style = MaterialTheme.typography.labelSmall)
-                Text(if (DATE_INDEX_REFRESH_ENABLED) "Compare original capture dates with current gallery dates. No files are changed."
+                Text(if (repairEnabled) "Compare original capture dates with current gallery dates. No files are changed."
                     else "Compare original capture dates with current gallery dates. Preview only; no dates are changed.",
                     style = MaterialTheme.typography.bodySmall)
                 val retryRescan = failed && session.rescanRequest != null
@@ -351,7 +350,7 @@ internal fun DateRepairScreen(
                     }, modifier = Modifier.testTag("dateRepairRescan")) { Text("Rescan") }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${selected.size} selected · " + (if (DATE_INDEX_REFRESH_ENABLED) "Simulated until verified" else "Preview only"),
+                    Text("${selected.size} selected · " + (if (repairEnabled) "Simulated until verified" else "Preview only"),
                         Modifier.weight(1f),
                         style = MaterialTheme.typography.labelSmall)
                     FilledTonalButton(onClick = { reviewOpen = true },
@@ -367,7 +366,7 @@ internal fun DateRepairScreen(
                     items(rows, key = { it.photo.uri.toString() }) { row ->
                         val current = row.photo in currentSet && isCurrent(row.photo) && row.status != DateMetadataStatus.STALE
                         DateRepairResultRow(row, row.photo in selected, current, zone, manualDays[row.photo],
-                            after = session.after, onToggle = {
+                            after = session.after, repairEnabled = repairEnabled, onToggle = {
                                 session.toggle(row, current && isCurrent(row.photo), result)
                             },
                             onPreview = {
@@ -394,10 +393,10 @@ internal fun DateRepairScreen(
     }
     if (reviewOpen && result != null) {
         val reviewed = result.rows.filter { it.photo in selected && isCurrent(it.photo) }
-        val candidates = if (DATE_INDEX_REFRESH_ENABLED)
+        val candidates = if (repairEnabled)
             reviewed.filter { it.photo !in manualDays && it.canRefreshIndex() } else emptyList()
         val exact = reviewed.size == selected.size
-        val approval = if (DATE_INDEX_REFRESH_ENABLED)
+        val approval = if (repairEnabled)
             session.approval()?.takeIf { exact && it.rows == candidates && foreground } else null
         val candidatePhotos = candidates.mapTo(HashSet()) { it.photo }
         AlertDialog(onDismissRequest = { reviewOpen = false },
@@ -406,11 +405,11 @@ internal fun DateRepairScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Review date proposals")
                     val countLabel = "${reviewed.size} ${if (reviewed.size == 1) "proposal" else "proposals"}"
-                    Text(if (DATE_INDEX_REFRESH_ENABLED) "$countLabel · " +
+                    Text(if (repairEnabled) "$countLabel · " +
                         "${candidates.size} index refresh ${if (candidates.size == 1) "candidate" else "candidates"} · " +
                         "${reviewed.size - candidates.size} preview only" else "$countLabel · preview only",
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("dateRepairReviewImpact"))
-                    if (approval != null) Text("Android may leave dates unchanged. Saved sorting decisions are protected.",
+                    if (approval != null) Text("Android will ask permission for the listed refresh candidates only. Saved sorting decisions are protected.",
                         style = MaterialTheme.typography.bodySmall)
                 }
             },
@@ -419,12 +418,12 @@ internal fun DateRepairScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     item {
                         Text(if (candidates.isEmpty()) "Preview only. No file or indexed date will be changed."
-                            else "Refresh asks Android to re-read existing original EXIF. The app does not edit original metadata or filesystem timestamps.",
+                            else "Refresh asks Android to re-read existing original EXIF. Only supported primary-volume JPEGs with exact evidence can proceed. Original bytes and filesystem timestamps are not edited.",
                             style = MaterialTheme.typography.bodySmall)
                     }
                     item {
                     when {
-                        !exact -> Text(if (DATE_INDEX_REFRESH_ENABLED) "Selection changed. Rescan before applying."
+                        !exact -> Text(if (repairEnabled) "Selection changed. Rescan before applying."
                             else "Selection changed. Rescan to review current dates.", style = MaterialTheme.typography.bodySmall)
                         candidates.size > DATE_REFRESH_BATCH_LIMIT -> {
                             Text("At most $DATE_REFRESH_BATCH_LIMIT refresh candidates per request. Narrow the selection to the first $DATE_REFRESH_BATCH_LIMIT shown, keeping preview-only selections.",
@@ -454,7 +453,7 @@ internal fun DateRepairScreen(
                             Text("${row.photo.volume} · ${row.photo.path}" +
                                 when {
                                     row.photo in candidatePhotos -> " · Request index refresh"
-                                    DATE_INDEX_REFRESH_ENABLED && row.indexProtected -> " · Preview only (saved sorting state)"
+                                    repairEnabled && row.indexProtected -> " · Preview only (saved sorting state)"
                                     else -> " · Preview only"
                                 },
                                 style = MaterialTheme.typography.labelSmall)
@@ -508,7 +507,7 @@ internal fun DateRepairScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: Boolean,
-                                zone: ZoneId, manualDay: LocalDate?, after: Boolean, onToggle: () -> Unit,
+                                zone: ZoneId, manualDay: LocalDate?, after: Boolean, repairEnabled: Boolean, onToggle: () -> Unit,
                                 onPreview: () -> Unit, onChooseManual: () -> Unit, onRemoveManual: () -> Unit) {
     val photo = row.photo
     var expanded by rememberSaveable(photo.uri.toString()) { mutableStateOf(false) }
@@ -549,7 +548,7 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                     if (manualDay != null) Text("Manual day only · time and offset not assumed", style = MaterialTheme.typography.labelSmall)
                     Text(row.reason() + (original?.let { " · ${it.source.name.replace('_', ' ').lowercase(java.util.Locale.ROOT)}" } ?: ""),
                         style = MaterialTheme.typography.labelSmall)
-                    if (DATE_INDEX_REFRESH_ENABLED && current && row.indexProtected)
+                    if (repairEnabled && current && row.indexProtected)
                         Text("Preview only · saved sorting state", style = MaterialTheme.typography.labelSmall)
                     if (current && row.moveHistory != null)
                         Text("Earlier indexed date differs", style = MaterialTheme.typography.labelSmall)
@@ -625,7 +624,7 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                 }
                 if (current && row.xmpIncomplete) Text("Some XMP metadata could not be checked.", style = MaterialTheme.typography.bodySmall)
                 if (proposal != null) Text(when {
-                    !DATE_INDEX_REFRESH_ENABLED -> "Proposed field: indexed capture date. Preview only."
+                    !repairEnabled -> "Proposed field: indexed capture date. Preview only."
                     row.indexProtected -> "Saved sorting state protected at scan time. No index change proposed; rescan after state changes."
                     row.canRefreshIndex() -> "Proposed field: indexed capture date. Android refresh may be attempted after review."
                     else -> "Proposed field: indexed capture date. Preview only."

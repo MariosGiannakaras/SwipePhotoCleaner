@@ -42,6 +42,24 @@ internal data class DateRefreshOutcome(val requested: List<GalleryPhoto>,
         "${count(IndexRefreshResult.DATE_MATCHES_TIME_UNVERIFIED)} time unverified · " +
         "${count(IndexRefreshResult.REQUEST_UNVERIFIED)} unverified · ${total - checked} not attempted"
 
+    /** The final coordinator result supersedes provisional progress, including
+     * an earlier receipt downgraded after later writes. No inferred success. */
+    fun withBatchResult(batch: com.marios.swipephotocleaner.data.RepairDateBatchResult): DateRefreshOutcome {
+        val expected = requested.map { it.uri.toString() }
+        if (batch.receipts.map { it.photoUri } != expected)
+            return copy(results = requested.associateWith { IndexRefreshResult.REQUEST_UNVERIFIED })
+        return copy(results = requested.zip(batch.receipts).mapNotNull { (photo, receipt) ->
+            val result = when (receipt.result) {
+                com.marios.swipephotocleaner.core.RepairExecutionResult.VERIFIED -> IndexRefreshResult.VERIFIED
+                com.marios.swipephotocleaner.core.RepairExecutionResult.REFUSED -> IndexRefreshResult.STALE_OR_UNAVAILABLE
+                com.marios.swipephotocleaner.core.RepairExecutionResult.UNCHANGED -> IndexRefreshResult.UNCHANGED
+                com.marios.swipephotocleaner.core.RepairExecutionResult.UNRESOLVED -> IndexRefreshResult.REQUEST_UNVERIFIED
+                null -> null
+            }
+            result?.let { photo to it }
+        }.toMap())
+    }
+
     fun record(photo: GalleryPhoto, result: IndexRefreshResult): DateRefreshOutcome {
         require(photo in requested && photo !in results)
         return copy(results = results + (photo to result))
@@ -140,6 +158,7 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         private set
     var refreshOutcome by mutableStateOf<DateRefreshOutcome?>(null)
         private set
+    private var activeRefresh: DateRefreshApproval? = null
 
     // Invalidate queued UI actions even when a new album scope contains the same files.
     var scanRevision by mutableLongStateOf(0L)
@@ -151,6 +170,7 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
     }
 
     fun resetScan() {
+        activeRefresh = null
         scanRevision++
         scan.reset()
         rescanRequest = null; rescanRestored = null
@@ -181,11 +201,18 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         refreshProgress = DateRefreshOutcome(approval.rows.map { it.photo })
         // The confirmation cannot be reused, even if Android does nothing.
         resetScan()
+        activeRefresh = approval
         return true
     }
 
+    // The scan was consumed deliberately. A normal permission/catalog
+    // refresh on return from Android is not a new approval.
+    fun isActiveRefresh(approval: DateRefreshApproval): Boolean =
+        activeRefresh === approval && refreshProgress != null
+
     fun updateRefresh(outcome: DateRefreshOutcome) { refreshProgress = outcome }
     fun finishRefresh(outcome: DateRefreshOutcome) {
+        activeRefresh = null
         refreshProgress = null
         refreshOutcome = outcome
     }
