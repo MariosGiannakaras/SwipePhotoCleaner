@@ -115,7 +115,8 @@ internal class RepairBurstBatch private constructor(
                 steps += RepairBurstStep(plan, snapshot.copy(inventory = inventory.copy(
                     diskNames = disk, indexedNames = indexed, protectedPeers = inventory.protectedPeers.toMap())))
             }
-            if (initialGroup?.keys?.containsAll(selectedUris) != true) return null
+            if (initialGroup?.keys?.containsAll(selectedUris) != true ||
+                !distinctRepairFileIdentities(evidence.values)) return null
             val batch = RepairBurstBatch(steps.toList(), evidence.toMap(), disk, indexed)
             // Ensure every initially approved step is reconstructible exactly
             // from the common evidence, not merely the first selected item.

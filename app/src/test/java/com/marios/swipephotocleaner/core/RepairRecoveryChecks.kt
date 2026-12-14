@@ -303,6 +303,7 @@ internal suspend fun repairExecutionChecks(checkEqual: (Any?, Any?) -> Unit) {
         target.uppercase()).expectedAfter(burst))
     checkEqual(protectedInventory, protectedInventory.expectedAfter(date))
     repairBurstBatchChecks(checkEqual)
+    repairInventoryIdentityChecks(checkEqual)
 }
 
 private fun repairBurstBatchChecks(checkEqual: (Any?, Any?) -> Unit) {

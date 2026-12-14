@@ -16,7 +16,7 @@ internal data class RepairInventory(
                 uri != source.uri && uri == evidence.uri && evidence.valid() &&
                     evidence.folder == source.folder && evidence.volume == source.volume &&
                     indexedNames[uri] == evidence.name
-            }
+            } && repairInventoryIdentitiesMatch(source, indexedNames, protectedPeers)
 
     fun expectedAfter(plan: RepairRecoveryPlan): RepairInventory? {
         if (!plan.valid() || !validFor(plan.before)) return null
