@@ -492,6 +492,130 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         } finally { db.close() }
     }
 
+    /** Official permission probe on shell-owned synthetic rows. The target
+     * never contacts the hidden fixture provider or normalizes owner values. */
+    suspend fun verifyOwnerPermission(selectedRaw: String, peerRaw: String, folder: String, burst: Boolean) {
+        val hiddenOwner = "com.marios.swipephotocleaner.d24hiddenowner"
+        val ownerPermission = "com.android.providers.media.permission.ACCESS_MEDIA_OWNER_PACKAGE_NAME"
+        assertEquals(PackageManager.PERMISSION_GRANTED, context.checkSelfPermission(ownerPermission))
+        val info = context.packageManager.getPermissionInfo(ownerPermission, 0)
+        assertEquals(android.content.pm.PermissionInfo.PROTECTION_NORMAL, info.protection)
+        assertFalse(MediaStore.canManageMedia(context))
+        assertTrue(runCatching { context.packageManager.getApplicationInfo(hiddenOwner, 0) }
+            .exceptionOrNull() is PackageManager.NameNotFoundException)
+        assertNull(context.packageManager.resolveContentProvider(hiddenOwner, 0))
+        require(folder.matches(Regex("Pictures/SPCD24Foreign_[0-9]+/")))
+        fun canonical(raw: String): Uri {
+            require(raw.matches(Regex("content://media/external_primary/images/media/[1-9][0-9]*")))
+            return Uri.parse(raw)
+        }
+        val selected = canonical(selectedRaw)
+        val peer = canonical(peerRaw)
+        assertNotEquals(selected, peer)
+        val reader = RepairInventoryReader(context)
+        val before = requireNotNull(reader.snapshot(selected, protectBurstPeers = burst))
+        val peerBefore = requireNotNull(reader.snapshot(peer, protectBurstPeers = burst))
+        val uris = listOf(selected, peer)
+        val metadata = uris.associateWith { reindexMetadata(it) }
+        assertEquals(folder, before.file.folder)
+        assertEquals(folder, peerBefore.file.folder)
+        assertEquals(uris.map(Uri::toString).toSet(), before.inventory.indexedNames.keys)
+        assertEquals(before.inventory.indexedNames, peerBefore.inventory.indexedNames)
+        assertEquals(before.inventory.diskNames, peerBefore.inventory.diskNames)
+        for (uri in uris) {
+            assertFalse(granted(uri))
+            assertEquals(hiddenOwner, metadata.getValue(uri)[MediaStore.MediaColumns.OWNER_PACKAGE_NAME])
+            assertEquals(metadata.getValue(uri), requireNotNull(RepairReindexMetadata.read(context, uri)).values)
+        }
+        Log.i(TAG, "FOREIGN_OWNER_PERMISSION_PREFLIGHT mode=" + (if (burst) "burst" else "date") +
+            " protection=normal package_visible=false provider_visible=false owner_visible=true no_write_grants=true")
+        if (!burst) {
+            val target = Instant.parse("2020-07-01T22:30:00.125Z").toEpochMilli()
+            assertEquals("date_probe.jpg", before.file.name)
+            assertEquals("reindex_peer.jpg", peerBefore.file.name)
+            assertEquals(Instant.parse("2021-07-01T22:30:00.125Z").toEpochMilli(), before.file.captureMs)
+            assertEquals(target, peerBefore.file.captureMs)
+            verifyJournaledReindex(selected, peer, before, peerBefore, metadata, target) {
+                assertEquals(before, reader.snapshot(selected))
+                assertEquals(peerBefore, reader.snapshot(peer))
+                assertTrue(metadata.all { (uri, values) -> reindexMetadata(uri) == values })
+            }
+        } else {
+            assertEquals("20200701_223000_001.jpg", before.file.name)
+            assertEquals("20200701_223000_002.jpg", peerBefore.file.name)
+            val databaseName = "d24-owner-burst-" + java.util.UUID.randomUUID().toString() + ".db"
+            val db = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
+            var terminal: RepairJournalEntry? = null
+            try {
+                val dao = db.dao()
+                val photo = MediaCatalog(context).loadPhotos().single { it.uri == selected }
+                val coordinator = RepairConsentCoordinator(context, dao)
+                val review = requireNotNull(coordinator.previewBurstBatch(listOf(photo)))
+                assertEquals(before, review.batch.steps.single().reviewed)
+                assertEquals("20200701_223000_001_saved.jpg", review.batch.steps.single().plan.targetName)
+                assertEquals(uris.map(Uri::toString).toSet(), review.metadata.keys)
+                suspend fun untouched() {
+                    assertEquals(before, reader.snapshot(selected, protectBurstPeers = true))
+                    assertEquals(peerBefore, reader.snapshot(peer, protectBurstPeers = true))
+                    assertTrue(metadata.all { (uri, values) -> reindexMetadata(uri) == values })
+                    assertFalse(dao.hasUnresolvedRepairJournal())
+                }
+                val denied = requireNotNull(coordinator.requestBurstBatch(review) { true })
+                withActualConsent(denied.intent.intentSender, approve = false) { result ->
+                    assertEquals(Activity.RESULT_CANCELED, result)
+                    assertEquals(RepairBurstStop.REFUSED,
+                        coordinator.completeBurstBatch(denied, result, stillReviewed = { true }).stop)
+                    assertFalse(granted(selected))
+                    assertFalse(granted(peer))
+                    untouched()
+                }
+                val approved = requireNotNull(coordinator.requestBurstBatch(review) { true })
+                withActualConsent(approved.intent.intentSender, approve = true) { result ->
+                    assertEquals(Activity.RESULT_OK, result)
+                    assertTrue(granted(selected))
+                    assertFalse(granted(peer))
+                    untouched()
+                    val completed = coordinator.completeBurstBatch(approved, result, stillReviewed = { true })
+                    assertTrue(completed.allVerified)
+                    assertEquals(listOf(RepairBurstReceipt(selected.toString(), RepairExecutionResult.VERIFIED)),
+                        completed.receipts)
+                    val after = requireNotNull(reader.snapshot(selected, before.file, protectBurstPeers = true))
+                    val plan = review.batch.steps.single().plan
+                    assertEquals(RepairObservation.INTENDED_STATE_OBSERVED, observeRepair(plan, after.file, false))
+                    assertEquals(before.inventory.expectedAfter(plan), after.inventory)
+                    assertEquals(peerBefore.file, requireNotNull(RepairEvidenceReader(context).read(peer)))
+                    assertEquals(metadata.getValue(peer), reindexMetadata(peer))
+                    assertTrue(requireNotNull(review.metadata[selected.toString()]).matchesRename(
+                        requireNotNull(RepairReindexMetadata.read(context, selected)), before.file.name, after.file.name))
+                    assertTrue(granted(selected))
+                    assertFalse(granted(peer))
+                    assertFalse(dao.hasUnresolvedRepairJournal())
+                    assertEquals(RepairBurstStop.REFUSED,
+                        coordinator.completeBurstBatch(approved, result, stillReviewed = { true }).stop)
+                    val id = db.openHelper.readableDatabase.query("SELECT operationId FROM repair_journal").use {
+                        assertTrue(it.moveToFirst())
+                        val id = it.getString(0)
+                        assertFalse(it.moveToNext())
+                        id
+                    }
+                    val entry = requireNotNull(dao.repairJournalFor(id))
+                    assertEquals("VERIFIED", entry.stage)
+                    assertEquals(plan, entry.plan())
+                    terminal = entry
+                }
+            } finally { db.close() }
+            val entry = requireNotNull(terminal)
+            val reopened = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
+            try {
+                assertEquals(entry, reopened.dao().repairJournalFor(entry.operationId))
+                assertFalse(reopened.dao().hasUnresolvedRepairJournal())
+            } finally { reopened.close() }
+            assertTrue(context.deleteDatabase(databaseName))
+        }
+        Log.i(TAG, "FOREIGN_OWNER_PERMISSION_RESULT mode=" + (if (burst) "burst" else "date") +
+            " verified=true real_consent=true selected_only=true owner_observed=true durable=true external_samsung=NOT_RUN")
+    }
+
     /** Test-only independent capability measurement. The shell harness
      * proves the actual synthetic owner immediately before and after.
      * Never supply inferred ownership to the production coordinator/port.

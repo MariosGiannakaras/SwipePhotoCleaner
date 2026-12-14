@@ -17,11 +17,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # #21 verified the changed startup/Room path. The remaining
-        # indispensable diagnostic is the first actual-consent write with
-        # a shell-proven owner absent from the target app's package queries.
-        # Do not repeat unchanged recovery, visible-owner or JVM evidence.
-        scope: [unqueried-owner-write]
+        # #22 verified the write while owner remains hidden. Test the official
+        # owner metadata permission in an opt-in debug-only build for both
+        # Date and Burst on separate synthetic folders, without normalizing
+        # owners or contacting the hidden fixture from the app.
+        scope: [owner-permission]
     env:
       SPC_D24_SCOPE: ${{ matrix.scope }}
     runs-on: ubuntu-latest
@@ -49,7 +49,7 @@ jobs:
           python3 tools/test-d24-owned-trace.py
           python3 tools/test-d24-owned-journal-host.py
       - name: Validate independent owner characterization host gates
-        if: matrix.scope == 'unqueried-owner-write'
+        if: matrix.scope == 'unqueried-owner-write' || matrix.scope == 'owner-permission'
         run: python3 tools/test-d24-hidden-owner-probe.py
       - name: Validate Burst batch and interrupted-write host gates
         if: matrix.scope == 'burst-batch' || matrix.scope == 'reindex-kill'
@@ -169,8 +169,11 @@ jobs:
         run: |
           set -euo pipefail
           fixture_args=()
-          if [[ "$SPC_D24_SCOPE" == unqueried-owner-write ]]; then
+          if [[ "$SPC_D24_SCOPE" == unqueried-owner-write || "$SPC_D24_SCOPE" == owner-permission ]]; then
             fixture_args+=(-PspcD24HiddenOwner=true)
+          fi
+          if [[ "$SPC_D24_SCOPE" == owner-permission ]]; then
+            fixture_args+=(-PspcD24OwnerProof=true)
           fi
           gradle :app:assembleDebug :app:assembleDebugAndroidTest :m06fixture:assembleDebug "${fixture_args[@]}" --no-daemon --max-workers=2 --stacktrace
       - name: Select emulator CPU count from available host cores
@@ -200,7 +203,7 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
-          script: ${{ matrix.scope == 'unqueried-owner-write' && 'python3 tools/run-d24-hidden-owner-probe.py' || 'bash tools/run-d24-repair-probe.sh' }}
+          script: ${{ (matrix.scope == 'unqueried-owner-write' || matrix.scope == 'owner-permission') && 'python3 tools/run-d24-hidden-owner-probe.py' || 'bash tools/run-d24-repair-probe.sh' }}
 
   targeted-jvm:
     # Exact four methods passed #21; this delta changes no production/JVM

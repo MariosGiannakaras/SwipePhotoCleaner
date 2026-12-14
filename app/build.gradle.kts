@@ -32,6 +32,14 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Only the disposable owner-permission diagnostic opts into this
+    // alternate debug manifest. Never modify main or release permissions.
+    val ownerProof = project.providers.gradleProperty("spcD24OwnerProof").orNull
+    require(ownerProof == null || ownerProof == "true")
+    if (ownerProof == "true") {
+        sourceSets.getByName("debug").manifest.srcFile("src/d24OwnerProof/AndroidManifest.xml")
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

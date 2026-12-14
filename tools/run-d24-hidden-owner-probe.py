@@ -59,14 +59,17 @@ def seed(raw):
     return data
 
 
-def owner_evidence(raw, data, kind):
+def owner_evidence(raw, data, kind, burst=False, renamed=False):
     actual = bundle(raw, {'owner', 'uri', 'folder', 'name'})
-    expected = dict(owner=OWNER, uri=data[kind], folder=data['folder'],
-                    name='date_probe.jpg' if kind == 'selected' else 'reindex_peer.jpg')
+    if burst:
+        name = ('20200701_223000_001_saved.jpg' if renamed else '20200701_223000_001.jpg') if kind == 'selected' else '20200701_223000_002.jpg'
+    else:
+        name = 'date_probe.jpg' if kind == 'selected' else 'reindex_peer.jpg'
+    expected = dict(owner=OWNER, uri=data[kind], folder=data['folder'], name=name)
     require(actual == expected, 'Fixture owner evidence mismatch')
 
 
-def result(report, trace, exercise_write=False):
+def result(report, trace, exercise_write=False, owner_mode=None):
     try:
         check_instrumentation(report, CLASS, METHOD)
     except ValueError as exc:
@@ -75,6 +78,29 @@ def result(report, trace, exercise_write=False):
             'Instrumentation failure evidence')
     observed = [m.group(1) for line in trace.splitlines()
                 if (m := re.fullmatch(r'I/SPC_D24_FOREIGN\( *[0-9]+\): (FOREIGN_.*)', line))]
+    if owner_mode is not None:
+        require(not exercise_write and owner_mode in ('date', 'burst'), 'Invalid owner-permission mode')
+        preflight = (f'FOREIGN_OWNER_PERMISSION_PREFLIGHT mode={owner_mode} protection=normal '
+                     'package_visible=false provider_visible=false owner_visible=true no_write_grants=true')
+        denied = 'FOREIGN_ANDROID_CONSENT approve=false result=0'
+        approved = 'FOREIGN_ANDROID_CONSENT approve=true result=-1'
+        final = (f'FOREIGN_OWNER_PERMISSION_RESULT mode={owner_mode} verified=true real_consent=true '
+                 'selected_only=true owner_observed=true durable=true external_samsung=NOT_RUN')
+        if owner_mode == 'date':
+            expected = [preflight,
+                        'FOREIGN_JOURNALED_REINDEX_PREFLIGHT disabled_stale_invalid_refused=true',
+                        denied,
+                        'FOREIGN_JOURNALED_REINDEX_DENIAL unchanged=true no_journal=true replay_refused=true',
+                        approved,
+                        'FOREIGN_JOURNALED_REINDEX_RESULT result=VERIFIED exact=true unresolved=false',
+                        'FOREIGN_JOURNALED_REINDEX_JOURNAL terminal=VERIFIED exact_plan=true replay_refused=true',
+                        'FOREIGN_JOURNALED_REINDEX_REOPEN durable_terminal=true replay_refused=true',
+                        final]
+        else:
+            expected = [preflight, denied, approved, final]
+        require(observed == expected, 'Invalid owner-permission coordinator trace')
+        return (f'D24_OWNER_PERMISSION_RESULT mode={owner_mode} permission_granted=true package_visible=false '
+                'provider_visible=false owner_observed=true actual_write=true durable=true')
     if exercise_write:
         require(len(observed) == 7, 'Wrong hidden-owner write trace length')
         before = re.fullmatch(r'FOREIGN_HIDDEN_WRITE_PREFLIGHT package_visible=(true|false) '
@@ -104,7 +130,7 @@ def result(report, trace, exercise_write=False):
     return f'D24_HIDDEN_OWNER_RESULT package_visible={package} provider_visible={provider} owner_visible={owner} preview_eligible={preview} actual_write=NOT_RUN'
 
 
-def run(call=adb, exercise_write=False):
+def run(call=adb, exercise_write=False, owner_permission=False):
     require(os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted', 'Requires disposable hosted runner')
     require(call('shell', 'getprop', 'ro.build.version.sdk') == '37', 'Wrong Android SDK')
     initial = packages(call('shell', 'pm', 'list', 'packages', '-U'))
@@ -121,28 +147,36 @@ def run(call=adb, exercise_write=False):
     def fixture(method, arg):
         return call('shell', 'content', 'call', '--uri', 'content://' + OWNER, '--method', method, '--arg', arg)
 
-    data = seed(fixture('createHiddenOwnerRepairFixtures', 'reindex'))
-    for kind in ('selected', 'peer'):
-        owner_evidence(fixture('verifyHiddenOwnerRepairFixture', data[kind]), data, kind)
-    call('logcat', '-c')
-    try:
-        report = call('shell', 'am', 'instrument', '-w', '-r', '-e', 'class', CLASS+'#'+METHOD,
-                      '-e', 'spcRepairProbeOnly', MODE + ('-write' if exercise_write else ''), '-e', 'spcHiddenSelected', data['selected'],
-                      '-e', 'spcHiddenPeer', data['peer'], '-e', 'spcHiddenFolder', data['folder'],
-                      APP+'.test/androidx.test.runner.AndroidJUnitRunner', timeout=480)
-        print(report, flush=True)
-    finally:
-        trace = call('logcat', '-d', '-v', 'brief', '-s', 'SPC_D24_FOREIGN:I', 'AndroidRuntime:E')
-        print(trace, flush=True)
-    outcome = result(report, trace, exercise_write=exercise_write)
-    for kind in ('selected', 'peer'):
-        owner_evidence(fixture('verifyHiddenOwnerRepairFixture', data[kind]), data, kind)
-    for kind in ('selected', 'peer'):
-        require(bundle(fixture('cleanup', data[kind]), {'deleted'}) == {'deleted': '1'}, 'Fixture cleanup failed')
-    print(outcome + ' separate_uid=true owner_verified_before_after=true cleanup=true external_samsung=NOT_RUN', flush=True)
+    require(not (owner_permission and exercise_write), 'Conflicting diagnostic modes')
+    for owner_mode in (('date', 'burst') if owner_permission else (None,)):
+        burst = owner_mode == 'burst'
+        data = seed(fixture('createHiddenOwnerRepairFixtures', 'owner-burst' if burst else 'reindex'))
+        for kind in ('selected', 'peer'):
+            owner_evidence(fixture('verifyHiddenOwnerRepairFixture', data[kind]), data, kind, burst=burst)
+        mode = ('foreign-owner-permission-' + owner_mode if owner_mode is not None
+                else MODE + ('-write' if exercise_write else ''))
+        call('logcat', '-c')
+        try:
+            report = call('shell', 'am', 'instrument', '-w', '-r', '-e', 'class', CLASS+'#'+METHOD,
+                          '-e', 'spcRepairProbeOnly', mode, '-e', 'spcHiddenSelected', data['selected'],
+                          '-e', 'spcHiddenPeer', data['peer'], '-e', 'spcHiddenFolder', data['folder'],
+                          APP+'.test/androidx.test.runner.AndroidJUnitRunner', timeout=480)
+            print(report, flush=True)
+        finally:
+            trace = call('logcat', '-d', '-v', 'brief', '-s', 'SPC_D24_FOREIGN:I', 'AndroidRuntime:E')
+            print(trace, flush=True)
+        outcome = result(report, trace, exercise_write=exercise_write, owner_mode=owner_mode)
+        for kind in ('selected', 'peer'):
+            owner_evidence(fixture('verifyHiddenOwnerRepairFixture', data[kind]), data, kind,
+                           burst=burst, renamed=burst and kind == 'selected')
+        for kind in ('selected', 'peer'):
+            require(bundle(fixture('cleanup', data[kind]), {'deleted'}) == {'deleted': '1'}, 'Fixture cleanup failed')
+        print(outcome + ' separate_uid=true owner_verified_before_after=true cleanup=true external_samsung=NOT_RUN', flush=True)
+    if owner_permission:
+        print('D24_OWNER_PERMISSION_BOTH verified=date,burst external_samsung=NOT_RUN', flush=True)
 
 
 if __name__ == '__main__':
     scope = os.environ.get('SPC_D24_SCOPE', 'unqueried-owner')
-    require(scope in ('unqueried-owner', 'unqueried-owner-write'), 'Unexpected hidden-owner scope')
-    run(exercise_write=scope == 'unqueried-owner-write')
+    require(scope in ('unqueried-owner', 'unqueried-owner-write', 'owner-permission'), 'Unexpected hidden-owner scope')
+    run(exercise_write=scope == 'unqueried-owner-write', owner_permission=scope == 'owner-permission')

@@ -32,13 +32,15 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
             "createHiddenOwnerRepairFixtures" -> {
                 // Invoked only by the disposable host shell. The target app
                 // never contacts this unqueried fixture package.
-                require(requireNotNull(context).packageName == HIDDEN_OWNER && arg == "reindex")
-                val created = createRepairFixtures("reindex")
+                require(requireNotNull(context).packageName == HIDDEN_OWNER && arg in setOf("reindex", "owner-burst"))
+                val created = createRepairFixtures(if (arg == "reindex") "reindex" else "owner-burst")
                 val uris = requireNotNull(created.getStringArrayList("uris")).map(Uri::parse)
                 check(uris.size == 2 && uris.toSet().size == 2)
                 val evidence = uris.associateWith(::hiddenOwnerIdentity)
-                val selected = evidence.entries.single { it.value.getString("name") == "date_probe.jpg" }
-                val peer = evidence.entries.single { it.value.getString("name") == "reindex_peer.jpg" }
+                val selectedName = if (arg == "reindex") "date_probe.jpg" else "20200701_223000_001.jpg"
+                val peerName = if (arg == "reindex") "reindex_peer.jpg" else "20200701_223000_002.jpg"
+                val selected = evidence.entries.single { it.value.getString("name") == selectedName }
+                val peer = evidence.entries.single { it.value.getString("name") == peerName }
                 val folder = requireNotNull(created.getString("folder"))
                 check(evidence.values.all { it.getString("folder") == folder })
                 Bundle().apply {
@@ -320,7 +322,8 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
             val folder = cursor.getString(1)
             val name = cursor.getString(2)
             check(folder.matches(Regex("Pictures/SPCD24Foreign_[0-9]+/")))
-            check(name in setOf("date_probe.jpg", "reindex_peer.jpg"))
+            check(name in setOf("date_probe.jpg", "reindex_peer.jpg", "20200701_223000_001.jpg",
+                "20200701_223000_002.jpg", "20200701_223000_001_saved.jpg"))
             check(cursor.getInt(3) == 0 && cursor.getInt(4) == 0)
             Bundle().apply {
                 putString("owner", HIDDEN_OWNER)
@@ -338,7 +341,7 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
     /** Fixed nonpersonal D24 JPEG fixtures, created only by this foreign UID.
      * Caller cannot supply a path, timestamp, payload or arbitrary filename. */
     private fun createRepairFixtures(mode: String): Bundle {
-        require(mode in setOf("burst", "date", "reindex"))
+        require(mode in setOf("burst", "date", "reindex", "owner-burst"))
         val resolver = requireNotNull(context).contentResolver
         val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val folder = "Pictures/SPCD24Foreign_" + System.nanoTime() + "/"
@@ -372,10 +375,10 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
             return uri
         }
         try {
-            if (mode == "burst") {
+            if (mode == "burst" || mode == "owner-burst") {
                 create("20200701_223000_001.jpg", Color.RED, "2020:07:01 22:30:00")
                 create("20200701_223000_002.jpg", Color.GREEN, "2020:07:01 22:30:00")
-                create("20200701_223000_001_saved.jpg", Color.BLUE, "2020:07:01 22:30:00")
+                if (mode == "burst") create("20200701_223000_001_saved.jpg", Color.BLUE, "2020:07:01 22:30:00")
             } else {
                 if (mode == "reindex") create("reindex_peer.jpg", Color.CYAN, "2020:07:01 22:30:00")
                 val uri = create("date_probe.jpg", Color.MAGENTA, "2021:07:01 22:30:00")

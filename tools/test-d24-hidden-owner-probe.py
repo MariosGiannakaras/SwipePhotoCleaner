@@ -193,6 +193,42 @@ class Tests(unittest.TestCase):
                         self.assertNotIn('cleanup', mock.methods())
             self.assertEqual(mock.instruments(), 1)
 
+    def test_owner_permission_exact_trace(self):
+        for mode in ('date', 'burst'):
+            preflight = (f'FOREIGN_OWNER_PERMISSION_PREFLIGHT mode={mode} protection=normal '
+                         'package_visible=false provider_visible=false owner_visible=true no_write_grants=true')
+            denied = 'FOREIGN_ANDROID_CONSENT approve=false result=0'
+            approved = 'FOREIGN_ANDROID_CONSENT approve=true result=-1'
+            final = (f'FOREIGN_OWNER_PERMISSION_RESULT mode={mode} verified=true real_consent=true '
+                     'selected_only=true owner_observed=true durable=true external_samsung=NOT_RUN')
+            lines = ([preflight, 'FOREIGN_JOURNALED_REINDEX_PREFLIGHT disabled_stale_invalid_refused=true',
+                      denied, 'FOREIGN_JOURNALED_REINDEX_DENIAL unchanged=true no_journal=true replay_refused=true',
+                      approved, 'FOREIGN_JOURNALED_REINDEX_RESULT result=VERIFIED exact=true unresolved=false',
+                      'FOREIGN_JOURNALED_REINDEX_JOURNAL terminal=VERIFIED exact_plan=true replay_refused=true',
+                      'FOREIGN_JOURNALED_REINDEX_REOPEN durable_terminal=true replay_refused=true', final]
+                     if mode == 'date' else [preflight, denied, approved, final])
+
+            def trace(items):
+                return '\n'.join('I/SPC_D24_FOREIGN( 123): ' + line for line in items)
+
+            self.assertIn(f'D24_OWNER_PERMISSION_RESULT mode={mode}', p.result(report(), trace(lines), owner_mode=mode))
+            for index in range(len(lines)):
+                for bad in (lines[:index] + lines[index+1:],
+                            lines[:index] + [lines[index]] + lines[index:],
+                            lines[:index] + [lines[index] + ' invalid=true'] + lines[index+1:]):
+                    with self.subTest(mode=mode, bad=bad), self.assertRaises(RuntimeError):
+                        p.result(report(), trace(bad), owner_mode=mode)
+            with self.assertRaises(RuntimeError):
+                p.result(report(), trace(lines[::-1]), owner_mode=mode)
+        for renamed, name in ((False, '20200701_223000_001.jpg'), (True, '20200701_223000_001_saved.jpg')):
+            p.owner_evidence(bundle(owner=p.OWNER, uri=SELECTED, folder=FOLDER, name=name),
+                             DATA, 'selected', burst=True, renamed=renamed)
+            with self.assertRaises(RuntimeError):
+                p.owner_evidence(bundle(owner=p.OWNER, uri=SELECTED, folder=FOLDER, name=name),
+                                 DATA, 'selected', burst=True, renamed=not renamed)
+        p.owner_evidence(bundle(owner=p.OWNER, uri=PEER, folder=FOLDER, name='20200701_223000_002.jpg'),
+                         DATA, 'peer', burst=True, renamed=True)
+
     def test_run_fail_closed(self):
         for failure, count in (('sdk', 0), ('dirty', 0), ('same-uid', 0), ('normal', 0), ('seed', 0),
                                ('pre-owner', 0), ('instrument-exit', 1), ('instrument-report', 1), ('post-owner', 1), ('cleanup', 1)):
