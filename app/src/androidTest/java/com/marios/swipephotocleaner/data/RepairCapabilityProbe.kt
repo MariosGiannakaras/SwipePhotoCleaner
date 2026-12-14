@@ -624,7 +624,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
                     // intent. Never adopt it or invoke a real writer.
                     isolated.openHelper.writableDatabase.execSQL(
                         "UPDATE repair_journal SET updatedAtMs = ? WHERE operationId = ?",
-                        arrayOf(journal.updatedAtMs + 1L, journal.operationId))
+                        arrayOf<Any?>(journal.updatedAtMs + 1L, journal.operationId))
                     if (plan.targetName != null)
                         assertFalse(noWrite.rename(plan.before, requireNotNull(plan.targetName)))
                     else assertFalse(noWrite.setMtime(plan.before, requireNotNull(plan.temporaryMtimeMs)))
