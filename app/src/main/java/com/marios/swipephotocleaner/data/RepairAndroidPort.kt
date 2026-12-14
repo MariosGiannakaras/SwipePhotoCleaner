@@ -341,13 +341,14 @@ internal class RepairAndroidPort(
  * infer scanner completion. Caller holds the same global queueLock. */
 internal suspend fun closeUnstartedRepair(context: Context, dao: OrganizerDao,
     entry: RepairJournalEntry): Boolean {
-    if (entry.stage != "PREPARED" || !entry.plan().valid() ||
-        MediaBatchRuntime.busy.value || MediaBatchRuntime.awaitingConsent.value.isNotEmpty()) return false
+    if (entry.stage != "PREPARED" || !entry.permitsTransition("UNCHANGED") ||
+        MediaBatchRuntime.busy.value || MediaBatchRuntime.awaitingConsent.value.isNotEmpty() ||
+        dao.unresolvedRepairJournals() != listOf(entry)) return false
     val current = RepairEvidenceReader(context).read(Uri.parse(entry.photoUri))
-    if (current != entry.plan().before || dao.repairJournalFor(entry.operationId) != entry ||
+    if (current != entry.plan().before ||
         MediaBatchRuntime.busy.value || MediaBatchRuntime.awaitingConsent.value.isNotEmpty()) return false
-    return dao.advanceRepairJournal(entry.operationId, "PREPARED", "UNCHANGED",
-        maxOf(entry.updatedAtMs, System.currentTimeMillis()), expectedRow = entry)
+    currentCoroutineContext().ensureActive()
+    return dao.closeObservedUnstartedRepair(entry, maxOf(entry.updatedAtMs, System.currentTimeMillis()))
 }
 
 /** Opt-in read-only recovery of a previously returned provider reindex.

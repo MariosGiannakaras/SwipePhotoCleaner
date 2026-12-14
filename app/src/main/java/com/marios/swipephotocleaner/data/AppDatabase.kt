@@ -219,6 +219,18 @@ interface OrganizerDao {
             nextStage, updatedAtMs, returnedGeneration ?: current.reindexReturnedGeneration) == 1
     }
 
+    /** Startup's independently observed no-write closure must preserve the
+     * singleton invariant inside Room, not just before provider readback.
+     * Retain the existing PREPARED-only legacy transition semantics. */
+    @Transaction
+    suspend fun closeObservedUnstartedRepair(expected: RepairJournalEntry, nowMs: Long): Boolean {
+        if (expected.stage != "PREPARED" || !expected.permitsTransition("UNCHANGED") ||
+            nowMs < expected.updatedAtMs || unresolvedRepairJournals() != listOf(expected) ||
+            repairJournalFor(expected.operationId) != expected) return false
+        return compareAndSetRepairStage(expected.operationId, expected.stage, expected.updatedAtMs,
+            "UNCHANGED", nowMs, null) == 1
+    }
+
     /** Read-only recovery may close only the exact independently observed
      * returned row, never an intent or an unrelated changed journal. */
     @Transaction
