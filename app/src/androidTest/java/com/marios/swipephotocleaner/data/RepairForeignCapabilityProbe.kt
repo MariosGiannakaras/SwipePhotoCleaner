@@ -1702,7 +1702,20 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 "DELETE FROM repair_journal WHERE operationId = ?", arrayOf(extra.operationId))
             assertEquals(listOf(entry), dao.unresolvedRepairJournals())
             Log.i(TAG, "FOREIGN_RECOVERY_REFUSALS intent_legacy_busy_corrupt=true unchanged=true")
-            assertTrue(reconcileInterruptedRepairs(context, dao))
+            // A stale explicit refresh must neither adopt another row nor
+            // finish after its reservation/current-revision proof is lost.
+            assertNull(recheckInterruptedRepairOnRefresh(context, dao) { false })
+            assertFalse(reconcileInterruptedRepairs(context, dao,
+                expected = entry.copy(operationId = "different-recovery-row")))
+            assertEquals(false, recheckInterruptedRepairOnRefresh(context, dao) {
+                !MediaBatchRuntime.busy.value
+            })
+            assertEquals(listOf(entry), dao.unresolvedRepairJournals())
+            assertEquals(expected, reader.snapshot(selected, before))
+            assertEquals(peerBefore, reader.snapshot(peer))
+            assertEquals(selectedGrant, granted(selected))
+            assertFalse(granted(peer))
+            assertEquals(true, recheckInterruptedRepairOnRefresh(context, dao) { true })
             val closed = requireNotNull(dao.repairJournalFor(entry.operationId))
             assertEquals(entry.copy(stage = "VERIFIED", updatedAtMs = closed.updatedAtMs), closed)
             assertFalse(dao.hasUnresolvedRepairJournal())
@@ -1750,6 +1763,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             assertFalse(dao.hasUnresolvedRepairJournal())
             assertTrue(reconcileInterruptedRepairs(context, dao))
             assertEquals(noWrite, dao.repairJournalFor(prepared.operationId))
+            assertNull(recheckInterruptedRepairOnRefresh(context, dao) { true })
             assertEquals("Recovery must not change write grant state", selectedGrant, granted(selected))
             assertFalse(granted(peer))
             assertEquals(expected, reader.snapshot(selected, before))

@@ -67,6 +67,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import com.marios.swipephotocleaner.data.reconcileInterruptedRepairs
+import com.marios.swipephotocleaner.data.recheckInterruptedRepairOnRefresh
 import com.marios.swipephotocleaner.core.IndexRefreshResult
 import java.time.ZoneId
 import com.marios.swipephotocleaner.data.recoverableRoomRows
@@ -408,6 +409,30 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 // Reconciliation must not turn a revoked provider into an empty gallery.
                 viewModelScope.launch {
                     try {
+                        // A previous repair may have been fenced at startup
+                        // because original access was unavailable. The existing
+                        // explicit Refresh / Retry verification can re-observe
+                        // that exact journal, but never retry a provider write.
+                        // A normal resume/observer refresh cannot start this.
+                        if (userInitiated && !readySnapshot.photoFailed && photoAccess == MediaAccess.FULL) {
+                            fun recoveryCurrent(): Boolean =
+                                generation == refreshGeneration.get() &&
+                                    permissionRevision == permissionSequence.get() &&
+                                    batchRevision == MediaBatchRuntime.mediaRevision.value &&
+                                    !repairUiBusy && _storageFaults.value.isEmpty() &&
+                                    mediaReadAccess(app, MediaKind.PHOTO) == MediaAccess.FULL &&
+                                    app.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
+                                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                            val checked = recheckInterruptedRepairOnRefresh(app, dao, ::recoveryCurrent)
+                            // A returned-index check publishes its own process
+                            // result and renews the catalog revision. Do not
+                            // overwrite that result or schedule another recheck.
+                            if (recoveryCurrent()) when (checked) {
+                                true -> reportSuccess("No unresolved photo repair remains.")
+                                false -> report("Previous photo repair remains unresolved. No new file changes requested.")
+                                null -> Unit
+                            }
+                        }
                         // Reconciliation must not resurrect a decision concurrently
                         // removed through Undo, Review or a system-approved batch.
                         notifiedOperation(getApplication<Application>(), "Verifying pending media",

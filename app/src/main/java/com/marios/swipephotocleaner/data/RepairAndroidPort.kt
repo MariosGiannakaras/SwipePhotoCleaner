@@ -359,12 +359,12 @@ internal class RepairAndroidPort(
  * it read-only after restart, never automatically resume a touched file or
  * infer scanner completion. Caller holds the same global queueLock. */
 internal suspend fun closeUnstartedRepair(context: Context, dao: OrganizerDao,
-    entry: RepairJournalEntry): Boolean {
-    if (entry.stage != "PREPARED" || !entry.permitsTransition("UNCHANGED") ||
+    entry: RepairJournalEntry, stillCurrent: () -> Boolean = { true }): Boolean {
+    if (!stillCurrent() || entry.stage != "PREPARED" || !entry.permitsTransition("UNCHANGED") ||
         MediaBatchRuntime.busy.value || MediaBatchRuntime.awaitingConsent.value.isNotEmpty() ||
         dao.unresolvedRepairJournals() != listOf(entry)) return false
     val current = RepairEvidenceReader(context).read(Uri.parse(entry.photoUri))
-    if (current != entry.plan().before ||
+    if (current != entry.plan().before || !stillCurrent() ||
         MediaBatchRuntime.busy.value || MediaBatchRuntime.awaitingConsent.value.isNotEmpty()) return false
     currentCoroutineContext().ensureActive()
     return dao.closeObservedUnstartedRepair(entry, maxOf(entry.updatedAtMs, System.currentTimeMillis()))
@@ -377,21 +377,22 @@ internal suspend fun closeUnstartedRepair(context: Context, dao: OrganizerDao,
  * Startup may invoke this read-only route after exact singleton selection.
  * No URI grant, provider update, scan, timestamp write, retry or rollback. */
 internal suspend fun reconcileReturnedReindex(context: Context, dao: OrganizerDao,
-    entry: RepairJournalEntry): Boolean = MediaBatchRuntime.queueLock.withLock {
+    entry: RepairJournalEntry, stillCurrent: () -> Boolean = { true }): Boolean = MediaBatchRuntime.queueLock.withLock {
     val plan = entry.plan()
-    if (entry.stage != "REINDEX_RETURNED" || !entry.permitsTransition("VERIFIED") ||
+    if (!stillCurrent() || entry.stage != "REINDEX_RETURNED" || !entry.permitsTransition("VERIFIED") ||
         !plan.providerReindex || MediaBatchRuntime.indexCompletionPending.value ||
         dao.unresolvedRepairJournals() != listOf(entry)) return@withLock false
     val owner = MediaBatchRuntime.reserveIndexRefresh() ?: return@withLock false
     var closed = false
     try {
-        suspend fun ready(): Boolean = MediaBatchRuntime.ownsIndexReservation(owner) &&
+        suspend fun ready(): Boolean = stillCurrent() && MediaBatchRuntime.ownsIndexReservation(owner) &&
             mediaReadAccess(context, MediaKind.PHOTO) == MediaAccess.FULL &&
             context.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED &&
             dao.unresolvedRepairJournals() == listOf(entry) &&
             dao.repairJournalFor(entry.operationId) == entry &&
-            !dao.hasDateRefreshConflict(entry.photoUri, entry.sourceRowId, entry.volume)
+            !dao.hasDateRefreshConflict(entry.photoUri, entry.sourceRowId, entry.volume) &&
+            stillCurrent()
         val uri = Uri.parse(entry.photoUri)
         val reader = RepairInventoryReader(context)
         suspend fun observation(): Pair<RepairSnapshot, RepairReindexMetadata>? {
@@ -423,18 +424,40 @@ internal suspend fun reconcileReturnedReindex(context: Context, dao: OrganizerDa
  * queueLock while calling reconcileReturnedReindex (it acquires that lock
  * and rechecks the exact durable row itself). A true result means only that
  * no unresolved repair remains, not that any particular mutation succeeded. */
-internal suspend fun reconcileInterruptedRepairs(context: Context, dao: OrganizerDao): Boolean {
+internal suspend fun reconcileInterruptedRepairs(context: Context, dao: OrganizerDao,
+    expected: RepairJournalEntry? = null, stillCurrent: () -> Boolean = { true }): Boolean {
     val returned = MediaBatchRuntime.queueLock.withLock {
+        if (!stillCurrent()) return@withLock null
         val entry = dao.unresolvedRepairJournals().singleOrNull() ?: return@withLock null
+        if (!stillCurrent() || (expected != null && entry != expected)) return@withLock null
         when (entry.stage) {
             "PREPARED" -> {
-                closeUnstartedRepair(context, dao, entry)
+                closeUnstartedRepair(context, dao, entry, stillCurrent)
                 null
             }
             "REINDEX_RETURNED" -> entry
             else -> null
         }
     }
-    if (returned != null) reconcileReturnedReindex(context, dao, returned)
+    if (returned != null) reconcileReturnedReindex(context, dao, returned, stillCurrent)
     return MediaBatchRuntime.queueLock.withLock { !dao.hasUnresolvedRepairJournal() }
+}
+
+/** An explicit fresh gallery/verification request may re-observe one existing
+ * recoverable row after access is restored. Never adopt a replacement row
+ * or repeat a provider operation. Null means no eligible recheck was started;
+ * false means the journal remains fenced. Ordinary observer/resume refreshes
+ * must not schedule this entry point. */
+internal suspend fun recheckInterruptedRepairOnRefresh(context: Context, dao: OrganizerDao,
+    stillCurrent: () -> Boolean): Boolean? {
+    val entry = MediaBatchRuntime.queueLock.withLock {
+        if (!stillCurrent() || MediaBatchRuntime.busy.value ||
+            MediaBatchRuntime.awaitingConsent.value.isNotEmpty()) return null
+        val unresolved = dao.unresolvedRepairJournals()
+        if (!stillCurrent() || unresolved.isEmpty()) return null
+        unresolved.singleOrNull()?.takeIf {
+            it.stage == "PREPARED" || it.stage == "REINDEX_RETURNED"
+        } ?: return false
+    }
+    return reconcileInterruptedRepairs(context, dao, expected = entry, stillCurrent = stillCurrent)
 }
