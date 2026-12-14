@@ -7,7 +7,7 @@ test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
 adb shell getprop ro.build.fingerprint
 app=com.marios.swipephotocleaner
 scope="${SPC_D24_SCOPE:-owned}"
-[[ "$scope" == owned || "$scope" == foreign || "$scope" == burst-batch || "$scope" == reindex || "$scope" == reindex-journal || "$scope" == reindex-recovery || "$scope" == reindex-recovery-restart || "$scope" == reindex-kill ]]
+[[ "$scope" == owned || "$scope" == foreign || "$scope" == burst-batch || "$scope" == date-batch || "$scope" == reindex || "$scope" == reindex-journal || "$scope" == reindex-recovery || "$scope" == reindex-recovery-restart || "$scope" == reindex-kill ]]
 klass="$app.data.MediaPerformanceDeviceTest"
 method=boundedProviderScanThumbnailAndVerifiedMoveCosts
 installed="$(adb shell pm list packages "$app" | tr -d '\r')"
@@ -116,6 +116,26 @@ MARKERS
 )"
     test "$observed" = "$expected"
     test "$(grep '^INSTRUMENTATION_STATUS_CODE:' "$report")" = $'INSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS_CODE: 0'
+  elif [[ "$scope" == date-batch ]]; then
+    test "$mode" = date-batch
+    observed="$(sed -nE 's@^I/SPC_D24_FOREIGN\( *[0-9]+\): (FOREIGN_.*)$@\1@p' "$trace")"
+    expected="$(cat <<'MARKERS'
+FOREIGN_DATE_BATCH_PREFLIGHT scenario=all selected=2 tracked=4 exact=true
+FOREIGN_ANDROID_CONSENT approve=false result=0
+FOREIGN_DATE_BATCH_DENIAL scenario=all unchanged=true no_journal=true replay_refused=true
+FOREIGN_ANDROID_CONSENT approve=true result=-1
+FOREIGN_DATE_BATCH_RESULT scenario=all selected=2 verified=2 not_run=0 stop=COMPLETE exact=true selected_grants_only=true replay_refused=true
+FOREIGN_DATE_BATCH_REOPEN scenario=all durable=2 replay_refused=true
+FOREIGN_DATE_BATCH_CLEANUP scenario=all count=4
+FOREIGN_DATE_BATCH_PREFLIGHT scenario=stop selected=2 tracked=4 exact=true
+FOREIGN_ANDROID_CONSENT approve=true result=-1
+FOREIGN_DATE_BATCH_RESULT scenario=stop selected=2 verified=1 not_run=1 stop=REVIEW_CHANGED exact=true selected_grants_only=true replay_refused=true
+FOREIGN_DATE_BATCH_REOPEN scenario=stop durable=1 replay_refused=true
+FOREIGN_DATE_BATCH_CLEANUP scenario=stop count=4
+FOREIGN_DATE_BATCH_PROBE all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN
+MARKERS
+)"
+    test "$observed" = "$expected"
   elif [[ "$scope" == reindex-journal ]]; then
     test "$mode" = reindex-journal
     observed="$(sed -nE 's@^I/SPC_D24_FOREIGN\( *[0-9]+\): (FOREIGN_.*)$@\1@p' "$trace")"
@@ -287,6 +307,12 @@ if [[ "$scope" == burst-batch ]]; then
   set -e
   echo "D24_BURST_BATCH_DIAGNOSTIC_RESULTS scope=$scope batch_exit=$batch_status external_samsung=NOT_RUN"
   test "$batch_status" = 0
+  exit
+fi
+# Date batch shares the exact method gate, with a complete ordered trace.
+if [[ "$scope" == date-batch ]]; then
+  run_probe date-batch FOREIGN_DATE_BATCH_PROBE
+  echo 'D24_DATE_BATCH_DIAGNOSTIC_RESULTS all=true partial_stop=true external_samsung=NOT_RUN'
   exit
 fi
 # Isolate the provider-only hypothesis on its own fresh emulator.

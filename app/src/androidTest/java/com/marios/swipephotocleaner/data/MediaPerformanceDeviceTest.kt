@@ -54,7 +54,7 @@ class MediaPerformanceDeviceTest {
         )
         val probeMode = InstrumentationRegistry.getArguments().getString("spcRepairProbeOnly")
         if (probeMode != null) {
-            require(probeMode in setOf("date", "burst", "foreign-date", "foreign-burst", "foreign-burst-batch", "foreign-reindex", "foreign-reindex-journal", "foreign-reindex-recovery-start", "foreign-reindex-kill-start", "foreign-reindex-kill-resume", "foreign-reindex-recovery-resume", "foreign-reindex-recovery-restart", "foreign-reindex-unqueried-owner", "foreign-reindex-unqueried-owner-write", "foreign-owner-permission-date", "foreign-owner-permission-burst"))
+            require(probeMode in setOf("date", "burst", "foreign-date", "foreign-burst", "foreign-burst-batch", "foreign-date-batch", "foreign-reindex", "foreign-reindex-journal", "foreign-reindex-recovery-start", "foreign-reindex-kill-start", "foreign-reindex-kill-resume", "foreign-reindex-recovery-resume", "foreign-reindex-recovery-restart", "foreign-reindex-unqueried-owner", "foreign-reindex-unqueried-owner-write", "foreign-owner-permission-date", "foreign-owner-permission-burst"))
             if (probeMode == "foreign-owner-permission-date" || probeMode == "foreign-owner-permission-burst") {
                 val args = InstrumentationRegistry.getArguments()
                 RepairForeignCapabilityProbe(context).verifyOwnerPermission(
@@ -71,6 +71,8 @@ class MediaPerformanceDeviceTest {
                     exerciseWrite = probeMode == "foreign-reindex-unqueried-owner-write")
             } else if (probeMode == "foreign-burst-batch")
                 RepairForeignCapabilityProbe(context).runBurstBatch()
+            else if (probeMode == "foreign-date-batch")
+                RepairForeignCapabilityProbe(context).runDateBatch()
             else if (probeMode == "foreign-reindex-kill-start")
                 RepairForeignCapabilityProbe(context).runReindex(journaled = true, recoverReturned = true, killInFlight = true)
             else if (probeMode == "foreign-reindex-kill-resume")

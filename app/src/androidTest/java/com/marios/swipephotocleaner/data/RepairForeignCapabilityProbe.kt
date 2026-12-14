@@ -185,6 +185,163 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
     /** Separate-UID selected subset, whole-group last frame and cancellation
      * after the first actual terminal item. Fresh fixture per scenario.
      * No inference of external Samsung grouping. */
+    /** Actual two-date selected-only consent on independent synthetic
+     * directories. Stop after the first terminal if the review changes. */
+    suspend fun runDateBatch() {
+        val provider = requireNotNull(context.packageManager.resolveContentProvider(requireNotNull(fixture.authority), 0))
+        assertNotEquals(Process.myUid(), provider.applicationInfo.uid)
+        assertFalse(MediaStore.canManageMedia(context))
+        val target = Instant.parse("2020-07-01T22:30:00.125Z").toEpochMilli()
+        val stale = Instant.parse("2021-07-01T22:30:00.125Z").toEpochMilli()
+        for (scenario in listOf("all", "stop")) {
+            val reader = RepairInventoryReader(context)
+            val pairs = List(2) {
+                val created = requireNotNull(resolver.call(fixture, "createRepairFixtures", "reindex", null))
+                requireNotNull(created.getStringArrayList("uris")).map(Uri::parse).also { assertEquals(2, it.size) }
+            }
+            val uris = pairs.flatten()
+            assertEquals(4, uris.toSet().size)
+            val snapshots = uris.associateWith { requireNotNull(reader.snapshot(it)) }
+            val selected = pairs.map { pair -> pair.single { snapshots.getValue(it).file.name == "date_probe.jpg" } }
+            val peers = uris - selected.toSet()
+            assertEquals(2, peers.size)
+            assertEquals(2, selected.map { snapshots.getValue(it).file.folder }.toSet().size)
+            val metadata = uris.associateWith { reindexMetadata(it) }
+            for (uri in uris) {
+                assertFalse(granted(uri))
+                assertEquals(fixture.authority, metadata.getValue(uri)[MediaStore.MediaColumns.OWNER_PACKAGE_NAME])
+                assertEquals(if (uri in selected) stale else target, snapshots.getValue(uri).file.captureMs)
+            }
+            val databaseName = "d24-date-batch-" + java.util.UUID.randomUUID().toString() + ".db"
+            val db = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
+            var terminals: List<RepairJournalEntry> = emptyList()
+            try {
+                val dao = db.dao()
+                val catalog = MediaCatalog(context).loadPhotos()
+                val photos = selected.map { uri -> catalog.single { it.uri == uri } }
+                val zone = ZoneId.systemDefault()
+                val rows = DateRepairReader(context).scan(photos, DateRepairScope(), zone,
+                    includeHistory = false) { _, _ -> }.rows
+                assertEquals(selected, rows.map { it.photo.uri })
+                assertTrue(rows.all { it.hasIndexRefreshEvidence() })
+                val coordinator = RepairConsentCoordinator(context, dao, providerReindexEnabled = true)
+                val review = requireNotNull(coordinator.previewDateBatch(rows, zone))
+                assertEquals(selected, review.reviews.map { it.photo.uri })
+                assertEquals(selected.map { snapshots.getValue(it) }, review.reviews.map { it.snapshot })
+                assertNull(coordinator.previewDateBatch(emptyList(), zone))
+                assertNull(coordinator.previewDateBatch(listOf(rows.first(), rows.first()), zone))
+                assertNull(RepairConsentCoordinator(context, dao).previewDateBatch(rows, zone))
+                assertNull(RepairConsentCoordinator(context, dao).requestDateBatch(review) { true })
+                assertNull(coordinator.requestDateBatch(review) { false })
+                assertFalse(RepairDateBatchReview(listOf(review.reviews.first(), review.reviews.first()), zone).valid())
+                suspend fun journalIds(): List<String> =
+                    db.openHelper.readableDatabase.query("SELECT operationId FROM repair_journal ORDER BY createdAtMs, operationId").use {
+                        buildList { while (it.moveToNext()) add(it.getString(0)) }
+                    }
+                suspend fun untouched() {
+                    assertFalse(dao.hasUnresolvedRepairJournal())
+                    assertTrue(journalIds().isEmpty())
+                    for (uri in uris) {
+                        assertEquals(snapshots.getValue(uri), reader.snapshot(uri))
+                        assertEquals(metadata.getValue(uri), reindexMetadata(uri))
+                        assertFalse(granted(uri))
+                    }
+                }
+                untouched()
+                Log.i(TAG, "FOREIGN_DATE_BATCH_PREFLIGHT scenario=$scenario selected=2 tracked=4 exact=true")
+                if (scenario == "all") {
+                    val abandoned = requireNotNull(coordinator.requestDateBatch(review) { true })
+                    assertNull(coordinator.request(review.reviews.first()) { true })
+                    cancelWhileWaiting { coordinator.completeDateBatch(abandoned, Activity.RESULT_OK, stillReviewed = { true }) }
+                    assertFalse(MediaBatchRuntime.busy.value)
+                    untouched()
+                    val denied = requireNotNull(coordinator.requestDateBatch(review) { true })
+                    assertNull(coordinator.requestDateBatch(review) { true })
+                    withActualConsent(denied.intent.intentSender, approve = false) { result ->
+                        assertEquals(Activity.RESULT_CANCELED, result)
+                        val outcome = coordinator.completeDateBatch(denied, result, stillReviewed = { true })
+                        assertEquals(RepairDateBatchStop.REFUSED, outcome.stop)
+                        assertTrue(outcome.receipts.all { it.result == null })
+                        untouched()
+                    }
+                    assertEquals(RepairDateBatchStop.REFUSED,
+                        coordinator.completeDateBatch(denied, Activity.RESULT_OK, stillReviewed = { true }).stop)
+                    Log.i(TAG, "FOREIGN_DATE_BATCH_DENIAL scenario=all unchanged=true no_journal=true replay_refused=true")
+                }
+                var current = true
+                val reported = mutableListOf<RepairDateReceipt>()
+                val approved = requireNotNull(coordinator.requestDateBatch(review) { current })
+                withActualConsent(approved.intent.intentSender, approve = true) { result ->
+                    assertEquals(Activity.RESULT_OK, result)
+                    assertTrue(selected.all(::granted))
+                    assertTrue(peers.none(::granted))
+                    val outcome = coordinator.completeDateBatch(approved, result, stillReviewed = { current },
+                        onVerified = { receipt ->
+                            reported += receipt
+                            if (scenario == "stop") current = false
+                        })
+                    val count = if (scenario == "all") 2 else 1
+                    val expectedReceipts = selected.mapIndexed { index, uri ->
+                        RepairDateReceipt(uri.toString(), RepairExecutionResult.VERIFIED.takeIf { index < count })
+                    }
+                    assertEquals(expectedReceipts, outcome.receipts)
+                    assertEquals(expectedReceipts.take(count), reported)
+                    assertEquals(if (scenario == "all") RepairDateBatchStop.COMPLETE else RepairDateBatchStop.REVIEW_CHANGED,
+                        outcome.stop)
+                    assertEquals(scenario == "all", outcome.allVerified)
+                    assertTrue(selected.all(::granted))
+                    assertTrue(peers.none(::granted))
+                    assertFalse(dao.hasUnresolvedRepairJournal())
+                    val verified = selected.take(count)
+                    val after = uris.associateWith { requireNotNull(reader.snapshot(it, snapshots.getValue(it).file)) }
+                    for (uri in uris) {
+                        val original = snapshots.getValue(uri)
+                        val actual = after.getValue(uri)
+                        if (uri in verified) {
+                            assertEquals(target, actual.file.captureMs)
+                            assertTrue(actual.file.generation >= original.file.generation)
+                            assertEquals(original, actual.copy(file = actual.file.copy(
+                                captureMs = original.file.captureMs, generation = original.file.generation)))
+                        } else assertEquals(original, actual)
+                        assertEquals(metadata.getValue(uri), reindexMetadata(uri))
+                    }
+                    assertEquals(RepairDateBatchStop.REFUSED,
+                        coordinator.completeDateBatch(approved, result, stillReviewed = { true }).stop)
+                    assertNull(coordinator.requestDateBatch(review) { true })
+                    terminals = journalIds().map { requireNotNull(dao.repairJournalFor(it)) }
+                    assertEquals(count, terminals.size)
+                    assertEquals(verified.map(Uri::toString).toSet(), terminals.map { it.photoUri }.toSet())
+                    for (entry in terminals) {
+                        val item = review.reviews.single { it.photo.uri.toString() == entry.photoUri }
+                        assertEquals("VERIFIED", entry.stage)
+                        assertEquals(item.plan, entry.plan())
+                        assertEquals(after.getValue(item.photo.uri).file.generation, entry.reindexReturnedGeneration)
+                        assertEquals(com.marios.swipephotocleaner.core.reindexEvidenceFingerprint(item.plan,
+                            item.snapshot.inventory, requireNotNull(item.reindexMetadata).values), entry.reindexEvidenceFingerprint)
+                    }
+                    Log.i(TAG, "FOREIGN_DATE_BATCH_RESULT scenario=$scenario selected=2 verified=$count not_run=" +
+                        (2 - count) + " stop=" + outcome.stop.name +
+                        " exact=true selected_grants_only=true replay_refused=true")
+                }
+            } finally { db.close() }
+            val reopened = Room.databaseBuilder(context, AppDatabase::class.java, databaseName).build()
+            try {
+                assertFalse(reopened.dao().hasUnresolvedRepairJournal())
+                for (entry in terminals) {
+                    assertEquals(entry, reopened.dao().repairJournalFor(entry.operationId))
+                    assertFalse(reopened.dao().advanceRepairJournal(entry.operationId, "VERIFIED", "REINDEX_INTENT",
+                        maxOf(entry.updatedAtMs, System.currentTimeMillis())))
+                }
+            } finally { reopened.close() }
+            assertTrue(context.deleteDatabase(databaseName))
+            Log.i(TAG, "FOREIGN_DATE_BATCH_REOPEN scenario=$scenario durable=" + terminals.size + " replay_refused=true")
+            for (uri in uris) assertEquals(1,
+                requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null)).getInt("deleted"))
+            Log.i(TAG, "FOREIGN_DATE_BATCH_CLEANUP scenario=$scenario count=4")
+        }
+        Log.i(TAG, "FOREIGN_DATE_BATCH_PROBE all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN")
+    }
+
     suspend fun runBurstBatch() {
         // Exercise the same receipt boundary used after a real terminal
         // journal: absent/drifted or interrupted proof cannot claim VERIFIED.
