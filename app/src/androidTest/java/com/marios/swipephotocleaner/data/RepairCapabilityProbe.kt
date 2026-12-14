@@ -193,6 +193,10 @@ internal class RepairCapabilityProbe(private val context: Context) {
     }
 
     private suspend fun probeBurst() {
+            // Combined mode retains the Date fixture until run() cleanup.
+            // Capture it independently before creating any burst fixtures.
+            val priorInventory = names()
+            val priorSnapshots = priorInventory.keys.associateWith { snapshot(it) }
             val first = create("20200701_223000_001.jpg", android.graphics.Color.RED, true)
             val retained = create("20200701_223000_002.jpg", android.graphics.Color.GREEN, true)
             val collision = create("20200701_223000_001_saved.jpg", android.graphics.Color.BLUE, true)
@@ -201,6 +205,11 @@ internal class RepairCapabilityProbe(private val context: Context) {
             val occupied = settled(collision)
             check(setOf(before.sha, neighbor.sha, occupied.sha).size == 3)
             val inventory = names()
+            val expectedInventory = priorInventory + mapOf(
+                first to "20200701_223000_001.jpg",
+                retained to "20200701_223000_002.jpg",
+                collision to "20200701_223000_001_saved.jpg")
+            assertEquals(expectedInventory, inventory)
             val diskBefore = physicalNames(before.path)
             assertEquals(inventory.values.toSet(), diskBefore)
             val target = requireNotNull(RepairMutationPolicy.ungroupName(before.name, diskBefore))
@@ -213,11 +222,13 @@ internal class RepairCapabilityProbe(private val context: Context) {
             assertEquals(before, snapshot(first))
             assertEquals(neighbor, snapshot(retained))
             assertEquals(occupied, snapshot(collision))
-            executeOwnedPort(plan)
+            executeOwnedPort(plan, expectedRenameInventory = expectedInventory,
+                expectedRenamePeers = setOf(retained, collision))
             val renamed = settled(first)
             sameFile(before, renamed, target)
             assertEquals(neighbor, snapshot(retained))
             assertEquals(occupied, snapshot(collision))
+            priorSnapshots.forEach { (uri, original) -> assertEquals(original, snapshot(uri)) }
             assertEquals(inventory + (first to target), names())
             assertEquals(diskBefore - before.name + target, physicalNames(renamed.path))
             assertEquals(RepairObservation.INTENDED_STATE_OBSERVED, observeRepair(plan, verifyReader(first, renamed), false))
@@ -491,6 +502,8 @@ internal class RepairCapabilityProbe(private val context: Context) {
     /** Execute the actual shared policy and Android adapter against the
      * independent owned fixtures. No production capability switch or grant. */
     private suspend fun executeOwnedPort(plan: RepairRecoveryPlan,
+        expectedRenameInventory: Map<Uri, String>? = null,
+        expectedRenamePeers: Set<Uri> = emptySet(),
         writer: (suspend (RepairFileEvidence, Long) -> Boolean)? = null) {
         val uri = Uri.parse(plan.before.uri)
         check(uri in owned)
@@ -549,8 +562,13 @@ internal class RepairCapabilityProbe(private val context: Context) {
                     }
                     assertFalse(derived.matchesRename(renamed.copy(values = renamed.values + (title to "unrelated")), plan.before.name, target))
                     assertFalse(derived.matchesRename(renamed.copy(uri = "content://media/external_primary/images/media/0"), plan.before.name, target))
-                    assertEquals(2, reviewed.inventory.protectedPeers.size)
-                    assertEquals(3, reviewed.inventory.diskNames.size)
+                    // Check exact independent fixture identities, not a count
+                    // that differs between burst-only and combined probe modes.
+                    val expectedInventory = requireNotNull(expectedRenameInventory)
+                    assertEquals(expectedInventory.mapKeys { it.key.toString() }, reviewed.inventory.indexedNames)
+                    assertEquals(expectedInventory.values.toSet(), reviewed.inventory.diskNames)
+                    assertEquals(expectedRenamePeers.map { it.toString() }.toSet(), reviewed.inventory.protectedPeers.keys)
+                    assertEquals(reviewed.inventory.protectedPeers.keys, peerMetadata.keys)
                     val missingReview = RepairAndroidPort(context, dao, owner, plan,
                         consentLive = { uri in owned }, reviewStillCurrent = { true })
                     assertFalse(missingReview.authorized())
