@@ -1051,6 +1051,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertEquals(prefs.getString("peerWithoutDevice", null),
                     fixtureEvidence(peerBefore, metadata.getValue(peer), includeDevice = false))
                 assertFalse(reconcileReturnedReindex(context, dao, entry))
+                assertFalse(reconcileInterruptedRepairs(context, dao))
                 assertEquals(listOf(entry), dao.unresolvedRepairJournals())
                 assertTrue(dao.hasUnresolvedRepairJournal())
                 assertFalse(dao.prepareRepairJournal(entry.copy(operationId = "reboot-fence", stage = "PREPARED",
@@ -1087,6 +1088,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 arrayOf("v1:" + "0".repeat(64), entry.operationId))
             val corrupted = requireNotNull(dao.repairJournalFor(entry.operationId))
             assertFalse(reconcileReturnedReindex(context, dao, corrupted))
+            assertFalse(reconcileInterruptedRepairs(context, dao))
             assertEquals(corrupted, dao.repairJournalFor(entry.operationId))
             assertEquals(expected, reader.snapshot(selected, before))
             reopened.openHelper.writableDatabase.execSQL(
@@ -1095,9 +1097,11 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             assertEquals(entry, dao.repairJournalFor(entry.operationId))
             // A second unresolved row must not be silently adopted or
             // closed by read-only recovery, even when media is unchanged.
-            val extra = entry.copy(operationId = "recovery-second-row")
+            val extra = entry.copy(operationId = "recovery-second-row", stage = "PREPARED",
+                updatedAtMs = entry.createdAtMs, reindexReturnedGeneration = null)
             assertTrue(dao.insertRepairJournal(extra) != -1L)
             assertFalse(reconcileReturnedReindex(context, dao, entry))
+            assertFalse(reconcileInterruptedRepairs(context, dao))
             assertEquals(entry, dao.repairJournalFor(entry.operationId))
             assertEquals(extra, dao.repairJournalFor(extra.operationId))
             assertEquals(expected, reader.snapshot(selected, before))
@@ -1106,11 +1110,12 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 "DELETE FROM repair_journal WHERE operationId = ?", arrayOf(extra.operationId))
             assertEquals(listOf(entry), dao.unresolvedRepairJournals())
             Log.i(TAG, "FOREIGN_RECOVERY_REFUSALS intent_legacy_busy_corrupt=true unchanged=true")
-            assertTrue(reconcileReturnedReindex(context, dao, entry))
+            assertTrue(reconcileInterruptedRepairs(context, dao))
             val closed = requireNotNull(dao.repairJournalFor(entry.operationId))
             assertEquals(entry.copy(stage = "VERIFIED", updatedAtMs = closed.updatedAtMs), closed)
             assertFalse(dao.hasUnresolvedRepairJournal())
             assertFalse(reconcileReturnedReindex(context, dao, entry))
+            assertTrue(reconcileInterruptedRepairs(context, dao))
             assertEquals("Recovery must not change write grant state", selectedGrant, granted(selected))
             assertFalse(granted(peer))
             assertEquals(expected, reader.snapshot(selected, before))
@@ -1170,6 +1175,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             assertEquals(prefs.getString("peerEvidence", null),
                 fixtureEvidence(other, metadata.getValue(peer)))
             assertFalse(reconcileReturnedReindex(context, dao, entry))
+            assertFalse(reconcileInterruptedRepairs(context, dao))
             assertFalse(reconcileReturnedReindex(context, dao, entry.copy(stage = "REINDEX_RETURNED",
                 reindexReturnedGeneration = observed.file.generation)))
             assertFalse(dao.advanceRepairJournal(entry.operationId, "REINDEX_INTENT", "VERIFIED",

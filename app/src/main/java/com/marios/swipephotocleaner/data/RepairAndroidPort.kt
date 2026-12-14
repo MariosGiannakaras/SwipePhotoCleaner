@@ -354,7 +354,7 @@ internal suspend fun closeUnstartedRepair(context: Context, dao: OrganizerDao,
  * REINDEX_RETURNED records a successful synchronous call and two exact
  * observations. An intent, legacy row, changed generation, hidden owner,
  * missing permission or possible outstanding scanner stays unresolved.
- * Not called by production startup/UI until native recovery is verified.
+ * Startup may invoke this read-only route after exact singleton selection.
  * No URI grant, provider update, scan, timestamp write, retry or rollback. */
 internal suspend fun reconcileReturnedReindex(context: Context, dao: OrganizerDao,
     entry: RepairJournalEntry): Boolean = MediaBatchRuntime.queueLock.withLock {
@@ -396,4 +396,25 @@ internal suspend fun reconcileReturnedReindex(context: Context, dao: OrganizerDa
         MediaBatchRuntime.finish(owner, if (closed) "Previous photo repair verified in Android MediaStore."
             else "Previous photo repair remains unresolved.", closed)
     }
+}
+
+/** Startup reconciliation is not a new operation or an authorization to write
+ * media. A multiple-row journal is inconsistent and stays fenced. Never hold
+ * queueLock while calling reconcileReturnedReindex (it acquires that lock
+ * and rechecks the exact durable row itself). A true result means only that
+ * no unresolved repair remains, not that any particular mutation succeeded. */
+internal suspend fun reconcileInterruptedRepairs(context: Context, dao: OrganizerDao): Boolean {
+    val returned = MediaBatchRuntime.queueLock.withLock {
+        val entry = dao.unresolvedRepairJournals().singleOrNull() ?: return@withLock null
+        when (entry.stage) {
+            "PREPARED" -> {
+                closeUnstartedRepair(context, dao, entry)
+                null
+            }
+            "REINDEX_RETURNED" -> entry
+            else -> null
+        }
+    }
+    if (returned != null) reconcileReturnedReindex(context, dao, returned)
+    return MediaBatchRuntime.queueLock.withLock { !dao.hasUnresolvedRepairJournal() }
 }
