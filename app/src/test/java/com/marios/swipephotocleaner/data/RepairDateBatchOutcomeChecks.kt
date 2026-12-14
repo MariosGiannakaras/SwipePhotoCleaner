@@ -1,0 +1,89 @@
+package com.marios.swipephotocleaner.data
+
+import com.marios.swipephotocleaner.core.RepairExecutionResult
+import kotlinx.coroutines.CancellationException
+
+/** Pure order, stop and reporting checks. These callbacks are not Android I/O. */
+internal suspend fun repairDateBatchOutcomeChecks(): Int {
+    val verified = RepairExecutionResult.VERIFIED
+    val unresolved = RepairExecutionResult.UNRESOLVED
+    val refused = RepairExecutionResult.REFUSED
+    val unchanged = RepairExecutionResult.UNCHANGED
+    val uris = listOf("a", "b", "c")
+    var cases = 0
+    for (invalid in listOf(emptyList(), listOf("a", "a"), listOf(""),
+        List(MAX_DATE_REPAIR_BATCH + 1) { it.toString() })) {
+        check(runCatching { RepairDateBatchExecution(invalid) }.exceptionOrNull() is IllegalArgumentException)
+        cases++
+    }
+    check(RepairDateBatchExecution(List(MAX_DATE_REPAIR_BATCH) { it.toString() }).outcome().receipts.size == MAX_DATE_REPAIR_BATCH)
+    cases++
+    suspend fun scenario(stop: RepairDateBatchStop, states: List<RepairExecutionResult?>,
+        writes: List<Int>, proofs: List<Int>, reports: List<Int>, allow: Boolean = true,
+        current: suspend (Int) -> Boolean = { true }, before: suspend (Int) -> Boolean = { true },
+        mutate: suspend (Int) -> RepairExecutionResult = { verified },
+        proof: suspend (Int, Int) -> Boolean = { _, _ -> true },
+        report: suspend (Int) -> Unit = {}) {
+        val batch = RepairDateBatchExecution(uris)
+        val observedWrites = mutableListOf<Int>()
+        val observedProofs = mutableListOf<Int>()
+        val observedReports = mutableListOf<Int>()
+        val result = batch.run({ allow }, current, before, {
+            observedWrites += it
+            mutate(it)
+        }, {
+            observedProofs += it
+            proof(it, observedProofs.size)
+        }, {
+            val index = uris.indexOf(it.photoUri)
+            check(it.result == verified)
+            observedReports += index
+            report(index)
+        })
+        check(result == batch.outcome())
+        check(result.stop == stop && result.receipts.map { it.result } == states)
+        check(result.allVerified == (stop == RepairDateBatchStop.COMPLETE && states.all { it == verified }))
+        check(observedWrites == writes && observedProofs == proofs && observedReports == reports)
+        check(runCatching { batch.run({ true }, { true }, { true }, { error("replay") },
+            { error("replay") }, { error("replay") }) }.exceptionOrNull() is IllegalStateException)
+        cases++
+    }
+    scenario(RepairDateBatchStop.REFUSED, listOf(null, null, null), emptyList(), emptyList(), emptyList(), allow = false)
+    scenario(RepairDateBatchStop.COMPLETE, listOf(verified, verified, verified), listOf(0, 1, 2),
+        listOf(0, 1, 2, 0, 1, 2), listOf(0, 1, 2))
+    scenario(RepairDateBatchStop.REVIEW_CHANGED, listOf(verified, null, null), listOf(0), listOf(0), listOf(0),
+        current = { it == 0 })
+    var currentCalls = 0
+    scenario(RepairDateBatchStop.REVIEW_CHANGED, listOf(null, null, null), emptyList(), emptyList(), emptyList(),
+        current = { ++currentCalls == 1 })
+    scenario(RepairDateBatchStop.EVIDENCE_CHANGED, listOf(verified, null, null), listOf(0), listOf(0), listOf(0),
+        before = { it == 0 })
+    for (failure in listOf(refused, unchanged, unresolved)) {
+        scenario(RepairDateBatchStop.ITEM_STOPPED, listOf(verified, failure, null), listOf(0, 1), listOf(0), listOf(0),
+            mutate = { if (it == 0) verified else failure })
+    }
+    scenario(RepairDateBatchStop.EVIDENCE_CHANGED, listOf(unresolved, null, null), listOf(0), listOf(0), emptyList(),
+        proof = { _, _ -> false })
+    scenario(RepairDateBatchStop.EVIDENCE_CHANGED, listOf(unresolved, verified, verified), listOf(0, 1, 2),
+        listOf(0, 1, 2, 0), listOf(0, 1, 2), proof = { _, call -> call != 4 })
+    scenario(RepairDateBatchStop.INTERRUPTED, listOf(unresolved, null, null), listOf(0), emptyList(), emptyList(),
+        mutate = { error("synthetic provider failure") })
+    scenario(RepairDateBatchStop.INTERRUPTED, listOf(unresolved, null, null), listOf(0), listOf(0), emptyList(),
+        proof = { _, _ -> error("synthetic readback failure") })
+    scenario(RepairDateBatchStop.INTERRUPTED, listOf(verified, null, null), listOf(0), listOf(0), listOf(0),
+        report = { error("synthetic callback failure") })
+    val interrupted = RepairDateBatchExecution(uris)
+    val cancellation = CancellationException("synthetic cancellation")
+    check(runCatching { interrupted.run({ true }, { true }, { true }, { throw cancellation },
+        { error("not reached") }, { error("not reached") }) }.exceptionOrNull() === cancellation)
+    check(interrupted.outcome().stop == RepairDateBatchStop.INTERRUPTED &&
+        interrupted.outcome().receipts.map { it.result } == listOf(unresolved, null, null))
+    cases++
+    check(RepairDateBatchResult(listOf(RepairDateReceipt("a", verified)), RepairDateBatchStop.COMPLETE)
+        .completionMessage() == "Selected capture dates verified in Android MediaStore: 1 of 1.")
+    check(RepairDateBatchResult(listOf(RepairDateReceipt("a", verified), RepairDateReceipt("b", unresolved),
+        RepairDateReceipt("c", null)), RepairDateBatchStop.EVIDENCE_CHANGED).completionMessage() ==
+        "Date repair stopped. Verified 1 of 3; unresolved 1, not started 1.")
+    cases++
+    return cases
+}

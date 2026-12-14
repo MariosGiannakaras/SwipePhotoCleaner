@@ -18,6 +18,7 @@ import com.marios.swipephotocleaner.core.RepairFileEvidence
 import com.marios.swipephotocleaner.core.RepairMutationPolicy
 import com.marios.swipephotocleaner.core.RepairRecoveryPlan
 import com.marios.swipephotocleaner.core.RepairSnapshot
+import com.marios.swipephotocleaner.core.distinctRepairFileIdentities
 import com.marios.swipephotocleaner.core.executeRepairPlan
 import com.marios.swipephotocleaner.core.indexRefreshTarget
 import com.marios.swipephotocleaner.core.reindexEvidenceFingerprint
@@ -54,6 +55,28 @@ internal data class RepairReview(
 
 internal class RepairConsentRequest internal constructor(
     val intent: PendingIntent, internal val owner: String, internal val review: RepairReview
+)
+
+/** Exact approved Date reindex reviews only: no timestamp fallback, no
+ * manual-day mutation, no inferred instant or duplicate physical file. */
+internal class RepairDateBatchReview internal constructor(reviews: List<RepairReview>, val zone: ZoneId) {
+    val reviews = reviews.toList()
+
+    fun valid(): Boolean {
+        if (reviews.size !in 1..MAX_DATE_REPAIR_BATCH ||
+            reviews.any { !it.plan.providerReindex || it.dateZone != zone || !it.valid() } ||
+            reviews.map { it.photo.uri }.toSet().size != reviews.size ||
+            !distinctRepairFileIdentities(reviews.map { it.plan.before }) ||
+            reviews.map { it.plan.before.volume to it.plan.before.version }.toSet().size != 1) return false
+        // Every selected item in one directory must refer to the same
+        // original inventory, not observations from different catalog epochs.
+        return reviews.groupBy { it.plan.before.absolutePath.substringBeforeLast('/') }
+            .values.all { group -> group.map { it.snapshot.inventory }.distinct().size == 1 }
+    }
+}
+
+internal class RepairDateConsentRequest internal constructor(
+    val intent: PendingIntent, internal val owner: String, internal val review: RepairDateBatchReview
 )
 
 /** Original, immutable selection; the batch planner never adds a frame. */
@@ -94,6 +117,7 @@ internal class RepairConsentCoordinator(
     private val reader = RepairInventoryReader(context)
     private var pending: RepairConsentRequest? = null
     private var pendingBurst: RepairBurstConsentRequest? = null
+    private var pendingDate: RepairDateConsentRequest? = null
 
     suspend fun previewDate(row: DateRepairRow, zone: ZoneId): RepairReview? {
         val expected = indexRefreshTarget(row.assessment, row.xmpIncomplete) ?: return null
@@ -111,6 +135,32 @@ internal class RepairConsentCoordinator(
         val review = RepairReview(row.photo, snapshot,
             RepairRecoveryPlan(file, targetCaptureMs = expected, temporaryMtimeMs = mtime), zone, reindexMetadata)
         return review.takeIf { it.valid() && freshReview(it) }
+    }
+
+    /** Gather exactly the eligible rows from the explicitly reviewed scan.
+     * Reject a partially unavailable or mixed selection instead of silently
+     * dropping it. No provider write or consent during this preview. */
+    suspend fun previewDateBatch(rows: List<DateRepairRow>, zone: ZoneId): RepairDateBatchReview? {
+        val selected = rows.toList()
+        if (!providerReindexEnabled || zone != ZoneId.systemDefault() ||
+            selected.size !in 1..MAX_DATE_REPAIR_BATCH ||
+            selected.map { it.photo.uri }.toSet().size != selected.size) return null
+        val reviews = ArrayList<RepairReview>(selected.size)
+        for (row in selected) {
+            currentCoroutineContext().ensureActive()
+            reviews += previewDate(row, zone) ?: return null
+        }
+        return RepairDateBatchReview(reviews, zone).takeIf { it.valid() && zone == ZoneId.systemDefault() }
+    }
+
+    private suspend fun freshDateBatch(review: RepairDateBatchReview): Boolean {
+        if (!providerReindexEnabled || review.zone != ZoneId.systemDefault() ||
+            !review.valid() || dao.hasUnresolvedRepairJournal()) return false
+        for (item in review.reviews) {
+            currentCoroutineContext().ensureActive()
+            if (!freshReview(item)) return false
+        }
+        return review.zone == ZoneId.systemDefault()
     }
 
     suspend fun previewBurst(photo: GalleryPhoto): RepairReview? {
@@ -228,7 +278,8 @@ internal class RepairConsentCoordinator(
         MediaBatchRuntime.queueLock.withLock {
             currentCoroutineContext().ensureActive()
             val current = { currentSingleReview(review, stillReviewed) }
-            if (pending != null || pendingBurst != null || (review.plan.providerReindex && !providerReindexEnabled) ||
+            if (pending != null || pendingBurst != null || pendingDate != null ||
+                (review.plan.providerReindex && !providerReindexEnabled) ||
                 (review.dateZone != null && !review.plan.providerReindex && timestampWriter == null) ||
                 !isReviewCurrent(current)) return@withLock null
             val owner = MediaBatchRuntime.reserveIndexRefresh() ?: return@withLock null
@@ -250,7 +301,8 @@ internal class RepairConsentCoordinator(
     suspend fun requestBurstBatch(review: RepairBurstBatchReview,
         stillReviewed: () -> Boolean): RepairBurstConsentRequest? = MediaBatchRuntime.queueLock.withLock {
         currentCoroutineContext().ensureActive()
-        if (pending != null || pendingBurst != null || !isReviewCurrent(stillReviewed)) return@withLock null
+        if (pending != null || pendingBurst != null || pendingDate != null ||
+            !isReviewCurrent(stillReviewed)) return@withLock null
         val owner = MediaBatchRuntime.reserveIndexRefresh() ?: return@withLock null
         try {
             if (!MediaBatchRuntime.ownsIndexReservation(owner) ||
@@ -262,6 +314,86 @@ internal class RepairConsentCoordinator(
         } finally {
             if (pendingBurst?.owner != owner)
                 MediaBatchRuntime.finish(owner, "Burst ungroup was not requested. Review again.")
+        }
+    }
+
+    /** One native request for the entire exact selected Date batch. A stale
+     * or duplicate result cannot consume or release a different request. */
+    suspend fun requestDateBatch(review: RepairDateBatchReview,
+        stillReviewed: () -> Boolean): RepairDateConsentRequest? = MediaBatchRuntime.queueLock.withLock {
+        currentCoroutineContext().ensureActive()
+        val current = { review.zone == ZoneId.systemDefault() && stillReviewed() }
+        if (pending != null || pendingBurst != null || pendingDate != null || !providerReindexEnabled ||
+            !review.valid() || !isReviewCurrent(current)) return@withLock null
+        val owner = MediaBatchRuntime.reserveIndexRefresh() ?: return@withLock null
+        try {
+            if (!MediaBatchRuntime.ownsIndexReservation(owner) ||
+                !freshDateBatch(review) || !isReviewCurrent(current)) return@withLock null
+            currentCoroutineContext().ensureActive()
+            val intent = MediaStore.createWriteRequest(context.contentResolver, review.reviews.map { it.photo.uri })
+            currentCoroutineContext().ensureActive()
+            RepairDateConsentRequest(intent, owner, review).also { pendingDate = it }
+        } finally {
+            if (pendingDate?.owner != owner)
+                MediaBatchRuntime.finish(owner, "Date repair was not requested. Review again.")
+        }
+    }
+
+    /** Consume only the live exact request, retaining the reservation through
+     * all native writes and the final read-only terminal proof. The callback
+     * is provisional per-item progress; the returned result is authoritative.
+     * No retry or fallback after an uncertain item. */
+    suspend fun completeDateBatch(request: RepairDateConsentRequest, resultCode: Int,
+        stillReviewed: () -> Boolean, onVerified: (RepairDateReceipt) -> Unit = {}): RepairDateBatchResult =
+        withRepairCompletionLock(MediaBatchRuntime.queueLock, { cancelDateBatch(request) }) withLock@ {
+            val review = request.review
+            val uris = review.reviews.map { it.photo.uri.toString() }
+            if (pendingDate !== request) return@withLock RepairDateBatchResult(
+                uris.map { RepairDateReceipt(it, null) }, RepairDateBatchStop.REFUSED)
+            pendingDate = null
+            val batch = RepairDateBatchExecution(uris)
+            val ports = arrayOfNulls<RepairAndroidPort>(uris.size)
+            val current = { providerReindexEnabled && review.zone == ZoneId.systemDefault() && stillReviewed() }
+            suspend fun currentItem(index: Int): Boolean =
+                MediaBatchRuntime.ownsIndexReservation(request.owner) &&
+                    hasWriteGrant(review.reviews[index]) && isReviewCurrent(current)
+            try {
+                batch.run(
+                    preflight = {
+                        resultCode == Activity.RESULT_OK && isReviewCurrent(current) &&
+                            MediaBatchRuntime.ownsIndexReservation(request.owner) &&
+                            review.reviews.all { hasWriteGrant(it) } && freshDateBatch(review) &&
+                            isReviewCurrent(current) && review.reviews.all { hasWriteGrant(it) }
+                    },
+                    current = { currentItem(it) },
+                    beforeItem = { freshReview(review.reviews[it]) },
+                    execute = { index ->
+                        val item = review.reviews[index]
+                        val port = RepairAndroidPort(context, dao, request.owner, item.plan,
+                            consentLive = { hasWriteGrant(item) }, reviewStillCurrent = current,
+                            reindexMetadata = item.reindexMetadata, reindexReviewed = item.snapshot)
+                        ports[index] = port
+                        executeRepairPlan(item.plan, item.snapshot, port)
+                    },
+                    verifyTerminal = { index ->
+                        ports[index]?.verifiedReindexReturn() != null
+                    },
+                    onVerified = { receipt ->
+                        withContext(Dispatchers.Main.immediate) { onVerified(receipt) }
+                    })
+            } finally {
+                val outcome = batch.outcome()
+                MediaBatchRuntime.finish(request.owner, outcome.completionMessage(), outcome.allVerified)
+            }
+        }
+
+    suspend fun cancelDateBatch(request: RepairDateConsentRequest) {
+        withContext(NonCancellable) {
+            MediaBatchRuntime.queueLock.withLock {
+                if (pendingDate !== request) return@withLock
+                pendingDate = null
+                MediaBatchRuntime.finish(request.owner, "Date repair cancelled. No write requested.")
+            }
         }
     }
 

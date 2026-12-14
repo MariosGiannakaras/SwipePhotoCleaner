@@ -18,11 +18,12 @@ import com.marios.swipephotocleaner.data.DateRepairScan
 import com.marios.swipephotocleaner.data.DateMetadataStatus
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.MediaAccess
+import com.marios.swipephotocleaner.data.MAX_DATE_REPAIR_BATCH
 import com.marios.swipephotocleaner.data.notifiedOperation
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 
-internal const val DATE_REFRESH_BATCH_LIMIT = 50
+internal const val DATE_REFRESH_BATCH_LIMIT = MAX_DATE_REPAIR_BATCH
 
 /** Exact review snapshot. No URI grants, persisted approval, or replay. */
 internal data class DateRefreshApproval(val scan: DateRepairScan, val input: ScanInput,

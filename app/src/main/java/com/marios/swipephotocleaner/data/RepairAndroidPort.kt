@@ -274,6 +274,25 @@ internal class RepairAndroidPort(
             entry.reindexEvidenceFingerprint == null && entry.reindexReturnedGeneration == null }
     }
 
+    /** Read-only exact receipt from this port's own successful reindex.
+     * Used after each Date batch item and again after later selected writes.
+     * No grant acquisition or replay; an absent or drifted row is not success. */
+    suspend fun verifiedReindexReturn(): RepairSnapshot? {
+        if (!plan.providerReindex || "REINDEX_INTENT" !in returnedStages ||
+            !MediaBatchRuntime.ownsIndexReservation(owner)) return null
+        val returned = returnedReindex ?: return null
+        val entry = expectedJournal ?: return null
+        val metadata = reindexMetadata ?: return null
+        if (entry.stage != "VERIFIED" || entry.plan() != plan ||
+            entry.reindexEvidenceFingerprint != reindexFingerprint ||
+            entry.reindexReturnedGeneration != returned.file.generation ||
+            dao.repairJournalFor(id) != entry || snapshot() != returned ||
+            !matchesReturnedReindex(plan, entry.reindexEvidenceFingerprint, entry.reindexReturnedGeneration,
+                returned, metadata.values, scannerMayBeOutstanding = MediaBatchRuntime.indexCompletionPending.value) ||
+            dao.repairJournalFor(id) != entry || !MediaBatchRuntime.ownsIndexReservation(owner)) return null
+        return returned
+    }
+
     /** Single already-published row update. Keep the durable intent on
      * failure, exception, cancellation or any uncertain readback. Never
      * switch to timestamp mutation or retry. This is opt-in diagnostics only. */
