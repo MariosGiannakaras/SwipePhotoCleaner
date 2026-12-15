@@ -5961,6 +5961,29 @@ class MediaStoreDeviceTest {
                 awaitText("No pending photos")
                 device.pressBack()
                 awaitJump(recent)
+                // The last eligible card can be deferred with an earlier
+                // unclassified card still present. Recreation is not a new
+                // visit and must not reopen that earlier card automatically.
+                openLocalDecisions()
+                jumpAction("sortBrowseAlbum", "Browse album")
+                jumpAction("sortBrowseTile:$old", "scope_old_$token.jpg")
+                awaitJump(old)
+                openLocalDecisions()
+                awaitText("Decide later").click()
+                awaitText("End of session · 1 unclassified")
+                awaitText("1 deferred")
+                val deferredDeadline = SystemClock.uptimeMillis() + 12_000L
+                while (dao.progressFor(scopedKey)?.anchorId != Long.MIN_VALUE &&
+                    SystemClock.uptimeMillis() < deferredDeadline) SystemClock.sleep(150)
+                assertEquals(Long.MIN_VALUE, dao.progressFor(scopedKey)?.anchorId ?: 0L)
+                scenario.recreate()
+                awaitText("End of session · 1 unclassified")
+                awaitText("1 deferred")
+                requireNotNull(device.wait(Until.findObject(By.desc("Undo").enabled(true)), 12_000)).click()
+                awaitJump(old)
+                openLocalDecisions()
+                jumpAction("sortGoToStart", "Go to start")
+                awaitJump(recent)
                 assertNull(dao.pendingFor(old.toString()))
                 assertNull(dao.pendingFor(recent.toString()))
                 assertNull(dao.keptFor(old.toString()))

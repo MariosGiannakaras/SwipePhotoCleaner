@@ -243,7 +243,8 @@ internal fun SimilaritySheet(
     burstPhotos: List<GalleryPhoto> = photos,
     duplicatePhotos: List<GalleryPhoto> = photos,
     standalone: SimilarityKind? = null,
-    onRefreshGallery: () -> Unit, burstUngroup: BurstUngroupActions? = null
+    onRefreshGallery: () -> Unit, burstUngroup: BurstUngroupActions? = null,
+    operationLabel: String? = null
 ) {
     val context = LocalContext.current
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -258,6 +259,8 @@ internal fun SimilaritySheet(
     val localSession = remember { SimilaritySession(localScope) }
     val interaction = session ?: localSession
     val jobScope = interaction.scope ?: localScope
+    fun operationTitle(action: String): String =
+        operationLabel?.trim()?.takeIf { it.isNotEmpty() }?.let { "$action · ${it.take(72)}" } ?: action
     val photoAccess = mediaReadAccess(context, com.marios.swipephotocleaner.core.MediaKind.PHOTO)
     val videoAccess = mediaReadAccess(context, com.marios.swipephotocleaner.core.MediaKind.VIDEO)
     val matchKey = remember(photos, originalAccess, photoAccess, videoAccess) {
@@ -367,7 +370,7 @@ internal fun SimilaritySheet(
         val frozen = duplicateInput.toList()
         duplicateScan.start(jobScope, duplicateKey, DuplicateScanProgress(DuplicateScanStage.HASHING, 0, 0)) { update ->
             val exactAttempt = duplicateScan.attemptGeneration
-            notifiedOperation(app, "Checking duplicates", { result: DuplicateFolderScan ->
+            notifiedOperation(app, operationTitle("Checking duplicates"), { result: DuplicateFolderScan ->
                 "${exactDuplicateSets(result.groups).size} verified groups · ${result.skipped} files not verified"
             }, onCancel = { duplicateScan.cancel(duplicateKey, exactAttempt) }) { notice ->
                 scanDuplicateFolders(app, frozen) { progress ->
@@ -396,7 +399,7 @@ internal fun SimilaritySheet(
         val frozen = photos.toList()
         matchScan.start(jobScope, matchKey, SimilarityProgress("Checking photos", 0, frozen.size)) { update ->
             val exactAttempt = matchScan.attemptGeneration
-            notifiedOperation(app, "Comparing photos", { result: SimilarityResult ->
+            notifiedOperation(app, operationTitle("Comparing photos"), { result: SimilarityResult ->
                 val groupSummary = if (compareOnly)
                     "${result.groups.count { it.kind in listOf(SimilarityKind.VISUAL, SimilarityKind.SIMILAR) }} related groups"
                     else "${result.groups.size} match groups"

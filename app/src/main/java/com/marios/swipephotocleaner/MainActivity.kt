@@ -578,7 +578,9 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     val reviewEditing by vm.reviewEditing.collectAsState()
     val reviewBusy = working || reviewEditing || vm.repairUiBusy
     var route by rememberSaveable { mutableStateOf("home") }
-    // A Review handoff is not a new Sort visit.
+    // A Review handoff is not a new Sort visit. A delayed cursor/decision
+    // completion from a previous visit must not affect a newer Home entry.
+    var sortVisitId by rememberSaveable { mutableLongStateOf(0L) }
     var preserveSortTerminalKey by rememberSaveable { mutableStateOf<String?>(null) }
     // A native result belongs to this Activity and this route visit only.
     val repairRegistry = LocalActivityResultRegistryOwner.current?.activityResultRegistry
@@ -866,6 +868,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onEdit = ::enterEditor,
                                 onSort = {
                                     pairId = it ?: -1
+                                    sortVisitId++
                                     preserveSortTerminalKey = null
                                     // Home's debounce may be detached before new media is
                                     // published. Refresh on entry through the existing fence.
@@ -1037,6 +1040,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onBack = ::back
                             )
                             "sort" -> ResolvedPairRoute(pairId, pair, ::back, authoritative = true) { resolved ->
+                                val mountedSortVisit = sortVisitId
                                 SortDeckScreen(
                                     pair = resolved, photos = photos, pending = pending,
                                     kept = kept, exclusions = exclusions.asFolderRules(),
@@ -1057,7 +1061,9 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     aliases = aliases,
                                     similarityRoute = sortSimilarityRoute,
                                     preserveTerminalKey = preserveSortTerminalKey,
-                                    onPreserveTerminal = { preserveSortTerminalKey = it },
+                                    onPreserveTerminal = { key ->
+                                        if (sortVisitId == mountedSortVisit) preserveSortTerminalKey = key
+                                    },
                                     physicalRepairBlocked = repairRecoveryPending != false,
                                     onUngroupBurst = if (repairRegistry != null && repairUiCapability(context)) {
                                         { review, baseMode, reviewedScope ->

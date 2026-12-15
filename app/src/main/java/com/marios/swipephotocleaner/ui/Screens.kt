@@ -1470,7 +1470,7 @@ internal fun SortDeckScreen(
             if (!saved) {
                 localQueued = localQueued - uris
                 anchor = photo.sortKey(scope.order)
-            }
+            } else if (nextCursor == SortCursor.END) onPreserveTerminal(modeKey)
             decisionCommit = false
             localCommitting = false
         }
@@ -1537,7 +1537,7 @@ internal fun SortDeckScreen(
             if (!saved) {
                 localQueued = localQueued - photo.uri.toString()
                 anchor = previous
-            }
+            } else if (nextCursor == SortCursor.END) onPreserveTerminal(modeKey)
             localCommitting = false
         }
     }
@@ -2141,7 +2141,8 @@ internal fun SortDeckScreen(
         } else viewModel.report("At least two currently eligible photos are required to sort a group.")
     }, sortEligible = similarityEligible, onClose = { showSimilarity = false; similaritySession.closeComparison(); similaritySession.closePreview() },
         isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }, actions = comparisonActions, session = similaritySession, burstPhotos = scopedBurstPhotos, duplicatePhotos = duplicatePhotos,
-        onRefreshGallery = onRetryGallery, burstUngroup = burstUngroupActions)
+        onRefreshGallery = onRetryGallery, burstUngroup = burstUngroupActions,
+        operationLabel = if (pair == null) "Keep / Trash" else pairDisplayName(pair, aliases))
     if (showAlbums) {
         val alternateAlbums = remember(visibleSources, remaining, scope.includeSubfolders) {
             sourceAlbums(visibleSources, remaining, !scope.includeSubfolders)
