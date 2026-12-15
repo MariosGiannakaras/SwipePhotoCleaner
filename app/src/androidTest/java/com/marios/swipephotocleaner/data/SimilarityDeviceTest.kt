@@ -1083,6 +1083,7 @@ class SimilarityDeviceTest {
                     scenario.onActivity { scan.reset() }
                 }
                 verifyIndependentScanCancellation(scenario, key)
+                verifyVisualLane()
                 verifyDateReviewOwner(scenario)
                 android.util.Log.i("SPC_SIMILARITY", "retained_scan_viewmodel_lifecycle_verified")
             } finally { gate.complete(Unit); scenario.onActivity { scan.reset() } }
@@ -1164,6 +1165,45 @@ class SimilarityDeviceTest {
         } finally {
             finishSecond.complete(Unit); finishReplacement.complete(Unit)
             scenario.onActivity { first.reset(); second.reset() }
+        }
+    }
+
+    /** No second native model/cache writer while the first is alive.
+     * Cancelling a queued or running job cannot strand the shared slot. */
+    private suspend fun verifyVisualLane() = kotlinx.coroutines.coroutineScope {
+        withTimeout(10_000L) {
+            val lane = VisualAnalysisLane()
+            val active = CompletableDeferred<Unit>()
+            val waiting = CompletableDeferred<Unit>()
+            val replacementWaiting = CompletableDeferred<Unit>()
+            val independent = CompletableDeferred<Unit>()
+            val first = async {
+                lane.run(onWaiting = { fail("Unexpected initial wait") }) {
+                    active.complete(Unit)
+                    CompletableDeferred<Unit>().await()
+                }
+            }
+            active.await()
+            val second = async {
+                lane.run(onWaiting = { waiting.complete(Unit) }) {
+                    fail("Cancelled waiter must not enter")
+                }
+            }
+            waiting.await()
+            val unrelated = async { independent.complete(Unit); "independent" }
+            independent.await()
+            assertEquals("independent", unrelated.await())
+            second.cancel()
+            second.join()
+            assertTrue(first.isActive)
+            val replacement = async {
+                lane.run(onWaiting = { replacementWaiting.complete(Unit) }) { "replacement" }
+            }
+            replacementWaiting.await()
+            first.cancel()
+            first.join()
+            assertEquals("replacement", replacement.await())
+            assertEquals("released", lane.run(onWaiting = { fail("Leaked slot") }) { "released" })
         }
     }
 

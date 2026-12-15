@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-15 D24 checkpoint 154 — bounded shared visual analysis; 4/12, Phase 1/4.** A process-local cancellable lane serializes only complete visual scanner/model/cache pipelines, including cache replacement/trim; independent byte-exact and date scans do not acquire that lock. Queued visual attempts display waiting progress, retain independent identity and can be cancelled without cancelling the active owner; finally releases slot on all exits. Existing native retained-owner test extended for waiting cancellation, unrelated task, active cancellation and replacement. Exact-source Android compile/native NOT_RUN. Next: targeted local coroutine helper execution, live Sort and native evidence improvements, remaining compact surfaces and physical acceptance. No CI/APK.
+
 **ACTIVE — 2026-12-15 D24 checkpoint 153 — Date Repair read-only coexistence and explicit cancellation; 4/12, Phase 1/4.** Separate this session's active physical refresh from unrelated operations: metadata scan, proposals, scope controls and progress remain usable whenever the authoritative catalog is ready; new physical approval remains blocked by operation/recovery fences. Retain explicit Date Repair cancelled state through passive catalog changes, provide icon-led Cancel/Start again; extend existing retained-owner regression for cancelled rescan and passive similarity input change. Source-only exact-anchor checks, native/compile/visual NOT_RUN. Next: shared model/decoder resource bounds, cross-route native evidence, remaining UI and physical acceptance. Local environment has Kotlin but no Gradle/adb; direct Git DNS unavailable. No CI/APK.
 
 **ACTIVE — 2026-12-15 D24 checkpoint 152 — live Sort observation and hidden scan invalidation; 4/12, Phase 1/4.** Sort now participates in existing debounced foreground catalog observation, with consent/operation fences retained. Authoritative successful collection reads withdraw retained scan inputs with missing/changed identities even while their screen is hidden; failed collections and unrelated additions do not invalidate hidden owners. Explicit similarity/duplicate cancellation survives passive input changes until explicit reset; access/scope invalidation remains separate. Current thumbnail badges preserve media type/group count, ordinary move-completion copy preserved. Exact-anchor/static edits only, Android compile/native/visual NOT_RUN. Verify on device alongside D24-149–151, remaining parallel read-only/resource/compact UI audit and physical Date/Burst acceptance. M05 first unfinished; no CI/APK, no user action required.
@@ -66,6 +68,8 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+D24-154: validate shared visual lane and independent operations; reconcile UI/action and exact-source test coverage, then remaining physical acceptance.
 
 D24-153: verify read-only Date Repair during other operations, explicit restart and retained proposal state; continue shared resource bounds, native coverage and physical acceptance.
 

@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-154 — visual scanner resource ownership
+
+Compare and Sort Find similar previously could instantiate independent native models and race partial REPLACE writes to the same fingerprint row. Serialize complete visual pipelines with one cancellable process-local lane (not the physical mutation lock); waiting stage reports indeterminate progress. Exact duplicate and capture-date analysis remain separate sequential readers with independent cancellation. Slot releases in finally, queued cancellation does not release active owner. Existing native retained-owner regression extended; Android NOT_RUN. Full large-gallery memory/IO, lifecycle and notification validation pending. No new capability or release.
+
 ## D24-153 — split read-only and physical Date Repair state
 
 Date Repair previously treated unrelated operationBusy as a full screen lock, hiding analysis and results and preventing cancellation. Now only its own active index refresh disables read-only controls; existing authoritative catalog checks still govern access. All new physical approvals are suppressed by operationBusy, recovery or active refresh; ViewModel/coordinator checks remain unchanged. Date scan cancellation resets exact revision, clears pending rescan and retains explicit cancelled state until restart or scope reset; icon-led cancellation and restart. Existing retained-owner native test extended for cancellation during rescan and passive similarity input change. Source only, NOT_RUN. No new mutation permissions or release.

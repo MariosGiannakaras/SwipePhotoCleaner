@@ -51,6 +51,7 @@ data class SimilarityProgress(val stage: String, val done: Int, val total: Int)
 private fun digestKey(input: String) = MessageDigest.getInstance("SHA-256")
     .digest(input.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
+private val visualAnalysisLane = VisualAnalysisLane()
 private const val MODEL = "mobilenet_v3_small.tflite"
 private const val CACHE_VERSION = "phash63-rgb-v1:mobilenet-v3-small-bbbb4c51-q127-v1"
 
@@ -66,6 +67,13 @@ class SimilarityScanner(private val context: Context) {
     }
 
     suspend fun scan(
+        photos: List<GalleryPhoto>,
+        progress: suspend (SimilarityProgress) -> Unit
+    ): SimilarityResult = visualAnalysisLane.run(
+        onWaiting = { progress(SimilarityProgress("Waiting for visual analysis", 0, 0)) }
+    ) { scanExclusive(photos, progress) }
+
+    private suspend fun scanExclusive(
         photos: List<GalleryPhoto>,
         progress: suspend (SimilarityProgress) -> Unit
     ): SimilarityResult = withContext(Dispatchers.IO) {
