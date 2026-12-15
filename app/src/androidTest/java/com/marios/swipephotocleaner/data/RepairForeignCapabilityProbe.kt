@@ -529,6 +529,10 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     assertEquals(expectedCount, terminal.size)
                     assertTrue(terminal.all { it.stage == "VERIFIED" })
                     assertEquals(review.batch.steps.take(expectedCount).map { it.plan }.toSet(), terminal.map { it.plan() }.toSet())
+                    for (entry in terminal) {
+                        assertEquals(initial.trackedFiles.keys - entry.photoUri,
+                            com.marios.swipephotocleaner.core.renameReceiptPeerUris(entry.plan(), entry.renameReturnedEvidence))
+                    }
                     for (uri in uris) assertEquals(uri in selectedUris, granted(uri))
                     val replay = coordinator.completeBurstBatch(approved, result, stillReviewed = { true })
                     assertEquals(RepairBurstStop.REFUSED, replay.stop)

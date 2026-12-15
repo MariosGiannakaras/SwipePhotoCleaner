@@ -211,7 +211,7 @@ internal suspend fun repairExecutionChecks(checkEqual: (Any?, Any?) -> Unit) {
         checkEqual(RepairExecutionResult.VERIFIED, executeRepairPlan(plan, initial, success))
         checkEqual("VERIFIED", success.stage)
         if (plan.providerReindex) checkEqual(listOf("REINDEX_INTENT"), success.actions)
-        val boundaries = if (plan.targetName != null) listOf("RENAME_INTENT", "write-RENAME_INTENT", "VERIFIED")
+        val boundaries = if (plan.targetName != null) listOf("RENAME_INTENT", "write-RENAME_INTENT", "RENAME_RETURNED", "VERIFIED")
             else if (plan.providerReindex) listOf("REINDEX_INTENT", "write-REINDEX_INTENT", "REINDEX_RETURNED", "VERIFIED")
             else listOf("TOUCH_INTENT", "write-TOUCH_INTENT", "FIRST_SCAN_INTENT", "write-FIRST_SCAN_INTENT",
                 "FIRST_SCAN_RETURNED", "RESTORE_INTENT", "write-RESTORE_INTENT", "RESTORE_SCAN_INTENT",
@@ -220,6 +220,10 @@ internal suspend fun repairExecutionChecks(checkEqual: (Any?, Any?) -> Unit) {
             val port = Port(fail)
             checkEqual(RepairExecutionResult.UNRESOLVED, executeRepairPlan(plan, initial, port))
             checkEqual(false, port.stage == "VERIFIED")
+            if (plan.targetName != null && fail == "VERIFIED") {
+                checkEqual("RENAME_RETURNED", port.stage)
+                checkEqual(listOf("RENAME_INTENT"), port.actions)
+            }
         }
         for (fail in listOf("authorization", "PREPARED")) {
             val port = Port(fail)

@@ -93,8 +93,9 @@ internal suspend fun executeRepairPlan(plan: RepairRecoveryPlan, reviewed: Repai
         if (!transition("PREPARED", "RENAME_INTENT") || !fresh(reviewed) ||
             !port.initialReviewCurrent() ||
             !port.rename(plan.before, name)) return unresolved
+        if (!transition("RENAME_INTENT", "RENAME_RETURNED")) return unresolved
         val after = observed(finalInventory, RepairObservation.INTENDED_STATE_OBSERVED) ?: return unresolved
-        return if (fresh(after) && transition("RENAME_INTENT", "VERIFIED")) verified else unresolved
+        return if (fresh(after) && transition("RENAME_RETURNED", "VERIFIED")) verified else unresolved
     }
     if (plan.providerReindex) {
         if (!transition("PREPARED", "REINDEX_INTENT") || !fresh(reviewed) ||

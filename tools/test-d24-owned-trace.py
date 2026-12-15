@@ -7,7 +7,7 @@ C = runpy.run_path(str(Path(__file__).with_name('check-d24-owned-trace.py')))
 R, J, E, P = (C[key] for key in ('READER', 'JOURNAL', 'EXECUTOR', 'PATCH'))
 CAP, INIT = C['CAPTURE'], C['INITIAL']
 SHA = 'a' * 64
-B = [R] * 3 + [J + 'RENAME_INTENT', E] + [R] * 3 + [
+B = [R] * 3 + [J + 'RENAME_INTENT', C['RENAME_RECOVERY'], E] + [R] * 3 + [
     f'BURST_PROVIDER_PROBE renamed=true bytes_unchanged=true dates_preserved=true capture_before={CAP} capture_after={CAP} '
     f'modified_before=123 modified_after=123 mtime_before=123000 mtime_after=123000 sha_before={SHA} sha_after={SHA} inventory=3 external_gallery=NOT_RUN']
 D = [P, f'DATE_FIXTURE method=same_length_mtime_preserved initial={INIT} postExif={INIT} expected={CAP} initial_size=321 indexed_size=321 physical_size=321',

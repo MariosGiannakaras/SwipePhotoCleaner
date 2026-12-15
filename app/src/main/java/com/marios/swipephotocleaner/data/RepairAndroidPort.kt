@@ -14,6 +14,9 @@ import com.marios.swipephotocleaner.core.RepairRecoveryPlan
 import com.marios.swipephotocleaner.core.RepairSnapshot
 import com.marios.swipephotocleaner.core.reindexEvidenceFingerprint
 import com.marios.swipephotocleaner.core.matchesReturnedReindex
+import com.marios.swipephotocleaner.core.renameReceiptPeerUris
+import com.marios.swipephotocleaner.core.renameReturnedReceipt
+import com.marios.swipephotocleaner.core.renameReceiptFits
 import com.marios.swipephotocleaner.core.timestampTransitionMatches
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -49,7 +52,8 @@ internal class RepairAndroidPort(
     private val otherRenameFilesExact: (suspend () -> Boolean)? = null,
     private val renameMetadata: RepairReindexMetadata? = null,
     private val renamePeers: Map<String, RepairReindexMetadata> = emptyMap(),
-    private val timestampReviewed: RepairSnapshot? = null
+    private val timestampReviewed: RepairSnapshot? = null,
+    private val renamePeerFiles: Map<String, RepairFileEvidence> = renameReviewed?.inventory?.protectedPeers.orEmpty()
 ) : RepairExecutionPort {
     private val id = UUID.randomUUID().toString()
     private val uri = Uri.parse(plan.before.uri)
@@ -91,7 +95,9 @@ internal class RepairAndroidPort(
                  renameMetadata?.matchesFile(plan.before) == true &&
                  renamePeers.size <= 127 && plan.before.uri !in renamePeers &&
                  renameReviewed.inventory.protectedPeers.all { (key, file) -> renamePeers[key]?.matchesFile(file) == true } &&
-                 (renamePeers.keys == renameReviewed.inventory.protectedPeers.keys || otherRenameFilesExact != null)
+                 renamePeerFiles.keys == renamePeers.keys &&
+                 renameReviewed.inventory.protectedPeers.all { (key, file) -> renamePeerFiles[key] == file } &&
+                 renamePeerFiles.all { (key, file) -> renamePeers[key]?.matchesFile(file) == true }
              else writeMtime != null && timestampReviewed?.file == plan.before &&
                  timestampReviewed.inventory.validFor(plan.before)) &&
             !dao.hasDateRefreshConflict(plan.before.uri, plan.before.rowId, plan.before.volume)
@@ -106,8 +112,22 @@ internal class RepairAndroidPort(
         return observed
     }
 
-    private suspend fun outsideRenameFilesCurrent(): Boolean =
-        otherRenameFilesExact?.invoke() ?: true
+    private suspend fun outsideRenameFilesCurrent(): Boolean {
+        if (otherRenameFilesExact?.invoke() == false) return false
+        val local = renameReviewed?.inventory?.protectedPeers.orEmpty()
+        val reader = RepairEvidenceReader(context)
+        for ((key, file) in renamePeerFiles) {
+            if (key !in local && reader.read(Uri.parse(key)) != file) return false
+        }
+        return true
+    }
+
+    private fun returnedRenameReceipt(): String? {
+        val returned = returnedRename ?: return null
+        val metadata = returnedRenameMetadata ?: return null
+        return renameReturnedReceipt(plan, returned, renamePeerFiles,
+            (renamePeers + (uri.toString() to metadata)).mapValues { it.value.values })
+    }
 
     override suspend fun prepare(): Boolean {
         if (prepared || !initialReviewCurrent() || !authorized()) return false
@@ -117,7 +137,9 @@ internal class RepairAndroidPort(
         if (before.file != plan.before || before.inventory.expectedAfter(plan) == null ||
             (plan.targetName != null && (before != renameReviewed ||
                 RepairReindexMetadata.read(context, uri) != renameMetadata ||
-                !RepairReindexMetadata.stillExact(context, renamePeers) || !outsideRenameFilesCurrent())) ||
+                !RepairReindexMetadata.stillExact(context, renamePeers) || !outsideRenameFilesCurrent() ||
+                !renameReceiptFits(plan, before, renamePeerFiles,
+                    (renamePeers + (uri.toString() to (renameMetadata ?: return false))).mapValues { it.value.values }))) ||
             (plan.providerReindex && before != reindexReviewed) ||
             (plan.temporaryMtimeMs != null && before != timestampReviewed) ||
             !initialReviewCurrent() || !authorized()) return false
@@ -147,13 +169,19 @@ internal class RepairAndroidPort(
         if (from in setOf("TOUCH_INTENT", "FIRST_SCAN_INTENT", "RESTORE_INTENT",
                 "RESTORE_SCAN_INTENT", "RENAME_INTENT", "REINDEX_INTENT") &&
             to != "UNRESOLVED" && from !in returnedStages) return false
-        if (plan.targetName != null && to == "VERIFIED") {
+        var renameEvidence: String? = null
+        if (plan.targetName != null && (to == "RENAME_RETURNED" || to == "VERIFIED")) {
             val returned = returnedRename ?: return false
             val metadata = returnedRenameMetadata ?: return false
-            if (from != "RENAME_INTENT" || RepairReindexMetadata.read(context, uri) != metadata ||
+            if ((to == "RENAME_RETURNED" && from != "RENAME_INTENT") ||
+                (to == "VERIFIED" && from != "RENAME_RETURNED") ||
+                RepairReindexMetadata.read(context, uri) != metadata ||
                 snapshot() != returned || RepairReindexMetadata.read(context, uri) != metadata ||
                 !RepairReindexMetadata.stillExact(context, renamePeers) ||
                 !outsideRenameFilesCurrent() || !authorized()) return false
+            val proof = returnedRenameReceipt() ?: return false
+            if (to == "RENAME_RETURNED") renameEvidence = proof
+            else if (current.renameReturnedEvidence != proof) return false
         }
         // A successful timestamp writer or exact scanner callback does not
         // itself prove the new indexed/physical state. Independently bind
@@ -174,11 +202,13 @@ internal class RepairAndroidPort(
             else if (current.reindexReturnedGeneration != returned.file.generation) return false
         }
         val now = maxOf(current.updatedAtMs, System.currentTimeMillis())
-        return dao.advanceRepairJournal(id, from, to, now, generation, expectedRow = current)
+        return dao.advanceRepairJournal(id, from, to, now, generation, expectedRow = current,
+            returnedRenameEvidence = renameEvidence)
             .also { advanced ->
                 if (advanced) {
                     expectedJournal = current.copy(stage = to, updatedAtMs = now,
-                        reindexReturnedGeneration = generation ?: current.reindexReturnedGeneration)
+                        reindexReturnedGeneration = generation ?: current.reindexReturnedGeneration,
+                        renameReturnedEvidence = renameEvidence ?: current.renameReturnedEvidence)
                     if (nextTimestampSnapshot != null) timestampStageSnapshot = nextTimestampSnapshot
                 }
             }
@@ -189,7 +219,7 @@ internal class RepairAndroidPort(
         val entry = expectedJournal ?: return null
         if (!prepared || stage in attemptedStages || entry.plan() != plan || entry.stage != stage ||
             entry.reindexEvidenceFingerprint != reindexFingerprint ||
-            entry.reindexReturnedGeneration != null ||
+            entry.reindexReturnedGeneration != null || entry.renameReturnedEvidence != null ||
             dao.unresolvedRepairJournals() != listOf(entry) || !authorized()) return null
         val observed = snapshot() ?: return null
         val before = preparedSnapshot ?: return null
@@ -271,7 +301,8 @@ internal class RepairAndroidPort(
             !RepairReindexMetadata.stillExact(context, renamePeers) || !outsideRenameFilesCurrent()) return null
         val entry = dao.repairJournalFor(id) ?: return null
         return (returned to metadata).takeIf { entry == expectedJournal && entry.stage == "VERIFIED" && entry.plan() == plan &&
-            entry.reindexEvidenceFingerprint == null && entry.reindexReturnedGeneration == null }
+            entry.reindexEvidenceFingerprint == null && entry.reindexReturnedGeneration == null &&
+            entry.renameReturnedEvidence != null && entry.renameReturnedEvidence == returnedRenameReceipt() }
     }
 
     /** Read-only exact receipt from this port's own successful reindex.
@@ -419,9 +450,64 @@ internal suspend fun reconcileReturnedReindex(context: Context, dao: OrganizerDa
     }
 }
 
+/** Same-incarnation read-only recovery of a previously returned rename.
+ * The durable proof binds every selected/collision peer, including outside
+ * the current frame's peer scope. Never rename, replay, grant or infer a
+ * successful operation from an intent or a changed mount. */
+internal suspend fun reconcileReturnedRename(context: Context, dao: OrganizerDao,
+    entry: RepairJournalEntry, stillCurrent: () -> Boolean = { true }): Boolean = MediaBatchRuntime.queueLock.withLock {
+    val plan = entry.plan()
+    if (!stillCurrent() || entry.stage != "RENAME_RETURNED" || !entry.permitsTransition("VERIFIED") ||
+        MediaBatchRuntime.indexCompletionPending.value || dao.unresolvedRepairJournals() != listOf(entry))
+        return@withLock false
+    val peerUris = renameReceiptPeerUris(plan, entry.renameReturnedEvidence) ?: return@withLock false
+    val owner = MediaBatchRuntime.reserveIndexRefresh() ?: return@withLock false
+    var closed = false
+    try {
+        suspend fun ready(): Boolean = stillCurrent() && MediaBatchRuntime.ownsIndexReservation(owner) &&
+            mediaReadAccess(context, MediaKind.PHOTO) == MediaAccess.FULL &&
+            context.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            dao.unresolvedRepairJournals() == listOf(entry) && dao.repairJournalFor(entry.operationId) == entry &&
+            !dao.hasDateRefreshConflict(entry.photoUri, entry.sourceRowId, entry.volume) && stillCurrent()
+        val uri = Uri.parse(entry.photoUri)
+        val reader = RepairInventoryReader(context)
+        val evidenceReader = RepairEvidenceReader(context)
+        suspend fun observation(): String? {
+            if (!ready()) return null
+            val snapshot = reader.snapshot(uri, plan.before, protectBurstPeers = true) ?: return null
+            if (!peerUris.containsAll(snapshot.inventory.protectedPeers.keys)) return null
+            val peers = snapshot.inventory.protectedPeers.toMutableMap()
+            for (key in peerUris - peers.keys) {
+                currentCoroutineContext().ensureActive()
+                peers[key] = evidenceReader.read(Uri.parse(key)) ?: return null
+            }
+            val metadata = RepairReindexMetadata.readFiles(context, peers + (entry.photoUri to snapshot.file))
+                ?: return null
+            val proof = renameReturnedReceipt(plan, snapshot, peers, metadata.mapValues { it.value.values })
+            if (proof != entry.renameReturnedEvidence ||
+                reader.snapshot(uri, plan.before, protectBurstPeers = true) != snapshot ||
+                !RepairReindexMetadata.stillExact(context, metadata)) return null
+            for (key in peerUris - snapshot.inventory.protectedPeers.keys)
+                if (evidenceReader.read(Uri.parse(key)) != peers[key]) return null
+            return proof?.takeIf { ready() }
+        }
+        val first = observation() ?: return@withLock false
+        delay(1_500)
+        val second = observation() ?: return@withLock false
+        if (first != second || !ready()) return@withLock false
+        currentCoroutineContext().ensureActive()
+        closed = dao.closeObservedReturnedRename(entry, maxOf(entry.updatedAtMs, System.currentTimeMillis()))
+        closed
+    } finally {
+        MediaBatchRuntime.finish(owner, if (closed) "Previous burst rename verified in Android MediaStore."
+            else "Previous photo repair remains unresolved.", closed)
+    }
+}
+
 /** Startup reconciliation is not a new operation or an authorization to write
  * media. A multiple-row journal is inconsistent and stays fenced. Never hold
- * queueLock while calling reconcileReturnedReindex (it acquires that lock
+ * queueLock while calling returned repair recovery (it acquires that lock
  * and rechecks the exact durable row itself). A true result means only that
  * no unresolved repair remains, not that any particular mutation succeeded. */
 internal suspend fun reconcileInterruptedRepairs(context: Context, dao: OrganizerDao,
@@ -435,11 +521,14 @@ internal suspend fun reconcileInterruptedRepairs(context: Context, dao: Organize
                 closeUnstartedRepair(context, dao, entry, stillCurrent)
                 null
             }
-            "REINDEX_RETURNED" -> entry
+            "REINDEX_RETURNED", "RENAME_RETURNED" -> entry
             else -> null
         }
     }
-    if (returned != null) reconcileReturnedReindex(context, dao, returned, stillCurrent)
+    if (returned != null) {
+        if (returned.stage == "RENAME_RETURNED") reconcileReturnedRename(context, dao, returned, stillCurrent)
+        else reconcileReturnedReindex(context, dao, returned, stillCurrent)
+    }
     return MediaBatchRuntime.queueLock.withLock { !dao.hasUnresolvedRepairJournal() }
 }
 
@@ -456,7 +545,7 @@ internal suspend fun recheckInterruptedRepairOnRefresh(context: Context, dao: Or
         val unresolved = dao.unresolvedRepairJournals()
         if (!stillCurrent() || unresolved.isEmpty()) return null
         unresolved.singleOrNull()?.takeIf {
-            it.stage == "PREPARED" || it.stage == "REINDEX_RETURNED"
+            it.stage == "PREPARED" || it.stage == "REINDEX_RETURNED" || it.stage == "RENAME_RETURNED"
         } ?: return false
     }
     return reconcileInterruptedRepairs(context, dao, expected = entry, stillCurrent = stillCurrent)

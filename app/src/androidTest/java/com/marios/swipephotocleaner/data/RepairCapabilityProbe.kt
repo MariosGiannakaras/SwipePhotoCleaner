@@ -19,6 +19,7 @@ import com.marios.swipephotocleaner.core.RepairRecoveryPlan
 import com.marios.swipephotocleaner.core.observeRepair
 import com.marios.swipephotocleaner.core.RepairMutationPolicy
 import com.marios.swipephotocleaner.core.RepairExecutionResult
+import com.marios.swipephotocleaner.core.RepairExecutionPort
 import com.marios.swipephotocleaner.core.executeRepairPlan
 import kotlinx.coroutines.sync.withLock
 import java.io.File
@@ -97,7 +98,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
         try {
             val first = Room.databaseBuilder(context, AppDatabase::class.java, dbName).build()
             try {
-                assertEquals(18, first.openHelper.writableDatabase.version)
+                assertEquals(19, first.openHelper.writableDatabase.version)
                 val dao = first.dao()
                 assertTrue(dao.prepareRepairJournal(entry))
                 assertTrue(dao.advanceRepairJournal(entry.operationId, "PREPARED", next, 2))
@@ -105,7 +106,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
             } finally { first.close() }
             val reopened = Room.databaseBuilder(context, AppDatabase::class.java, dbName).build()
             try {
-                assertEquals(18, reopened.openHelper.writableDatabase.version)
+                assertEquals(19, reopened.openHelper.writableDatabase.version)
                 val dao = reopened.dao()
                 assertEquals(listOf(expected), dao.unresolvedRepairJournals())
                 assertEquals(plan, requireNotNull(dao.repairJournalFor(entry.operationId)).plan())
@@ -507,7 +508,11 @@ internal class RepairCapabilityProbe(private val context: Context) {
         writer: (suspend (RepairFileEvidence, Long) -> Boolean)? = null) {
         val uri = Uri.parse(plan.before.uri)
         check(uri in owned)
-        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val dbName = if (plan.targetName != null) "d24-rename-returned-" + System.nanoTime() + ".db" else null
+        fun openDb() = if (dbName == null) Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+            else Room.databaseBuilder(context, AppDatabase::class.java, dbName).build()
+        var db = openDb()
+        var returnedEntry: RepairJournalEntry? = null
         val owner = requireNotNull(MediaBatchRuntime.reserveIndexRefresh())
         try {
             MediaBatchRuntime.queueLock.withLock {
@@ -631,7 +636,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
                         renameReviewed = reviewed.takeIf { plan.targetName != null }, renameMetadata = metadata, renamePeers = peerMetadata,
                     timestampReviewed = reviewed.takeIf { plan.temporaryMtimeMs != null })
                     val intent = if (plan.targetName != null) "RENAME_INTENT" else "TOUCH_INTENT"
-                    val next = if (plan.targetName != null) "VERIFIED" else "FIRST_SCAN_INTENT"
+                    val next = if (plan.targetName != null) "RENAME_RETURNED" else "FIRST_SCAN_INTENT"
                     assertTrue(noWrite.prepare())
                     assertTrue(noWrite.advance("PREPARED", intent))
                     assertFalse(noWrite.advance(intent, next))
@@ -654,25 +659,70 @@ internal class RepairCapabilityProbe(private val context: Context) {
                     consentLive = { uri in owned }, reviewStillCurrent = { true }, writeMtime = writer,
                     renameReviewed = reviewed.takeIf { plan.targetName != null }, renameMetadata = metadata, renamePeers = peerMetadata,
                     timestampReviewed = reviewed.takeIf { plan.temporaryMtimeMs != null })
-                assertEquals(RepairExecutionResult.VERIFIED, executeRepairPlan(plan, reviewed, port))
+                // Stop after the actual rename return is durably recorded but
+                // before terminal verification. The fresh reader must recover it
+                // without replay, even after the disposable Room DB is reopened.
+                val execution: RepairExecutionPort = if (plan.targetName == null) port else object : RepairExecutionPort by port {
+                    override suspend fun advance(from: String, to: String): Boolean =
+                        to != "VERIFIED" && port.advance(from, to)
+                }
+                assertEquals(if (plan.targetName == null) RepairExecutionResult.VERIFIED else RepairExecutionResult.UNRESOLVED,
+                    executeRepairPlan(plan, reviewed, execution))
                 if (plan.targetName != null) assertTrue(requireNotNull(metadata).matchesRename(
                     requireNotNull(RepairReindexMetadata.read(context, uri)), plan.before.name, requireNotNull(plan.targetName)))
                 if (plan.targetName != null) assertTrue(RepairReindexMetadata.stillExact(context, peerMetadata))
-                assertFalse(dao.hasUnresolvedRepairJournal())
+                assertEquals(plan.targetName != null, dao.hasUnresolvedRepairJournal())
                 db.openHelper.readableDatabase.query("SELECT operationId, stage FROM repair_journal").use { cursor ->
                     assertTrue(cursor.moveToFirst())
-                    assertEquals("VERIFIED", cursor.getString(1))
+                    assertEquals(if (plan.targetName == null) "VERIFIED" else "RENAME_RETURNED", cursor.getString(1))
                     val id = cursor.getString(0)
                     assertFalse(cursor.moveToNext())
-                    assertEquals(plan, requireNotNull(dao.repairJournalFor(id)).plan())
+                    val entry = requireNotNull(dao.repairJournalFor(id))
+                    assertEquals(plan, entry.plan())
+                    if (plan.targetName != null) {
+                        assertNotNull(entry.renameReturnedEvidence)
+                        returnedEntry = entry
+                    }
                 }
                 // The old exact review cannot replay the completed write.
                 assertEquals(RepairExecutionResult.REFUSED, executeRepairPlan(plan, reviewed, port))
+                if (plan.targetName == null)
+                    Log.i(TAG, "REPAIR_EXECUTOR_PROBE verified_stage=true replay_rejected=true owned_only=true")
+            }
+            returnedEntry?.let { entry ->
+                MediaBatchRuntime.finish(owner, "Disposable returned rename ready for read-only recovery")
+                db.close()
+                db = openDb()
+                val dao = db.dao()
+                val reader = RepairInventoryReader(context)
+                val before = requireNotNull(reader.snapshot(uri, plan.before, protectBurstPeers = true))
+                assertEquals(listOf(entry), dao.unresolvedRepairJournals())
+                assertFalse(reconcileReturnedRename(context, dao, entry) { false })
+                assertFalse(reconcileReturnedRename(context, dao, entry.copy(stage = "RENAME_INTENT")))
+                val proof = requireNotNull(entry.renameReturnedEvidence)
+                val altered = "rename-v1:" + (if (proof[10] == 'a') "b" else "a").repeat(64) + ":" + proof.substringAfterLast(':')
+                db.openHelper.writableDatabase.execSQL("UPDATE repair_journal SET renameReturnedEvidence = ? WHERE operationId = ?",
+                    arrayOf(altered, entry.operationId))
+                val corrupted = requireNotNull(dao.repairJournalFor(entry.operationId))
+                assertFalse(reconcileReturnedRename(context, dao, corrupted))
+                assertEquals(listOf(corrupted), dao.unresolvedRepairJournals())
+                assertEquals(before, reader.snapshot(uri, plan.before, protectBurstPeers = true))
+                db.openHelper.writableDatabase.execSQL("UPDATE repair_journal SET renameReturnedEvidence = ? WHERE operationId = ?",
+                    arrayOf(proof, entry.operationId))
+                assertEquals(entry, dao.repairJournalFor(entry.operationId))
+                assertEquals(true, recheckInterruptedRepairOnRefresh(context, dao) { true })
+                val closed = requireNotNull(dao.repairJournalFor(entry.operationId))
+                assertEquals(entry.copy(stage = "VERIFIED", updatedAtMs = closed.updatedAtMs), closed)
+                assertFalse(dao.hasUnresolvedRepairJournal())
+                assertFalse(reconcileReturnedRename(context, dao, entry))
+                assertEquals(before, reader.snapshot(uri, plan.before, protectBurstPeers = true))
+                Log.i(TAG, "REPAIR_RENAME_RECOVERY_PROBE durable_reopen=true corrupt_refused=true stale_refused=true exact_readonly=true replay_refused=true")
                 Log.i(TAG, "REPAIR_EXECUTOR_PROBE verified_stage=true replay_rejected=true owned_only=true")
             }
         } finally {
             MediaBatchRuntime.finish(owner, "Disposable repair characterization finished")
             db.close()
+            if (dbName != null) context.deleteDatabase(dbName)
         }
     }
 

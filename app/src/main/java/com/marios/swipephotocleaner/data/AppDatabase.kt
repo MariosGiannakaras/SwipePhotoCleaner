@@ -186,10 +186,11 @@ interface OrganizerDao {
     suspend fun insertRepairJournal(entry: RepairJournalEntry): Long
 
     @Query("""UPDATE repair_journal SET stage = :nextStage, updatedAtMs = :updatedAtMs,
-        reindexReturnedGeneration = :returnedGeneration
+        reindexReturnedGeneration = :returnedGeneration, renameReturnedEvidence = :returnedRenameEvidence
         WHERE operationId = :operationId AND stage = :expectedStage AND updatedAtMs = :expectedUpdatedAtMs""")
     suspend fun compareAndSetRepairStage(operationId: String, expectedStage: String,
-        expectedUpdatedAtMs: Long, nextStage: String, updatedAtMs: Long, returnedGeneration: Long?): Int
+        expectedUpdatedAtMs: Long, nextStage: String, updatedAtMs: Long, returnedGeneration: Long?,
+        returnedRenameEvidence: String?): Int
 
     /** One unresolved repair at a time; no replacement and no stale local
      * decision/cursor mutation. Callers must also hold the shared operation lock. */
@@ -206,11 +207,11 @@ interface OrganizerDao {
     @Transaction
     suspend fun advanceRepairJournal(operationId: String, expectedStage: String,
         nextStage: String, updatedAtMs: Long, returnedGeneration: Long? = null,
-        expectedRow: RepairJournalEntry? = null): Boolean {
+        expectedRow: RepairJournalEntry? = null, returnedRenameEvidence: String? = null): Boolean {
         val current = repairJournalFor(operationId) ?: return false
         if ((expectedRow != null && current != expectedRow) ||
             current.stage != expectedStage || updatedAtMs < current.updatedAtMs ||
-            !current.permitsTransition(nextStage, returnedGeneration)) return false
+            !current.permitsTransition(nextStage, returnedGeneration, returnedRenameEvidence)) return false
         // Enforce the single-attempt fence and local-state invariant inside
         // the transaction at every forward step, not only reindex completion.
         // Closing an unstarted record or retaining uncertainty makes no new
@@ -219,7 +220,8 @@ interface OrganizerDao {
             (unresolvedRepairJournals() != listOf(current) ||
                 hasDateRefreshConflict(current.photoUri, current.sourceRowId, current.volume))) return false
         return compareAndSetRepairStage(operationId, expectedStage, current.updatedAtMs,
-            nextStage, updatedAtMs, returnedGeneration ?: current.reindexReturnedGeneration) == 1
+            nextStage, updatedAtMs, returnedGeneration ?: current.reindexReturnedGeneration,
+            returnedRenameEvidence ?: current.renameReturnedEvidence) == 1
     }
 
     /** Startup's independently observed no-write closure must preserve the
@@ -231,7 +233,7 @@ interface OrganizerDao {
             nowMs < expected.updatedAtMs || unresolvedRepairJournals() != listOf(expected) ||
             repairJournalFor(expected.operationId) != expected) return false
         return compareAndSetRepairStage(expected.operationId, expected.stage, expected.updatedAtMs,
-            "UNCHANGED", nowMs, null) == 1
+            "UNCHANGED", nowMs, null, null) == 1
     }
 
     /** Read-only recovery may close only the exact independently observed
@@ -243,7 +245,17 @@ interface OrganizerDao {
             repairJournalFor(expected.operationId) != expected ||
             hasDateRefreshConflict(expected.photoUri, expected.sourceRowId, expected.volume)) return false
         return compareAndSetRepairStage(expected.operationId, expected.stage, expected.updatedAtMs,
-            "VERIFIED", nowMs, expected.reindexReturnedGeneration) == 1
+            "VERIFIED", nowMs, expected.reindexReturnedGeneration, null) == 1
+    }
+
+    @Transaction
+    suspend fun closeObservedReturnedRename(expected: RepairJournalEntry, nowMs: Long): Boolean {
+        if (expected.stage != "RENAME_RETURNED" || !expected.permitsTransition("VERIFIED") ||
+            nowMs < expected.updatedAtMs || unresolvedRepairJournals() != listOf(expected) ||
+            repairJournalFor(expected.operationId) != expected ||
+            hasDateRefreshConflict(expected.photoUri, expected.sourceRowId, expected.volume)) return false
+        return compareAndSetRepairStage(expected.operationId, expected.stage, expected.updatedAtMs,
+            "VERIFIED", nowMs, null, expected.renameReturnedEvidence) == 1
     }
 
     @Query("SELECT * FROM pending_decisions WHERE photoUri = :uri LIMIT 1")
@@ -982,7 +994,7 @@ interface OrganizerDao {
         DuplicateDateEvidence::class,
         RepairJournalEntry::class
     ],
-    version = 18,
+    version = 19,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -1009,7 +1021,7 @@ abstract class AppDatabase : RoomDatabase() {
                 DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12,
                 DatabaseMigrations.MIGRATION_12_13, DatabaseMigrations.MIGRATION_13_14, DatabaseMigrations.MIGRATION_14_15,
                 DatabaseMigrations.MIGRATION_15_16, DatabaseMigrations.MIGRATION_16_17,
-                 DatabaseMigrations.MIGRATION_17_18).build().also { INSTANCE = it }
+                 DatabaseMigrations.MIGRATION_17_18, DatabaseMigrations.MIGRATION_18_19).build().also { INSTANCE = it }
         }
     }
 }

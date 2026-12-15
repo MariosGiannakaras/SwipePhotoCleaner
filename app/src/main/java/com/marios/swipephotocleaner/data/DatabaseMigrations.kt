@@ -154,4 +154,11 @@ object DatabaseMigrations {
         }
     }
 
+    val MIGRATION_18_19 = object : Migration(18, 19) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // Old rename intents have no returned proof and stay unresolved.
+            db.execSQL("ALTER TABLE repair_journal ADD COLUMN renameReturnedEvidence TEXT")
+        }
+    }
+
 }

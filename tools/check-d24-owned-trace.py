@@ -7,6 +7,7 @@ from pathlib import Path
 READER = 'REPAIR_READER_PROBE exact_row_bytes_identity=true alias_rejected=true'
 JOURNAL = 'REPAIR_JOURNAL_PROBE durable_intent_reopened=true replay_rejected=true stage='
 EXECUTOR = 'REPAIR_EXECUTOR_PROBE verified_stage=true replay_rejected=true owned_only=true'
+RENAME_RECOVERY = 'REPAIR_RENAME_RECOVERY_PROBE durable_reopen=true corrupt_refused=true stale_refused=true exact_readonly=true replay_refused=true'
 PATCH = 'DATE_FIXTURE_PATCH same_length=true original_mtime_restored=true exact_expected_bytes=true'
 CAPTURE = '1593642600125'
 INITIAL = '1625178600125'
@@ -35,8 +36,8 @@ def check(mode, trace):
             if not line.startswith(('ROW ', 'DESCRIPTOR_VIEW ')):
                 lines.append(line)
     if mode == 'burst':
-        require(len(lines) == 9, 'wrong Burst marker count')
-        require(lines[:-1] == [READER] * 3 + [JOURNAL + 'RENAME_INTENT', EXECUTOR] + [READER] * 3,
+        require(len(lines) == 10, 'wrong Burst marker count')
+        require(lines[:-1] == [READER] * 3 + [JOURNAL + 'RENAME_INTENT', RENAME_RECOVERY, EXECUTOR] + [READER] * 3,
                 'wrong Burst evidence sequence')
         fields = match(
             rf'BURST_PROVIDER_PROBE renamed=true bytes_unchanged=true dates_preserved=true '

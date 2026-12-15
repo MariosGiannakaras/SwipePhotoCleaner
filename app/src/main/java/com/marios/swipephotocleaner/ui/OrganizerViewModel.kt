@@ -426,7 +426,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                                     app.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
                                         android.content.pm.PackageManager.PERMISSION_GRANTED
                             val checked = recheckInterruptedRepairOnRefresh(app, dao, ::recoveryCurrent)
-                            // A returned-index check publishes its own process
+                            // A returned-index or rename check publishes its own process
                             // result and renews the catalog revision. Do not
                             // overwrite that result or schedule another recheck.
                             if (recoveryCurrent()) when (checked) {

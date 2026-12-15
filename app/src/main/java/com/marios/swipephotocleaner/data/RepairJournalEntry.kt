@@ -5,6 +5,7 @@ import androidx.room.PrimaryKey
 import com.marios.swipephotocleaner.core.RepairFileEvidence
 import com.marios.swipephotocleaner.core.RepairRecoveryPlan
 import com.marios.swipephotocleaner.core.validReindexEvidenceFingerprint
+import com.marios.swipephotocleaner.core.renameReceiptPeerUris
 
 /** Durable, non-authorizing write-ahead record. No saved consent or auto-replay.
  * Unknown stages are deliberately nonterminal; never replace an existing row. */
@@ -19,7 +20,8 @@ data class RepairJournalEntry(
     val targetCaptureMs: Long?, val temporaryMtimeMs: Long?, val targetName: String?,
     val stage: String, val createdAtMs: Long, val updatedAtMs: Long,
     val reindexEvidenceFingerprint: String? = null,
-    val reindexReturnedGeneration: Long? = null
+    val reindexReturnedGeneration: Long? = null,
+    val renameReturnedEvidence: String? = null
 ) {
     internal fun plan() = RepairRecoveryPlan(
         RepairFileEvidence(photoUri, sourceRowId, volume, folder, name, absolutePath, mime,
@@ -32,9 +34,10 @@ data class RepairJournalEntry(
 
     internal fun isNew(): Boolean = operationId.isNotBlank() && createdAtMs > 0 &&
         createdAtMs == updatedAtMs && stage == RepairJournalStage.PREPARED.name &&
-        plan().valid() && validEvidenceBinding(plan()) && reindexReturnedGeneration == null
+        plan().valid() && validEvidenceBinding(plan()) && reindexReturnedGeneration == null && renameReturnedEvidence == null
 
-    internal fun permitsTransition(next: String, returnedGeneration: Long? = null): Boolean {
+    internal fun permitsTransition(next: String, returnedGeneration: Long? = null,
+        returnedRenameEvidence: String? = null): Boolean {
         val plan = plan()
         if (!plan.valid() || operationId.isBlank() || createdAtMs <= 0 || updatedAtMs < createdAtMs) return false
         val from = RepairJournalStage.entries.firstOrNull { it.name == stage } ?: return false
@@ -47,7 +50,14 @@ data class RepairJournalEntry(
             if (!plan.providerReindex || reindexReturnedGeneration != null ||
                 returnedGeneration == null || returnedGeneration < generation) return false
         } else if (returnedGeneration != null) return false
+        val recordingRename = from == RepairJournalStage.RENAME_INTENT && to == RepairJournalStage.RENAME_RETURNED
+        if (recordingRename) {
+            if (renameReturnedEvidence != null || renameReceiptPeerUris(plan, returnedRenameEvidence) == null) return false
+        } else if (returnedRenameEvidence != null) return false
         if (to == RepairJournalStage.UNRESOLVED) return true
+        if (from == RepairJournalStage.RENAME_RETURNED) {
+            if (renameReceiptPeerUris(plan, renameReturnedEvidence) == null) return false
+        } else if (renameReturnedEvidence != null) return false
         if (from == RepairJournalStage.REINDEX_RETURNED) {
             if (!plan.providerReindex || reindexReturnedGeneration == null ||
                 reindexReturnedGeneration < generation) return false
@@ -72,7 +82,8 @@ data class RepairJournalEntry(
             RepairJournalStage.RESTORE_INTENT -> temporaryMtimeMs != null && to == RepairJournalStage.RESTORE_SCAN_INTENT
             RepairJournalStage.RESTORE_SCAN_INTENT -> temporaryMtimeMs != null && to == RepairJournalStage.RESTORE_SCAN_RETURNED
             RepairJournalStage.RESTORE_SCAN_RETURNED -> temporaryMtimeMs != null && to == RepairJournalStage.VERIFIED
-            RepairJournalStage.RENAME_INTENT -> targetName != null && to == RepairJournalStage.VERIFIED
+            RepairJournalStage.RENAME_INTENT -> targetName != null && to == RepairJournalStage.RENAME_RETURNED
+            RepairJournalStage.RENAME_RETURNED -> targetName != null && to == RepairJournalStage.VERIFIED
             else -> false
         }
     }
@@ -94,6 +105,6 @@ data class RepairJournalEntry(
  * exact fresh readback/inventory and local-state reconciliation by the caller. */
 internal enum class RepairJournalStage {
     PREPARED, TOUCH_INTENT, FIRST_SCAN_INTENT, FIRST_SCAN_RETURNED,
-    RESTORE_INTENT, RESTORE_SCAN_INTENT, RESTORE_SCAN_RETURNED, RENAME_INTENT,
+    RESTORE_INTENT, RESTORE_SCAN_INTENT, RESTORE_SCAN_RETURNED, RENAME_INTENT, RENAME_RETURNED,
     REINDEX_INTENT, REINDEX_RETURNED, UNRESOLVED, VERIFIED, UNCHANGED
 }

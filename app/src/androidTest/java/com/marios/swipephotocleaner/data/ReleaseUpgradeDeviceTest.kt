@@ -32,7 +32,7 @@ class ReleaseUpgradeDeviceTest {
         assertTrue(pref.contains("uri"))
         runBlocking {
             val database = AppDatabase.get(context)
-            assertEquals(18, database.openHelper.writableDatabase.version)
+            assertEquals(19, database.openHelper.writableDatabase.version)
             val dao = database.dao()
             val uri = Uri.parse(requireNotNull(pref.getString("uri", null)))
             assertNull(dao.moveDateEvidenceFor(uri.toString()))

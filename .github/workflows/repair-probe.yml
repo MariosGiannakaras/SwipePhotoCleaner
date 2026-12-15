@@ -13,16 +13,15 @@ concurrency:
   cancel-in-progress: false
 jobs:
   characterize:
-    # D24-120: #27 all four native lanes passed on unchanged app/native
-    # source. This test-counter-only correction needs the JVM lane alone.
-    if: ${{ false }}
+    # D24-144: changed rename return/recovery and schema affect the owned
+    # provider, Burst batch, Date batch and same-boot returned Date lanes.
+    # Prepared only: do not advance the probe branch before the batched gate.
     name: characterize (${{ matrix.scope }})
     strategy:
       fail-fast: false
       matrix:
-        # D24-119: changed Date/Burst final proof and read-only recovery
-        # instrumentation. One bounded batch; no unchanged owner/kill lane.
-        scope: [date-batch, burst-batch, reindex-recovery-restart, reindex-recovery]
+        # Retain exact changed-scope evidence; no unchanged remount retry.
+        scope: [owned, burst-batch, date-batch, reindex-recovery-restart]
     env:
       SPC_D24_SCOPE: ${{ matrix.scope }}
     runs-on: ubuntu-latest
