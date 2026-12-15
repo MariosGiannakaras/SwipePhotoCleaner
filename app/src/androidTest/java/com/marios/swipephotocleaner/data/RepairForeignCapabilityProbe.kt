@@ -716,6 +716,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 uiTap(device, "dateRepairReview", "Review selected")
                 uiNode(device, "dateRepairRecoveryBlocked")
                 assertFalse(device.hasObject(By.res("dateRepairConfirmRefresh")))
+                captureRepairScreen(device, "date-recovery-blocked")
                 uiTap(device, "dateRepairCloseReview", "Close")
                 assertEquals(probeEntry, dao.repairJournalFor(probeEntry.operationId))
                 assertEquals(journalBefore + probeEntry.operationId, uiJournalIds(db))
@@ -807,7 +808,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             unchanged()
             findVisibleListNode(device, "homeList", By.res("homeDateRepair"), "Date Repair").click()
             uiNode(device, "dateRepairScreen")
-            fun selectAndReview() {
+            fun selectAndReview(capture: Boolean = false) {
                 uiTap(device, "dateRepairStart", "Scan dates")
                 for (uri in selected) {
                     val choice = findVisibleListNode(device, "dateRepairResults",
@@ -821,11 +822,13 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     val approval = requireNotNull(ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.approval())
                     assertEquals(selected, approval.rows.map { it.photo.uri }.toSet())
                 }
+                if (capture) captureRepairScreen(device, "date-selected")
                 uiTap(device, "dateRepairReview", "Review selected")
                 uiNode(device, "dateRepairReviewDialog")
                 awaitNativeAction(device, "dateRepairConfirmRefresh", "Refresh (2)", enabled = true, stableForMs = 300)
+                if (capture) captureRepairScreen(device, "date-review")
             }
-            selectAndReview()
+            selectAndReview(capture = true)
             // Recreate with a visible but unsubmitted review. The read-only
             // selection may survive, never the confirmation or a native grant.
             scenario.recreate()
@@ -836,7 +839,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             unchanged()
             uiTap(device, "dateRepairReview", "Review selected")
             uiTap(device, "dateRepairConfirmRefresh", "Refresh (2)")
-            clickUiWriteConsent(device, approve = false)
+            clickUiWriteConsent(device, approve = false, captureLabel = "date-consent")
             uiNode(device, "dateRepairRefreshOutcome")
             scenario.onActivity { activity ->
                 val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
@@ -847,6 +850,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertNull(vm.dateRepairSession.approval())
             }
             unchanged()
+            captureRepairScreen(device, "date-denied")
             uiTap(device, "dateRepairReturnToScan", "Back to scan")
             selectAndReview()
             uiTap(device, "dateRepairConfirmRefresh", "Refresh (2)")
@@ -862,6 +866,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             }
             assertTrue(selected.all(::granted))
             assertTrue(peers.none(::granted))
+            captureRepairScreen(device, "date-verified")
 
             // A successful repair consumes the old approval, not merely its
             // dialog. Re-scan through the real screen using fresh catalog
@@ -885,6 +890,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertNull(session.refreshOutcome)
             }
             awaitNativeAction(device, "dateRepairReview", "Review selected", enabled = false, stableForMs = 300)
+            captureRepairScreen(device, "date-rescanned")
             // Independent Compare navigation must not resurrect a consumed
             // repair or discard the fresh read-only Date snapshot.
             device.pressBack()
@@ -1000,7 +1006,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 findVisibleListNode(device, "homeList", By.res("pairSort:$id"), "D24 Burst UI").click()
-                fun openReview() {
+                fun openReview(capture: Boolean = false) {
                     uiTap(device, "sortSimilarPhotos", "Find similar")
                     uiTap(device, "similarityCategory:BURST", "Burst shots (1)")
                     uiTap(device, "burstUngroupOpen:${group.id}", "Ungroup frames")
@@ -1012,11 +1018,13 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     findVisibleListNode(device, "burstUngroupList",
                         By.res("burstUngroupSelect:${selected.uri}").checked(true), "Selected exact Burst frame")
                     requireNotNull(device.wait(Until.findObject(By.text("1 selected · 1 left unchanged")), 30_000))
+                    if (capture) captureRepairScreen(device, "burst-selected")
                     uiTap(device, "burstUngroupReview", "Review names")
                     awaitNativeAction(device, "burstUngroupConfirm", "Ungroup (1)", enabled = true, stableForMs = 300)
                     requireNotNull(device.wait(Until.findObject(By.text("New name: $target")), 30_000))
+                    if (capture) captureRepairScreen(device, "burst-review")
                 }
-                openReview()
+                openReview(capture = true)
                 // Cancel the read-only filename review; never dispatch native
                 // consent or retain a prepared selection after closing it.
                 device.pressBack()
@@ -1036,6 +1044,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     awaitNativeAction(device, "similarityCompare:${group.id}", "Compare A/B",
                         enabled = true, stableForMs = 300)
                     assertFalse(device.hasObject(By.res("burstUngroupConfirm")))
+                    captureRepairScreen(device, "burst-recovery-blocked")
                     assertEquals(blockedEntry, dao.repairJournalFor(blockedEntry.operationId))
                     assertEquals(journalBefore + blockedEntry.operationId, uiJournalIds(db))
                     assertEquals(decisions, dao.decisionSnapshot())
@@ -1062,7 +1071,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     By.res("burstUngroupSelect:${selected.uri}").checked(true), "Selected fresh Burst frame")
                 uiTap(device, "burstUngroupReview", "Review names")
                 uiTap(device, "burstUngroupConfirm", "Ungroup (1)")
-                clickUiWriteConsent(device, approve = false)
+                clickUiWriteConsent(device, approve = false, captureLabel = "burst-consent")
                 uiNode(device, "burstUngroupResult")
                 scenario.onActivity { activity ->
                     val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
@@ -1072,6 +1081,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     assertNull(outcome.items.single().result)
                 }
                 unchanged()
+                captureRepairScreen(device, "burst-denied")
                 uiTap(device, "burstUngroupDone", "Done")
                 openReview()
                 uiTap(device, "burstUngroupConfirm", "Ungroup (1)")
@@ -1087,6 +1097,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 }
                 assertTrue(granted(selected.uri))
                 assertTrue((uris - selected.uri).none(::granted))
+                captureRepairScreen(device, "burst-verified")
 
                 // Re-enter the actual Sort similarity workflow on a fresh
                 // catalog. The selected frame is no longer a burst filename;
@@ -1098,6 +1109,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     "No recognized burst sequences found.")), 30_000))
                 assertFalse(device.hasObject(By.res("similarityGroup:${group.id}")))
                 assertFalse(device.hasObject(By.res("burstUngroupOpen:${group.id}")))
+                captureRepairScreen(device, "burst-rescanned")
                 assertEquals(decisions, dao.decisionSnapshot())
                 assertEquals(1, (uiJournalIds(db) - journalBefore).size)
             }
@@ -1185,7 +1197,20 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         assertTrue(device.click(x, y))
     }
 
-    private fun clickUiWriteConsent(device: UiDevice, approve: Boolean) {
+    /** Actual full-window pixels for the disposable foreign-fixture probe only.
+     * Keep the original in shell storage; never publish an APK or private media. */
+    private fun captureRepairScreen(device: UiDevice, label: String) {
+        require(label.matches(Regex("[a-z-]+")))
+        device.waitForIdle()
+        val directory = "/data/local/tmp/SwipePhotoCleanerD24"
+        val file = "$directory/$label.png"
+        val captured = device.executeShellCommand(
+            "mkdir -p $directory && rm -f $file && screencap -p $file && test -s $file && echo CAPTURE_OK"
+        ).trim()
+        assertEquals("Missing actual repair screen $label", "CAPTURE_OK", captured)
+    }
+
+    private fun clickUiWriteConsent(device: UiDevice, approve: Boolean, captureLabel: String? = null) {
         val buttonId = if (approve) "button1" else "button2"
         val label = if (approve) "Allow" else "Cancel"
         val action = device.wait(Until.findObject(By.res("android", buttonId)), 12_000)
@@ -1194,6 +1219,11 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         assertNotNull("Expected actual Android write consent from MainActivity", action)
         assertNotEquals(context.packageName, device.currentPackageName)
         assertTrue(requireNotNull(action).isEnabled)
+        if (captureLabel != null) {
+            captureRepairScreen(device, captureLabel)
+            assertNotEquals(context.packageName, device.currentPackageName)
+            assertTrue(action.isEnabled)
+        }
         action.click()
     }
 

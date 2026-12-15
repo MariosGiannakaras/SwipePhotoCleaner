@@ -26,7 +26,7 @@ HOST = (
     "test-d24-owned-trace.py", "test-d24-instrumentation.py",
     "test-d24-owned-journal-host.py", "test-d24-recovery-host.py",
     "test-d24-hidden-owner-probe.py", "test-d24-batch-kill-host.py",
-    "test-compact-visual-evidence.py", "test-photo-viewport.py",
+    "test-compact-visual-evidence.py", "test-d24-repair-screens.py", "test-photo-viewport.py",
     "test-capture-photo-viewport.py", "test-emulator-display.py",
     "test-launch-motion.py", "test-swipe-motion.py",
 )

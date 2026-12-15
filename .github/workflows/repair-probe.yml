@@ -199,6 +199,15 @@ jobs:
           # Motion is isolated; reserve two host cores on the observed 4-core runner.
           printf 'cores=%s\n' "$cores" >> "$GITHUB_OUTPUT"
           echo "Emulator guest cores=$cores of $available available host cores"
+      - name: Prepare bounded repair visual evidence encoder
+        if: matrix.scope == 'burst-batch' || matrix.scope == 'date-batch'
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/spc-visual-env"
+          "$RUNNER_TEMP/spc-visual-env/bin/python" -m pip install --disable-pip-version-check Pillow==12.1.1
+          if [[ "$SPC_D24_SCOPE" == burst-batch ]]; then
+            "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-d24-repair-screens.py
+          fi
       - name: Run isolated D24 probe on actual Android MediaStore
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -212,7 +221,7 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
-          script: ${{ (matrix.scope == 'unqueried-owner-write' || matrix.scope == 'owner-permission') && 'python3 tools/run-d24-hidden-owner-probe.py' || 'bash tools/run-d24-repair-probe.sh' }}
+          script: ${{ (matrix.scope == 'unqueried-owner-write' || matrix.scope == 'owner-permission') && 'python3 tools/run-d24-hidden-owner-probe.py' || ((matrix.scope == 'burst-batch' || matrix.scope == 'date-batch') && 'bash tools/run-d24-repair-probe.sh && "$RUNNER_TEMP/spc-visual-env/bin/python" tools/log-d24-repair-screens.py "$SPC_D24_SCOPE"' || 'bash tools/run-d24-repair-probe.sh') }}
 
   targeted-jvm:
     # Full integrated connected JVM already covers these methods.
