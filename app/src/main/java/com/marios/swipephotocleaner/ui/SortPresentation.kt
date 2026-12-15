@@ -80,7 +80,12 @@ internal fun sortEmptyPresentation(
     scopedSize: Int, eligible: Int, counts: SortScopeCounts, scope: SortScope, group: Boolean,
     processedOutsideScope: Int = 0
 ): SortEmptyPresentation {
-    if (eligible > 0) return SortEmptyPresentation(SortEmptyReason.CURSOR_END, "End of session · $eligible unclassified")
+    fun classifiedDetail(): String = listOf(
+        counts.pending to "pending", counts.kept to "kept", counts.processed to "processed",
+        counts.deferred to "deferred", counts.blocked to "blocked"
+    ).filter { it.first > 0 }.joinToString(" · ") { "${it.first} ${it.second}" }
+    if (eligible > 0) return SortEmptyPresentation(SortEmptyReason.CURSOR_END,
+        "End of session · $eligible unclassified", classifiedDetail().takeIf { it.isNotEmpty() })
     if (scope.noAlbumsSelected) return SortEmptyPresentation(SortEmptyReason.NO_ALBUMS, "No albums selected")
     if (scopedSize == 0) {
         val media = if (scope.mediaType == MediaTypeFilter.PHOTOS) "photos" else "media"
@@ -93,10 +98,7 @@ internal fun sortEmptyPresentation(
     }
     if (counts.total < scopedSize) return SortEmptyPresentation(
         SortEmptyReason.WAITING_FOR_DECISION, "Waiting for saved decisions…")
-    val detail = listOf(
-        counts.pending to "pending", counts.kept to "kept", counts.processed to "processed",
-        counts.deferred to "deferred", counts.blocked to "blocked"
-    ).filter { it.first > 0 }.joinToString(" · ") { "${it.first} ${it.second}" }
+    val detail = classifiedDetail()
     val complete = counts.deferred == 0 && counts.blocked == 0
     return SortEmptyPresentation(
         SortEmptyReason.CLASSIFIED,

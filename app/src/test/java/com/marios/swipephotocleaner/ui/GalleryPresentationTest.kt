@@ -226,6 +226,13 @@ class GalleryPresentationTest {
         assertEquals("3 previously processed in this scope", moved.detail)
         assertEquals("No current photos in this group", status(0, 0, group = true).message)
         assertEquals(SortEmptyReason.CURSOR_END, status(3, 2).reason)
+        assertNull(status(2, 2).detail)
+        val deferredEnd = status(2, 1, SortScopeCounts(deferred = 1))
+        assertEquals(SortEmptyReason.CURSOR_END, deferredEnd.reason)
+        assertEquals("End of session · 1 unclassified", deferredEnd.message)
+        assertEquals("1 deferred", deferredEnd.detail)
+        assertEquals("1 pending · 1 kept · 1 deferred · 1 blocked",
+            status(5, 1, SortScopeCounts(pending = 1, kept = 1, deferred = 1, blocked = 1)).detail)
         assertEquals(SortEmptyReason.WAITING_FOR_DECISION, status(3, 0, SortScopeCounts(pending = 2)).reason)
         val done = status(3, 0, SortScopeCounts(pending = 1, kept = 1, processed = 1))
         assertEquals("Sorting completed", done.message)

@@ -35,41 +35,52 @@ internal class RepairEvidenceReader(private val context: Context) {
         val modifiedMs: Long, val size: Long
     )
 
-    suspend fun read(uri: Uri): RepairFileEvidence? = withContext(Dispatchers.IO) {
+    suspend fun read(uri: Uri): RepairFileEvidence? = read(uri) {}
+
+    // Fixed refusal stage labels for synthetic probes, from the original
+    // read-only attempt. All production callers use the no-op observer.
+    internal suspend fun read(uri: Uri, onRefusal: (String) -> Unit): RepairFileEvidence? = withContext(Dispatchers.IO) {
+        fun refused(reason: String): RepairFileEvidence? {
+            onRefusal(reason)
+            return null
+        }
         try {
             currentCoroutineContext().ensureActive()
             if (mediaKindForUri(uri) != MediaKind.PHOTO ||
                 uri.pathSegments.firstOrNull() != MediaStore.VOLUME_EXTERNAL_PRIMARY ||
-                mediaReadAccess(context, MediaKind.PHOTO) != MediaAccess.FULL) return@withContext null
-            val row = readRow(uri) ?: return@withContext null
+                mediaReadAccess(context, MediaKind.PHOTO) != MediaAccess.FULL) return@withContext refused("access")
+            val row = readRow(uri) ?: return@withContext refused("initial-row")
             val file = File(row.path)
             if (!file.isAbsolute || file.canonicalPath != row.path || file.name != row.name ||
-                !row.path.endsWith("/" + row.folder + row.name)) return@withContext null
+                !row.path.endsWith("/" + row.folder + row.name)) return@withContext refused("path")
             val initial = Os.stat(row.path)
             val mtime = file.lastModified()
             if (!regular(initial, row.size) || mtime <= 0L || mtime / 1000L != initial.st_mtime)
-                return@withContext null
+                return@withContext refused("initial-stat")
             val direct = FileInputStream(file).use { input ->
                 hashStable(input, input.fd, initial, requireSameView = true)
-            } ?: return@withContext null
+            } ?: return@withContext refused("direct-hash")
             val descriptor = resolver.openFileDescriptor(MediaStore.setRequireOriginal(uri), "r")
-                ?: return@withContext null
+                ?: return@withContext refused("original-descriptor")
             val original = ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
                 hashStable(input, descriptor.fileDescriptor, initial, requireSameView = false)
-            } ?: return@withContext null
-            if (direct != original || !stableStat(initial, Os.stat(row.path)) ||
-                file.lastModified() != mtime || file.canonicalPath != row.path ||
-                readRow(uri) != row || mediaReadAccess(context, MediaKind.PHOTO) != MediaAccess.FULL ||
-                !stableStat(initial, Os.stat(row.path)) || file.lastModified() != mtime)
-                return@withContext null
+            } ?: return@withContext refused("original-hash")
+            if (direct != original) return@withContext refused("hash-mismatch")
+            if (!stableStat(initial, Os.stat(row.path)) || file.lastModified() != mtime ||
+                file.canonicalPath != row.path) return@withContext refused("path-changed")
+            if (readRow(uri) != row) return@withContext refused("row-changed")
+            if (mediaReadAccess(context, MediaKind.PHOTO) != MediaAccess.FULL)
+                return@withContext refused("access-changed")
+            if (!stableStat(initial, Os.stat(row.path)) || file.lastModified() != mtime)
+                return@withContext refused("final-stat-changed")
             RepairFileEvidence(uri.toString(), row.id, row.volume, row.folder, row.name, row.path,
                 row.mime, row.version, row.addedGeneration, row.generation, row.addedMs,
                 row.rawCaptureMs?.takeIf { it > 0L }, row.modifiedMs, row.size,
-                initial.st_dev, initial.st_ino, mtime, original).takeIf { it.valid() }
+                initial.st_dev, initial.st_ino, mtime, original).takeIf { it.valid() } ?: refused("invalid-evidence")
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            null
+        } catch (failure: Exception) {
+            refused("exception-" + failure.javaClass.simpleName)
         }
     }
 

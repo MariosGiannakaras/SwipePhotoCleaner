@@ -215,7 +215,17 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             }
             val uris = pairs.flatten()
             assertEquals(4, uris.toSet().size)
-            val snapshots = uris.associateWith { requireNotNull(reader.snapshot(it)) }
+            val rejected = mutableListOf<String>()
+            assertNull(reader.snapshot(Uri.EMPTY, onRefusal = { rejected.add(it) }))
+            assertEquals(listOf("file:access"), rejected)
+            val snapshots = uris.associateWith { uri ->
+                val stages = mutableListOf<String>()
+                val snapshot = requireNotNull(reader.snapshot(uri, onRefusal = { stages.add(it) })) {
+                    "Date fixture snapshot refused scenario=$scenario item=${uris.indexOf(uri)} stage=${stages.joinToString(",")}"
+                }
+                assertTrue(stages.isEmpty())
+                snapshot
+            }
             val selected = pairs.map { pair -> pair.single { snapshots.getValue(it).file.name == "date_probe.jpg" } }
             val peers = uris - selected.toSet()
             assertEquals(2, peers.size)

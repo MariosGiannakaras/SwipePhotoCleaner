@@ -544,7 +544,8 @@ class SimilarityDeviceTest {
 
                 // Verify the independent Home entry, not only the Sort sheet.
                 // Select exactly the two fixture albums before inspecting.
-                node("Done").click()
+                tap("similarityClose", "Close")
+                assertTrue(device.wait(Until.gone(By.res("similarityResults")), 15_000) == true)
                 requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 15_000)).click()
                 node("SwipePhotoCleaner")
                 findVisibleListNode(device, "homeList", By.res("homeDuplicates"), "Home Duplicates").click()

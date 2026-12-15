@@ -6024,9 +6024,12 @@ class MediaStoreDeviceTest {
                 while (dao.progressFor(scopedKey)?.anchorId != Long.MIN_VALUE &&
                     SystemClock.uptimeMillis() < deferredDeadline) SystemClock.sleep(150)
                 assertEquals(Long.MIN_VALUE, dao.progressFor(scopedKey)?.anchorId ?: 0L)
+                assertEquals("defer", dao.activeEventFor(old.toString())?.action)
+                assertNull(dao.activeEventFor(recent.toString()))
                 scenario.recreate()
                 awaitText("End of session · 1 unclassified")
                 awaitText("1 deferred")
+                assertEquals("defer", dao.activeEventFor(old.toString())?.action)
                 requireNotNull(device.wait(Until.findObject(By.desc("Undo").enabled(true)), 12_000)).click()
                 awaitJump(old)
                 openLocalDecisions()

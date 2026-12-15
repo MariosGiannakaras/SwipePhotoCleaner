@@ -26,34 +26,44 @@ internal class RepairInventoryReader(private val context: Context) {
     private data class Names(val disk: Set<String>, val indexed: Map<String, String>)
 
     suspend fun snapshot(uri: Uri, original: RepairFileEvidence? = null,
-        protectBurstPeers: Boolean = false): RepairSnapshot? = withContext(Dispatchers.IO) {
+        protectBurstPeers: Boolean = false): RepairSnapshot? =
+        snapshot(uri, original, protectBurstPeers) {}
+
+    internal suspend fun snapshot(uri: Uri, original: RepairFileEvidence? = null,
+        protectBurstPeers: Boolean = false, onRefusal: (String) -> Unit): RepairSnapshot? = withContext(Dispatchers.IO) {
+        fun refused(reason: String): RepairSnapshot? {
+            onRefusal(reason)
+            return null
+        }
         try {
-            val file = reader.read(uri) ?: return@withContext null
+            val file = reader.read(uri) { onRefusal("file:$it") } ?: return@withContext null
             val baseline = original ?: file
-            if (!baseline.valid() || !baseline.sameIncarnation(file)) return@withContext null
-            val before = names(file) ?: return@withContext null
+            if (!baseline.valid() || !baseline.sameIncarnation(file)) return@withContext refused("incarnation")
+            val before = names(file) ?: return@withContext refused("initial-inventory")
             val peers = linkedMapOf<String, RepairFileEvidence>()
             if (protectBurstPeers) {
-                if (BurstNames.parse(baseline.name) == null) return@withContext null
+                if (BurstNames.parse(baseline.name) == null) return@withContext refused("burst-name")
                 fun related(name: String): Boolean = BurstNames.protectedPeerName(baseline.name, name)
                 val indexedPeers = before.indexed.filter { (key, name) -> key != baseline.uri && related(name) }
                 val diskPeers = before.disk.filter { it != file.name && related(it) }.toSet()
-                if (indexedPeers.size > 64 || indexedPeers.values.toSet() != diskPeers) return@withContext null
+                if (indexedPeers.size > 64 || indexedPeers.values.toSet() != diskPeers) return@withContext refused("burst-inventory")
                 for ((key, name) in indexedPeers) {
                     currentCoroutineContext().ensureActive()
-                    val peer = reader.read(Uri.parse(key)) ?: return@withContext null
+                    val peer = reader.read(Uri.parse(key)) { onRefusal("peer:$it") } ?: return@withContext null
                     if (peer.name != name || peer.folder != file.folder || peer.volume != file.volume)
-                        return@withContext null
+                        return@withContext refused("peer-identity")
                     peers[key] = peer
                 }
             }
-            if (reader.read(uri) != file || names(file) != before) return@withContext null
+            val after = reader.read(uri) { onRefusal("final-file:$it") } ?: return@withContext null
+            if (after != file) return@withContext refused("file-changed")
+            if (names(file) != before) return@withContext refused("inventory-changed")
             val inventory = RepairInventory(before.disk, before.indexed, peers)
-            RepairSnapshot(file, inventory).takeIf { inventory.validFor(file) }
+            RepairSnapshot(file, inventory).takeIf { inventory.validFor(file) } ?: refused("invalid-inventory")
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            null
+        } catch (failure: Exception) {
+            refused("exception-" + failure.javaClass.simpleName)
         }
     }
 

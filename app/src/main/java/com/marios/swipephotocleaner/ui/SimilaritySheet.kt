@@ -497,7 +497,8 @@ internal fun SimilaritySheet(
             verticalArrangement = Arrangement.spacedBy(if (standalone != null) 4.dp else 8.dp)) {
             if (standalone == null) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Find similar photos", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                CompactScanAction("Close", Icons.Default.Close, onClose)
+                CompactScanAction("Close", Icons.Default.Close, onClose,
+                    modifier = Modifier.testTag("similarityClose"))
             }
             val current = result
             if (standalone == null && (current == null || failed || !matching)) {
