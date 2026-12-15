@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-15 D24 checkpoint 131 — Phase 3 fresh audit: analysis/decoding/metadata/storage, 8/12, M09 in progress.** Reviewed 18 additional full Kotlin files at exact #258 source, including similarity/cache/embedding, visual-copy/registration/differences, SVG/raster/video decode bounds, capture/XMP/duplicate history, burst grouping and storage/trash presentation. D24-131 in AUDIT.md records coverage, causal chains and unmeasured worst-case performance/renderer assumptions. No newly confirmed actionable defect, no source changes or new execution. Remaining UI/gesture/session and release/tooling review; physical repair activation remains excluded, no signed APK or new CI. No user action required.
+
 ### D24 checkpoint 130 — repair evidence, consent and recovery (M09 continuing)
 
 - Fresh source review of 21 Kotlin files at tested source `eb646cc531496dcb728cecdc760c514c3f5aa931`: repair execution policies, batch outcomes, evidence readers, Android port, consent coordinator, activity consent and disabled legacy index refresh. No new confirmed actionable defect in the reviewed scope.
