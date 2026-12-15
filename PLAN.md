@@ -1,6 +1,12 @@
 # SwipePhotoCleaner
 
-## 2026-12-14 — user lifts prior release restrictions
+## 2026-12-15 — combined release requirement restored
+
+**2026-12-15 — current owner correction, superseding all earlier release exceptions:** No intermediate release. Actual physical Date Repair and actual selected-frame external Gallery Burst Ungroup must ship together after both meet the existing D24 acceptance matrix and full technical validation. The December 14 removal of restrictions was misinterpreted as permission to release without them. v0.1.20 was prematurely published; retain the immutable release as the actual distributed upgrade baseline, not the completed combined deliverable. No further final APK build, signing, publication, ci-release advance or manual release dispatch until both capabilities are implemented, positively verified and the full integrated, visual and independent audit gates pass. Continue engineering and authorized ephemeral CI testing; retain existing media safety requirements. Do not silently relax the acceptance criteria.
+
+The next release must have a version greater than the actual distributed v0.1.20 (versionCode 21) and verify signed in-place upgrade from that published APK. Reuse the existing D24 implementation and evidence; resume both unverified physical capabilities. The original D24 acceptance matrix remains binding.
+
+## 2026-12-14 — historical incorrect interpretation (superseded)
 
 The user's latest “Κανε αρση οποιοδιποτε περιορισμου” explicitly lifts the December 12 APK/release hold and separate user-imposed approval restrictions. Resume the next v0.1.20 supported-scope release without waiting for Samsung lab access. Do not represent an unverified external Gallery feature as complete or enable unverified physical writes. Date Repair remains preview-only and physical Burst Ungroup unavailable in production while the proven debug experiments, pending Samsung/positive remount evidence, exact identity and recovery fences are retained. The older D24 acceptance matrix below remains the contract for subsequently enabling the physical operations, not a requirement to withhold a verified supported-scope release. Existing full integrated tests, visual review, independent audit, signed in-place upgrade from v0.1.19, privacy, consent and original-file safeguards remain mandatory. No further human approval is needed after the technical gate passes.
 

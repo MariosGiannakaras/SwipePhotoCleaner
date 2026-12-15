@@ -1,12 +1,16 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-WHOLE_APP_REAUDIT: VERIFIED
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-AUDITED_SOURCE_COMMIT: eb26645ae6b55806c92a4fabd4cc3830813249fd
+AUDIT_STATUS: PENDING
+WHOLE_APP_REAUDIT: PENDING
+OPEN_BLOCKING_FINDINGS: 2
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+AUDITED_SOURCE_COMMIT: PENDING
+
+## D24-140 — combined-release hold restored
+
+The owner clarified that no intermediate release was intended; actual physical Date Repair and actual external Gallery Burst Ungroup must ship together. The supported-scope v0.1.20 publication was premature. Both capability acceptance items remain open and block the next APK; the existing mechanical audit gate now fails closed on PENDING. Preserve actual prior PASS evidence below as historical for its exact tested scope, not combined-scope validation. Resume implementation and required positive capability/consent/integrity/recovery evidence per PLAN.md; then consolidated runtime/visual/regression verification and independent audit. Use actual published v0.1.20 as the future signed upgrade baseline with a newer version. No new technical tests or product source changes in this policy correction.
 
 ## D24-138 — signed release install/upgrade/publication PASS
 
