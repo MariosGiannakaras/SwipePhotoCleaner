@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-15 D24 checkpoint 141 — external Gallery evidence preparation; 4/12, Phase 1/4.** Reconciled exact prior Date/Burst native proof (#23/#24/#26/#27/#28) without duplicate runs. Real MediaStore stale-date correction and selected rename passed on opt-in emulator, same-boot read-only recovery passed; reboot/remount positive recovery and Samsung Gallery display remain unproved. New read-only Samsung SEF diagnostic (`tools/inspect-samsung-sef.py`) recognizes the bounded terminal SEFH/SEFT JPEG layout and known burst/UTC/motion markers, records original SHA-256 without outputting payloads or filenames, refuses malformed/unsupported observations. Actual local `python3 test-inspect-samsung-sef.py`: 6/6 PASS; exact tested Git blobs verified. A synthetic rename leaves byte hash and burst tag unchanged; this is a marker-preservation demonstration, not proof of actual Samsung grouping. No production code/permission changes, new CI or APK. Next: verify both external Gallery outcomes on authorized real Samsung disposable fixtures, and preserve strict remount recovery fence; no blind retry or bypass. Current environment has no adb, Gradle, device or Git DNS access. No user action required for completed preparation; real-device proof remains a release dependency.
+
 **ACTIVE — 2026-12-15 D24 checkpoint 140 — combined release hold restored; 4/12, Phase 1/4 (implementation/pre-CI).** v0.1.20 was published prematurely under an incorrect interpretation of the user instruction. Both physical Date Repair and external Gallery Burst Ungroup are required in one release. Prior supported-scope execution evidence remains historical; M05–M12 reopened for the combined scope. No further APK until both capabilities and all technical gates pass. Existing production fences remain. Next: resume both D24 capability acceptance paths using existing source and probe evidence, not an unrelated audit. No new CI, product source change or APK. No user action required at this checkpoint.
 
 ### Historical published release (not combined acceptance)
@@ -41,10 +43,11 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
-D24-140: resume both physical-feature acceptance paths together using PLAN.md and archived D24 probe evidence. M05 is the first unfinished counted validation milestone for the combined scope; implementation and positive capability proof precede consolidated validation. No intermediate release or ci-release advance.
+D24-141: existing native diagnostics reconciled; both positive external Gallery outcomes and positive remount evidence still needed. Use new read-only SEF characterization for selected disposable Samsung JPEG fixtures, preserve all production fences. M05 remains first unfinished counted validation milestone. No intermediate release or ci-release advance.
 
 ## Recent checkpoints
 
+- D24-141 — read-only Samsung trailer fixture diagnostic, six exact local tests passed; native proof reconciled; external and remount evidence pending.
 - D24-140 — corrected release policy after user clarification; reopened M05–M12 for combined scope; previous supported-scope completion is historical. No release deletion or source changes.
 - D24-139 — repository cleanup: verified all eight non-main refs have zero unique commits, no open PRs, no Actions artifacts and no generated build/APK/key/cache files in the complete 298-blob tracked tree. Five dedicated CI refs are intentionally retained. Three fully merged historical branches (`audit-verification`, `swipe-d18-refinement`, `video-ui-audit-2026-12-01`) are safe candidates for removal; GitHub connector cannot delete branch refs and direct git access failed DNS, so they remain. Updated stale README, compacted active handoff/audit and retired stale generated inventory into a reproducible pointer. Full original files remain at the pinned archive below. No source, workflow, tests, release assets or signing changes. No CI required. Verified checksum-manifest digest locally with printf | sha256sum (95 bytes, digest bf873f7af68f3dc44a9e3258174730cd354af18b6a8e7828abba196ceb1dee82).
 - D24-138 — verified signed release published and delivered, all four gates complete.
