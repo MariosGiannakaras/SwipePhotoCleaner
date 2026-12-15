@@ -863,6 +863,38 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             assertEquals(decisions, dao.decisionSnapshot())
             assertEquals(2, (uiJournalIds(db) - journalBefore).size)
         }
+        // A new Activity/ViewModel must reconstruct the actual dates from
+        // fresh provider rows, not a retained successful repair preview.
+        ActivityScenario.launch(MainActivity::class.java).use { relaunched ->
+            relaunched.onActivity { activity ->
+                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                assertNull(session.scan.result)
+                assertNull(session.refreshOutcome)
+                session.changeAlbums(scope, false)
+            }
+            findVisibleListNode(device, "homeList", By.res("homeDateRepair"), "Relaunch Date Repair").click()
+            uiTap(device, "dateRepairStart", "Scan dates")
+            uiNode(device, "dateRepairResults")
+            relaunched.onActivity { activity ->
+                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                val rows = requireNotNull(session.scan.result).rows
+                assertEquals(uris.toSet(), rows.map { it.photo.uri }.toSet())
+                assertEquals(uris.size, rows.size)
+                assertTrue(rows.all { it.photo.captureMs == target && it.effectiveMs == target &&
+                    it.status == DateMetadataStatus.READ &&
+                    it.assessment?.category == com.marios.swipephotocleaner.core.DateRepairCategory.UNCHANGED })
+                assertTrue(session.selected.isEmpty())
+                assertNull(session.approval())
+                assertNull(session.refreshOutcome)
+            }
+            val indexedDay = Instant.ofEpochMilli(target).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+            for (uri in uris) {
+                val day = findVisibleListNode(device, "dateRepairResults",
+                    By.res("dateRepairDisplayedDay:$uri"), "Actual repaired date for $uri")
+                assertEquals(indexedDay, day.text)
+            }
+            assertFalse(device.hasObject(By.res("dateRepairConfirmRefresh")))
+        }
         for (uri in uris) {
             val actual = requireNotNull(reader.snapshot(uri))
             val old = before.getValue(uri)
@@ -882,7 +914,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         assertTrue(terminals.all { it.stage == "VERIFIED" })
         assertFalse(MediaBatchRuntime.busy.value)
         uris.forEach { uri -> assertEquals(1, requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null)).getInt("deleted")) }
-        Log.i(TAG, "FOREIGN_DATE_MAIN_UI recreate_review=true denial_unchanged=true explicit_rescan=true selected_verified=2 peers_unchanged=2 journal_verified=2 recovery_gate=true unrelated_review_undo=true post_repair_rescan=true cross_route_retained=true")
+        Log.i(TAG, "FOREIGN_DATE_MAIN_UI recreate_review=true denial_unchanged=true explicit_rescan=true selected_verified=2 peers_unchanged=2 journal_verified=2 recovery_gate=true unrelated_review_undo=true post_repair_rescan=true cross_route_retained=true relaunch_actual_dates=true")
     }
 
     private suspend fun verifyBurstRepairMainActivity() {
@@ -1028,6 +1060,28 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertEquals(decisions, dao.decisionSnapshot())
                 assertEquals(1, (uiJournalIds(db) - journalBefore).size)
             }
+            // Fresh Activity/ViewModel and saved source scope: the ordinary
+            // deck must expose all three actual items as separate cards.
+            ActivityScenario.launch(MainActivity::class.java).use { relaunched ->
+                relaunched.onActivity { activity ->
+                    assertNull(ViewModelProvider(activity)[OrganizerViewModel::class.java].burstUngroupOutcome)
+                }
+                findVisibleListNode(device, "homeList", By.res("pairSort:$id"), "Relaunch Burst sorting").click()
+                requireNotNull(device.wait(Until.findObject(By.textStartsWith("3 remaining ·")), 30_000))
+                requireNotNull(device.wait(Until.findObject(By.desc("Local decisions").enabled(true)), 30_000)).click()
+                uiTap(device, "sortBrowseAlbum", "Browse album")
+                uiNode(device, "sortBrowseGrid")
+                requireNotNull(device.wait(Until.findObject(By.text("3 cards · Newest first")), 30_000))
+                for (uri in uris) {
+                    val name = if (uri == selected.uri) target else before.getValue(uri).name
+                    awaitNativeAction(device, "sortBrowseTile:$uri", name, enabled = true, stableForMs = 300)
+                }
+                assertFalse(device.hasObject(By.text("2 photos")))
+                uiTap(device, "sortBrowseTile:${selected.uri}", target)
+                requireNotNull(device.wait(Until.findObject(By.res("sortPhoto:${selected.uri}").enabled(true)), 30_000))
+                assertEquals(decisions, dao.decisionSnapshot())
+                assertEquals(1, (uiJournalIds(db) - journalBefore).size)
+            }
             for (uri in uris) {
                 val actual = requireNotNull(reader.read(uri))
                 val oldMetadata = metadata.getValue(uri)
@@ -1063,7 +1117,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             dao.deletePair(pair.copy(id = id))
             prefs.edit().remove("$mode:folders").commit()
         }
-        Log.i(TAG, "FOREIGN_BURST_MAIN_UI cancelled_review=true denial_unchanged=true explicit_reselection=true selected_verified=1 peers_unchanged=2 journal_verified=1 external_samsung=NOT_RUN recovery_gate=true compare_available=true post_rename_no_group=true")
+        Log.i(TAG, "FOREIGN_BURST_MAIN_UI cancelled_review=true denial_unchanged=true explicit_reselection=true selected_verified=1 peers_unchanged=2 journal_verified=1 external_samsung=NOT_RUN recovery_gate=true compare_available=true post_rename_no_group=true relaunch_separate_cards=3")
     }
 
     private fun uiJournalIds(db: AppDatabase): Set<String> =

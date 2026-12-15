@@ -14,7 +14,7 @@ for scenario, selected, verified, stop in [('subset', 1, 1, 'COMPLETE'), ('all',
     if scenario == 'all':
         BURST.extend([DENY + ' bridge=activity', 'FOREIGN_BURST_BATCH_DENIAL scenario=all unchanged=true no_journal=true replay_refused=true'])
     BURST.extend([ALLOW + ' bridge=activity', f'FOREIGN_BURST_BATCH_RESULT scenario={scenario} selected={selected} verified={verified} not_run={selected-verified} stop={stop} exact=true selected_grants_only=true replay_refused=true', f'FOREIGN_BURST_BATCH_REOPEN scenario={scenario} durable={verified} replay_refused=true', f'FOREIGN_BURST_BATCH_CLEANUP scenario={scenario} count=3'])
-BURST.append('FOREIGN_BURST_MAIN_UI cancelled_review=true denial_unchanged=true explicit_reselection=true selected_verified=1 peers_unchanged=2 journal_verified=1 external_samsung=NOT_RUN recovery_gate=true compare_available=true post_rename_no_group=true')
+BURST.append('FOREIGN_BURST_MAIN_UI cancelled_review=true denial_unchanged=true explicit_reselection=true selected_verified=1 peers_unchanged=2 journal_verified=1 external_samsung=NOT_RUN recovery_gate=true compare_available=true post_rename_no_group=true relaunch_separate_cards=3')
 BURST.append('FOREIGN_BURST_BATCH_PROBE subset=true all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN')
 DATE = ['FOREIGN_REPAIR_ACTIVITY_LIFECYCLE stopped_wait=true destruction_cancel=true late_result_isolated=true recreation_isolated=true']
 for scenario, verified, stop in [('all', 2, 'COMPLETE'), ('stop', 1, 'REVIEW_CHANGED')]:
@@ -22,7 +22,7 @@ for scenario, verified, stop in [('all', 2, 'COMPLETE'), ('stop', 1, 'REVIEW_CHA
     if scenario == 'all':
         DATE.extend([DENY + ' bridge=activity', 'FOREIGN_DATE_BATCH_DENIAL scenario=all unchanged=true no_journal=true replay_refused=true'])
     DATE.extend([ALLOW + ' bridge=activity', f'FOREIGN_DATE_BATCH_RESULT scenario={scenario} selected=2 verified={verified} not_run={2-verified} stop={stop} exact=true selected_grants_only=true replay_refused=true', f'FOREIGN_DATE_BATCH_REOPEN scenario={scenario} durable={verified} replay_refused=true', f'FOREIGN_DATE_BATCH_CLEANUP scenario={scenario} count=4'])
-DATE.extend(['FOREIGN_DATE_MAIN_UI recreate_review=true denial_unchanged=true explicit_rescan=true selected_verified=2 peers_unchanged=2 journal_verified=2 recovery_gate=true unrelated_review_undo=true post_repair_rescan=true cross_route_retained=true', 'FOREIGN_DATE_BATCH_PROBE all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN'])
+DATE.extend(['FOREIGN_DATE_MAIN_UI recreate_review=true denial_unchanged=true explicit_rescan=true selected_verified=2 peers_unchanged=2 journal_verified=2 recovery_gate=true unrelated_review_undo=true post_repair_rescan=true cross_route_retained=true relaunch_actual_dates=true', 'FOREIGN_DATE_BATCH_PROBE all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN'])
 START = [DENY, 'FOREIGN_RECOVERY_DENIAL unchanged=true no_journal=true', ALLOW, 'FOREIGN_KILL_READY stage=REINDEX_INTENT writes=1 exact=true pid=123']
 RESUME = ['FOREIGN_KILL_FENCED old_pid=123 new_pid=456 stage=REINDEX_INTENT exact=true grants_absent=true journal_retained=true replay_refused=true', 'FOREIGN_KILL_PROBE safety_fence=true recovery_verified=false external_samsung=NOT_RUN']
 ADB = r'''#!/usr/bin/env bash
@@ -119,14 +119,17 @@ def main():
             date(f'{kind}-{i}', modified)
     date('reordered', list(reversed(DATE)))
     date('legacy-consent', [line.replace(' bridge=activity', '') for line in DATE])
-    date('legacy-main-ui', [line.replace(' recovery_gate=true unrelated_review_undo=true post_repair_rescan=true cross_route_retained=true', '') for line in DATE])
+    date('legacy-main-ui', [line.replace(' recovery_gate=true unrelated_review_undo=true post_repair_rescan=true cross_route_retained=true relaunch_actual_dates=true', '') for line in DATE])
+    date('missing-relaunch', [line.replace(' relaunch_actual_dates=true', '') for line in DATE])
     for fault in ['extra-status', 'test-exit']:
         date(fault, fault=fault)
     for i, line in enumerate(BURST):
         for kind, modified in [('missing', BURST[:i]+BURST[i+1:]), ('duplicate', BURST[:i]+[line]+BURST[i:]), ('wrong', BURST[:i]+[line+' wrong=true']+BURST[i+1:])]:
             batch(f'{kind}-{i}', modified)
     batch('reordered', list(reversed(BURST)))
-    batch('legacy-main-ui', [line.replace(' recovery_gate=true compare_available=true post_rename_no_group=true', '') for line in BURST])
+    batch('legacy-main-ui', [line.replace(' recovery_gate=true compare_available=true post_rename_no_group=true relaunch_separate_cards=3', '') for line in BURST])
+    batch('missing-relaunch', [line.replace(' relaunch_separate_cards=3', '') for line in BURST])
+    batch('wrong-relaunch-count', [line.replace(' relaunch_separate_cards=3', ' relaunch_separate_cards=2') for line in BURST])
     for fault in ['extra-status', 'test-exit']:
         batch(fault, fault=fault)
         kill(fault, fault=fault, resumes=True)
