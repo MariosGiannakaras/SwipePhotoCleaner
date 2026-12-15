@@ -189,6 +189,12 @@ object SortCursor {
     /** Persistent end marker: no older unreviewed photo exists at this cursor. */
     val END = SortKey(Long.MIN_VALUE, Long.MIN_VALUE)
 
+    /** On reopening a finished ordinary session, eligibility rather than a
+     * historical terminal marker controls the available unclassified media.
+     * Preserve actual in-progress anchors and isolated group progress. */
+    fun reopenedAnchor(anchor: SortKey?, ordinary: Boolean): SortKey? =
+        if (ordinary && anchor == END) null else anchor
+
     fun nextIndex(ordered: List<SortKey>, anchor: SortKey?): Int {
         if (ordered.isEmpty() || anchor == null) return 0
         // Legacy cursors deliberately resume at the first tied row.

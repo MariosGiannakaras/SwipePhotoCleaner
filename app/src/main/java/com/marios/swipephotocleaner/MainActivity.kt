@@ -857,7 +857,13 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 pairs, pending, photos,
                                 onCreate = { enterEditor(-1L) },
                                 onEdit = ::enterEditor,
-                                onSort = { pairId = it ?: -1; navigateTo("sort") },
+                                onSort = {
+                                    pairId = it ?: -1
+                                    // Home's debounce may be detached before new media is
+                                    // published. Refresh on entry through the existing fence.
+                                    renewPermissionRevision()
+                                    navigateTo("sort")
+                                },
                                 onReview = ::openReview,
                                 onReviewAll = { openHomePending("all") },
                                 onReviewMoves = { openHomePending("folder") },

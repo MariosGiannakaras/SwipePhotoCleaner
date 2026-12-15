@@ -111,6 +111,11 @@ class FolderRulesTest {
         val ordered = listOf(SortKey(300, 3), SortKey(200, 2))
         assertEquals(2, SortCursor.nextIndex(ordered, SortCursor.END))
         assertEquals(0, SortCursor.nextIndex(ordered, null))
+        val newMedia = listOf(SortKey(400, 4), ordered[0])
+        assertEquals(0, SortCursor.nextIndex(newMedia, SortCursor.reopenedAnchor(SortCursor.END, ordinary = true)))
+        assertEquals(0, SortCursor.nextIndex(emptyList(), SortCursor.reopenedAnchor(SortCursor.END, ordinary = true)))
+        assertEquals(newMedia.size, SortCursor.nextIndex(newMedia, SortCursor.reopenedAnchor(SortCursor.END, ordinary = false)))
+        assertEquals(1, SortCursor.nextIndex(newMedia, SortCursor.reopenedAnchor(ordered[0], ordinary = true)))
         // After the final decision was queued, existing older photos must not reappear.
         assertEquals(1, SortCursor.nextIndex(listOf(ordered[0]), ordered[1]))
     }

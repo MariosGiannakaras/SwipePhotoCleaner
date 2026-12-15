@@ -22,6 +22,10 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Swipe
@@ -1178,7 +1182,7 @@ internal fun SortDeckScreen(
         cursorFailed = false
         if (!scopeReady) return@LaunchedEffect
         viewModel.progress(modeKey).fold(
-            onSuccess = { anchor = it; cursorLoaded = true },
+            onSuccess = { anchor = SortCursor.reopenedAnchor(it, ordinary = activeGroup == null); cursorLoaded = true },
             onFailure = { cursorFailed = true }
         )
     }
@@ -1534,8 +1538,15 @@ internal fun SortDeckScreen(
                 }
                 DropdownMenu(expanded = showDates, onDismissRequest = { showDates = false }) {
                     SortRange.entries.forEach { range ->
+                        if (range == SortRange.THIS_MONTH || range == SortRange.CUSTOM) HorizontalDivider()
                         CompactMenuItem(text = { Text(range.label) },
-                            leadingIcon = { CompactMenuCheck(range == scope.range) },
+                            leadingIcon = { CompactMenuIcon(when (range) {
+                                SortRange.ALL -> Icons.Default.Collections
+                                SortRange.WEEK, SortRange.MONTH, SortRange.YEAR -> Icons.Default.AccessTime
+                                SortRange.THIS_MONTH, SortRange.THIS_YEAR, SortRange.CUSTOM -> Icons.Default.DateRange
+                                SortRange.SINCE_LAST -> Icons.Default.History
+                            }) },
+                            trailingIcon = { CompactMenuCheck(range == scope.range) },
                             onClick = {
                                 showDates = false
                                 when (range) {
@@ -1575,7 +1586,12 @@ internal fun SortDeckScreen(
                 DropdownMenu(expanded = showTypes, onDismissRequest = { showTypes = false }) {
                     MediaTypeFilter.entries.forEach { type ->
                         CompactMenuItem(text = { Text(type.label) },
-                            leadingIcon = { CompactMenuCheck(type == scope.mediaType) },
+                            leadingIcon = { CompactMenuIcon(when (type) {
+                                MediaTypeFilter.ALL -> Icons.Default.Collections
+                                MediaTypeFilter.PHOTOS -> Icons.Default.Photo
+                                MediaTypeFilter.VIDEOS -> Icons.Default.Videocam
+                            }) },
+                            trailingIcon = { CompactMenuCheck(type == scope.mediaType) },
                             onClick = { showTypes = false; setScope(scope.copy(mediaType = type)) })
                     }
                 }
@@ -1806,10 +1822,16 @@ internal fun SortDeckScreen(
                     when {
                         showOrder -> {
                             SortOrder.entries.forEach { order ->
+                                if (order == SortOrder.LARGEST) HorizontalDivider()
                                 CompactMenuItem(text = { Text(order.label) },
-                                    leadingIcon = { CompactMenuCheck(scope.order == order) },
+                                    leadingIcon = { CompactMenuIcon(when (order) {
+                                        SortOrder.NEWEST, SortOrder.LARGEST -> Icons.Default.ArrowDownward
+                                        SortOrder.OLDEST, SortOrder.SMALLEST -> Icons.Default.ArrowUpward
+                                    }) },
+                                    trailingIcon = { CompactMenuCheck(scope.order == order) },
                                     onClick = { showOrder = false; setScope(scope.copy(order = order)) })
                             }
+                            HorizontalDivider()
                             CompactMenuItem(text = { Text("Back") }, leadingIcon = { CompactMenuIcon(Icons.AutoMirrored.Filled.ArrowBack) }, onClick = { showOrder = false; showDecisionMenu = true })
                         }
                         showRevisitMenu -> {
