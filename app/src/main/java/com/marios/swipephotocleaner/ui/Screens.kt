@@ -1400,6 +1400,7 @@ internal fun SortDeckScreen(
         anchor = nextCursor
         viewModel.saveProgress(modeKey, item, permissionRevision, scope.order, atEnd) { saved ->
             if (!saved) anchor = previousAnchor
+            else if (atEnd) onPreserveTerminal(modeKey)
             localCommitting = false
             onSaved(saved)
         }

@@ -5914,6 +5914,10 @@ class MediaStoreDeviceTest {
                 while (dao.progressFor(scopedKey)?.anchorId != Long.MIN_VALUE &&
                     SystemClock.uptimeMillis() < endDeadline) SystemClock.sleep(150)
                 assertEquals(Long.MIN_VALUE, dao.progressFor(scopedKey)?.anchorId ?: 0L)
+                // Activity recreation is still the same Sort visit, not a fresh Home entry.
+                scenario.recreate()
+                awaitText("End of session · 2 unclassified")
+                assertEquals(Long.MIN_VALUE, dao.progressFor(scopedKey)?.anchorId ?: 0L)
                 val late = create("scope_late_$token.jpg", path, Color.CYAN)
                 val lateHash = hash(late)
                 val lateMetadata = metadata(late)
