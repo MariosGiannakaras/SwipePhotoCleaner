@@ -24,7 +24,8 @@ class AuditGateTest(unittest.TestCase):
         self.pass_text = "\n".join((
             "AUDIT_STATUS: PASS", "WHOLE_APP_REAUDIT: VERIFIED", "OPEN_BLOCKING_FINDINGS: 0",
             "RUNTIME_EVIDENCE: VERIFIED", "VISUAL_EVIDENCE: VERIFIED",
-            "REGRESSION_EVIDENCE: VERIFIED", "AUDITED_SOURCE_COMMIT: " + self.source,
+            "REGRESSION_EVIDENCE: VERIFIED", "DATE_REPAIR_ACCEPTANCE: VERIFIED",
+            "BURST_UNGROUP_ACCEPTANCE: VERIFIED", "AUDITED_SOURCE_COMMIT: " + self.source,
         )) + "\n"
 
     def git(self, *args):
@@ -88,6 +89,19 @@ class AuditGateTest(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.result(text, 1)
+
+    def test_both_physical_features_are_mandatory(self):
+        for key in ("DATE_REPAIR_ACCEPTANCE", "BURST_UNGROUP_ACCEPTANCE"):
+            verified = key + ": VERIFIED\n"
+            pending = key + ": PENDING\n"
+            for text in (self.pass_text.replace(verified, ""),
+                         self.pass_text.replace(verified, pending),
+                         self.pass_text + verified,
+                         self.pass_text + pending):
+                with self.subTest(key=key, text=text):
+                    self.result(text, 1)
+        self.result(self.pass_text.replace("DATE_REPAIR_ACCEPTANCE: VERIFIED\n", "")
+                    .replace("BURST_UNGROUP_ACCEPTANCE: VERIFIED\n", ""), 1)
 
     def test_changed_input_or_missing_source_never_passes(self):
         self.result(self.pass_text.replace(self.source, "0" * 40), 1)

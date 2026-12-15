@@ -6,7 +6,13 @@ OPEN_BLOCKING_FINDINGS: 2
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
+DATE_REPAIR_ACCEPTANCE: PENDING
+BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D24-142 — enforce the combined release requirement mechanically
+
+The existing packaging gate now requires unique VERIFIED directives for each physical capability in addition to the prior seven technical/source directives. Neither missing, pending, duplicate, conflicting nor single-feature sign-off can authorize packaging; the two new directives remain PENDING until actual positive native/external Gallery evidence, integrity, recovery and agreed D24 acceptance pass. No earlier release or evidence is invalidated as history. Actual local `bash -n check-audit-gate.sh` and `python3 test-audit-gate.py -v` on disposable Git repositories: 6/6 test methods PASS, including nine explicit missing/pending/duplicate/conflicting capability negatives and prior exact-current-main/source checks. Exact local tested blobs match GitHub `844425e3f628c86b3ce914038c49460a9334caea` and `72bbbdabadda7998db513322805315cdedfa97f6`. No production code, permission, signing, release workflow or CI branch changes, no APK. No physical feature activation. Both blockers and milestone state remain unchanged.
 
 ## D24-141 — reconcile existing native capability evidence and prepare Samsung trailer characterization
 

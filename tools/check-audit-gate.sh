@@ -19,6 +19,10 @@ require_exact "OPEN_BLOCKING_FINDINGS: 0"
 require_exact "RUNTIME_EVIDENCE: VERIFIED"
 require_exact "VISUAL_EVIDENCE: VERIFIED"
 require_exact "REGRESSION_EVIDENCE: VERIFIED"
+# Both physical capabilities must be accepted together; a supported-scope
+# audit alone cannot authorize an intermediate release.
+require_exact "DATE_REPAIR_ACCEPTANCE: VERIFIED"
+require_exact "BURST_UNGROUP_ACCEPTANCE: VERIFIED"
 
 refs="$(sed -nE 's/^AUDITED_SOURCE_COMMIT: ([0-9a-f]{40})$/\1/p' "$report")"
 [[ "$refs" =~ ^[0-9a-f]{40}$ ]] || fail "Specify one full 40-character AUDITED_SOURCE_COMMIT."
