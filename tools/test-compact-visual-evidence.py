@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Synthetic host tests; these are not Android UI evidence."""
+import ast
 import base64
 import contextlib
 import io
@@ -14,6 +15,15 @@ import unittest
 
 from PIL import Image, ImageDraw, ImageFont
 from compact_visual_evidence import encode_frame, emit_compact
+from connected_test_plan import screen_shard
+
+
+def expected_capture_count(lane):
+    node = ast.parse(Path(__file__).with_name("log-m07-device-screens.py").read_text(encoding="utf-8"))
+    screens = next(ast.literal_eval(item.value) for item in node.body
+                   if isinstance(item, ast.Assign) and
+                   any(isinstance(t, ast.Name) and t.id == "SCREEN_IDS" for t in item.targets))
+    return len(screen_shard(screens, lane))
 
 
 def png(frame):
@@ -119,7 +129,7 @@ class CompactVisualTest(unittest.TestCase):
             with patch.object(sys, "argv", args), contextlib.redirect_stdout(io.StringIO()) as output:
                 runpy.run_path(str(script), run_name="__main__")
                 evidence = output.getvalue()
-        self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/68", evidence)
+        self.assertIn(f"M07_PARTIAL_CAPTURE_COUNT=0/{expected_capture_count('connected-extra')}", evidence)
         for name in names:
             label = name.upper().replace("-", "_")
             self.assertIn(f"M07_DIAGNOSTIC_{label}_WEBP_BASE64_END", evidence)
@@ -140,7 +150,7 @@ class CompactVisualTest(unittest.TestCase):
                 evidence = output.getvalue()
             self.assertIn("M07_PARTIAL_CAPTURE_MISSING=background-operation-result", evidence)
             self.assertIn("M07_PARTIAL_CAPTURE_MISSING=review-other-batch-progress", evidence)
-            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/104", evidence)
+            self.assertIn(f"M07_PARTIAL_CAPTURE_COUNT=0/{expected_capture_count('connected')}", evidence)
             for name in ("BACKGROUND_OPERATION_RESULT", "APPEARANCE_NAVIGATION", "REVIEW_EXECUTE", "VIDEO_FRAME", "HOME_COVER", "SORT_HELD_CHOICE", "EDITOR_SINGLE"):
                 self.assertIn(f"M07_DIAGNOSTIC_{name}_WEBP_BASE64_END", evidence)
                 self.assertNotIn(f"M07_{name}_WEBP_BASE64_END", evidence)
@@ -162,7 +172,7 @@ class CompactVisualTest(unittest.TestCase):
                 runpy.run_path(str(script), run_name="__main__")
                 evidence = output.getvalue()
             self.assertIn("M07_PARTIAL_CAPTURE_MISSING=folder-picker-editor", evidence)
-            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/68", evidence)
+            self.assertIn(f"M07_PARTIAL_CAPTURE_COUNT=0/{expected_capture_count('connected-extra')}", evidence)
             for name in ("PAIR_EDITOR_NAVIGATION", "PAIR_EDITOR_FIELDS", "REVIEW_SELECT_ALL", "REVIEW_EXECUTE", "SIMILARITY_ZOOM_A", "SIMILARITY_ZOOM_B", "SIMILARITY_IDENTITY", "COMPARISON_CONFIRM", "REVIEW_CHECKED_TILES", "GALLERY_COMPARE_SPLIT"):
                 self.assertIn(f"M07_DIAGNOSTIC_{name}_WEBP_BASE64_END", evidence)
                 self.assertNotIn(f"M07_{name}_WEBP_BASE64_END", evidence)

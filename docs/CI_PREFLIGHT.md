@@ -1,0 +1,57 @@
+# Pre-CI review and failure prevention
+
+Reusable, stack-neutral playbook. Apply before a CI-triggering push, PR, workflow dispatch or deliberate retry in any repository. Follow that repository's own instructions, acceptance criteria and release restrictions. This is a decision gate before CI, not a replacement for CI.
+
+## Required process
+
+1. Identify exact candidate SHA, target branch, changed paths, dependencies, applicable instructions and intended validation scope. Inspect Git state, open work, prior failed stages and active runs. Avoid accidental dispatch, overlapping duplicate runs and routine CI after individual fixes.
+2. Run cheap source, configuration, contract and fixture checks first; then the narrow affected tests. Before the final batch, run applicable full local checks with the pinned toolchain when available. Resolve all related deterministic failures together.
+3. Record commands, source, environment, outcomes and remaining evidence in existing status/audit files. Distinguish PASS, FAIL, NOT_RUN and N/A with reasons. Static inspection is not compilation or execution. Missing mandatory results are not success.
+4. Diagnose the first causal failure from actual logs before editing. Distinguish a product/test/configuration failure, upstream dependency or runner failure, intentional cancellation, and cascading failures. Add or update a regression for the verified failure family. A later successful run alone does not establish a prior failure's cause.
+5. Retry an unchanged SHA only for a documented infrastructure failure when permitted; changed source requires new exact-source evidence. Never blindly retry failed product assertions or media writes. Update this guide for new transferable lessons. No checklist guarantees absence of defects.
+
+## Checklist
+
+| Area | Verify before dispatch |
+|---|---|
+| Git and workflows | Exact revision, intended trigger, branch protection, required checks, reusable inputs, matrix/needs dependencies, concurrency, files and paths. Preserve unrelated work. Validate workflow/shell syntax and action/runtime compatibility. |
+| Toolchain and dependencies | Match pinned compiler, Java/Gradle/SDK, Node/package manager, Rust, Python and target OS. Frozen install and lockfile consistency. Resolve exact build plugins and runtime dependencies. Check type and ABI compatibility, advisory/security audit, and platform-specific targets. |
+| Compilation and tests | Run exact lint/format/typecheck/build/test flags, including warnings-as-errors and all test sources. Compile tests, not only app sources. Split oversized generated JVM methods without losing assertions or identities. |
+| Inventories and fixtures | Consistent unique method/frame identities, counts, shards and release versions across runner, verifier, mocks and summary. Check positive AND negative fixtures when permission, manifest, schema, version, API or protocol changes. Preserve historical baseline contracts separately. |
+| Native/UI and async | Stable visible action identity, fixture prerequisites, actual input/result, coherent observed state, concurrent operations, stale callbacks, permissions, cancellation, lifecycle, restart, recovery and adjacent user journeys. No arbitrary sleeps or weakened assertions to hide defects. Rendered UI/UX and native tests remain required. |
+| Security and release | Least privilege, required token scopes, fork/Dependabot constraints, secret availability by name only, signed immutable baseline, manifest, migration, upgrade and data integrity. Never bypass audit, signing, privacy or security gates. |
+| External services | Verify exact dependency/endpoint/version/schema. Separate HTTP 404/410, authentication, rate limiting, 5xx, DNS and timeouts. Retry only bounded documented idempotent transient failures; do not loop permanent failures. Scheduled freshness checks must distinguish human-review signals and confirmed defects. |
+| Resources and evidence | Runner availability, disk, memory, CPU, artifact storage, service readiness, evidence transport and job/step budgets against measured comparable successful runs. Bounded subprocesses and stage markers. Do not equate long finite work with a hang. Require actual output identities/hashes; use sanitized bounded logs when artifacts unavailable. |
+| Decision | All known deterministic errors fixed, exact source and applicable local results recorded, remaining CI-only steps justified, no redundant active run. Retain every mandatory compile, native, security, visual and release gate. |
+
+## Lessons from observed CI history
+
+2026-12-15 initial review: latest up to 30 workflow runs for each of 13 accessible non-archived account repositories. Ten had Actions history (300 run summaries); three had none. Selected failure logs were inspected across Android, web, Windows, Python/security, research and scheduled documentation projects. This is a bounded sample, not a complete historical audit. Private repositories are summarized anonymously; no private paths, identifiers, logs or credentials are published. Older logs returning HTTP 410 were unavailable, so their causes are not asserted.
+
+| Verified failure family | Prevention |
+|---|---|
+| SwipePhotoCleaner signing mock omitted the candidate's new owner-metadata permission (#49537828422). | Update current and historical manifest fixtures independently, exercise full positive/negative mock signing chain. |
+| SwipePhotoCleaner JVM MethodTooLargeException in a suspend test (#49540492320). | Compile all test classes with pinned toolchain; split helpers while preserving exact assertion order and method identities. Counting annotations is not compilation. |
+| SwipePhotoCleaner compact visual assertion still expected 89 frames after primary shard grew to 104 (#49540492320). | Derive diagnostic denominator from authoritative shard; retain an independent strict inventory test. Run visual host regressions before expensive emulators. |
+| SwipePhotoCleaner exact Compose plugin resolution failed only on viewport runner (#49540492320); previous Burst refusal did not reproduce. | Inspect first error and compare exact inputs/runner. Do not change pinned versions or relax safety without evidence; retain exact refusal diagnostics. |
+| SwipePhotoCleaner viewport: 48 matched scenarios, 96 native captures; comparable successful run took about 94 minutes (#49384717101). | Use measured stage duration and progress, not an arbitrary global threshold. Bound long processes without cutting required matrix coverage. |
+| MyFinHub Android: one failed dynamic provider picker among 283 device tests (#49459671606). | Run relevant native test with real fixture and visible state, then shard; don't label a failure flaky without proof. |
+| MyFinHub: dependency update caused TypeScript TS2769 in a test included by Node configuration, also blocking frontend packaging (#49376383547). | Frozen install, typecheck all configured projects including tests, build frontend before costly packaging/E2E. |
+| Narro: Windows Clippy warnings-as-errors failed on Rust raster helper (#49538742039); Preferences mutation-gating contract failed during saves (#49109795212). | Exact Clippy flags on affected targets/features and fast frontend async state contract tests before packaging. |
+| Other sampled projects: vulnerable Python packages, artifact quota exhaustion, missing required material-change state record, insufficient code-scanning integration permission, persistent external metadata HTTP 404 after retries, broken official links and freshness review signals. | Review advisory/lock changes, check capacity before uploads, update required state alongside material changes, verify least-privilege token scopes, classify permanent external errors and human-review signals, avoid repeated unchanged failing schedules. |
+
+## SwipePhotoCleaner local entry point
+
+Run on a complete, committed checkout with the workflow-pinned Python/Pillow, Bash and Git:
+
+    python3 tools/preflight-ci.py --host-only
+
+For the final deliberate validation batch with the matching Java, Gradle and Android SDK environment:
+
+    python3 tools/preflight-ci.py --full
+
+Host mode checks source inventories, syntax, existing SDK, report, signing, upgrade, visual, motion, provider, consent and recovery host tests. Full mode additionally invokes the existing pinned provisioning, compile/lint/merged manifest, compiled method and JVM-report checks, without packaging or installing APKs. No emulator, workflow dispatch, signing or release. Host-only leaves compilation and JVM execution NOT_RUN; both modes leave actual native behavior and visual review NOT_RUN. Full mode may fetch normal pinned dependencies.
+
+Use the narrow affected tests during edits, then run one consolidated preflight before dispatch. If the session has only a connector and no usable local checkout/toolchain, inspect feasible source contracts and document what was NOT_RUN and why. Use only the smallest authorized CI needed for the missing evidence, after all feasible checks and deterministic fixes. Never present a source review as test execution. Do not waive integrated lanes, independent UI/UX audit or release policy.
+
+For other stacks reuse existing commands, e.g. frozen package install + all TypeScript projects + tests + production build; Rust fmt/Clippy/test with exact target/flags; Python lock/security/type/test checks. Do not copy Android-only tooling into unrelated repositories.
