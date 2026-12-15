@@ -70,7 +70,7 @@ jobs:
       - name: Validate merged release manifest before packaging
         run: |
           set -euo pipefail
-          gradle :app:processReleaseManifestForPackage --no-daemon --stacktrace
+          gradle :app:processReleaseManifestForPackage --no-daemon --console=plain --info --stacktrace
           python3 tools/verify-release-manifest.py --merged-dir app/build/intermediates --code 21 --version 0.1.20 --merger-report app/build/outputs/logs/manifest-merger-release-report.txt
       - name: Provision security-pinned protobuf runtime (bounded transient download retry)
         run: bash tools/prepare-protobuf.sh
