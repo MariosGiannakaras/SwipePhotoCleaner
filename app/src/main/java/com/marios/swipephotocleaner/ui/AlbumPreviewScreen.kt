@@ -7,6 +7,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.semantics.contentDescription
@@ -113,7 +118,15 @@ fun AlbumPreviewScreen(
                             DropdownMenu(menu, onDismissRequest = { menu = false }) {
                                 listOf("keep" to "Keep", "trash" to "Queue trash", "folder" to "Change folder",
                                     "remove" to "Undo decision").filter { (key, _) -> key != "trash" || currentRow.target != "trash" }.forEach { (key, label) ->
-                                    CompactMenuItem(text = { Text(label) }, modifier = Modifier.testTag("previewDecision:$key").semantics { testTagsAsResourceId = true }, enabled = galleryReady && !busy && !pager.isScrollInProgress,
+                                    if (key == "remove") HorizontalDivider()
+                                    CompactMenuItem(text = { Text(label) },
+                                        leadingIcon = { CompactMenuIcon(when (key) {
+                                            "keep" -> Icons.Default.Check
+                                            "trash" -> Icons.Default.Delete
+                                            "folder" -> Icons.Default.Folder
+                                            else -> Icons.AutoMirrored.Filled.Undo
+                                        }) },
+                                        modifier = Modifier.testTag("previewDecision:$key").semantics { testTagsAsResourceId = true }, enabled = galleryReady && !busy && !pager.isScrollInProgress,
                                         onClick = {
                                             menu = false
                                             latestOnPageChanged(currentRow.photoUri, pager.currentPage)

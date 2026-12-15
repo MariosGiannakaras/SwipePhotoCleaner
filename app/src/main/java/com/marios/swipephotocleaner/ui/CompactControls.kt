@@ -7,6 +7,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.History
+import com.marios.swipephotocleaner.core.SortRange
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -67,3 +72,13 @@ internal fun CompactScanAction(label: String, icon: ImageVector, onClick: () -> 
         Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
+
+/** Same date categories in Sort and standalone Compare. */
+internal fun dateRangeMenuIcon(range: SortRange): ImageVector = when (range) {
+    SortRange.ALL -> Icons.Default.Collections
+    SortRange.WEEK, SortRange.MONTH, SortRange.YEAR -> Icons.Default.AccessTime
+    SortRange.THIS_MONTH, SortRange.THIS_YEAR, SortRange.CUSTOM -> Icons.Default.DateRange
+    SortRange.SINCE_LAST -> Icons.Default.History
+}
+internal fun startsDateMenuSection(range: SortRange): Boolean =
+    range == SortRange.THIS_MONTH || range == SortRange.CUSTOM

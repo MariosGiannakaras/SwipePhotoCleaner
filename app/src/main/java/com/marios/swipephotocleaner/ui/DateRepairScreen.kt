@@ -10,6 +10,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -190,8 +198,15 @@ internal fun DateRepairScreen(
                     }
                     DropdownMenu(dateMenu, onDismissRequest = { dateMenu = false }) {
                         DateScopeChoice.entries.forEach { option ->
+                            if (option == DateScopeChoice.FROM) HorizontalDivider()
                             CompactMenuItem(text = { Text(option.label) },
-                                leadingIcon = { CompactMenuCheck(option == currentChoice) }, onClick = {
+                                leadingIcon = { CompactMenuIcon(when (option) {
+                                    DateScopeChoice.ALL -> Icons.Default.Collections
+                                    DateScopeChoice.FROM -> Icons.AutoMirrored.Filled.ArrowForward
+                                    DateScopeChoice.TO -> Icons.AutoMirrored.Filled.ArrowBack
+                                    DateScopeChoice.RANGE -> Icons.Default.DateRange
+                                }) },
+                                trailingIcon = { CompactMenuCheck(option == currentChoice) }, onClick = {
                                 dateMenu = false
                                 if (option == DateScopeChoice.ALL) session.changeDates(DateRepairScope())
                                 else chooseDate = option
@@ -327,10 +342,19 @@ internal fun DateRepairScreen(
                             modifier = Modifier.testTag("dateRepairCategory"))
                         DropdownMenu(categoryMenu, onDismissRequest = { categoryMenu = false },
                             modifier = Modifier.semantics { testTagsAsResourceId = true }) {
-                            DateRows.entries.filter { it == DateRows.ALL || (counts[it] ?: 0) > 0 }.forEach { option ->
+                            DateRows.entries.filter { it == DateRows.ALL || (counts[it] ?: 0) > 0 }.forEachIndexed { index, option ->
+                                if (index == 1) HorizontalDivider()
                                 CompactMenuItem(text = { Text(categoryLabel(option)) },
                                     modifier = Modifier.testTag("dateRepairCategory:${option.name}"),
-                                    leadingIcon = { CompactMenuCheck(category == option) },
+                                    leadingIcon = { CompactMenuIcon(when (option) {
+                                        DateRows.ALL -> Icons.Default.Collections
+                                        DateRows.SUGGESTED -> Icons.Default.Edit
+                                        DateRows.REVIEW -> Icons.Default.Warning
+                                        DateRows.IGNORED -> Icons.Default.RemoveCircleOutline
+                                        DateRows.UNCHANGED -> Icons.Default.Check
+                                        DateRows.UNREAD -> Icons.Default.HelpOutline
+                                    }) },
+                                    trailingIcon = { CompactMenuCheck(category == option) },
                                     onClick = { category = option; categoryMenu = false })
                             }
                         }

@@ -337,8 +337,10 @@ internal fun SimilarityComparison(
                 }
                 DropdownMenu(showInfoMenu, onDismissRequest = { showInfoMenu = false }) {
                     CompactMenuItem(text = { Text("A info") },
+                        leadingIcon = { CompactMenuIcon(Icons.Default.Info) },
                         onClick = { showInfoMenu = false; infoPhoto = current })
                     CompactMenuItem(text = { Text("B info") },
+                        leadingIcon = { CompactMenuIcon(Icons.Default.Info) },
                         onClick = { showInfoMenu = false; infoPhoto = reference })
                 }
             }

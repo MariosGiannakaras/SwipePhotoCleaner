@@ -1537,7 +1537,8 @@ internal fun SortDeckScreen(
                                 if (path != null) Text(path, style = MaterialTheme.typography.bodySmall,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
-                        }, onClick = { showQueues = false; onReview(path, pendingTrash) })
+                        }, leadingIcon = { CompactMenuIcon(if (path == null) Icons.Default.Delete else Icons.Default.Folder) },
+                            onClick = { showQueues = false; onReview(path, pendingTrash) })
                     }
                 }
             }
@@ -1557,14 +1558,9 @@ internal fun SortDeckScreen(
                 }
                 DropdownMenu(expanded = showDates, onDismissRequest = { showDates = false }) {
                     SortRange.entries.forEach { range ->
-                        if (range == SortRange.THIS_MONTH || range == SortRange.CUSTOM) HorizontalDivider()
+                        if (startsDateMenuSection(range)) HorizontalDivider()
                         CompactMenuItem(text = { Text(range.label) },
-                            leadingIcon = { CompactMenuIcon(when (range) {
-                                SortRange.ALL -> Icons.Default.Collections
-                                SortRange.WEEK, SortRange.MONTH, SortRange.YEAR -> Icons.Default.AccessTime
-                                SortRange.THIS_MONTH, SortRange.THIS_YEAR, SortRange.CUSTOM -> Icons.Default.DateRange
-                                SortRange.SINCE_LAST -> Icons.Default.History
-                            }) },
+                            leadingIcon = { CompactMenuIcon(dateRangeMenuIcon(range)) },
                             trailingIcon = { CompactMenuCheck(range == scope.range) },
                             onClick = {
                                 showDates = false
@@ -1863,6 +1859,7 @@ internal fun SortDeckScreen(
                             CompactMenuItem(text = { Text("Processed") }, leadingIcon = { CompactMenuIcon(Icons.Default.Checklist) }, onClick = {
                                 showRevisitMenu = false; showProcessed = true
                             })
+                            HorizontalDivider()
                             CompactMenuItem(text = { Text("Back") }, leadingIcon = { CompactMenuIcon(Icons.AutoMirrored.Filled.ArrowBack) }, onClick = {
                                 showRevisitMenu = false; showDecisionMenu = true
                             })
@@ -1877,6 +1874,7 @@ internal fun SortDeckScreen(
                             CompactMenuItem(text = { Text("Sort order · ${scope.order.label}") },
                                 leadingIcon = { CompactMenuIcon(Icons.Default.FilterList) },
                                 onClick = { showDecisionMenu = false; showOrder = true })
+                            HorizontalDivider()
                             CompactMenuItem(text = { Text(if (currentBurst.size > 1) "Defer individually in burst review" else "Decide later") },
                                 leadingIcon = { CompactMenuIcon(Icons.Default.AccessTime) },
                                 enabled = current != null && scopeGalleryReady && currentBurst.size <= 1,
@@ -2482,6 +2480,7 @@ fun ReviewScreen(
                                 modifier = Modifier.testTag("reviewKeepDecision").semantics { testTagsAsResourceId = true },
                                 onClick = { overflow = false; confirmKeep = selectedRows },
                                 enabled = !busy && selectedVerified)
+                            HorizontalDivider()
                             CompactMenuItem(text = { Text("Undo decision") },
                                 leadingIcon = { CompactMenuIcon(Icons.AutoMirrored.Filled.Undo) },
                                 modifier = Modifier.testTag("reviewUndoDecision").semantics { testTagsAsResourceId = true },

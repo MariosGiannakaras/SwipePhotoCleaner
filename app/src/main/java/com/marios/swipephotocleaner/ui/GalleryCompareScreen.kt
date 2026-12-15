@@ -106,8 +106,10 @@ internal fun GalleryCompareScreen(
                         modifier = Modifier.testTag("galleryCompareDates"))
                     DropdownMenu(showDates, onDismissRequest = { showDates = false }) {
                         SortRange.entries.filter { it != SortRange.SINCE_LAST }.forEach { item ->
+                            if (startsDateMenuSection(item)) HorizontalDivider()
                             CompactMenuItem(text = { Text(item.label) },
-                                leadingIcon = { CompactMenuCheck(item == range) }, onClick = {
+                                leadingIcon = { CompactMenuIcon(dateRangeMenuIcon(item)) },
+                                trailingIcon = { CompactMenuCheck(item == range) }, onClick = {
                                 showDates = false
                                 if (item == SortRange.CUSTOM) showCustomPeriod = true
                                 else {
