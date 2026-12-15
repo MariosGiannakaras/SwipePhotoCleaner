@@ -8,6 +8,17 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-133 — Fresh audit: duplicate plans, date sessions, metadata and video
+
+Exact #258 source `eb646cc531496dcb728cecdc760c514c3f5aa931`. Read six remaining complete UI source files: BurstUngroupDialog.kt, DuplicateFolderDecisionDialog.kt, DuplicateKeepPlanDialog.kt, DateRepairSession.kt, DateRepairScreen.kt, PhotoInfoSheet.kt.
+
+- Burst: exact group/member selection, bounded selection (64), collision preview and live checks on confirmation. Explicit external Gallery uncertainty, exact per-item receipts, no inferred physical success. Production physical execution remains disabled.
+- Duplicate decisions: local-only planning; explicit neither acknowledgment, larger canonical set survivor guard, current eligibility/queue identities; by-file and priority plans preserve a copy per set, leave unrelated groups unchanged, separate confirmation before physical changes. Potential reclaimable is not an actual deletion receipt.
+- Date: frozen scope and evidence, manual day-only preview, explicit unscanned additions, access/revision invalidation, newer catalog required for rescan, preserve drafts only against identical evidence. Before/After distinguishes current versus simulated values. Approval consumes exact current eligible selection (limit 50), no replay or manual physical write; final verified outcomes replace provisional status. Physical date repair stays gated.
+- Metadata/video: read-only URI access, SVG or bounds-only decoding, retriever release, responsive details, no GPS exposure. External viewer gets exact requested URI read grant only. Player callbacks tied to current identity, manual play/seek, release on lifecycle/access/route change, no automatic resume.
+
+No confirmed new actionable defect in this slice. Native media/provider latency and real-device accessibility remain unmeasured; no new tests or runtime evidence claimed. Three large production UI owners remain: SimilaritySheet.kt, PhotoWidgets.kt, Screens.kt; then reconcile test/tooling/release evidence and final gates. No APK, no CI dispatch.
+
 ## D24-132 — Phase 3 fresh audit: scope, selection, gestures and preview UI
 
 Fresh full-source review of 25 additional Kotlin files at exact integrated #258 `eb646cc531496dcb728cecdc760c514c3f5aa931`. Read current PLAN, UI_CONCEPTS and approved design index; no open PR on GitHub. No new design or source changes. The actual D24-126 screenshot review remains the visual evidence; approved reference images not newly retrieved here.
