@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-170 — executed exact mock-ADB batch checks
+
+Actual local D24-170 exact-source host validation in /tmp/spc-d24-169: git hash-object matched run-d24-repair-probe.sh 636100193d637f4d8104a2a3bcd02ca26094f5f1, test-d24-batch-kill-host.py 90e40f9d2a34a5f6e30bc95e4801e68ea20c6e85 and check-d24-instrumentation.py 2226c0eb61f15a1c735c754ff998e2270a98ac1c; bash -n passed. The full invocation exceeded the local tool timeout without a result. Instead, enumerated the exact suite's 136 case tuples via its existing main() and a collecting executor, then executed its unmodified run(case) on disjoint subsets (7 + 45 + 40 + 44; four workers; Python 3.13.5): all 136 passed, including three positive cases and 133 expected refusals. Exact relaunch missing/false/wrong-card-count cases passed. This is mock-ADB host evidence, not Android or a monolithic CI execution. Native compilation/provider/UI/visual acceptance remain PENDING.
+
 ## D24-169 — album browser across live gallery refresh
 
 Keep Browse album open across ordinary catalog revision changes, while clearing displayed thumbnails during non-authoritative refresh/failure; actual access or scope changes retire the dialog. Preserve the existing lazy grid state and exact live source/action guards. Extend existing foreground-publication native case to insert a synthetic photo at END with Browse album open, require the new exact current card and count, dismiss and verify the persisted live cursor and existing Review/byte/decision checks. No new test ID or screenshot label. Actual local exact-source host execution: /tmp/spc-d24-169, git hash-object matched check-d24-instrumentation.py 2226c0eb61f15a1c735c754ff998e2270a98ac1c and test-d24-instrumentation.py 26671a59c618d605f95e78ab574c694e2dfae018; python3 test-d24-instrumentation.py -v ran 3 tests OK. This is synthetic runner-report validation only. Native Android, full host batch and visual checks NOT_RUN. Local Git checkout unavailable (github.com DNS resolution failure); no CI or APK.
