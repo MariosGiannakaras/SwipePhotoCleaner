@@ -186,7 +186,8 @@ data class SortKey(val captureMs: Long, val id: Long, val volume: String? = null
 
 /** A newer photo inserted before the cursor must not reset the user's place. */
 object SortCursor {
-    /** Persistent end marker: no older unreviewed photo exists at this cursor. */
+    /** Persistent end marker: no older unreviewed photo exists at this cursor.
+     * Raw nextIndex keeps its meaning during a visit; a fresh visit may reopen it. */
     val END = SortKey(Long.MIN_VALUE, Long.MIN_VALUE)
 
     /** On reopening a finished ordinary session, eligibility rather than a

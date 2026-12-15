@@ -1106,7 +1106,8 @@ internal fun SortDeckScreen(
     undoEvents: List<DecisionEvent> = emptyList(),
     processedEvents: List<DecisionEvent> = emptyList(),
     onUngroupBurst: ((com.marios.swipephotocleaner.data.RepairBurstBatchReview, String, SortScope) -> Unit)? = null,
-    physicalRepairBlocked: Boolean = false
+    physicalRepairBlocked: Boolean = false,
+    reopenTerminal: Boolean = true
 ) {
     val baseMode = if (pair == null) "keep-trash" else "pair:" + pair.id
     var storedScope by remember(baseMode) { mutableStateOf(viewModel.sortScope(baseMode)) }
@@ -1182,7 +1183,7 @@ internal fun SortDeckScreen(
         cursorFailed = false
         if (!scopeReady) return@LaunchedEffect
         viewModel.progress(modeKey).fold(
-            onSuccess = { anchor = SortCursor.reopenedAnchor(it, ordinary = activeGroup == null); cursorLoaded = true },
+            onSuccess = { anchor = SortCursor.reopenedAnchor(it, ordinary = activeGroup == null && reopenTerminal); cursorLoaded = true },
             onFailure = { cursorFailed = true }
         )
     }
@@ -1336,6 +1337,24 @@ internal fun SortDeckScreen(
     val current = if (scopeReady && cursorLoaded && scopeGalleryReady && !scopeSaving) deckOptions.getOrNull(index) else null
     val next = if (scopeReady && cursorLoaded && scopeGalleryReady && !scopeSaving) deckOptions.getOrNull(index + 1) else null
     val previous = if (cursorLoaded && current != null && index > 0) deckOptions.getOrNull(index - 1) else null
+
+    // A camera/import can publish new rows while this visit is still mounted
+    // (including resume). Do not compare against the temporary empty loading
+    // snapshot, reopen already known skipped rows, or move an active cursor.
+    var lastReadyGallery by remember(modeKey) { mutableStateOf<List<GalleryPhoto>?>(null) }
+    LaunchedEffect(modeKey, scopeGalleryReady, cursorLoaded, cursorFailed, scopeSaving, isCommitting, photos) {
+        if (!scopeGalleryReady || !cursorLoaded || cursorFailed || scopeSaving || isCommitting) return@LaunchedEffect
+        val before = lastReadyGallery
+        lastReadyGallery = photos
+        if (activeGroup != null || before == null || before == photos || index < deckOptions.size) return@LaunchedEffect
+        val known = before.toHashSet()
+        val added = deckOptions.firstOrNull { candidate ->
+            candidate !in known || deckBursts[candidate].orEmpty().any { it !in known }
+        }
+        // Presentation only; existing provider/current-identity checks still
+        // fence every subsequent action and Room retains decisions unchanged.
+        if (added != null) anchor = added.sortKey(scope.order)
+    }
 
     val currentBurst = deckBursts[current].orEmpty()
     // The route owns the exact comparison across a temporary Review handoff.

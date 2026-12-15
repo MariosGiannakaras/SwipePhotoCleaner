@@ -574,6 +574,8 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     val reviewEditing by vm.reviewEditing.collectAsState()
     val reviewBusy = working || reviewEditing || vm.repairUiBusy
     var route by rememberSaveable { mutableStateOf("home") }
+    // A Review handoff is not a new Sort visit.
+    var preserveSortTerminal by rememberSaveable { mutableStateOf(false) }
     // A native result belongs to this Activity and this route visit only.
     val repairRegistry = LocalActivityResultRegistryOwner.current?.activityResultRegistry
     fun navigateTo(next: String) {
@@ -733,6 +735,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     val pair = pairs.firstOrNull { it.id == pairId }
     val knownPaths = photos.map { it.path }.distinct()
     fun openReview(path: String?, isTrash: Boolean) {
+        if (route == "sort") preserveSortTerminal = true
         reviewReturnRoute = if (route == "sort" || route == "compare") route else "home"
         val sameQueue = reviewOpened && reviewPath == path && reviewTrash == isTrash
         reviewOpened = true
@@ -859,6 +862,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onEdit = ::enterEditor,
                                 onSort = {
                                     pairId = it ?: -1
+                                    preserveSortTerminal = false
                                     // Home's debounce may be detached before new media is
                                     // published. Refresh on entry through the existing fence.
                                     renewPermissionRevision()
@@ -1046,6 +1050,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     onReview = ::openReview,
                                     aliases = aliases,
                                     similarityRoute = sortSimilarityRoute,
+                                    reopenTerminal = !preserveSortTerminal,
                                     physicalRepairBlocked = repairRecoveryPending != false,
                                     onUngroupBurst = if (repairRegistry != null && repairUiCapability(context)) {
                                         { review, baseMode, reviewedScope ->
