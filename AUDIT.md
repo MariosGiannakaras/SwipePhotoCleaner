@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-158 — exact local stopped-count check and observer continuity
+
+Actual local Kotlin 1.9.0/JRE21 execution in /tmp/spc-d24-157: exact MoveStopPresentation.kt Git blob 1f87a35109f2b1a60bd47c578cef347d2e052e2b verified with git hash-object; kotlinc MoveStopPresentation.kt Check.kt -include-runtime -d check.jar; java -jar check.jar returned D24_STOPPED_MOVE_ASSERTIONS_PASS=57506 (6 explicit edge cases + 4 invariants × 14,375 signed count tuples). This proves display arithmetic only, not Android execution. Added durable boundary assertions to existing JUnit case. Compare/Duplicates now use the same foreground provider observer as other media routes, so a pending Home debounce is retained across this transition. Existing permission, consent and physical-operation fences unchanged; live changes must still pass exact input identity revalidation. Stop disappears once all rows are checked, rather than advertising a stop when no next row remains. Native/lifecycle/visual proof NOT_RUN; no assertion that concurrent native processing has passed.
+
 ## D24-157 — stopped result precision and new visual inventory
 
 A stopped move may have failed verification before its safe boundary. Previously terminal text showed successful and not-started counts but omitted checked-not-verified; shared bounded display helper now reports all three independently, without changing any receipt or retry eligibility. Native Compose presentation regression extends existing method (synthetic receipt/callback, not physical stop), checks no trash Stop, exact move ID, disabled requested action, retained rows and terminal copy. Add mandatory Sort position-menu, thumbnail grid, live new card, requested move Stop and stopped receipt screenshots to existing first-lane test owners. Static connector assertions verified 162 unique IDs (94 first + 68 extra), all previous 157 retained, all new labels have capture sites; test inventory unchanged. Actual capture/Android execution NOT_RUN. Do not waive old evidence or physical acceptance.

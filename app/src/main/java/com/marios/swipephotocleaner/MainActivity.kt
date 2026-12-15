@@ -545,7 +545,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     val batchReceipt = batchReceipts?.firstOrNull()
     val moveStop by vm.moveStop.collectAsState()
     val canStopMove = batchReceipt?.let { !it.isTrash && it.status == "running" &&
-        it.batchId == moveStop?.batchId } == true
+        it.processed < it.total && it.batchId == moveStop?.batchId } == true
     val moveStopRequested = canStopMove && moveStop?.requested == true
     val operationHistory by vm.operationHistory.collectAsState()
     val repairRecoveryPending by vm.repairRecoveryPending.collectAsState()
@@ -596,13 +596,14 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     // A user who navigates before the presentation starts must not get a
     // delayed entrance when they return from that destination.
     LaunchedEffect(route) { if (route != "home") homeEntrancePlayed = true }
-    // Observe eligible foreground routes, including Sort's exhausted deck.
-    // Coalesce provider bursts; retain the consent and operation fences.
-    val observeHome = route in setOf("home", "sort", "review", "preview", "dateRepair") && anyMediaAccess && !reviewBusy &&
+    // Observe eligible foreground media routes, including Compare/Duplicates
+    // and Sort's exhausted deck. Navigating among these routes does not lose
+    // a queued provider event; retain the consent and operation fences.
+    val observeHome = route in setOf("home", "sort", "review", "preview", "dateRepair", "compare") && anyMediaAccess && !reviewBusy &&
         approvedUris.isEmpty() && preparingConsent.isEmpty()
     val refreshHome by rememberUpdatedState { renewPermissionRevision() }
-    // Home's observer is intentionally detached on other routes. Refresh on
-    // re-entry to cover provider changes made while it was detached.
+    // Refresh on Home re-entry to cover provider changes made while the
+    // observer was detached on a non-media route or behind an operation fence.
     var lastObservedRoute by remember { mutableStateOf(route) }
     LaunchedEffect(route, observeHome) {
         if (observeHome && route == "home" && lastObservedRoute != "home") refreshHome()

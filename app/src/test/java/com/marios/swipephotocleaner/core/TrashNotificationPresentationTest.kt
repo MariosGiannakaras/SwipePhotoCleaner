@@ -28,5 +28,17 @@ class TrashNotificationPresentationTest {
         val interrupted = trashNotificationPresentation(20, 8, 7, "interrupted")
         assertEquals("Photo trash interrupted", interrupted.title)
         assertEquals("7/20 trashed · 1 failed checks · 12 unchecked", interrupted.text)
+
+        // Cooperative moves have a distinct, truthful terminal presentation.
+        assertEquals("1 of 4 verified · 1 checked, not verified · 2 not started",
+            stoppedMoveSummary(4, 2, 1))
+        assertEquals("0 of 4 verified · 0 checked, not verified · 4 not started",
+            stoppedMoveSummary(4, 0, 0))
+        assertEquals("4 of 4 verified · 0 checked, not verified · 0 not started",
+            stoppedMoveSummary(4, 4, 4))
+        assertEquals("2 of 4 verified · 0 checked, not verified · 2 not started",
+            stoppedMoveSummary(4, 2, 9))
+        assertEquals("0 of 0 verified · 0 checked, not verified · 0 not started",
+            stoppedMoveSummary(-1, -3, 5))
     }
 }
