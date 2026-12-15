@@ -356,6 +356,33 @@ class LaunchMotionTest(unittest.TestCase):
             self.assertTrue(all(call.args == ("4979",) for call in source.call_args_list))
             capture.assert_not_called()
 
+    def test_slow_fresh_home_observations_do_not_add_idle_delay(self):
+        # #266 had three old coherent trees, a source transition, then
+        # four new coherent trees, the last just past the existing deadline.
+        old = (("", "5.0 GB free", "1.2 GB used of 6.2 GB"), ())
+        new = (("", "4.9 GB free", "1.4 GB used of 6.2 GB"), ())
+        old_disk = motion.LaunchDisk(10, 6228115456, 5004300288, *old[0][1:3])
+        new_disk = motion.LaunchDisk(25, 6228115456, 4859625472, *new[0][1:3])
+        for duration, passed in ((2.8, True), (3.3, False)):
+            with self.subTest(duration=duration):
+                clock = [0.]
+                observed = iter([old]*4 + [new]*4)
+                disks = iter([old_disk]*3 + [new_disk]*5)
+                def observe():
+                    clock[0] += duration
+                    return next(observed)
+                with patch.object(motion, "observe_home_signature", side_effect=observe) as read, \
+                     patch.object(motion, "read_launch_disk", side_effect=lambda _: next(disks)), \
+                     patch.object(motion.time, "monotonic", side_effect=lambda: clock[0]), \
+                     patch.object(motion.time, "sleep", side_effect=lambda t: clock.__setitem__(0, clock[0]+t)) as sleep:
+                    if passed:
+                        self.assertEqual(motion.wait_stable_home_signature("5155"), (new, new_disk))
+                        self.assertEqual(read.call_count, 8)
+                    else:
+                        with self.assertRaisesRegex(AssertionError, "source-coherent"):
+                            motion.wait_stable_home_signature("5155")
+                    sleep.assert_not_called()
+
     def test_semantic_wait_never_accepts_missing_or_stale_disk_source(self):
         labels = ("", "5.0 GB free", "1.2 GB used of 6.2 GB", "Photos: 0 · 0 B",
                   "Videos: 0 · 0 B", "SwipePhotoCleaner", "Folder sorting",

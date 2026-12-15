@@ -90,6 +90,15 @@ class DriverTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 d.insets(value)
 
+    def test_inset_diagnostics_are_bounded_and_do_not_normalize(self):
+        status = 'InsetsSource id=1 type=statusBars frame=[0,0][1080,136] visible=true'
+        cutout = 'InsetsSource id=2 type=displayCutout frame=[0,0][1080,74] visible=true'
+        rotation = 'DisplayFrames w=1080 h=2400 r=0'
+        self.assertEqual(d.inset_diagnostics('unrelated\n'+status+'\n'+cutout+'\n'+rotation),
+                         [status, cutout, rotation])
+        self.assertEqual(len(d.inset_diagnostics('\n'.join([status]*50))), 40)
+        self.assertEqual(len(d.inset_diagnostics(status+'x'*600)[0]), 500)
+
     def test_actions_require_exact_package_tag_and_label(self):
         row = f'<node package="{d.APP}" resource-id="row" clickable="true" enabled="true" bounds="[0,0][100,80]"><node text="Apply"/></node>'
         root = ET.fromstring('<hierarchy>'+row+'</hierarchy>')

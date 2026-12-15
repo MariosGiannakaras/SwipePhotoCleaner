@@ -248,6 +248,13 @@ def insets(raw):
     return sorted(found)
 
 
+def inset_diagnostics(raw):
+    """Bound the actual guest window/inset witnesses; do not normalize frames."""
+    return [line.strip()[:500] for line in raw.splitlines()
+            if re.search(r'\b(?:mType|type)=(?:statusBars|navigationBars|displayCutout)\b|'
+                         r'\b(?:DisplayFrames|mDisplayRotation|mCurrentFocus|mFocusedApp)\b', line)][:40]
+
+
 def environment(density, font, night):
     screen = shell('wm', 'size')
     require(screen == 'Physical size: 1080x2400', 'Unexpected physical display: ' + screen)
@@ -394,7 +401,17 @@ def record_version(apk, version, fixtures, output, profile, baseline_records=Non
         print('D23_VIEWPORT_CAPTURE ' + name + ' ' + json.dumps(record, sort_keys=True), flush=True)
         emit_compact('D23_VIEWPORT_' + str(version) + '_' + name.upper().replace('.', '_').replace('-', '_'), raw, focused=True)
         if version == 22:
-            result = v.compare(baseline_records[name], record)
+            baseline = baseline_records[name]
+            if baseline['insets'] != record['insets']:
+                # Preserve the exact mismatch and original capture, and obtain
+                # bounded real guest evidence for the next diagnosis. No
+                # change to system state, capture retry or comparator waiver.
+                try:
+                    witness = inset_diagnostics(shell('dumpsys', 'window', 'displays'))
+                    print('D23_VIEWPORT_INSET_WITNESS ' + json.dumps(witness), flush=True)
+                except (subprocess.SubprocessError, OSError) as error:
+                    print('D23_VIEWPORT_INSET_WITNESS_UNAVAILABLE ' + type(error).__name__, flush=True)
+            result = v.compare(baseline, record)
             print('D23_VIEWPORT_MATCH ' + name + ' ' + json.dumps(result, sort_keys=True), flush=True)
         back()
         wait_for(lambda root: tagged(root, 'homeList', clickable=False), 'return Home')

@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-187 preflight supplement
+
+Eight actual isolated Kotlin/StateFlow feedback cases pass on exact excerpts; full Android and native test NOT_RUN. The fourth new source-coherent Home tree in #266 completed at 22:36:04.825, after the 25s budget. Scheduling now avoids redundant sleep after slow observations without reducing the four-tree count, increasing the deadline or changing any physical timing/pixel requirement. Standard viewport mismatch retains exact comparator; add bounded guest witness on failure, no environment normalization. No dependency pins or retry relaxation. New host tests pending.
+
 ## D24-187 — actual repair visual review and integrated failure reconciliation
 
 Run #266 exact `4bd421a4bfe015b8520bd98ca0985292abd804b6` has six passing required jobs and three failed. Directly rendered and inspected 18/18 distinct new repair compact images from jobs 152958206481 (Date) and 152958206507 (Burst). Exact frame identities for each: RECOVERY_BLOCKED, SELECTED, REVIEW, CONSENT, DENIED, RUNNING, STOP_REQUESTED, VERIFIED, RESCANNED. These are actual pixel observations, not inventory-only counts; compact render does not prove accessibility target sizes. Date selection/review distinguishes original/proposed dates, explains index-only consent and recovery fence; Burst review shows selected rename and unchanged peer; both running screens expose Stop after current and stopping disabled state. Native traces establish actual Stop and positive operations independently. No overlap or clipping defect established in this sample. Actual Date VERIFIED/RESCANNED and Burst VERIFIED frames show obsolete denial feedback while successful receipts/scan prove a different operation outcome.

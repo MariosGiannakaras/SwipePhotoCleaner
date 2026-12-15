@@ -565,7 +565,7 @@ def wait_stable_home_signature(pid, seconds=25):
     deadline = time.monotonic() + seconds
     previous = None
     consecutive = 0
-    while time.monotonic() < deadline:
+    while (observed_at := time.monotonic()) < deadline:
         signature = observe_home_signature()
         disk = read_launch_disk(pid) if signature is not None else None
         # A stale but repeatedly identical accessibility tree is not settled
@@ -574,7 +574,8 @@ def wait_stable_home_signature(pid, seconds=25):
                 (disk is None or (disk.free_label, disk.used_label) != signature[0][1:3])):
             print(f"LAUNCH_HOME_DISK_OBSERVATION_INCOHERENT signature={signature!r} source={disk!r}", flush=True)
             signature = None
-        if time.monotonic() > deadline:
+        completed_at = time.monotonic()
+        if completed_at > deadline:
             break
         if signature != previous:
             print(f"LAUNCH_HOME_SEMANTIC_CHANGE {signature!r}", flush=True)
@@ -583,7 +584,13 @@ def wait_stable_home_signature(pid, seconds=25):
             print(f"LAUNCH_HOME_RECORDED_STABLE {signature!r}", flush=True)
             return signature, disk
         previous = signature
-        time.sleep(.65)
+        # Fresh UI dumps can themselves take several seconds. Keep the
+        # minimum start-to-start polling interval without adding idle time
+        # after an already slow observation. Four coherent trees, the
+        # original 25s deadline and all physical-motion gates are unchanged.
+        delay = .65 - (completed_at - observed_at)
+        if delay > 0:
+            time.sleep(delay)
     raise AssertionError("Native Home did not reach four consecutive source-coherent semantic observations during recording")
 
 
