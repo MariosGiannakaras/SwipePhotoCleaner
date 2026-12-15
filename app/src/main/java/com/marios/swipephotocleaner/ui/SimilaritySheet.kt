@@ -190,18 +190,43 @@ internal class SortSimilarityState(scope: CoroutineScope? = null) {
     val comparisonView = ComparisonViewState()
     fun closeComparison() { comparison = null; comparisonView.clear() }
 }
+/** One current source scope per configured sorting mode. Visiting another pair
+ * must not cancel an independent scan. Explicit changes to the same mode,
+ * removed/edited pairs and actual access or input invalidation still retire it. */
 internal class SortSimilarityRoute(private val scope: CoroutineScope? = null) {
-    private var key: String? = null
-    private var state = SortSimilarityState(scope)
-    fun stateFor(scopeKey: String): SortSimilarityState {
-        if (key != scopeKey) { state.session.clear(); key = scopeKey; state = SortSimilarityState(scope) }
-        return state
+    private data class PairInputs(val left: String, val right: String,
+        val showLeft: Boolean, val showRight: Boolean)
+    private data class Entry(val scopeKey: String, val pairInputs: PairInputs?,
+        val state: SortSimilarityState)
+    private val entries = mutableMapOf<String, Entry>()
+
+    private fun FolderPair.inputs() = PairInputs(leftPath, rightPath, showLeftSource, showRightSource)
+
+    fun stateFor(baseMode: String, scopeKey: String, pair: FolderPair?): SortSimilarityState {
+        require(baseMode == (pair?.let { "pair:${it.id}" } ?: "keep-trash"))
+        val inputs = pair?.inputs()
+        entries[baseMode]?.let {
+            if (it.scopeKey == scopeKey && it.pairInputs == inputs) return it.state
+        }
+        retire(baseMode)
+        return SortSimilarityState(scope).also { entries[baseMode] = Entry(scopeKey, inputs, it) }
     }
+
+    fun retire(baseMode: String) { entries.remove(baseMode)?.state?.session?.clear() }
+
+    // Only an authoritative Room list can remove a mode. Reorder/alias
+    // changes are not changes to the photo eligibility of a pair.
+    fun reconcilePairs(pairs: List<FolderPair>) {
+        val current = pairs.associate { "pair:${it.id}" to it.inputs() }
+        entries.keys.filter { it != "keep-trash" &&
+            (it !in current || entries[it]?.pairInputs != current[it]) }.forEach(::retire)
+    }
+
     fun invalidateAccess(photo: MediaAccess, video: MediaAccess, original: Boolean) =
-        state.session.invalidateAccess(photo, video, original)
+        entries.values.forEach { it.state.session.invalidateAccess(photo, video, original) }
     fun invalidateUnavailable(missing: (GalleryPhoto) -> Boolean) =
-        state.session.invalidateUnavailable(missing)
-    fun clear() { state.session.clear(); key = null; state = SortSimilarityState(scope) }
+        entries.values.forEach { it.state.session.invalidateUnavailable(missing) }
+    fun clear() { entries.keys.toList().forEach(::retire) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
@@ -347,8 +372,11 @@ internal fun SimilaritySheet(
             }, onCancel = { duplicateScan.cancel(duplicateKey, exactAttempt) }) { notice ->
                 scanDuplicateFolders(app, frozen) { progress ->
                     update(progress)
-                    notice.progress(if (progress.stage == DuplicateScanStage.VERIFYING) "Verifying matching files"
-                        else "Checking candidate files", progress.done, progress.total)
+                    notice.progress(when (progress.stage) {
+                        DuplicateScanStage.WAITING -> "Waiting for duplicate analysis"
+                        DuplicateScanStage.VERIFYING -> "Verifying matching files"
+                        DuplicateScanStage.HASHING -> "Checking candidate files"
+                    }, progress.done, progress.total)
                 }
             }
         }
@@ -574,6 +602,7 @@ internal fun SimilaritySheet(
                     duplicateResult == null -> {
                         val (stage, checked, total) = duplicateProgress
                         Text(when {
+                            stage == DuplicateScanStage.WAITING -> "Waiting for duplicate analysis…"
                             stage == DuplicateScanStage.VERIFYING && total > 0 -> "Verifying matching files · $checked/$total"
                             stage == DuplicateScanStage.VERIFYING -> "Finishing duplicate check…"
                             total <= 0 -> "Finding files with matching sizes…"

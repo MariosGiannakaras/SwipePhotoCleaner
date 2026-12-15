@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-164 — independent sorting-pair work and bounded duplicate readers
+
+Previously switching to another pair called state.session.clear() on the single Sort owner. Keep one current scope per configured base mode; explicit scope change, authoritative removed/edited pair, newly excluded or unavailable input and access invalidation retire only applicable work. Pair reordering does not cancel. Bound simultaneous exact duplicate hashing to a separate cancellable resource lane (visual lane unchanged in semantics; generalized helper renamed AnalysisLane); waiting stage is visible in app and notification. Existing native retained-owner test adds two independent real coroutine attempts, navigation, explicit scope retirement, unrelated completion and edited-pair invalidation. Static source checks only, Android compile/runtime/visual NOT_RUN. Memory retains one snapshot per visited configured mode until invalidation/removal/ViewModel teardown; verify large-gallery multi-pair bounds in integrated audit.
+
 ## D24-163 — explicit terminal visit recreation and local cursor evidence
 
 A successful explicit Skip to end must preserve the terminal mode across Activity recreation, not reopen it as a new Home entry. Set the exact existing visit-preservation key after successful cursor-only save; failure does not alter it. Extend existing scoped-album native regression with recreation before late publication. Actual local Kotlin/JVM execution: copied SortKey/SortCursor excerpt from FolderRules.kt blob 437107b594f57a14953c8013ffb2b309ec0a78f2 to /tmp/spc-d24-162/SortCursor.kt (excerpt SHA-256 4db73a4c3c4d8e65411c6f1d07f90b0acb0fdb06b8fe4fee855a6d7c7805ec1f); compiled with kotlinc and ran the isolated Test.kt harness: PASS 17 isolated cursor assertions (END, fresh versus preserved visit, empty deck, missing and stale anchor, ties, insertion). Not a full-source Android/JUnit run. Android native case NOT_RUN; no gate or milestone advance.

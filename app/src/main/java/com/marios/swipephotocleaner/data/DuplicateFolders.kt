@@ -153,10 +153,20 @@ fun duplicateFolderPairs(groups: List<SimilarityGroup>, anchor: DuplicateAlbum? 
  * decoding or the AI model. Unreadable/changed media are not published. */
 data class DuplicateFolderScan(val groups: List<SimilarityGroup>, val skipped: Int)
 
-enum class DuplicateScanStage { HASHING, VERIFYING }
+enum class DuplicateScanStage { WAITING, HASHING, VERIFYING }
 data class DuplicateScanProgress(val stage: DuplicateScanStage, val done: Int, val total: Int)
 
+// Separate from the visual/model lane. Multiple retained Sort and Home
+// duplicate requests can wait independently without competing for file IO.
+private val duplicateAnalysisLane = AnalysisLane()
+
 suspend fun scanDuplicateFolders(context: android.content.Context, photos: List<GalleryPhoto>,
+    progress: suspend (DuplicateScanProgress) -> Unit): DuplicateFolderScan =
+    duplicateAnalysisLane.run(onWaiting = { progress(DuplicateScanProgress(DuplicateScanStage.WAITING, 0, 0)) }) {
+        scanDuplicateFoldersSerial(context, photos, progress)
+    }
+
+private suspend fun scanDuplicateFoldersSerial(context: android.content.Context, photos: List<GalleryPhoto>,
     progress: suspend (DuplicateScanProgress) -> Unit): DuplicateFolderScan =
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val catalog = MediaCatalog(context)

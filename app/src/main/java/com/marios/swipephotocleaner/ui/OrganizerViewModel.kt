@@ -203,6 +203,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 false
             }
             if (!saved) report("Could not save the source filter. Try again.")
+            else if (previous != scope.normalized()) sortSimilarityRoute.retire(mode)
             // A re-entered Sort must re-read the actual value even if saving failed.
             _scopeRevision.update { it + 1 }
             _scopeSavingModes.update { it - mode }
@@ -313,6 +314,17 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     init {
+        // Hidden Sort owners must not keep an obsolete pair or a newly
+        // excluded input. A failed Room read is not an authoritative empty list.
+        viewModelScope.launch {
+            pairs.filterNotNull().collect { sortSimilarityRoute.reconcilePairs(it) }
+        }
+        viewModelScope.launch {
+            exclusions.filterNotNull().collect { rows ->
+                val rules = rows.asFolderRules()
+                sortSimilarityRoute.invalidateUnavailable { FolderRules.isExcluded(it.path, rules) }
+            }
+        }
         OperationNotification.clearInterrupted(application)
         val initialResultId = MediaBatchRuntime.result.value?.id
         viewModelScope.launch {
@@ -580,6 +592,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 }
                 if (removed) {
+                    sortSimilarityRoute.retire("pair:${pair.id}")
                     withTimeoutOrNull(5_000) { pairs.filterNotNull().first { rows -> rows.none { it.id == pair.id } } }
                     onRemoved()
                 } else report("Pair or pending photos changed. Review the current details and try again.")

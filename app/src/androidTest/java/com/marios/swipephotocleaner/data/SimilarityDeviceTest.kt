@@ -48,6 +48,7 @@ import androidx.lifecycle.ViewModelProvider
 import com.marios.swipephotocleaner.ui.OrganizerViewModel
 import com.marios.swipephotocleaner.ui.repairUiCapability
 import com.marios.swipephotocleaner.ui.RetainedScan
+import com.marios.swipephotocleaner.ui.SortSimilarityRoute
 import com.marios.swipephotocleaner.ui.ScanInput
 import com.marios.swipephotocleaner.ui.dateCandidates
 import com.marios.swipephotocleaner.ui.retainsDateSnapshot
@@ -1084,6 +1085,7 @@ class SimilarityDeviceTest {
                     scenario.onActivity { scan.reset() }
                 }
                 verifyIndependentScanCancellation(scenario, key)
+                verifyIndependentSortOwners(scenario, key)
                 verifyVisualLane()
                 verifyDateReviewOwner(scenario)
                 android.util.Log.i("SPC_SIMILARITY", "retained_scan_viewmodel_lifecycle_verified")
@@ -1169,11 +1171,91 @@ class SimilarityDeviceTest {
         }
     }
 
+    /** Independent pair visits preserve exact running owners, while changing
+     * the same scope or removing/editing a pair retires only that owner. */
+    private suspend fun verifyIndependentSortOwners(scenario: ActivityScenario<MainActivity>, key: ScanInput) {
+        val firstPair = FolderPair(id = 101L, leftPath = "Pictures/A/", rightPath = "Pictures/B/")
+        val secondPair = FolderPair(id = 102L, leftPath = "Pictures/C/", rightPath = "Pictures/D/")
+        val firstReady = CompletableDeferred<Unit>()
+        val secondReady = CompletableDeferred<Unit>()
+        val firstStopped = CompletableDeferred<Unit>()
+        val secondStopped = CompletableDeferred<Unit>()
+        val secondFinish = CompletableDeferred<Unit>()
+        var route: SortSimilarityRoute? = null
+        try {
+            scenario.onActivity { activity ->
+                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                val owner = SortSimilarityRoute(requireNotNull(vm.compareSession.scope))
+                route = owner
+                val first = owner.stateFor("pair:101", "scope-a", firstPair)
+                val second = owner.stateFor("pair:102", "scope-b", secondPair)
+                assertNotSame(first, second)
+                assertSame(first, owner.stateFor("pair:101", "scope-a", firstPair))
+                val jobs = requireNotNull(first.session.scope)
+                first.session.matches.start(jobs, key, SimilarityProgress("first", 0, 1)) {
+                    try {
+                        firstReady.complete(Unit)
+                        CompletableDeferred<Unit>().await()
+                        error("Cancelled scan unexpectedly returned")
+                    } finally { firstStopped.complete(Unit) }
+                }
+                second.session.matches.start(jobs, key, SimilarityProgress("second", 0, 1)) {
+                    try {
+                        secondReady.complete(Unit)
+                        secondFinish.await()
+                        SimilarityResult(emptyList(), 0, false, false)
+                    } finally { secondStopped.complete(Unit) }
+                }
+            }
+            withTimeout(10_000) { firstReady.await(); secondReady.await() }
+            scenario.onActivity {
+                val owner = requireNotNull(route)
+                val first = owner.stateFor("pair:101", "scope-a", firstPair)
+                val second = owner.stateFor("pair:102", "scope-b", secondPair)
+                assertEquals(key, first.session.matches.input)
+                assertEquals(key, second.session.matches.input)
+                owner.reconcilePairs(listOf(secondPair, firstPair))
+                assertSame(second, owner.stateFor("pair:102", "scope-b", secondPair))
+                val replacement = owner.stateFor("pair:101", "scope-a-changed", firstPair)
+                assertNotSame(first, replacement)
+                assertNull(first.session.matches.input)
+                assertEquals(key, second.session.matches.input)
+                owner.reconcilePairs(listOf(secondPair))
+                assertSame(second, owner.stateFor("pair:102", "scope-b", secondPair))
+            }
+            withTimeout(10_000) { firstStopped.await() }
+            assertFalse(secondStopped.isCompleted)
+            secondFinish.complete(Unit)
+            withTimeout(10_000) {
+                var ready = false
+                while (!ready) {
+                    scenario.onActivity {
+                        val owner = requireNotNull(route)
+                        ready = owner.stateFor("pair:102", "scope-b", secondPair).session.matches.result != null
+                    }
+                    if (!ready) delay(50)
+                }
+            }
+            scenario.onActivity {
+                val owner = requireNotNull(route)
+                val previous = owner.stateFor("pair:102", "scope-b", secondPair)
+                val edited = secondPair.copy(rightPath = "Pictures/E/")
+                owner.reconcilePairs(listOf(edited))
+                assertNull(previous.session.matches.result)
+                assertNotSame(previous, owner.stateFor("pair:102", "scope-b", edited))
+                owner.clear()
+            }
+        } finally {
+            secondFinish.complete(Unit)
+            scenario.onActivity { route?.clear() }
+        }
+    }
+
     /** No second native model/cache writer while the first is alive.
      * Cancelling a queued or running job cannot strand the shared slot. */
     private suspend fun verifyVisualLane() = kotlinx.coroutines.coroutineScope {
         withTimeout(10_000L) {
-            val lane = VisualAnalysisLane()
+            val lane = AnalysisLane()
             val active = CompletableDeferred<Unit>()
             val waiting = CompletableDeferred<Unit>()
             val replacementWaiting = CompletableDeferred<Unit>()

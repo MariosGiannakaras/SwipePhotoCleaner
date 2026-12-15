@@ -1142,8 +1142,8 @@ internal fun SortDeckScreen(
         storedScope = viewModel.sortScope(baseMode)
     }
     val scopeReady = storedScope != null
-    val groupState = remember(baseMode, scope, permissionRevision, similarityRoute) {
-        similarityRoute.stateFor(scope.cursorKey(baseMode))
+    val groupState = remember(baseMode, scope, pair, permissionRevision, similarityRoute) {
+        similarityRoute.stateFor(baseMode, scope.cursorKey(baseMode), pair)
     }
     var activeGroup by groupState::activeGroup
     var showSimilarity by groupState::showSimilarity
