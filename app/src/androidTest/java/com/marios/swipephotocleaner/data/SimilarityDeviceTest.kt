@@ -1129,6 +1129,14 @@ class SimilarityDeviceTest {
                 assertEquals(2, second.progress)
                 first.start(requireNotNull(vm.compareSession.scope), key, 0) { firstStarts++; "unexpected" }
                 assertEquals(1, firstStarts)
+                val passiveChange = key.copy(photos = setOf(GalleryPhoto(
+                    1L, Uri.parse("content://media/external_primary/images/media/1"),
+                    "external_primary", "Pictures/Test/", "new.jpg", 1L, 1L, 10L)))
+                first.invalidateInput(passiveChange)
+                first.start(requireNotNull(vm.compareSession.scope), passiveChange, 0) { firstStarts++; "unexpected" }
+                assertTrue(first.cancelled)
+                assertEquals(1, firstStarts)
+                assertEquals(passiveChange, first.input)
                 first.reset()
                 first.start(requireNotNull(vm.compareSession.scope), key, 0) {
                     firstStarts++; readyReplacement.complete(Unit); finishReplacement.await(); "replacement"
@@ -1309,12 +1317,17 @@ class SimilarityDeviceTest {
                 assertNull(session.scan.input)
                 session.cancelScan(session.scanRevision)
                 assertNull(session.rescanRequest)
+                assertTrue(session.scanCancelled)
+                session.invalidateInput(original)
+                assertTrue(session.scanCancelled)
+                assertNull(session.scan.input)
             }
             publish(scanResult)
             scenario.onActivity { activity ->
                 val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
                 session.cancelScan(session.scanRevision)
                 assertSame(scanResult, session.scan.result)
+                assertFalse(session.scanCancelled)
             }
             // Deterministic active-work case: addition while the existing
             // coroutine is suspended must preserve the same input and progress.

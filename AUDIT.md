@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-153 — split read-only and physical Date Repair state
+
+Date Repair previously treated unrelated operationBusy as a full screen lock, hiding analysis and results and preventing cancellation. Now only its own active index refresh disables read-only controls; existing authoritative catalog checks still govern access. All new physical approvals are suppressed by operationBusy, recovery or active refresh; ViewModel/coordinator checks remain unchanged. Date scan cancellation resets exact revision, clears pending rescan and retains explicit cancelled state until restart or scope reset; icon-led cancellation and restart. Existing retained-owner native test extended for cancellation during rescan and passive similarity input change. Source only, NOT_RUN. No new mutation permissions or release.
+ 
 ## D24-152 — live catalog and hidden scan owners
 
 Sort participates in foreground observer with existing debounce and consent/operation fences. Before publishing an authoritative snapshot, invalidate hidden retained scans only when an exact input identity is absent in a successfully read accessible collection. Failed queries cannot prove absence; Date Repair checks scoped candidates only, and the consumed physical approval is not reset by this path. Cancelled similarity/duplicate scans retain cancellation across passive input updates; explicit reset permits new attempt. Preserve active-card media badge and ordinary move receipt copy. Static source checks only; runtime, concurrent read-only resource limits, access/recreation, live Sort and cancellation regressions remain pending. No new physical capability or CI/release.

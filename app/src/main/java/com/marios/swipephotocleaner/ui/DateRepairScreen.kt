@@ -10,6 +10,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Edit
@@ -96,7 +98,10 @@ internal fun DateRepairScreen(
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val foreground = lifecycle.isAtLeast(Lifecycle.State.STARTED)
     val refreshing = session.refreshProgress
-    val busy = operationBusy || refreshing != null
+    // Another physical operation blocks only a new repair approval, not
+    // independent metadata scanning or read-only proposal editing.
+    val busy = refreshing != null
+    val writeBlocked = operationBusy || physicalRepairBlocked || busy
     var zone by remember(galleryRevision) { mutableStateOf(ZoneId.systemDefault()) }
     LaunchedEffect(galleryRevision, foreground) {
         if (foreground) {
@@ -164,7 +169,7 @@ internal fun DateRepairScreen(
     var previewTarget by remember(result) { mutableStateOf<DateRepairRow?>(null) }
     var manualTarget by remember(result) { mutableStateOf<DateRepairRow?>(null) }
     // An observed fence transition retires the old confirmation.
-    var reviewOpen by remember(result, selected, manualDays, physicalRepairBlocked) { mutableStateOf(false) }
+    var reviewOpen by remember(result, selected, manualDays, writeBlocked) { mutableStateOf(false) }
     val rows = remember(result, category, selected, manualDays, session.after, zone) {
         val visible = result?.rows.orEmpty().filter { category == DateRows.ALL || it.group() == category }
         if (!session.after) visible.sortedWith(compareByDescending<DateRepairRow> { it.effectiveMs ?: 0L }
@@ -258,17 +263,14 @@ internal fun DateRepairScreen(
                 }
                 TextButton(onClick = { session.dismissRefreshOutcome(); onRetry() }, enabled = !busy,
                     modifier = Modifier.testTag("dateRepairReturnToScan")) { Text("Back to scan") }
-            } else if (busy) {
-                Text(if (indexCompletionPending) "Waiting for Android's scan response. Photo changes are paused."
-                    else "Another media operation is active.", style = MaterialTheme.typography.bodySmall)
             } else if (waitingRescan) {
                 Text(if (galleryFailed) "Unable to refresh gallery for rescan." else "Refreshing gallery for rescan…",
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("dateRepairRescanWaiting"))
                 if (galleryFailed) TextButton(onClick = onRetry) { Text("Retry gallery") }
                 else LinearProgressIndicator(Modifier.fillMaxWidth())
-                TextButton(onClick = { session.cancelScan(scanRevision) }, modifier = Modifier.testTag("dateRepairCancelRescan")) {
-                    Text("Cancel rescan")
-                }
+                CompactScanAction("Cancel rescan", Icons.Default.Close,
+                    onClick = { session.cancelScan(scanRevision) },
+                    modifier = Modifier.testTag("dateRepairCancelRescan"))
             } else if (!galleryReady) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     if (galleryFailed) TextButton(onClick = onRetry) { Text("Retry gallery") }
@@ -284,13 +286,16 @@ internal fun DateRepairScreen(
                 if (total > 0) LinearProgressIndicator(progress = { (done.toFloat() / total).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth())
                 else LinearProgressIndicator(Modifier.fillMaxWidth())
-                TextButton(onClick = { session.cancelScan(scanRevision) }) { Text("Cancel scan") }
+                CompactScanAction("Cancel scan", Icons.Default.Close,
+                    onClick = { session.cancelScan(scanRevision) },
+                    modifier = Modifier.testTag("dateRepairCancelScan"))
             } else if (result == null) {
                 if (session.snapshotInvalidated) Text(
                     "Gallery items or access changed. Scan again.",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.testTag("dateRepairInvalidated"))
-                Text(if (failed) "Unable to complete scan. Retry when the gallery is available."
+                Text(if (session.scanCancelled) "Scan cancelled. No files changed."
+                    else if (failed) "Unable to complete scan. Retry when the gallery is available."
                     else if (count == 1) "1 available item" else "$count available items", style = MaterialTheme.typography.bodyMedium)
                 if (undatedExcluded > 0) Text("$undatedExcluded undated items excluded",
                     style = MaterialTheme.typography.labelSmall)
@@ -304,7 +309,11 @@ internal fun DateRepairScreen(
                         if (session.retryFailedRescan(scanRevision, galleryRevision)) onRetry()
                     } else session.start(key, albumPhotos, scanRevision)
                 }, modifier = Modifier.testTag("dateRepairStart")) {
-                    Text(if (failed) "Retry scan" else "Scan dates")
+                    if (session.scanCancelled) {
+                        CompactMenuIcon(Icons.Default.Refresh)
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(if (session.scanCancelled) "Start again" else if (failed) "Retry scan" else "Scan dates")
                 }
                 if (count == 0) TextButton(onClick = onRetry) { Text("Refresh gallery") }
             } else {
@@ -422,7 +431,7 @@ internal fun DateRepairScreen(
         val candidates = if (repairEnabled)
             reviewed.filter { it.photo !in manualDays && it.canRefreshIndex() } else emptyList()
         val exact = reviewed.size == selected.size
-        val approval = if (repairEnabled && !physicalRepairBlocked)
+        val approval = if (repairEnabled && !writeBlocked)
             session.approval()?.takeIf { exact && it.rows == candidates && foreground } else null
         val candidatePhotos = candidates.mapTo(HashSet()) { it.photo }
         AlertDialog(onDismissRequest = { reviewOpen = false },
@@ -438,6 +447,9 @@ internal fun DateRepairScreen(
                     if (repairEnabled && physicalRepairBlocked) Text(
                         "File changes paused. Verify the previous photo repair from Home.",
                         modifier = Modifier.testTag("dateRepairRecoveryBlocked"), style = MaterialTheme.typography.bodySmall)
+                    if (repairEnabled && operationBusy && !physicalRepairBlocked) Text(
+                        "Another media operation is active. Date proposals remain preview only until it finishes.",
+                        style = MaterialTheme.typography.bodySmall)
                     if (approval != null) Text("Android will ask permission for the listed refresh candidates only. Saved sorting decisions are protected.",
                         style = MaterialTheme.typography.bodySmall)
                 }
@@ -446,7 +458,7 @@ internal fun DateRepairScreen(
                 LazyColumn(Modifier.heightIn(max = 300.dp).testTag("dateRepairReviewList"),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     item {
-                        Text(if (candidates.isEmpty() || physicalRepairBlocked) "Preview only. No file or indexed date will be changed."
+                        Text(if (candidates.isEmpty() || writeBlocked) "Preview only. No file or indexed date will be changed."
                             else "Refresh asks Android to re-read existing original EXIF. Only supported primary-volume JPEGs with exact evidence can proceed. Original bytes and filesystem timestamps are not edited.",
                             style = MaterialTheme.typography.bodySmall)
                     }
@@ -481,7 +493,7 @@ internal fun DateRepairScreen(
                             Text("${row.photo.name} · ${day ?: "Unknown"}", style = MaterialTheme.typography.bodySmall)
                             Text("${row.photo.volume} · ${row.photo.path}" +
                                 when {
-                                    row.photo in candidatePhotos && physicalRepairBlocked -> " · Refresh paused"
+                                    row.photo in candidatePhotos && writeBlocked -> " · Refresh paused"
                                     row.photo in candidatePhotos -> " · Request index refresh"
                                     repairEnabled && row.indexProtected -> " · Preview only (saved sorting state)"
                                     else -> " · Preview only"

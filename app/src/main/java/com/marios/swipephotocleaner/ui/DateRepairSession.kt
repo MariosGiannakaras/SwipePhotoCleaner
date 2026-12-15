@@ -164,9 +164,15 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
     var scanRevision by mutableLongStateOf(0L)
         private set
 
+    var scanCancelled by mutableStateOf(false)
+        private set
+
     fun cancelScan(expectedRevision: Long) {
-        if (scanRevision == expectedRevision && scan.result == null &&
-            (rescanRequest != null || (scan.input != null && !scan.failed))) resetScan()
+        if (scanRevision == expectedRevision && scan.result == null && refreshProgress == null &&
+            (rescanRequest != null || (scan.input != null && !scan.failed))) {
+            resetScan()
+            scanCancelled = true
+        }
     }
 
     fun resetScan() {
@@ -174,6 +180,7 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         scanRevision++
         scan.reset()
         rescanRequest = null; rescanRestored = null
+        scanCancelled = false
         selected = emptySet(); manualDays = emptyMap(); after = false
         unscannedAdditions = 0; snapshotInvalidated = false
         category = DateRows.ALL; resultListState = LazyListState()
