@@ -8,6 +8,18 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-134 — Fresh audit: similarity orchestration and photo widgets
+
+Read all 729 lines of SimilaritySheet.kt and all 1304 lines of PhotoWidgets.kt at exact #258 source `eb646cc531496dcb728cecdc760c514c3f5aa931`.
+
+- Retained scan ownership: immutable input includes catalog records/access, generation fences publication, reset cancels, foreground starts only, explicit scope revisions distinguish equal membership. Match and duplicate categories use separate retained jobs; results exposed only for matching keys, original-access loss invalidates input. Pair/preview/action routes recheck current membership; duplicate dialogs recheck their exact selected members. Large duplicate album lists require anchor above 32 rather than constructing all pairs in that view.
+- Similarity UI distinguishes unchecked files, missing AI/cache, potential savings versus actual changes; byte duplicate scan independent of visual model. Burst remains scoped; physical action depends on injected gated owner and live eligibility.
+- Thumbnails keyed by URI and full catalog revision, cancellation signal for provider thumbnail, two fallback slots, original fit and detail decode separated; no unbounded preloaded deck (at most current/previous/next). Native provider latency and bitmap reclamation on asynchronous cancellation remain unmeasured, not a confirmed observed failure.
+- Comparison retains only exact anchor viewing state; normalized shared transform, touch/keyboard release and focus/lifecycle reset, timed accessible preview, alignment failure distinct from no differences, independent retry. Heatmaps require ready originals. Action dialogs delegated to local-decision owner.
+- Swipe release synchronously asks live owner to accept before animation, rejects stale photo/labels, retains exact retiring frame, separates vertical browsing from local decision and pinch/zoom. Same acceptance path for accessibility. API-gated fixed GPU blur and shared animation clock; debug-only timing. No physical changes from gestures. Preview delegates fit-scale drag to pager and bounds zoom/pan.
+
+No confirmed actionable new defect; no source changes or new execution. Only Screens.kt remains for production UI full-source review, then test/tooling/release evidence reconciliation. Existing #258 evidence remains unchanged. No APK or CI dispatch.
+
 ## D24-133 — Fresh audit: duplicate plans, date sessions, metadata and video
 
 Exact #258 source `eb646cc531496dcb728cecdc760c514c3f5aa931`. Read six remaining complete UI source files: BurstUngroupDialog.kt, DuplicateFolderDecisionDialog.kt, DuplicateKeepPlanDialog.kt, DateRepairSession.kt, DateRepairScreen.kt, PhotoInfoSheet.kt.
