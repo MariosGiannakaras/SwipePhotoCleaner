@@ -411,7 +411,8 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 val coordinator = RepairConsentCoordinator(context, dao)
                 // Diagnose the exact pre-consent boundary without retrying a
                 // provider operation or weakening any reviewed evidence.
-                val review = coordinator.previewBurstBatch(selected) ?: run {
+                val refusalStages = mutableListOf<String>()
+                val review = coordinator.previewBurstBatch(selected) { refusalStages.add(it) } ?: run {
                     val observed = selected.map { photo ->
                         val file = before.getValue(photo.uri)
                         val snapshot = inventoryReader.snapshot(photo.uri, protectBurstPeers = true)
@@ -431,14 +432,21 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                             "metadata=${currentMetadata?.matchesFile(file) == true} peer_metadata=${peerMetadata != null} " +
                             "individual_valid=${individual?.valid() == true}"
                     }
-                    error("Burst batch preflight refused scenario=$scenario: " + observed.joinToString(" | "))
+                    error("Burst batch preflight refused scenario=$scenario stage=" +
+                        refusalStages.joinToString(",") + " reobserved=" + observed.joinToString(" | "))
                 }
+                assertTrue(refusalStages.isEmpty())
                 val initial = requireNotNull(review.batch.stateAfter(emptyList()))
                 assertEquals(before.values.associateBy { it.uri }, initial.trackedFiles)
                 assertEquals("20200701_223000_001_saved_2.jpg", review.batch.steps.first().plan.targetName)
-                assertNull(coordinator.previewBurstBatch(emptyList()))
-                assertNull(coordinator.previewBurstBatch(listOf(first, first)))
-                assertNull(coordinator.previewBurstBatch(listOf(collision)))
+                suspend fun assertPreviewRefused(photos: List<GalleryPhoto>, stage: String) {
+                    val reasons = mutableListOf<String>()
+                    assertNull(coordinator.previewBurstBatch(photos) { reasons.add(it) })
+                    assertEquals(listOf(stage), reasons)
+                }
+                assertPreviewRefused(emptyList(), "selection")
+                assertPreviewRefused(listOf(first, first), "selection")
+                assertPreviewRefused(listOf(collision), "item-0:name")
                 assertNull(coordinator.requestBurstBatch(review) { false })
                 val single = requireNotNull(coordinator.previewBurst(first))
                 suspend fun untouched() {

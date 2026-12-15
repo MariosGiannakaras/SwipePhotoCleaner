@@ -163,42 +163,63 @@ internal class RepairConsentCoordinator(
         return review.zone == ZoneId.systemDefault()
     }
 
-    suspend fun previewBurst(photo: GalleryPhoto): RepairReview? {
+    suspend fun previewBurst(photo: GalleryPhoto): RepairReview? = previewBurst(photo) {}
+
+    // Fixed diagnostic labels from the same read-only attempt, not a second
+    // provider observation. Production callers keep the no-op observer.
+    private suspend fun previewBurst(photo: GalleryPhoto,
+        onRefusal: (String) -> Unit): RepairReview? {
+        fun refused(reason: String): RepairReview? {
+            onRefusal(reason)
+            return null
+        }
         val sequence = BurstNames.parse(photo.name)?.takeIf { it.sequence.startsWith("samsung:") }
-            ?: return null
-        val snapshot = reader.snapshot(photo.uri, protectBurstPeers = true) ?: return null
+            ?: return refused("name")
+        val snapshot = reader.snapshot(photo.uri, protectBurstPeers = true) ?: return refused("inventory")
         val peers = snapshot.inventory.protectedPeers.values.mapNotNull { BurstNames.parse(it.name) }
             .filter { it.sequence == sequence.sequence }
         if (peers.isEmpty() || (peers.map { it.ordinal } + sequence.ordinal).distinct().size != peers.size + 1)
-            return null
+            return refused("group")
         val target = RepairMutationPolicy.ungroupName(photo.name,
-            snapshot.inventory.diskNames + snapshot.inventory.indexedNames.values) ?: return null
-        val metadata = RepairReindexMetadata.read(context, photo.uri) ?: return null
-        val peersMetadata = RepairReindexMetadata.readFiles(context, snapshot.inventory.protectedPeers) ?: return null
+            snapshot.inventory.diskNames + snapshot.inventory.indexedNames.values) ?: return refused("target")
+        val metadata = RepairReindexMetadata.read(context, photo.uri) ?: return refused("metadata")
+        val peersMetadata = RepairReindexMetadata.readFiles(context, snapshot.inventory.protectedPeers)
+            ?: return refused("peer-metadata")
         val review = RepairReview(photo, snapshot, RepairRecoveryPlan(snapshot.file, targetName = target),
             renameMetadata = metadata, renamePeers = peersMetadata)
-        return review.takeIf { it.valid() && freshReview(it) }
+        if (!review.valid()) return refused("review")
+        return review.takeIf { freshReview(it, onRefusal) }
     }
 
     /** Gather all selected original reviews before any member is renamed.
      * The common batch proof refuses mixed/stale groups and collision drift. */
-    suspend fun previewBurstBatch(photos: List<GalleryPhoto>): RepairBurstBatchReview? {
+    suspend fun previewBurstBatch(photos: List<GalleryPhoto>): RepairBurstBatchReview? =
+        previewBurstBatch(photos) {}
+
+    internal suspend fun previewBurstBatch(photos: List<GalleryPhoto>,
+        onRefusal: (String) -> Unit): RepairBurstBatchReview? {
+        fun refused(reason: String): RepairBurstBatchReview? {
+            onRefusal(reason)
+            return null
+        }
         val selected = photos.toList()
         if (selected.size !in 1..RepairBurstBatch.MAX_SELECTED ||
-            selected.map { it.uri }.toSet().size != selected.size) return null
+            selected.map { it.uri }.toSet().size != selected.size) return refused("selection")
         val steps = ArrayList<RepairBurstStep>(selected.size)
         val metadata = linkedMapOf<String, RepairReindexMetadata>()
-        for (photo in selected) {
-            val review = previewBurst(photo) ?: return null
+        for ((index, photo) in selected.withIndex()) {
+            val review = previewBurst(photo) { onRefusal("item-$index:$it") } ?: return null
             steps += RepairBurstStep(review.plan, review.snapshot)
-            val observed = review.renamePeers + (photo.uri.toString() to (review.renameMetadata ?: return null))
+            val observed = review.renamePeers + (photo.uri.toString() to
+                (review.renameMetadata ?: return refused("missing-reviewed-metadata")))
             for ((key, value) in observed) {
                 val previous = metadata.put(key, value)
-                if (previous != null && previous != value) return null
+                if (previous != null && previous != value) return refused("cross-item-metadata")
             }
         }
-        val batch = RepairBurstBatch.create(steps) ?: return null
-        return RepairBurstBatchReview(selected, batch, metadata).takeIf { it.valid() }
+        val batch = RepairBurstBatch.create(steps) ?: return refused("batch-plan")
+        val result = RepairBurstBatchReview(selected, batch, metadata)
+        return if (result.valid()) result else refused("batch-review")
     }
 
     private suspend fun freshBatch(review: RepairBurstBatchReview): Boolean {
@@ -230,37 +251,53 @@ internal class RepairConsentCoordinator(
         otherTrackedExact(state, snapshot) &&
             reader.snapshot(Uri.parse(original.uri), original, protectBurstPeers = true) == snapshot
 
-    private suspend fun freshReview(review: RepairReview): Boolean {
-        if (!review.valid() || dao.hasUnresolvedRepairJournal() ||
-            dao.hasDateRefreshConflict(review.plan.before.uri, review.plan.before.rowId, review.plan.before.volume))
+    private suspend fun freshReview(review: RepairReview, onRefusal: (String) -> Unit = {}): Boolean {
+        fun refused(reason: String): Boolean {
+            onRefusal(reason)
             return false
+        }
+        if (!review.valid()) return refused("fresh-review")
+        if (dao.hasUnresolvedRepairJournal()) return refused("fresh-journal")
+        if (dao.hasDateRefreshConflict(review.plan.before.uri, review.plan.before.rowId, review.plan.before.volume))
+            return refused("fresh-conflict")
         if (review.dateZone != null) {
-            if (review.dateZone != ZoneId.systemDefault()) return false
+            if (review.dateZone != ZoneId.systemDefault()) return refused("fresh-zone")
             val row = DateRepairReader(context).scan(listOf(review.photo), DateRepairScope(),
-                review.dateZone, includeHistory = false) { _, _ -> }.rows.singleOrNull() ?: return false
+                review.dateZone, includeHistory = false) { _, _ -> }.rows.singleOrNull()
+                ?: return refused("fresh-date-row")
             if (row.status != DateMetadataStatus.READ ||
-                indexRefreshTarget(row.assessment, row.xmpIncomplete) != review.plan.targetCaptureMs) return false
+                indexRefreshTarget(row.assessment, row.xmpIncomplete) != review.plan.targetCaptureMs)
+                return refused("fresh-date-target")
         } else {
             // Validate independently of a possibly forged or stale review.
-            val sequence = BurstNames.parse(review.photo.name) ?: return false
+            val sequence = BurstNames.parse(review.photo.name) ?: return refused("fresh-name")
             val peers = review.snapshot.inventory.protectedPeers.values.mapNotNull { BurstNames.parse(it.name) }
                 .filter { it.sequence == sequence.sequence }
             if (peers.isEmpty() || (peers.map { it.ordinal } + sequence.ordinal).distinct().size != peers.size + 1 ||
                 RepairMutationPolicy.ungroupName(review.photo.name, review.snapshot.inventory.diskNames +
-                    review.snapshot.inventory.indexedNames.values) != review.plan.targetName) return false
+                    review.snapshot.inventory.indexedNames.values) != review.plan.targetName)
+                return refused("fresh-group-target")
         }
-        if (review.plan.targetName != null &&
-            (RepairReindexMetadata.read(context, review.photo.uri) != review.renameMetadata ||
-                !RepairReindexMetadata.stillExact(context, review.renamePeers))) return false
+        if (review.plan.targetName != null) {
+            if (RepairReindexMetadata.read(context, review.photo.uri) != review.renameMetadata)
+                return refused("fresh-metadata")
+            if (!RepairReindexMetadata.stillExact(context, review.renamePeers)) return refused("fresh-peer-metadata")
+        }
         if (review.plan.providerReindex && (!providerReindexEnabled ||
-            RepairReindexMetadata.read(context, review.photo.uri) != review.reindexMetadata)) return false
-        return reader.snapshot(review.photo.uri, review.plan.before,
-            protectBurstPeers = review.plan.targetName != null) == review.snapshot &&
-            (!review.plan.providerReindex ||
-                RepairReindexMetadata.read(context, review.photo.uri) == review.reindexMetadata) &&
-            (review.plan.targetName == null ||
-                (RepairReindexMetadata.read(context, review.photo.uri) == review.renameMetadata &&
-                    RepairReindexMetadata.stillExact(context, review.renamePeers)))
+            RepairReindexMetadata.read(context, review.photo.uri) != review.reindexMetadata))
+            return refused("fresh-reindex-metadata")
+        if (reader.snapshot(review.photo.uri, review.plan.before,
+                protectBurstPeers = review.plan.targetName != null) != review.snapshot) return refused("fresh-inventory")
+        if (review.plan.providerReindex &&
+            RepairReindexMetadata.read(context, review.photo.uri) != review.reindexMetadata)
+            return refused("fresh-final-reindex")
+        if (review.plan.targetName != null) {
+            if (RepairReindexMetadata.read(context, review.photo.uri) != review.renameMetadata)
+                return refused("fresh-final-metadata")
+            if (!RepairReindexMetadata.stillExact(context, review.renamePeers))
+                return refused("fresh-final-peer-metadata")
+        }
+        return true
     }
 
     private suspend fun isReviewCurrent(stillReviewed: () -> Boolean): Boolean =
