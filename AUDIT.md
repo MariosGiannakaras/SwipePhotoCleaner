@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-152 — live catalog and hidden scan owners
+
+Sort participates in foreground observer with existing debounce and consent/operation fences. Before publishing an authoritative snapshot, invalidate hidden retained scans only when an exact input identity is absent in a successfully read accessible collection. Failed queries cannot prove absence; Date Repair checks scoped candidates only, and the consumed physical approval is not reset by this path. Cancelled similarity/duplicate scans retain cancellation across passive input updates; explicit reset permits new attempt. Preserve active-card media badge and ordinary move receipt copy. Static source checks only; runtime, concurrent read-only resource limits, access/recreation, live Sort and cancellation regressions remain pending. No new physical capability or CI/release.
+
 ## D24-151 — cooperative move stop
 
 Only exact active non-trash service batch ID can set a stop request; immutable non-exported control intent and in-app receipt controls do not authorize any operation. At next loop boundary after durable row/receipt callback, stop leaves not-yet-entered pending rows untouched; if no row remains, report actual completed result. No job cancel, rollback, replay, broader consent or changed system-trash verification. Persist distinct stopped receipt/history and truthful checked/verified/not-started counts; clear process-local flag on release. Existing actual provider regression checks first successful move and bytes, second exact untouched row and stop before first; NOT_RUN. Verify runtime ID staleness, notification-denied UI, receipt durability, failure/partial/kill and no action for trash. Remaining Date/Burst physical writes have separate live-consent/journal fences and are not activated by Stop. No release or CI.

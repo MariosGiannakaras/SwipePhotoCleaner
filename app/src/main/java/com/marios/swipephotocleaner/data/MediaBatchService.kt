@@ -204,9 +204,8 @@ class MediaBatchService : Service() {
                                     lastUpdate = now
                                 }
                             }
-                        message = (if (outcome.stopped) "Stopped after ${receipt.processed} checked. "
-                            else "Operation finished. ") +
-                            "${outcome.completed} of ${outcome.total} verified. " +
+                        message = (if (outcome.stopped) "Stopped after ${receipt.processed} checked. ${outcome.completed} of ${outcome.total} verified. "
+                            else "Completed ${outcome.completed} of ${outcome.total} selected. ") +
                             "${outcome.total - outcome.completed} of this batch remain pending." +
                             (outcome.lastError?.let { " $it" } ?: "") +
                             (if (outcome.dateDiscrepancies > 0) " ${outcome.dateDiscrepancies} moved items have changed indexed dates. Review in Date Repair." else "")

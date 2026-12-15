@@ -596,9 +596,9 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     // A user who navigates before the presentation starts must not get a
     // delayed entrance when they return from that destination.
     LaunchedEffect(route) { if (route != "home") homeEntrancePlayed = true }
-    // Observe only idle foreground Home. Coalesce provider bursts; never
-    // invalidate an active comparison, consent or review transaction.
-    val observeHome = route in setOf("home", "review", "preview", "dateRepair") && anyMediaAccess && !reviewBusy &&
+    // Observe eligible foreground routes, including Sort's exhausted deck.
+    // Coalesce provider bursts; retain the consent and operation fences.
+    val observeHome = route in setOf("home", "sort", "review", "preview", "dateRepair") && anyMediaAccess && !reviewBusy &&
         approvedUris.isEmpty() && preparingConsent.isEmpty()
     val refreshHome by rememberUpdatedState { renewPermissionRevision() }
     // Home's observer is intentionally detached on other routes. Refresh on

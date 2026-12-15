@@ -241,6 +241,10 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         if (key.photoAccess != photo || key.videoAccess != video || key.originalAccess != original) invalidateSnapshot()
     }
 
+    fun invalidateUnavailable(missing: (GalleryPhoto) -> Boolean) {
+        if (scan.input?.dateCandidates()?.any(missing) == true) invalidateSnapshot()
+    }
+
     fun invalidateInput(key: ScanInput) {
         val started = scan.input ?: return
         if (!started.retainsDateSnapshot(key)) invalidateSnapshot()

@@ -73,7 +73,7 @@ internal class RetainedScan<R, P> {
     fun start(scope: CoroutineScope, key: ScanInput, initial: P,
         onPublished: (R) -> Unit = {},
         scan: suspend (suspend (P) -> Unit) -> R) {
-        if (input == key && (job?.isActive == true || result != null || failed || cancelled)) return
+        if (cancelled || (input == key && (job?.isActive == true || result != null || failed))) return
         reset()
         input = key
         progress = initial
@@ -121,7 +121,14 @@ internal class RetainedScan<R, P> {
     }
 
     fun invalidateInput(current: ScanInput) {
-        if (input != null && input != current) reset()
+        if (cancelled) {
+            // A passive catalog update must not restart an explicitly cancelled scan.
+            input = current
+        } else if (input != null && input != current) reset()
+    }
+
+    fun invalidateUnavailable(missing: (GalleryPhoto) -> Boolean) {
+        if (!cancelled && input?.photos?.any(missing) == true) reset()
     }
 
     fun invalidateAccess(photo: MediaAccess, video: MediaAccess, original: Boolean) {
@@ -137,6 +144,10 @@ internal class SimilaritySession(val scope: CoroutineScope? = null) {
     fun invalidateAccess(photo: MediaAccess, video: MediaAccess, original: Boolean) {
         matches.invalidateAccess(photo, video, original)
         duplicates.invalidateAccess(photo, video, original)
+    }
+    fun invalidateUnavailable(missing: (GalleryPhoto) -> Boolean) {
+        matches.invalidateUnavailable(missing)
+        duplicates.invalidateUnavailable(missing)
     }
     var scopeRevision by mutableLongStateOf(0L)
         private set
@@ -188,6 +199,8 @@ internal class SortSimilarityRoute(private val scope: CoroutineScope? = null) {
     }
     fun invalidateAccess(photo: MediaAccess, video: MediaAccess, original: Boolean) =
         state.session.invalidateAccess(photo, video, original)
+    fun invalidateUnavailable(missing: (GalleryPhoto) -> Boolean) =
+        state.session.invalidateUnavailable(missing)
     fun clear() { state.session.clear(); key = null; state = SortSimilarityState(scope) }
 }
 

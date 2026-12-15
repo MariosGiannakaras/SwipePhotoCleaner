@@ -409,6 +409,19 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 if (generation != refreshGeneration.get() ||
                     permissionRevision != permissionSequence.get() ||
                     batchRevision != MediaBatchRuntime.mediaRevision.value) return@notifiedOperation "Gallery changed · refresh superseded"
+                // Retained read-only owners may be hidden. Withdraw only scans
+                // whose exact input lost an item in an authoritative collection.
+                fun missing(photo: GalleryPhoto): Boolean {
+                    val readable = when (photo.kind) {
+                        MediaKind.PHOTO -> photoAccess != MediaAccess.DENIED && !readySnapshot.photoFailed
+                        MediaKind.VIDEO -> videoAccess != MediaAccess.DENIED && !readySnapshot.videoFailed
+                    }
+                    return readable && !readySnapshot.contains(photo)
+                }
+                compareSession.invalidateUnavailable(::missing)
+                duplicateSession.invalidateUnavailable(::missing)
+                sortSimilarityRoute.invalidateUnavailable(::missing)
+                dateRepairSession.invalidateUnavailable(::missing)
                 _gallerySnapshot.value = readySnapshot
                 // Reconciliation must not turn a revoked provider into an empty gallery.
                 viewModelScope.launch {

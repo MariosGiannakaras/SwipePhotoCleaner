@@ -50,7 +50,7 @@ internal fun SortAlbumJumpDialog(
     val latestCurrentCheck by rememberUpdatedState(isCurrent)
     val latestJump by rememberUpdatedState(onJump)
     val grid = rememberLazyGridState(initialFirstVisibleItemIndex =
-        cards.indexOf(current).coerceAtLeast(0))
+        current?.let(cards::indexOf)?.coerceAtLeast(0) ?: 0)
     val shape = RoundedCornerShape(8.dp)
     Dialog(onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -92,12 +92,12 @@ internal fun SortAlbumJumpDialog(
                         if (valid) GalleryImage(photo.uri, Modifier.fillMaxSize(), 260, ContentScale.Crop, photo)
                         else Text("Unavailable", Modifier.align(Alignment.Center),
                             style = MaterialTheme.typography.bodySmall)
-                        val badge = when {
-                            active -> "Current"
+                        val typeBadge = when {
                             members > 1 -> "$members photos"
                             photo.kind == MediaKind.VIDEO -> "Video"
                             else -> null
                         }
+                        val badge = if (active) listOfNotNull("Current", typeBadge).joinToString(" · ") else typeBadge
                         if (badge != null) Surface(
                             modifier = Modifier.align(Alignment.TopStart).padding(5.dp),
                             shape = RoundedCornerShape(6.dp),
