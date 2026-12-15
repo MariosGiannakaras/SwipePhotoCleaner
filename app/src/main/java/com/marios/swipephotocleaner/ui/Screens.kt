@@ -1148,6 +1148,7 @@ internal fun SortDeckScreen(
     var showTypes by remember { mutableStateOf(false) }
     var showQueues by remember { mutableStateOf(false) }
     var showDecisionMenu by remember { mutableStateOf(false) }
+    var showAlbumJump by remember(modeKey, permissionRevision) { mutableStateOf(false) }
     var showRevisitMenu by remember { mutableStateOf(false) }
     var reviewedAction by remember { mutableStateOf<String?>(null) }
     var showReviewed by remember { mutableStateOf(false) }
@@ -1379,8 +1380,10 @@ internal fun SortDeckScreen(
         if (scopeGalleryReady) LaunchedEffect(requested) { groupState.closeComparison() }
     }
 
+    val canNavigateDeck = scopeReady && cursorLoaded && !cursorFailed &&
+        scopeGalleryReady && !scopeSaving && !isCommitting
     fun rememberPhoto(item: GalleryPhoto, atEnd: Boolean = false): Boolean {
-        if (isCommitting) return false
+        if (!canNavigateDeck || item !in deckOptions) return false
         if (!viewModel.isGalleryPhotoCurrent(item, permissionRevision)) {
             viewModel.report("Gallery access or photo information changed. Review the photo again.")
             return false
@@ -1828,6 +1831,7 @@ internal fun SortDeckScreen(
             }
             Box {
                 IconButton(onClick = { showDecisionMenu = true }, enabled = !isCommitting,
+                    modifier = Modifier.testTag("sortOptions"),
                     colors = if (holdChrome) stableMoreIcon else defaultMoreIcon) {
                     Icon(Icons.Default.MoreVert, contentDescription = "Local decisions")
                 }
@@ -1874,6 +1878,16 @@ internal fun SortDeckScreen(
                             CompactMenuItem(text = { Text("Sort order · ${scope.order.label}") },
                                 leadingIcon = { CompactMenuIcon(Icons.Default.FilterList) },
                                 onClick = { showDecisionMenu = false; showOrder = true })
+                            CompactMenuItem(text = { Text("Go to start") },
+                                leadingIcon = { CompactMenuIcon(Icons.Default.ArrowUpward) },
+                                modifier = Modifier.testTag("sortGoToStart").semantics { testTagsAsResourceId = true },
+                                enabled = canNavigateDeck && deckOptions.isNotEmpty() && index != 0,
+                                onClick = { showDecisionMenu = false; deckOptions.firstOrNull()?.let { rememberPhoto(it) } })
+                            CompactMenuItem(text = { Text("Browse album") },
+                                leadingIcon = { CompactMenuIcon(Icons.Default.Collections) },
+                                modifier = Modifier.testTag("sortBrowseAlbum").semantics { testTagsAsResourceId = true },
+                                enabled = canNavigateDeck && deckOptions.isNotEmpty(),
+                                onClick = { showDecisionMenu = false; showAlbumJump = true })
                             HorizontalDivider()
                             CompactMenuItem(text = { Text(if (currentBurst.size > 1) "Defer individually in burst review" else "Decide later") },
                                 leadingIcon = { CompactMenuIcon(Icons.Default.AccessTime) },
@@ -1912,6 +1926,12 @@ internal fun SortDeckScreen(
                 showCustomPeriod = false
                 setScope(scope.copy(range = SortRange.CUSTOM, periodStart = start, periodEnd = end))
             })
+    }
+    if (showAlbumJump && scopeReady && cursorLoaded && !cursorFailed && scopeGalleryReady && !scopeSaving) {
+        SortAlbumJumpDialog(deckOptions, current, deckBursts, scope.order, canNavigateDeck,
+            isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) },
+            onJump = { if (rememberPhoto(it)) showAlbumJump = false },
+            onClose = { showAlbumJump = false })
     }
     if (showSummary) AlertDialog(onDismissRequest = { showSummary = false }, title = { Text("Sort session summary") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -5821,6 +5821,48 @@ class MediaStoreDeviceTest {
                     requireNotNull(device.wait(Until.findObject(
                         By.desc("Local decisions").enabled(true)), 12_000)).click()
                 }
+                // The exact album contains two photos in known chronological order.
+                // Jumping in the thumbnail grid only changes the persisted cursor.
+                fun jumpAction(tag: String, label: String) {
+                    val (x, y) = awaitNativeAction(device, tag, label, enabled = true, stableForMs = 200L)
+                    assertTrue(device.click(x, y))
+                }
+                val scopedKey = SortScope(folders = setOf(SortScope.folderKey(MediaStore.VOLUME_EXTERNAL_PRIMARY, path))).cursorKey(key)
+                suspend fun awaitJump(uri: Uri) {
+                    val expected = indexed.first { it.uri == uri }
+                    val tag = "sortPhoto:$uri"
+                    val until = SystemClock.uptimeMillis() + 15_000L
+                    var ready = false
+                    do {
+                        val node = freshNativeNodes(setOf(tag))[tag]
+                        val saved = dao.progressFor(scopedKey)
+                        ready = node?.enabled == true && node.stateDescription == "Ready to swipe" &&
+                            saved?.anchorId == expected.id && saved.anchorVolume == expected.volume
+                        if (!ready) SystemClock.sleep(150)
+                    } while (!ready && SystemClock.uptimeMillis() < until)
+                    assertTrue("Exact cursor and swipe-ready card must agree after jump", ready)
+                }
+                openLocalDecisions()
+                jumpAction("sortBrowseAlbum", "Browse album")
+                assertNotNull(device.wait(Until.findObject(By.res("sortBrowseGrid")), 12_000))
+                assertFalse(device.hasObject(By.res("sortBrowseTile:$nested")))
+                assertFalse(device.hasObject(By.res("sortBrowseTile:$other")))
+                jumpAction("sortBrowseTile:$old", "scope_old_$token.jpg")
+                awaitJump(old)
+                openLocalDecisions()
+                jumpAction("sortBrowseAlbum", "Browse album")
+                assertNotNull(device.wait(Until.findObject(By.res("sortBrowseGrid")), 12_000))
+                device.pressBack()
+                awaitJump(old)
+                openLocalDecisions()
+                jumpAction("sortGoToStart", "Go to start")
+                awaitJump(recent)
+                assertNull(dao.pendingFor(old.toString()))
+                assertNull(dao.pendingFor(recent.toString()))
+                assertNull(dao.keptFor(old.toString()))
+                assertNull(dao.keptFor(recent.toString()))
+                assertEquals(original[old], hash(old))
+                assertEquals(original[recent], hash(recent))
                 awaitText(album)
                 openSourceAlbums()
                 awaitText("Include subfolders").click()

@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-15 — quick Sort navigation
+
+Group the Go to start and Browse album commands with ordering in the existing overflow. Browse opens a transient, full-width lazy thumbnail grid of exactly the current swipe deck, with current-card indication, burst/video badges, accessible tap targets and the existing back header. Tap jumps without classification; closing preserves the cursor. Do not add persistent chrome or shrink the swipe photo viewport. Match current theme and verify actual screen evidence.
+
 ## 2026-12-15 — explicit task actions and compact icon-led options
 
 Navigation Close/Back/Home never implicitly cancels independent read-only analysis. Show real progress with compact icon + text Cancel and explicit Start again on cancellation; keep task identity and status visible through return and distinct notifications. Do not treat other independent work as a global UI lock. Use meaningful icons aligned with selection indicators for compact option menus/actions, short labels, consistent spacing and touch targets; continue to use existing approved visual references. Apply across all affected workflows, not only Sort/Review. Preserve the full usable photo viewport and existing safety/consent. Native and visual proof required before release.
