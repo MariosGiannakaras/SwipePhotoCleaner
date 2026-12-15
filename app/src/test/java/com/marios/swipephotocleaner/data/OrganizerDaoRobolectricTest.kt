@@ -126,6 +126,17 @@ class OrganizerDaoRobolectricTest {
             921, 43, 106562, 1797092526032, "a".repeat(64))
         val date = com.marios.swipephotocleaner.core.RepairRecoveryPlan(source, 1593642600125, 1797092524032)
         val initial = RepairJournalEntry.prepared("repair-date", date, 1)
+        observeRepairJournalTransitions(initial)
+        prepareRepairJournalBoundary(source, initial)
+        verifyUnresolvedRepairFences(source)
+        verifyTimestampJournalTransitions(source, date, initial)
+        verifyStartupPreparedClosure(initial)
+        verifyReindexJournalTransitions(source, date, initial)
+        val rename = verifyRenameJournalTransitions(source)
+        verifyUncertainRenameFence(source, initial, rename)
+    }
+
+    private suspend fun observeRepairJournalTransitions(initial: RepairJournalEntry) {
         // Observe actual Room invalidations, not just independent EXISTS
         // queries. Keep the collector alive through every stage transition.
         coroutineScope {
@@ -159,6 +170,9 @@ class OrganizerDaoRobolectricTest {
                 observed.close()
             }
         }
+    }
+
+    private suspend fun prepareRepairJournalBoundary(source: com.marios.swipephotocleaner.core.RepairFileEvidence, initial: RepairJournalEntry) {
         assertFalse(dao.prepareRepairJournal(initial.copy(sha256 = "bad")))
         dao.savePending(pending(source.uri))
         assertFalse(dao.prepareRepairJournal(initial))
@@ -170,6 +184,9 @@ class OrganizerDaoRobolectricTest {
         assertEquals(initial, dao.repairJournalFor(initial.operationId))
         assertTrue(dao.hasUnresolvedRepairJournal())
         assertFalse(dao.prepareRepairJournal(initial.copy(operationId = "other")))
+    }
+
+    private suspend fun verifyUnresolvedRepairFences(source: com.marios.swipephotocleaner.core.RepairFileEvidence) {
         val protectedRow = pending(source.uri)
         val protectedAnchor = SortProgress("pair:repair-protected", 200L, source.rowId, source.volume)
         val unrelatedAnchor = protectedAnchor.copy(anchorId = source.rowId + 1)
@@ -203,6 +220,9 @@ class OrganizerDaoRobolectricTest {
         assertEquals(LocalUndoResult.CURSOR_UNCHANGED, dao.undoRecorded(unrelatedActive.id, unrelatedActive.identity))
         assertNull(dao.keptFor(unrelatedUri))
         assertNull(dao.activeEventFor(unrelatedUri))
+    }
+
+    private suspend fun verifyTimestampJournalTransitions(source: com.marios.swipephotocleaner.core.RepairFileEvidence, date: com.marios.swipephotocleaner.core.RepairRecoveryPlan, initial: RepairJournalEntry) {
         assertFalse(dao.advanceRepairJournal(initial.operationId, "PREPARED", "VERIFIED", 2))
         assertFalse(dao.advanceRepairJournal(initial.operationId, "PREPARED", "RENAME_INTENT", 2))
         // Low-level writes simulate a stale/concurrent or legacy local state;
@@ -235,6 +255,9 @@ class OrganizerDaoRobolectricTest {
         assertFalse(dao.hasUnresolvedRepairFor(source.uri))
         assertFalse(dao.hasUnresolvedRepairAnchor(source.rowId, source.volume))
         assertFalse(dao.prepareRepairJournal(initial))
+    }
+
+    private suspend fun verifyStartupPreparedClosure(initial: RepairJournalEntry) {
         // Startup closure is a separate exact singleton transaction, not
         // the general active-attempt UNCHANGED transition.
         val unstarted = initial.copy(operationId = "startup-prepared", createdAtMs = 10, updatedAtMs = 10)
@@ -260,6 +283,9 @@ class OrganizerDaoRobolectricTest {
         assertFalse(dao.closeObservedUnstartedRepair(unstarted, 12))
         assertFalse(dao.hasUnresolvedRepairJournal())
 
+    }
+
+    private suspend fun verifyReindexJournalTransitions(source: com.marios.swipephotocleaner.core.RepairFileEvidence, date: com.marios.swipephotocleaner.core.RepairRecoveryPlan, initial: RepairJournalEntry) {
         val reindex = date.copy(temporaryMtimeMs = null)
         val fingerprint = "v1:" + "a".repeat(64)
         // A legacy PREPARED row can still close without making a write claim.
@@ -323,6 +349,9 @@ class OrganizerDaoRobolectricTest {
         assertFalse(dao.hasUnresolvedRepairJournal())
         assertFalse(dao.closeObservedReturnedReindex(returned, 14))
         assertFalse(dao.advanceRepairJournal(refresh.operationId, "REINDEX_RETURNED", "VERIFIED", 14))
+    }
+
+    private suspend fun verifyRenameJournalTransitions(source: com.marios.swipephotocleaner.core.RepairFileEvidence): RepairJournalEntry {
         val burst = com.marios.swipephotocleaner.core.RepairRecoveryPlan(source,
             targetName = "20200701_223000_001_saved.jpg")
         val rename = RepairJournalEntry.prepared("repair-burst", burst, 10)
@@ -357,6 +386,13 @@ class OrganizerDaoRobolectricTest {
         assertTrue(dao.closeObservedReturnedRename(returnedRename, 13))
         assertEquals(returnedRename.copy(stage = "VERIFIED", updatedAtMs = 13), dao.repairJournalFor(rename.operationId))
         assertFalse(dao.closeObservedReturnedRename(returnedRename, 14))
+        return rename
+    }
+
+    private suspend fun verifyUncertainRenameFence(source: com.marios.swipephotocleaner.core.RepairFileEvidence, initial: RepairJournalEntry, rename: RepairJournalEntry) {
+        val protectedAnchor = SortProgress("pair:repair-protected", 200L, source.rowId, source.volume)
+        val unrelatedAnchor = protectedAnchor.copy(anchorId = source.rowId + 1)
+        val protectedEvent = event(source.uri, "keep")
         // Separately retain an intent-only attempt as unresolved, even with a conflict.
         val uncertainRename = rename.copy(operationId = "repair-burst-uncertain")
         assertTrue(dao.prepareRepairJournal(uncertainRename))

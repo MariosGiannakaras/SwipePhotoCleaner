@@ -140,7 +140,7 @@ class CompactVisualTest(unittest.TestCase):
                 evidence = output.getvalue()
             self.assertIn("M07_PARTIAL_CAPTURE_MISSING=background-operation-result", evidence)
             self.assertIn("M07_PARTIAL_CAPTURE_MISSING=review-other-batch-progress", evidence)
-            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/89", evidence)
+            self.assertIn("M07_PARTIAL_CAPTURE_COUNT=0/104", evidence)
             for name in ("BACKGROUND_OPERATION_RESULT", "APPEARANCE_NAVIGATION", "REVIEW_EXECUTE", "VIDEO_FRAME", "HOME_COVER", "SORT_HELD_CHOICE", "EDITOR_SINGLE"):
                 self.assertIn(f"M07_DIAGNOSTIC_{name}_WEBP_BASE64_END", evidence)
                 self.assertNotIn(f"M07_{name}_WEBP_BASE64_END", evidence)
