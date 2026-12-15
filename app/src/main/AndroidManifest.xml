@@ -29,6 +29,9 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.SwipePhotoCleaner"
         android:supportsRtl="true">
+        <receiver
+            android:name=".data.OperationActionReceiver"
+            android:exported="false" />
         <service
             android:name=".data.MediaBatchService"
             android:exported="false"

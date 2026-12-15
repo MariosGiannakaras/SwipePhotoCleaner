@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-150 — independent analysis notification cancellation
+
+Optional cancellation callback is exposed only for the existing three read-only scan owners. Explicit immutable non-exported broadcast has unique process/attempt token in Intent data; main-thread registry is one-shot and retired on terminal publication, cancelled state uses existing exact generation/input or scan revision, never generic coroutine cancellation of physical work. Native test sends actual Android PendingIntent while another notification remains ongoing, confirms terminal Cancel action removal and stale token cannot stop replacement with same title. NOT_RUN Android/native. Validate concurrent route/access/notification denial/recreation and actual progress/terminal evidence. No new permission, production repair enablement, CI or release.
+
 ## D24-149 — owner addition: direct position navigation
 
 Go to start and Browse album reuse the current eligible card order (not a global gallery or date reset); lazy grid starts near current identity, uses stable URI keys, distinguishes current/video/burst cards, checks authoritative snapshot and membership before saving only the cursor. Reuses existing mode key, serialized progress write and error rollback, leaves decision/pending/physical state unchanged. Dialog ownership tied to mode and permission revision; no stale selection after a scope/access transition. Native scoped-album test extended to jump to older exact photo, cancel without changing cursor, jump to first, reject unrelated tiles and assert saved URI metadata/unchanged hash and decisions. Static source only, NOT_RUN Android/native/visual. Validate exact live eligibility, physical-operation conflict, large lists, both modes/group/burst/video/empty and no viewport regression. No new blocker group or gate relaxation.

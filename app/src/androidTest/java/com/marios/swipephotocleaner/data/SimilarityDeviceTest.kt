@@ -1544,7 +1544,9 @@ class SimilarityDeviceTest {
                 }
                 jobs += a
                 val b = async {
-                    notifiedOperation(context, second, { "Unexpected completion" }) { notice ->
+                    val exactJob = requireNotNull(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job])
+                    notifiedOperation(context, second, { "Unexpected completion" },
+                        onCancel = { exactJob.cancel() }) { notice ->
                         notice.progress("Checking media")
                         secondGate.await()
                     }
@@ -1557,6 +1559,16 @@ class SimilarityDeviceTest {
                 assertEquals(1, runningA.notification.extras.getInt(android.app.Notification.EXTRA_PROGRESS))
                 assertTrue(runningB.notification.extras.getBoolean(android.app.Notification.EXTRA_PROGRESS_INDETERMINATE))
                 assertEquals(android.app.Notification.VISIBILITY_PRIVATE, runningA.notification.visibility)
+                assertTrue(runningA.notification.actions.orEmpty().none { it.title == "Cancel" })
+                val cancelAction = runningB.notification.actions.orEmpty().single { it.title == "Cancel" }.actionIntent
+                assertNotNull(cancelAction)
+                cancelAction.send()
+                withTimeout(15_000) { b.join() }
+                assertTrue(b.isCancelled)
+                val cancelled = awaitRecord(second) { !ongoing(it) && text(it) == "Operation cancelled" }
+                assertEquals(runningB.tag, cancelled.tag)
+                assertTrue(cancelled.notification.actions.orEmpty().none { it.title == "Cancel" })
+                assertTrue(active().any { it.tag == runningA.tag && ongoing(it.notification) })
                 // Update only after the actual one-second throttle interval.
                 delay(1_100)
                 updateGate.complete(Unit)
@@ -1568,11 +1580,22 @@ class SimilarityDeviceTest {
                 val done = awaitRecord(first) { !ongoing(it) && text(it) == "Verified 3 of 4" }
                 assertEquals(runningA.tag, done.tag)
                 assertTrue(done.notification.flags and android.app.Notification.FLAG_AUTO_CANCEL != 0)
-                assertTrue(active().any { it.tag == runningB.tag && ongoing(it.notification) })
-                b.cancel()
-                b.join()
-                val cancelled = awaitRecord(second) { !ongoing(it) && text(it) == "Operation cancelled" }
-                assertEquals(runningB.tag, cancelled.tag)
+                val replacementGate = CompletableDeferred<Unit>()
+                val replacement = async {
+                    val exactJob = requireNotNull(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job])
+                    notifiedOperation(context, second, { "Replacement complete" },
+                        onCancel = { exactJob.cancel() }) { replacementGate.await() }
+                }
+                jobs += replacement
+                val runningReplacement = awaitRecord(second) { ongoing(it) }
+                assertNotEquals(runningB.tag, runningReplacement.tag)
+                cancelAction.send() // stale token must not stop another same-title attempt
+                delay(500)
+                assertTrue(replacement.isActive)
+                replacementGate.complete(Unit)
+                replacement.await()
+                val replacementDone = awaitRecord(second) { !ongoing(it) && text(it) == "Replacement complete" }
+                assertEquals(runningReplacement.tag, replacementDone.tag)
                 val error = async {
                     runCatching {
                         notifiedOperation(context, failed, { _: Unit -> "Unexpected completion" }) {

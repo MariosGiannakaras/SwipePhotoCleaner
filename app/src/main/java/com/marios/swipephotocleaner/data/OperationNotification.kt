@@ -4,6 +4,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.net.Uri
 import android.content.Intent
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
@@ -43,7 +45,8 @@ internal fun operationNotificationAvailability(context: Context): OperationNotif
 /** Ordinary task notifications, not a foreground-service or process-survival
  * promise. Only a genuinely slow operation posts; each invocation has its
  * own identity. All notification state is confined to Main. */
-internal class OperationNotification(context: Context, private val title: String) {
+internal class OperationNotification(context: Context, private val title: String,
+    private val onCancel: (() -> Unit)? = null) {
     companion object {
         internal const val CHANNEL = "long_operations"
         private val processPrefix = "operation:" + UUID.randomUUID() + ":"
@@ -65,6 +68,7 @@ internal class OperationNotification(context: Context, private val title: String
     private val manager get() = app.getSystemService(NotificationManager::class.java)
     private var visible = false
     private var finished = false
+    private var cancellationRequested = false
     private var lastUpdate = 0L
     private var stage = "Working…"
     private var done = 0
@@ -95,6 +99,16 @@ internal class OperationNotification(context: Context, private val title: String
             .setShowWhen(terminal != null)
             .setProgress(if (terminal == null && determinate) total else 0,
                 if (terminal == null && determinate) done else 0, terminal == null && !determinate)
+        if (terminal == null && !cancellationRequested && onCancel != null) {
+            OperationActionReceiver.register(tag) {
+                if (!finished && !cancellationRequested) {
+                    cancellationRequested = true
+                    onCancel.invoke()
+                }
+            }
+            builder.addAction(R.drawable.ic_launcher_monochrome, "Cancel",
+                OperationActionReceiver.cancelIntent(app, tag))
+        }
         notificationManager.notify(tag, 720, builder.build())
         true
     }.getOrDefault(false)
@@ -124,6 +138,7 @@ internal class OperationNotification(context: Context, private val title: String
     internal fun finish(summary: String) {
         if (finished) return
         finished = true
+        OperationActionReceiver.retire(tag)
         if (visible) {
             if (!publish(summary)) runCatching { manager?.cancel(tag, 720) }
         }
@@ -134,10 +149,11 @@ internal class OperationNotification(context: Context, private val title: String
  * Cancellation always retires the running notification. Does not swallow
  * operation failure or change the caller's existing transaction/guards. */
 internal suspend fun <T> notifiedOperation(context: Context, title: String,
-    completion: (T) -> String, enabled: Boolean = true, work: suspend (OperationNotification) -> T): T =
+    completion: (T) -> String, enabled: Boolean = true,
+    onCancel: (() -> Unit)? = null, work: suspend (OperationNotification) -> T): T =
     withContext(Dispatchers.Main.immediate) {
         coroutineScope {
-            val notice = OperationNotification(context, title)
+            val notice = OperationNotification(context, title, onCancel)
             val timer = if (enabled) launch { delay(1_500L); notice.show() } else null
             var terminal = "Operation failed"
             try {
@@ -156,3 +172,31 @@ internal suspend fun <T> notifiedOperation(context: Context, title: String,
 
 internal fun localOperationResult(saved: Boolean): String =
     if (saved) "Local decisions saved" else "Not saved · review required"
+
+/** Non-exported, explicit immutable per-attempt notification action. The
+ * registry is main-thread confined and process-local; old actions cannot
+ * cancel a replacement attempt or authorize a media write. */
+class OperationActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != CANCEL_ANALYSIS || intent.data?.scheme != "spc-operation") return
+        val token = intent.data?.schemeSpecificPart ?: return
+        callbacks.remove(token)?.invoke()
+    }
+
+    companion object {
+        private const val CANCEL_ANALYSIS = "com.marios.swipephotocleaner.CANCEL_ANALYSIS"
+        private val callbacks = mutableMapOf<String, () -> Unit>()
+
+        internal fun register(token: String, cancel: () -> Unit) {
+            callbacks[token] = cancel
+        }
+
+        internal fun retire(token: String) { callbacks.remove(token) }
+
+        internal fun cancelIntent(context: Context, token: String): PendingIntent =
+            PendingIntent.getBroadcast(context, 0,
+                Intent(context, OperationActionReceiver::class.java).setAction(CANCEL_ANALYSIS)
+                    .setData(Uri.fromParts("spc-operation", token, null)),
+                PendingIntent.FLAG_IMMUTABLE)
+    }
+}

@@ -302,9 +302,10 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
                 rescanRequest = null
             }
         }) { update ->
+            val exactRevision = scanRevision
             notifiedOperation(app, "Checking capture dates", { result: DateRepairScan ->
                 "${result.rows.count { it.assessment?.suggestedInstant != null }} suggestions · ${result.rows.count { it.status != DateMetadataStatus.READ }} not checked"
-            }) { notice ->
+            }, onCancel = { cancelScan(exactRevision) }) { notice ->
                 DateRepairReader(app).scan(frozenPhotos, requireNotNull(key.dateScope), zone) { done, total ->
                     update(done to total)
                     notice.progress("Reading capture dates", done, total)

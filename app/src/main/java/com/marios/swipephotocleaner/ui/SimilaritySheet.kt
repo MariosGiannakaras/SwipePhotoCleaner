@@ -328,9 +328,10 @@ internal fun SimilaritySheet(
         val app = context.applicationContext
         val frozen = duplicateInput.toList()
         duplicateScan.start(jobScope, duplicateKey, DuplicateScanProgress(DuplicateScanStage.HASHING, 0, 0)) { update ->
+            val exactAttempt = duplicateScan.attemptGeneration
             notifiedOperation(app, "Checking duplicates", { result: DuplicateFolderScan ->
                 "${exactDuplicateSets(result.groups).size} verified groups · ${result.skipped} files not verified"
-            }) { notice ->
+            }, onCancel = { duplicateScan.cancel(duplicateKey, exactAttempt) }) { notice ->
                 scanDuplicateFolders(app, frozen) { progress ->
                     update(progress)
                     notice.progress(if (progress.stage == DuplicateScanStage.VERIFYING) "Verifying matching files"
@@ -353,13 +354,14 @@ internal fun SimilaritySheet(
         val app = context.applicationContext
         val frozen = photos.toList()
         matchScan.start(jobScope, matchKey, SimilarityProgress("Checking photos", 0, frozen.size)) { update ->
+            val exactAttempt = matchScan.attemptGeneration
             notifiedOperation(app, "Comparing photos", { result: SimilarityResult ->
                 val groupSummary = if (compareOnly)
                     "${result.groups.count { it.kind in listOf(SimilarityKind.VISUAL, SimilarityKind.SIMILAR) }} related groups"
                     else "${result.groups.size} match groups"
                 "$groupSummary · ${result.skipped} photos not fully checked" +
                     if (result.aiUnavailable) " · AI incomplete" else ""
-            }) { notice ->
+            }, onCancel = { matchScan.cancel(matchKey, exactAttempt) }) { notice ->
                 SimilarityScanner(app).scan(frozen) { progress ->
                     update(progress)
                     notice.progress(progress.stage, progress.done, progress.total)
