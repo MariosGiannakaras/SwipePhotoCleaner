@@ -183,7 +183,7 @@ jobs:
           # #25 failed before any Burst instrumentation, during resolution of
           # this exact runtime classpath. Refresh its metadata in a separate
           # fail-closed provisioning task, never retry compilation or tests.
-          gradle -I tools/d24-android-test-runtime.init.gradle :app:prepareD24AndroidTestRuntime "${fixture_args[@]}" --refresh-dependencies --no-configuration-cache --no-daemon --max-workers=2 --console=plain --info --stacktrace
+          bash tools/prepare-d24-runtime.sh "${fixture_args[@]}"
           gradle :app:assembleDebug :app:assembleDebugAndroidTest :m06fixture:assembleDebug "${fixture_args[@]}" --no-daemon --max-workers=2 --stacktrace
       - name: Select emulator CPU count from available host cores
         id: emulator_cpu
