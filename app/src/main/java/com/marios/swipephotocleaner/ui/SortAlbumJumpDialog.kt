@@ -41,12 +41,14 @@ internal fun SortAlbumJumpDialog(
     bursts: Map<GalleryPhoto, List<GalleryPhoto>>,
     order: SortOrder,
     enabled: Boolean,
+    ready: Boolean,
+    failed: Boolean,
     isCurrent: (GalleryPhoto) -> Boolean,
     onJump: (GalleryPhoto) -> Unit,
     onClose: () -> Unit
 ) {
     val latestCards by rememberUpdatedState(cards)
-    val latestEnabled by rememberUpdatedState(enabled)
+    val latestEnabled by rememberUpdatedState(enabled && ready)
     val latestCurrentCheck by rememberUpdatedState(isCurrent)
     val latestJump by rememberUpdatedState(onJump)
     val grid = rememberLazyGridState(initialFirstVisibleItemIndex =
@@ -59,11 +61,23 @@ internal fun SortAlbumJumpDialog(
             .safeDrawingPadding().semantics { testTagsAsResourceId = true }
             .testTag("sortBrowseDialog")) {
             Header("Browse album", onBack = onClose,
-                subtitle = "${cards.size} cards · ${order.label}")
+                subtitle = when {
+                    failed -> "Gallery unavailable"
+                    !ready -> "Loading media…"
+                    else -> "${cards.size} cards · ${order.label}"
+                })
             Text("Select a card to jump there. Your decisions and filters stay unchanged.",
                 Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.bodySmall)
-            if (cards.isEmpty()) {
+            // Keep the dialog and its lazy-grid state alive but never render
+            // thumbnails from a superseded or failed gallery snapshot.
+            if (!ready) {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    if (failed) Text("Gallery unavailable. Go back to retry.",
+                        Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+                    else androidx.compose.material3.CircularProgressIndicator()
+                }
+            } else if (cards.isEmpty()) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     Text("No eligible media remaining")
                 }

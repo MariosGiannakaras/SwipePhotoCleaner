@@ -5955,10 +5955,21 @@ class MediaStoreDeviceTest {
                 scenario.recreate()
                 awaitText("End of session · 2 unclassified")
                 assertEquals(Long.MIN_VALUE, dao.progressFor(scopedKey)?.anchorId ?: 0L)
+                // Publish while the album browser is open. The refresh must
+                // preserve the dialog, hide any invalid snapshot, and expose
+                // the new exact card without a manual reopen or decision.
+                openLocalDecisions()
+                jumpAction("sortBrowseAlbum", "Browse album")
+                assertNotNull(device.wait(Until.findObject(By.res("sortBrowseGrid")), 12_000))
                 val late = create("scope_late_$token.jpg", path, Color.CYAN)
                 val lateHash = hash(late)
                 val lateMetadata = metadata(late)
                 try {
+                    awaitNativeAction(device, "sortBrowseTile:$late", "scope_late_$token.jpg",
+                        enabled = true, timeoutMs = 30_000L, stableForMs = 300L,
+                        expectedState = "Current card", minTargetDp = 48)
+                    assertNotNull(device.wait(Until.findObject(By.text("3 cards · Newest first")), 12_000))
+                    device.pressBack()
                     awaitJump(late)
                     captureVisualEvidence("sort-live-new-card")
                     val (rx, ry) = awaitNativeAction(device, "sortPending", "Pending folders (0)",

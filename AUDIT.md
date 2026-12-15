@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-169 — album browser across live gallery refresh
+
+Keep Browse album open across ordinary catalog revision changes, while clearing displayed thumbnails during non-authoritative refresh/failure; actual access or scope changes retire the dialog. Preserve the existing lazy grid state and exact live source/action guards. Extend existing foreground-publication native case to insert a synthetic photo at END with Browse album open, require the new exact current card and count, dismiss and verify the persisted live cursor and existing Review/byte/decision checks. No new test ID or screenshot label. Actual local exact-source host execution: /tmp/spc-d24-169, git hash-object matched check-d24-instrumentation.py 2226c0eb61f15a1c735c754ff998e2270a98ac1c and test-d24-instrumentation.py 26671a59c618d605f95e78ab574c694e2dfae018; python3 test-d24-instrumentation.py -v ran 3 tests OK. This is synthetic runner-report validation only. Native Android, full host batch and visual checks NOT_RUN. Local Git checkout unavailable (github.com DNS resolution failure); no CI or APK.
+
 ## D24-168 — expanded menu and album visual evidence in both themes
 
 D24-168 — close a visual evidence gap: extend the existing theme integration test to capture expanded date, media, position/options and order menus plus Browse album in both explicit themes. Check disabled Go to start on the first card, exact eligible thumbnail labels and 48dp target geometry; dismiss without changing filters, cursor, decisions or media. Existing appearance test still verifies original state/bytes. Ten new mandatory focused labels (172 connected captures: 104 first + 68 extra), previous 162 retained, 74 connected methods unchanged. Static connector inventory checks only; Android, Python host suite and actual screenshots NOT_RUN. No separate CI or APK.

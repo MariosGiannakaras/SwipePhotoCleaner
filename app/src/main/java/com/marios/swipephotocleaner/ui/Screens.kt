@@ -1165,7 +1165,10 @@ internal fun SortDeckScreen(
     var showTypes by remember { mutableStateOf(false) }
     var showQueues by remember { mutableStateOf(false) }
     var showDecisionMenu by remember { mutableStateOf(false) }
-    var showAlbumJump by remember(modeKey, permissionRevision) { mutableStateOf(false) }
+    // A passive catalog refresh must not close the read-only browser.
+    // Scope or actual access changes still retire it; no old tiles remain
+    // actionable while a fresh permission/batch snapshot is pending.
+    var showAlbumJump by remember(modeKey, photoAccess, videoAccess) { mutableStateOf(false) }
     var showRevisitMenu by remember { mutableStateOf(false) }
     var reviewedAction by remember { mutableStateOf<String?>(null) }
     var showReviewed by remember { mutableStateOf(false) }
@@ -1975,8 +1978,9 @@ internal fun SortDeckScreen(
                 setScope(scope.copy(range = SortRange.CUSTOM, periodStart = start, periodEnd = end))
             })
     }
-    if (showAlbumJump && scopeReady && cursorLoaded && !cursorFailed && scopeGalleryReady && !scopeSaving) {
+    if (showAlbumJump && scopeReady && cursorLoaded && !cursorFailed && !scopeSaving) {
         SortAlbumJumpDialog(deckOptions, current, deckBursts, scope.order, canNavigateDeck,
+            ready = scopeGalleryReady, failed = scopeGalleryFailed || scopeAccessDenied,
             isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) },
             onJump = { photo -> rememberPhoto(photo, onSaved = { saved -> if (saved) showAlbumJump = false }) },
             onClose = { showAlbumJump = false })
