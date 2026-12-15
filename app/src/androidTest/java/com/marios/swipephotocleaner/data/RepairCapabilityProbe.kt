@@ -59,7 +59,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
         require(mode in setOf("both", "date", "burst"))
         try {
             if (mode != "burst") probeDate()
-            if (mode != "date") probeBurst()
+            if (mode != "date") probeBurst(expectedPriorCount = if (mode == "both") 1 else 0)
         } finally {
             // A timed-out scan is not cancelled by coroutine cancellation.
             // Leave all owned fixtures to disposable emulator teardown in that case.
@@ -193,10 +193,13 @@ internal class RepairCapabilityProbe(private val context: Context) {
         Log.i(TAG, "DATE_FIXTURE_PATCH same_length=true original_mtime_restored=true exact_expected_bytes=true")
     }
 
-    private suspend fun probeBurst() {
+    private suspend fun probeBurst(expectedPriorCount: Int) {
             // Combined mode retains the Date fixture until run() cleanup.
             // Capture it independently before creating any burst fixtures.
             val priorInventory = names()
+            assertEquals(expectedPriorCount, priorInventory.size)
+            assertEquals(if (expectedPriorCount == 1) setOf("date_probe.jpg") else emptySet<String>(),
+                priorInventory.values.toSet())
             val priorSnapshots = priorInventory.keys.associateWith { snapshot(it) }
             val first = create("20200701_223000_001.jpg", android.graphics.Color.RED, true)
             val retained = create("20200701_223000_002.jpg", android.graphics.Color.GREEN, true)

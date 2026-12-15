@@ -10,6 +10,8 @@ SHA = 'a' * 64
 B = [R] * 3 + [J + 'RENAME_INTENT', C['RENAME_RECOVERY'], E] + [R] * 3 + [
     f'BURST_PROVIDER_PROBE renamed=true bytes_unchanged=true dates_preserved=true capture_before={CAP} capture_after={CAP} '
     f'modified_before=123 modified_after=123 mtime_before=123000 mtime_after=123000 sha_before={SHA} sha_after={SHA} inventory=3 external_gallery=NOT_RUN']
+# The combined probe retains its one Date fixture in the same directory.
+BC = B[:-1] + [B[-1].replace('inventory=3', 'inventory=4')]
 D = [P, f'DATE_FIXTURE method=same_length_mtime_preserved initial={INIT} postExif={INIT} expected={CAP} initial_size=321 indexed_size=321 physical_size=321',
      R, J + 'TOUCH_INTENT', R, R, E, R,
      f'DATE_PROVIDER_PROBE stale=true before={INIT} unchanged_scan={INIT} after_mtime_before_scan={INIT} touched_scan={CAP} '
@@ -23,18 +25,24 @@ def trace(lines):
 
 class OwnedTraceTest(unittest.TestCase):
     def test_exact_positive(self):
-        for mode, lines in [('burst', B), ('date', D), ('both', D+B)]:
+        for mode, lines in [('burst', B), ('date', D), ('both', D+BC)]:
             with self.subTest(mode=mode):
                 C['check'](mode, trace(['ROW synthetic', *lines, 'DESCRIPTOR_VIEW synthetic']))
 
     def test_missing_duplicate_wrong_reordered(self):
-        for mode, lines in [('burst', B), ('date', D), ('both', D+B)]:
+        for mode, lines in [('burst', B), ('date', D), ('both', D+BC)]:
             for i, line in enumerate(lines):
                 for bad in (lines[:i]+lines[i+1:], lines[:i]+[line]+lines[i:], lines[:i]+[line+' wrong=true']+lines[i+1:]):
                     with self.subTest(mode=mode, index=i, bad=bad), self.assertRaises(ValueError):
                         C['check'](mode, trace(bad))
             with self.assertRaises(ValueError):
                 C['check'](mode, trace(list(reversed(lines))))
+
+    def test_mode_specific_inventory(self):
+        for mode, lines in [('burst', BC), ('both', D+B),
+                            ('both', D+BC[:-1]+[BC[-1].replace('inventory=4', 'inventory=5')])]:
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                C['check'](mode, trace(lines))
 
     def test_false_or_inconsistent_readback(self):
         for mode, lines, substitutions in [

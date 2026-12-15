@@ -38,12 +38,12 @@ def check(mode, trace):
     check_lines(mode, lines)
 
 
-def check_lines(mode, lines):
+def check_lines(mode, lines, *, burst_inventory=3):
     if mode == 'both':
         # The ordinary A05 probe runs Date first, then Burst, exactly once.
         require(len(lines) == 19, 'wrong combined repair marker count')
         check_lines('date', lines[:9])
-        check_lines('burst', lines[9:])
+        check_lines('burst', lines[9:], burst_inventory=4)
     elif mode == 'burst':
         require(len(lines) == 10, 'wrong Burst marker count')
         require(lines[:-1] == [READER] * 3 + [JOURNAL + 'RENAME_INTENT', RENAME_RECOVERY, EXECUTOR] + [READER] * 3,
@@ -53,7 +53,7 @@ def check_lines(mode, lines):
             rf'capture_before=(?P<c>{NUM}) capture_after=(?P=c) '
             rf'modified_before=(?P<m>{NUM}) modified_after=(?P=m) '
             rf'mtime_before=(?P<t>{NUM}) mtime_after=(?P=t) '
-            rf'sha_before=(?P<s>{SHA}) sha_after=(?P=s) inventory=3 external_gallery=NOT_RUN', lines[-1])
+            rf'sha_before=(?P<s>{SHA}) sha_after=(?P=s) inventory={burst_inventory} external_gallery=NOT_RUN', lines[-1])
         require(fields['c'] == CAPTURE, 'unexpected Burst fixture capture date')
     elif mode == 'date':
         require(len(lines) == 9, 'wrong Date marker count')

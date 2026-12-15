@@ -45,6 +45,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.delay
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.marios.swipephotocleaner.ui.DateRepairSession
 import com.marios.swipephotocleaner.ui.OrganizerViewModel
 import com.marios.swipephotocleaner.ui.repairUiCapability
 import com.marios.swipephotocleaner.ui.RetainedScan
@@ -1291,10 +1294,18 @@ class SimilarityDeviceTest {
         }
     }
 
-    /** Exercises the actual retained session owner with deterministic
-     * synthetic rows. Provider metadata and refresh execution are separately
-     * covered by A05; this is not a real provider mutation or visual capture. */
+    /** Test-owned retained AndroidViewModel uses the actual session class.
+     * Synthetic identities must not be published into the live catalog owner:
+     * production refresh correctly invalidates unavailable exact identities.
+     * Actual MainActivity repair/consent/relaunch is tested independently. */
+    class SyntheticDateReviewOwner(application: android.app.Application) : AndroidViewModel(application) {
+        internal val session = DateRepairSession(application, viewModelScope)
+    }
+
+    /** Exercise the real session implementation and Activity ViewModelStore
+     * retention without racing the production provider refresh. */
     private suspend fun verifyDateReviewOwner(scenario: ActivityScenario<MainActivity>) {
+        fun controlledOwner(activity: MainActivity) = ViewModelProvider(activity)[SyntheticDateReviewOwner::class.java]
         val zone = ZoneOffset.UTC
         val now = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
         val time = LocalDateTime.parse("2020-07-01T22:30:00")
@@ -1325,9 +1336,9 @@ class SimilarityDeviceTest {
             val key = ScanInput(result.rows.mapTo(HashSet()) { it.photo }, true, MediaAccess.FULL, MediaAccess.FULL,
                 DateRepairScope(), zone)
             scenario.onActivity { activity ->
-                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
-                vm.dateRepairSession.resetScan()
-                vm.dateRepairSession.scan.start(requireNotNull(vm.compareSession.scope), key, 0 to result.rows.size) {
+                val owner = controlledOwner(activity)
+                owner.session.resetScan()
+                owner.session.scan.start(owner.viewModelScope, key, 0 to result.rows.size) {
                     result
                 }
             }
@@ -1335,7 +1346,7 @@ class SimilarityDeviceTest {
                 var ready = false
                 while (!ready) {
                     scenario.onActivity { activity ->
-                        ready = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.scan.result === result
+                        ready = controlledOwner(activity).session.scan.result === result
                     }
                     if (!ready) delay(50)
                 }
@@ -1344,7 +1355,7 @@ class SimilarityDeviceTest {
         try {
             publish(scanResult)
             scenario.onActivity { activity ->
-                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                val session = controlledOwner(activity).session
                 val original = requireNotNull(session.scan.input)
                 val added = rows[0].photo.copy(id = 100L,
                     uri = Uri.parse("content://media/external_primary/images/media/100"), name = "new.jpg")
@@ -1366,7 +1377,18 @@ class SimilarityDeviceTest {
             }
             publish(scanResult)
             scenario.onActivity { activity ->
-                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                val session = controlledOwner(activity).session
+                session.selectAll(rows)
+                session.chooseManualDay(rows.last(), time.toLocalDate(), true)
+                session.invalidateUnavailable { it == rows.first().photo }
+                assertNull(session.scan.result)
+                assertTrue(session.snapshotInvalidated)
+                assertTrue(session.selected.isEmpty())
+                assertTrue(session.manualDays.isEmpty())
+            }
+            publish(scanResult)
+            scenario.onActivity { activity ->
+                val session = controlledOwner(activity).session
                 val original = requireNotNull(session.scan.input)
                 session.selectAll(rows)
                 session.chooseManualDay(rows.last(), time.toLocalDate(), true)
@@ -1407,13 +1429,13 @@ class SimilarityDeviceTest {
             // and Retry must wait for another authoritative gallery revision.
             publish(scanResult)
             scenario.onActivity { activity ->
-                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
-                val session = vm.dateRepairSession
+                val owner = controlledOwner(activity)
+                val session = owner.session
                 val original = requireNotNull(session.scan.input)
                 session.chooseManualDay(rows.last(), time.toLocalDate(), true)
                 assertTrue(session.requestRescan(scanResult, 200))
                 // Exercise the real retained-owner failure path without provider I/O.
-                session.scan.start(requireNotNull(vm.compareSession.scope), original, 0 to 3) {
+                session.scan.start(owner.viewModelScope, original, 0 to 3) {
                     throw IllegalStateException("Synthetic date reader failure")
                 }
             }
@@ -1421,13 +1443,13 @@ class SimilarityDeviceTest {
                 var failed = false
                 while (!failed) {
                     scenario.onActivity { activity ->
-                        failed = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.scan.failed
+                        failed = controlledOwner(activity).session.scan.failed
                     }
                     if (!failed) delay(50)
                 }
             }
             scenario.onActivity { activity ->
-                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                val session = controlledOwner(activity).session
                 val original = requireNotNull(session.scan.input)
                 val draft = requireNotNull(session.rescanRequest)
                 val revision = session.scanRevision
@@ -1448,7 +1470,7 @@ class SimilarityDeviceTest {
             }
             publish(scanResult)
             scenario.onActivity { activity ->
-                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                val session = controlledOwner(activity).session
                 session.cancelScan(session.scanRevision)
                 assertSame(scanResult, session.scan.result)
                 assertFalse(session.scanCancelled)
@@ -1460,10 +1482,10 @@ class SimilarityDeviceTest {
                 MediaAccess.FULL, DateRepairScope(), zone)
             try {
                 scenario.onActivity { activity ->
-                    val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
-                    val session = vm.dateRepairSession
+                    val owner = controlledOwner(activity)
+                    val session = owner.session
                     session.resetScan()
-                    session.scan.start(requireNotNull(vm.compareSession.scope), runningKey, 1 to 3) {
+                    session.scan.start(owner.viewModelScope, runningKey, 1 to 3) {
                         addGate.await()
                         scanResult
                     }
@@ -1479,7 +1501,7 @@ class SimilarityDeviceTest {
                     var ready = false
                     while (!ready) {
                         scenario.onActivity { activity ->
-                            val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                            val session = controlledOwner(activity).session
                             ready = session.scan.result === scanResult
                         }
                         if (!ready) delay(50)
@@ -1489,7 +1511,7 @@ class SimilarityDeviceTest {
             val protectedRows = rows.mapIndexed { i, row -> if (i == 0) row.copy(indexProtected = true) else row }
             publish(scanResult.copy(rows = protectedRows))
             scenario.onActivity { activity ->
-                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                val session = controlledOwner(activity).session
                 session.selectAll(protectedRows)
                 assertEquals(rows.take(2).map { it.photo }.toSet(), session.selected)
                 assertEquals(listOf(protectedRows[1]), requireNotNull(session.approval()).rows)
@@ -1506,7 +1528,7 @@ class SimilarityDeviceTest {
             val largeScan = scanResult.copy(rows = largeRows)
             publish(largeScan)
             scenario.onActivity { activity ->
-                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                val session = controlledOwner(activity).session
                 session.chooseManualDay(rows.last(), time.toLocalDate(), true)
                 session.selectAll(largeRows)
                 assertNull(session.approval())
@@ -1522,7 +1544,7 @@ class SimilarityDeviceTest {
             }
             publish(scanResult)
             scenario.onActivity { activity ->
-                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                val session = controlledOwner(activity).session
                 session.chooseManualDay(rows.last(), time.toLocalDate(), true)
                 session.selectAll(rows)
                 assertEquals(rows.map { it.photo }.toSet(), session.selected)
@@ -1534,7 +1556,11 @@ class SimilarityDeviceTest {
                 val revision = MediaBatchRuntime.mediaRevision.value
                 val receipt = MediaBatchRuntime.result.value
                 val busy = MediaBatchRuntime.busy.value
+                val liveResult = vm.dateRepairSession.scan.result
+                val liveApproval = vm.dateRepairSession.approval()
                 vm.refreshSelectedDates(approval, 0)
+                assertSame(liveResult, vm.dateRepairSession.scan.result)
+                assertEquals(liveApproval, vm.dateRepairSession.approval())
                 assertEquals(if (repairUiCapability(activity))
                     "Photo repair requires a live Activity confirmation."
                     else "Date Repair is preview only. No dates were changed.", vm.message.value)
@@ -1555,7 +1581,7 @@ class SimilarityDeviceTest {
             val replacement = scanResult.copy()
             publish(replacement)
             scenario.onActivity { activity ->
-                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                val session = controlledOwner(activity).session
                 session.chooseManualDay(rows.last(), time.toLocalDate(), true)
                 session.selectAll(rows)
                 // Structurally identical replacement rows do not make a
@@ -1589,11 +1615,15 @@ class SimilarityDeviceTest {
                 assertEquals(0, progress.verified)
                 assertTrue(progress.summary.endsWith("1 not attempted"))
             }
-            // Actual Activity recreation retains the operation owner and
+            // Actual Activity recreation retains the controlled owner and
             // cannot restart the discarded scan or replay a confirmation.
+            var retainedOwner: SyntheticDateReviewOwner? = null
+            scenario.onActivity { retainedOwner = controlledOwner(it) }
             scenario.recreate()
             scenario.onActivity { activity ->
-                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                val owner = controlledOwner(activity)
+                assertSame(retainedOwner, owner)
+                val session = owner.session
                 val progress = requireNotNull(session.refreshProgress)
                 assertEquals(IndexRefreshResult.REQUEST_UNVERIFIED, progress.results[rows.first().photo])
                 assertNull(progress.results[rows[1].photo])
@@ -1606,7 +1636,7 @@ class SimilarityDeviceTest {
             android.util.Log.i("SPC_DATE_REPAIR", "DATE_REPAIR_RETAINED_OWNER verified_no_replay=true")
         } finally {
             scenario.onActivity { activity ->
-                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                val session = controlledOwner(activity).session
                 session.refreshProgress?.let(session::finishRefresh)
                 session.dismissRefreshOutcome()
                 session.clear()
