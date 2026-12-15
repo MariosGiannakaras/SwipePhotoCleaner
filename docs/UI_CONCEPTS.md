@@ -1,5 +1,17 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-15 — independent UI/UX acceptance for changed workflows
+
+Evaluate actual Light/Dark captures and the associated native interaction evidence from the user's perspective, independently of whether the code matches the implementation plan. Compare changed screens with neighboring existing screens and approved references; assess the complete entry → action → result → return workflow, not isolated frames.
+
+- Navigation and placement: Is each action where a user would reasonably look for it? Are frequent actions easy to find, secondary actions logically grouped, and Back/Close/Cancel distinct? Avoid unnecessary taps, hidden essential controls and disruptive automatic navigation.
+- Visual hierarchy and density: Check alignment, spacing, typography, readable labels, meaningful icons, selection indicators, visual balance, overflow, redundant copy and preservation of the photo viewport. Compact must not mean cramped.
+- State and feedback: Assess selected/disabled/loading/empty/error/progress/stopped/success states, clarity of filter and scope, cursor position, actual versus simulated dates, confirmation wording, recovery and return behavior. The user must know what is happening, what has changed and what has not.
+- Accessibility and consistency: Check contrast, both themes, 48dp interactive targets, text scaling, long labels, compact windows and consistent affordances across changed and related screens; do not infer accessibility or behavior from pixels alone.
+- Safety and user effort: Walk realistic Sort/Browse, Date Repair, Burst Ungroup, analysis/cancellation and Review flows end to end using existing in-scope evidence. Identify confusing or redundant steps, unintended decisions, surprising side effects and ambiguous media-write boundaries.
+
+Record evidence-backed findings in AUDIT.md with screen/state, user impact, severity, proposed remedy and required verification. Fix genuine issues and recapture/retest affected states in a batch before Phase 2 closure; if a flow is already sound, do not manufacture changes. Mark insufficient evidence as unverified. No new top-level route or arbitrary redesign. The existing technical, media-safety and release gates remain mandatory.
+
 ## 2026-12-15 — quick Sort navigation
 
 Group the Go to start and Browse album commands with ordering in the existing overflow. Browse opens a transient, full-width lazy thumbnail grid of exactly the current swipe deck, with current-card indication, burst/video badges, accessible tap targets and the existing back header. Tap jumps without classification; closing preserves the cursor. Do not add persistent chrome or shrink the swipe photo viewport. Match current theme and verify actual screen evidence.
