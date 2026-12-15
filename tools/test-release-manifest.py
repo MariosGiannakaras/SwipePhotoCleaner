@@ -57,6 +57,28 @@ class ManifestTest(unittest.TestCase):
                 with self.subTest(permission=permission, tag=tag), self.assertRaisesRegex(ValueError, permission):
                     self.check(XML.replace("<application ", f'<{tag} android:name="{permission}"/>\n<application '))
 
+    def test_candidate_repair_permission_and_fixture_isolation(self):
+        manifest = XML.replace('versionCode="5"', 'versionCode="22"').replace(
+            'versionName="0.1.4"', 'versionName="0.1.21"').replace(
+            'android:allowBackup="false"', 'android:allowBackup="false" '
+            'android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules"')
+        owner = f'<uses-permission android:name="{guard.OWNER_METADATA}"/>'
+        candidate = manifest.replace("<application ", owner + "\n <application ")
+        self.assertIn(guard.OWNER_METADATA, self.check(candidate, "22", "0.1.21"))
+        for bad in (manifest, candidate.replace(owner, owner + owner),
+                    candidate.replace(owner, owner.replace("/>", ' android:maxSdkVersion="35"/>')),
+                    candidate.replace(owner, owner.replace("uses-permission", "uses-permission-sdk-23"))):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "repair owner-metadata"):
+                self.check(bad, "22", "0.1.21")
+        probe = candidate.replace("/>\n</manifest>",
+            f'><activity android:name="{guard.CONSENT_PROBE}" android:exported="false"/></application>\n</manifest>')
+        query = candidate.replace("<application ", f'<queries><provider android:authorities="{guard.FIXTURE_AUTHORITY}"/></queries><application ')
+        for bad in (probe, query):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "present in release"):
+                self.check(bad, "22", "0.1.21")
+            self.check(bad.replace("<application ", '<application android:debuggable="true" '),
+                       "22", "0.1.21", debug=True)
+
     def test_candidate_backup_flags_and_all_domain_exclusions(self):
         manifest = XML.replace('versionCode="5"', 'versionCode="6"').replace(
             'versionName="0.1.4"', 'versionName="0.1.5"').replace(

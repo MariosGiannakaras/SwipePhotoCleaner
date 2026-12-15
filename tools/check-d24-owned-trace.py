@@ -35,7 +35,16 @@ def check(mode, trace):
             line = entry[1]
             if not line.startswith(('ROW ', 'DESCRIPTOR_VIEW ')):
                 lines.append(line)
-    if mode == 'burst':
+    check_lines(mode, lines)
+
+
+def check_lines(mode, lines):
+    if mode == 'both':
+        # The ordinary A05 probe runs Date first, then Burst, exactly once.
+        require(len(lines) == 19, 'wrong combined repair marker count')
+        check_lines('date', lines[:9])
+        check_lines('burst', lines[9:])
+    elif mode == 'burst':
         require(len(lines) == 10, 'wrong Burst marker count')
         require(lines[:-1] == [READER] * 3 + [JOURNAL + 'RENAME_INTENT', RENAME_RECOVERY, EXECUTOR] + [READER] * 3,
                 'wrong Burst evidence sequence')

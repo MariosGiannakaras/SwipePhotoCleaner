@@ -1,27 +1,27 @@
 name: D24 repair capability probe
 
-# Isolated diagnostic only. No ordinary main/PR trigger, release signing,
-# publication, uploaded APK or replacement for integrated release evidence.
+# Reused by the consolidated exact-source validation. Standalone branch
+# remains for explicitly authorized indispensable diagnostics only.
+# No final build/signing, publication or uploaded APK.
 on:
+  workflow_call:
   push:
     branches:
       - ci-d24-probe
 permissions:
   contents: read
 concurrency:
-  group: d24-repair-probe
+  group: d24-repair-probe-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   characterize:
-    # D24-144: changed rename return/recovery and schema affect the owned
-    # provider, Burst batch, Date batch and same-boot returned Date lanes.
-    # Prepared only: do not advance the probe branch before the batched gate.
+    # The integrated primary lane validates owned media and JVM already;
+    # only foreign-UID consent/real UI and fresh restart recovery run here.
     name: characterize (${{ matrix.scope }})
     strategy:
       fail-fast: false
       matrix:
-        # Retain exact changed-scope evidence; no unchanged remount retry.
-        scope: [owned, burst-batch, date-batch, reindex-recovery-restart]
+        scope: ${{ github.ref == 'refs/heads/ci-emulator' && fromJSON('["burst-batch","date-batch","reindex-recovery-restart"]') || fromJSON('["owned","burst-batch","date-batch","reindex-recovery-restart"]') }}
     env:
       SPC_D24_SCOPE: ${{ matrix.scope }}
     runs-on: ubuntu-latest
@@ -213,6 +213,8 @@ jobs:
           script: ${{ (matrix.scope == 'unqueried-owner-write' || matrix.scope == 'owner-permission') && 'python3 tools/run-d24-hidden-owner-probe.py' || 'bash tools/run-d24-repair-probe.sh' }}
 
   targeted-jvm:
+    # Full integrated connected JVM already covers these methods.
+    if: github.ref != 'refs/heads/ci-emulator'
     # Changed exact receipt policies require JVM revalidation.
     # D24-107 and 109 changed route/access and observable Room fence tests.
     # Keep the existing exact four-method ordinary-debug compatibility scope.

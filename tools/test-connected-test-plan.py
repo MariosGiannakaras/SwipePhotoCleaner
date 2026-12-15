@@ -105,6 +105,13 @@ class ConnectedPlanTest(unittest.TestCase):
             report = workspace / "app/build/outputs/androidTest-results/connected/TEST-synthetic.xml"
             report.parent.mkdir(parents=True)
             fixture = root / "fixture.xml"
+            # Fixture for the strict ordinary connected owned repair trace.
+            # Synthetic data only; the same real parser must reject missing
+            # or inconsistent markers even when the XML inventory passes.
+            import runpy
+            repair_fixture = runpy.run_path(str(TOOLS / "test-d24-owned-trace.py"))
+            (root / "repair-trace").write_text(repair_fixture["trace"](
+                repair_fixture["D"] + repair_fixture["B"]) + "\n")
             commands = {
                 "gradle": '''#!/bin/bash
 echo run >> "$FAKE_STATE/invocations"
@@ -126,6 +133,7 @@ case "$*" in
     echo "I/SPC_M07_GESTURE: held first move"
     echo "I/SPC_BATCH_NOTIFICATION: terminal status=completed checked=20 verified=20 total=20"
     echo "E/NotificationService: Package enqueue rate; Shedding com.marios.swipephotocleaner"
+    if [[ "${FAKE_REPAIR_TRACE:-valid}" == valid ]]; then cat "$FAKE_STATE/repair-trace"; fi
     for i in {1..165}; do echo "irrelevant synthetic vendor noise"; done
     touch "$FAKE_STATE/trace-ready"
     exec sleep 60 ;;
@@ -169,6 +177,7 @@ exec "$FAKE_PYTHON" "$@"
                 ("motion", 0, 1, "valid"),
                 ("connected-extra", 1, 0, "missing"),
                 ("connected", 0, 0, "valid"),
+                ("connected", 0, 0, "missing-repair-trace"),
                 ("connected-extra", 0, 0, "valid"),
                 ("connected", 0, 0, "crash"),
                 ("connected-extra", 0, 0, "missing"),
@@ -208,12 +217,15 @@ exec "$FAKE_PYTHON" "$@"
                         env=dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"],
                                  FAKE_PYTHON=sys.executable, FAKE_STATE=str(root),
                                  FAKE_REPORT=str(report), FAKE_RESULT=str(exit_code),
-                                 FAKE_WATCHER_RESULT=str(watcher_result), RUNNER_TEMP=str(root)))
+                                 FAKE_WATCHER_RESULT=str(watcher_result), RUNNER_TEMP=str(root),
+                                 FAKE_REPAIR_TRACE="missing" if report_mode == "missing-repair-trace" else "valid"))
                     self.assertEqual(result.returncode, connected_result or watcher_result, result.stdout + result.stderr)
                     if exit_code == 0:
                         if report_mode == "valid":
                             count = len(test_shard(self.expected, lane))
                             self.assertIn(f"expected={count} actual={count} missing=0 unexpected=0 duplicates=0", result.stdout)
+                        elif report_mode == "missing-repair-trace":
+                            self.assertIn("D24_OWNED_EVIDENCE_REFUSED", result.stdout + result.stderr)
                         elif report_mode == "crash":
                             self.assertIn("android-test.testRunFailed", result.stdout)
                         elif report_mode == "missing":

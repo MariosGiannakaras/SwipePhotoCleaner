@@ -23,12 +23,12 @@ def trace(lines):
 
 class OwnedTraceTest(unittest.TestCase):
     def test_exact_positive(self):
-        for mode, lines in [('burst', B), ('date', D)]:
+        for mode, lines in [('burst', B), ('date', D), ('both', D+B)]:
             with self.subTest(mode=mode):
                 C['check'](mode, trace(['ROW synthetic', *lines, 'DESCRIPTOR_VIEW synthetic']))
 
     def test_missing_duplicate_wrong_reordered(self):
-        for mode, lines in [('burst', B), ('date', D)]:
+        for mode, lines in [('burst', B), ('date', D), ('both', D+B)]:
             for i, line in enumerate(lines):
                 for bad in (lines[:i]+lines[i+1:], lines[:i]+[line]+lines[i:], lines[:i]+[line+' wrong=true']+lines[i+1:]):
                     with self.subTest(mode=mode, index=i, bad=bad), self.assertRaises(ValueError):
@@ -51,7 +51,7 @@ class OwnedTraceTest(unittest.TestCase):
             C['check']('date', trace(D[:1]+[D[1].replace('321', '322')]+D[2:]))
 
     def test_wrong_mode_and_unexpected_marker(self):
-        for mode, lines in [('burst', D), ('date', B), ('unknown', D), ('burst', B+['REPAIR_FAILURE contradictory=true'])]:
+        for mode, lines in [('burst', D), ('date', B), ('unknown', D), ('both', B+D), ('both', D+D), ('both', D), ('burst', B+['REPAIR_FAILURE contradictory=true'])]:
             with self.subTest(mode=mode), self.assertRaises(ValueError):
                 C['check'](mode, trace(lines))
 

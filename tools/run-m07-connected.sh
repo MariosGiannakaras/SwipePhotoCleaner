@@ -92,6 +92,11 @@ if [[ "$result" == 0 ]]; then
         --reports-only --output "$report_summary" || result=$?
     rm -f "$report_summary"
 fi
+# A05 includes both owned-media probes; require positive ordered evidence,
+# not just the successful JUnit method or a repeated separate owned lane.
+if [[ "$result" == 0 && "$lane" == connected ]]; then
+    python3 tools/check-d24-owned-trace.py both "$trace" || result=$?
+fi
 if [[ "$result" == 0 ]]; then
     if [[ -n "$motion_pid" ]]; then
         # Both direction-specific native assertions already required the

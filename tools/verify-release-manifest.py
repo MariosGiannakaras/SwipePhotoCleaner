@@ -12,6 +12,9 @@ ANDROID = "{http://schemas.android.com/apk/res/android}"
 TOOLS = "{http://schemas.android.com/tools}"
 APP_ID = "com.marios.swipephotocleaner"
 FORBIDDEN = {"android.permission.INTERNET", "android.permission.MANAGE_EXTERNAL_STORAGE"}
+OWNER_METADATA = "com.android.providers.media.permission.ACCESS_MEDIA_OWNER_PACKAGE_NAME"
+FIXTURE_AUTHORITY = APP_ID + ".m06fixture"
+CONSENT_PROBE = APP_ID + ".testsupport.ConsentProbeActivity"
 
 
 BACKUP_DOMAINS = {"root", "file", "database", "sharedpref", "external", "device_root",
@@ -64,6 +67,22 @@ def inspect(xml: str, code: str, name: str, debug: bool,
         raise ValueError("Forbidden permission(s) in actual manifest: " + ", ".join(sorted(forbidden)))
     if "android.permission.READ_MEDIA_IMAGES" not in permissions:
         raise ValueError("Required gallery image permission missing")
+    if int(code) >= 22:
+        owner_nodes = [node for node in root if node.tag.startswith("uses-permission")
+                       and node.get(ANDROID + "name") == OWNER_METADATA]
+        if len(owner_nodes) != 1 or owner_nodes[0].tag != "uses-permission" or \
+                owner_nodes[0].attrib != {ANDROID + "name": OWNER_METADATA}:
+            raise ValueError("Expected one ordinary repair owner-metadata permission")
+        if not debug:
+            for node in apps[0].findall("activity"):
+                activity = node.get(ANDROID + "name", "")
+                if activity.startswith("."):
+                    activity = APP_ID + activity
+                if activity == CONSENT_PROBE:
+                    raise ValueError("Test consent Activity present in release")
+            if any(FIXTURE_AUTHORITY in node.get(ANDROID + "authorities", "").split(";")
+                   for node in root.findall("queries/provider")):
+                raise ValueError("Synthetic fixture query present in release")
     return permissions
 
 

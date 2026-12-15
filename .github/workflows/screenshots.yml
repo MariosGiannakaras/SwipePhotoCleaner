@@ -23,6 +23,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  repair-acceptance:
+    # Same immutable checkout and trigger, independent disposable emulators.
+    # Primary connected lane already owns the strict owned-media and JVM checks.
+    if: github.ref == 'refs/heads/ci-emulator'
+    uses: ./.github/workflows/repair-probe.yml
   validate:
     name: Kotlin/Android validation (${{ matrix.lane }})
     runs-on: ubuntu-latest
@@ -62,6 +67,9 @@ jobs:
           python3 tools/test-release-manifest.py
           python3 tools/test-release-signer.py
           python3 tools/test-release-upgrade.py
+      - name: Test combined owned repair evidence (no APK)
+        if: matrix.lane == 'connected'
+        run: python3 tools/test-d24-owned-trace.py
       - name: Validate individual emulator runner shell commands (no APK)
         run: |
           python3 tools/check-emulator-shell.py
