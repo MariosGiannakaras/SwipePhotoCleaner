@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-156 — compact non-dropdown options
+
+Shared compact text action explicitly retains 48dp minimum, reduced internal padding and semantic text. Calendar/folder/category scope selectors and scan selection/clear/retry/rescan controls now use meaningful icons in Date Repair, Compare, Duplicates and source-album sheet; existing labels/test tags/actions unchanged. Avoid adding icons to the already constrained fitted-photo controls simply for consistency. Source edits only; actual wrapping, accessibility and screenshot geometry NOT_RUN. No new top-level route or file operation.
+
 ## D24-155 — persist new live cursor
 
 Previous live reveal changed only Compose anchor; leaving for Review could reload persisted END and hide the just-revealed card. Reuse the same cursor-only write as manual navigation, with operation/permission/scope checks and rollback. Existing real scoped-album native method now covers fixture publication after explicit END, Review roundtrip, no byte/metadata/decision change and fresh ordinary reopen; NOT_RUN Android. No change to physical media or classification.

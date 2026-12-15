@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -103,7 +106,7 @@ internal fun GalleryCompareScreen(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box {
                     CompactScopeButton(dateScope.dateFilterLabel(zone), onClick = { showDates = true },
-                        modifier = Modifier.testTag("galleryCompareDates"))
+                        modifier = Modifier.testTag("galleryCompareDates"), icon = Icons.Default.DateRange)
                     DropdownMenu(showDates, onDismissRequest = { showDates = false }) {
                         SortRange.entries.filter { it != SortRange.SINCE_LAST }.forEach { item ->
                             if (startsDateMenuSection(item)) HorizontalDivider()
@@ -124,7 +127,8 @@ internal fun GalleryCompareScreen(
                 }
                 CompactScopeButton(if (noAlbumsSelected) "No albums selected" else if (allExcept) "All except ${folders.size}" else if (folders.isEmpty()) "All albums"
                     else if (folders.size == 1) "1 album" else "${folders.size} albums",
-                    onClick = { showAlbums = true }, modifier = Modifier.testTag("galleryCompareAlbums"))
+                    onClick = { showAlbums = true }, modifier = Modifier.testTag("galleryCompareAlbums"),
+                    icon = Icons.Default.Folder)
             }
             accessNotice?.let { Text(it, style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -138,10 +142,10 @@ internal fun GalleryCompareScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(if (duplicates) "No matching files in this scope." else "Not enough photos to compare.",
                             style = MaterialTheme.typography.bodyMedium)
-                        if (duplicates) TextButton(onClick = {
+                        if (duplicates) CompactScanAction("Rescan", Icons.Default.Refresh, onClick = {
                             session?.duplicates?.reset()
                             onRetry()
-                        }, modifier = Modifier.testTag("duplicateRescan")) { Text("Rescan") }
+                        }, modifier = Modifier.testTag("duplicateRescan"))
                     }
                 }
             } else if (!duplicates && !compareStarted) {

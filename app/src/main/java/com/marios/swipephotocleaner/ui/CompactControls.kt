@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.AccessTime
@@ -66,7 +67,8 @@ internal fun CompactMenuIcon(icon: ImageVector) {
 @Composable
 internal fun CompactScanAction(label: String, icon: ImageVector, onClick: () -> Unit,
     modifier: Modifier = Modifier, enabled: Boolean = true) {
-    TextButton(onClick = onClick, modifier = modifier, enabled = enabled) {
+    TextButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
         CompactMenuIcon(icon)
         Spacer(Modifier.width(6.dp))
         Text(label, style = MaterialTheme.typography.labelLarge)

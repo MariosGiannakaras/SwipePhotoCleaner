@@ -160,10 +160,15 @@ internal fun NavigateBackButton(onClick: () -> Unit, modifier: Modifier = Modifi
  * interaction as Sort's intentionally tonal scope controls. */
 @Composable
 internal fun CompactScopeButton(label: String, onClick: () -> Unit,
-                                modifier: Modifier = Modifier, enabled: Boolean = true) {
+                                modifier: Modifier = Modifier, enabled: Boolean = true,
+                                icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
     TextButton(onClick = onClick, enabled = enabled,
         modifier = modifier.heightIn(min = 48.dp),
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+        if (icon != null) {
+            CompactMenuIcon(icon)
+            Spacer(Modifier.width(4.dp))
+        }
         Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 200.dp))
         Icon(Icons.Default.KeyboardArrowDown, contentDescription = null,

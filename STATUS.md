@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-15 D24 checkpoint 156 — compact non-dropdown controls; 4/12, Phase 1/4.** Reuse shared icon/label action with explicit 48dp minimum and compact internal padding. Date Repair and standalone Compare/Duplicates scope selectors gain calendar/album/category icons, Date Repair selection/clear/rescan and visual/exact scan retry/rescan use consistent icons; source-album clear uses the same component. Existing labels, tags, actions and consent unchanged. Deliberately leave fitted-photo Sort/A-B toolbar geometry unchanged pending matched visual evidence; no blanket icon insertion. Source exact-anchor checks only, Android compile/native/visual NOT_RUN. Next: reconcile new native test call sites and consolidated evidence; both physical blockers remain. No CI/APK.
+
 **ACTIVE — 2026-12-15 D24 checkpoint 155 — durable live Sort cursor and exact-source coroutine check; 4/12, Phase 1/4.** Live eligible card revealed from END now uses existing cursor-only persistence and blocks during conflicting physical operation; Review handoff cannot restore the old END after a successful save. Existing scoped-album native test extended for real foreground fixture insertion, durable cursor, Review handoff, unchanged bytes/metadata/decisions and ordinary reopening of END. Native/compile/visual NOT_RUN. Actual local Kotlin/JVM 1.9.0/JRE 21.0.12.1 test on exact VisualAnalysisLane.kt Git blob 6b8ad9e542faf06037e551e48b00e67fe056aa43 (git hash-object matched), /tmp/spc-d24-154: 600 assertions PASS over 100 repetitions, including cancellation while waiting/running, independent task, replacement, exception and lock reuse. Not full Android or native performance proof. No CI/APK. Next: compact non-dropdown controls and consolidated validation inventory; both physical acceptance blockers remain.
 
 **ACTIVE — 2026-12-15 D24 checkpoint 154 — bounded shared visual analysis; 4/12, Phase 1/4.** A process-local cancellable lane serializes only complete visual scanner/model/cache pipelines, including cache replacement/trim; independent byte-exact and date scans do not acquire that lock. Queued visual attempts display waiting progress, retain independent identity and can be cancelled without cancelling the active owner; finally releases slot on all exits. Existing native retained-owner test extended for waiting cancellation, unrelated task, active cancellation and replacement. Exact-source Android compile/native NOT_RUN. Next: targeted local coroutine helper execution, live Sort and native evidence improvements, remaining compact surfaces and physical acceptance. No CI/APK.
@@ -70,6 +72,8 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+D24-156: verify compact scope/action layouts and existing accessibility labels, especially narrow and large-font screens; retain matched photo viewport; consolidate native regression inventory and physical acceptance.
 
 D24-155: native verification of live additions/Review handoff/reopening and exact cursor/album controls; continue compact non-dropdown UI and remaining resource/recovery/physical acceptance.
 

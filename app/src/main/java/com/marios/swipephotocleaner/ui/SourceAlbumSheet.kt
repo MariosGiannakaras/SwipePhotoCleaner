@@ -12,6 +12,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -205,10 +206,9 @@ internal fun SourceAlbumSheet(
                         "sourceAlbumAll", partial = draftAll && draft.isNotEmpty()) { choose(emptySet(), all = true) }
                 }
                 item(key = "none") {
-                    TextButton(onClick = { choose(emptySet(), all = false) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sourceAlbumNone")) {
-                        Text("Clear selection")
-                    }
+                    CompactScanAction("Clear selection", Icons.Default.Close,
+                        onClick = { choose(emptySet(), all = false) },
+                        modifier = Modifier.fillMaxWidth().testTag("sourceAlbumNone"))
                 }
                 items(displayed, key = { it.key }) { album ->
                     val selectedHere = draftScope.containsFolder(album.volume, album.path)

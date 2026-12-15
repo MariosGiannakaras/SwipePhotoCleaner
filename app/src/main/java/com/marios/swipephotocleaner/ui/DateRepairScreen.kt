@@ -9,6 +9,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
@@ -194,7 +196,7 @@ internal fun DateRepairScreen(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box {
                     CompactScopeButton(dateLabel, onClick = { dateMenu = true },
-                        enabled = !busy, modifier = Modifier.testTag("dateRepairDates"))
+                        enabled = !busy, modifier = Modifier.testTag("dateRepairDates"), icon = Icons.Default.DateRange)
                     val currentChoice = when {
                         scope.from != null && scope.to != null -> DateScopeChoice.RANGE
                         scope.from != null -> DateScopeChoice.FROM
@@ -221,7 +223,8 @@ internal fun DateRepairScreen(
                 }
                 CompactScopeButton(if (session.noAlbums) "No albums" else if (session.allExcept) "All except ${session.folders.size}" else if (session.folders.isEmpty()) "All albums"
                     else if (session.folders.size == 1) "1 album" else "${session.folders.size} albums",
-                    onClick = { albumMenu = true }, enabled = !busy, modifier = Modifier.testTag("dateRepairAlbums"))
+                    onClick = { albumMenu = true }, enabled = !busy, modifier = Modifier.testTag("dateRepairAlbums"),
+                    icon = Icons.Default.Folder)
             }
             if (photoAccess != MediaAccess.FULL || videoAccess != MediaAccess.FULL)
                 Text("Only accessible photos and videos are checked.", style = MaterialTheme.typography.labelSmall)
@@ -348,7 +351,7 @@ internal fun DateRepairScreen(
                     itemVerticalAlignment = Alignment.CenterVertically) {
                     Box {
                         CompactScopeButton(categoryLabel(category), onClick = { categoryMenu = true },
-                            modifier = Modifier.testTag("dateRepairCategory"))
+                            modifier = Modifier.testTag("dateRepairCategory"), icon = Icons.Default.FilterList)
                         DropdownMenu(categoryMenu, onDismissRequest = { categoryMenu = false },
                             modifier = Modifier.semantics { testTagsAsResourceId = true }) {
                             DateRows.entries.filter { it == DateRows.ALL || (counts[it] ?: 0) > 0 }.forEachIndexed { index, option ->
@@ -375,14 +378,14 @@ internal fun DateRepairScreen(
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp),
                     itemVerticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = {
+                    CompactScanAction("Select suggested", Icons.Default.Check, onClick = {
                         session.selectAll(result.rows.filter { it.photo in currentSet && isCurrent(it.photo) }, result)
-                    }, enabled = (counts[DateRows.SUGGESTED] ?: 0) > 0) { Text("Select suggested") }
-                    TextButton(onClick = { session.clearSelection(result) }, enabled = selected.isNotEmpty(),
-                        modifier = Modifier.testTag("dateRepairClear")) { Text("Clear") }
-                    TextButton(onClick = {
+                    }, enabled = (counts[DateRows.SUGGESTED] ?: 0) > 0)
+                    CompactScanAction("Clear", Icons.Default.Close, onClick = { session.clearSelection(result) },
+                        enabled = selected.isNotEmpty(), modifier = Modifier.testTag("dateRepairClear"))
+                    CompactScanAction("Rescan", Icons.Default.Refresh, onClick = {
                         if (session.requestRescan(result, galleryRevision)) onRetry()
-                    }, modifier = Modifier.testTag("dateRepairRescan")) { Text("Rescan") }
+                    }, modifier = Modifier.testTag("dateRepairRescan"))
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("${selected.size} selected · " + (if (repairEnabled) "Review before refresh" else "Preview only"),

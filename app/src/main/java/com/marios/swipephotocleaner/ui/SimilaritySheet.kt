@@ -500,7 +500,7 @@ internal fun SimilaritySheet(
                 }, modifier = Modifier.testTag("similarityStartAgain"))
             } else if (failed) {
                 Text("Unable to complete scan. Your photos and decisions are unchanged.")
-                TextButton(onClick = { rescanMatches() }) { Text("Retry scan") }
+                CompactScanAction("Retry scan", Icons.Default.Refresh, onClick = { rescanMatches() })
             } else if (current == null) {
                 Text("${progress.stage} · ${progress.done} / ${progress.total}",
                     Modifier.organizerEntrance(progress.stage))
@@ -527,7 +527,7 @@ internal fun SimilaritySheet(
                     style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { rescanMatches() }) { Text("Rescan") }
+                    CompactScanAction("Rescan", Icons.Default.Refresh, onClick = { rescanMatches() })
                     FilterChip(selected = showQuality, onClick = { showQuality = !showQuality },
                         label = { Text("Quality hints") })
                 }
@@ -569,7 +569,7 @@ internal fun SimilaritySheet(
                     }
                     duplicateFailed -> {
                         Text("Unable to complete duplicate scan. No files changed.")
-                        TextButton(onClick = ::rescanDuplicates) { Text("Retry duplicates") }
+                        CompactScanAction("Retry duplicates", Icons.Default.Refresh, onClick = ::rescanDuplicates)
                     }
                     duplicateResult == null -> {
                         val (stage, checked, total) = duplicateProgress
@@ -605,7 +605,8 @@ internal fun SimilaritySheet(
                                 TextButton(onClick = { showPriority = true }, modifier = Modifier.testTag("duplicateFolderPriority")) {
                                     Text("Folder priority")
                                 }
-                            TextButton(onClick = ::rescanDuplicates, modifier = Modifier.testTag("duplicateRescan")) { Text("Rescan") }
+                            CompactScanAction("Rescan", Icons.Default.Refresh, onClick = ::rescanDuplicates,
+                                modifier = Modifier.testTag("duplicateRescan"))
                         }
                         duplicateResult?.skipped?.takeIf { it > 0 }?.let {
                             Text("$it files could not be verified.", style = MaterialTheme.typography.bodySmall)
