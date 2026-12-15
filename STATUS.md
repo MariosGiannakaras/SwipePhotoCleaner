@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-15 D24 checkpoint 159 — owner-defined validation scope; 4/12, Phase 1/4.** Latest owner decision: app and Android provider verification only. Earlier separate third-party/physical-device validation requirements are superseded and must not be raised again as blockers, requests or routine report items. Both actual Date Repair and selected-only Burst Ungroup still ship together; positive in-scope operation, integrity, exact consent/recovery, rescan, integrated regression and independent audit remain required. Do not enable unsafe paths or assert untested behavior. M05 first unfinished; continue consolidated pre-CI work, no intermediate APK. Documentation-only checkpoint; no test execution or capability sign-off.
+
 **ACTIVE — 2026-12-15 D24 checkpoint 158 — local stopped-count validation and foreground Compare refresh; 4/12, Phase 1/4.** Actual local Kotlin 1.9.0/JRE21 execution in /tmp/spc-d24-157: exact MoveStopPresentation.kt Git blob 1f87a35109f2b1a60bd47c578cef347d2e052e2b verified with git hash-object; kotlinc MoveStopPresentation.kt Check.kt -include-runtime -d check.jar; java -jar check.jar returned D24_STOPPED_MOVE_ASSERTIONS_PASS=57506 (6 explicit edge cases + 4 invariants × 14,375 signed count tuples). This proves display arithmetic only, not Android execution. Retained five boundary assertions in the existing terminal JUnit method; no added test ID. Extend existing foreground media observer to Compare/Duplicates, preserve consent and operation fences; avoid losing a queued Home event when navigating to Compare. Disable move Stop once all rows are checked. Confirmed source ownership of new Sort captures: sortingSourceAlbumAndTimeFilterPersistWithoutMediaMutations is in first lane. Android/Room/native/visual NOT_RUN, new observer behavior requires device regression; local Android Gradle/adb unavailable. Both physical Date/Burst acceptance blockers remain. No CI/APK.
 
 **ACTIVE — 2026-12-15 D24 checkpoint 157 — stopped-move counts and mandatory new visual evidence; 4/12, Phase 1/4.** Shared terminal copy distinguishes verified, checked-not-verified and not-started rows (bounded display only); same in notification and in-app receipt. Existing ReviewProgressDeviceTest extends synthetic Compose callback/terminal state, asserts no Stop for trash, exact move ID and disabled requested control. Existing scoped-album native method captures Sort position menu, thumbnail dialog and foreground new card; Review captures requested Stop and terminal stopped state. Five additional mandatory visual labels, 162 connected screenshots (94+68), all 157 prior labels retained; 74 test methods unchanged. Actual connector static inventory assertions checked counts, unique labels, ownership and matching capture sites; Android/visual NOT_RUN. Next: verify current native/source consistency, bounded JVM summary, remaining physical acceptance and exact-source pre-CI audit. No CI/APK.
@@ -48,9 +50,11 @@
 
 ## Remaining feature acceptance and limitations
 
-- [Issue #1 — Date Repair](https://github.com/MariosGiannakaras/SwipePhotoCleaner/issues/1): date-scoped scan and simulated preview are available; physical correction remains production-gated. Actual positive stale-index correction and external Samsung Gallery chronology, with required original-file integrity and recovery proof, remain unverified. Keep the issue open.
-- Physical Burst Ungroup: existing local grouping/selection stays supported, but external Gallery ungroup remains unavailable in production. Positive physical/remount recovery and real Samsung Gallery presentation of selected and retained frames remain unverified. See PLAN.md D24 acceptance; do not activate unverified writes.
-- V237-01: bounded LOW OS-controlled transient native gesture-handle contrast residual, not contrast PASS. Real Samsung/TalkBack, older API runtime, removable storage and worst-case provider/decoder/large-gallery behavior remain bounded validation limitations. See AUDIT.md D24-136.
+Current acceptance is strictly app/provider-scoped per D24-159; previous checkpoints describe historical requirements only.
+
+- [Issue #1 — Date Repair](https://github.com/MariosGiannakaras/SwipePhotoCleaner/issues/1): scan and proposal preview available; complete production-safe indexed-date correction and verify exact app/provider readback, original-file integrity and recovery. Keep the issue open until in-scope acceptance.
+- Burst Ungroup: existing grouping/selection supported; complete production-safe selected-only rename with unchanged bytes/peers, app rescan/relaunch and durable recovery. See revised PLAN.md D24 acceptance; do not activate unverified writes.
+- V237-01: bounded LOW OS-controlled transient native gesture-handle contrast residual, not contrast PASS. In-scope accessibility, older API runtime, removable storage and worst-case provider/decoder/large-gallery behavior remain bounded validation limitations. See AUDIT.md D24-136.
 
 The two physical-feature items block the next release. Earlier evidence of isolated diagnostic operations is not production acceptance.
 
@@ -76,6 +80,8 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+D24-159: continue both actual capabilities under revised app/provider acceptance; no separate physical-device or external-app test requests. Complete remaining source checks, consolidated M05/M06, visual and independent audit gates before unified release.
 
 D24-158: verify foreground Compare/Duplicates catalog changes with retained independent tasks; reconcile new screenshot capture and stopped-move control against native tests; continue physical Date/Burst proof and remaining pre-CI audit.
 
