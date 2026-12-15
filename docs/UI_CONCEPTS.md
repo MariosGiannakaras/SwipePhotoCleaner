@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-15 — explicit task actions and compact icon-led options
+
+Navigation Close/Back/Home never implicitly cancels independent read-only analysis. Show real progress with compact icon + text Cancel and explicit Start again on cancellation; keep task identity and status visible through return and distinct notifications. Do not treat other independent work as a global UI lock. Use meaningful icons aligned with selection indicators for compact option menus/actions, short labels, consistent spacing and touch targets; continue to use existing approved visual references. Apply across all affected workflows, not only Sort/Review. Preserve the full usable photo viewport and existing safety/consent. Native and visual proof required before release.
+
 ## 2026-12-11 — Date Repair timeline clarity and retained read-only work
 
 Before displays the current chronological gallery date; After displays the simulated day only for selected proposals. Show proposed/current counterpart as secondary text rather than giving two equally primary dates, label simulation explicitly, expose source timestamp/offset and gallery zone in details, distinguish unknown and unavailable. Home/return retains the same read-only scan, selection, category, scroll and manual draft within the ViewModel; new catalog additions are not silently included in a started scan. Identity/access changes invalidate safely and explicitly. No original-data mutation or invented capture time.

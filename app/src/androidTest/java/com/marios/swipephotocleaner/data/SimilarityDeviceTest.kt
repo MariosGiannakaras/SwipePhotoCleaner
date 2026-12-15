@@ -1082,9 +1082,80 @@ class SimilarityDeviceTest {
                     obsoleteGate.complete(Unit)
                     scenario.onActivity { scan.reset() }
                 }
+                verifyIndependentScanCancellation(scenario, key)
                 verifyDateReviewOwner(scenario)
                 android.util.Log.i("SPC_SIMILARITY", "retained_scan_viewmodel_lifecycle_verified")
             } finally { gate.complete(Unit); scenario.onActivity { scan.reset() } }
+        }
+    }
+
+    /** Separate jobs continue together; cancellation is exact-attempt only
+     * and revisiting a cancelled input does not silently restart it. */
+    private suspend fun verifyIndependentScanCancellation(scenario: ActivityScenario<MainActivity>, key: ScanInput) {
+        val first = RetainedScan<String, Int>()
+        val second = RetainedScan<String, Int>()
+        val readyFirst = CompletableDeferred<Unit>()
+        val readySecond = CompletableDeferred<Unit>()
+        val stoppedFirst = CompletableDeferred<Unit>()
+        val finishSecond = CompletableDeferred<Unit>()
+        val finishReplacement = CompletableDeferred<Unit>()
+        val readyReplacement = CompletableDeferred<Unit>()
+        var firstStarts = 0
+        var token = -1L
+        try {
+            scenario.onActivity { activity ->
+                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                first.start(requireNotNull(vm.compareSession.scope), key, 0) { update ->
+                    firstStarts++
+                    try {
+                        update(1); readyFirst.complete(Unit)
+                        CompletableDeferred<Unit>().await()
+                        "not reached"
+                    } finally { stoppedFirst.complete(Unit) }
+                }
+                token = first.attemptGeneration
+                second.start(requireNotNull(vm.duplicateSession.scope), key, 0) { update ->
+                    update(2); readySecond.complete(Unit)
+                    finishSecond.await(); "other finished"
+                }
+            }
+            withTimeout(10_000L) { readyFirst.await(); readySecond.await() }
+            scenario.onActivity { activity ->
+                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                assertTrue(first.cancel(key, token))
+                assertTrue(first.cancelled)
+                assertNull(first.result)
+                assertFalse(second.cancelled)
+                assertEquals(2, second.progress)
+                first.start(requireNotNull(vm.compareSession.scope), key, 0) { firstStarts++; "unexpected" }
+                assertEquals(1, firstStarts)
+                first.reset()
+                first.start(requireNotNull(vm.compareSession.scope), key, 0) {
+                    firstStarts++; readyReplacement.complete(Unit); finishReplacement.await(); "replacement"
+                }
+                assertFalse(first.cancel(key, token))
+            }
+            withTimeout(10_000L) { stoppedFirst.await(); readyReplacement.await() }
+            finishSecond.complete(Unit)
+            finishReplacement.complete(Unit)
+            withTimeout(10_000L) {
+                var done = false
+                while (!done) {
+                    scenario.onActivity {
+                        done = first.result == "replacement" && second.result == "other finished"
+                    }
+                    if (!done) delay(50)
+                }
+            }
+            scenario.onActivity {
+                assertEquals(2, firstStarts)
+                assertFalse(first.cancel(key, first.attemptGeneration))
+                assertEquals("replacement", first.result)
+                assertEquals("other finished", second.result)
+            }
+        } finally {
+            finishSecond.complete(Unit); finishReplacement.complete(Unit)
+            scenario.onActivity { first.reset(); second.reset() }
         }
     }
 

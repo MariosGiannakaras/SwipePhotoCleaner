@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -64,11 +66,14 @@ internal class RetainedScan<R, P> {
         private set
     private var job: Job? = null
     private var generation = 0L
+    var cancelled by mutableStateOf(false)
+        private set
+    val attemptGeneration: Long get() = generation
 
     fun start(scope: CoroutineScope, key: ScanInput, initial: P,
         onPublished: (R) -> Unit = {},
         scan: suspend (suspend (P) -> Unit) -> R) {
-        if (input == key && (job?.isActive == true || result != null || failed)) return
+        if (input == key && (job?.isActive == true || result != null || failed || cancelled)) return
         reset()
         input = key
         progress = initial
@@ -99,10 +104,20 @@ internal class RetainedScan<R, P> {
         result = null
         progress = null
         failed = false
+        cancelled = false
     }
 
-    fun cancelIncomplete() {
-        if (result == null) reset()
+    /** Cancel exactly the running attempt; a stale UI event cannot stop a
+     * replacement job, and reopening the same input cannot auto-restart it. */
+    fun cancel(expectedInput: ScanInput, expectedGeneration: Long): Boolean {
+        if (input != expectedInput || generation != expectedGeneration ||
+            result != null || failed || cancelled || job?.isActive != true) return false
+        generation++
+        job?.cancel()
+        job = null
+        progress = null
+        cancelled = true
+        return true
     }
 
     fun invalidateInput(current: ScanInput) {
@@ -119,7 +134,6 @@ internal class RetainedScan<R, P> {
 internal class SimilaritySession(val scope: CoroutineScope? = null) {
     val matches = RetainedScan<SimilarityResult, SimilarityProgress>()
     val duplicates = RetainedScan<DuplicateFolderScan, DuplicateScanProgress>()
-    fun cancelIncomplete() { matches.cancelIncomplete(); duplicates.cancelIncomplete() }
     fun invalidateAccess(photo: MediaAccess, video: MediaAccess, original: Boolean) {
         matches.invalidateAccess(photo, video, original)
         duplicates.invalidateAccess(photo, video, original)
@@ -172,7 +186,6 @@ internal class SortSimilarityRoute(private val scope: CoroutineScope? = null) {
         if (key != scopeKey) { state.session.clear(); key = scopeKey; state = SortSimilarityState(scope) }
         return state
     }
-    fun cancelIncomplete() = state.session.cancelIncomplete()
     fun invalidateAccess(photo: MediaAccess, video: MediaAccess, original: Boolean) =
         state.session.invalidateAccess(photo, video, original)
     fun clear() { state.session.clear(); key = null; state = SortSimilarityState(scope) }
@@ -216,6 +229,8 @@ internal fun SimilaritySheet(
     val matchScan = interaction.matches
     val result = matchScan.result.takeIf { matchScan.input == matchKey }
     val failed = matchScan.input == matchKey && matchScan.failed
+    val matchCancelled = matchScan.input == matchKey && matchScan.cancelled
+    val matchGeneration = matchScan.attemptGeneration
     val progress = matchScan.progress.takeIf { matchScan.input == matchKey }
         ?: SimilarityProgress("Checking photos", 0, photos.size)
     val compareOnly = standalone == SimilarityKind.VISUAL
@@ -260,6 +275,8 @@ internal fun SimilaritySheet(
     val duplicateProgress = duplicateScan.progress.takeIf { duplicateScan.input == duplicateKey }
         ?: DuplicateScanProgress(DuplicateScanStage.HASHING, 0, 0)
     val duplicateFailed = duplicateScan.input == duplicateKey && duplicateScan.failed
+    val duplicateCancelled = duplicateScan.input == duplicateKey && duplicateScan.cancelled
+    val duplicateGeneration = duplicateScan.attemptGeneration
     fun rescanDuplicates() {
         onRefreshGallery()
         duplicateScan.reset()
@@ -267,7 +284,11 @@ internal fun SimilaritySheet(
     }
     fun rescanMatches() {
         onRefreshGallery()
-        interaction.clear()
+        // A new visual scan is not a request to cancel/reset the independent
+        // byte-exact duplicate scan or its verified result.
+        matchScan.reset()
+        interaction.closeComparison()
+        interaction.closePreview()
         attempt++
     }
     val duplicateSets = remember(duplicateResult) { exactDuplicateSets(duplicateResult?.groups.orEmpty()) }
@@ -430,7 +451,7 @@ internal fun SimilaritySheet(
             verticalArrangement = Arrangement.spacedBy(if (standalone != null) 4.dp else 8.dp)) {
             if (standalone == null) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Find similar photos", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = onClose) { Text(if (matching && result == null && !failed) "Cancel" else "Done") }
+                CompactScanAction("Close", Icons.Default.Close, onClose)
             }
             val current = result
             if (standalone == null && (current == null || failed || !matching)) {
@@ -456,6 +477,12 @@ internal fun SimilaritySheet(
                     }
             } else if (kind == SimilarityKind.DUPLICATE_FOLDERS) {
                 // Independent byte scan, deliberately no image model.
+            } else if (matchCancelled) {
+                Text("Scan cancelled. No photos or decisions changed.",
+                    modifier = Modifier.testTag("similarityScanCancelled"))
+                CompactScanAction("Start again", Icons.Default.Refresh, onClick = {
+                    matchScan.reset(); attempt++
+                }, modifier = Modifier.testTag("similarityStartAgain"))
             } else if (failed) {
                 Text("Unable to complete scan. Your photos and decisions are unchanged.")
                 TextButton(onClick = { rescanMatches() }) { Text("Retry scan") }
@@ -473,6 +500,10 @@ internal fun SimilaritySheet(
                 Text(if (wholeGallery) "Checking all accessible photos. No photos are changed."
                     else "Checking only the current source and time filters. No photos are changed.",
                     style = MaterialTheme.typography.bodySmall)
+                CompactScanAction("Cancel scan", Icons.Default.Close,
+                    onClick = { matchScan.cancel(matchKey, matchGeneration) },
+                    enabled = matchScan.input == matchKey,
+                    modifier = Modifier.testTag("similarityCancelScan"))
             } else {
                 Text(if (compareOnly) "Related photos only. Compare before choosing."
                     else if (wholeGallery) "Possible matches only. Compare to inspect; nothing is sorted."
@@ -514,6 +545,13 @@ internal fun SimilaritySheet(
                         modifier = Modifier.testTag("duplicateOriginalAccess")) { Text("Allow original access") }
                 }
                 when {
+                    duplicateCancelled -> {
+                        Text("Duplicate scan cancelled. No files changed.",
+                            modifier = Modifier.testTag("duplicateScanCancelled"))
+                        CompactScanAction("Start again", Icons.Default.Refresh, onClick = {
+                            duplicateScan.reset(); duplicateAttempt++
+                        }, modifier = Modifier.testTag("duplicateStartAgain"))
+                    }
                     duplicateFailed -> {
                         Text("Unable to complete duplicate scan. No files changed.")
                         TextButton(onClick = ::rescanDuplicates) { Text("Retry duplicates") }
@@ -533,6 +571,10 @@ internal fun SimilaritySheet(
                             LinearProgressIndicator(progress = { (checked.toFloat() / total).coerceIn(0f, 1f) },
                                 modifier = Modifier.fillMaxWidth())
                         } else LinearProgressIndicator(Modifier.fillMaxWidth())
+                        CompactScanAction("Cancel scan", Icons.Default.Close,
+                            onClick = { duplicateScan.cancel(duplicateKey, duplicateGeneration) },
+                            enabled = duplicateScan.input == duplicateKey,
+                            modifier = Modifier.testTag("duplicateCancelScan"))
                     }
                     else -> {
                         Text("${duplicateInventory.groups} groups · ${duplicateInventory.copies} copies · ${duplicateInventory.extraCopies} extra",

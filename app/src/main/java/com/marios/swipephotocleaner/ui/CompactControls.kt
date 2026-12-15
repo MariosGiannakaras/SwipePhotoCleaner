@@ -1,6 +1,8 @@
 package com.marios.swipephotocleaner.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -9,9 +11,12 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
 /** Compact visual density without overriding Material's accessible menu-item
@@ -41,5 +46,24 @@ internal fun CompactMenuCheck(selected: Boolean) {
     Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
         if (selected) Icon(Icons.Default.Check, contentDescription = "Selected",
             tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Shared compact action icon; the adjacent text remains the accessible label. */
+@Composable
+internal fun CompactMenuIcon(icon: ImageVector) {
+    Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Navigation Close and explicit Cancel use distinct text/actions. */
+@Composable
+internal fun CompactScanAction(label: String, icon: ImageVector, onClick: () -> Unit,
+    modifier: Modifier = Modifier, enabled: Boolean = true) {
+    TextButton(onClick = onClick, modifier = modifier, enabled = enabled) {
+        CompactMenuIcon(icon)
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }

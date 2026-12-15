@@ -779,12 +779,9 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
             else closeEditorToHome()
             return
         }
-        if (route == "compare") {
-            (if (duplicateEntry) duplicateSession else compareSession).cancelIncomplete()
-        }
-        if (route == "sort") {
-            sortSimilarityRoute.cancelIncomplete()
-        }
+        // Back/Home is navigation, never an implicit cancellation of a
+        // read-only analysis. Each ViewModel scan retains its exact input,
+        // progress and result until explicit Cancel or input/access invalidation.
         // Home retains read-only scans/drafts; current gallery revalidates them.
         // Leaving for Home is not an explicit Clear group / Clear picks.
         // The scope key and exact current identity checks determine whether

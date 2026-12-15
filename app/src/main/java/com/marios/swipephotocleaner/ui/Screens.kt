@@ -16,6 +16,9 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Collections
@@ -1807,41 +1810,47 @@ internal fun SortDeckScreen(
                                     leadingIcon = { CompactMenuCheck(scope.order == order) },
                                     onClick = { showOrder = false; setScope(scope.copy(order = order)) })
                             }
-                            CompactMenuItem(text = { Text("Back") }, onClick = { showOrder = false; showDecisionMenu = true })
+                            CompactMenuItem(text = { Text("Back") }, leadingIcon = { CompactMenuIcon(Icons.AutoMirrored.Filled.ArrowBack) }, onClick = { showOrder = false; showDecisionMenu = true })
                         }
                         showRevisitMenu -> {
-                            CompactMenuItem(text = { Text("Kept") }, onClick = {
+                            CompactMenuItem(text = { Text("Kept") }, leadingIcon = { CompactMenuIcon(Icons.Default.Check) }, onClick = {
                                 showRevisitMenu = false; reviewedAction = "keep"; showReviewed = true
                             })
-                            CompactMenuItem(text = { Text("Deferred") }, onClick = {
+                            CompactMenuItem(text = { Text("Deferred") }, leadingIcon = { CompactMenuIcon(Icons.Default.AccessTime) }, onClick = {
                                 showRevisitMenu = false; reviewedAction = "defer"; showReviewed = true
                             })
-                            CompactMenuItem(text = { Text("Processed") }, onClick = {
+                            CompactMenuItem(text = { Text("Processed") }, leadingIcon = { CompactMenuIcon(Icons.Default.Checklist) }, onClick = {
                                 showRevisitMenu = false; showProcessed = true
                             })
-                            CompactMenuItem(text = { Text("Back") }, onClick = {
+                            CompactMenuItem(text = { Text("Back") }, leadingIcon = { CompactMenuIcon(Icons.AutoMirrored.Filled.ArrowBack) }, onClick = {
                                 showRevisitMenu = false; showDecisionMenu = true
                             })
                         }
                         else -> {
                             if (undoEvent != null && !undoBelongsToMode(undoEvent.modeKey, baseMode)) {
                                 CompactMenuItem(text = { Text("Undo previous workflow decision") },
+                                    leadingIcon = { CompactMenuIcon(Icons.AutoMirrored.Filled.Undo) },
                                     enabled = !isCommitting,
                                     onClick = { showDecisionMenu = false; confirmUndo = undoEvent })
                             }
                             CompactMenuItem(text = { Text("Sort order · ${scope.order.label}") },
+                                leadingIcon = { CompactMenuIcon(Icons.Default.FilterList) },
                                 onClick = { showDecisionMenu = false; showOrder = true })
                             CompactMenuItem(text = { Text(if (currentBurst.size > 1) "Defer individually in burst review" else "Decide later") },
+                                leadingIcon = { CompactMenuIcon(Icons.Default.AccessTime) },
                                 enabled = current != null && scopeGalleryReady && currentBurst.size <= 1,
                                 onClick = { showDecisionMenu = false; deferCurrent() })
                             CompactMenuItem(text = { Text("Revisit media") },
+                                leadingIcon = { CompactMenuIcon(Icons.Default.History) },
                                 onClick = { showDecisionMenu = false; showRevisitMenu = true })
                             HorizontalDivider()
                             CompactMenuItem(text = { Text("Session summary") },
+                                leadingIcon = { CompactMenuIcon(Icons.Default.Checklist) },
                                 onClick = { showDecisionMenu = false; showSummary = true })
                             // Vertical browsing replaces ordinary Skip. Retain the distinct
                             // last-item cursor-end action (no decision, no media change).
                             if (current != null && next == null) CompactMenuItem(text = { Text("Skip to end") },
+                                leadingIcon = { CompactMenuIcon(Icons.Default.SkipNext) },
                                 onClick = { showDecisionMenu = false; current?.let { rememberPhoto(it, atEnd = true) } })
                         }
                     }
@@ -2005,7 +2014,6 @@ internal fun SortDeckScreen(
                     !isCommitting && !scopeSaving && review.photos.all { it in similarityEligible &&
                         viewModel.isGalleryPhotoCurrent(it, permissionRevision) }) {
                     showSimilarity = false
-                    similaritySession.cancelIncomplete()
                     apply(review, baseMode, scope)
                 }
             }
@@ -2024,7 +2032,7 @@ internal fun SortDeckScreen(
             activeGroup = if (eligibleGroup == group.photos) group else group.copy(photos = eligibleGroup)
             showSimilarity = false
         } else viewModel.report("At least two currently eligible photos are required to sort a group.")
-    }, sortEligible = similarityEligible, onClose = { showSimilarity = false; similaritySession.cancelIncomplete(); similaritySession.closeComparison(); similaritySession.closePreview() },
+    }, sortEligible = similarityEligible, onClose = { showSimilarity = false; similaritySession.closeComparison(); similaritySession.closePreview() },
         isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }, actions = comparisonActions, session = similaritySession, burstPhotos = scopedBurstPhotos, duplicatePhotos = duplicatePhotos,
         onRefreshGallery = onRetryGallery, burstUngroup = burstUngroupActions)
     if (showAlbums) {
@@ -2421,16 +2429,20 @@ fun ReviewScreen(
                         }
                         DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
                             CompactMenuItem(text = { Text("Change destination") },
+                                leadingIcon = { CompactMenuIcon(Icons.Default.Folder) },
                                 onClick = { overflow = false; destinationRows = selectedRows; changeDestination = true },
                                 enabled = !busy && selectedVerified)
                             if (!isTrash) CompactMenuItem(text = { Text("Queue for trash") },
+                                leadingIcon = { CompactMenuIcon(Icons.Default.Delete) },
                                 onClick = { overflow = false; confirmTrashQueue = selectedRows },
                                 enabled = !busy && selectedVerified)
                             CompactMenuItem(text = { Text("Keep selected") },
+                                leadingIcon = { CompactMenuIcon(Icons.Default.Check) },
                                 modifier = Modifier.testTag("reviewKeepDecision").semantics { testTagsAsResourceId = true },
                                 onClick = { overflow = false; confirmKeep = selectedRows },
                                 enabled = !busy && selectedVerified)
                             CompactMenuItem(text = { Text("Undo decision") },
+                                leadingIcon = { CompactMenuIcon(Icons.AutoMirrored.Filled.Undo) },
                                 modifier = Modifier.testTag("reviewUndoDecision").semantics { testTagsAsResourceId = true },
                                 onClick = { overflow = false; if (selectedRows.size > 1) confirmRemove = selectedRows else onRemove(selectedRows) },
                                 enabled = !busy && selected.isNotEmpty())

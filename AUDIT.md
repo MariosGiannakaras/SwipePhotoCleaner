@@ -2,13 +2,17 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 2
+OPEN_BLOCKING_FINDINGS: 4
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## D24-145 — owner correction of navigation, independent cancellation and compact options
+
+Confirmed source in published v0.1.20 and prior main: MainActivity.back calls cancelIncomplete on Compare/Duplicates and Sort; closing Sort's SimilaritySheet cancels retained work; rescanMatches invokes interaction.clear(), resetting both independent scan owners. Standalone Compare/Duplicates lack a direct Cancel action, duplicate category sheet close says Done during hashing. CompactMenuItem has reduced horizontal padding/bodyMedium, but key Sort/Review action rows lacked semantic icons. Owner explicitly requires navigation retain work, concurrent independent work and compact icon-led options. Remove implicit route/sheet cancellation; preserve access/scope invalidation and physical serialization. Add exact-input and generation bound explicit cancellation, retained cancelled state, explicit Start again, independent visual Rescan; keep Date Repair existing explicit cancellation. Add compact icon+label controls and 15 meaningful action icons, no change to physical consent or photo stage. Controlled two-job cancellation/stale generation/no auto-restart native regression added to existing method; NOT_RUN. Static exact-anchor edit and source inspection only. Remaining new blockers: end-to-end concurrent lifecycle, notification cancel and safe Stop acceptance; complete icon-led UI and actual visual proof. Two prior physical feature blockers unchanged, total four open blocker groups. No release, CI, production activation or permission change.
 
 ## D24-144 — durable returned Burst rename and read-only recovery
 
