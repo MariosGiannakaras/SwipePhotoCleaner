@@ -207,7 +207,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         assertFalse(MediaStore.canManageMedia(context))
         val target = Instant.parse("2020-07-01T22:30:00.125Z").toEpochMilli()
         val stale = Instant.parse("2021-07-01T22:30:00.125Z").toEpochMilli()
-        for (scenario in listOf("all", "stop")) {
+        for (scenario in listOf("all", "stop", "user-stop")) {
             val reader = RepairInventoryReader(context)
             val pairs = List(2) {
                 val created = requireNotNull(resolver.call(fixture, "createRepairFixtures", "reindex", null))
@@ -293,6 +293,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     Log.i(TAG, "FOREIGN_DATE_BATCH_DENIAL scenario=all unchanged=true no_journal=true replay_refused=true")
                 }
                 var current = true
+                val stopRequested = java.util.concurrent.atomic.AtomicBoolean(false)
                 val reported = mutableListOf<RepairDateReceipt>()
                 val approved = requireNotNull(coordinator.requestDateBatch(review) { current })
                 withActualConsent(approved.intent.intentSender, approve = true, bridgeIntent = approved.intent) { result ->
@@ -303,15 +304,19 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                         onVerified = { receipt ->
                             reported += receipt
                             if (scenario == "stop") current = false
-                        })
+                            if (scenario == "user-stop") stopRequested.set(true)
+                        }, stopBeforeNext = { stopRequested.get() })
                     val count = if (scenario == "all") 2 else 1
                     val expectedReceipts = selected.mapIndexed { index, uri ->
                         RepairDateReceipt(uri.toString(), RepairExecutionResult.VERIFIED.takeIf { index < count })
                     }
                     assertEquals(expectedReceipts, outcome.receipts)
                     assertEquals(expectedReceipts.take(count), reported)
-                    assertEquals(if (scenario == "all") RepairDateBatchStop.COMPLETE else RepairDateBatchStop.REVIEW_CHANGED,
-                        outcome.stop)
+                    assertEquals(when (scenario) {
+                        "all" -> RepairDateBatchStop.COMPLETE
+                        "user-stop" -> RepairDateBatchStop.USER_STOPPED
+                        else -> RepairDateBatchStop.REVIEW_CHANGED
+                    }, outcome.stop)
                     assertEquals(scenario == "all", outcome.allVerified)
                     assertTrue(selected.all(::granted))
                     assertTrue(peers.none(::granted))
@@ -363,6 +368,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null)).getInt("deleted"))
             Log.i(TAG, "FOREIGN_DATE_BATCH_CLEANUP scenario=$scenario count=4")
         }
+        verifyRepairStopMainActivity(RepairBatchKind.DATE)
         verifyDateRepairMainActivity()
         Log.i(TAG, "FOREIGN_DATE_BATCH_PROBE all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN")
     }
@@ -388,7 +394,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         val provider = requireNotNull(context.packageManager.resolveContentProvider(requireNotNull(fixture.authority), 0))
         assertNotEquals(Process.myUid(), provider.applicationInfo.uid)
         assertFalse(MediaStore.canManageMedia(context))
-        for (scenario in listOf("subset", "all", "stop")) {
+        for (scenario in listOf("subset", "all", "stop", "user-stop")) {
             val created = requireNotNull(resolver.call(fixture, "createRepairFixtures", "burst", null))
             val uris = requireNotNull(created.getStringArrayList("uris")).map(Uri::parse)
             val folder = requireNotNull(created.getString("folder"))
@@ -504,9 +510,14 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertNull(coordinator.requestBurstBatch(review) { true })
                 assertNull(coordinator.request(single) { true })
                 val live = java.util.concurrent.atomic.AtomicBoolean(true)
+                val stopRequested = java.util.concurrent.atomic.AtomicBoolean(false)
                 val callbacks = arrayListOf<RepairBurstReceipt>()
                 val expectedCount = if (scenario == "all") 2 else 1
-                val expectedStop = if (scenario == "stop") RepairBurstStop.REVIEW_CHANGED else RepairBurstStop.COMPLETE
+                val expectedStop = when (scenario) {
+                    "stop" -> RepairBurstStop.REVIEW_CHANGED
+                    "user-stop" -> RepairBurstStop.USER_STOPPED
+                    else -> RepairBurstStop.COMPLETE
+                }
                 var terminal = emptyList<RepairJournalEntry>()
                 withActualConsent(approved.intent.intentSender, approve = true, bridgeIntent = approved.intent) { result ->
                     assertEquals(Activity.RESULT_OK, result)
@@ -516,9 +527,10 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                         stillReviewed = { live.get() }, onVerified = { receipt ->
                             callbacks += receipt
                             if (scenario == "stop") live.set(false)
-                        })
+                            if (scenario == "user-stop") stopRequested.set(true)
+                        }, stopBeforeNext = { stopRequested.get() })
                     assertEquals(expectedStop, outcome.stop)
-                    assertEquals(scenario != "stop", outcome.allVerified)
+                    assertEquals(scenario == "all" || scenario == "subset", outcome.allVerified)
                     val reported = requireNotNull(MediaBatchRuntime.result.value)
                     assertEquals(outcome.allVerified, reported.success)
                     assertEquals(outcome.completionMessage(), reported.message)
@@ -612,8 +624,139 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 }
             }
         }
+        verifyRepairStopMainActivity(RepairBatchKind.BURST)
         verifyBurstRepairMainActivity()
         Log.i(TAG, "FOREIGN_BURST_BATCH_PROBE subset=true all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN")
+    }
+
+    /** Separate fresh synthetic UI fixture. Hold the existing queue lock
+     * only after the real OS consent dialog is visible, to observe and click
+     * Stop before the first item without racing the provider. The independent
+     * user-stop batch case above covers an actual verified prefix. */
+    private suspend fun verifyRepairStopMainActivity(kind: RepairBatchKind) {
+        assertTrue(repairUiCapability(context))
+        val date = kind == RepairBatchKind.DATE
+        val created = requireNotNull(resolver.call(fixture, "createRepairFixtures",
+            if (date) "reindex" else "burst", null))
+        val uris = requireNotNull(created.getStringArrayList("uris")).map(Uri::parse)
+        assertEquals(if (date) 2 else 3, uris.size)
+        assertEquals(uris.size, uris.toSet().size)
+        val reader = RepairInventoryReader(context)
+        val before = uris.associateWith { requireNotNull(reader.snapshot(it)) }
+        val metadata = uris.associateWith { reindexMetadata(it) }
+        val photos = MediaCatalog(context).loadPhotos().filter { it.uri in uris }
+        assertEquals(uris.toSet(), photos.map { it.uri }.toSet())
+        val selected = photos.single { it.name == if (date) "date_probe.jpg" else "20200701_223000_001.jpg" }
+        val db = AppDatabase.get(context)
+        val dao = db.dao()
+        val decisions = dao.decisionSnapshot()
+        val journalBefore = uiJournalIds(db)
+        assertFalse(dao.hasUnresolvedRepairJournal())
+        assertTrue(uris.none(::granted))
+        val scope = before.values.map { SortScope.folderKey(it.file.volume, it.file.folder) }.toSet()
+        val pair = if (date) null else FolderPair(
+            leftPath = "Pictures/SPCD24StopLeft_${System.nanoTime()}/",
+            rightPath = "Pictures/SPCD24StopRight_${System.nanoTime()}/", name = "D24 Burst stop")
+        val id = pair?.let { requireNotNull(dao.savePairWithOrder(it)) }
+        val mode = id?.let { "pair:$it" }
+        val prefs = context.getSharedPreferences("sort_scopes", Context.MODE_PRIVATE)
+        if (mode != null) assertTrue(prefs.edit().putStringSet("$mode:folders", scope).commit())
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val stopTag = if (date) "dateRepairStop" else "burstRepairStop"
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                if (date) {
+                    scenario.onActivity { activity ->
+                        ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.changeAlbums(scope, false)
+                    }
+                    findVisibleListNode(device, "homeList", By.res("homeDateRepair"), "Date Repair").click()
+                    uiTap(device, "dateRepairStart", "Scan dates")
+                    findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSelect:${selected.uri}").enabled(true),
+                        "Select exact stale date for Stop").click()
+                    findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSelect:${selected.uri}").checked(true),
+                        "Selected exact stale date for Stop")
+                    uiTap(device, "dateRepairReview", "Review selected")
+                    uiTap(device, "dateRepairConfirmRefresh", "Refresh (1)")
+                } else {
+                    val group = burstGroups(photos).single()
+                    findVisibleListNode(device, "homeList", By.res("pairSort:$id"), "D24 Burst stop").click()
+                    uiTap(device, "sortSimilarPhotos", "Find similar")
+                    uiTap(device, "similarityCategory:BURST", "Burst shots (1)")
+                    uiTap(device, "burstUngroupOpen:${group.id}", "Ungroup frames")
+                    findVisibleListNode(device, "burstUngroupList", By.res("burstUngroupSelect:${selected.uri}").enabled(true),
+                        "Select exact Burst frame for Stop").click()
+                    findVisibleListNode(device, "burstUngroupList", By.res("burstUngroupSelect:${selected.uri}").checked(true),
+                        "Selected exact Burst frame for Stop")
+                    uiTap(device, "burstUngroupReview", "Review names")
+                    uiTap(device, "burstUngroupConfirm", "Ungroup (1)")
+                }
+                // Do not take the lock before the coordinator has prepared
+                // its request. That would block the actual native dialog.
+                awaitUiWriteConsent(device, approve = true)
+                MediaBatchRuntime.queueLock.withLock {
+                    clickUiWriteConsent(device, approve = true)
+                    awaitNativeAction(device, stopTag, "Stop after current", enabled = true, stableForMs = 300,
+                        minTargetDp = 48)
+                    scenario.onActivity { activity ->
+                        val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                        val progress = requireNotNull(vm.repairProgress)
+                        assertEquals(kind, progress.kind)
+                        assertEquals(0, progress.verified)
+                        assertEquals(1, progress.total)
+                        vm.requestRepairStop("stale-attempt")
+                        assertEquals(progress, vm.repairProgress)
+                    }
+                    if (date) captureRepairScreen(device, "date-running")
+                    else captureRepairScreen(device, "burst-running")
+                    uiTap(device, stopTag, "Stop after current")
+                    awaitNativeAction(device, stopTag, "Stopping after current", enabled = false, stableForMs = 300)
+                    scenario.onActivity { activity ->
+                        val progress = requireNotNull(ViewModelProvider(activity)[OrganizerViewModel::class.java].repairProgress)
+                        assertTrue(progress.stopRequested)
+                        assertEquals(0, progress.verified)
+                    }
+                    if (date) captureRepairScreen(device, "date-stop-requested")
+                    else captureRepairScreen(device, "burst-stop-requested")
+                }
+                uiNode(device, if (date) "dateRepairRefreshOutcome" else "burstUngroupResult")
+                scenario.onActivity { activity ->
+                    val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                    assertNull(vm.repairProgress)
+                    assertFalse(vm.repairUiBusy)
+                    if (date) {
+                        val outcome = requireNotNull(vm.dateRepairSession.refreshOutcome)
+                        assertEquals(listOf(selected.uri), outcome.requested.map { it.uri })
+                        assertTrue(outcome.results.isEmpty())
+                        assertTrue(outcome.stoppedByUser)
+                    } else {
+                        val outcome = requireNotNull(vm.burstUngroupOutcome)
+                        assertEquals(selected.name, outcome.items.single().name)
+                        assertNull(outcome.items.single().result)
+                        assertEquals("Burst ungroup stopped by request. Verified 0 of 1; unresolved 0, not started 1.",
+                            outcome.summary)
+                    }
+                }
+                assertTrue(granted(selected.uri))
+                assertTrue((uris - selected.uri).none(::granted))
+                assertFalse(MediaBatchRuntime.busy.value)
+                assertFalse(dao.hasUnresolvedRepairJournal())
+                assertEquals(journalBefore, uiJournalIds(db))
+                assertEquals(decisions, dao.decisionSnapshot())
+                for (uri in uris) {
+                    assertEquals(before.getValue(uri), reader.snapshot(uri))
+                    assertEquals(metadata.getValue(uri), reindexMetadata(uri))
+                }
+            }
+            uris.forEach { uri -> assertEquals(1,
+                requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null)).getInt("deleted")) }
+        } finally {
+            if (pair != null && id != null && mode != null) {
+                dao.clearPairProgress(mode)
+                dao.deletePair(pair.copy(id = id))
+                prefs.edit().remove("$mode:folders").commit()
+            }
+        }
+        Log.i(TAG, "FOREIGN_${kind.name}_STOP_UI actual_click=true stale_token_refused=true no_write=true no_journal=true exact=true")
     }
 
     /** Observe actual MainActivity navigation, exact UI decisions and native
@@ -1210,7 +1353,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         assertEquals("Missing actual repair screen $label", "CAPTURE_OK", captured)
     }
 
-    private fun clickUiWriteConsent(device: UiDevice, approve: Boolean, captureLabel: String? = null) {
+    private fun awaitUiWriteConsent(device: UiDevice, approve: Boolean): androidx.test.uiautomator.UiObject2 {
         val buttonId = if (approve) "button1" else "button2"
         val label = if (approve) "Allow" else "Cancel"
         val action = device.wait(Until.findObject(By.res("android", buttonId)), 12_000)
@@ -1219,6 +1362,11 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         assertNotNull("Expected actual Android write consent from MainActivity", action)
         assertNotEquals(context.packageName, device.currentPackageName)
         assertTrue(requireNotNull(action).isEnabled)
+        return action
+    }
+
+    private fun clickUiWriteConsent(device: UiDevice, approve: Boolean, captureLabel: String? = null) {
+        val action = awaitUiWriteConsent(device, approve)
         if (captureLabel != null) {
             captureRepairScreen(device, captureLabel)
             assertNotEquals(context.packageName, device.currentPackageName)

@@ -9,9 +9,9 @@ from compact_visual_evidence import MAX_COMPACT_SOURCE_BYTES, emit_compact
 DIRECTORY = '/data/local/tmp/SwipePhotoCleanerD24'
 FRAMES = {
     'date-batch': ('date-recovery-blocked', 'date-selected', 'date-review',
-                   'date-consent', 'date-denied', 'date-verified', 'date-rescanned'),
+                   'date-consent', 'date-denied', 'date-running', 'date-stop-requested', 'date-verified', 'date-rescanned'),
     'burst-batch': ('burst-selected', 'burst-review', 'burst-recovery-blocked',
-                    'burst-consent', 'burst-denied', 'burst-verified', 'burst-rescanned'),
+                    'burst-consent', 'burst-denied', 'burst-running', 'burst-stop-requested', 'burst-verified', 'burst-rescanned'),
 }
 
 

@@ -9,19 +9,21 @@ HOST = Path(__file__).resolve().with_name('run-d24-repair-probe.sh')
 ALLOW = 'FOREIGN_ANDROID_CONSENT approve=true result=-1'
 DENY = 'FOREIGN_ANDROID_CONSENT approve=false result=0'
 BURST = []
-for scenario, selected, verified, stop in [('subset', 1, 1, 'COMPLETE'), ('all', 2, 2, 'COMPLETE'), ('stop', 2, 1, 'REVIEW_CHANGED')]:
+for scenario, selected, verified, stop in [('subset', 1, 1, 'COMPLETE'), ('all', 2, 2, 'COMPLETE'), ('stop', 2, 1, 'REVIEW_CHANGED'), ('user-stop', 2, 1, 'USER_STOPPED')]:
     BURST.append(f'FOREIGN_BURST_BATCH_PREFLIGHT scenario={scenario} selected={selected} tracked=3 exact=true')
     if scenario == 'all':
         BURST.extend([DENY + ' bridge=activity', 'FOREIGN_BURST_BATCH_DENIAL scenario=all unchanged=true no_journal=true replay_refused=true'])
     BURST.extend([ALLOW + ' bridge=activity', f'FOREIGN_BURST_BATCH_RESULT scenario={scenario} selected={selected} verified={verified} not_run={selected-verified} stop={stop} exact=true selected_grants_only=true replay_refused=true', f'FOREIGN_BURST_BATCH_REOPEN scenario={scenario} durable={verified} replay_refused=true', f'FOREIGN_BURST_BATCH_CLEANUP scenario={scenario} count=3'])
+BURST.append('FOREIGN_BURST_STOP_UI actual_click=true stale_token_refused=true no_write=true no_journal=true exact=true')
 BURST.append('FOREIGN_BURST_MAIN_UI cancelled_review=true denial_unchanged=true explicit_reselection=true selected_verified=1 peers_unchanged=2 journal_verified=1 external_samsung=NOT_RUN recovery_gate=true compare_available=true post_rename_no_group=true relaunch_separate_cards=3')
 BURST.append('FOREIGN_BURST_BATCH_PROBE subset=true all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN')
 DATE = ['FOREIGN_REPAIR_ACTIVITY_LIFECYCLE stopped_wait=true destruction_cancel=true late_result_isolated=true recreation_isolated=true']
-for scenario, verified, stop in [('all', 2, 'COMPLETE'), ('stop', 1, 'REVIEW_CHANGED')]:
+for scenario, verified, stop in [('all', 2, 'COMPLETE'), ('stop', 1, 'REVIEW_CHANGED'), ('user-stop', 1, 'USER_STOPPED')]:
     DATE.append(f'FOREIGN_DATE_BATCH_PREFLIGHT scenario={scenario} selected=2 tracked=4 exact=true')
     if scenario == 'all':
         DATE.extend([DENY + ' bridge=activity', 'FOREIGN_DATE_BATCH_DENIAL scenario=all unchanged=true no_journal=true replay_refused=true'])
     DATE.extend([ALLOW + ' bridge=activity', f'FOREIGN_DATE_BATCH_RESULT scenario={scenario} selected=2 verified={verified} not_run={2-verified} stop={stop} exact=true selected_grants_only=true replay_refused=true', f'FOREIGN_DATE_BATCH_REOPEN scenario={scenario} durable={verified} replay_refused=true', f'FOREIGN_DATE_BATCH_CLEANUP scenario={scenario} count=4'])
+DATE.append('FOREIGN_DATE_STOP_UI actual_click=true stale_token_refused=true no_write=true no_journal=true exact=true')
 DATE.extend(['FOREIGN_DATE_MAIN_UI recreate_review=true denial_unchanged=true explicit_rescan=true selected_verified=2 peers_unchanged=2 journal_verified=2 recovery_gate=true unrelated_review_undo=true post_repair_rescan=true cross_route_retained=true relaunch_actual_dates=true', 'FOREIGN_DATE_BATCH_PROBE all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN'])
 START = [DENY, 'FOREIGN_RECOVERY_DENIAL unchanged=true no_journal=true', ALLOW, 'FOREIGN_KILL_READY stage=REINDEX_INTENT writes=1 exact=true pid=123']
 RESUME = ['FOREIGN_KILL_FENCED old_pid=123 new_pid=456 stage=REINDEX_INTENT exact=true grants_absent=true journal_retained=true replay_refused=true', 'FOREIGN_KILL_PROBE safety_fence=true recovery_verified=false external_samsung=NOT_RUN']
