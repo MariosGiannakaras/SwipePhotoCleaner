@@ -246,6 +246,43 @@ class MediaStoreDeviceTest {
                     node(By.textStartsWith("2 remaining ·"))
                     node(By.desc("Photo"))
                     captureVisualEvidence("appearance-sort-$suffix")
+                    // Inspect the actual expanded controls in each explicit
+                    // theme. No filter change, jump, classification or write.
+                    fun themeAction(tag: String, label: String, enabled: Boolean = true) {
+                        val (x, y) = awaitNativeAction(device, tag, label, enabled,
+                            stableForMs = 300L, minTargetDp = 48)
+                        if (enabled) assertTrue(device.click(x, y))
+                    }
+                    themeAction("sortTimeFilter", "All time")
+                    node(By.text("Last 7 days"))
+                    node(By.text("Custom dates"))
+                    captureVisualEvidence("appearance-sort-date-menu-$suffix")
+                    device.pressBack()
+                    awaitDismissed(By.text("Last 7 days"), By.res("sortTimeFilter"))
+                    themeAction("sortMediaTypeFilter", "Photos")
+                    node(By.text("Videos"))
+                    captureVisualEvidence("appearance-sort-media-menu-$suffix")
+                    device.pressBack()
+                    awaitDismissed(By.text("Videos"), By.res("sortMediaTypeFilter"))
+                    themeAction("sortOptions", "Local decisions")
+                    themeAction("sortGoToStart", "Go to start", enabled = false)
+                    node(By.text("Browse album"))
+                    captureVisualEvidence("appearance-sort-options-$suffix")
+                    node(By.text("Sort order · Newest first")).click()
+                    node(By.text("Smallest first"))
+                    captureVisualEvidence("appearance-sort-order-menu-$suffix")
+                    device.pressBack()
+                    awaitDismissed(By.text("Smallest first"), By.res("sortOptions"))
+                    themeAction("sortOptions", "Local decisions")
+                    themeAction("sortBrowseAlbum", "Browse album")
+                    node(By.res("sortBrowseGrid"))
+                    awaitNativeAction(device, "sortBrowseTile:$a", "theme_a_$token.jpg",
+                        enabled = true, stableForMs = 300L, minTargetDp = 48)
+                    awaitNativeAction(device, "sortBrowseTile:$b", "theme_b_$token.jpg",
+                        enabled = true, stableForMs = 300L, minTargetDp = 48)
+                    captureVisualEvidence("appearance-sort-browse-$suffix")
+                    device.pressBack()
+                    awaitDismissed(By.res("sortBrowseDialog"), By.res("sortSourceAlbums"))
                     node(By.res("sortSourceAlbums")).click()
                     node(By.text("Source albums"))
                     assertThemedPhotoStatusBar(scenario, "Source albums $suffix")

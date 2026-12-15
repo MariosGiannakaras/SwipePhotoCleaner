@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-15 D24 checkpoint 168 — expanded menu and album evidence in both themes; 4/12, Phase 1/4.** D24-168 — close a visual evidence gap: extend the existing theme integration test to capture expanded date, media, position/options and order menus plus Browse album in both explicit themes. Check disabled Go to start on the first card, exact eligible thumbnail labels and 48dp target geometry; dismiss without changing filters, cursor, decisions or media. Existing appearance test still verifies original state/bytes. Ten new mandatory focused labels (172 connected captures: 104 first + 68 extra), previous 162 retained, 74 connected methods unchanged. Static connector inventory checks only; Android, Python host suite and actual screenshots NOT_RUN. No separate CI or APK. Next: remaining exact-source pre-CI audit and executable checks before consolidated CI.
+
 **ACTIVE — 2026-12-15 D24 checkpoint 167 — relaunch trace and album selection contract; 4/12, Phase 1/4.** exact-source review of fresh Date/Burst UI probes: ordered native/host relaunch markers reconciled; add explicit negative Date relaunch=false trace case. Extend existing Burst relaunch test to reopen Browse album after a verified jump, require the exact selected URI/name and Current card native accessibility state with a 48dp minimum target, then Back and verify the same card remains active without decisions or additional journals. Native and host tests NOT_RUN in this session; no new test ID, CI or APK. Next: continue exact-source pre-CI audit and local executable checks before the consolidated Android run.
 
 **ACTIVE — 2026-12-15 D24 checkpoint 166 — fresh app repair readback and separate-card evidence; 4/12, Phase 1/4.** Extend existing real separate-UID Date and Burst MainActivity probes after successful actual consent and verification: close the first Activity, launch a fresh one, explicitly rescan Date in exact fixture albums and require fresh indexed instant/effective date, unchanged assessment and real displayed day for all four rows; for Burst reopen saved Sort source scope and require three individual thumbnail cards with exact renamed/retained names and URI, jump to selected card without classification or new journal. Retain all original byte/metadata/peer/journal checks. Strict host trace and synthetic expected trace now require relaunch_actual_dates=true and relaunch_separate_cards=3; add missing/wrong relaunch marker negative cases. This is native test definition only, not executed; no new test ID or separate CI dispatch. No CI/APK. Next: reconcile exact current native/host contract and remaining pre-CI consistency.
@@ -96,6 +98,8 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+D24-168: verify expanded menu/theme capture inventory and run consolidated native visual validation only after remaining pre-CI checks.
 
 D24-167: native relaunch/album selection and strict trace definitions updated; execute host checks and finish pre-CI audit, then one consolidated Android run.
 

@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-168 — expanded menu and album visual evidence in both themes
+
+D24-168 — close a visual evidence gap: extend the existing theme integration test to capture expanded date, media, position/options and order menus plus Browse album in both explicit themes. Check disabled Go to start on the first card, exact eligible thumbnail labels and 48dp target geometry; dismiss without changing filters, cursor, decisions or media. Existing appearance test still verifies original state/bytes. Ten new mandatory focused labels (172 connected captures: 104 first + 68 extra), previous 162 retained, 74 connected methods unchanged. Static connector inventory checks only; Android, Python host suite and actual screenshots NOT_RUN. No separate CI or APK.
+
 ## D24-167 — relaunch trace and album selection contract
 
 D24-167 — exact-source review of fresh Date/Burst UI probes: ordered native/host relaunch markers reconciled; add explicit negative Date relaunch=false trace case. Extend existing Burst relaunch test to reopen Browse album after a verified jump, require the exact selected URI/name and Current card native accessibility state with a 48dp minimum target, then Back and verify the same card remains active without decisions or additional journals. Native and host tests NOT_RUN in this session; no new test ID, CI or APK.
