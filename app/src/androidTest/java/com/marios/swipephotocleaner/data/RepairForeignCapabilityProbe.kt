@@ -1079,6 +1079,15 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertFalse(device.hasObject(By.text("2 photos")))
                 uiTap(device, "sortBrowseTile:${selected.uri}", target)
                 requireNotNull(device.wait(Until.findObject(By.res("sortPhoto:${selected.uri}").enabled(true)), 30_000))
+                // Reopen the album at the newly saved cursor and check the
+                // actual selected-card accessibility state, not just its URI.
+                requireNotNull(device.wait(Until.findObject(By.desc("Local decisions").enabled(true)), 30_000)).click()
+                uiTap(device, "sortBrowseAlbum", "Browse album")
+                uiNode(device, "sortBrowseGrid")
+                awaitNativeAction(device, "sortBrowseTile:${selected.uri}", target, enabled = true,
+                    stableForMs = 300, expectedState = "Current card", minTargetDp = 48)
+                device.pressBack()
+                requireNotNull(device.wait(Until.findObject(By.res("sortPhoto:${selected.uri}").enabled(true)), 30_000))
                 assertEquals(decisions, dao.decisionSnapshot())
                 assertEquals(1, (uiJournalIds(db) - journalBefore).size)
             }

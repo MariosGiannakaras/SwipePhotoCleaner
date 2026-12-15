@@ -121,6 +121,7 @@ def main():
     date('legacy-consent', [line.replace(' bridge=activity', '') for line in DATE])
     date('legacy-main-ui', [line.replace(' recovery_gate=true unrelated_review_undo=true post_repair_rescan=true cross_route_retained=true relaunch_actual_dates=true', '') for line in DATE])
     date('missing-relaunch', [line.replace(' relaunch_actual_dates=true', '') for line in DATE])
+    date('false-relaunch', [line.replace(' relaunch_actual_dates=true', ' relaunch_actual_dates=false') for line in DATE])
     for fault in ['extra-status', 'test-exit']:
         date(fault, fault=fault)
     for i, line in enumerate(BURST):

@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-167 — relaunch trace and album selection contract
+
+D24-167 — exact-source review of fresh Date/Burst UI probes: ordered native/host relaunch markers reconciled; add explicit negative Date relaunch=false trace case. Extend existing Burst relaunch test to reopen Browse album after a verified jump, require the exact selected URI/name and Current card native accessibility state with a 48dp minimum target, then Back and verify the same card remains active without decisions or additional journals. Native and host tests NOT_RUN in this session; no new test ID, CI or APK.
+
 ## D24-166 — fresh app readback after consented repair
 
 Extend existing real separate-UID Date and Burst MainActivity probes after successful actual consent and verification: close the first Activity, launch a fresh one, explicitly rescan Date in exact fixture albums and require fresh indexed instant/effective date, unchanged assessment and real displayed day for all four rows; for Burst reopen saved Sort source scope and require three individual thumbnail cards with exact renamed/retained names and URI, jump to selected card without classification or new journal. Retain all original byte/metadata/peer/journal checks. Strict host trace and synthetic expected trace now require relaunch_actual_dates=true and relaunch_separate_cards=3; add missing/wrong relaunch marker negative cases. This is native test definition only, not executed; no new test ID or separate CI dispatch.
