@@ -142,6 +142,13 @@ elif tool == "apkanalyzer":
           'package="com.marios.swipephotocleaner" android:versionCode="' + code
           + '" android:versionName="' + version + '">')
     print('<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>')
+    # The immutable code21 baseline did not declare the code22 repair metadata
+    # permission. Model the ordinary candidate, including missing/duplicate cases.
+    if not base and mode != "missing-owner-metadata":
+        permission = '<uses-permission android:name="com.android.providers.media.permission.ACCESS_MEDIA_OWNER_PACKAGE_NAME"/>'
+        print(permission)
+        if mode == "duplicate-owner-metadata":
+            print(permission)
     if mode == "bad-permission" and not base:
         print('<uses-permission android:name="android.permission.INTERNET"/>')
     backup = (' android:allowBackup="false" android:fullBackupContent="false" '
@@ -250,7 +257,8 @@ class SigningChainTest(unittest.TestCase):
         for mode, attempted_verifications in (
             ("bad-baseline-hash", 0), ("verify-exit", 1), ("bad-baseline", 1),
             ("bad-baseline-backup", 1), ("bad-candidate", 2), ("bad-instrumentation", 3), ("bad-manifest", 2),
-            ("bad-version", 2), ("bad-permission", 2), ("bad-backup", 2),
+            ("bad-version", 2), ("bad-permission", 2), ("missing-owner-metadata", 2),
+            ("duplicate-owner-metadata", 2), ("bad-backup", 2),
             ("bad-backup-resource", 2), ("bad-backup-rules", 2)
         ):
             with self.subTest(mode=mode):

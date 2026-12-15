@@ -409,7 +409,30 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     assertEquals(folder, before.getValue(uri).folder)
                 }
                 val coordinator = RepairConsentCoordinator(context, dao)
-                val review = requireNotNull(coordinator.previewBurstBatch(selected))
+                // Diagnose the exact pre-consent boundary without retrying a
+                // provider operation or weakening any reviewed evidence.
+                val review = coordinator.previewBurstBatch(selected) ?: run {
+                    val observed = selected.map { photo ->
+                        val file = before.getValue(photo.uri)
+                        val snapshot = inventoryReader.snapshot(photo.uri, protectBurstPeers = true)
+                        val target = snapshot?.let {
+                            com.marios.swipephotocleaner.core.RepairMutationPolicy.ungroupName(
+                                photo.name, it.inventory.diskNames + it.inventory.indexedNames.values)
+                        }
+                        val plan = target?.let { com.marios.swipephotocleaner.core.RepairRecoveryPlan(file, targetName = it) }
+                        val currentMetadata = RepairReindexMetadata.read(context, photo.uri)
+                        val peerMetadata = snapshot?.let { RepairReindexMetadata.readFiles(context, it.inventory.protectedPeers) }
+                        val individual = if (snapshot != null && plan != null && currentMetadata != null && peerMetadata != null)
+                            RepairReview(photo, snapshot, plan, renameMetadata = currentMetadata, renamePeers = peerMetadata)
+                        else null
+                        "capture_present=${file.captureMs != null} inventory=${snapshot != null} " +
+                            "file_exact=${snapshot?.file == file} peers=${snapshot?.inventory?.protectedPeers?.size ?: -1} " +
+                            "target=${target != null} plan=${plan?.valid() == true} " +
+                            "metadata=${currentMetadata?.matchesFile(file) == true} peer_metadata=${peerMetadata != null} " +
+                            "individual_valid=${individual?.valid() == true}"
+                    }
+                    error("Burst batch preflight refused scenario=$scenario: " + observed.joinToString(" | "))
+                }
                 val initial = requireNotNull(review.batch.stateAfter(emptyList()))
                 assertEquals(before.values.associateBy { it.uri }, initial.trackedFiles)
                 assertEquals("20200701_223000_001_saved_2.jpg", review.batch.steps.first().plan.targetName)
