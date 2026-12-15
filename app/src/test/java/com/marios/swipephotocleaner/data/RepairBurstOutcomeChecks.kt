@@ -21,7 +21,8 @@ internal suspend fun repairBurstOutcomeChecks(): Int {
             val success = stop == RepairBurstStop.COMPLETE && seq.isNotEmpty() && verified == seq.size
             check(result.allVerified == success)
             val expected = if (success) "Selected burst frames verified in Android MediaStore: $verified of ${seq.size}."
-                else "Burst ungroup stopped. Verified $verified of ${seq.size}; unresolved $unresolved, not started $notStarted."
+                else (if (stop == RepairBurstStop.USER_STOPPED) "Burst ungroup stopped by request." else "Burst ungroup stopped.") +
+                    " Verified $verified of ${seq.size}; unresolved $unresolved, not started $notStarted."
             check(result.completionMessage() == expected)
             cases++
         }

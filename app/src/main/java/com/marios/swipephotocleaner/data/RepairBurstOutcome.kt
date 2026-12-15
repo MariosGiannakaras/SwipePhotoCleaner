@@ -5,7 +5,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
 internal enum class RepairBurstStop {
-    COMPLETE, REFUSED, REVIEW_CHANGED, ITEM_STOPPED, EVIDENCE_CHANGED, INTERRUPTED
+    COMPLETE, REFUSED, REVIEW_CHANGED, ITEM_STOPPED, EVIDENCE_CHANGED, INTERRUPTED, USER_STOPPED
 }
 
 /** A null result means NOT_RUN, never success or an inferred rollback. */
@@ -53,7 +53,8 @@ internal data class RepairBurstBatchResult(val receipts: List<RepairBurstReceipt
         val notStarted = receipts.size - verified - unresolved
         return if (allVerified)
             "Selected burst frames verified in Android MediaStore: $verified of ${receipts.size}."
-        else "Burst ungroup stopped. Verified $verified of ${receipts.size}; " +
+        else (if (stop == RepairBurstStop.USER_STOPPED) "Burst ungroup stopped by request." else "Burst ungroup stopped.") +
+            " Verified $verified of ${receipts.size}; " +
             "unresolved $unresolved, not started $notStarted."
     }
 }

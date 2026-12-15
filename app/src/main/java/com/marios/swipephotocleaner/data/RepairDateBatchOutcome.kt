@@ -8,7 +8,7 @@ import kotlinx.coroutines.ensureActive
 internal const val MAX_DATE_REPAIR_BATCH = 50
 
 internal enum class RepairDateBatchStop {
-    COMPLETE, REFUSED, REVIEW_CHANGED, ITEM_STOPPED, EVIDENCE_CHANGED, INTERRUPTED
+    COMPLETE, REFUSED, REVIEW_CHANGED, ITEM_STOPPED, EVIDENCE_CHANGED, INTERRUPTED, USER_STOPPED
 }
 
 /** Null means not attempted; unresolved means the file may already have changed. */
@@ -22,7 +22,8 @@ internal data class RepairDateBatchResult(val receipts: List<RepairDateReceipt>,
         val verified = receipts.count { it.result == RepairExecutionResult.VERIFIED }
         val unresolved = receipts.count { it.result == RepairExecutionResult.UNRESOLVED }
         return if (allVerified) "Selected capture dates verified in Android MediaStore: $verified of ${receipts.size}."
-        else "Date repair stopped. Verified $verified of ${receipts.size}; unresolved $unresolved, " +
+        else (if (stop == RepairDateBatchStop.USER_STOPPED) "Date repair stopped by request." else "Date repair stopped.") +
+            " Verified $verified of ${receipts.size}; unresolved $unresolved, " +
             "not started ${receipts.size - verified - unresolved}."
     }
 }
@@ -45,7 +46,8 @@ internal class RepairDateBatchExecution(uris: List<String>) {
 
     suspend fun run(preflight: suspend () -> Boolean, current: suspend (Int) -> Boolean,
         beforeItem: suspend (Int) -> Boolean, execute: suspend (Int) -> RepairExecutionResult,
-        verifyTerminal: suspend (Int) -> Boolean, onVerified: suspend (RepairDateReceipt) -> Unit): RepairDateBatchResult {
+        verifyTerminal: suspend (Int) -> Boolean, onVerified: suspend (RepairDateReceipt) -> Unit,
+        stopBeforeNext: () -> Boolean = { false }): RepairDateBatchResult {
         check(!used)
         used = true
         var active: Int? = null
@@ -54,6 +56,10 @@ internal class RepairDateBatchExecution(uris: List<String>) {
             if (!preflight()) return outcome()
             for (index in receipts.indices) {
                 currentCoroutineContext().ensureActive()
+                if (stopBeforeNext()) {
+                    stop = RepairDateBatchStop.USER_STOPPED
+                    return outcome()
+                }
                 if (!current(index)) {
                     stop = RepairDateBatchStop.REVIEW_CHANGED
                     return outcome()
@@ -67,6 +73,13 @@ internal class RepairDateBatchExecution(uris: List<String>) {
                     return outcome()
                 }
                 currentCoroutineContext().ensureActive()
+                // A request during read-only preflight stops before this item.
+                // Once execute starts, do not consult the stop flag until the
+                // next durable boundary or interrupt its final verification.
+                if (stopBeforeNext()) {
+                    stop = RepairDateBatchStop.USER_STOPPED
+                    return outcome()
+                }
                 active = index
                 val result = execute(index)
                 receipts[index] = receipts[index].copy(result = if (result == RepairExecutionResult.VERIFIED)

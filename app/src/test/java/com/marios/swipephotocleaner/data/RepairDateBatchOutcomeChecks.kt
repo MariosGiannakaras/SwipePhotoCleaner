@@ -23,7 +23,7 @@ internal suspend fun repairDateBatchOutcomeChecks(): Int {
         current: suspend (Int) -> Boolean = { true }, before: suspend (Int) -> Boolean = { true },
         mutate: suspend (Int) -> RepairExecutionResult = { verified },
         proof: suspend (Int, Int) -> Boolean = { _, _ -> true },
-        report: suspend (Int) -> Unit = {}) {
+        report: suspend (Int) -> Unit = {}, stopBeforeNext: () -> Boolean = { false }) {
         val batch = RepairDateBatchExecution(uris)
         val observedWrites = mutableListOf<Int>()
         val observedProofs = mutableListOf<Int>()
@@ -39,7 +39,7 @@ internal suspend fun repairDateBatchOutcomeChecks(): Int {
             check(it.result == verified)
             observedReports += index
             report(index)
-        })
+        }, stopBeforeNext = stopBeforeNext)
         check(result == batch.outcome())
         check(result.stop == stop && result.receipts.map { it.result } == states)
         check(result.allVerified == (stop == RepairDateBatchStop.COMPLETE && states.all { it == verified }))
@@ -53,6 +53,30 @@ internal suspend fun repairDateBatchOutcomeChecks(): Int {
         listOf(0, 1, 2, 0, 1, 2), listOf(0, 1, 2))
     scenario(RepairDateBatchStop.REVIEW_CHANGED, listOf(verified, null, null), listOf(0), listOf(0), listOf(0),
         current = { it == 0 })
+    // User Stop is distinct from access/scope loss and must never cancel
+    // the current item or suppress its durable proof.
+    scenario(RepairDateBatchStop.USER_STOPPED, listOf(null, null, null), emptyList(), emptyList(), emptyList(),
+        stopBeforeNext = { true })
+    var stopRequested = false
+    scenario(RepairDateBatchStop.USER_STOPPED, listOf(verified, null, null), listOf(0), listOf(0), listOf(0),
+        report = { stopRequested = true }, stopBeforeNext = { stopRequested })
+    stopRequested = false
+    scenario(RepairDateBatchStop.USER_STOPPED, listOf(null, null, null), emptyList(), emptyList(), emptyList(),
+        before = { stopRequested = true; true }, stopBeforeNext = { stopRequested })
+    stopRequested = false
+    scenario(RepairDateBatchStop.COMPLETE, listOf(verified, verified, verified), listOf(0, 1, 2),
+        listOf(0, 1, 2, 0, 1, 2), listOf(0, 1, 2),
+        mutate = { if (it == 2) stopRequested = true; verified }, stopBeforeNext = { stopRequested })
+    val progress = RepairBatchProgress("a", RepairBatchKind.DATE, 2)
+    check(progress.requestStop("old") === progress)
+    val stopped = progress.requestStop("a")
+    check(stopped.stopRequested && !stopped.canStop && stopped.verified == 0)
+    check(stopped.requestStop("a") === stopped && stopped.recordVerified("old") === stopped)
+    val verifiedProgress = stopped.recordVerified("a")
+    check(verifiedProgress.verified == 1 && verifiedProgress.stopRequested)
+    val done = progress.recordVerified("a").recordVerified("a")
+    check(!done.canStop && done.requestStop("a") === done && done.recordVerified("a") === done)
+    cases++
     var currentCalls = 0
     scenario(RepairDateBatchStop.REVIEW_CHANGED, listOf(null, null, null), emptyList(), emptyList(), emptyList(),
         current = { ++currentCalls == 1 })
@@ -116,6 +140,10 @@ internal suspend fun repairDateBatchOutcomeChecks(): Int {
     check(RepairDateBatchResult(listOf(RepairDateReceipt("a", verified), RepairDateReceipt("b", unresolved),
         RepairDateReceipt("c", null)), RepairDateBatchStop.EVIDENCE_CHANGED).completionMessage() ==
         "Date repair stopped. Verified 1 of 3; unresolved 1, not started 1.")
+    cases++
+    check(RepairDateBatchResult(listOf(RepairDateReceipt("a", verified), RepairDateReceipt("b", null)),
+        RepairDateBatchStop.USER_STOPPED).completionMessage() ==
+        "Date repair stopped by request. Verified 1 of 2; unresolved 0, not started 1.")
     cases++
     // A single selected Date still has a progress callback between its
     // first proof and final result. Exercise that same boundary.

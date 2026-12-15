@@ -382,7 +382,8 @@ internal class RepairConsentCoordinator(
      * No retry or fallback after an uncertain item. */
     suspend fun completeDateBatch(request: RepairDateConsentRequest, resultCode: Int,
         stillReviewed: () -> Boolean, onVerified: suspend (RepairDateReceipt) -> Unit = {},
-        onFinished: (RepairDateBatchResult) -> Unit = {}): RepairDateBatchResult =
+        onFinished: (RepairDateBatchResult) -> Unit = {},
+        stopBeforeNext: () -> Boolean = { false }): RepairDateBatchResult =
         withRepairCompletionLock(MediaBatchRuntime.queueLock, { cancelDateBatch(request) }) withLock@ {
             val review = request.review
             val uris = review.reviews.map { it.photo.uri.toString() }
@@ -418,7 +419,8 @@ internal class RepairConsentCoordinator(
                     },
                     onVerified = { receipt ->
                         withContext(Dispatchers.Main.immediate) { onVerified(receipt) }
-                    })
+                    },
+                    stopBeforeNext = stopBeforeNext)
             } finally {
                 val outcome = batch.outcome()
                 MediaBatchRuntime.finish(request.owner, outcome.completionMessage(), outcome.allVerified)
@@ -451,7 +453,8 @@ internal class RepairConsentCoordinator(
      * catalog names of members this attempt already verified). */
     suspend fun completeBurstBatch(request: RepairBurstConsentRequest, resultCode: Int,
         stillReviewed: () -> Boolean, onVerified: suspend (RepairBurstReceipt) -> Unit = {},
-        onFinished: (RepairBurstBatchResult) -> Unit = {}): RepairBurstBatchResult =
+        onFinished: (RepairBurstBatchResult) -> Unit = {},
+        stopBeforeNext: () -> Boolean = { false }): RepairBurstBatchResult =
         withRepairCompletionLock(MediaBatchRuntime.queueLock, { cancelBurstBatch(request) }) withLock@ {
         val review = request.review
         val receipts = review.photos.map { RepairBurstReceipt(it.uri.toString(), null) }.toMutableList()
@@ -471,6 +474,11 @@ internal class RepairConsentCoordinator(
                 review.photos.any { !hasWriteGrant(it.uri) } || !freshBatch(review) ||
                 !currentSelection() || review.photos.any { !hasWriteGrant(it.uri) }) return@withLock result()
             for ((index, photo) in review.photos.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                if (stopBeforeNext()) {
+                    stop = RepairBurstStop.USER_STOPPED
+                    return@withLock result()
+                }
                 if (!currentSelection() || !MediaBatchRuntime.ownsIndexReservation(request.owner) ||
                     !hasWriteGrant(photo.uri)) {
                     stop = RepairBurstStop.REVIEW_CHANGED
@@ -485,6 +493,13 @@ internal class RepairConsentCoordinator(
                     !liveBatchSnapshot(state, step.reviewed, step.plan.before) ||
                     !RepairReindexMetadata.stillExact(context, expectedMetadata)) {
                     stop = RepairBurstStop.EVIDENCE_CHANGED
+                    return@withLock result()
+                }
+                currentCoroutineContext().ensureActive()
+                // Stop omits further items; it never changes the reviewed
+                // selection/grant or the currently executing durable intent.
+                if (stopBeforeNext()) {
+                    stop = RepairBurstStop.USER_STOPPED
                     return@withLock result()
                 }
                 activeIndex = index
