@@ -50,6 +50,8 @@ import com.marios.swipephotocleaner.core.effectiveGalleryDate
 import com.marios.swipephotocleaner.core.dateRepairPreviewStamp
 import com.marios.swipephotocleaner.data.DateMetadataStatus
 import com.marios.swipephotocleaner.data.DateRepairRow
+import com.marios.swipephotocleaner.data.RepairBatchKind
+import com.marios.swipephotocleaner.data.RepairBatchProgress
 import com.marios.swipephotocleaner.data.captureValues
 import com.marios.swipephotocleaner.data.GalleryPhoto
 import com.marios.swipephotocleaner.data.MediaAccess
@@ -95,7 +97,9 @@ internal fun DateRepairScreen(
     onNotifications: () -> Unit, operationBusy: Boolean, indexCompletionPending: Boolean,
     onOriginalAccess: () -> Unit, onManageAccess: () -> Unit,
     onRefreshIndex: (DateRefreshApproval) -> Unit, repairEnabled: Boolean = false,
-    physicalRepairBlocked: Boolean = false
+    physicalRepairBlocked: Boolean = false,
+    repairProgress: RepairBatchProgress? = null,
+    onStopRepair: (String) -> Unit = {}
 ) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val foreground = lifecycle.isAtLeast(Lifecycle.State.STARTED)
@@ -240,11 +244,19 @@ internal fun DateRepairScreen(
                 Text(refreshing.summary, style = MaterialTheme.typography.bodySmall)
                 Text("Progress is provisional until final verification. Returning Home stops further items; an active item may still need verification.",
                     style = MaterialTheme.typography.bodySmall)
+                repairProgress?.takeIf { it.kind == RepairBatchKind.DATE }?.let { progress ->
+                    CompactScanAction(if (progress.stopRequested) "Stopping after current" else "Stop after current",
+                        Icons.Default.Close, enabled = progress.canStop,
+                        onClick = { onStopRepair(progress.attemptId) },
+                        modifier = Modifier.testTag("dateRepairStop"))
+                }
             } else if (session.refreshOutcome != null && (!busy || indexCompletionPending)) {
                 val outcome = requireNotNull(session.refreshOutcome)
                 Text("Index refresh result", style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.testTag("dateRepairRefreshOutcome"))
                 Text(outcome.summary, style = MaterialTheme.typography.bodyMedium)
+                if (outcome.stoppedByUser) Text("Stopped by request. No further items were started.",
+                    style = MaterialTheme.typography.bodySmall)
                 if (indexCompletionPending)
                     Text("Android has not returned the scan response. Photo changes are paused until it responds; this is not a verified repair.",
                         style = MaterialTheme.typography.bodySmall)

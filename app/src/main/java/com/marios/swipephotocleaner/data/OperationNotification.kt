@@ -46,7 +46,9 @@ internal fun operationNotificationAvailability(context: Context): OperationNotif
  * promise. Only a genuinely slow operation posts; each invocation has its
  * own identity. All notification state is confined to Main. */
 internal class OperationNotification(context: Context, private val title: String,
-    private val onCancel: (() -> Unit)? = null) {
+    private val onCancel: (() -> Unit)? = null,
+    private val actionLabel: String = "Cancel",
+    private val actionAvailable: () -> Boolean = { true }) {
     companion object {
         internal const val CHANNEL = "long_operations"
         private val processPrefix = "operation:" + UUID.randomUUID() + ":"
@@ -99,15 +101,17 @@ internal class OperationNotification(context: Context, private val title: String
             .setShowWhen(terminal != null)
             .setProgress(if (terminal == null && determinate) total else 0,
                 if (terminal == null && determinate) done else 0, terminal == null && !determinate)
-        if (terminal == null && !cancellationRequested && onCancel != null) {
+        if (terminal == null && !cancellationRequested && onCancel != null && actionAvailable()) {
             OperationActionReceiver.register(tag) {
-                if (!finished && !cancellationRequested) {
+                if (!finished && !cancellationRequested && actionAvailable()) {
                     cancellationRequested = true
                     onCancel.invoke()
                 }
             }
-            builder.addAction(R.drawable.ic_launcher_monochrome, "Cancel",
+            builder.addAction(R.drawable.ic_launcher_monochrome, actionLabel,
                 OperationActionReceiver.cancelIntent(app, tag))
+        } else {
+            OperationActionReceiver.retire(tag)
         }
         notificationManager.notify(tag, 720, builder.build())
         true
@@ -150,10 +154,11 @@ internal class OperationNotification(context: Context, private val title: String
  * operation failure or change the caller's existing transaction/guards. */
 internal suspend fun <T> notifiedOperation(context: Context, title: String,
     completion: (T) -> String, enabled: Boolean = true,
-    onCancel: (() -> Unit)? = null, work: suspend (OperationNotification) -> T): T =
+    onCancel: (() -> Unit)? = null, actionLabel: String = "Cancel",
+    actionAvailable: () -> Boolean = { true }, work: suspend (OperationNotification) -> T): T =
     withContext(Dispatchers.Main.immediate) {
         coroutineScope {
-            val notice = OperationNotification(context, title, onCancel)
+            val notice = OperationNotification(context, title, onCancel, actionLabel, actionAvailable)
             val timer = if (enabled) launch { delay(1_500L); notice.show() } else null
             var terminal = "Operation failed"
             try {

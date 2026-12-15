@@ -31,7 +31,8 @@ internal data class DateRefreshApproval(val scan: DateRepairScan, val input: Sca
     val rows: List<DateRepairRow>)
 
 internal data class DateRefreshOutcome(val requested: List<GalleryPhoto>,
-    val results: Map<GalleryPhoto, IndexRefreshResult> = emptyMap()) {
+    val results: Map<GalleryPhoto, IndexRefreshResult> = emptyMap(),
+    val stoppedByUser: Boolean = false) {
     val total: Int get() = requested.size
     val checked: Int get() = results.size
     val verified: Int get() = results.values.count { it == IndexRefreshResult.VERIFIED }
@@ -47,7 +48,7 @@ internal data class DateRefreshOutcome(val requested: List<GalleryPhoto>,
     fun withBatchResult(batch: com.marios.swipephotocleaner.data.RepairDateBatchResult): DateRefreshOutcome {
         val expected = requested.map { it.uri.toString() }
         if (batch.receipts.map { it.photoUri } != expected)
-            return copy(results = requested.associateWith { IndexRefreshResult.REQUEST_UNVERIFIED })
+            return copy(results = requested.associateWith { IndexRefreshResult.REQUEST_UNVERIFIED }, stoppedByUser = false)
         return copy(results = requested.zip(batch.receipts).mapNotNull { (photo, receipt) ->
             val result = when (receipt.result) {
                 com.marios.swipephotocleaner.core.RepairExecutionResult.VERIFIED -> IndexRefreshResult.VERIFIED
@@ -57,7 +58,7 @@ internal data class DateRefreshOutcome(val requested: List<GalleryPhoto>,
                 null -> null
             }
             result?.let { photo to it }
-        }.toMap())
+        }.toMap(), stoppedByUser = batch.stop == com.marios.swipephotocleaner.data.RepairDateBatchStop.USER_STOPPED)
     }
 
     fun record(photo: GalleryPhoto, result: IndexRefreshResult): DateRefreshOutcome {

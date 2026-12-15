@@ -58,6 +58,9 @@ import com.marios.swipephotocleaner.ui.*
 import com.marios.swipephotocleaner.core.ConsentBatch
 import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.data.MediaAccess
+import com.marios.swipephotocleaner.data.RepairBatchKind
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import com.marios.swipephotocleaner.data.mediaReadAccess
 import com.marios.swipephotocleaner.data.mediaKindForUri
 import com.marios.swipephotocleaner.data.FolderPair
@@ -959,6 +962,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     onOriginalAccess = ::allowDateOriginalAccess, onManageAccess = ::openAppSettings,
                                     repairEnabled = repairRegistry != null && repairUiCapability(context),
                                     physicalRepairBlocked = repairRecoveryPending != false,
+                                    repairProgress = vm.repairProgress, onStopRepair = vm::requestRepairStop,
                                     onRefreshIndex = { approval ->
                                         val registry = repairRegistry
                                         repairVisitFence.observeReadAccess(currentRepairReadAccess())
@@ -1231,6 +1235,27 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                     }
                 }
               }
+                // Temporary repair status occupies the existing feedback region
+                // only while ordinary Sort controls are disabled by a repair.
+                // Never shrink the normal swipe viewport or add a new route.
+                vm.repairProgress?.takeIf { it.kind == RepairBatchKind.BURST && route == "sort" }?.let { progress ->
+                    Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Renaming burst frames · ${progress.verified}/${progress.total} checked",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                            LinearProgressIndicator(progress = { progress.verified.toFloat() / progress.total },
+                                modifier = Modifier.fillMaxWidth())
+                            Text("Stop affects only later frames. Progress is provisional until final verification.",
+                                style = MaterialTheme.typography.bodySmall)
+                            CompactScanAction(if (progress.stopRequested) "Stopping after current" else "Stop after current",
+                                Icons.Default.Close, onClick = { vm.requestRepairStop(progress.attemptId) },
+                                enabled = progress.canStop,
+                                modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("burstRepairStop"))
+                        }
+                    }
+                }
                 // Feedback participates in layout instead of overlaying the deck,
                 // Undo, source selector or review confirmation. Successful batch
                 // feedback expires, but the receipt remains in Home and Review.

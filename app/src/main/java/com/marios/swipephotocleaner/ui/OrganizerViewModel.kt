@@ -3,6 +3,9 @@ package com.marios.swipephotocleaner.ui
 import com.marios.swipephotocleaner.data.operationLocked
 import com.marios.swipephotocleaner.data.hasQueueIdentity
 import android.app.Application
+import android.app.Activity
+import com.marios.swipephotocleaner.data.RepairBatchKind
+import com.marios.swipephotocleaner.data.RepairBatchProgress
 import android.app.PendingIntent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -143,6 +146,22 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         private set
 
     internal fun dismissBurstUngroupOutcome() { burstUngroupOutcome = null }
+
+    internal var repairProgress by mutableStateOf<RepairBatchProgress?>(null)
+        private set
+    internal fun requestRepairStop(attemptId: String) {
+        repairProgress = repairProgress?.requestStop(attemptId)
+    }
+    private fun repairStopRequested(attemptId: String): Boolean =
+        repairProgress?.let { it.attemptId == attemptId && it.stopRequested } == true
+    private fun canRequestRepairStop(attemptId: String): Boolean =
+        repairProgress?.let { it.attemptId == attemptId && it.canStop } == true
+    private fun recordRepairVerified(attemptId: String) {
+        repairProgress = repairProgress?.recordVerified(attemptId)
+    }
+    private fun clearRepairProgress(attemptId: String?) {
+        if (repairProgress?.attemptId == attemptId) repairProgress = null
+    }
     // Only the non-authoritative UI scope lives in preferences. Queue, Keep,
     // and all progress/Undo transactions continue to use Room.
     private val scopes = application.getSharedPreferences("sort_scopes", android.content.Context.MODE_PRIVATE)
@@ -1433,13 +1452,21 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 currentCoroutineContext().ensureActive()
                 val code = requestConsent(prepared.intent)
                 var checked = 0
+                if (code == Activity.RESULT_OK)
+                    repairProgress = RepairBatchProgress(prepared.owner, RepairBatchKind.BURST, review.photos.size)
                 outcome = notifiedOperation(context, "Renaming selected burst frames",
-                    { result: RepairBurstBatchResult -> result.completionMessage() }) { notice ->
+                    { result: RepairBurstBatchResult -> result.completionMessage() },
+                    onCancel = if (code == Activity.RESULT_OK) ({ requestRepairStop(prepared.owner) }) else null,
+                    actionLabel = "Stop after current",
+                    actionAvailable = { canRequestRepairStop(prepared.owner) }) { notice ->
+                    notice.progress("Checking reviewed frames", 0, review.photos.size)
                     repairCoordinator.completeBurstBatch(prepared, code, stillReviewed = ::live,
                         onVerified = {
                             checked++
+                            recordRepairVerified(prepared.owner)
                             notice.progress("Verifying renamed frames", checked, review.photos.size)
-                        }, onFinished = { outcome = it })
+                        }, onFinished = { outcome = it },
+                        stopBeforeNext = { repairStopRequested(prepared.owner) })
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -1458,6 +1485,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                             }, RepairBurstStop.REFUSED)
                         }
                         if (final != null) burstUngroupOutcome = BurstUngroupUiOutcome.from(review, final)
+                        clearRepairProgress(request?.owner)
                         repairUiBusy = false
                     }
                 }
@@ -1521,16 +1549,24 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 fun active(): Boolean = liveAccess() && dateRepairSession.isActiveRefresh(approval)
                 currentCoroutineContext().ensureActive()
                 val code = requestConsent(prepared.intent)
+                if (code == Activity.RESULT_OK)
+                    repairProgress = RepairBatchProgress(prepared.owner, RepairBatchKind.DATE, approval.rows.size)
                 val result = notifiedOperation(context, "Repairing indexed capture dates",
-                    { batch: RepairDateBatchResult -> batch.completionMessage() }) { notice ->
+                    { batch: RepairDateBatchResult -> batch.completionMessage() },
+                    onCancel = if (code == Activity.RESULT_OK) ({ requestRepairStop(prepared.owner) }) else null,
+                    actionLabel = "Stop after current",
+                    actionAvailable = { canRequestRepairStop(prepared.owner) }) { notice ->
+                    notice.progress("Checking reviewed photos", 0, approval.rows.size)
                     repairCoordinator.completeDateBatch(prepared, code, stillReviewed = ::active,
                         onVerified = { receipt ->
                             val photo = outcome.requested.single { it.uri.toString() == receipt.photoUri }
                             outcome = outcome.record(photo, IndexRefreshResult.VERIFIED)
                             dateRepairSession.updateRefresh(outcome)
+                            recordRepairVerified(prepared.owner)
                             notice.progress("Checking indexed capture dates", outcome.checked, outcome.total)
                         },
-                        onFinished = { batch -> outcome = outcome.withBatchResult(batch) })
+                        onFinished = { batch -> outcome = outcome.withBatchResult(batch) },
+                        stopBeforeNext = { repairStopRequested(prepared.owner) })
                 }
                 outcome = outcome.withBatchResult(result)
             } catch (cancelled: CancellationException) {
@@ -1545,6 +1581,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         request?.let { repairCoordinator.cancelDateBatch(it) }
                     } finally {
                         if (started) dateRepairSession.finishRefresh(outcome)
+                        clearRepairProgress(request?.owner)
                         repairUiBusy = false
                     }
                 }
