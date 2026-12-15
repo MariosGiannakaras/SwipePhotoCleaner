@@ -576,10 +576,10 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
     }
 
     /** Observe actual MainActivity navigation, exact UI decisions and native
-     * consent. These run only on the opt-in debug disposable emulator.
+     * consent. These run only on the disposable emulator with synthetic media.
      * The separate coordinator probes above still own partial-stop evidence. */
     private suspend fun verifyDateRepairMainActivity() {
-        assertTrue("Date UI probe requires opt-in owner capability", repairUiCapability(context))
+        assertTrue("Date UI probe requires supported owner metadata", repairUiCapability(context))
         val pairs = List(2) {
             val result = requireNotNull(resolver.call(fixture, "createRepairFixtures", "reindex", null))
             requireNotNull(result.getStringArrayList("uris")).map(Uri::parse).also { assertEquals(2, it.size) }
@@ -886,7 +886,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
     }
 
     private suspend fun verifyBurstRepairMainActivity() {
-        assertTrue("Burst UI probe requires opt-in owner capability", repairUiCapability(context))
+        assertTrue("Burst UI probe requires supported owner metadata", repairUiCapability(context))
         val created = requireNotNull(resolver.call(fixture, "createRepairFixtures", "burst", null))
         val uris = requireNotNull(created.getStringArrayList("uris")).map(Uri::parse)
         assertEquals(3, uris.toSet().size)

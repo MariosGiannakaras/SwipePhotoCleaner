@@ -167,6 +167,10 @@ internal fun DateRepairScreen(
     val currentSet = remember(photos) { photos.toHashSet() }
     val selected = session.selected
     val manualDays = session.manualDays
+    val hasRefreshCandidate = repairEnabled && result?.rows?.any {
+        it.photo in selected && it.photo !in manualDays && it.canRefreshIndex() &&
+            it.photo in currentSet && isCurrent(it.photo)
+    } == true
     val resultsListState = session.resultListState
     var previewTarget by remember(result) { mutableStateOf<DateRepairRow?>(null) }
     var manualTarget by remember(result) { mutableStateOf<DateRepairRow?>(null) }
@@ -388,7 +392,7 @@ internal fun DateRepairScreen(
                     }, modifier = Modifier.testTag("dateRepairRescan"))
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${selected.size} selected · " + (if (repairEnabled) "Review before refresh" else "Preview only"),
+                    Text("${selected.size} selected · " + (if (hasRefreshCandidate) "Review before refresh" else "Preview only"),
                         Modifier.weight(1f),
                         style = MaterialTheme.typography.labelSmall)
                     FilledTonalButton(onClick = { reviewOpen = true },
@@ -443,7 +447,7 @@ internal fun DateRepairScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Review date proposals")
                     val countLabel = "${reviewed.size} ${if (reviewed.size == 1) "proposal" else "proposals"}"
-                    Text(if (repairEnabled) "$countLabel · " +
+                    Text(if (candidates.isNotEmpty()) "$countLabel · " +
                         "${candidates.size} index refresh ${if (candidates.size == 1) "candidate" else "candidates"} · " +
                         "${reviewed.size - candidates.size} preview only" else "$countLabel · preview only",
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("dateRepairReviewImpact"))

@@ -2,7 +2,6 @@ package com.marios.swipephotocleaner.ui
 
 import android.app.PendingIntent
 import android.content.Context
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.os.Build
@@ -23,12 +22,12 @@ import kotlinx.coroutines.withContext
 private const val OWNER_METADATA_PERMISSION =
     "com.android.providers.media.permission.ACCESS_MEDIA_OWNER_PACKAGE_NAME"
 
-/** D24-97 opt-in debug source only. Normal debug and production manifests
- * do not declare this permission; a release must never enable this gate.
- * This is availability, not a read/write grant or eligibility of any file. */
+/** Availability of the public API 36 contributor-metadata permission.
+ * Require the provider's actual normal permission, in either build type.
+ * This is not a read/write grant or eligibility of any file. The caller
+ * still owns exact read access, reviewed evidence and Android consent. */
 internal fun repairUiCapability(context: Context): Boolean {
     if (Build.VERSION.SDK_INT < 36 ||
-        context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0 ||
         context.checkSelfPermission(OWNER_METADATA_PERMISSION) != PackageManager.PERMISSION_GRANTED)
         return false
     return try {

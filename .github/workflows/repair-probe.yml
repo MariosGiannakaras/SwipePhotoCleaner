@@ -173,12 +173,10 @@ jobs:
             fixture_args+=(-PspcD24HiddenOwner=true)
           fi
           if [[ "$SPC_D24_SCOPE" == owner-permission || "$SPC_D24_SCOPE" == date-batch || "$SPC_D24_SCOPE" == burst-batch ]]; then
-            # UI capability is intentionally absent from ordinary debug/release.
+            # Validate the ordinary candidate manifest, not an opt-in repair build.
             permission=com.android.providers.media.permission.ACCESS_MEDIA_OWNER_PACKAGE_NAME
-            ! grep -Fq "$permission" app/src/main/AndroidManifest.xml
+            grep -Fq "$permission" app/src/main/AndroidManifest.xml
             ! grep -Fq "$permission" app/src/debug/AndroidManifest.xml
-            grep -Fq "$permission" app/src/d24OwnerProof/AndroidManifest.xml
-            fixture_args+=(-PspcD24OwnerProof=true)
           fi
           # #25 failed before any Burst instrumentation, during resolution of
           # this exact runtime classpath. Refresh its metadata in a separate

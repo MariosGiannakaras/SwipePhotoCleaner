@@ -1452,7 +1452,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    /** Activity-scoped diagnostic UI integration. The old scanner-only path
+    /** Activity-scoped repair UI integration. The old scanner-only path
      * is no longer reachable from the screen. Missing capability/launcher
      * refuses before touching any session or provider. */
     internal fun refreshSelectedDates(approval: DateRefreshApproval, revision: Int,

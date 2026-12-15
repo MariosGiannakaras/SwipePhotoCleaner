@@ -46,6 +46,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.delay
 import androidx.lifecycle.ViewModelProvider
 import com.marios.swipephotocleaner.ui.OrganizerViewModel
+import com.marios.swipephotocleaner.ui.repairUiCapability
 import com.marios.swipephotocleaner.ui.RetainedScan
 import com.marios.swipephotocleaner.ui.ScanInput
 import com.marios.swipephotocleaner.ui.dateCandidates
@@ -1444,14 +1445,16 @@ class SimilarityDeviceTest {
                 assertEquals(rows.map { it.photo }.toSet(), session.selected)
                 val approval = requireNotNull(session.approval())
                 assertEquals(rows.take(2), approval.rows)
-                // A fully prepared review is not an executable approval in
-                // the preview release, even if a stale caller reaches the VM.
+                // A fully prepared review is not executable without a live
+                // Activity confirmation, even when the platform supports repair.
                 val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
                 val revision = MediaBatchRuntime.mediaRevision.value
                 val receipt = MediaBatchRuntime.result.value
                 val busy = MediaBatchRuntime.busy.value
                 vm.refreshSelectedDates(approval, 0)
-                assertEquals("Date Repair is preview only. No dates were changed.", vm.message.value)
+                assertEquals(if (repairUiCapability(activity))
+                    "Photo repair requires a live Activity confirmation."
+                    else "Date Repair is preview only. No dates were changed.", vm.message.value)
                 assertSame(scanResult, session.scan.result)
                 assertEquals(approval, session.approval())
                 assertNull(session.refreshProgress)

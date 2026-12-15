@@ -106,8 +106,8 @@ internal class RepairBurstConsentRequest internal constructor(
 /** Single in-memory review/consent lifecycle, shared with physical Move/Trash
  * reservation. Never persist or replay a request after Activity/process loss.
  * The visible Activity must deliver its actual result and keep its grant
- * alive until completion. UI integration and production date writer remain
- * gated pending actual foreign-UID diagnostic evidence. */
+ * alive until completion. The provider reindex path is opt-in by the
+ * calling workflow; exact evidence and native consent are always required. */
 internal class RepairConsentCoordinator(
     private val context: Context,
     private val dao: OrganizerDao,

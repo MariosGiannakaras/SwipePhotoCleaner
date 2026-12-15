@@ -55,6 +55,7 @@ For updates, install the newer signed APK over the existing app. Do not uninstal
 - Trash uses Android's system-managed trash and retention, not permanent deletion.
 - Name collisions preserve existing files; interrupted or failed operations remain subject to reconciliation.
 - The app works with locally indexed, accessible photos and videos. It does not request Internet permission or broad all-files access.
+- The next candidate uses Android 16+'s normal contributor-metadata permission only to compare ownership metadata of already accessible repair rows. It grants no media read/write access. Repair still requires original-file access, exact review, Android write consent and durable verification; the candidate has not yet been released.
 
 ## Development
 

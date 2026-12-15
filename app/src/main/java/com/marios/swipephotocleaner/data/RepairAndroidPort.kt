@@ -34,7 +34,8 @@ import kotlin.coroutines.resume
  * queueLock for the entire attempt and a process-local index reservation.
  * No URI grant is acquired here; the supplied proof must be live. A date
  * mtime writer is injected rather than silently using an unverified path
- * write for another application's file. No production feature is enabled. */
+ * write for another application's file. Every write remains subject to
+ * the reviewed plan, live grant and durable journal. */
 internal class RepairAndroidPort(
     private val context: Context,
     private val dao: OrganizerDao,

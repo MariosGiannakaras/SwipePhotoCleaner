@@ -72,7 +72,7 @@ internal fun BurstUngroupDialog(group: SimilarityGroup, actions: BurstUngroupAct
         text = {
             LazyColumn(Modifier.heightIn(max = 360.dp).testTag("burstUngroupList"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {
-                    Text("Only selected frames will be renamed in their current folder. Original bytes and dates must stay unchanged. No photos will be deleted. External Gallery grouping is not yet verified.",
+                    Text("Only selected frames will be renamed in their current folder. Original bytes and dates must stay unchanged. No photos will be deleted.",
                         style = MaterialTheme.typography.bodySmall)
                     Text("${chosen.size} selected · ${group.photos.size - chosen.size} left unchanged",
                         style = MaterialTheme.typography.bodyMedium)
@@ -146,7 +146,7 @@ internal fun BurstUngroupResultDialog(outcome: BurstUngroupUiOutcome, onClose: (
             LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {
                     Text(outcome.summary)
-                    Text("Verified refers to Android MediaStore, not external Gallery grouping.",
+                    Text("Verified means the selected filename change and original-file checks passed in Android MediaStore.",
                         style = MaterialTheme.typography.bodySmall)
                 }
                 items(outcome.items) { item ->
