@@ -1110,7 +1110,7 @@ internal fun SortDeckScreen(
     onGrantVideo: () -> Unit = {},
     onRetryGallery: () -> Unit = {},
     onRequestOperationNotifications: () -> Unit = {},
-    onReview: (String?, Boolean) -> Unit = { _, _ -> },
+    onReviewDestination: (String?, Boolean) -> Unit = { _, _ -> },
     aliases: Map<String, String> = emptyMap(),
     similarityRoute: SortSimilarityRoute = SortSimilarityRoute(),
     localReviews: List<DecisionEvent> = emptyList(),
@@ -1118,7 +1118,8 @@ internal fun SortDeckScreen(
     processedEvents: List<DecisionEvent> = emptyList(),
     onUngroupBurst: ((com.marios.swipephotocleaner.data.RepairBurstBatchReview, String, SortScope) -> Unit)? = null,
     physicalRepairBlocked: Boolean = false,
-    reopenTerminal: Boolean = true
+    preserveTerminalKey: String? = null,
+    onPreserveTerminal: (String) -> Unit = {}
 ) {
     val baseMode = if (pair == null) "keep-trash" else "pair:" + pair.id
     var storedScope by remember(baseMode) { mutableStateOf(viewModel.sortScope(baseMode)) }
@@ -1150,6 +1151,11 @@ internal fun SortDeckScreen(
     var scanPhotos by groupState::scanPhotos
     val modeKey = remember(baseMode, scope, activeGroup?.id) {
         scope.cursorKey(baseMode) + (activeGroup?.let { ":similar:" + it.id } ?: "")
+    }
+    val reopenTerminal = preserveTerminalKey != modeKey
+    val onReview: (String?, Boolean) -> Unit = { path, trash ->
+        onPreserveTerminal(modeKey)
+        onReviewDestination(path, trash)
     }
     var showAlbums by rememberSaveable(baseMode) { mutableStateOf(false) }
     var showDates by remember { mutableStateOf(false) }
@@ -1195,7 +1201,7 @@ internal fun SortDeckScreen(
         cursorFailed = false
         if (!scopeReady) return@LaunchedEffect
         viewModel.progress(modeKey).fold(
-            onSuccess = { anchor = SortCursor.reopenedAnchor(it, ordinary = activeGroup == null && reopenTerminal); cursorLoaded = true },
+            onSuccess = { anchor = it; cursorLoaded = true },
             onFailure = { cursorFailed = true }
         )
     }
@@ -1339,18 +1345,21 @@ internal fun SortDeckScreen(
         }
     }
     val cursorKeys = remember(deckOptions, scope.order) { deckOptions.map { it.sortKey(scope.order) } }
-    val index = remember(cursorKeys, anchor, deckBursts, scope.order) {
+    val resolvedAnchor = remember(anchor, deckBursts, scope.order) {
         val representative = deckBursts.entries.firstOrNull { (_, members) ->
             members.any { it.sortKey(scope.order) == anchor }
         }?.key
-        SortCursor.nextIndex(cursorKeys, representative?.sortKey(scope.order) ?: anchor)
+        representative?.sortKey(scope.order) ?: anchor
     }
+    val index = remember(cursorKeys, resolvedAnchor) { SortCursor.nextIndex(cursorKeys, resolvedAnchor) }
     // Never show the first image as an actionable swipe before saved progress loads.
     val current = if (scopeReady && cursorLoaded && scopeGalleryReady && !scopeSaving) deckOptions.getOrNull(index) else null
     val next = if (scopeReady && cursorLoaded && scopeGalleryReady && !scopeSaving) deckOptions.getOrNull(index + 1) else null
     val previous = if (cursorLoaded && current != null && index > 0) deckOptions.getOrNull(index - 1) else null
 
-    var lastReadyGallery by remember(modeKey) { mutableStateOf<List<GalleryPhoto>?>(null) }
+    var lastReadyGallery by remember(modeKey, cursorAttempt) { mutableStateOf<List<GalleryPhoto>?>(null) }
+    var firstReadyCursor by remember(modeKey, cursorAttempt) { mutableStateOf(true) }
+    var lastRevealRevision by remember(modeKey, cursorAttempt) { mutableIntStateOf(-1) }
 
     val currentBurst = deckBursts[current].orEmpty()
     // The route owns the exact comparison across a temporary Review handoff.
@@ -1378,7 +1387,8 @@ internal fun SortDeckScreen(
     val physicalWorking by viewModel.working.collectAsState()
     val canNavigateDeck = scopeReady && cursorLoaded && !cursorFailed &&
         scopeGalleryReady && !scopeSaving && !isCommitting && !physicalWorking
-    fun rememberPhoto(item: GalleryPhoto, atEnd: Boolean = false): Boolean {
+    fun rememberPhoto(item: GalleryPhoto, atEnd: Boolean = false,
+                      onSaved: (Boolean) -> Unit = {}): Boolean {
         if (!canNavigateDeck || item !in deckOptions) return false
         if (!viewModel.isGalleryPhotoCurrent(item, permissionRevision)) {
             viewModel.report("Gallery access or photo information changed. Review the photo again.")
@@ -1391,23 +1401,47 @@ internal fun SortDeckScreen(
         viewModel.saveProgress(modeKey, item, permissionRevision, scope.order, atEnd) { saved ->
             if (!saved) anchor = previousAnchor
             localCommitting = false
+            onSaved(saved)
         }
         return true
     }
 
-    // Persist the newly revealed card through the same cursor-only write as
-    // manual browsing. A temporary Review handoff must not restore the old END.
-    // Wait for an authoritative snapshot and never displace an active card.
-    LaunchedEffect(modeKey, canNavigateDeck, photos) {
+    // First authoritative ready snapshot may reopen a terminal or exhausted
+    // missing cursor on a fresh ordinary visit, never on a Review handoff or
+    // group. Persist exactly the revealed card so returning cannot resurrect
+    // the old END. Later observations reveal only genuinely new eligible cards.
+    LaunchedEffect(modeKey, canNavigateDeck, photos, permissionRevision, cursorAttempt) {
         if (!canNavigateDeck) return@LaunchedEffect
         val before = lastReadyGallery
-        lastReadyGallery = photos
-        if (activeGroup != null || before == null || before == photos || index < deckOptions.size) return@LaunchedEffect
-        val known = before.toHashSet()
-        val added = deckOptions.firstOrNull { candidate ->
-            candidate !in known || deckBursts[candidate].orEmpty().any { it !in known }
+        if (activeGroup != null || index < deckOptions.size || deckOptions.isEmpty()) {
+            firstReadyCursor = false
+            lastReadyGallery = photos
+            return@LaunchedEffect
         }
-        if (added != null) rememberPhoto(added)
+        val freshEnd = firstReadyCursor && reopenTerminal &&
+            SortCursor.reopenedAnchor(resolvedAnchor, ordinary = true, ordered = cursorKeys) == null
+        val reveal = if (freshEnd) deckOptions.firstOrNull() else if (before != null && before != photos) {
+            val known = before.toHashSet()
+            deckOptions.firstOrNull { candidate ->
+                candidate !in known || deckBursts[candidate].orEmpty().any { it !in known }
+            }
+        } else null
+        if (reveal == null) {
+            firstReadyCursor = false
+            lastReadyGallery = photos
+            return@LaunchedEffect
+        }
+        // A superseded permission revision can reject a cursor save. Keep
+        // the old authoritative baseline until success; retry only on a new
+        // revision, not a tight loop on a failed Room/provider operation.
+        if (lastRevealRevision == permissionRevision) return@LaunchedEffect
+        lastRevealRevision = permissionRevision
+        rememberPhoto(reveal, onSaved = { saved ->
+            if (saved) {
+                firstReadyCursor = false
+                lastReadyGallery = photos
+            }
+        })
     }
 
     fun choose(right: Boolean): Boolean {
@@ -1943,7 +1977,7 @@ internal fun SortDeckScreen(
     if (showAlbumJump && scopeReady && cursorLoaded && !cursorFailed && scopeGalleryReady && !scopeSaving) {
         SortAlbumJumpDialog(deckOptions, current, deckBursts, scope.order, canNavigateDeck,
             isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) },
-            onJump = { if (rememberPhoto(it)) showAlbumJump = false },
+            onJump = { photo -> rememberPhoto(photo, onSaved = { saved -> if (saved) showAlbumJump = false }) },
             onClose = { showAlbumJump = false })
     }
     if (showSummary) AlertDialog(onDismissRequest = { showSummary = false }, title = { Text("Sort session summary") },

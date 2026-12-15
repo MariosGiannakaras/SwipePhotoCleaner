@@ -118,6 +118,14 @@ class FolderRulesTest {
         assertEquals(1, SortCursor.nextIndex(newMedia, SortCursor.reopenedAnchor(ordered[0], ordinary = true)))
         // After the final decision was queued, existing older photos must not reappear.
         assertEquals(1, SortCursor.nextIndex(listOf(ordered[0]), ordered[1]))
+        // Missing and exhausted anchors reopen only on a fresh ordinary visit.
+        val removedAnchor = ordered[1]
+        assertNull(SortCursor.reopenedAnchor(removedAnchor, ordinary = true, ordered = newMedia))
+        assertEquals(removedAnchor, SortCursor.reopenedAnchor(removedAnchor, ordinary = false, ordered = newMedia))
+        assertEquals(removedAnchor, SortCursor.reopenedAnchor(removedAnchor, ordinary = true, ordered = emptyList()))
+        assertEquals(ordered[0], SortCursor.reopenedAnchor(ordered[0], ordinary = true, ordered = newMedia))
+        val olderAvailable = listOf(SortKey(100, 1))
+        assertEquals(removedAnchor, SortCursor.reopenedAnchor(removedAnchor, ordinary = true, ordered = olderAvailable))
     }
 
     @Test fun volumeDisambiguatesTiedRowsAndLegacyCursorResumesConservatively() {

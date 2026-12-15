@@ -5947,7 +5947,16 @@ class MediaStoreDeviceTest {
                 awaitText("End of session · 2 unclassified")
                 requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 12_000)).click()
                 findHomeNode(device, By.res("pairSort:$id").enabled(true), "Reopen exact album").click()
-                assertNotNull(device.wait(Until.findObject(By.res("sortPhoto:$recent").enabled(true)), 20_000))
+                awaitJump(recent)
+                // A fresh reopen also persists its first eligible card before
+                // any swipe. Review return cannot resurrect the saved END.
+                val (reopenX, reopenY) = awaitNativeAction(device, "sortPending", "Pending folders (0)",
+                    enabled = true, stableForMs = 300L)
+                assertTrue(device.click(reopenX, reopenY))
+                awaitText("ScopeLeft$token (0)").click()
+                awaitText("No pending photos")
+                device.pressBack()
+                awaitJump(recent)
                 assertNull(dao.pendingFor(old.toString()))
                 assertNull(dao.pendingFor(recent.toString()))
                 assertNull(dao.keptFor(old.toString()))
