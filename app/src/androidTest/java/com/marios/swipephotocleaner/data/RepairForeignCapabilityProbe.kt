@@ -634,6 +634,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
      * Stop before the first item without racing the provider. The independent
      * user-stop batch case above covers an actual verified prefix. */
     private suspend fun verifyRepairStopMainActivity(kind: RepairBatchKind) {
+        assertEquals(20, verifyRepairScreenCaptureContract())
         assertTrue(repairUiCapability(context))
         val date = kind == RepairBatchKind.DATE
         val created = requireNotNull(resolver.call(fixture, "createRepairFixtures",
@@ -706,8 +707,13 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                         vm.requestRepairStop("stale-attempt")
                         assertEquals(progress, vm.repairProgress)
                     }
-                    if (date) captureRepairScreen(device, "date-running")
-                    else captureRepairScreen(device, "burst-running")
+                    // If the evidence transport fails, still perform the real
+                    // Stop before releasing the queue lock. The capture failure
+                    // remains fatal, never a successful native evidence marker.
+                    val runningCapture = runCatching {
+                        if (date) captureRepairScreen(device, "date-running")
+                        else captureRepairScreen(device, "burst-running")
+                    }
                     uiTap(device, stopTag, "Stop after current")
                     awaitNativeAction(device, stopTag, "Stopping after current", enabled = false, stableForMs = 300)
                     scenario.onActivity { activity ->
@@ -715,6 +721,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                         assertTrue(progress.stopRequested)
                         assertEquals(0, progress.verified)
                     }
+                    runningCapture.getOrThrow()
                     if (date) captureRepairScreen(device, "date-stop-requested")
                     else captureRepairScreen(device, "burst-stop-requested")
                 }
@@ -1343,14 +1350,8 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
     /** Actual full-window pixels for the disposable foreign-fixture probe only.
      * Keep the original in shell storage; never publish an APK or private media. */
     private fun captureRepairScreen(device: UiDevice, label: String) {
-        require(label.matches(Regex("[a-z-]+")))
         device.waitForIdle()
-        val directory = "/data/local/tmp/SwipePhotoCleanerD24"
-        val file = "$directory/$label.png"
-        val captured = device.executeShellCommand(
-            "mkdir -p $directory && rm -f $file && screencap -p $file && test -s $file && echo CAPTURE_OK"
-        ).trim()
-        assertEquals("Missing actual repair screen $label", "CAPTURE_OK", captured)
+        captureRepairScreenFile(label) { command -> device.executeShellCommand(command) }
     }
 
     private fun awaitUiWriteConsent(device: UiDevice, approve: Boolean): androidx.test.uiautomator.UiObject2 {

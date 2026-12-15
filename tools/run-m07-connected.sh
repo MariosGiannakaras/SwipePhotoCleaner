@@ -5,7 +5,7 @@ set -euo pipefail
 lane="${1:?Connected lane required}"
 classes="$(python3 tools/connected_test_plan.py "$lane")"
 trace="$(mktemp)"
-adb logcat -v brief -s SPC_M07_GESTURE:I SPC_A05_PERF:I SPC_DATE_REPAIR_FIXTURE:I SPC_D24_PROBE:I SPC_SIMILARITY:I SPC_CONSENT_STATE:I SPC_BATCH_NOTIFICATION:I NotificationService:W AndroidRuntime:E libc:F DEBUG:E > "$trace" 2>&1 &
+adb logcat -v brief -s SPC_M07_GESTURE:I SPC_A05_PERF:I SPC_DATE_REPAIR_FIXTURE:I SPC_D24_PROBE:I SPC_SIMILARITY:I SPC_CONSENT_STATE:I SPC_BATCH_NOTIFICATION:I NotificationService:W ActivityManager:I ActivityTaskManager:I lmkd:I lowmemorykiller:I AndroidRuntime:E libc:F DEBUG:E > "$trace" 2>&1 &
 log_pid=$!
 motion_pid=""
 motion_dir=""
@@ -119,8 +119,14 @@ else
     echo "M07_ANDROID_EXIT_INFO_BEGIN"
     timeout 15s adb shell dumpsys activity exit-info com.marios.swipephotocleaner | head -n 100 || true
     echo "M07_ANDROID_EXIT_INFO_END"
+    # The Android Gradle plugin may uninstall the target before exit-info
+    # is queried. Preserve the live bounded process-manager tail as well.
+    # This is diagnostic only; it cannot change the failed test outcome.
+    echo "M07_ANDROID_LIVE_PROCESS_CAUSE_BEGIN"
+    grep -E 'ActivityManager|ActivityTaskManager|lmkd|lowmemorykiller' "$trace" | grep -Ei 'com[.]marios[.]swipephotocleaner|low.memory|oom|killing|killed process' | tail -n 60 || true
+    echo "M07_ANDROID_LIVE_PROCESS_CAUSE_END"
     echo "M07_ANDROID_PROCESS_EVENTS_BEGIN"
-    timeout 15s adb logcat -b events -d -v brief | grep -E 'am_(crash|kill|proc_died|anr|low_memory)|lmk' | grep -F 'com.marios.swipephotocleaner' | tail -n 50 || true
+    timeout 15s adb logcat -b events -d -v brief | grep -E 'am_(crash|kill|proc_start|proc_died|anr|low_memory)|lmk' | grep -F 'com.marios.swipephotocleaner' | tail -n 50 || true
     echo "M07_ANDROID_PROCESS_EVENTS_END"
     python3 tools/check-emulator-display.py --diagnostics-only || true
     # Kernel diagnostics may be inaccessible on the hosted runner.
