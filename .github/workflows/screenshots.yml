@@ -29,14 +29,14 @@ jobs:
     if: github.ref == 'refs/heads/ci-emulator'
     uses: ./.github/workflows/repair-probe.yml
   validate:
-    name: Kotlin/Android validation (${{ matrix.lane }})
+    name: Kotlin/Android validation (${{ matrix.lane }}${{ matrix.lane == 'viewport' && format(' / {0}', matrix.viewport_profile) || '' }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         # A single exact-source workflow, with separate disposable emulators.
         # Source-only validation retains a single job.
-        lane: ${{ github.ref == 'refs/heads/ci-emulator' && fromJSON('["connected","connected-extra","recovery","motion","viewport"]') || github.ref == 'refs/heads/ci-review-launch-correction' && fromJSON('["connected-extra","motion"]') || fromJSON('["connected"]') }}
+        include: ${{ github.ref == 'refs/heads/ci-emulator' && fromJSON('[{"lane":"connected","viewport_profile":"none"},{"lane":"connected-extra","viewport_profile":"none"},{"lane":"recovery","viewport_profile":"none"},{"lane":"motion","viewport_profile":"none"},{"lane":"viewport","viewport_profile":"standard"},{"lane":"viewport","viewport_profile":"large-text"}]') || github.ref == 'refs/heads/ci-review-launch-correction' && fromJSON('[{"lane":"connected-extra","viewport_profile":"none"},{"lane":"motion","viewport_profile":"none"}]') || fromJSON('[{"lane":"connected","viewport_profile":"none"}]') }}
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
@@ -51,12 +51,15 @@ jobs:
           # dependency cache on the deliberately advanced validation branch.
           cache-read-only: ${{ matrix.lane != 'connected' }}
       - name: Validate Android SDK installer (host-only)
+        if: matrix.lane == 'connected' || (github.ref == 'refs/heads/ci-review-launch-correction' && matrix.lane == 'connected-extra')
         run: python3 tools/test-android-sdk-install.py
       - name: Install Android SDK 37.2 with stable command-line tools
         run: bash tools/install-android-sdk.sh
       - name: Validate visual-harness Python syntax (no APK)
+        if: matrix.lane == 'connected' || (github.ref == 'refs/heads/ci-review-launch-correction' && matrix.lane == 'connected-extra')
         run: python3 -m py_compile tools/capture-m06-screen.py tools/capture-m07-basic.py tools/log-m06-screenshots.py tools/log-m07-screenshots.py tools/log-m07-device-screens.py tools/check-emulator-shell.py tools/summarize-ci-evidence.py tools/compact_visual_evidence.py tools/test-compact-visual-evidence.py tools/connected_test_plan.py tools/test-connected-test-plan.py tools/check-emulator-display.py tools/test-emulator-display.py tools/verify-launch-motion.py tools/test-launch-motion.py tools/verify-swipe-motion.py tools/test-swipe-motion.py tools/configure-motion-avd.py
       - name: Test compact CI evidence summaries (no APK)
+        if: matrix.lane == 'connected' || (github.ref == 'refs/heads/ci-review-launch-correction' && matrix.lane == 'connected-extra')
         run: |
           python3 tools/test-summarize-ci-evidence.py
           python3 tools/test-prepare-robolectric-sdk.py
@@ -71,6 +74,7 @@ jobs:
         if: matrix.lane == 'connected'
         run: python3 tools/test-d24-owned-trace.py
       - name: Validate individual emulator runner shell commands (no APK)
+        if: matrix.lane == 'connected' || (github.ref == 'refs/heads/ci-review-launch-correction' && matrix.lane == 'connected-extra')
         run: |
           python3 tools/check-emulator-shell.py
           bash -n tools/run-m07-connected.sh
@@ -79,6 +83,7 @@ jobs:
       - name: Provision security-pinned protobuf runtime (bounded transient download retry)
         run: bash tools/prepare-protobuf.sh
       - name: Provision exact Android test runtime dependencies (D24 preflight)
+        if: matrix.lane != 'viewport'
         run: gradle -I tools/d24-android-test-runtime.init.gradle :app:prepareD24AndroidTestRuntime --refresh-dependencies --no-configuration-cache --no-daemon --max-workers=2 --console=plain --info --stacktrace
       # Source compilation and lint do not need the Robolectric runtime SDK.
       # Keep their evidence independently visible if Maven Central is unavailable.
@@ -239,12 +244,16 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/spc-visual-env"
           "$RUNNER_TEMP/spc-visual-env/bin/python" -m pip install --disable-pip-version-check Pillow==12.1.1
-          "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-compact-visual-evidence.py
-          "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-photo-viewport.py
-          "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-capture-photo-viewport.py
-          "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-emulator-display.py
-          "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-launch-motion.py
-          "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-swipe-motion.py
+          # Run identical synthetic host suites once per exact source, while
+          # every emulator still independently qualifies its real display.
+          if [[ "${{ matrix.lane }}" == connected || ( "${{ github.ref }}" == refs/heads/ci-review-launch-correction && "${{ matrix.lane }}" == connected-extra ) ]]; then
+            "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-compact-visual-evidence.py
+            "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-photo-viewport.py
+            "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-capture-photo-viewport.py
+            "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-emulator-display.py
+            "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-launch-motion.py
+            "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-swipe-motion.py
+          fi
           if [[ "${{ matrix.lane }}" == motion ]]; then
             "$RUNNER_TEMP/spc-visual-env/bin/python" tools/test-swipe-motion.py --verify-codec
             "$RUNNER_TEMP/spc-visual-env/bin/python" tools/verify-launch-motion.py --verify-ffmpeg
@@ -255,7 +264,15 @@ jobs:
         # Build on this disposable runner before reserving 4 GiB for the AVD.
         # The connected command can then reuse packaging outputs and report XML
         # within its bounded runtime; never upload or release these debug APKs.
-        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest :m06fixture:assembleDebug --no-daemon --max-workers=2 --stacktrace
+        shell: bash
+        run: |
+          tasks=(:app:assembleDebug :m06fixture:assembleDebug)
+          # Viewport uses production Activity and external fixture only; no
+          # instrumentation APK is installed or needed on either shard.
+          if [[ "${{ matrix.lane }}" != viewport ]]; then
+            tasks+=(:app:assembleDebugAndroidTest)
+          fi
+          gradle "${tasks[@]}" --no-daemon --max-workers=2 --stacktrace
       - name: Verify compiled release upgrade fixture ABI (no release APK)
         if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'connected'
         run: python3 tools/check-release-upgrade-abi.py
@@ -297,6 +314,7 @@ jobs:
         env:
           SPC_COMPACT_VISUAL: '1'
           SPC_EMULATOR_LANE: ${{ matrix.lane }}
+          SPC_VIEWPORT_PROFILE: ${{ matrix.viewport_profile }}
         with:
           # The app compiles/targets API 37; select the discovered Android 17 runtime image.
           api-level: 35

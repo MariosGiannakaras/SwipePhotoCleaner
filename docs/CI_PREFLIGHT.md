@@ -55,3 +55,7 @@ Host mode checks source inventories, syntax, existing SDK, report, signing, upgr
 Use the narrow affected tests during edits, then run one consolidated preflight before dispatch. If the session has only a connector and no usable local checkout/toolchain, inspect feasible source contracts and document what was NOT_RUN and why. Use only the smallest authorized CI needed for the missing evidence, after all feasible checks and deterministic fixes. Never present a source review as test execution. Do not waive integrated lanes, independent UI/UX audit or release policy.
 
 For other stacks reuse existing commands, e.g. frozen package install + all TypeScript projects + tests + production build; Rust fmt/Clippy/test with exact target/flags; Python lock/security/type/test checks. Do not copy Android-only tooling into unrelated repositories.
+
+## CI efficiency guard (D24-177)
+
+Use disjoint independent viewport profiles (24 cases each, total 48 matched/96 final captures) with each baseline/candidate pair captured on the same disposable emulator. Never reuse baseline pixels across runs without an explicitly verified matching fixture/environment contract. Run common synthetic host suites once per exact integrated/targeted source; actual display qualification, runtime and stage evidence remain per lane. Do not build unused instrumentation on viewport lanes. Measure elapsed and aggregate runner minutes before further optimization; preserve all acceptance tests and avoid unnecessary repeat CI.

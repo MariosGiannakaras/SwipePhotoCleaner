@@ -24,6 +24,7 @@ FIXTURE = APP + '.m06fixture'
 BASE_SHA = '84431eaf63ffb74aa2e11fe558eac7df388d60dccd7455f7b3e887dc8341323a'
 SHAPES = ('portrait', 'landscape', 'square')
 CONFIGS = ((420, '1.0'), (480, '1.3'))
+PROFILES = {'standard': CONFIGS[0], 'large-text': CONFIGS[1]}
 DESTINATIONS = ('ViewportLeftDestinationWithAnIntentionallyLongName',
                 'ViewportRightDestinationWithAnIntentionallyLongName')
 
@@ -272,9 +273,10 @@ def launch():
     wait_for(lambda root: tagged(root, 'homeList', clickable=False), 'loaded Home')
 
 
-def cases():
+def cases(profile=None):
+    configs = CONFIGS if profile is None else (PROFILES[profile],)
     for (density, font), night, mode, media, shape in itertools.product(
-            CONFIGS, (False, True), ('keep-trash', 'pair'), ('Photos', 'All'), SHAPES):
+            configs, (False, True), ('keep-trash', 'pair'), ('Photos', 'All'), SHAPES):
         yield density, font, night, mode, media, shape
 
 
@@ -338,7 +340,7 @@ def observe(meta, video_uri, expected_count):
     raise RuntimeError('No stable exact fixture viewport: ' + str(last_error))
 
 
-def record_version(apk, version, fixtures, output):
+def record_version(apk, version, fixtures, output, profile, baseline_records=None):
     from compact_visual_evidence import emit_compact
     require('Success' in adb('install', str(apk), timeout=120).decode(), 'Install failed')
     require(package_version() == (version, '0.1.' + str(version-1)), 'Wrong installed release')
@@ -347,7 +349,8 @@ def record_version(apk, version, fixtures, output):
     configure(420, '1.0', False)
     pair = prepare_pair()
     last_config = None
-    for density, font, night, mode, media, shape in cases():
+    records = {}
+    for density, font, night, mode, media, shape in cases(profile):
         config = density, font, night
         if config != last_config:
             configure(*config)
@@ -379,14 +382,19 @@ def record_version(apk, version, fixtures, output):
         (case / 'window.xml').write_bytes(xml)
         (case / 'screen.png').write_bytes(raw)
         (case / 'capture.json').write_text(json.dumps(meta, sort_keys=True))
-        print('D23_VIEWPORT_CAPTURE ' + name + ' ' + json.dumps(v.capture_record(case), sort_keys=True), flush=True)
+        # Parse and measure each saved final PNG once. Baseline records are
+        # only reused within this same isolated emulator invocation.
+        record = v.capture_record(case)
+        records[name] = record
+        print('D23_VIEWPORT_CAPTURE ' + name + ' ' + json.dumps(record, sort_keys=True), flush=True)
         emit_compact('D23_VIEWPORT_' + str(version) + '_' + name.upper().replace('.', '_').replace('-', '_'), raw, focused=True)
         if version == 22:
-            result = v.compare(v.capture_record(output / '21' / name), v.capture_record(case))
+            result = v.compare(baseline_records[name], record)
             print('D23_VIEWPORT_MATCH ' + name + ' ' + json.dumps(result, sort_keys=True), flush=True)
         back()
         wait_for(lambda root: tagged(root, 'homeList', clickable=False), 'return Home')
     require('Success' in adb('uninstall', APP, timeout=60).decode(), 'Disposable app uninstall failed')
+    return records
 
 
 def main():
@@ -394,6 +402,7 @@ def main():
     parser.add_argument('baseline', type=Path)
     parser.add_argument('candidate', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--profile', required=True, choices=tuple(PROFILES))
     args = parser.parse_args()
     require(os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted'
             and os.environ.get('SPC_EMULATOR_LANE') == 'viewport', 'Not the disposable viewport CI lane')
@@ -413,10 +422,10 @@ def main():
         fixtures[shape] = (fixture('verifyViewport', photo['uri']), fixture('verifyViewport', video['uri']))
         require(fixtures[shape][0]['sha256'] == photo['sha256'] and fixtures[shape][1]['sha256'] == video['sha256'], 'Fixture creation/readback mismatch')
     try:
-        record_version(args.baseline, 21, fixtures, args.output)
-        record_version(args.candidate, 22, fixtures, args.output)
-        expected = {f'{d}-{f}-{int(n)}-{m}-{t}-{s}' for d, f, n, m, t, s in cases()}
-        require(len(expected) == 48, 'Unexpected test matrix')
+        baseline = record_version(args.baseline, 21, fixtures, args.output, args.profile)
+        candidate = record_version(args.candidate, 22, fixtures, args.output, args.profile, baseline)
+        expected = {f'{d}-{f}-{int(n)}-{m}-{t}-{s}' for d, f, n, m, t, s in cases(args.profile)}
+        require(len(expected) == 24 and set(baseline) == set(candidate) == expected, 'Unexpected shard matrix')
         for version in ('21', '22'):
             require({p.name for p in (args.output / version).iterdir()} == expected, 'Incomplete capture matrix')
         for uri in created:
@@ -426,7 +435,7 @@ def main():
         shell('wm', 'density', 'reset')
         shell('settings', 'put', 'system', 'font_scale', '1.0')
         shell('cmd', 'uimode', 'night', 'no')
-    print('D23_VIEWPORT_MATRIX_PASS 48 matched cases; 96 native captures', flush=True)
+    print(f'D23_VIEWPORT_MATRIX_PASS profile={args.profile} 24 matched cases; 48 native captures', flush=True)
 
 
 if __name__ == '__main__':

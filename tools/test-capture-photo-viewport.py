@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Host-only checks of the dedicated viewport driver; no adb or APK."""
 import importlib.util
+import json
+import re
 from pathlib import Path
 import unittest
 import subprocess
@@ -20,6 +22,28 @@ class DriverTest(unittest.TestCase):
         for density, font in d.CONFIGS:
             self.assertEqual(sum(r[:2] == (density, font) for r in rows), 24)
         self.assertEqual(1080 * 160 // 480, 360)
+        profiles = [set(d.cases(profile)) for profile in d.PROFILES]
+        self.assertEqual([len(p) for p in profiles], [24, 24])
+        self.assertFalse(profiles[0] & profiles[1])
+        self.assertEqual(set.union(*profiles), set(rows))
+        with self.assertRaises(KeyError):
+            list(d.cases('unknown'))
+
+    def test_workflow_owns_both_viewport_profiles_once(self):
+        workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/screenshots.yml').read_text()
+        matrix = next(line for line in workflow.splitlines() if 'include:' in line and 'fromJSON(' in line)
+        arrays = [json.loads(value) for value in re.findall(r"fromJSON\('([^']+)'\)", matrix)]
+        self.assertEqual(len(arrays), 3)
+        integrated, targeted, source = arrays
+        self.assertEqual([row['viewport_profile'] for row in integrated if row['lane'] == 'viewport'],
+                         list(d.PROFILES))
+        self.assertEqual([row['lane'] for row in integrated if row['lane'] != 'viewport'],
+                         ['connected', 'connected-extra', 'recovery', 'motion'])
+        self.assertEqual([row['lane'] for row in targeted], ['connected-extra', 'motion'])
+        self.assertEqual([row['lane'] for row in source], ['connected'])
+        self.assertIn('SPC_VIEWPORT_PROFILE: ${{ matrix.viewport_profile }}', workflow)
+        dispatcher = Path(__file__).with_name('run-m07-emulator-lane.sh').read_text()
+        self.assertIn('--profile "${SPC_VIEWPORT_PROFILE:?', dispatcher)
 
     def test_bundle_requires_unique_fields(self):
         self.assertEqual(d.bundle('Result: Bundle[{uri=content://media/1, size=1}]'),
