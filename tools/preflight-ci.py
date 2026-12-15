@@ -2,11 +2,16 @@
 """Local pre-CI checks. No CI dispatch, emulator, packaging or signing."""
 import argparse
 import ast
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
+
+# Avoid local cache files changing a clean candidate.
+sys.dont_write_bytecode = True
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
 from connected_test_plan import LANES, screen_shard, source_inventory, test_shard
 
