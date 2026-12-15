@@ -1344,23 +1344,7 @@ internal fun SortDeckScreen(
     val next = if (scopeReady && cursorLoaded && scopeGalleryReady && !scopeSaving) deckOptions.getOrNull(index + 1) else null
     val previous = if (cursorLoaded && current != null && index > 0) deckOptions.getOrNull(index - 1) else null
 
-    // A camera/import can publish new rows while this visit is still mounted
-    // (including resume). Do not compare against the temporary empty loading
-    // snapshot, reopen already known skipped rows, or move an active cursor.
     var lastReadyGallery by remember(modeKey) { mutableStateOf<List<GalleryPhoto>?>(null) }
-    LaunchedEffect(modeKey, scopeGalleryReady, cursorLoaded, cursorFailed, scopeSaving, isCommitting, photos) {
-        if (!scopeGalleryReady || !cursorLoaded || cursorFailed || scopeSaving || isCommitting) return@LaunchedEffect
-        val before = lastReadyGallery
-        lastReadyGallery = photos
-        if (activeGroup != null || before == null || before == photos || index < deckOptions.size) return@LaunchedEffect
-        val known = before.toHashSet()
-        val added = deckOptions.firstOrNull { candidate ->
-            candidate !in known || deckBursts[candidate].orEmpty().any { it !in known }
-        }
-        // Presentation only; existing provider/current-identity checks still
-        // fence every subsequent action and Room retains decisions unchanged.
-        if (added != null) anchor = added.sortKey(scope.order)
-    }
 
     val currentBurst = deckBursts[current].orEmpty()
     // The route owns the exact comparison across a temporary Review handoff.
@@ -1385,8 +1369,9 @@ internal fun SortDeckScreen(
         if (scopeGalleryReady) LaunchedEffect(requested) { groupState.closeComparison() }
     }
 
+    val physicalWorking by viewModel.working.collectAsState()
     val canNavigateDeck = scopeReady && cursorLoaded && !cursorFailed &&
-        scopeGalleryReady && !scopeSaving && !isCommitting
+        scopeGalleryReady && !scopeSaving && !isCommitting && !physicalWorking
     fun rememberPhoto(item: GalleryPhoto, atEnd: Boolean = false): Boolean {
         if (!canNavigateDeck || item !in deckOptions) return false
         if (!viewModel.isGalleryPhotoCurrent(item, permissionRevision)) {
@@ -1402,6 +1387,21 @@ internal fun SortDeckScreen(
             localCommitting = false
         }
         return true
+    }
+
+    // Persist the newly revealed card through the same cursor-only write as
+    // manual browsing. A temporary Review handoff must not restore the old END.
+    // Wait for an authoritative snapshot and never displace an active card.
+    LaunchedEffect(modeKey, canNavigateDeck, photos) {
+        if (!canNavigateDeck) return@LaunchedEffect
+        val before = lastReadyGallery
+        lastReadyGallery = photos
+        if (activeGroup != null || before == null || before == photos || index < deckOptions.size) return@LaunchedEffect
+        val known = before.toHashSet()
+        val added = deckOptions.firstOrNull { candidate ->
+            candidate !in known || deckBursts[candidate].orEmpty().any { it !in known }
+        }
+        if (added != null) rememberPhoto(added)
     }
 
     fun choose(right: Boolean): Boolean {
@@ -1909,6 +1909,8 @@ internal fun SortDeckScreen(
                             // last-item cursor-end action (no decision, no media change).
                             if (current != null && next == null) CompactMenuItem(text = { Text("Skip to end") },
                                 leadingIcon = { CompactMenuIcon(Icons.Default.SkipNext) },
+                                modifier = Modifier.testTag("sortSkipToEnd").semantics { testTagsAsResourceId = true },
+                                enabled = canNavigateDeck,
                                 onClick = { showDecisionMenu = false; current?.let { rememberPhoto(it, atEnd = true) } })
                         }
                     }

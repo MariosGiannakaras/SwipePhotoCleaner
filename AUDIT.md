@@ -10,6 +10,12 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-155 — persist new live cursor
+
+Previous live reveal changed only Compose anchor; leaving for Review could reload persisted END and hide the just-revealed card. Reuse the same cursor-only write as manual navigation, with operation/permission/scope checks and rollback. Existing real scoped-album native method now covers fixture publication after explicit END, Review roundtrip, no byte/metadata/decision change and fresh ordinary reopen; NOT_RUN Android. No change to physical media or classification.
+
+Actual local Kotlin 1.9.0/JRE21 execution on exact lane blob 6b8ad9e542faf06037e551e48b00e67fe056aa43, git hash-object verified: compiled VisualAnalysisLane.kt plus isolated Check.kt with bundled kotlinx-coroutines-core-jvm.jar, ran com.marios.swipephotocleaner.data.CheckKt: D24_VISUAL_LANE_ASSERTIONS_PASS=600 (100 iterations × 6 checks). This verifies helper cancellation/reuse, not Android model, cache, provider or UI integration. No CI or release.
+
 ## D24-154 — visual scanner resource ownership
 
 Compare and Sort Find similar previously could instantiate independent native models and race partial REPLACE writes to the same fingerprint row. Serialize complete visual pipelines with one cancellable process-local lane (not the physical mutation lock); waiting stage reports indeterminate progress. Exact duplicate and capture-date analysis remain separate sequential readers with independent cancellation. Slot releases in finally, queued cancellation does not release active owner. Existing native retained-owner regression extended; Android NOT_RUN. Full large-gallery memory/IO, lifecycle and notification validation pending. No new capability or release.

@@ -5867,7 +5867,7 @@ class MediaStoreDeviceTest {
                 }
                 val scopedKey = SortScope(folders = setOf(SortScope.folderKey(MediaStore.VOLUME_EXTERNAL_PRIMARY, path))).cursorKey(key)
                 suspend fun awaitJump(uri: Uri) {
-                    val expected = indexed.first { it.uri == uri }
+                    val expectedId = android.content.ContentUris.parseId(uri)
                     val tag = "sortPhoto:$uri"
                     val until = SystemClock.uptimeMillis() + 15_000L
                     var ready = false
@@ -5875,7 +5875,7 @@ class MediaStoreDeviceTest {
                         val node = freshNativeNodes(setOf(tag))[tag]
                         val saved = dao.progressFor(scopedKey)
                         ready = node?.enabled == true && node.stateDescription == "Ready to swipe" &&
-                            saved?.anchorId == expected.id && saved.anchorVolume == expected.volume
+                            saved?.anchorId == expectedId && saved.anchorVolume == MediaStore.VOLUME_EXTERNAL_PRIMARY
                         if (!ready) SystemClock.sleep(150)
                     } while (!ready && SystemClock.uptimeMillis() < until)
                     assertTrue("Exact cursor and swipe-ready card must agree after jump", ready)
@@ -5895,6 +5895,54 @@ class MediaStoreDeviceTest {
                 openLocalDecisions()
                 jumpAction("sortGoToStart", "Go to start")
                 awaitJump(recent)
+
+                // Real foreground MediaStore publication after an explicit end.
+                // The observer must reveal the new eligible card and persist its
+                // exact cursor, including across a temporary Review handoff.
+                openLocalDecisions()
+                jumpAction("sortBrowseAlbum", "Browse album")
+                jumpAction("sortBrowseTile:$old", "scope_old_$token.jpg")
+                awaitJump(old)
+                openLocalDecisions()
+                jumpAction("sortSkipToEnd", "Skip to end")
+                awaitText("End of session · 2 unclassified")
+                val endDeadline = SystemClock.uptimeMillis() + 12_000L
+                while (dao.progressFor(scopedKey)?.anchorId != Long.MIN_VALUE &&
+                    SystemClock.uptimeMillis() < endDeadline) SystemClock.sleep(150)
+                assertEquals(Long.MIN_VALUE, dao.progressFor(scopedKey)?.anchorId ?: 0L)
+                val late = create("scope_late_$token.jpg", path, Color.CYAN)
+                val lateHash = hash(late)
+                val lateMetadata = metadata(late)
+                try {
+                    awaitJump(late)
+                    val (rx, ry) = awaitNativeAction(device, "sortPending", "Pending folders (0)",
+                        enabled = true, stableForMs = 300L)
+                    assertTrue(device.click(rx, ry))
+                    awaitText("ScopeLeft$token (0)").click()
+                    awaitText("No pending photos")
+                    device.pressBack()
+                    awaitJump(late)
+                    assertNull(dao.pendingFor(late.toString()))
+                    assertNull(dao.keptFor(late.toString()))
+                    assertEquals(lateHash, hash(late))
+                    assertEquals(lateMetadata, metadata(late))
+                } finally {
+                    // Only the disposable fixture owned by this test is removed.
+                    assertEquals(1, resolver.delete(late, null, null))
+                }
+                assertNotNull(device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
+                // Explicit end lasts this visit, but does not suppress all
+                // unclassified rows on a genuinely new Home -> Sort visit.
+                openLocalDecisions()
+                jumpAction("sortBrowseAlbum", "Browse album")
+                jumpAction("sortBrowseTile:$old", "scope_old_$token.jpg")
+                awaitJump(old)
+                openLocalDecisions()
+                jumpAction("sortSkipToEnd", "Skip to end")
+                awaitText("End of session · 2 unclassified")
+                requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 12_000)).click()
+                findHomeNode(device, By.res("pairSort:$id").enabled(true), "Reopen exact album").click()
+                assertNotNull(device.wait(Until.findObject(By.res("sortPhoto:$recent").enabled(true)), 20_000))
                 assertNull(dao.pendingFor(old.toString()))
                 assertNull(dao.pendingFor(recent.toString()))
                 assertNull(dao.keptFor(old.toString()))
