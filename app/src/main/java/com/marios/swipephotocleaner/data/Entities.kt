@@ -80,7 +80,7 @@ data class BatchReceipt(
     val total: Int,
     val processed: Int = 0,
     val verified: Int = 0,
-    val status: String = "running", // running, completed, interrupted
+    val status: String = "running", // running, completed, stopped, interrupted
     val updatedAt: Long = System.currentTimeMillis()
 )
 

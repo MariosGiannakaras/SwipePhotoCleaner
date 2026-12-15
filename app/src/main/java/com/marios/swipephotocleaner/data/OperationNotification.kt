@@ -178,13 +178,17 @@ internal fun localOperationResult(saved: Boolean): String =
  * cancel a replacement attempt or authorize a media write. */
 class OperationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != CANCEL_ANALYSIS || intent.data?.scheme != "spc-operation") return
+        if (intent.data?.scheme != "spc-operation") return
         val token = intent.data?.schemeSpecificPart ?: return
-        callbacks.remove(token)?.invoke()
+        when (intent.action) {
+            CANCEL_ANALYSIS -> callbacks.remove(token)?.invoke()
+            STOP_MOVE -> MediaBatchRuntime.requestMoveStop(token)
+        }
     }
 
     companion object {
         private const val CANCEL_ANALYSIS = "com.marios.swipephotocleaner.CANCEL_ANALYSIS"
+        private const val STOP_MOVE = "com.marios.swipephotocleaner.STOP_MOVE"
         private val callbacks = mutableMapOf<String, () -> Unit>()
 
         internal fun register(token: String, cancel: () -> Unit) {
@@ -194,8 +198,14 @@ class OperationActionReceiver : BroadcastReceiver() {
         internal fun retire(token: String) { callbacks.remove(token) }
 
         internal fun cancelIntent(context: Context, token: String): PendingIntent =
+            controlIntent(context, CANCEL_ANALYSIS, token)
+
+        internal fun stopMoveIntent(context: Context, batchId: String): PendingIntent =
+            controlIntent(context, STOP_MOVE, batchId)
+
+        private fun controlIntent(context: Context, action: String, token: String): PendingIntent =
             PendingIntent.getBroadcast(context, 0,
-                Intent(context, OperationActionReceiver::class.java).setAction(CANCEL_ANALYSIS)
+                Intent(context, OperationActionReceiver::class.java).setAction(action)
                     .setData(Uri.fromParts("spc-operation", token, null)),
                 PendingIntent.FLAG_IMMUTABLE)
     }

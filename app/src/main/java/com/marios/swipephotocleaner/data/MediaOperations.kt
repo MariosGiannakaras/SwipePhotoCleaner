@@ -28,7 +28,7 @@ import kotlinx.coroutines.sync.withLock
 import java.util.Locale
 
 data class BatchOutcome(val completed: Int, val total: Int, val lastError: String?,
-                        val dateDiscrepancies: Int = 0)
+                        val dateDiscrepancies: Int = 0, val stopped: Boolean = false)
 
 /**
  * Physical moves are performed only after Android consent returns RESULT_OK.
@@ -345,6 +345,7 @@ class MediaOperations(
     suspend fun executeAfterConsent(
         queue: List<PendingDecision>, trash: Boolean,
         trashReceipt: BatchReceipt? = null,
+        stopBeforeNextMove: () -> Boolean = { false },
         onProgress: suspend (processed: Int, verified: Int) -> Unit = { _, _ -> }
     ): BatchOutcome =
         operationLock.withLock {
@@ -360,8 +361,15 @@ class MediaOperations(
             var done = 0
             var dateDiscrepancies = 0
             var lastError: String? = null
+            var stopped = false
             for ((index, entry) in queue.withIndex()) {
                 currentCoroutineContext().ensureActive()
+                // The previous row and receipt callback are already durable.
+                // Do not stop system-trash verification after Android consent.
+                if (!trash && stopBeforeNextMove()) {
+                    stopped = true
+                    break
+                }
                 try {
                     check(!entry.archivedUnresolved) { "Archived operation requires verification." }
                     val uri = Uri.parse(entry.photoUri)
@@ -399,7 +407,7 @@ class MediaOperations(
                 // Only report a row after its success/failure journal is durable.
                 onProgress(index + 1, done)
             }
-            BatchOutcome(done, queue.size, lastError, dateDiscrepancies)
+            BatchOutcome(done, queue.size, lastError, dateDiscrepancies, stopped)
         }
     }
 

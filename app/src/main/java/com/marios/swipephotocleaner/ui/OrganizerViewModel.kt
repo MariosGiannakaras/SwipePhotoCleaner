@@ -215,6 +215,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     private val queueLock = MediaBatchRuntime.queueLock // shared across Activity/service
     private val _working = MediaBatchRuntime.busy
     val working = _working.asStateFlow()
+    internal val moveStop = MediaBatchRuntime.moveStop
+    fun requestMoveStop(batchId: String) { MediaBatchRuntime.requestMoveStop(batchId) }
     val mediaRevision = MediaBatchRuntime.mediaRevision
     internal val indexCompletionPending = MediaBatchRuntime.indexCompletionPending
     private val _pairSaving = MutableStateFlow(false)

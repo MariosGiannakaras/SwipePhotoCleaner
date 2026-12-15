@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-151 — cooperative move stop
+
+Only exact active non-trash service batch ID can set a stop request; immutable non-exported control intent and in-app receipt controls do not authorize any operation. At next loop boundary after durable row/receipt callback, stop leaves not-yet-entered pending rows untouched; if no row remains, report actual completed result. No job cancel, rollback, replay, broader consent or changed system-trash verification. Persist distinct stopped receipt/history and truthful checked/verified/not-started counts; clear process-local flag on release. Existing actual provider regression checks first successful move and bytes, second exact untouched row and stop before first; NOT_RUN. Verify runtime ID staleness, notification-denied UI, receipt durability, failure/partial/kill and no action for trash. Remaining Date/Burst physical writes have separate live-consent/journal fences and are not activated by Stop. No release or CI.
+
 ## D24-150 — independent analysis notification cancellation
 
 Optional cancellation callback is exposed only for the existing three read-only scan owners. Explicit immutable non-exported broadcast has unique process/attempt token in Intent data; main-thread registry is one-shot and retired on terminal publication, cancelled state uses existing exact generation/input or scan revision, never generic coroutine cancellation of physical work. Native test sends actual Android PendingIntent while another notification remains ongoing, confirms terminal Cancel action removal and stale token cannot stop replacement with same title. NOT_RUN Android/native. Validate concurrent route/access/notification denial/recreation and actual progress/terminal evidence. No new permission, production repair enablement, CI or release.

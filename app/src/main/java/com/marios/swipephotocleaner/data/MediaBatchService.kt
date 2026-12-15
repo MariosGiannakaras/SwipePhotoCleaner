@@ -59,10 +59,13 @@ class MediaBatchService : Service() {
 
     private fun notification(receipt: BatchReceipt): Notification {
         val ongoing = receipt.status == "running"
+        val stopping = ongoing && !receipt.isTrash && MediaBatchRuntime.isMoveStopRequested(receipt.batchId)
         val trashPresentation = if (receipt.isTrash) trashNotificationPresentation(
             receipt.total, receipt.processed, receipt.verified, receipt.status) else null
         val title = trashPresentation?.title ?: when {
             receipt.status == "interrupted" -> "Photo operation interrupted"
+            receipt.status == "stopped" -> "Move stopped"
+            stopping -> "Stopping after current item"
             !ongoing && receipt.verified < receipt.total -> "Photo operation needs review"
             !ongoing -> "Photo operation completed"
             else -> "Moving photos"
@@ -72,7 +75,11 @@ class MediaBatchService : Service() {
         val summary = "$checked/${receipt.total} checked · $verified verified · " +
             "${receipt.total - verified} not yet verified"
         val finalSummary = "$verified of ${receipt.total} verified · ${receipt.total - verified} need review"
-        val text = trashPresentation?.text ?: if (ongoing) summary else finalSummary
+        val text = trashPresentation?.text ?: when {
+            ongoing -> summary
+            receipt.status == "stopped" -> "$verified of ${receipt.total} verified · ${receipt.total - checked} not started"
+            else -> finalSummary
+        }
         val open = PendingIntent.getActivity(this, 0,
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -89,6 +96,11 @@ class MediaBatchService : Service() {
             .setProgress(if (ongoing) receipt.total else 0, if (ongoing) checked else 0, false)
         if (ongoing) {
             builder.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            if (!receipt.isTrash && !stopping && checked < receipt.total &&
+                MediaBatchRuntime.moveStop.value?.batchId == receipt.batchId) {
+                builder.addAction(R.drawable.ic_launcher_monochrome, "Stop after current",
+                    OperationActionReceiver.stopMoveIntent(this, receipt.batchId))
+            }
         }
         if (ongoing && receipt.total > 0 && Build.VERSION.SDK_INT >= 36) {
             // Android 16+ native progress UI. The ordinary progress extras are
@@ -177,7 +189,8 @@ class MediaBatchService : Service() {
                         var lastUpdate = SystemClock.elapsedRealtime()
                         val outcome = MediaOperations(applicationContext, database)
                             .executeAfterConsent(queue, ticket.trash,
-                                trashReceipt = receipt.takeIf { ticket.trash }) { processed, verified ->
+                                trashReceipt = receipt.takeIf { ticket.trash },
+                                stopBeforeNextMove = { MediaBatchRuntime.isMoveStopRequested(ticket.id) }) { processed, verified ->
                                 receipt = receipt.copy(processed = processed, verified = verified,
                                     updatedAt = System.currentTimeMillis())
                                 // Trash rows atomically committed both the media
@@ -191,11 +204,13 @@ class MediaBatchService : Service() {
                                     lastUpdate = now
                                 }
                             }
-                        message = "Completed ${outcome.completed} of ${outcome.total} selected. " +
+                        message = (if (outcome.stopped) "Stopped after ${receipt.processed} checked. "
+                            else "Operation finished. ") +
+                            "${outcome.completed} of ${outcome.total} verified. " +
                             "${outcome.total - outcome.completed} of this batch remain pending." +
                             (outcome.lastError?.let { " $it" } ?: "") +
                             (if (outcome.dateDiscrepancies > 0) " ${outcome.dateDiscrepancies} moved items have changed indexed dates. Review in Date Repair." else "")
-                        receipt = receipt.copy(status = "completed")
+                        receipt = receipt.copy(status = if (outcome.stopped) "stopped" else "completed")
                     }
                     database.saveBatchReceipt(receipt.copy(updatedAt = System.currentTimeMillis()))
                 }

@@ -237,7 +237,10 @@ fun HomeScreen(
     entranceSuppressed: Boolean = false,
     animateStorage: Boolean = true,
     onEntranceStarted: () -> Unit = {},
-    onDateRepair: () -> Unit = {}
+    onDateRepair: () -> Unit = {},
+    canStopMove: Boolean = false,
+    moveStopRequested: Boolean = false,
+    onStopMove: (String) -> Unit = {}
 ) {
     val entrance = rememberHomeEntrance(animateEntrance, entranceReady, onEntranceStarted,
         awaitingCallback = entranceAwaitingCallback, suppressed = entranceSuppressed)
@@ -253,7 +256,9 @@ fun HomeScreen(
     Column(Modifier.semantics { testTagsAsResourceId = true }) {
         Header("SwipePhotoCleaner", onSettings = onSettings, onReviewAll = onReviewAll)
         // Running and unresolved outcomes must stay prominent even when the list scrolls.
-        BatchStatusStrip(batchReceipt?.takeIf { it.status != "completed" || it.verified != it.total }, onDismissBatchReceipt)
+        BatchStatusStrip(batchReceipt?.takeIf { it.status != "completed" || it.verified != it.total },
+            onDismissBatchReceipt, canStopMove = canStopMove,
+            moveStopRequested = moveStopRequested, onStopMove = onStopMove)
         LazyColumn(
             Modifier.fillMaxSize().testTag("homeList").pairReorderGestures(reorder),
             state = listState,
@@ -2167,7 +2172,10 @@ fun ReviewScreen(
     availabilityCheckFailed: Boolean = false,
     onRemoveUnavailable: (List<PendingDecision>) -> Unit = {},
     runningReceiptMatchesQueue: Boolean = true,
-    physicalRepairBlocked: Boolean = false
+    physicalRepairBlocked: Boolean = false,
+    canStopMove: Boolean = false,
+    moveStopRequested: Boolean = false,
+    onStopMove: (String) -> Unit = {}
 ) {
     val reviewTitle = if (isTrash) "Pending trash" else
         (path?.let { folderDisplayName(it, aliases) } ?: when (filter.target) {
@@ -2182,7 +2190,8 @@ fun ReviewScreen(
     if (batchReceipt?.status == "running" && runningReceiptMatchesQueue) {
         Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
             Header(reviewTitle, onBack, subtitle = path)
-            ReviewBatchProgress(batchReceipt, Modifier.weight(1f).fillMaxWidth())
+            ReviewBatchProgress(batchReceipt, Modifier.weight(1f).fillMaxWidth(),
+                canStopMove, moveStopRequested, onStopMove)
         }
         return
     }
@@ -2290,7 +2299,8 @@ fun ReviewScreen(
                 Text("Filters")
             }
         }
-        BatchStatusStrip(batchReceipt, onDismissBatchReceipt, otherRunning = !runningReceiptMatchesQueue)
+        BatchStatusStrip(batchReceipt, onDismissBatchReceipt, otherRunning = !runningReceiptMatchesQueue,
+            canStopMove = canStopMove, moveStopRequested = moveStopRequested, onStopMove = onStopMove)
         if (unavailableRows.isNotEmpty()) {
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2728,7 +2738,8 @@ fun ReviewScreen(
 /** Stable receipt-only presentation. The database row-level journal and
  * provider verification still determine actual results and retry eligibility. */
 @Composable
-private fun ReviewBatchProgress(receipt: BatchReceipt, modifier: Modifier = Modifier) {
+private fun ReviewBatchProgress(receipt: BatchReceipt, modifier: Modifier = Modifier,
+    canStopMove: Boolean = false, moveStopRequested: Boolean = false, onStopMove: (String) -> Unit = {}) {
     val progress = reviewBatchProgress(receipt.total, receipt.processed, receipt.verified)
     Column(modifier.padding(16.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.Center) {
@@ -2753,13 +2764,23 @@ private fun ReviewBatchProgress(receipt: BatchReceipt, modifier: Modifier = Modi
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("You can leave this screen while the operation continues.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (receipt.isTrash) Text("Android's approved trash request cannot be recalled here. Verification continues.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else if (canStopMove) {
+                    CompactScanAction(if (moveStopRequested) "Stopping after current item…" else "Stop after current",
+                        Icons.Default.Close, onClick = { onStopMove(receipt.batchId) },
+                        modifier = Modifier.testTag("reviewMoveStop"), enabled = !moveStopRequested)
+                    Text("The current item finishes safely. Items not started stay pending.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun BatchStatusStrip(receipt: BatchReceipt?, onDismiss: (String) -> Unit, otherRunning: Boolean = false) {
+private fun BatchStatusStrip(receipt: BatchReceipt?, onDismiss: (String) -> Unit, otherRunning: Boolean = false,
+    canStopMove: Boolean = false, moveStopRequested: Boolean = false, onStopMove: (String) -> Unit = {}) {
     if (receipt == null) return
     if (receipt.status == "completed" && receipt.verified == receipt.total) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp),
@@ -2787,6 +2808,8 @@ private fun BatchStatusStrip(receipt: BatchReceipt?, onDismiss: (String) -> Unit
             }
             val title = when {
                 receipt.status == "interrupted" -> "Last operation interrupted"
+                receipt.status == "stopped" -> "Last move stopped"
+                receipt.status == "running" && moveStopRequested -> "Stopping after current item"
                 receipt.status == "completed" && receipt.verified == receipt.total -> "Last operation completed"
                 receipt.status == "completed" -> "Last operation needs review"
                 receipt.isTrash -> "Verifying system trash"
@@ -2798,12 +2821,17 @@ private fun BatchStatusStrip(receipt: BatchReceipt?, onDismiss: (String) -> Unit
             Text(when (receipt.status) {
                 "interrupted" -> "Last recorded: ${receipt.verified} of ${receipt.total} verified. Review remaining photos before retrying."
                 "completed" -> "${receipt.verified} of ${receipt.total} selected verified · ${receipt.total - receipt.verified} in this batch need review"
+                "stopped" -> "${receipt.verified} of ${receipt.total} verified · ${receipt.total - receipt.processed} not started"
                 else -> "${receipt.processed}/${receipt.total} checked · ${receipt.verified} verified"
             }, style = MaterialTheme.typography.bodySmall)
             if (receipt.status == "running" && receipt.total > 0) LinearProgressIndicator(
                 progress = { (receipt.processed.toFloat() / receipt.total).coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().height(3.dp)
             )
+            if (receipt.status == "running" && !receipt.isTrash && canStopMove)
+                CompactScanAction(if (moveStopRequested) "Stopping…" else "Stop after current",
+                    Icons.Default.Close, onClick = { onStopMove(receipt.batchId) },
+                    modifier = Modifier.testTag("batchMoveStop"), enabled = !moveStopRequested)
         }
         if (receipt.status != "running") IconButton(onClick = { onDismiss(receipt.batchId) }) {
             Icon(Icons.Default.Close, contentDescription = "Dismiss last operation status")

@@ -16,6 +16,9 @@ import java.util.UUID
 internal object MediaBatchRuntime {
     data class Ticket(val id: String, val uris: Set<String>, val trash: Boolean, val destination: String?, val fingerprints: Map<String, String>)
     data class Result(val id: String, val message: String, val success: Boolean = false)
+    data class MoveStop(val batchId: String, val requested: Boolean = false)
+    private val _moveStop = MutableStateFlow<MoveStop?>(null)
+    val moveStop = _moveStop.asStateFlow()
     val queueLock = Mutex()
     val busy = MutableStateFlow(false)
     val awaitingConsent = MutableStateFlow<Set<String>>(emptySet())
@@ -37,8 +40,22 @@ internal object MediaBatchRuntime {
         return Ticket(UUID.randomUUID().toString(), uris.toSet(), trash, destination, fingerprints.toMap()).also {
             ticket = it
             activeId = it.id
+            _moveStop.value = if (trash) null else MoveStop(it.id)
         }
     }
+
+    /** Only the matching live app-controlled move may stop. The executor
+     * checks the flag before entering each new row; never cancel its job or
+     * change an in-flight journal. Android-owned trash is never stoppable here. */
+    @Synchronized fun requestMoveStop(batchId: String): Boolean {
+        val state = _moveStop.value ?: return false
+        if (!busy.value || activeId != batchId || state.batchId != batchId) return false
+        _moveStop.value = state.copy(requested = true)
+        return true
+    }
+
+    fun isMoveStopRequested(batchId: String): Boolean =
+        _moveStop.value?.let { it.batchId == batchId && it.requested } == true
 
     /** Separate, non-transferable reservation for explicitly reviewed
      * index-only work. No service ticket or media write grant is created. */
@@ -124,6 +141,7 @@ internal object MediaBatchRuntime {
     private fun release(resultId: String, message: String, success: Boolean) {
         ticket = null
         activeId = null
+        _moveStop.value = null
         indexOwner = null
         indexRequest = null
         _indexCompletionPending.value = false

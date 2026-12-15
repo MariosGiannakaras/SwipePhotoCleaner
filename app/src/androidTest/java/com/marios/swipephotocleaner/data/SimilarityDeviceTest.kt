@@ -1560,8 +1560,7 @@ class SimilarityDeviceTest {
                 assertTrue(runningB.notification.extras.getBoolean(android.app.Notification.EXTRA_PROGRESS_INDETERMINATE))
                 assertEquals(android.app.Notification.VISIBILITY_PRIVATE, runningA.notification.visibility)
                 assertTrue(runningA.notification.actions.orEmpty().none { it.title == "Cancel" })
-                val cancelAction = runningB.notification.actions.orEmpty().single { it.title == "Cancel" }.actionIntent
-                assertNotNull(cancelAction)
+                val cancelAction = requireNotNull(runningB.notification.actions.orEmpty().single { it.title == "Cancel" }.actionIntent)
                 cancelAction.send()
                 withTimeout(15_000) { b.join() }
                 assertTrue(b.isCancelled)

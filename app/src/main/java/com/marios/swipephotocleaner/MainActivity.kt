@@ -543,6 +543,10 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     val storageFaults by vm.storageFaults.collectAsState()
     val batchReceipts by vm.batchReceipts.collectAsState()
     val batchReceipt = batchReceipts?.firstOrNull()
+    val moveStop by vm.moveStop.collectAsState()
+    val canStopMove = batchReceipt?.let { !it.isTrash && it.status == "running" &&
+        it.batchId == moveStop?.batchId } == true
+    val moveStopRequested = canStopMove && moveStop?.requested == true
     val operationHistory by vm.operationHistory.collectAsState()
     val repairRecoveryPending by vm.repairRecoveryPending.collectAsState()
     val currentOperation = batchReceipt?.let { receipt -> operationHistory.orEmpty().firstOrNull { it.batchId == receipt.batchId } }
@@ -881,6 +885,8 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     it.status != "completed" || it.verified != it.total
                                 },
                                 onDismissBatchReceipt = vm::dismissBatchReceipt,
+                                canStopMove = canStopMove, moveStopRequested = moveStopRequested,
+                                onStopMove = vm::requestMoveStop,
                                 aliases = aliases,
                                 animateEntrance = !homeEntrancePlayed,
                                 entranceReady = launchPresentation == LaunchPresentation.READY,
@@ -1110,6 +1116,8 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     receipt.status == "running" || (matchesTarget && (!successful || successMessage != null))
                                 },
                                 onDismissBatchReceipt = vm::dismissBatchReceipt,
+                                canStopMove = canStopMove, moveStopRequested = moveStopRequested,
+                                onStopMove = vm::requestMoveStop,
                                 initialScroll = reviewScroll,
                                 initialScrollOffset = reviewScrollOffset,
                                 onToggleMode = {

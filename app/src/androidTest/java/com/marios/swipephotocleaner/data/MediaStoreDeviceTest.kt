@@ -4773,6 +4773,44 @@ class MediaStoreDeviceTest {
         assertEquals(destination, metadata(valid).path)
         assertEquals(origin, metadata(changed).path)
         assertEquals(altered, metadata(changed).name)
+
+        // Real app-controlled moves: stop only before another row begins,
+        // never by cancelling a coroutine or guessing the provider outcome.
+        val firstStop = create("m06_stop_first_${System.nanoTime()}.jpg")
+        val secondStop = create("m06_stop_next_${System.nanoTime()}.jpg")
+        val firstEntry = decision(firstStop)
+        val secondEntry = decision(secondStop)
+        val firstBytes = bytes(firstStop)
+        val secondBytes = bytes(secondStop)
+        val secondMetadata = metadata(secondStop)
+        db.dao().savePending(firstEntry)
+        db.dao().savePending(secondEntry)
+        var stop = false
+        var checks = 0
+        val stopped = MediaOperations(context, db.dao()).executeAfterConsent(
+            listOf(firstEntry, secondEntry), false, stopBeforeNextMove = { stop }) { checked, verified ->
+            checks++
+            assertEquals(1, checked)
+            assertEquals(1, verified)
+            assertNull(db.dao().pendingFor(firstStop.toString()))
+            stop = true
+        }
+        assertTrue(stopped.stopped)
+        assertEquals(1, stopped.completed)
+        assertEquals(2, stopped.total)
+        assertEquals(1, checks)
+        assertEquals(destination, metadata(firstStop).path)
+        assertArrayEquals(firstBytes, bytes(firstStop))
+        assertEquals(secondEntry, db.dao().pendingFor(secondStop.toString()))
+        assertEquals(secondMetadata, metadata(secondStop))
+        assertArrayEquals(secondBytes, bytes(secondStop))
+        val beforeFirst = MediaOperations(context, db.dao()).executeAfterConsent(
+            listOf(secondEntry), false, stopBeforeNextMove = { true }) { _, _ -> fail("Stopped row was entered") }
+        assertTrue(beforeFirst.stopped)
+        assertEquals(0, beforeFirst.completed)
+        assertEquals(secondEntry, db.dao().pendingFor(secondStop.toString()))
+        assertEquals(secondMetadata, metadata(secondStop))
+        assertArrayEquals(secondBytes, bytes(secondStop))
         println("M06_PARTIAL_REAL_PROVIDER verified")
     }
 
