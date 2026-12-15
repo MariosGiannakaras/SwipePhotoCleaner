@@ -8,6 +8,17 @@ VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-135 — Fresh audit: main screens and production Kotlin closure
+
+Read Screens.kt in full (2741 lines, six non-overlapping ranges), exact tested source `eb646cc531496dcb728cecdc760c514c3f5aa931`. This closes the remaining production Kotlin UI owner review after D24-127 through D24-134.
+
+- Home: pair setup and reorder remain configuration-only, separate Keep/Trash and pending queue actions, exact live pending counts/cover revisions, archived unresolved records visible, orphaned destination queues remain accessible. Responsive row-to-column layout and accessible reordering.
+- Editor/settings: normalized destinations, same-path rejection, nested overlap warning, unsaved draft discard confirmation, saved pair deletion explicitly preserves pending records; swipe exclusions are scoped, permission-management disclosure and backup/history do not imply file changes. Version shown from installed package metadata.
+- Sort: separate mode/scope/group cursor keys, unavailable saved progress prevents first actionable item; access and catalog readiness gates. Exact decision identity, pending/processed/kept/deferred sets and history reconciliation; burst membership recognized before filtering. Accepted local gesture delegates atomic decision+cursor to VM, optimistically hides only exact selected members and restores on failure. Vertical browse/skip changes cursor, not decisions. Local Undo and revisits distinct from physical recovery; stale history request fenced by route/scope. Filter, scope and group actions cannot widen authoritative source. Repair callback remains injected, gate checked before preview and apply. Preview is exact current record; lifecycle and access handled by reviewed owners.
+- Review: active matching receipt replaces mutable grid, aggregate checked versus verified, unresolved entries/archives distinct from completed work. Selection uses eligible visible membership, frozen exact rows for confirmation, rejects stale selection/mixed queue/locked/unavailable execution; unavailable removal and archive are local-only. Move/Trash execution still delegates to root consent and VM verification; physical repair lock disables execution. Filter edit is draft until Apply; lazy error/detail lists. No reported file deletion based merely on UI state.
+
+Source review has not produced a confirmed new actionable defect. Accessibility beyond existing captures, extreme gallery scale and real native-provider latency remain unmeasured; no new runtime claim. Next: reconcile exact source inventory, fixture/tests and workflow/build/release gates, and complete chained adversarial matrix and M09/M10. No source modification, new CI or signed APK.
+
 ## D24-134 — Fresh audit: similarity orchestration and photo widgets
 
 Read all 729 lines of SimilaritySheet.kt and all 1304 lines of PhotoWidgets.kt at exact #258 source `eb646cc531496dcb728cecdc760c514c3f5aa931`.
