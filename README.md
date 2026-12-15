@@ -86,7 +86,7 @@ Use only synthetic disposable media for tests. Follow [AGENTS.md](AGENTS.md) for
 | [AUDIT.md](AUDIT.md) | Audit evidence and release gate |
 | [AGENTS.md](AGENTS.md) | Engineering, validation and delivery instructions |
 
-The current verified signed release is [v0.1.17](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.17) (versionCode 18). It passed integrated Android 17 emulator tests, visual review, independent audit and actual in-place signed v0.1.16 upgrade. The release was independently confirmed published after the workflow's transient post-publication readback failure. v0.1.18 (versionCode 19) remains a source candidate; no new signed APK is available. See STATUS.md for evidence and remaining device-specific limitations.
+The current verified signed release is [v0.1.20](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.20) (versionCode 21), published on December 15, 2026. It passed integrated Android 17 emulator checks, visual review, independent audit and an actual in-place signed upgrade from v0.1.19. See [STATUS.md](STATUS.md) for evidence and remaining device-specific limitations. Date Repair provides a read-only scan and simulated preview; physical Date Repair and external Gallery Burst Ungroup are not enabled in this release. Real Samsung hardware behavior has not been verified.
 
 ## Signed releases (maintainer)
 
