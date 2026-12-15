@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-187 final local preflight
+
+**D24-187 final local preflight.** Python 3 actual standalone `python /tmp/spc-d24-187/host_check.py`: 3 unittest methods PASS (slow fresh observations 2.8s accepted/3.3s refused; fast observations retain .65s cadence; diagnostic filter and 40-line/500-character bounds). Exact implementation excerpts and two repository test excerpts matched connector FNV1a d29d206a/7757db9a/8f6a56a1/61e34eee respectively. This is isolated execution, not the complete host suite. Original 100644 script modes restored; exact diff includes only stale-feedback implementation/native regression, two host correction/test pairs, status and audit. Full Android/Room/lint/native and recapture remain indispensable, no local SDK/ADB/checkout. Extra 429 and underlying system-inset drift remain unresolved; preserve exact failure guards. No product motion or viewport layout mutation. One deliberate consolidated exact-source rerun is warranted for the changed source after these batched corrections; do not retry an unchanged old SHA or claim acceptance before successful runtime and independent visual review. M07–M12 pending; no APK or user action.
+
 ## D24-187 preflight supplement
 
 Eight actual isolated Kotlin/StateFlow feedback cases pass on exact excerpts; full Android and native test NOT_RUN. The fourth new source-coherent Home tree in #266 completed at 22:36:04.825, after the 25s budget. Scheduling now avoids redundant sleep after slow observations without reducing the four-tree count, increasing the deadline or changing any physical timing/pixel requirement. Standard viewport mismatch retains exact comparator; add bounded guest witness on failure, no environment normalization. No dependency pins or retry relaxation. New host tests pending.
