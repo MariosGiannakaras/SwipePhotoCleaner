@@ -59,3 +59,5 @@ For other stacks reuse existing commands, e.g. frozen package install + all Type
 ## CI efficiency guard (D24-177)
 
 Use disjoint independent viewport profiles (24 cases each, total 48 matched/96 final captures) with each baseline/candidate pair captured on the same disposable emulator. Never reuse baseline pixels across runs without an explicitly verified matching fixture/environment contract. Run common synthetic host suites once per exact integrated/targeted source; actual display qualification, runtime and stage evidence remain per lane. Do not build unused instrumentation on viewport lanes. Measure elapsed and aggregate runner minutes before further optimization; preserve all acceptance tests and avoid unnecessary repeat CI.
+
+Use the measured first-failure and stage durations to decide whether parallelism saves elapsed time or merely spends more runner minutes. Scope native decoder provisioning and identical repair host regressions to their actual consumers; retain all per-device checks. Reuse an already fresh, exact UI observation only before an input, not after a tap, scroll, permission or lifecycle transition.

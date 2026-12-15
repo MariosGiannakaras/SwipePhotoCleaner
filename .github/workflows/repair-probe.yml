@@ -38,10 +38,12 @@ jobs:
           # Only the primary lane provisions the JVM SDK; retain its Gradle
           # dependency cache on the deliberately advanced validation branch.
           cache-read-only: true
+      - name: Validate repair runner shell syntax
+        run: bash -n tools/run-d24-repair-probe.sh
       - name: Validate shared completed-method identity gate
-        run: |
-          bash -n tools/run-d24-repair-probe.sh
-          python3 tools/test-d24-instrumentation.py
+        # Both supported matrices contain burst-batch exactly once.
+        if: matrix.scope == 'burst-batch'
+        run: python3 tools/test-d24-instrumentation.py
       - name: Validate exact owned Date and Burst trace classification
         if: matrix.scope == 'owned'
         run: |
@@ -52,10 +54,10 @@ jobs:
         if: matrix.scope == 'unqueried-owner-write' || matrix.scope == 'owner-permission'
         run: python3 tools/test-d24-hidden-owner-probe.py
       - name: Validate Date, Burst and interrupted-write host gates
-        if: matrix.scope == 'date-batch' || matrix.scope == 'burst-batch' || matrix.scope == 'reindex-kill'
-        run: |
-          bash -n tools/run-d24-repair-probe.sh
-          python3 tools/test-d24-batch-kill-host.py
+        # The synthetic suite covers every scope regardless of this runner's
+        # scope. Keep all real Date and Burst native probes independent.
+        if: matrix.scope == 'burst-batch'
+        run: python3 tools/test-d24-batch-kill-host.py
       - name: Validate restart and remount recovery host gates
         if: matrix.scope == 'reindex-recovery-restart' || matrix.scope == 'reindex-recovery'
         run: |

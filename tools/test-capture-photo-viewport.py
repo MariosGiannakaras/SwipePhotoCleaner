@@ -45,6 +45,36 @@ class DriverTest(unittest.TestCase):
         dispatcher = Path(__file__).with_name('run-m07-emulator-lane.sh').read_text()
         self.assertIn('--profile "${SPC_VIEWPORT_PROFILE:?', dispatcher)
 
+    def test_home_uses_readiness_hierarchy_then_refreshes_after_scroll(self):
+        def node(tag):
+            return f'<node package="{d.APP}" resource-id="{tag}" enabled="true" clickable="true" bounds="[0,0][100,80]"/>'
+        ready = ET.fromstring('<hierarchy>'+node('homeList')+node('homeKeepTrash')+'</hierarchy>')
+        hidden = ET.fromstring('<hierarchy>'+node('homeList')+'</hierarchy>')
+        predicate = lambda root: d.tagged(root, 'homeKeepTrash')
+        with patch.object(d, 'wait_for', side_effect=lambda check, desc: check(ready)) as wait, \
+             patch.object(d, 'hierarchy') as hierarchy, patch.object(d, 'shell') as shell:
+            self.assertIs(d.find_home_action(predicate, 'Keep / Trash'), ready[1])
+            wait.assert_called_once()
+            hierarchy.assert_not_called()
+            shell.assert_not_called()
+        with patch.object(d, 'wait_for', side_effect=lambda check, desc: check(hidden)), \
+             patch.object(d, 'hierarchy', return_value=(b'', ready)) as hierarchy, patch.object(d, 'shell') as shell:
+            self.assertIs(d.find_home_action(predicate, 'Keep / Trash'), ready[1])
+            hierarchy.assert_called_once()
+            shell.assert_called_once()
+
+    def test_media_filter_does_not_repeat_unchanged_observation(self):
+        node = ET.fromstring('<node text="Photos"/>')
+        with patch.object(d, 'wait_for', return_value=node) as wait, patch.object(d, 'tap') as tap:
+            d.select_type('Photos')
+            wait.assert_called_once()
+            tap.assert_not_called()
+        option = ET.fromstring('<node text="All"/>')
+        with patch.object(d, 'wait_for', side_effect=[node, option, option]) as wait, patch.object(d, 'tap') as tap:
+            d.select_type('All')
+            self.assertEqual(wait.call_count, 3)
+            self.assertEqual([call.args for call in tap.call_args_list], [(node,), (option,)])
+
     def test_bundle_requires_unique_fields(self):
         self.assertEqual(d.bundle('Result: Bundle[{uri=content://media/1, size=1}]'),
                          {'uri': 'content://media/1', 'size': '1'})

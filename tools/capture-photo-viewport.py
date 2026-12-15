@@ -150,9 +150,13 @@ def tap_tag(tag, label=None):
 
 def find_home_action(predicate, description):
     # Home is scrollable and its remembered position can differ between routes.
-    wait_for(lambda root: tagged(root, 'homeList', clickable=False), 'Home list')
-    for direction in ('top', 'top', 'top', 'bottom', 'bottom', 'bottom'):
-        _, root = hierarchy()
+    # Reuse the fresh hierarchy that already established Home readiness.
+    # After an input, always obtain a new hierarchy before deciding again.
+    root = wait_for(lambda root: root if tagged(root, 'homeList', clickable=False) is not None else None,
+                    'Home list')
+    for index, direction in enumerate(('top', 'top', 'top', 'bottom', 'bottom', 'bottom')):
+        if index:
+            _, root = hierarchy()
         found = predicate(root)
         if found is not None:
             return found
@@ -202,9 +206,10 @@ def pair_tag(root):
 
 def select_type(media_type):
     current = wait_for(lambda root: tagged(root, 'sortMediaTypeFilter'), 'media filter')
-    if not any(n.get('text') == media_type for n in current.iter('node')):
-        tap(current)
-        tap(wait_for(lambda root: text_action(root, media_type), 'media type ' + media_type))
+    if any(n.get('text') == media_type for n in current.iter('node')):
+        return  # Already verified on a fresh enabled node; no input to settle.
+    tap(current)
+    tap(wait_for(lambda root: text_action(root, media_type), 'media type ' + media_type))
     wait_for(lambda root: tagged(root, 'sortMediaTypeFilter', media_type), 'applied media type')
 
 
