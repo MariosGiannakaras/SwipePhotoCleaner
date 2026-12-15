@@ -25,7 +25,7 @@ phase() {
 launch_count=0
 await_home() {
   local code="$1" attempt path tree heading
-  # Both v0.1.19 and the candidate mount the same sorting setup heading
+  # Both v0.1.20 and the candidate mount the same sorting setup heading
   # only after the Room state is loaded.
   heading="Folder sorting"
   for attempt in 1 2 3 4 5; do
@@ -63,15 +63,15 @@ stop_legacy() {
   [[ -z "$pids" ]] || fail "Legacy app still running after force-stop"
 }
 
-adb install "$dir/SwipePhotoCleaner-0.1.19.apk"
+adb install "$dir/SwipePhotoCleaner-0.1.20.apk"
 adb install "$dir/instrumentation.apk"
 adb shell pm grant "$app" android.permission.READ_MEDIA_IMAGES
-launch 20
-phase stage "$stage_test" "RELEASE_UPGRADE_STAGE_PASS version=20 schema=15 fixture=committed"
+launch 21
+phase stage "$stage_test" "RELEASE_UPGRADE_STAGE_PASS version=21 schema=18 fixture=committed"
 stop_legacy
 # No uninstall, clear-data, downgrade, debug signature or replacement signing key.
-adb install -r "$dir/SwipePhotoCleaner-0.1.20.apk"
-launch 21
-phase verify "$verify_test" "RELEASE_UPGRADE_VERIFY_PASS version=21 fixture=preserved"
-launch 21
-echo "RELEASE_INSTALL_UPGRADE_PASS actual distributed signed version 20 -> 21; saved pair, queued photo and unchanged synthetic bytes"
+adb install -r "$dir/SwipePhotoCleaner-0.1.21.apk"
+launch 22
+phase verify "$verify_test" "RELEASE_UPGRADE_VERIFY_PASS version=22 fixture=preserved"
+launch 22
+echo "RELEASE_INSTALL_UPGRADE_PASS actual distributed signed version 21 -> 22; saved pair, queued photo and unchanged synthetic bytes"

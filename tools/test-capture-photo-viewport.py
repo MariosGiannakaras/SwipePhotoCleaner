@@ -127,9 +127,9 @@ class DriverTest(unittest.TestCase):
             wait.assert_called_once()
 
     def test_package_identity_fails_on_ambiguity(self):
-        with patch.object(d, 'shell', return_value='versionCode=20 minSdk=30\nversionName=0.1.19'):
-            self.assertEqual(d.package_version(), (20, '0.1.19'))
-        with patch.object(d, 'shell', return_value='versionCode=20\nversionCode=21\nversionName=0.1.19'):
+        with patch.object(d, 'shell', return_value='versionCode=21 minSdk=30\nversionName=0.1.20'):
+            self.assertEqual(d.package_version(), (21, '0.1.20'))
+        with patch.object(d, 'shell', return_value='versionCode=21\nversionCode=22\nversionName=0.1.20'):
             with self.assertRaises(RuntimeError):
                 d.package_version()
 

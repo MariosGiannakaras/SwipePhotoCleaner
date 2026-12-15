@@ -78,7 +78,7 @@ elif [[ "$lane" == motion ]]; then
     fi
 elif [[ "$lane" == viewport ]]; then
     printf '%s\n' 'viewport:START' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
-    python3 tools/capture-photo-viewport.py "$RUNNER_TEMP/spc-viewport-baseline/SwipePhotoCleaner-0.1.19.apk" \
+    python3 tools/capture-photo-viewport.py "$RUNNER_TEMP/spc-viewport-baseline/SwipePhotoCleaner-0.1.20.apk" \
         app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/spc-viewport-captures"
     printf '%s\n' 'viewport:PASS' >> "$RUNNER_TEMP/spc-emulator-stages.txt"
 else
