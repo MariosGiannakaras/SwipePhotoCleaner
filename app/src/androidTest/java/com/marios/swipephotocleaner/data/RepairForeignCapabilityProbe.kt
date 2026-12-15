@@ -1000,6 +1000,8 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertNull(vm.dateRepairSession.approval())
             }
             unchanged()
+            val deniedFeedback = "Date repair stopped. Verified 0 of 2; unresolved 0, not started 2."
+            awaitRepairFeedback(scenario, deniedFeedback, present = true)
             captureRepairScreen(device, "date-denied")
             uiTap(device, "dateRepairReturnToScan", "Back to scan")
             selectAndReview()
@@ -1016,6 +1018,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             }
             assertTrue(selected.all(::granted))
             assertTrue(peers.none(::granted))
+            awaitRepairFeedback(scenario, deniedFeedback, present = false)
             captureRepairScreen(device, "date-verified")
 
             // A successful repair consumes the old approval, not merely its
@@ -1231,6 +1234,8 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     assertNull(outcome.items.single().result)
                 }
                 unchanged()
+                val deniedFeedback = "Burst ungroup stopped. Verified 0 of 1; unresolved 0, not started 1."
+                awaitRepairFeedback(scenario, deniedFeedback, present = true)
                 captureRepairScreen(device, "burst-denied")
                 uiTap(device, "burstUngroupDone", "Done")
                 openReview()
@@ -1247,6 +1252,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 }
                 assertTrue(granted(selected.uri))
                 assertTrue((uris - selected.uri).none(::granted))
+                awaitRepairFeedback(scenario, deniedFeedback, present = false)
                 captureRepairScreen(device, "burst-verified")
 
                 // Re-enter the actual Sort similarity workflow on a fresh
@@ -1349,6 +1355,16 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
 
     /** Actual full-window pixels for the disposable foreign-fixture probe only.
      * Keep the original in shell storage; never publish an APK or private media. */
+    /** Confirm the old batch failure really existed, then require its retirement
+     * after the subsequent verified batch. Observe the actual retained VM, not
+     * a modal accessibility tree that can hide the global feedback region. */
+    private suspend fun awaitRepairFeedback(scenario: ActivityScenario<MainActivity>,
+        expected: String, present: Boolean) {
+        lateinit var vm: OrganizerViewModel
+        scenario.onActivity { vm = ViewModelProvider(it)[OrganizerViewModel::class.java] }
+        withTimeout(10_000) { vm.message.first { (it == expected) == present } }
+    }
+
     private fun captureRepairScreen(device: UiDevice, label: String) {
         device.waitForIdle()
         captureRepairScreenFile(label) { command -> device.executeShellCommand(command) }

@@ -317,6 +317,9 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     private val _successMessage = MutableStateFlow<String?>(null)
     val successMessage = _successMessage.asStateFlow()
     private var successTimeout: Job? = null
+    // Only the last batch-owned failure may be retired by a newer successful
+    // batch. Independent UI/recovery errors must not be cleared by success.
+    private var batchFailureMessage: String? = null
 
     private fun reportSuccess(message: String) {
         successTimeout?.cancel()
@@ -349,8 +352,15 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             MediaBatchRuntime.result.filterNotNull().collect { result ->
                 if (result.id == initialResultId) return@collect
-                if (result.success) reportSuccess(result.message)
-                else { clearSuccess(); report(result.message) }
+                if (result.success) {
+                    batchFailureMessage?.let { _message.compareAndSet(it, null) }
+                    batchFailureMessage = null
+                    reportSuccess(result.message)
+                } else {
+                    clearSuccess()
+                    report(result.message)
+                    batchFailureMessage = result.message
+                }
                 if (activePermissionRevision > 0) {
                     invalidatePhotos(activePermissionRevision)
                     refreshPhotos()
@@ -1589,6 +1599,12 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun report(message: String) { _message.value = message }
-    fun clearMessage() { _message.value = null }
+    fun report(message: String) {
+        batchFailureMessage = null
+        _message.value = message
+    }
+    fun clearMessage() {
+        batchFailureMessage = null
+        _message.value = null
+    }
 }
