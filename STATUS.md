@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-15 D24 checkpoint 136 — supported-scope independent audit PASS; 10/12, Phase 4/4 (M11 pending).** AUDIT.md D24-136 records complete fresh production Kotlin/resource owner coverage, cross-owner chained matrix, exact #258 test/visual reconciliation and release preflight. No new confirmed actionable defect or application change. All 7 audit directives set for exact tested source eb646cc531496dcb728cecdc760c514c3f5aa931. Physical Date Repair/Burst Ungroup remain disabled for production; open feature acceptance is outside supported release. Next: deliberate nonforce ci-release advance to this exact main, actual audit gate/signing/API37 install-launch and v0.1.19→v0.1.20 in-place upgrade, publication and verified readback. No signed APK yet. No user action required. Do not advance main until the release workflow's exact-current-main gate has passed.
+
 **ACTIVE — 2026-12-15 D24 checkpoint 135 — production Kotlin review complete; 8/12, M09 in progress.** Full Screens.kt (2741 lines) review in AUDIT.md D24-135, including Home/Editor/Settings/Sort/Review and local vs physical action boundaries. 52 Kotlin files freshly reviewed since D24-130; no confirmed new actionable defect. Remaining M09/M10: exact inventory and fixture/test/tooling/release evidence reconciliation, final chained matrix and gate. No source changes, tests, APK or CI dispatch. No user action required.
 
 **ACTIVE — 2026-12-15 D24 checkpoint 134 — similarity orchestration and photo widgets; 8/12, M09 in progress.** Full review of SimilaritySheet.kt (729 lines) and PhotoWidgets.kt (1304 lines) recorded in AUDIT.md D24-134; 51 files reviewed since D24-130. No confirmed new actionable defect. Screens.kt remains, then test/tooling/release evidence reconciliation. No source changes, tests, APK or CI dispatch. No user action required.
@@ -1729,14 +1731,16 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
 | M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
 | M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
 | M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+D24-136: Phase 3 PASS for supported scope; M11 then M12 remain. Verify ci-release ref and actual release-run status before any additional dispatch or main change. Do not duplicate an existing run. See current snapshot and AUDIT.md D24-136.
 
 - **Current checkpoint (D23):** Independent post-#255 whole-app re-audit and M10 reconciliation PASS (D23-46), 10/12, Phase 4/4. M11 first unfinished: deliberate audited main release advance, actual signing/install/upgrade/publication evidence. No APK claimed until verified.
 
