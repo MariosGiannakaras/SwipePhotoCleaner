@@ -5881,10 +5881,14 @@ class MediaStoreDeviceTest {
                     assertTrue("Exact cursor and swipe-ready card must agree after jump", ready)
                 }
                 openLocalDecisions()
+                awaitNativeAction(device, "sortBrowseAlbum", "Browse album", enabled = true, stableForMs = 200L)
+                captureVisualEvidence("sort-position-options")
                 jumpAction("sortBrowseAlbum", "Browse album")
                 assertNotNull(device.wait(Until.findObject(By.res("sortBrowseGrid")), 12_000))
                 assertFalse(device.hasObject(By.res("sortBrowseTile:$nested")))
                 assertFalse(device.hasObject(By.res("sortBrowseTile:$other")))
+                awaitNativeAction(device, "sortBrowseTile:$old", "scope_old_$token.jpg", enabled = true, stableForMs = 200L)
+                captureVisualEvidence("sort-browse-album")
                 jumpAction("sortBrowseTile:$old", "scope_old_$token.jpg")
                 awaitJump(old)
                 openLocalDecisions()
@@ -5915,6 +5919,7 @@ class MediaStoreDeviceTest {
                 val lateMetadata = metadata(late)
                 try {
                     awaitJump(late)
+                    captureVisualEvidence("sort-live-new-card")
                     val (rx, ry) = awaitNativeAction(device, "sortPending", "Pending folders (0)",
                         enabled = true, stableForMs = 300L)
                     assertTrue(device.click(rx, ry))

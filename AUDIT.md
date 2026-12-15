@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-157 — stopped result precision and new visual inventory
+
+A stopped move may have failed verification before its safe boundary. Previously terminal text showed successful and not-started counts but omitted checked-not-verified; shared bounded display helper now reports all three independently, without changing any receipt or retry eligibility. Native Compose presentation regression extends existing method (synthetic receipt/callback, not physical stop), checks no trash Stop, exact move ID, disabled requested action, retained rows and terminal copy. Add mandatory Sort position-menu, thumbnail grid, live new card, requested move Stop and stopped receipt screenshots to existing first-lane test owners. Static connector assertions verified 162 unique IDs (94 first + 68 extra), all previous 157 retained, all new labels have capture sites; test inventory unchanged. Actual capture/Android execution NOT_RUN. Do not waive old evidence or physical acceptance.
+
 ## D24-156 — compact non-dropdown options
 
 Shared compact text action explicitly retains 48dp minimum, reduced internal padding and semantic text. Calendar/folder/category scope selectors and scan selection/clear/retry/rescan controls now use meaningful icons in Date Repair, Compare, Duplicates and source-album sheet; existing labels/test tags/actions unchanged. Avoid adding icons to the already constrained fitted-photo controls simply for consistency. Source edits only; actual wrapping, accessibility and screenshot geometry NOT_RUN. No new top-level route or file operation.

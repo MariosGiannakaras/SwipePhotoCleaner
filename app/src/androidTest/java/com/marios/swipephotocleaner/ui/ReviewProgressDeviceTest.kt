@@ -43,6 +43,8 @@ class ReviewProgressDeviceTest {
         val reviewPath = mutableStateOf<String?>(null)
         val reviewTrash = mutableStateOf(true)
         var filterApplies = 0
+        val stopRequested = mutableStateOf(false)
+        val stopCalls = mutableListOf<String>()
         compose.setContent {
             MaterialTheme {
                 ReviewScreen(path = reviewPath.value, isTrash = reviewTrash.value, pending = pending.value,
@@ -55,7 +57,10 @@ class ReviewProgressDeviceTest {
                     batchReceipt = receipt.value, canExecute = { !reviewTrash.value }, filter = filter.value,
                     runningReceiptMatchesQueue = reviewReceiptMatchesQueue(receipt.value.isTrash, null,
                         reviewTrash.value, reviewPath.value, filter.value.target, filter.value.destination),
-                    onFilter = { filter.value = it; filterApplies++ })
+                    onFilter = { filter.value = it; filterApplies++ },
+                    canStopMove = receipt.value.status == "running" && !receipt.value.isTrash,
+                    moveStopRequested = stopRequested.value,
+                    onStopMove = { id -> stopCalls += id; stopRequested.value = true })
             }
         }
         compose.onNodeWithTag("reviewBatchProgress").assertExists()
@@ -71,6 +76,8 @@ class ReviewProgressDeviceTest {
             assertEquals(bounds, compose.onNodeWithTag("reviewBatchProgress").fetchSemanticsNode().boundsInRoot)
         }
         assertRunning(1143, 1143)
+        compose.onNodeWithTag("reviewMoveStop").assertDoesNotExist()
+        compose.onNodeWithText("Android's approved trash request cannot be recalled here. Verification continues.").assertExists()
         compose.runOnIdle {
             pending.value = (1..142).map { row(it, if (it == 1) "in_flight" else "pending") }
             selected.value = pending.value.map { it.photoUri }.toSet()
@@ -163,6 +170,42 @@ class ReviewProgressDeviceTest {
         compose.runOnIdle {
             assertEquals(1488, pending.value.size)
             assertEquals(0, calls)
+            assertEquals(emptyList<String>(), stopCalls)
+            reviewTrash.value = false
+            reviewPath.value = null
+            pending.value = (1..3).map { id ->
+                row(id, if (id == 1) "failed" else "pending",
+                    if (id == 1) "Move not verified" else null)
+                    .copy(target = "folder", destinationPath = "Pictures/Other/")
+            }
+            selected.value = emptySet()
+            receipt.value = BatchReceipt(batchId = "synthetic-stop", isTrash = false,
+                total = 4, processed = 2, verified = 1)
         }
+        // Synthetic presentation/callback evidence, not physical-provider Stop.
+        compose.onNodeWithTag("reviewMoveStop").performScrollTo().assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("synthetic-stop"), stopCalls)
+            assertEquals(3, pending.value.size)
+        }
+        compose.onNodeWithTag("reviewMoveStop").assertIsNotEnabled()
+        compose.onNodeWithText("Stopping after current item…").assertExists()
+        compose.waitForIdle()
+        device.executeShellCommand("screencap -p $dir/review-move-stopping.png")
+        compose.runOnIdle {
+            receipt.value = receipt.value.copy(status = "stopped")
+            stopRequested.value = false
+        }
+        compose.onNodeWithTag("reviewMoveStop").assertDoesNotExist()
+        compose.onNodeWithTag("reviewGrid").assertExists()
+        compose.onNodeWithText("Last move stopped").assertExists()
+        compose.onNodeWithText("1 of 4 verified · 1 checked, not verified · 2 not started").assertExists()
+        compose.runOnIdle {
+            assertEquals(3, pending.value.size)
+            assertEquals(listOf("synthetic-stop"), stopCalls)
+            assertEquals(0, calls)
+        }
+        compose.waitForIdle()
+        device.executeShellCommand("screencap -p $dir/review-move-stopped.png")
     }
 }

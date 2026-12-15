@@ -17,6 +17,7 @@ import com.marios.swipephotocleaner.R
 import com.marios.swipephotocleaner.core.ConsentBatch
 import com.marios.swipephotocleaner.core.ConsentRow
 import com.marios.swipephotocleaner.core.trashNotificationPresentation
+import com.marios.swipephotocleaner.core.stoppedMoveSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -77,7 +78,7 @@ class MediaBatchService : Service() {
         val finalSummary = "$verified of ${receipt.total} verified · ${receipt.total - verified} need review"
         val text = trashPresentation?.text ?: when {
             ongoing -> summary
-            receipt.status == "stopped" -> "$verified of ${receipt.total} verified · ${receipt.total - checked} not started"
+            receipt.status == "stopped" -> stoppedMoveSummary(receipt.total, receipt.processed, receipt.verified)
             else -> finalSummary
         }
         val open = PendingIntent.getActivity(this, 0,

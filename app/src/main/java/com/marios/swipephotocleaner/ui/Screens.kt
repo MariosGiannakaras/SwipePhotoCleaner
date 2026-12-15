@@ -39,6 +39,7 @@ import com.marios.swipephotocleaner.core.calendarRange
 import com.marios.swipephotocleaner.core.dateFilterLabel
 import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.core.SortWorkProgress
+import com.marios.swipephotocleaner.core.stoppedMoveSummary
 import com.marios.swipephotocleaner.core.baseSortMode
 import com.marios.swipephotocleaner.core.historicalOutsideScope
 import com.marios.swipephotocleaner.core.matchesHistoryScope
@@ -2828,7 +2829,7 @@ private fun BatchStatusStrip(receipt: BatchReceipt?, onDismiss: (String) -> Unit
             Text(when (receipt.status) {
                 "interrupted" -> "Last recorded: ${receipt.verified} of ${receipt.total} verified. Review remaining photos before retrying."
                 "completed" -> "${receipt.verified} of ${receipt.total} selected verified · ${receipt.total - receipt.verified} in this batch need review"
-                "stopped" -> "${receipt.verified} of ${receipt.total} verified · ${receipt.total - receipt.processed} not started"
+                "stopped" -> stoppedMoveSummary(receipt.total, receipt.processed, receipt.verified)
                 else -> "${receipt.processed}/${receipt.total} checked · ${receipt.verified} verified"
             }, style = MaterialTheme.typography.bodySmall)
             if (receipt.status == "running" && receipt.total > 0) LinearProgressIndicator(

@@ -26,6 +26,8 @@ DIRECTORY = "/data/local/tmp/SwipePhotoCleanerM07"
 SCREEN_IDS = (
     "review-batch-progress",
     "review-other-batch-progress",
+    "review-move-stopping",
+    "review-move-stopped",
     "pair-remove-confirmation",
     "pair-remove-orphan-home",
     "appearance-settings-light",
@@ -95,6 +97,9 @@ SCREEN_IDS = (
     "sort-photo",
     "sort-undo",
     "sort-source-albums",
+    "sort-position-options",
+    "sort-browse-album",
+    "sort-live-new-card",
     "sort-time-filter",
     "date-month-picker",
     "date-range-picker",
@@ -185,7 +190,8 @@ SCREEN_IDS = (
 # Current UI changes affect Home, Sort, Preview and Pair editor. Preserve
 # higher-resolution evidence for these plus the key Review entry states.
 FOCUSED = {
-    "review-other-batch-progress",
+    "review-other-batch-progress", "review-move-stopping", "review-move-stopped",
+    "sort-position-options", "sort-browse-album", "sort-live-new-card",
     "configuration-import-review", "review-confirmation-blocked",
     "date-repair-scope-light",
     "date-repair-before-light",

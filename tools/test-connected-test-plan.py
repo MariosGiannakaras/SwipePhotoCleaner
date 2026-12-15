@@ -66,7 +66,9 @@ class ConnectedPlanTest(unittest.TestCase):
     def test_screen_partition(self):
         a, b, c = (set(screen_shard(self.screens, lane)) for lane in LANES)
         self.assertFalse(c)
-        self.assertEqual(len(a), 89)
+        self.assertEqual(len(a), 94)
+        self.assertTrue({"sort-position-options", "sort-browse-album", "sort-live-new-card",
+                         "review-move-stopping", "review-move-stopped"} <= a)
         self.assertTrue({"configuration-import-review", "review-confirmation-blocked"} <= a)
         self.assertEqual(len(b), 68)
         self.assertTrue({"date-repair-scope-light", "date-repair-before-light", "date-repair-after-light", "date-repair-review-light", "date-repair-after-dark"} <= b)
