@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
 
+## D25-199 — compact visual evidence and preflight
+
+Empty default Date results remain inside the tagged list; two new mandatory captures exercise the actual shared source picker and rescan controls. Strict inventory expands to 174 (104+70), no new test methods. Source consistency only; local Android toolchain and complete checkout unavailable. Exact core harness evidence remains separate from all pending integrated gates. No release authorization.
+
 ## D25-198 — next version and immutable baseline preparation
 
 Actual v0.1.21 release asset API reports SHA-256 55436716e655e311710bc22e9db72c94817c852f807ec7825fa9ca247e39c859, 124229076 bytes; previous signed upgrade run succeeded. v0.1.22/code23 pins synchronized across app, build/release manifest gates, signing, actual baseline download, viewport version checks, host mocks and native signed upgrade markers. Baseline code22 already requires normal owner metadata permission; mock both baseline/candidate and retain fail-closed missing permission checks. Authoritative schema19 unchanged; separate cache schema3→4 upgrade stages a synthetic prior fingerprint through actual signed in-place upgrade, verifies cache migration and preservation alongside existing exact organizer state and bytes. No fabricated migration or release result. Host/mock/Android/visual checks pending.

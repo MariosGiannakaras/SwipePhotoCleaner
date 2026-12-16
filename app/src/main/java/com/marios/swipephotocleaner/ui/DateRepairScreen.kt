@@ -432,11 +432,12 @@ internal fun DateRepairScreen(
                 }
                 if (session.after && selected.any { it in manualDays })
                     Text("Day-only drafts appear after known times on that day.", style = MaterialTheme.typography.labelSmall)
-                if (rows.isEmpty() && category == DateRows.ATTENTION)
-                    Text("No date discrepancies flagged. Unverified dates and all media remain available in the results filter.",
-                        style = MaterialTheme.typography.bodySmall)
                 LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("dateRepairResults"),
                     state = resultsListState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (rows.isEmpty() && category == DateRows.ATTENTION) item {
+                        Text("No date discrepancies flagged. Unverified dates and all media remain available in the results filter.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                     items(rows, key = { it.photo.uri.toString() }) { row ->
                         val current = row.photo in currentSet && isCurrent(row.photo) && row.status != DateMetadataStatus.STALE
                         DateRepairResultRow(row, row.photo in selected, current, zone, manualDays[row.photo],

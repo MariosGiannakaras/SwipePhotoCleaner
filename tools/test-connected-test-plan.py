@@ -82,7 +82,7 @@ class ConnectedPlanTest(unittest.TestCase):
         self.assertTrue({"sort-position-options", "sort-browse-album", "sort-live-new-card",
                          "review-move-stopping", "review-move-stopped"} <= a)
         self.assertTrue({"configuration-import-review", "review-confirmation-blocked"} <= a)
-        self.assertEqual(len(b), 68)
+        self.assertEqual(len(b), 70)
         self.assertTrue({"date-repair-scope-light", "date-repair-before-light", "date-repair-after-light", "date-repair-review-light", "date-repair-after-dark"} <= b)
         self.assertIn("sort-svg-preview", b)
         self.assertTrue({"background-trash-progress", "background-trash-result"} <= a)
@@ -92,7 +92,7 @@ class ConnectedPlanTest(unittest.TestCase):
         self.assertTrue({"review-scrolled-return", "sort-classified-empty", "sort-deferred-empty", "preview-correction-context", "preview-correction-neighbor"} <= a)
         self.assertTrue({"home-single", "editor-single", "date-month-picker", "date-range-picker"} <= a)
         self.assertIn("review-expanded-selected", b)
-        self.assertTrue({"sort-burst-card", "similarity-burst-results", "similarity-duplicate-folders", "similarity-duplicate-choice", "similarity-duplicate-files", "similarity-duplicate-priority", "gallery-duplicates-results"} <= b)
+        self.assertTrue({"sort-burst-card", "similarity-burst-results", "similarity-duplicate-folders", "similarity-duplicate-choice", "similarity-duplicate-files", "similarity-duplicate-priority", "gallery-duplicates-results", "gallery-duplicates-rescan-menu", "gallery-duplicates-source-albums"} <= b)
         self.assertIn("similarity-difference-registered", b)
         self.assertTrue({"similarity-compare-a", "similarity-compare-b", "similarity-compare-multiple", "similarity-compare-from-results", "gallery-compare-selection", "gallery-compare-b", "gallery-compare-correction", "gallery-compare-excluded", "gallery-compare-split", "review-filter-editor"} <= b)
         with self.assertRaises(ValueError):

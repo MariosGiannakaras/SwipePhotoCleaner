@@ -589,6 +589,7 @@ class SimilarityDeviceTest {
                 requireNotNull(device.wait(Until.findObject(By.res("galleryDuplicates")), 15_000))
                 requireNotNull(device.wait(Until.findObject(By.res("galleryCompareAlbums")), 15_000)).click()
                 node("Source albums")
+                capture("gallery-duplicates-source-albums")
                 val field = requireNotNull(device.wait(Until.findObject(By.res("sourceAlbumSearch")), 15_000))
                 field.text = source.path.trimEnd('/').substringBeforeLast('/')
                 findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbumNone"), "Clear album selection").click()
@@ -686,6 +687,7 @@ class SimilarityDeviceTest {
                     val exactUri = insertRescanFixture("rescan-exact-${System.nanoTime()}.jpg", original)
                     copiedUri = exactUri
                     tap("duplicateRescan", "Rescan")
+                    capture("gallery-duplicates-rescan-menu")
                     tap("duplicateRescan:reuse", "Rescan")
                     duplicateInventory("2 groups · 5 copies · 3 extra")
                     // Edit a previously cached exact original without changing
