@@ -173,6 +173,29 @@ class SimilarityDeviceTest {
             }, null, null))
             return uri
         }
+        // Publishing synthetic MediaStore rows can trigger asynchronous indexing.
+        // Settle the fixture's exact current catalog revision, not the desired
+        // duplicate result. Never retry a scan or weaken its stale-row checks.
+        suspend fun settledPhotos(): List<GalleryPhoto> = withTimeout(15_000L) {
+            val catalog = MediaCatalog(context)
+            var previous: List<GalleryPhoto>? = null
+            var stableSince = 0L
+            var settled: List<GalleryPhoto>? = null
+            while (settled == null) {
+                val current = catalog.loadPhotos().filter { it.uri in owned }
+                val coherent = current.map { it.uri }.toSet() == owned.keys &&
+                    current.all { catalog.matchesCurrent(it) }
+                val now = SystemClock.elapsedRealtime()
+                if (!coherent || current != previous) {
+                    previous = if (coherent) current else null
+                    stableSince = now
+                } else if (now - stableSince >= 1_500L) {
+                    settled = current
+                }
+                if (settled == null) delay(100)
+            }
+            requireNotNull(settled)
+        }
         try {
             val red = encoded(Color.RED)
             val blue = encoded(Color.BLUE)
@@ -182,7 +205,7 @@ class SimilarityDeviceTest {
             val unique = create("A", "20261208_131415_003.jpg", green)
             val b1 = create("B", "renamed.jpg", red)
             val b2 = create("B", "different-name.jpg", blue)
-            val photos = MediaCatalog(context).loadPhotos().filter { it.uri in owned }
+            val photos = settledPhotos()
             assertEquals(5, photos.size)
             assertEquals(setOf(a1, a2, unique), burstGroups(photos).single().photos.map { it.uri }.toSet())
             val progress = mutableListOf<DuplicateScanProgress>()
@@ -199,7 +222,7 @@ class SimilarityDeviceTest {
             assertTrue(verifying.all { it.stage == DuplicateScanStage.VERIFYING && it.total == 4 && it.done in 0..it.total })
             assertTrue(hashing.zipWithNext().all { (a, b) -> a.done <= b.done })
             assertTrue(verifying.zipWithNext().all { (a, b) -> a.done <= b.done })
-            assertEquals(0, result.skipped)
+            assertEquals("Initial exact scan rejected rows: ${result.verificationFailures}", 0, result.skipped)
             // Real original descriptors, same exact catalog, and isolated
             // reset operations. Never change organizer or other cache rows.
             val warm = scanDuplicateFolders(context, photos) { }
@@ -238,7 +261,7 @@ class SimilarityDeviceTest {
             // case: one same-folder exact set and one cross-folder three-way set.
             val same = create("A", "unique-copy.jpg", green)
             val third = create("C", "red-third.jpg", red)
-            val expandedPhotos = MediaCatalog(context).loadPhotos().filter { it.uri in owned }
+            val expandedPhotos = settledPhotos()
             val expanded = scanDuplicateFolders(context, expandedPhotos) { }
             assertEquals(0, expanded.skipped)
             val sets = exactDuplicateSets(expanded.groups)

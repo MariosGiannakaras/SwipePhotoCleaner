@@ -1165,9 +1165,15 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 findVisibleListNode(device, "homeList", By.res("pairSort:$id"), "D24 Burst UI").click()
+                fun revealBurstAction(tag: String) {
+                    // The exact action is in a bounded LazyColumn; the chip count
+                    // alone does not establish that its card action is visible.
+                    findVisibleListNode(device, "similarityResultsList", By.res(tag), tag)
+                }
                 fun openReview(capture: Boolean = false) {
                     uiTap(device, "sortSimilarPhotos", "Find similar")
                     uiTap(device, "similarityCategory:BURST", "Burst shots (1)")
+                    revealBurstAction("burstUngroupOpen:${group.id}")
                     uiTap(device, "burstUngroupOpen:${group.id}", "Ungroup frames")
                     uiNode(device, "burstUngroupDialog")
                     val choice = findVisibleListNode(device, "burstUngroupList",
@@ -1198,8 +1204,10 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 try {
                     withTimeout(30_000) { burstVm.repairRecoveryPending.first { it == true } }
                     uiNode(device, "burstUngroupRecoveryBlocked")
+                    revealBurstAction("burstUngroupOpen:${group.id}")
                     awaitNativeAction(device, "burstUngroupOpen:${group.id}", "Ungroup frames",
                         enabled = false, stableForMs = 300)
+                    revealBurstAction("similarityCompare:${group.id}")
                     awaitNativeAction(device, "similarityCompare:${group.id}", "Compare A/B",
                         enabled = true, stableForMs = 300)
                     assertFalse(device.hasObject(By.res("burstUngroupConfirm")))
@@ -1220,6 +1228,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 }
                 withTimeout(30_000) { burstVm.repairRecoveryPending.first { it == false } }
                 unchanged()
+                revealBurstAction("burstUngroupOpen:${group.id}")
                 uiTap(device, "burstUngroupOpen:${group.id}", "Ungroup frames")
                 uiNode(device, "burstUngroupDialog")
                 val fresh = findVisibleListNode(device, "burstUngroupList",

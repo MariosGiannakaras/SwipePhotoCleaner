@@ -2,13 +2,23 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 0
+OPEN_BLOCKING_FINDINGS: 3
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
+
+## D25-200 — integrated #268 failure reconciliation and bounded corrections
+
+Exact source `7f9c49e45af56bcf8bcbf9bef76fb70fa919278a`, [integrated #268](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/49767622568), six required jobs passed, three failed. 218/218 JVM and 42/42 primary native methods passed; connected-extra failed 1/31, motion/recovery/large-text viewport/Date batch/restart passed. All release and whole-app evidence gates remain PENDING.
+
+- **D25-200A (high; exact scan completeness):** job 153317958549, SimilarityDeviceTest.kt:202, skipped expected 0 actual 2 after progress verified four matched members. No per-member failure witness; do not assume provider reindex or descriptor instability. Existing same-size late-edit/whole-bucket refusal remains mandatory. Add bounded reason counts for provider-before/after, descriptor, digest, unreadable/unstable and exception paths without logging media identity, and settle exact synthetic provider rows over the same bounded quiet interval as the existing Date fixture before starting a single scan. Preserve identical production rejection predicate, no scan retry. Unverified until native run.
+- **D25-200B (high; real Burst UI acceptance):** job 153317958478, exact action tag not found in active tree after category selection; actual provider subset/all/denial/Stop traces existed but full UI test failed. The action is inside similarityResultsList LazyColumn. Reuse existing bounded scrolling helper to reveal exact tag for normal and recovery states before strict native action checks; do not infer product correctness from this or replace real selection/consent/readback. Unverified whether offscreen or another failure caused missing tag.
+- **D25-200C (medium; viewport comparability):** job 153317957950, first light baseline status bar 74px, candidate 136px; both image pixels 1732422 and stage 1080x1689. All 12 baseline light cases 74px; all 12 dark 136px; candidate witness cutout/status 136px. No product viewport loss demonstrated, nor a matched run. Explicit identical profile night→light guest configuration preparation before both APK matrices with initial actual guest inset witnesses. Preserve strict exact inset equality, case inventory and actual image-area checks; no retry or normalization. Root cause and correction remain unverified.
+
+Local full checkout/Android toolchain unavailable. No new test execution, no release, no CI dispatch. Review source contracts and all three failure families together before the next deliberate integrated run.
 
 ## D25-199 — compact visual evidence and preflight
 

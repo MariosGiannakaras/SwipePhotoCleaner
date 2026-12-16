@@ -358,7 +358,16 @@ def record_version(apk, version, fixtures, output, profile, baseline_records=Non
     require(package_version() == (version, '0.1.' + str(version-1)), 'Wrong installed release')
     for permission in ('READ_MEDIA_IMAGES', 'READ_MEDIA_VIDEO', 'ACCESS_MEDIA_LOCATION', 'POST_NOTIFICATIONS'):
         shell('pm', 'grant', APP, 'android.permission.' + permission)
-    configure(420, '1.0', False)
+    # #268: baseline light profile initially observed 74px status bar;
+    # after its actual night transition it observed 136px, as did the
+    # candidate light profile. Give both APKs the same explicit guest
+    # configuration transition before recording either matrix. The exact
+    # inset equality, real pixel measurement and full inventory still gate.
+    density, font = PROFILES[profile]
+    configure(density, font, True)
+    configure(density, font, False)
+    print('D23_VIEWPORT_INITIAL_INSET_WITNESS version=' + str(version) + ' ' +
+          json.dumps(inset_diagnostics(shell('dumpsys', 'window', 'displays'))), flush=True)
     pair = prepare_pair()
     last_config = None
     records = {}

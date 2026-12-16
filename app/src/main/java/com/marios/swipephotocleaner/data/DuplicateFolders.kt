@@ -156,7 +156,9 @@ fun duplicateFolderPairs(groups: List<SimilarityGroup>, anchor: DuplicateAlbum? 
  * decoding or the AI model. Unreadable/changed media are not published. */
 data class DuplicateFolderScan(val groups: List<SimilarityGroup>, val skipped: Int,
     val reused: Int = 0, val cacheUnavailable: Boolean = false,
-    val scopeCount: Int? = null, val candidateCount: Int? = null)
+    val scopeCount: Int? = null, val candidateCount: Int? = null,
+    // Bounded, non-identifying reason counts for exact-set verification.
+    internal val verificationFailures: Map<String, Int> = emptyMap())
 
 enum class DuplicateScanStage { WAITING, HASHING, VERIFYING }
 data class DuplicateScanProgress(val stage: DuplicateScanStage, val done: Int, val total: Int)
@@ -224,26 +226,36 @@ private suspend fun scanDuplicateFoldersSerial(context: android.content.Context,
         val matchedBuckets = byHash.values.filter { it.size > 1 }
         val verifyTotal = matchedBuckets.sumOf { it.size }
         var verifiedChecks = 0
+        val verificationFailures = linkedMapOf<String, Int>()
         progress(DuplicateScanProgress(DuplicateScanStage.VERIFYING, 0, verifyTotal))
         for (bucket in matchedBuckets) {
             var valid = true
             for (photo in bucket) {
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                val current = try {
+                val failure = try {
                     val observed = observedDigests.getValue(photo.uri)
                     // Re-open the actual original before publication. A stable
                     // descriptor can reuse this attempt's digest; a changed or
                     // opaque descriptor cannot silently publish stale evidence.
-                    catalog.matchesCurrent(photo) &&
-                        readOriginalDigest(context.contentResolver, photo, buffer) { key ->
+                    if (!catalog.matchesCurrent(photo)) "provider-before"
+                    else {
+                        val actual = readOriginalDigest(context.contentResolver, photo, buffer) { key ->
                             observed.sha256.takeIf { key == observed.key }
-                        }?.let { actual ->
-                            actual.sha256 == observed.sha256 &&
-                                (observed.key == null || actual.key == observed.key)
-                        } == true && catalog.matchesCurrent(photo)
+                        }
+                        when {
+                            actual == null -> "original-unreadable-or-unstable"
+                            actual.sha256 != observed.sha256 -> "digest-changed"
+                            observed.key != null && actual.key != observed.key -> "descriptor-changed"
+                            !catalog.matchesCurrent(photo) -> "provider-after"
+                            else -> null
+                        }
+                    }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                catch (_: Exception) { false }
-                if (!current) valid = false
+                catch (_: Exception) { "verification-exception" }
+                if (failure != null) {
+                    valid = false
+                    verificationFailures[failure] = (verificationFailures[failure] ?: 0) + 1
+                }
                 verifiedChecks++
                 if (verifiedChecks % 16 == 0 || verifiedChecks == verifyTotal)
                     progress(DuplicateScanProgress(DuplicateScanStage.VERIFYING, verifiedChecks, verifyTotal))
@@ -256,7 +268,8 @@ private suspend fun scanDuplicateFoldersSerial(context: android.content.Context,
         if (cache != null && !cacheUnavailable) try { cache.trim() }
         catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (_: Exception) { cacheUnavailable = true }
-        DuplicateFolderScan(groups, skipped, reused, cacheUnavailable, distinct.size, candidates.size)
+        DuplicateFolderScan(groups, skipped, reused, cacheUnavailable, distinct.size, candidates.size,
+            verificationFailures.toMap())
     }
 
 /** Cache only versioned rows with a regular, currently open original descriptor.
