@@ -17,6 +17,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import com.marios.swipephotocleaner.data.ScanCacheMode
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Collections
@@ -97,6 +100,7 @@ internal fun startsDateMenuSection(range: SortRange): Boolean =
 
 /** One compact anchor in the existing action row. Rare reset actions stay
  * inside the menu, not in persistent controls or the photo viewport. */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun ScanOptionsMenu(tag: String, onSelect: (ScanCacheMode) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
@@ -108,7 +112,8 @@ internal fun ScanOptionsMenu(tag: String, onSelect: (ScanCacheMode) -> Unit) {
             Text("Rescan", style = MaterialTheme.typography.labelLarge)
             Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },
+            modifier = Modifier.semantics { testTagsAsResourceId = true }) {
             fun select(mode: ScanCacheMode) { expanded = false; onSelect(mode) }
             CompactMenuItem(text = { Text("Rescan") }, onClick = { select(ScanCacheMode.REUSE) },
                 modifier = Modifier.testTag("$tag:reuse"), leadingIcon = { CompactMenuIcon(Icons.Default.Refresh) })

@@ -8,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.marios.swipephotocleaner.core.DateRepairScope
-import com.marios.swipephotocleaner.core.DateRepairCategory
 import com.marios.swipephotocleaner.core.dateRepairPreviewStamp
 import com.marios.swipephotocleaner.core.IndexRefreshResult
 import java.time.LocalDate

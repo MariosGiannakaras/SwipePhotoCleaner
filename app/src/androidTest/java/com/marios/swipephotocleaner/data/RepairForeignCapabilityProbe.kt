@@ -1042,6 +1042,9 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertNull(session.approval())
                 assertNull(session.refreshOutcome)
             }
+            requireNotNull(device.wait(Until.findObject(By.text("No date discrepancies flagged. Unverified dates and all media remain available in the results filter.")), 30_000))
+            uiTap(device, "dateRepairCategory", "Possible issues")
+            uiTap(device, "dateRepairCategory:UNCHANGED", "Unchanged ${uris.size}")
             awaitNativeAction(device, "dateRepairReview", "Review selected", enabled = false, stableForMs = 300)
             captureRepairScreen(device, "date-rescanned")
             // Independent Compare navigation must not resurrect a consumed
@@ -1087,6 +1090,9 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertNull(session.approval())
                 assertNull(session.refreshOutcome)
             }
+            requireNotNull(device.wait(Until.findObject(By.text("No date discrepancies flagged. Unverified dates and all media remain available in the results filter.")), 30_000))
+            uiTap(device, "dateRepairCategory", "Possible issues")
+            uiTap(device, "dateRepairCategory:UNCHANGED", "Unchanged ${uris.size}")
             val indexedDay = Instant.ofEpochMilli(target).atZone(ZoneId.systemDefault()).toLocalDate().toString()
             for (uri in uris) {
                 val day = findVisibleListNode(device, "dateRepairResults",
