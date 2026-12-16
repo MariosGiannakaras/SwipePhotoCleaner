@@ -10,6 +10,20 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
 
+## D25-229 — OrganizerViewModel independent audit
+
+**ACTIVE — 2026-12-16 D25 checkpoint 229 — OrganizerViewModel audit; Phase 3/4, 8/12.** Independent Kotlin source coverage 99/100 against integrated #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Full OrganizerViewModel review completed: permission/catalog generations, Room failure withdrawal, shared queue/progress lock ordering, exact local decisions and Undo, duplicate full-byte and survivor checks, explicit Review corrections/consent, activity-owned Date/Burst repair and durable recovery. No new substantiated actionable finding. Remaining Kotlin: Screens.kt; release helper scripts, chained audit and final exact-source evidence reconciliation. No new tests, CI or APK; no user action required.
+
+| State/operation family | Reviewed boundary |
+| --- | --- |
+| Gallery and retained analyses | Permission sequence, refresh generation and process-wide media revision reject obsolete publication; per-kind failed query is not authoritative absence; retained scan invalidation only on current evidence; explicit recovery re-observation does not replay a write. |
+| Configuration and local sorting | Checked preference commit and best-effort rollback, scope retirement, pair existence and current destination/exclusion rules, queue-then-progress lock order, exact provider verification and Room decision/cursor transactions, burst decision set atomicity. |
+| Compare and Duplicates | Separate Swipe exclusion policy; exact expected local states; full-byte decision-time rehash and outside survivor checks, repeated current identity/consent observations, immutable plan and atomic decision/history transaction. |
+| Review and Undo | Current source and exact predecessor/queue checks, unavailable vs unverified metadata distinction, archive retains operation lock; grouped Undo and later dependency checks; consent preparation compares exact fingerprints and bounded homogeneous batch, runtime owns approved execution. |
+| Date Repair and Burst Ungroup | Live Activity route/access/zone or reviewed selection fence, preview before request, consumed one-shot approval, stop by exact attempt identity, coordinator final receipts override provisional progress; cancellation cleanup in NonCancellable context without discarding durable unresolved journal. |
+
+Retain actual #272 integrated runtime and visual evidence. This review is static, not additional execution; provider observations are not an atomic guarantee against unrelated external writes. Screens caller matrix and final reconciliation remain unfinished; all directives unchanged.
+
 ## D25-228 — MainActivity independent audit
 
 **ACTIVE — 2026-12-16 D25 checkpoint 228 — MainActivity audit; Phase 3/4, 8/12.** Independent Kotlin source coverage 98/100 files against integrated CI #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. MainActivity full-file review completed: permission/revision and Room readiness gates, native consent fingerprint persistence and cancellation, repair route/visit fencing, retained scan state, Review availability/selection checks, pair-editor recovery and launch/navigation lifecycle. No newly substantiated actionable finding. Remaining Kotlin: OrganizerViewModel.kt and Screens.kt. Release helper scripts, final chained audit and exact-source evidence reconciliation remain pending. No new tests, CI or APK; no user action required.
