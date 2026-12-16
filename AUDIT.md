@@ -10,6 +10,20 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-189 — Phase 3 independent source audit, checkpoint D (partial)
+
+Exact validated source: `a722bdf4d155033d247749f06580cb5527d3769f`. Full-file coverage added: 21 Kotlin paths relative to app/src/main/java/com/marios/swipephotocleaner/ (81 cumulative with A–C).
+
+| State owner / surface | Fresh full-file coverage | Adversarial review |
+| --- | --- | --- |
+| Decoding / display | data/PreviewDecoders.kt, ui/OriginalPhoto.kt, data/PhotoDifferenceReader.kt, ui/PreviewPresentation.kt | Bounded SVG/SVGZ bytes, nodes/depth, embedded images, local reference cycles/expansion, no DTD/external resolver; static approximate filter support only. Software raster decode sized to request; video scaled frame. Original detail geometry is capped, decode concurrency bounded, cancellation and permission gates; fit/detail keyed to photo and viewport. Difference masks use smaller raster, fresh source checks and correct reverse projection. Preview selection prefers identity before ordinal and distinguishes unavailable/unchanged correction. UI/cache ownership remains for call-site review. |
+| Comparison algorithms | core/PhotoDifference.kt, core/PhotoRegistration.kt, core/VisualCopy.kt | Bounded dimensions, global translation/rotation/crop only, ambiguity and overlap checks, independent patch consensus, no local warp, uncovered regions clear. Strict visual-copy mode does not use permissive heatmap path; material resize required for fallback. Cancellation checks throughout expensive loops. No file mutation or authorization. |
+| Scope and gesture | core/SortScope.kt, core/SwipeGesturePolicy.kt, ui/PhotoGestures.kt, ui/SortPresentation.kt, ui/WorkflowPresentation.kt | Separate media/order/date/album/group cursor keys, legacy compatible; explicit no albums, malformed omissions/custom range fail closed. Axis lock, release threshold independent of visual animation, ambiguous/multifinger/zoom gestures do not decide. Scope presentation separates blocked/deferred/processed/optimistic waiting and correct history. Undo scope label and receipt routing are presentation only. |
+| Review and folder interaction | ui/ReviewAvailability.kt, ui/ReviewFilter.kt, ui/ReviewRangeSelection.kt, ui/GalleryPresentation.kt, ui/PairOrderGeometry.kt, ui/FolderTree.kt, ui/CompactControls.kt | Readiness distinguishes unavailable, unchecked and locked; selection must use visible ready rows and confirmation rechecks availability. Hold-range rebases stable IDs, ignores ineligible items, releases gesture state; reorder refuses stale measured layout. Home preview validates source and exact folder; accessible tree covers and counts; Material control semantics and 48dp compact action minimum. |
+| Storage | data/StorageAccounting.kt, data/StorageUsage.kt | Disjoint image/video/screenshot counts, explicit unknown sizes, saturating byte sum; primary disk vs gallery reconciliation refuses impossible segment totals. StatFs independent of media grants, no release debug disk trace, cancellable counting. |
+
+No new actionable defect substantiated in this slice. Static review is not new emulator execution; #267 visual/gesture/viewport and existing test evidence remain distinct. Remaining full screen/session/state-owner review, resources and independent matrix reconciliation are required before M09/M10 or acceptance sign-off. No production changes or CI dispatch.
+
 ## D24-188 — Phase 3 independent source audit, checkpoint C (partial)
 
 Exact validated source: `a722bdf4d155033d247749f06580cb5527d3769f`. Full-file coverage added: 9 Kotlin paths relative to app/src/main/java/com/marios/swipephotocleaner/ (60 cumulative with A/B).
