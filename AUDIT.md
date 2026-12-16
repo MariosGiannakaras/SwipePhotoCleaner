@@ -10,6 +10,15 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
 
+## D25-228 — MainActivity independent audit
+
+**ACTIVE — 2026-12-16 D25 checkpoint 228 — MainActivity audit; Phase 3/4, 8/12.** Independent Kotlin source coverage 98/100 files against integrated CI #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. MainActivity full-file review completed: permission/revision and Room readiness gates, native consent fingerprint persistence and cancellation, repair route/visit fencing, retained scan state, Review availability/selection checks, pair-editor recovery and launch/navigation lifecycle. No newly substantiated actionable finding. Remaining Kotlin: OrganizerViewModel.kt and Screens.kt. Release helper scripts, final chained audit and exact-source evidence reconciliation remain pending. No new tests, CI or APK; no user action required.
+
+- Verified exact consent payload restoration, bounded batch selection, stale decision fingerprint rejection at UI boundary, access checks before intent launch, and unmatched approval reconciliation rather than reconstruction.
+- Reviewed native repair consent route/visit/access fences and lifecycle, recovery notice and physical-operation blocking, authoritative gallery revision handling, and debounced observer cleanup.
+- Reviewed route ownership, retained editor and compare state, predictive Back cancellation, Review eligibility and filter-dependent selection, and full-screen launch system-bar handoff. No new actionable defect established; existing V237-01 limitation unchanged.
+- Source review only: retained integrated #272 runtime evidence, no additional execution claimed. Remaining ViewModel execution/transaction and Screens end-to-end checks are not yet signed off.
+
 ## D25-227 — Phase 3 fresh independent audit, group I (partial)
 
 **ACTIVE — 2026-12-16 D25 checkpoint 227 — fresh Phase 3 source audit group I; Phase 3/4, 8/12.** Exact #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Reviewed all PhotoWidgets and the build-apk workflow/mechanical audit gate. Cumulative 97/100 production Kotlin files. Git compare at D25-226 confirms only AUDIT.md and STATUS.md changed since #272 (11 ahead, zero behind); live #272 successful and v0.1.21 published asset digest matches pinned upgrade baseline, no v0.1.22 release. No newly substantiated actionable issue; no code/test change or CI. Remaining three large Kotlin owners: MainActivity, OrganizerViewModel, Screens; release helper scripts, complete chained audit and final exact-source evidence reconciliation. M09 first unfinished; all acceptance directives remain PENDING. No final APK or user action.
