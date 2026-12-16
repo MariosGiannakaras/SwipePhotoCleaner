@@ -16,6 +16,8 @@ import com.marios.swipephotocleaner.core.assessCaptureDay
 import com.marios.swipephotocleaner.core.effectiveGalleryDate
 import com.marios.swipephotocleaner.core.indexedDayChangedAfterMove
 import com.marios.swipephotocleaner.core.indexRefreshTarget
+import com.marios.swipephotocleaner.core.DateRefreshCandidateBlock
+import com.marios.swipephotocleaner.core.dateRefreshCandidateBlock
 import com.marios.swipephotocleaner.core.filenameCaptureHint
 import com.marios.swipephotocleaner.core.parseContainerDate
 import com.marios.swipephotocleaner.core.parseExifCapture
@@ -35,11 +37,16 @@ internal data class DateRepairRow(
     val descriptorModifiedMs: Long? = null, val xmpIncomplete: Boolean = false,
     val moveHistory: MoveDateEvidence? = null,
     val duplicateHistory: DuplicateDateEvidence? = null,
-    val indexProtected: Boolean = false
+    val indexProtected: Boolean = false,
+    val providerMime: String? = null
 ) {
+    fun refreshCandidateBlock(): DateRefreshCandidateBlock? = dateRefreshCandidateBlock(
+        photo.kind == MediaKind.PHOTO, photo.volume == MediaStore.VOLUME_EXTERNAL_PRIMARY,
+        photo.name, photo.sizeKnown, photo.size, providerMime)
+
     fun hasIndexRefreshEvidence(): Boolean =
-        status == DateMetadataStatus.READ && photo.kind == MediaKind.PHOTO &&
-            photo.sizeKnown && photo.size > 0L && indexRefreshTarget(assessment, xmpIncomplete) != null
+        status == DateMetadataStatus.READ && refreshCandidateBlock() == null &&
+            indexRefreshTarget(assessment, xmpIncomplete) != null
 }
 internal data class DateRepairScan(
     val rows: List<DateRepairRow>, val excludedOutsideRange: Int, val excludedUndated: Int,
@@ -113,10 +120,18 @@ internal class DateRepairReader(private val context: Context) {
                         job.ensureActive()
                         val assessment = assessCaptureDay(effective, evidence, zone, today,
                             xmpIncomplete = metadata.xmpIncomplete)
+                        // Only potential physical proposals need the extra provider MIME query.
+                        // A missing MIME remains unknown; exact preflight still fails closed.
+                        val mime = if (indexRefreshTarget(assessment, metadata.xmpIncomplete) != null &&
+                            dateRefreshCandidateBlock(photo.kind == MediaKind.PHOTO,
+                                photo.volume == MediaStore.VOLUME_EXTERNAL_PRIMARY,
+                                photo.name, photo.sizeKnown, photo.size, null) == null)
+                            readProviderMime(photo) else null
                         if (!catalog.matchesCurrent(photo)) stale(photo, effective)
                         else DateRepairRow(photo, effective, evidence,
                             assessment, DateMetadataStatus.READ,
-                            metadata.descriptorModifiedMs, metadata.xmpIncomplete, verifiedHistory, verifiedDuplicate)
+                            metadata.descriptorModifiedMs, metadata.xmpIncomplete, verifiedHistory, verifiedDuplicate,
+                            providerMime = mime)
                     }
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) {
@@ -151,6 +166,20 @@ internal class DateRepairReader(private val context: Context) {
             job.ensureActive()
             DateRepairScan(rows, outside, undated, zone)
         }
+
+    private fun readProviderMime(photo: GalleryPhoto): String? = try {
+        context.contentResolver.query(photo.uri, arrayOf(MediaStore.MediaColumns.MIME_TYPE),
+            null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) null else {
+                val mime = cursor.getString(0)?.takeIf { it.isNotBlank() }
+                mime.takeUnless { cursor.moveToNext() }
+            }
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
 
     private fun stale(photo: GalleryPhoto, effective: Long?) =
         DateRepairRow(photo, effective, emptyList(), null, DateMetadataStatus.STALE)

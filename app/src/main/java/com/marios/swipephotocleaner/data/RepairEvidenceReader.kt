@@ -8,6 +8,7 @@ import android.system.Os
 import android.system.OsConstants
 import android.system.StructStat
 import com.marios.swipephotocleaner.core.MediaKind
+import com.marios.swipephotocleaner.core.dateRefreshJpegName
 import com.marios.swipephotocleaner.core.RepairFileEvidence
 import com.marios.swipephotocleaner.core.mediaStoreSecondsToMillis
 import java.io.File
@@ -109,7 +110,7 @@ internal class RepairEvidenceReader(private val context: Context) {
             val capture = n(10)
             val modifiedMs = mediaStoreSecondsToMillis(n(11)) ?: return@use null
             if (c.getString(1) != volume || mime != "image/jpeg" ||
-                name.substringAfterLast('.', "").lowercase() !in setOf("jpg", "jpeg") ||
+                !dateRefreshJpegName(name) ||
                 name.any { it == '/' || it == '\\' || it.isISOControl() } ||
                 folder.isBlank() || folder.startsWith('/') || !folder.endsWith('/') ||
                 folder.dropLast(1).split('/').any { it.isBlank() || it == "." || it == ".." ||

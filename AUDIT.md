@@ -1,14 +1,18 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-WHOLE_APP_REAUDIT: VERIFIED
-OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-DATE_REPAIR_ACCEPTANCE: VERIFIED
-BURST_UNGROUP_ACCEPTANCE: VERIFIED
-AUDITED_SOURCE_COMMIT: 436cd609d9516d3e1873d2e0449dfb0fb8891a58
+AUDIT_STATUS: PENDING
+WHOLE_APP_REAUDIT: PENDING
+OPEN_BLOCKING_FINDINGS: 1
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+DATE_REPAIR_ACCEPTANCE: PENDING
+BURST_UNGROUP_ACCEPTANCE: PENDING
+AUDITED_SOURCE_COMMIT: PENDING
+
+## D26-1a — DR-01 source correction; candidate gates reopened (2026-12-16)
+
+Medium, confirmed at `ac8338709a6b835dbbd417ebf341ac1536e329b4`: DateRepairReader.hasIndexRefreshEvidence and DateRepairSession.canRefreshIndex admitted reliable EXIF proposals outside the physical reader's primary JPEG contract. A mixed review could fail entirely during exact preflight. The new shared name/kind/volume/size classifier rejects definite exclusions before review; scan queries MIME only for otherwise plausible reliable proposals, and retains unknown MIME as potential, not verified capability. Exact RepairEvidenceReader MIME/path/bytes/identity check and coordinator all-or-nothing approval remain unchanged. Review explicitly separates preview-only and potential exact refresh candidates; known unsupported and manual proposals remain selectable for simulation. Protected sorting state remains non-mutating. Tests added to existing DateRepairTest method cover JPEG/case, HEIC/PNG/DNG/video, mismatched MIME/name, unsupported volume and unknown/zero size. Static source checks only; new JVM/native/visual results NOT_RUN. Native mixed and stale approval regression evidence still required. Remaining D26 findings and mandatory candidate gates open; blocking ledger count represents unfinished candidate acceptance, not a count of the historical release's issues. Prior release audit below remains immutable historical evidence. No CI dispatched.
 
 ## D25-232 — signed release install, upgrade and publication PASS (2026-12-16)
 

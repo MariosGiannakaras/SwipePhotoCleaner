@@ -44,6 +44,7 @@ import com.marios.swipephotocleaner.core.CaptureEvidenceSource
 import com.marios.swipephotocleaner.core.DateRepairCategory
 import com.marios.swipephotocleaner.core.DateRepairReason
 import com.marios.swipephotocleaner.core.DateRepairScope
+import com.marios.swipephotocleaner.core.DateRefreshCandidateBlock
 import com.marios.swipephotocleaner.core.IndexRefreshResult
 import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.core.effectiveGalleryDate
@@ -81,6 +82,13 @@ internal fun DateRepairRow.group(): DateRows = when (assessment?.category) {
     DateRepairCategory.IGNORED -> DateRows.IGNORED
     DateRepairCategory.UNCHANGED -> DateRows.UNCHANGED
     null -> DateRows.UNREAD
+}
+
+private fun DateRepairRow.refreshPreviewReason(): String? = when (refreshCandidateBlock()) {
+    DateRefreshCandidateBlock.UNSUPPORTED_FORMAT -> "unsupported format"
+    DateRefreshCandidateBlock.UNSUPPORTED_VOLUME -> "unsupported volume"
+    DateRefreshCandidateBlock.UNKNOWN_SIZE -> "file size unavailable"
+    null -> if (indexProtected) "saved sorting state" else null
 }
 
 private fun DateRepairRow.reason(): String = when (assessment?.reason) {
@@ -534,8 +542,9 @@ internal fun DateRepairScreen(
                             Text("${row.photo.volume} · ${row.photo.path}" +
                                 when {
                                     row.photo in candidatePhotos && writeBlocked -> " · Refresh paused"
-                                    row.photo in candidatePhotos -> " · Request index refresh"
-                                    repairEnabled && row.indexProtected -> " · Preview only (saved sorting state)"
+                                    row.photo in candidatePhotos -> " · Request index refresh (evidence check required)"
+                                    row.photo in manualDays -> " · Preview only (manual day)"
+                                    repairEnabled && row.refreshPreviewReason() != null -> " · Preview only (${row.refreshPreviewReason()})"
                                     else -> " · Preview only"
                                 },
                                 style = MaterialTheme.typography.labelSmall)
@@ -630,8 +639,10 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                     if (manualDay != null) Text("Manual day only · time and offset not assumed", style = MaterialTheme.typography.labelSmall)
                     Text(row.reason() + (original?.let { " · ${it.source.name.replace('_', ' ').lowercase(java.util.Locale.ROOT)}" } ?: ""),
                         style = MaterialTheme.typography.labelSmall)
-                    if (repairEnabled && current && row.indexProtected)
-                        Text("Preview only · saved sorting state", style = MaterialTheme.typography.labelSmall)
+                    if (repairEnabled && current && proposal != null && manualDay == null)
+                        row.refreshPreviewReason()?.let { reason ->
+                            Text("Preview only · $reason", style = MaterialTheme.typography.labelSmall)
+                        }
                     if (current && row.moveHistory != null)
                         Text("Earlier indexed date differs", style = MaterialTheme.typography.labelSmall)
                     if (current && row.duplicateHistory != null)
@@ -708,7 +719,8 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                 if (proposal != null) Text(when {
                     !repairEnabled -> "Proposed field: indexed capture date. Preview only."
                     row.indexProtected -> "Saved sorting state protected at scan time. No index change proposed; rescan after state changes."
-                    row.canRefreshIndex() -> "Proposed field: indexed capture date. Android refresh may be attempted after review."
+                    row.canRefreshIndex() -> "Proposed field: indexed capture date. Potential refresh; exact format and original evidence checked before Android consent."
+                    row.refreshPreviewReason() != null -> "Proposed field: indexed capture date. Preview only (${row.refreshPreviewReason()})."
                     else -> "Proposed field: indexed capture date. Preview only."
                 },
                     style = MaterialTheme.typography.bodySmall)

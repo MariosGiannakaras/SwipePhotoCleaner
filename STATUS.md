@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-16 D26-1a — DR-01 candidate classification source checkpoint; Phase 1/4, 4/12.** Current baseline v0.1.22/code23 remains immutable. Confirmed old UI/session counted any reliable EXIF photo as refreshable while exact provider evidence required primary JPEG. Added definite kind/name/volume/size exclusions and bounded MIME read for potential proposals; known non-JPEG MIME remains preview-only, unknown MIME remains potential (exact preflight still mandatory). Review explains exclusions and potential evidence check; no consent, write, identity or journal safeguard removed. Shared JPEG extension predicate with exact evidence reader. Added cases inside existing JVM method (no inventory count change). Android compile, JVM suite, native mixed-format/consent and visual evidence NOT_RUN: direct Git DNS failed; Gradle/ADB unavailable, connector source access only. DR-01 runtime verification pending consolidated gate; DR-02 preparation/rescan next, followed by DR-03/04/05, D26-2–5 and pre-CI audit. No CI or release. SPC-07/08 excluded. User action: None required.
+
 **PLANNED — 2026-12-16 D26 — independent audit correction handoff (documentation only; implementation not started).** Owner requests Date Repair programming/logical/workflow audit first and a detailed implementation plan for another chat; personal use on Galaxy S24 Ultra, explicitly exclude SPC-07/08. See newest [D26 implementation plan](PLAN.md#2026-12-16--d26-next-implementation-handoff-independent-audit-corrections-date-repair-first). First unfinished new checkpoint D26-1: DR-01 eligibility vs actual supported primary JPEG, DR-02 preparation/rescan feedback, DR-03 retain read-only work without retaining approval, DR-04 receipt counts/terminal reason, DR-05 confirm calendar-day scope/preview contract and safety. Then SPC-04, SPC-01/02, SPC-05/06, SPC-03; SPC-09/10 conditional only. Findings from source and historical real CI screenshots; new runtime checks NOT_RUN. No app/test/workflow change, CI dispatch, version bump or APK in planning. Published v0.1.22 baseline remains Phase 4/4 complete, 12/12; next cycle is planned Phase 1/4 (implementation/pre-CI), no new milestones claimed. Initialize new cycle ledger on first actual implementation checkpoint, preserve historical completed release. Existing app/provider-only validation, batching, exact source and safety gates unchanged. User action: None required.
 
 **COMPLETE — 2026-12-16 D25 checkpoint 232 — signed v0.1.22 released; Phase 4/4 complete, 12/12.** [Build APK #27](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/49891131680), exact release commit `b12f8ff564ad5eb607b9e58ef753ab95023490f8`, job 153752153483 SUCCESS. Audit gate for `436cd609d9516d3e1873d2e0449dfb0fb8891a58`, build/lint, exact 218 JVM, release host checks, merged/unsigned/signed manifest, pinned single signer, actual Android 17 in-place signed upgrade 22→23 and final launch all passed. Upgrade fixture verifies organizer schema19, separate cache migration 3→4 and sentinel retention, pair/pending/history/cursor/exclusions and unchanged synthetic photo SHA-256. Published v0.1.22 at 20:10:46 UTC; exact release tag and two assets verified via GitHub API. APK 124294612 bytes, SHA-256 `004a299dc4b2a5dd410a316748690c6bef598cff545cc7a5df0b010207941348`. [APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.22/SwipePhotoCleaner-0.1.22.apk), [SHA256SUMS](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.22/SHA256SUMS.txt). Integrated #272 and independent audit evidence unchanged; M11/M12 complete. V237-01 remains bounded LOW OS gesture-handle contrast residual. No local APK binary download/install claimed. No further CI, no unfinished required milestone, no user action required.
@@ -258,20 +260,22 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M02 | 1/4 | Android/Compose module and entry point committed | [x] |
 | M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
-| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
-| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
-| M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [x] |
-| M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [x] |
+| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [ ] |
+| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
+| M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
 
-**D25-232 (current):** v0.1.22 signed release complete, 12/12. No unfinished milestone. No new CI, release or source modifications without a new approved task or substantiated regression. D25-231 and earlier release checkpoints historical.
+**D26-1a (current):** Continue DR-02, then DR-03/04/05 and subsequent ordered D26 items. Source checkpoint only; compile/runtime/visual/audit/release gates reopened. 4/12, Phase 1/4. No incremental CI.
+
+**D25-232 (historical published baseline):** v0.1.22 signed release complete, 12/12. No unfinished milestone. No new CI, release or source modifications without a new approved task or substantiated regression. D25-231 and earlier release checkpoints historical.
 
 **D24-191 (historical):** Combined release complete. No unfinished milestone. Do not dispatch another CI, reopen superseded tasks or mutate the immutable v0.1.21 release without new evidence or an approved new task. Prior resume entries below are historical.
 

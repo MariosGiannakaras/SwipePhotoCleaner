@@ -17,6 +17,22 @@ internal fun indexRefreshTarget(assessment: DateRepairAssessment?, xmpIncomplete
     return assessment.suggestedInstant?.toEpochMilli()?.takeIf { it > 0L }
 }
 
+/** Definite exclusions only. A matching name or even a provider MIME claim
+ * is not proof of readable original JPEG bytes, identity or write capability. */
+internal enum class DateRefreshCandidateBlock { UNSUPPORTED_FORMAT, UNSUPPORTED_VOLUME, UNKNOWN_SIZE }
+
+internal fun dateRefreshJpegName(name: String): Boolean =
+    name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT) in setOf("jpg", "jpeg")
+
+internal fun dateRefreshCandidateBlock(isPhoto: Boolean, primaryVolume: Boolean,
+    name: String, sizeKnown: Boolean, size: Long, providerMime: String?): DateRefreshCandidateBlock? = when {
+    !isPhoto || !dateRefreshJpegName(name) || (providerMime != null && providerMime != "image/jpeg") ->
+        DateRefreshCandidateBlock.UNSUPPORTED_FORMAT
+    !primaryVolume -> DateRefreshCandidateBlock.UNSUPPORTED_VOLUME
+    !sizeKnown || size <= 0L -> DateRefreshCandidateBlock.UNKNOWN_SIZE
+    else -> null
+}
+
 internal enum class IndexRefreshResult {
     NOT_ELIGIBLE, STALE_OR_UNAVAILABLE, REQUEST_UNVERIFIED,
     UNCHANGED, DATE_MATCHES_TIME_UNVERIFIED, DIFFERENT_DATE, VERIFIED

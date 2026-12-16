@@ -30,6 +30,21 @@ class DateRepairTest {
         assertEquals(Long.MAX_VALUE - 2_000L,
             RepairMutationPolicy.temporaryScanMtime(Long.MAX_VALUE, null, Long.MAX_VALUE))
         assertNull(RepairMutationPolicy.temporaryScanMtime(100_125L, null, 0L))
+        // A reliable original day does not make an unsupported file writable.
+        fun blocked(name: String, mime: String? = null, primary: Boolean = true,
+            photo: Boolean = true, known: Boolean = true, size: Long = 1L) =
+            dateRefreshCandidateBlock(photo, primary, name, known, size, mime)
+        assertNull(blocked("IMG.JPG", "image/jpeg"))
+        assertNull(blocked("IMG.jpeg")) // potential only, exact MIME required by preflight
+        for ((name, mime) in listOf("IMG.heic" to "image/heic", "IMG.png" to "image/png",
+            "IMG.dng" to "image/x-adobe-dng", "IMG.jpg" to "image/heic",
+            "IMG.heic" to "image/jpeg", "IMG.mp4" to "video/mp4")) {
+            assertEquals(DateRefreshCandidateBlock.UNSUPPORTED_FORMAT, blocked(name, mime))
+        }
+        assertEquals(DateRefreshCandidateBlock.UNSUPPORTED_FORMAT, blocked("IMG.jpg", photo = false))
+        assertEquals(DateRefreshCandidateBlock.UNSUPPORTED_VOLUME, blocked("IMG.jpg", primary = false))
+        assertEquals(DateRefreshCandidateBlock.UNKNOWN_SIZE, blocked("IMG.jpg", known = false))
+        assertEquals(DateRefreshCandidateBlock.UNKNOWN_SIZE, blocked("IMG.jpg", size = 0L))
         val zone = ZoneId.of("Europe/Athens")
         fun instant(day: String) = LocalDate.parse(day).atStartOfDay(zone).toInstant().toEpochMilli()
         val old = LocalDateTime.parse("2020-07-01T22:30:00")
