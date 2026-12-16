@@ -88,6 +88,18 @@ class CompactVisualTest(unittest.TestCase):
         for focused in (True, False):
             self.assert_proxy(png(frame), focused)
 
+    def test_detailed_proxy_is_bounded_and_keeps_full_frame(self):
+        encoded, size, _ = encode_frame(self.raw, focused=True, detailed=True)
+        self.assertLessEqual(len(encoded), 20000)
+        self.assertGreaterEqual(size[0], 420)
+        self.assertLessEqual(abs(size[1] / size[0] - 2400 / 1080), .05)
+        with Image.open(io.BytesIO(encoded)) as frame:
+            self.assertEqual(frame.size, size)
+            r, g, b = frame.getpixel((frame.width // 2, 5))
+            self.assertGreater(r, max(g, b) + 100)
+            r, g, b = frame.getpixel((frame.width // 2, frame.height - 5))
+            self.assertGreater(b, max(r, g) + 100)
+
     def test_labelled_payload_roundtrip(self):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):

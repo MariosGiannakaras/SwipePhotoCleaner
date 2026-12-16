@@ -905,6 +905,7 @@ class SimilarityDeviceTest {
                 val uri = chosen.uri
                 assertFalse(device.hasObject(By.res("dateRepairRow:$uri")))
                 node(By.text("No date discrepancies flagged. Unverified dates and all media remain available in the results filter."))
+                capture("date-repair-empty-light")
                 tap("dateRepairCategory", "Possible issues")
                 node(By.res("dateRepairCategory:UNVERIFIED")).click()
                 node(By.res("dateRepairRow:$uri"))
@@ -1054,12 +1055,146 @@ class SimilarityDeviceTest {
                 }
             }
         }
+        verifyDateRepairLargeText(context, input)
         assertEquals(before, dao.decisionSnapshot())
         val after = MediaCatalog(context).loadPhotos().filter { item -> input.any { it.uri == item.uri } }
         assertEquals(input.toSet(), after.toSet())
         for (photo in after) assertArrayEquals(requireNotNull(originals[photo.uri]),
             requireNotNull(context.contentResolver.openInputStream(photo.uri)).use { it.readBytes() })
         android.util.Log.i("SPC_DATE_REPAIR", "DATE_REPAIR_NATIVE_PREVIEW bytes_unchanged=true review_only=true")
+    }
+
+    /** Supplement actual changed-state visual evidence without changing production
+     * UI or repeating a physical media mutation. Only a disposable emulator
+     * may receive a temporary system font-scale override. */
+    private suspend fun verifyDateRepairLargeText(context: android.content.Context, input: List<GalleryPhoto>) {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        assertTrue("Font-scale evidence requires a disposable emulator",
+            listOf("ro.kernel.qemu", "ro.boot.qemu").any {
+                device.executeShellCommand("getprop $it").trim() == "1"
+            })
+        val original = device.executeShellCommand("settings get system font_scale").trim()
+        val originalScale = if (original == "null") 1f else requireNotNull(original.toFloatOrNull())
+        assertTrue(originalScale.isFinite() && originalScale > 0f)
+        val large = 1.3f
+        val expectedUris = input.map { it.uri }.toSet()
+        val summary = "2 checked · 0 suggested · 0 need review · 2 unverified"
+        val empty = "No date discrepancies flagged. Unverified dates and all media remain available in the results filter."
+        fun node(selector: androidx.test.uiautomator.BySelector) =
+            requireNotNull(device.wait(Until.findObject(selector), 30_000)) {
+                "Large-text Date Repair node unavailable: $selector " + nativeWindowEvidence("dateRepair")
+            }
+        fun tap(tag: String, label: String) {
+            val (x, y) = awaitNativeAction(device, tag, label, enabled = true,
+                timeoutMs = 30_000, stableForMs = 300, minTargetDp = 48)
+            assertTrue(device.click(x, y))
+        }
+        fun capture(label: String) {
+            device.waitForIdle()
+            val dir = "/data/local/tmp/SwipePhotoCleanerM07"
+            device.executeShellCommand("mkdir -p $dir")
+            device.executeShellCommand("screencap -p $dir/$label.png")
+            assertTrue(device.executeShellCommand("ls -l $dir/$label.png").contains("$label.png"))
+        }
+        try {
+            device.executeShellCommand("settings put system font_scale $large")
+            assertEquals(large, requireNotNull(device.executeShellCommand(
+                "settings get system font_scale").trim().toFloatOrNull()), .01f)
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                var appearance: Appearance? = null
+                try {
+                    withTimeout(15_000L) {
+                        var configured = false
+                        while (!configured) {
+                            scenario.onActivity { activity ->
+                                configured = kotlin.math.abs(activity.resources.configuration.fontScale - large) < .01f
+                            }
+                            if (!configured) delay(100)
+                        }
+                    }
+                    scenario.onActivity { activity ->
+                        val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                        appearance = vm.appearance
+                        vm.setAppearance(Appearance.LIGHT)
+                        vm.dateRepairSession.changeAlbums(input.map { SortScope.folderKey(it.volume, it.path) }.toSet(), false)
+                    }
+                    findVisibleListNode(device, "homeList", By.res("homeDateRepair"), "Date Repair").click()
+                    node(By.res("dateRepairScreen"))
+                    node(By.text("2 available items"))
+                    tap("dateRepairStart", "Scan dates")
+                    fun verifyEmpty() {
+                        node(By.text(summary))
+                        val list = node(By.res("dateRepairResults")).visibleBounds
+                        val message = node(By.text(empty)).visibleBounds
+                        assertTrue("Zero-flagged message is clipped or absent: $message in $list",
+                            !message.isEmpty && list.contains(message))
+                        awaitNativeAction(device, "dateRepairCategory", "Possible issues",
+                            enabled = true, stableForMs = 300, minTargetDp = 48)
+                        awaitNativeAction(device, "dateRepairReview", "Review selected",
+                            enabled = false, stableForMs = 300)
+                        assertTrue(expectedUris.none { device.hasObject(By.res("dateRepairRow:$it")) })
+                    }
+                    fun verifyScan() {
+                        scenario.onActivity { activity ->
+                            assertEquals(large, activity.resources.configuration.fontScale, .01f)
+                            val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                            val result = requireNotNull(session.scan.result)
+                            assertEquals(expectedUris, result.rows.map { it.photo.uri }.toSet())
+                            assertEquals(expectedUris.size, result.rows.size)
+                            assertTrue(result.rows.all { it.status == DateMetadataStatus.READ &&
+                                it.assessment?.category == com.marios.swipephotocleaner.core.DateRepairCategory.UNVERIFIED })
+                            assertTrue(session.selected.isEmpty())
+                            assertNull(session.approval())
+                        }
+                    }
+                    verifyEmpty()
+                    verifyScan()
+                    capture("date-repair-empty-large-light")
+                    tap("dateRepairCategory", "Possible issues")
+                    node(By.res("dateRepairCategory:UNVERIFIED")).click()
+                    fun verifyUnverified() {
+                        awaitNativeAction(device, "dateRepairCategory", "Unverified dates 2",
+                            enabled = true, stableForMs = 300, minTargetDp = 48)
+                        awaitNativeAction(device, "dateRepairRescan", "Rescan",
+                            enabled = true, stableForMs = 300, minTargetDp = 48)
+                        // A real row and its manual-preview action remain
+                        // reachable; scrolling does not select or mutate it.
+                        val uri = input.first().uri
+                        findVisibleListNode(device, "dateRepairResults", By.res("dateRepairManual:$uri"), "Choose preview date")
+                        verifyScan()
+                    }
+                    verifyUnverified()
+                    capture("date-repair-unverified-large-light")
+                    scenario.onActivity { activity ->
+                        ViewModelProvider(activity)[OrganizerViewModel::class.java].setAppearance(Appearance.DARK)
+                    }
+                    verifyUnverified()
+                    capture("date-repair-unverified-large-dark")
+                    tap("dateRepairCategory", "Unverified dates 2")
+                    node(By.res("dateRepairCategory:ATTENTION")).click()
+                    verifyEmpty()
+                    verifyScan()
+                    capture("date-repair-empty-large-dark")
+                    device.pressBack()
+                    node(By.text("SwipePhotoCleaner"))
+                    android.util.Log.i("SPC_DATE_REPAIR", "DATE_REPAIR_LARGE_TEXT font_scale=1.3 zero_flagged=true unverified_reachable=true both_themes=true")
+                } finally {
+                    scenario.onActivity { activity ->
+                        val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                        vm.dateRepairSession.clear()
+                        appearance?.let(vm::setAppearance)
+                    }
+                }
+            }
+        } finally {
+            if (original == "null") device.executeShellCommand("settings delete system font_scale")
+            else device.executeShellCommand("settings put system font_scale $original")
+            assertEquals(original, device.executeShellCommand("settings get system font_scale").trim())
+            withTimeout(15_000L) {
+                while (kotlin.math.abs(context.resources.configuration.fontScale - originalScale) >= .01f)
+                    delay(100)
+            }
+        }
     }
 
     /** A navigation cursor and exclusion update are source mutations too.

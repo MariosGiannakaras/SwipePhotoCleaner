@@ -88,6 +88,11 @@ SCREEN_IDS = (
     "date-repair-after-light",
     "date-repair-review-light",
     "date-repair-after-dark",
+    "date-repair-empty-light",
+    "date-repair-empty-large-light",
+    "date-repair-unverified-large-light",
+    "date-repair-unverified-large-dark",
+    "date-repair-empty-large-dark",
     "gallery-duplicates-results", "gallery-duplicates-rescan-menu", "gallery-duplicates-source-albums",
     "similarity-compare-a",
     "similarity-compare-b",
@@ -235,6 +240,55 @@ FOCUSED = {
     "album-next", "editor-populated-long", "editor-duplicate-disabled",
     "editor-excluded-source", "settings-exclusions", "settings-exclusion-tree", "exclusion-picker-tree",
 }
+# Targeted readable full-frame proxies for the exact prior coarse states
+# and missing D25 Date Repair states. Never upscale or fabricate pixels.
+DETAILED = {
+    "appearance-home-light",
+    "appearance-home-dark",
+    "appearance-sort-light",
+    "appearance-sort-dark",
+    "appearance-source-albums-light",
+    "appearance-source-albums-dark",
+    "appearance-similarity-light",
+    "appearance-similarity-dark",
+    "appearance-settings-light",
+    "appearance-settings-dark",
+    "pair-remove-confirmation",
+    "pair-remove-orphan-home",
+    "appearance-editor-light",
+    "appearance-editor-dark",
+    "appearance-info-light",
+    "appearance-info-dark",
+    "appearance-ab-picker-light",
+    "appearance-ab-picker-dark",
+    "appearance-ab-comparison-light",
+    "appearance-ab-comparison-dark",
+    "configuration-backup",
+    "review-long-name",
+    "review-scrolled-before",
+    "review-scrolled-return",
+    "preview-correction-context",
+    "similarity-burst-results",
+    "settings-exclusion-tree",
+    "exclusion-picker-tree",
+    "folder-picker-settings",
+    "folder-picker-editor",
+    "review-multi-selected",
+    "review-partial-result",
+    "review-partial-retry",
+    "review-compact-selected",
+    "review-compact-confirmation",
+    "review-expanded-selected",
+    "review-overflow",
+    "review-change-destination",
+    "date-repair-empty-light",
+    "date-repair-empty-large-light",
+    "date-repair-unverified-large-light",
+    "date-repair-unverified-large-dark",
+    "date-repair-empty-large-dark",
+}
+if not DETAILED <= set(SCREEN_IDS):
+    raise ValueError("Unknown detailed screenshot identity")
 SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 MAX_BYTES = 500_000
 # Rotated/translucent release frames are less compressible (up to 548 kB
@@ -270,7 +324,8 @@ for key in selected:
         raise SystemExit(f"M07 capture size invalid for {key}: {len(raw)}")
     label = key.upper().replace("-", "_")
     if COMPACT:
-        emit_compact(f"{prefix}_{label}", raw, focused=key in FOCUSED)
+        emit_compact(f"{prefix}_{label}", raw, focused=key in FOCUSED or key in DETAILED,
+                     detailed=key in DETAILED)
     else:
         print(f"{prefix}_{label}_PNG_BASE64_BEGIN", flush=True)
         print(base64.b64encode(raw).decode("ascii"), flush=True)

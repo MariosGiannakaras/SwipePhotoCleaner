@@ -16,7 +16,7 @@ from PIL import Image
 MAX_COMPACT_SOURCE_BYTES = 16_000_000
 MAX_SOURCE_PIXELS = 6_000_000
 
-def encode_frame(raw, *, focused):
+def encode_frame(raw, *, focused, detailed=False):
     if len(raw) > MAX_COMPACT_SOURCE_BYTES:
         raise ValueError("Original PNG exceeds bounded compact source size")
     with Image.open(BytesIO(raw)) as source:
@@ -31,9 +31,9 @@ def encode_frame(raw, *, focused):
     # 4:4:4 JPEG. Prefer legible, lossless or moderate-quality full frames;
     # adapt dimensions if a complex Android screen exceeds its byte budget.
     # This keeps total transport bounded independently of screenshot entropy.
-    limit = 10000 if focused else 3500
-    primary = (480, 420, 360) if focused else (320, 280, 240, 200)
-    fallback = (320, 280, 240, 200, 160, 120, 80, 40) if focused else (160, 120, 80, 40)
+    limit = 20000 if detailed else 10000 if focused else 3500
+    primary = (540, 480, 420, 360) if detailed else (480, 420, 360) if focused else (320, 280, 240, 200)
+    fallback = (320, 280, 240, 200, 160, 120, 80, 40) if focused or detailed else (160, 120, 80, 40)
     for widths, qualities in (
         (primary, (None, 86, 72, 60, 48, 36, 24)),
         (fallback, (None, 72, 60, 48, 36, 24, 12, 0)),
@@ -54,8 +54,8 @@ def encode_frame(raw, *, focused):
     raise ValueError(f"Unable to fit even a minimal full-frame review proxy within {limit} bytes")
 
 
-def emit_compact(label, raw, *, focused):
-    payload, size, quality = encode_frame(raw, focused=focused)
+def emit_compact(label, raw, *, focused, detailed=False):
+    payload, size, quality = encode_frame(raw, focused=focused, detailed=detailed)
     print(f"{label}_ORIGINAL_PNG_BYTES={len(raw)} SHA256={sha256(raw).hexdigest()}", flush=True)
     print(f"{label}_WEBP_BASE64_BEGIN", flush=True)
     encoded = b64encode(payload).decode("ascii")
