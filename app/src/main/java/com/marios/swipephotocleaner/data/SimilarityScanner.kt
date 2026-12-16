@@ -68,13 +68,15 @@ class SimilarityScanner(private val context: Context) {
 
     suspend fun scan(
         photos: List<GalleryPhoto>,
+        mode: ScanCacheMode = ScanCacheMode.REUSE,
         progress: suspend (SimilarityProgress) -> Unit
     ): SimilarityResult = visualAnalysisLane.run(
         onWaiting = { progress(SimilarityProgress("Waiting for visual analysis", 0, 0)) }
-    ) { scanExclusive(photos, progress) }
+    ) { scanExclusive(photos, mode, progress) }
 
     private suspend fun scanExclusive(
         photos: List<GalleryPhoto>,
+        mode: ScanCacheMode,
         progress: suspend (SimilarityProgress) -> Unit
     ): SimilarityResult = withContext(Dispatchers.IO) {
         val job = currentCoroutineContext()
@@ -84,8 +86,14 @@ class SimilarityScanner(private val context: Context) {
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { false }
         var cacheUnavailable = false
-        val cache = try { SimilarityCache.get(context).fingerprints() }
-        catch (_: Exception) { cacheUnavailable = true; null }
+        val cache = try {
+            SimilarityCache.get(context).fingerprints().also { if (mode == ScanCacheMode.CLEAR) it.clear() }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) {
+            if (mode == ScanCacheMode.CLEAR) throw failure
+            cacheUnavailable = true
+            null
+        }
         suspend fun write(item: Item) {
             if (item.cached.key.isEmpty() || cache == null || cacheUnavailable) return
             try { cache.save(item.cached.copy(touched = System.currentTimeMillis())) }
@@ -109,7 +117,7 @@ class SimilarityScanner(private val context: Context) {
                 val key = if (photo.generation != null && photo.addedGeneration != null && versions[photo.volume] != null)
                     digestKey(listOf(CACHE_VERSION, versions[photo.volume], uri, photo.generation, photo.addedGeneration,
                         photo.modifiedMs, photo.size).joinToString("|")) else ""
-                val previous = if (key.isNotEmpty() && cache != null && !cacheUnavailable) try {
+                val previous = if (mode == ScanCacheMode.REUSE && key.isNotEmpty() && cache != null && !cacheUnavailable) try {
                     cache.get(key)
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { cacheUnavailable = true; null } else null

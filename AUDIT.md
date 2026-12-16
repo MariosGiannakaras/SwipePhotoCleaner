@@ -1,14 +1,18 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-WHOLE_APP_REAUDIT: VERIFIED
+AUDIT_STATUS: PENDING
+WHOLE_APP_REAUDIT: PENDING
 OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-DATE_REPAIR_ACCEPTANCE: VERIFIED
-BURST_UNGROUP_ACCEPTANCE: VERIFIED
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+DATE_REPAIR_ACCEPTANCE: PENDING
+BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
+
+## D25-192 — scan reuse and explicit cache reset source checkpoint
+
+Observed current exact Duplicates candidate hashing on every rescan; visual fingerprints already cached. New exact digest cache is disposable, bounded and separate from authoritative organizer data. Require current provider identity, current original descriptor opening and matching version/generations/regular-file identity and timestamps; opaque or unsupported descriptors use full reads. Cache hit is a scan optimization, not fresh original-byte proof; every exact duplicate decision and Date Repair historical-byte gate still reads originals. Explicit fresh/clear modes are serialized on existing per-analysis lanes. Date Repair requires fresh history/protection checks; no persistent repair proposal cache. UI wiring, native cache hit/miss/reset/access regressions, migration and compile/runtime pending. No new PASS or release authorization.
 
 ## D24-191 — combined signed release install/upgrade/publication PASS
 

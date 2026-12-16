@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-16 D25 checkpoint 192 — scan cache controls, Phase 1/4, 4/12.** Owner requests retained scan analysis, an explicit fresh scan/cache reset and unobtrusive compact controls. Exact Duplicates previously hashed every repeated-size candidate each Rescan; visual analysis already persisted fingerprints. Added independent bounded original-digest table to existing disposable cache (migration 3→4), versioned current row + open original descriptor identity checks, successful digest reuse only and fresh action rehash. Added visual scan reuse/fresh/clear modes; Date Repair retains fresh metadata/history/protection assessment. UI/tests pending, actual compile/runtime NOT_RUN. Next: compact shared scan menu, lifecycle and native regressions, candidate version/baseline pins, consolidated preflight and integrated verification. v0.1.21 remains immutable. No user action required.
+
 **COMPLETE — 2026-12-16 D24 checkpoint 191 — combined signed v0.1.21 published and delivered; 12/12, Phase 4/4 PASS.** [Build APK run 49742587873](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/49742587873), job 153234542190, terminal SUCCESS at release source `a5c27e72f36fd64a648a41604660d123aa39e8c9`. Audit gate matched integrated source `a722bdf4d155033d247749f06580cb5527d3769f`. Build/lint, exact 218/218 JVM inventory, compiled signatures (76 methods), legacy ABI, binary backup/manifest and single pinned signer checks PASS. Actual signed in-place upgrade 21→22 on Android 17 (schema 18→19), two instrumentation tests and three Home readiness checks PASS; fixture pair, pending row, cursor, exclusions, history, receipt and original synthetic bytes preserved. Both actual Date Repair and selected-frame Burst Ungroup accepted in the app/provider scope. [Release v0.1.21](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.21) published 07:31:54 UTC, tag matches build source, exact two assets present. [APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.21/SwipePhotoCleaner-0.1.21.apk) 124229076 bytes, SHA-256 `55436716e655e311710bc22e9db72c94817c852f807ec7825fa9ca247e39c859`; locally reconstructed 95-byte checksum manifest SHA-256 `366de0ec0edadb732c8de39be9e7019d91b77c9889f5896d0c68167754d11744` matches published asset metadata. No independent local APK download/install claimed. All four delivery phases complete; no further CI or code changes needed for this scope. Install over existing app, not after uninstall. V237-01 and documented supported-format/provider bounds remain. No development action required from owner.
 
 **Evidence correction (D24-187):** The historical standalone Kotlin eight-case and Python three-method local execution claims below have no independently retained execution output available for verification in the current record. Treat those isolated claims as unverified, not PASS; do not count them as evidence. Actual #267 hosted exact-source compilation, host checks, JVM/native and visual evidence and actual signed release validation remain separate and unchanged.
@@ -174,18 +176,20 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M02 | 1/4 | Android/Compose module and entry point committed | [x] |
 | M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
 | M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
-| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
-| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
-| M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [x] |
-| M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [x] |
+| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [ ] |
+| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
+| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [ ] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
+| M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+**D25-192 (current):** Finish cache controls and regressions, then update release version/baseline pins and validate exact source. Prior D24 completion is historical.
 
 **D24-191 (current):** Combined release complete. No unfinished milestone. Do not dispatch another CI, reopen superseded tasks or mutate the immutable v0.1.21 release without new evidence or an approved new task. Prior resume entries below are historical.
 

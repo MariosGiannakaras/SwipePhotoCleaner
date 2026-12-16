@@ -5,6 +5,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import android.system.Os
+import android.system.OsConstants
+import java.io.FileDescriptor
 import kotlinx.coroutines.ensureActive
 /** A pair of exact MediaStore albums, not just their possibly equal display names. */
 data class DuplicateAlbum(val volume: String, val path: String) : Comparable<DuplicateAlbum> {
@@ -151,7 +154,8 @@ fun duplicateFolderPairs(groups: List<SimilarityGroup>, anchor: DuplicateAlbum? 
 
 /** Hash known-size candidates across and within albums, without image
  * decoding or the AI model. Unreadable/changed media are not published. */
-data class DuplicateFolderScan(val groups: List<SimilarityGroup>, val skipped: Int)
+data class DuplicateFolderScan(val groups: List<SimilarityGroup>, val skipped: Int,
+    val reused: Int = 0, val cacheUnavailable: Boolean = false)
 
 enum class DuplicateScanStage { WAITING, HASHING, VERIFYING }
 data class DuplicateScanProgress(val stage: DuplicateScanStage, val done: Int, val total: Int)
@@ -161,15 +165,27 @@ data class DuplicateScanProgress(val stage: DuplicateScanStage, val done: Int, v
 private val duplicateAnalysisLane = AnalysisLane()
 
 suspend fun scanDuplicateFolders(context: android.content.Context, photos: List<GalleryPhoto>,
+    mode: ScanCacheMode = ScanCacheMode.REUSE,
     progress: suspend (DuplicateScanProgress) -> Unit): DuplicateFolderScan =
     duplicateAnalysisLane.run(onWaiting = { progress(DuplicateScanProgress(DuplicateScanStage.WAITING, 0, 0)) }) {
-        scanDuplicateFoldersSerial(context, photos, progress)
+        scanDuplicateFoldersSerial(context, photos, mode, progress)
     }
 
 private suspend fun scanDuplicateFoldersSerial(context: android.content.Context, photos: List<GalleryPhoto>,
+    mode: ScanCacheMode,
     progress: suspend (DuplicateScanProgress) -> Unit): DuplicateFolderScan =
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val catalog = MediaCatalog(context)
+        var cacheUnavailable = false
+        var reused = 0
+        val cache = try {
+            SimilarityCache.get(context).originals().also { if (mode == ScanCacheMode.CLEAR) it.clear() }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (failure: Exception) {
+            if (mode == ScanCacheMode.CLEAR) throw failure
+            cacheUnavailable = true
+            null
+        }
         val distinct = photos.distinctBy { it.uri }
         val candidates = distinct.filter { it.sizeKnown && it.size > 0L }.groupBy { it.size }
             .values.filter { it.size > 1 }.flatten()
@@ -181,9 +197,19 @@ private suspend fun scanDuplicateFoldersSerial(context: android.content.Context,
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             try {
                 check(catalog.matchesCurrent(photo))
-                val hash = requireNotNull(hashOriginalMedia(context.contentResolver, photo, buffer))
+                val original = requireNotNull(readOriginalDigest(context.contentResolver, photo, buffer) { key ->
+                    if (mode != ScanCacheMode.REUSE || cache == null || cacheUnavailable) null
+                    else try { cache.get(key)?.sha256 }
+                    catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (_: Exception) { cacheUnavailable = true; null }
+                })
                 check(catalog.matchesCurrent(photo))
-                byHash.getOrPut(photo.size to hash) { mutableListOf() }.add(photo)
+                if (original.reused) reused++
+                if (original.key != null && cache != null && !cacheUnavailable) try {
+                    cache.save(CachedOriginalDigest(original.key, original.sha256))
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: Exception) { cacheUnavailable = true }
+                byHash.getOrPut(photo.size to original.sha256) { mutableListOf() }.add(photo)
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (_: Exception) { skipped++ }
             if (index % 16 == 15 || index == candidates.lastIndex)
@@ -213,18 +239,52 @@ private suspend fun scanDuplicateFoldersSerial(context: android.content.Context,
             else skipped += bucket.size
         }
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
-        DuplicateFolderScan(groups, skipped)
+        if (cache != null && !cacheUnavailable) try { cache.trim() }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { cacheUnavailable = true }
+        DuplicateFolderScan(groups, skipped, reused, cacheUnavailable)
     }
 
-/** Require the actual original bytes, not a redacted or transcoded stream.
- * Only the digest is retained; no location metadata is parsed. */
-internal suspend fun hashOriginalMedia(resolver: ContentResolver, photo: GalleryPhoto,
-    buffer: ByteArray = ByteArray(64 * 1024)): String? {
+/** Cache only versioned rows with a regular, currently open original descriptor.
+ * Opaque streams and missing generations fall back to full hashing. */
+private fun originalDigestKey(photo: GalleryPhoto, fd: FileDescriptor, offset: Long): String? {
+    if (offset != 0L || photo.databaseVersion.isNullOrBlank() ||
+        photo.generation == null || photo.generation <= 0L ||
+        photo.addedGeneration == null || photo.addedGeneration <= 0L) return null
+    val stat = try { Os.fstat(fd) } catch (_: Exception) { return null }
+    if (!OsConstants.S_ISREG(stat.st_mode) || stat.st_size != photo.size ||
+        stat.st_ino <= 0L || stat.st_mtime <= 0L || stat.st_ctime <= 0L) return null
+    val fields = listOf("original-sha256-v1", photo.databaseVersion, photo.uri.toString(),
+        photo.volume, photo.path, photo.name, photo.kind.name, photo.generation,
+        photo.addedGeneration, photo.modifiedMs, photo.addedMs, photo.size,
+        stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime, stat.st_ctime)
+    val identity = fields.joinToString("") { value ->
+        val text = value?.toString() ?: return@joinToString "-1:"
+        "${text.length}:$text"
+    }
+    return java.security.MessageDigest.getInstance("SHA-256")
+        .digest(identity.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+}
+
+private data class OriginalDigest(val sha256: String, val key: String?, val reused: Boolean)
+
+/** Cache hits are read-only scan evidence, never authority to mutate media.
+ * Every candidate opens the original descriptor even when reusing a digest. */
+private suspend fun readOriginalDigest(resolver: ContentResolver, photo: GalleryPhoto,
+    buffer: ByteArray, lookup: suspend (String) -> String?): OriginalDigest? {
     if (!photo.sizeKnown || photo.size <= 0L || buffer.isEmpty()) return null
     return try {
         val uri = MediaStore.setRequireOriginal(photo.uri)
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-        suspend fun consume(stream: java.io.InputStream): String? {
+        suspend fun consume(stream: java.io.InputStream, fd: FileDescriptor, offset: Long): OriginalDigest? {
+            val before = originalDigestKey(photo, fd, offset)
+            val previous = before?.let { lookup(it) }
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (previous != null && previous.length == 64 &&
+                previous.all { it in '0'..'9' || it in 'a'..'f' }) {
+                if (originalDigestKey(photo, fd, offset) != before) return null
+                return OriginalDigest(previous, before, true)
+            }
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
             var length = 0L
             while (true) {
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
@@ -234,19 +294,27 @@ internal suspend fun hashOriginalMedia(resolver: ContentResolver, photo: Gallery
                 length += count
                 digest.update(buffer, 0, count)
             }
-            return if (length == photo.size) digest.digest().joinToString("") { "%02x".format(it) } else null
+            if (length != photo.size || (before != null && originalDigestKey(photo, fd, offset) != before)) return null
+            return OriginalDigest(digest.digest().joinToString("") { "%02x".format(it) }, before, false)
         }
         if (Build.VERSION.SDK_INT >= 31) {
             val options = Bundle().apply { putBoolean(MediaStore.EXTRA_ACCEPT_ORIGINAL_MEDIA_FORMAT, true) }
             val descriptor = resolver.openTypedAssetFileDescriptor(uri, "*/*", options) ?: return null
-            descriptor.use { asset -> asset.createInputStream().use { consume(it) } }
+            descriptor.use { asset ->
+                asset.createInputStream().use { consume(it, asset.fileDescriptor, asset.startOffset) }
+            }
         } else {
             val descriptor = resolver.openFileDescriptor(uri, "r") ?: return null
-            ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { consume(it) }
+            ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { consume(it, descriptor.fileDescriptor, 0L) }
         }
     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
     catch (_: Exception) { null }
 }
+
+/** Decision and date-history evidence always reads the complete original. */
+internal suspend fun hashOriginalMedia(resolver: ContentResolver, photo: GalleryPhoto,
+    buffer: ByteArray = ByteArray(64 * 1024)): String? =
+    readOriginalDigest(resolver, photo, buffer) { null }?.sha256
 
 /** Rehash every copy in every touched exact set, without narrowing scope.
  * The caller additionally revalidates current provider and Room identities. */

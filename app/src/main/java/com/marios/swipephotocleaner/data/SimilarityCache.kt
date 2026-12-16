@@ -26,6 +26,28 @@ data class CachedFingerprint(
     @ColumnInfo(defaultValue = "0") val centerChecked: Boolean = false
 )
 
+enum class ScanCacheMode { REUSE, FRESH, CLEAR }
+
+/** Exact original digests are independent of decoded visual fingerprints. */
+@Entity(tableName = "original_digests")
+data class CachedOriginalDigest(
+    @PrimaryKey val key: String,
+    val sha256: String,
+    val touched: Long = System.currentTimeMillis()
+)
+
+@Dao
+interface OriginalDigestDao {
+    @Query("SELECT * FROM original_digests WHERE `key` = :key LIMIT 1")
+    suspend fun get(key: String): CachedOriginalDigest?
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(value: CachedOriginalDigest)
+    @Query("DELETE FROM original_digests WHERE `key` NOT IN (SELECT `key` FROM original_digests ORDER BY touched DESC LIMIT 60000)")
+    suspend fun trim()
+    @Query("DELETE FROM original_digests")
+    suspend fun clear()
+}
+
 @Dao
 interface FingerprintDao {
     @Query("SELECT * FROM fingerprints WHERE `key` = :key LIMIT 1")
@@ -34,11 +56,14 @@ interface FingerprintDao {
     suspend fun save(value: CachedFingerprint)
     @Query("DELETE FROM fingerprints WHERE `key` NOT IN (SELECT `key` FROM fingerprints ORDER BY touched DESC LIMIT 60000)")
     suspend fun trim()
+    @Query("DELETE FROM fingerprints")
+    suspend fun clear()
 }
 
-@Database(entities = [CachedFingerprint::class], version = 3, exportSchema = false)
+@Database(entities = [CachedFingerprint::class, CachedOriginalDigest::class], version = 4, exportSchema = false)
 abstract class SimilarityCache : RoomDatabase() {
     abstract fun fingerprints(): FingerprintDao
+    abstract fun originals(): OriginalDigestDao
     companion object {
         private val qualityMigration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -53,10 +78,15 @@ abstract class SimilarityCache : RoomDatabase() {
                 db.execSQL("ALTER TABLE fingerprints ADD COLUMN centerChecked INTEGER NOT NULL DEFAULT 0")
             }
         }
+        private val originalMigration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS original_digests (`key` TEXT NOT NULL, sha256 TEXT NOT NULL, touched INTEGER NOT NULL, PRIMARY KEY(`key`))")
+            }
+        }
         @Volatile private var instance: SimilarityCache? = null
         fun get(context: Context): SimilarityCache = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, SimilarityCache::class.java,
-                "similarity-cache.db").addMigrations(qualityMigration, centerMigration).build().also { instance = it }
+                "similarity-cache.db").addMigrations(qualityMigration, centerMigration, originalMigration).build().also { instance = it }
         }
     }
 }
