@@ -311,8 +311,18 @@ internal fun DateRepairScreen(
                         }
                     }
                 }
-                TextButton(onClick = { session.dismissRefreshOutcome(); onRetry() }, enabled = !busy,
-                    modifier = Modifier.testTag("dateRepairReturnToScan")) { Text("Back to scan") }
+                if (session.remainingDraftCount > 0) Text(
+                    "${session.remainingDraftCount} previous drafts can be checked again. No approval is retained.",
+                    style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = {
+                    if (session.requestPostRefreshRescan(outcome, galleryRevision)) {
+                        onNotifications()
+                        onRetry()
+                    }
+                }, enabled = !busy,
+                    modifier = Modifier.testTag("dateRepairReturnToScan")) {
+                    Text(if (session.remainingDraftCount > 0) "Rescan remaining" else "Rescan dates")
+                }
             } else if (waitingRescan) {
                 Text(if (galleryFailed) "Unable to refresh gallery for rescan." else "Refreshing gallery for rescan…",
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("dateRepairRescanWaiting"))
@@ -344,6 +354,11 @@ internal fun DateRepairScreen(
                     "Gallery items or access changed. Scan again.",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.testTag("dateRepairInvalidated"))
+                session.rescanRestored?.takeIf { it.dropped > 0 }?.let {
+                    Text("${it.dropped} previous drafts cleared because scope or access changed.",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.testTag("dateRepairRescanSummary"))
+                }
                 Text(if (session.scanCancelled) "Scan cancelled. No files changed."
                     else if (failed) "Unable to complete scan. Retry when the gallery is available."
                     else if (count == 1) "1 available item" else "${java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(count)} available items", style = MaterialTheme.typography.bodyMedium)
@@ -436,7 +451,8 @@ internal fun DateRepairScreen(
                         session.selectAll(result.rows.filter { it.photo in currentSet && isCurrent(it.photo) }, result)
                     }, enabled = (counts[DateRows.SUGGESTED] ?: 0) > 0)
                     CompactScanAction("Clear", Icons.Default.Close, onClick = { session.clearSelection(result) },
-                        enabled = selected.isNotEmpty(), modifier = Modifier.testTag("dateRepairClear"))
+                        enabled = selected.isNotEmpty() || session.deferredSelection.isNotEmpty(),
+                        modifier = Modifier.testTag("dateRepairClear"))
                     CompactScanAction("Rescan", Icons.Default.Refresh, onClick = {
                         if (session.requestRescan(result, galleryRevision)) onRetry()
                     }, modifier = Modifier.testTag("dateRepairRescan"))
@@ -455,6 +471,10 @@ internal fun DateRepairScreen(
                         Text("Review selected")
                     }
                 }
+                if (session.deferredSelection.isNotEmpty()) Text(
+                    "${session.deferredSelection.size} more selections retained for a fresh rescan, not this request.",
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.testTag("dateRepairDeferred"))
                 if (session.after && selected.any { it in manualDays })
                     Text("Day-only drafts appear after known times on that day.", style = MaterialTheme.typography.labelSmall)
                 LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("dateRepairResults"),
@@ -543,7 +563,7 @@ internal fun DateRepairScreen(
                             }, modifier = Modifier.testTag("dateRepairReviewRescan")) { Text("Rescan") }
                         }
                         candidates.size > DATE_REFRESH_BATCH_LIMIT -> {
-                            Text("At most $DATE_REFRESH_BATCH_LIMIT refresh candidates per request. Narrow the selection to the first $DATE_REFRESH_BATCH_LIMIT shown, keeping preview-only selections.",
+                            Text("At most $DATE_REFRESH_BATCH_LIMIT refresh candidates per request. Review the first $DATE_REFRESH_BATCH_LIMIT shown; other refresh selections are retained for a fresh rescan.",
                                 style = MaterialTheme.typography.bodySmall)
                             TextButton(onClick = {
                                 if (session.keepFirstRefreshBatch(result, reviewed)) reviewOpen = false

@@ -1003,8 +1003,19 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             val deniedFeedback = "Date repair stopped. Verified 0 of 2; unresolved 0, not started 2."
             awaitRepairFeedback(scenario, deniedFeedback, present = true)
             captureRepairScreen(device, "date-denied")
-            uiTap(device, "dateRepairReturnToScan", "Back to scan")
-            selectAndReview()
+            uiTap(device, "dateRepairReturnToScan", "Rescan remaining")
+            uiNode(device, "dateRepairResults")
+            scenario.onActivity { activity ->
+                val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                assertEquals(selected, session.selected.map { it.uri }.toSet())
+                assertEquals(2, session.rescanRestored?.kept)
+                assertEquals(0, session.rescanRestored?.dropped)
+                assertNull(session.refreshOutcome)
+            }
+            assertFalse(device.hasObject(By.res("dateRepairConfirmRefresh")))
+            assertFalse(device.hasObject(By.res("dateRepairReviewDialog")))
+            unchanged()
+            uiTap(device, "dateRepairReview", "Review selected")
             uiTap(device, "dateRepairConfirmRefresh", "Refresh (2)")
             clickUiWriteConsent(device, approve = true)
             uiNode(device, "dateRepairRefreshOutcome")
@@ -1024,8 +1035,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             // A successful repair consumes the old approval, not merely its
             // dialog. Re-scan through the real screen using fresh catalog
             // identities; repaired and already-correct peers must now agree.
-            uiTap(device, "dateRepairReturnToScan", "Back to scan")
-            uiTap(device, "dateRepairStart", "Scan dates")
+            uiTap(device, "dateRepairReturnToScan", "Rescan dates")
             uiNode(device, "dateRepairResults")
             lateinit var rescanned: DateRepairScan
             scenario.onActivity { activity ->
