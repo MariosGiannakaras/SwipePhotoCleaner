@@ -10,6 +10,19 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-188 — Phase 3 independent source audit, checkpoint C (partial)
+
+Exact validated source: `a722bdf4d155033d247749f06580cb5527d3769f`. Full-file coverage added: 9 Kotlin paths relative to app/src/main/java/com/marios/swipephotocleaner/ (60 cumulative with A/B).
+
+| State owner / surface | Fresh full-file coverage | Adversarial review |
+| --- | --- | --- |
+| Burst grouping | core/BurstNames.kt, data/BurstGroups.kt | Sequence, ordinal, folder and volume constrain recognition; ordinary saved filenames and visual similarity do not establish original burst membership. Groups are distinct; repair authority remains in coordinator/provider path already reviewed. |
+| Similarity computation | core/SimilarityGrouping.kt, core/PhotoSimilarity.kt, core/EmbeddingIndex.kt, data/SimilarityScanner.kt | Complete-link checks separate visual/semantic evidence from exact content; original digest freshly read for known-size candidates. Exact atoms remain intact; screenshot-like atoms stay exact-only; stale whole group withheld. Deterministic embedding signatures, finite candidate budget with limit disclosure, small-scope exhaustive representatives, independently bounded raster burst checks, cancellation and closed bitmap/model resources. Cache or AI failures do not imply successful analysis. Similarity is advisory; no provider mutation in scanner. |
+| Exact duplicate decisions | data/DuplicateFolders.kt | Original-size/byte hash verification using require-original and original format; reject partial reads and mismatching hashes. Canonical disjoint sets, no silent narrowing; priority plan requires survivor in each set; pair projection restricts effects to two folders and protects outside copy in larger sets. Before mutation rehash canonical set; actual survivor/provider/Room checks in separate owners. Explicit two-folder keep-neither policy is not accidental deletion authority. |
+| Cache and decoding geometry | data/SimilarityCache.kt, core/PhotoDecodeGeometry.kt | Separate cache DB migrations, bounded retention, version/generation identity in scanner key; stale cache digest never grants exact-byte evidence. Preview geometry output capped at 4,194,304 pixels, no enlargement of source, bounded overscan. Remaining decoder/raster implementation still to review. |
+
+No new blocking defect substantiated in these nine files; static source review is not fresh test execution. Approximate retrieval recall, provider behavior and external concurrent edits retain existing scope limitations. Next review raster/preview/registration, storage, session/route, view model and UI/resource owners, then reconcile whole-app acceptance/regression matrix. M09/M10 and audit directives remain pending. No new source or CI dispatch.
+
 ## D24-188 — Phase 3 independent source audit, checkpoint B (partial)
 
 Exact validated source: `a722bdf4d155033d247749f06580cb5527d3769f`. Full-file coverage added: 17 Kotlin paths relative to app/src/main/java/com/marios/swipephotocleaner/ (51 cumulative with A).
