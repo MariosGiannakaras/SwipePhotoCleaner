@@ -10,6 +10,20 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
 
+## D25-224 — Phase 3 fresh independent audit, group F (partial)
+
+**ACTIVE — 2026-12-16 D25 checkpoint 224 — fresh Phase 3 source audit group F; Phase 3/4, 8/12.** Exact #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Reviewed seven additional UI owners: FolderPicker, GalleryPhotoPreview, OriginalPhoto, PairReorder, SortAlbumJumpDialog, SourceAlbumSheet, StorageUsageHeader. Cumulative 90/100 production Kotlin files. No newly substantiated actionable issue; no code/test change or CI. Remaining ten Kotlin owners: MainActivity, DateRepairScreen, DateRepairSession, GalleryCompareScreen, OrganizerViewModel, PhotoGestures, PhotoInfoSheet, PhotoWidgets, Screens, SimilaritySheet; resources, manifest/assets and release/configuration, complete chained audit and final gate reconciliation. M09 first unfinished; audit and physical repair directives remain PENDING. No final APK or user action.
+
+| Fresh group F coverage | Independent review |
+| --- | --- |
+| FolderPicker, SourceAlbumSheet | Local-document authority check, relative destination semantics versus exact volume/source identity; explicit draft Apply/Cancel, complementary scope and inherited subfolders, unavailable selections retained, no persisted broad document grants. |
+| GalleryPhotoPreview, OriginalPhoto | Exact snapshot/selection fence, stale preview closes or displays unavailable; zoom and video state tied to media identity; bounded crop geometry, two concurrent original decodes, cancellation checks, failure/retry state and read-only rendering. No claim of universal device memory behavior. |
+| PairReorder | Stable keyed viewport and gesture ownership, touch slop/cancellation, external membership/order invalidation, bounded layout settlement, optimistic order with request-token callback fence. |
+| SortAlbumJumpDialog | Same eligible deck, current item indicator, latest readiness and exact identity recheck before jump; no local decision from browsing. |
+| StorageUsageHeader | Separate primary disk vs all-volume indexed totals, unknown sizes and limited/denied/failed states, conditional reconciled segments and adaptive layout; no estimated share presented as exact. |
+
+#272 runtime/visual evidence retained; remaining caller/transaction chains still need independent review. This is source inspection only, not a new test execution. No audit directive changed.
+
 ## D25-223 — Phase 3 fresh independent audit, group E (partial)
 
 **ACTIVE — 2026-12-16 D25 checkpoint 223 — fresh Phase 3 source audit group E; Phase 3/4, 8/12.** Exact #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Reviewed seven additional UI owners: AlbumPreviewScreen, BurstUngroupDialog, CalendarRangeDialog, ComparisonActions, ConfigTransferDialog, DuplicateFolderDecisionDialog, DuplicateKeepPlanDialog. Cumulative 83/100 production Kotlin files. No new substantiated actionable issue; no code/test change or CI. Remaining 17 UI/Activity owners, resources, manifest/assets and release/configuration, complete chained audit and final gate reconciliation. M09 first unfinished; audit and physical repair directives remain PENDING. No final APK or user action.
