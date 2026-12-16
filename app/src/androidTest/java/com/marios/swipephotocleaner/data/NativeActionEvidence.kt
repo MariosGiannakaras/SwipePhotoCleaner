@@ -1,6 +1,7 @@
 package com.marios.swipephotocleaner.data
 
 import android.app.UiAutomation
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
@@ -59,13 +60,18 @@ private fun nativeWindowEvidenceImpl(prefixes: Array<out String>): String {
 internal fun awaitNativeAction(
     device: UiDevice, tag: String, label: String, enabled: Boolean,
     timeoutMs: Long = 15_000L, stableForMs: Long = 0L,
-    expectedState: String? = null, minTargetDp: Int? = null
+    expectedState: String? = null, minTargetDp: Int? = null,
+    popupScopeTag: String? = null
 ): Pair<Int, Int> {
     val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
     val deadline = SystemClock.uptimeMillis() + timeoutMs
     var diagnostic = "node not found"
-    fun inspect(node: AccessibilityNodeInfo): Rect? {
-        if (node.viewIdResourceName == tag) {
+    var scopeSeen = false
+    var inspectedWindows = 0
+    fun inspect(node: AccessibilityNodeInfo, inScope: Boolean = popupScopeTag == null): Rect? {
+        val scoped = inScope || node.viewIdResourceName == popupScopeTag
+        if (!inScope && scoped) scopeSeen = true
+        if (scoped && node.viewIdResourceName == tag) {
             if (!node.refresh() || node.viewIdResourceName != tag) {
                 diagnostic = "Action virtual node replaced during refresh"
                 return null
@@ -121,31 +127,67 @@ internal fun awaitNativeAction(
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            try { inspect(child)?.let { return it } }
+            try { inspect(child, scoped)?.let { return it } }
             finally { child.recycle() }
         }
         return null
     }
-    var previous: Rect? = null
-    var stableSince = 0L
-    do {
-        val root = freshNativeRoot(automation)
-        val bounds = if (root != null) try { inspect(root) }
-            finally { root.recycle() } else null
-        val now = SystemClock.uptimeMillis()
-        if (bounds != null) {
-            if (bounds != previous) {
-                previous = bounds
-                stableSince = now
+    val targetPackage = InstrumentationRegistry.getInstrumentation().targetContext.packageName
+    fun inspectRoot(root: AccessibilityNodeInfo): Rect? =
+        if (popupScopeTag == null || root.packageName?.toString() == targetPackage) inspect(root) else null
+    // A Compose popup can be in a separate application window rather than
+    // rootInActiveWindow. Search those real roots only for an explicitly
+    // requested popup scope; the same exact action/label/geometry gates apply.
+    val windowFlag = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+    val info = if (popupScopeTag != null) automation.serviceInfo else null
+    val addedWindowFlag = info != null && (info.flags and windowFlag) == 0
+    if (addedWindowFlag && info != null) {
+        info.flags = info.flags or windowFlag
+        automation.serviceInfo = info
+    }
+    try {
+        var previous: Rect? = null
+        var stableSince = 0L
+        do {
+            val root = freshNativeRoot(automation)
+            var bounds = if (root != null) try { inspectRoot(root) }
+                finally { root.recycle() } else null
+            if (bounds == null && popupScopeTag != null) {
+                val windows = automation.windows
+                inspectedWindows = windows.size
+                try {
+                    for (window in windows) {
+                        val popupRoot = window.root ?: continue
+                        try {
+                            if (popupRoot.refresh()) bounds = inspectRoot(popupRoot)
+                            if (bounds != null) break
+                        } finally { popupRoot.recycle() }
+                    }
+                } finally { windows.forEach { it.recycle() } }
             }
-            if (now - stableSince >= stableForMs) return bounds.centerX() to bounds.centerY()
-        } else {
-            previous = null
+            val now = SystemClock.uptimeMillis()
+            if (bounds != null) {
+                if (bounds != previous) {
+                    previous = bounds
+                    stableSince = now
+                }
+                if (now - stableSince >= stableForMs) return bounds.centerX() to bounds.centerY()
+            } else {
+                previous = null
+            }
+            SystemClock.sleep(150)
+        } while (SystemClock.uptimeMillis() < deadline)
+        val popupEvidence = if (popupScopeTag == null) "" else
+            "popupScope=$popupScopeTag observed=$scopeSeen windows=$inspectedWindows; "
+        throw AssertionError("Expected actual $tag with label $label enabled=$enabled; $diagnostic; " +
+            popupEvidence + nativeWindowEvidence(tag, popupScopeTag ?: if (tag.startsWith("review")) "review" else tag))
+    } finally {
+        if (addedWindowFlag) {
+            val current = automation.serviceInfo
+            current.flags = current.flags and windowFlag.inv()
+            automation.serviceInfo = current
         }
-        SystemClock.sleep(150)
-    } while (SystemClock.uptimeMillis() < deadline)
-    throw AssertionError("Expected actual $tag with label $label enabled=$enabled; $diagnostic; " +
-        nativeWindowEvidence(tag, if (tag.startsWith("review")) "review" else tag))
+    }
 }
 
 /** Verify the actual icon action, not the former visual text or Android Back. */

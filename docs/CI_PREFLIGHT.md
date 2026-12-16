@@ -82,3 +82,8 @@ Observed #268 standard viewport baseline light bars differed from candidate desp
 ## D25-203 dependency preflight lesson
 
 Integrated #269 primary provisioning recorded HTTP 429 on HEAD, not GET, of the same pinned Compose compiler POM, followed by its exact plugin-resolution exception. Gradle can validate cached metadata with HEAD. Admit only the observed idempotent methods and identical pinned URL/status/exception/exit; preserve bounded backoff and reject unrelated HTTP or checksum/task failures. Test GET, HEAD, mixed, exhaustion, bad method, wrong URL and permanent failure with the actual wrapper. No compilation/native retry.
+
+
+## D25-204 native popup lesson
+
+A provider event can legitimately invalidate an authoritative UI snapshot and remove a Compose result or popup. Settle the actual current fixture/catalog/input and coherent attempt identity before input; do not wait for expected business outputs, repeat clicks or disable observers. Verify an explicit new result identity after the single input. A popup may be exported in its own application window; require exact scoped popup/action IDs, associated visible label and usable geometry across freshly observed native roots, not an unrelated same-label underlying button. Retain bounded scope/window diagnostics and capture only a verified menu.

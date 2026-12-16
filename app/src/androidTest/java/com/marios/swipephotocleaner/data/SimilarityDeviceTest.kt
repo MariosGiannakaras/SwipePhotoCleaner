@@ -701,6 +701,67 @@ class SimilarityDeviceTest {
                         throw failure
                     }
                 }
+                // The live MediaStore observer can withdraw the current result
+                // surface (and its popup) after fixture insert/edit/delete.
+                // Before each explicit input, observe the exact current catalog,
+                // retained scan identity and a stable authoritative snapshot.
+                // Never wait for the desired group count or replay the menu click.
+                val baseScope = requireNotNull(previousInput).photos.map { it.uri }.toSet()
+                suspend fun settledScan(expectedUris: Set<Uri>,
+                    after: Pair<Long, DuplicateFolderScan>? = null): Pair<Long, DuplicateFolderScan> = withTimeout(30_000L) {
+                    val catalog = MediaCatalog(context)
+                    var previous: Triple<Int, Long, DuplicateFolderScan>? = null
+                    var stableSince = 0L
+                    var settled: Pair<Long, DuplicateFolderScan>? = null
+                    while (settled == null) {
+                        val current = catalog.loadPhotos().filter { it.uri in expectedUris }.toSet()
+                        var observed: Triple<Int, Long, DuplicateFolderScan>? = null
+                        if (current.map { it.uri }.toSet() == expectedUris &&
+                            current.size == expectedUris.size && current.all { catalog.matchesCurrent(it) }) {
+                            scenario.onActivity { activity ->
+                                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                                val snapshot = vm.gallerySnapshot.value
+                                val scan = vm.duplicateSession.duplicates
+                                val completed = scan.result
+                                if (snapshot.permissionRevision > 0 && !snapshot.failed &&
+                                    current.all { vm.isGalleryPhotoCurrent(it, snapshot.permissionRevision) } &&
+                                    scan.input?.photos == current && completed != null &&
+                                    completed.scopeCount == current.size &&
+                                    (after == null || (scan.attemptGeneration > after.first && completed !== after.second))) {
+                                    observed = Triple(snapshot.permissionRevision, scan.attemptGeneration, completed)
+                                }
+                            }
+                        }
+                        val sample = observed
+                        val now = SystemClock.elapsedRealtime()
+                        if (sample == null || sample != previous) {
+                            previous = sample
+                            stableSince = now
+                        } else if (now - stableSince >= 1_500L) {
+                            settled = sample.second to sample.third
+                        }
+                        if (settled == null) delay(100)
+                    }
+                    requireNotNull(settled)
+                }
+                suspend fun menuScan(expectedUris: Set<Uri>, command: String, label: String,
+                    captureMenu: Boolean = false): Pair<DuplicateFolderScan, DuplicateFolderScan> {
+                    val before = settledScan(expectedUris)
+                    tap("duplicateRescan", "Rescan")
+                    fun menuAction(action: String, text: String) = awaitNativeAction(device,
+                        "duplicateRescan:$action", text, enabled = true, timeoutMs = 30_000L,
+                        stableForMs = 300L, minTargetDp = 48, popupScopeTag = "duplicateRescan:menu")
+                    if (captureMenu) {
+                        menuAction("reuse", "Rescan")
+                        menuAction("fresh", "Full rescan")
+                        menuAction("clear", "Clear cache & rescan")
+                        capture("gallery-duplicates-rescan-menu")
+                    }
+                    val (x, y) = menuAction(command, label)
+                    assertTrue(device.click(x, y))
+                    val after = settledScan(expectedUris, before)
+                    return before.second to after.second
+                }
                 val different = original.copyOf().also { bytes ->
                     bytes[bytes.lastIndex] = (bytes.last().toInt() xor 1).toByte()
                 }
@@ -709,16 +770,14 @@ class SimilarityDeviceTest {
                 try {
                     val exactUri = insertRescanFixture("rescan-exact-${System.nanoTime()}.jpg", original)
                     copiedUri = exactUri
-                    tap("duplicateRescan", "Rescan")
-                    capture("gallery-duplicates-rescan-menu")
-                    tap("duplicateRescan:reuse", "Rescan")
+                    val expandedScope = baseScope + setOf(distinctUri, exactUri)
+                    menuScan(expandedScope, "reuse", "Rescan", captureMenu = true)
                     duplicateInventory("2 groups · 5 copies · 3 extra")
                     // Edit a previously cached exact original without changing
                     // its length. It must leave its old group and join the
                     // independently created equal-byte variant, not reuse stale evidence.
                     requireNotNull(resolver.openOutputStream(exactUri, "wt")).use { it.write(different) }
-                    tap("duplicateRescan", "Rescan")
-                    tap("duplicateRescan:reuse", "Rescan")
+                    menuScan(expandedScope, "reuse", "Rescan")
                     duplicateInventory("3 groups · 6 copies · 3 extra")
                     scenario.onActivity { activity ->
                         val result = requireNotNull(ViewModelProvider(activity)[OrganizerViewModel::class.java]
@@ -730,37 +789,17 @@ class SimilarityDeviceTest {
                     }
                     // Rare menu commands must actually start fresh attempts,
                     // not merely be visible or report the old same-count result.
-                    suspend fun verifyMenuScan(tag: String, label: String) {
-                        var old: DuplicateFolderScan? = null
-                        scenario.onActivity { activity ->
-                            old = requireNotNull(ViewModelProvider(activity)[OrganizerViewModel::class.java]
-                                .duplicateSession.duplicates.result)
-                        }
-                        tap("duplicateRescan", "Rescan")
-                        tap(tag, label)
-                        withTimeout(30_000) {
-                            var done = false
-                            while (!done) {
-                                scenario.onActivity { activity ->
-                                    val current = ViewModelProvider(activity)[OrganizerViewModel::class.java]
-                                        .duplicateSession.duplicates.result
-                                    if (current != null && current !== old) {
-                                        assertEquals(0, current.reused)
-                                        assertFalse(current.cacheUnavailable)
-                                        assertEquals(requireNotNull(old).groups, current.groups)
-                                        done = true
-                                    }
-                                }
-                                if (!done) delay(50)
-                            }
-                        }
+                    suspend fun verifyMenuScan(command: String, label: String) {
+                        val (old, current) = menuScan(expandedScope, command, label)
+                        assertEquals(0, current.reused)
+                        assertFalse(current.cacheUnavailable)
+                        assertEquals(old.groups, current.groups)
                     }
-                    verifyMenuScan("duplicateRescan:fresh", "Full rescan")
-                    verifyMenuScan("duplicateRescan:clear", "Clear cache & rescan")
+                    verifyMenuScan("fresh", "Full rescan")
+                    verifyMenuScan("clear", "Clear cache & rescan")
                     assertEquals(1, resolver.delete(exactUri, null, null))
                     copiedUri = null
-                    tap("duplicateRescan", "Rescan")
-                    tap("duplicateRescan:reuse", "Rescan")
+                    menuScan(baseScope + distinctUri, "reuse", "Rescan")
                     duplicateInventory("2 groups · 4 copies · 2 extra")
                     assertEquals(beforePriority, dao.allPending().toSet())
                     android.util.Log.i("SPC_SIMILARITY", "duplicate_rescan_fresh_provider_and_equal_size_distinct_verified")

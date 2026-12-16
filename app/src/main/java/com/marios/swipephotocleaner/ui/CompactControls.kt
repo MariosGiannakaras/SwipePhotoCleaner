@@ -113,14 +113,14 @@ internal fun ScanOptionsMenu(tag: String, onSelect: (ScanCacheMode) -> Unit) {
             Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },
-            modifier = Modifier.semantics { testTagsAsResourceId = true }) {
+            modifier = Modifier.testTag("$tag:menu").semantics { testTagsAsResourceId = true }) {
             fun select(mode: ScanCacheMode) { expanded = false; onSelect(mode) }
             CompactMenuItem(text = { Text("Rescan") }, onClick = { select(ScanCacheMode.REUSE) },
-                modifier = Modifier.testTag("$tag:reuse"), leadingIcon = { CompactMenuIcon(Icons.Default.Refresh) })
+                modifier = Modifier.testTag("$tag:reuse").semantics { testTagsAsResourceId = true }, leadingIcon = { CompactMenuIcon(Icons.Default.Refresh) })
             CompactMenuItem(text = { Text("Full rescan") }, onClick = { select(ScanCacheMode.FRESH) },
-                modifier = Modifier.testTag("$tag:fresh"), leadingIcon = { CompactMenuIcon(Icons.Default.History) })
+                modifier = Modifier.testTag("$tag:fresh").semantics { testTagsAsResourceId = true }, leadingIcon = { CompactMenuIcon(Icons.Default.History) })
             CompactMenuItem(text = { Text("Clear cache & rescan") }, onClick = { select(ScanCacheMode.CLEAR) },
-                modifier = Modifier.testTag("$tag:clear"), leadingIcon = { CompactMenuIcon(Icons.Default.DeleteSweep) })
+                modifier = Modifier.testTag("$tag:clear").semantics { testTagsAsResourceId = true }, leadingIcon = { CompactMenuIcon(Icons.Default.DeleteSweep) })
         }
     }
 }
