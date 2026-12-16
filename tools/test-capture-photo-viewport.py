@@ -183,30 +183,60 @@ class DriverTest(unittest.TestCase):
             self.assertEqual(shell_mock.call_count, 6)
 
     def test_hierarchy_sigsegv_consumes_only_fresh_observation(self):
-        crash = subprocess.CalledProcessError(139, ['adb', 'shell', 'uiautomator', 'dump'])
         valid = b'<hierarchy><node/></hierarchy>'
-        with patch.object(d, 'shell', side_effect=['', crash, '', '']) as shell_mock, \
-             patch.object(d, 'adb', return_value=valid) as adb_mock, patch.object(d.time, 'sleep'):
-            raw, root = d.hierarchy()
-            self.assertEqual(raw, valid)
-            self.assertEqual(root.tag, 'hierarchy')
-            adb_mock.assert_called_once_with('exec-out', 'cat', '/data/local/tmp/spc-d23-window.xml')
-            self.assertEqual([call.args[:2] for call in shell_mock.call_args_list],
-                             [('rm', '-f'), ('uiautomator', 'dump')] * 2)
-        with patch.object(d, 'shell', side_effect=['', crash]*3) as shell_mock, \
-             patch.object(d, 'adb') as adb_mock, patch.object(d.time, 'sleep'):
-            with self.assertRaisesRegex(RuntimeError, 'No valid fresh viewport hierarchy'):
-                d.hierarchy()
-            self.assertEqual(shell_mock.call_count, 6)
-            adb_mock.assert_not_called()
+        for code in (134, 139):
+            with self.subTest(code=code):
+                crash = subprocess.CalledProcessError(code, ['adb', 'shell', 'uiautomator', 'dump'])
+                with patch.object(d, 'shell', side_effect=['', crash, '', '']) as shell_mock, \
+                     patch.object(d, 'adb', return_value=valid) as adb_mock, patch.object(d.time, 'sleep'):
+                    raw, root = d.hierarchy()
+                    self.assertEqual(raw, valid)
+                    self.assertEqual(root.tag, 'hierarchy')
+                    adb_mock.assert_called_once_with('exec-out', 'cat', '/data/local/tmp/spc-d23-window.xml')
+                    self.assertEqual([call.args[:2] for call in shell_mock.call_args_list],
+                                     [('rm', '-f'), ('uiautomator', 'dump')] * 2)
+                with patch.object(d, 'shell', side_effect=['', crash]*3) as shell_mock, \
+                     patch.object(d, 'adb') as adb_mock, patch.object(d.time, 'sleep'):
+                    with self.assertRaisesRegex(RuntimeError, 'No valid fresh viewport hierarchy'):
+                        d.hierarchy()
+                    self.assertEqual(shell_mock.call_count, 6)
+                    adb_mock.assert_not_called()
+
+    def test_hierarchy_mixed_signal_exits_share_observation_budget(self):
+        exits = [subprocess.CalledProcessError(code, ['adb', 'shell', 'uiautomator', 'dump'])
+                 for code in (134, 139)]
+        valid = b'<hierarchy><node/></hierarchy>'
+        for final_xml in (valid, b'<broken>'):
+            with self.subTest(final_xml=final_xml):
+                with patch.object(d, 'shell', side_effect=['', exits[0], '', exits[1], '', '']) as shell_mock, \
+                     patch.object(d, 'adb', return_value=final_xml) as adb_mock, patch.object(d.time, 'sleep') as sleep:
+                    if final_xml == valid:
+                        self.assertEqual(d.hierarchy()[0], valid)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, 'No valid fresh viewport hierarchy'):
+                            d.hierarchy()
+                    self.assertEqual([call.args[:2] for call in shell_mock.call_args_list],
+                                     [('rm', '-f'), ('uiautomator', 'dump')] * 3)
+                    adb_mock.assert_called_once_with('exec-out', 'cat', '/data/local/tmp/spc-d23-window.xml')
+                    self.assertEqual(sleep.call_count, 2)
 
     def test_hierarchy_other_process_errors_are_not_reobserved(self):
-        failure = subprocess.CalledProcessError(1, ['adb', 'shell', 'uiautomator', 'dump'])
-        with patch.object(d, 'shell', side_effect=['', failure]) as shell_mock, \
+        for code in (1, 137):
+            with self.subTest(code=code):
+                failure = subprocess.CalledProcessError(code, ['adb', 'shell', 'uiautomator', 'dump'])
+                with patch.object(d, 'shell', side_effect=['', failure]) as shell_mock, \
+                     patch.object(d, 'adb') as adb_mock, patch.object(d.time, 'sleep') as sleep:
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        d.hierarchy()
+                    self.assertEqual(shell_mock.call_count, 2)
+                    adb_mock.assert_not_called()
+                    sleep.assert_not_called()
+        failure = subprocess.CalledProcessError(134, ['adb', 'shell', 'rm', '-f'])
+        with patch.object(d, 'shell', side_effect=failure) as shell_mock, \
              patch.object(d, 'adb') as adb_mock, patch.object(d.time, 'sleep') as sleep:
             with self.assertRaises(subprocess.CalledProcessError):
                 d.hierarchy()
-            self.assertEqual(shell_mock.call_count, 2)
+            shell_mock.assert_called_once_with('rm', '-f', '/data/local/tmp/spc-d23-window.xml')
             adb_mock.assert_not_called()
             sleep.assert_not_called()
 

@@ -72,12 +72,12 @@ def hierarchy():
         try:
             shell('uiautomator', 'dump', path)
         except subprocess.CalledProcessError as error:
-            if error.returncode != 139:
+            if error.returncode not in (134, 139):
                 raise
-            # #257: the read-only UIAutomator subprocess died with SIGSEGV
-            # during the baseline. Do not read a partial/stale dump or replay
-            # an input; consume one of the existing three fresh observations.
-            print(f'D23_VIEWPORT_HIERARCHY_PROCESS_EXIT attempt={attempt+1}/3 code=139', flush=True)
+            # #257 and #270: read-only UIAutomator exited 139 and 134.
+            # Discard partial/stale dumps; use the existing observation budget,
+            # never replay input or a media operation. The cause is unproven.
+            print(f'D23_VIEWPORT_HIERARCHY_PROCESS_EXIT attempt={attempt+1}/3 code={error.returncode}', flush=True)
             if attempt == 2:
                 raise RuntimeError('No valid fresh viewport hierarchy after three observations') from error
             time.sleep(.25)

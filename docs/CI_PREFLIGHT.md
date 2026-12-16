@@ -87,3 +87,7 @@ Integrated #269 primary provisioning recorded HTTP 429 on HEAD, not GET, of the 
 ## D25-204 native popup lesson
 
 A provider event can legitimately invalidate an authoritative UI snapshot and remove a Compose result or popup. Settle the actual current fixture/catalog/input and coherent attempt identity before input; do not wait for expected business outputs, repeat clicks or disable observers. Verify an explicit new result identity after the single input. A popup may be exported in its own application window; require exact scoped popup/action IDs, associated visible label and usable geometry across freshly observed native roots, not an unrelated same-label underlying button. Retain bounded scope/window diagnostics and capture only a verified menu.
+
+## D25-206 viewport observation lesson
+
+Integrated #270 large-text lane completed 22/24 exact matches before the read-only UIAutomator dump process returned 134 (underlying cause not established). Treat the failure separately from comparison or app assertion failures. Extend the existing bounded fresh hierarchy observation for observed process exits 134 and 139 only; discard stale or partial XML, require fresh valid hierarchy, do not replay actions or media operations, and fail closed at the same three-observation limit. Verify both exit codes, mixed exhaustion and unrelated failures. No general command retry, comparison normalization or weakened evidence.
