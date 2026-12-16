@@ -97,6 +97,32 @@ class FolderRulesTest {
         assertNotEquals("photo.jpg", name)
         assertTrue(name.endsWith(".jpg"))
         assertEquals("unique.jpg", CollisionNames.pick("unique.jpg", null, null) { it in existing })
+        val stamp = "20240229_112233"
+        for (size in listOf(239, 250, 255)) {
+            val original = "a".repeat(size - 4) + ".jpg"
+            assertEquals(original, CollisionNames.pick(original, null, null) { false })
+            val first = CollisionNames.pick(original, null, null, stamp) { it.equals(original, true) }
+            val second = CollisionNames.pick(original, null, null, stamp) {
+                it.equals(original, true) || it.equals(first, true)
+            }
+            assertTrue(first.endsWith("_${stamp}.jpg"))
+            assertTrue(second.endsWith("_${stamp}_2.jpg"))
+            assertTrue(first.toByteArray().size <= 255)
+            assertTrue(second.toByteArray().size <= 255)
+        }
+        val unicode = "😀".repeat(62) + ".jpg"
+        val fitted = CollisionNames.pick(unicode, null, null, stamp) { it == unicode }
+        assertTrue(ProviderFilenameBudget.valid(fitted))
+        assertTrue(fitted.endsWith("_${stamp}.jpg"))
+        assertTrue(fitted.substringBefore("_$stamp").codePoints().allMatch { it == 0x1F600 })
+        val longExtension = "x." + "a".repeat(253)
+        assertTrue(runCatching { CollisionNames.pick(longExtension, null, null, stamp) { true } }.isFailure)
+        for (invalid in listOf("a/b.jpg", "a\u0000.jpg", "a".repeat(256), "\uD800.jpg")) {
+            assertTrue(runCatching { CollisionNames.pick(invalid, null, null) { false } }.isFailure)
+        }
+        var attempts = 0
+        assertTrue(runCatching { CollisionNames.pick("photo.jpg", null, null, stamp) { attempts++; true } }.isFailure)
+        assertEquals(1 + ProviderFilenameBudget.MAX_ATTEMPTS, attempts)
     }
 
     @Test fun exifUsesOriginalWallClockAndRejectsInvalidDates() {

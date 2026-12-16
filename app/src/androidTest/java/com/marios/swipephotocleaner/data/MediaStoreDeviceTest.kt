@@ -1208,6 +1208,15 @@ class MediaStoreDeviceTest {
         assertEquals(name, metadata(two).name)
         assertEquals(origin, metadata(one).path)
         assertEquals(alternateSource, metadata(two).path)
+        // Publish short fixtures first: IS_PENDING adds its own temporary prefix.
+        // Rename the published rows to an exact 250-byte name before queueing.
+        val longName = (stem + "_").padEnd(246, 'x') + ".jpg"
+        for (uri in listOf(original, one, two)) {
+            assertEquals(1, resolver.update(uri, ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, longName)
+            }, null, null))
+            assertEquals(longName, metadata(uri).name)
+        }
         val hashes = listOf(original, one, two).associateWith(::hash)
         val entries = listOf(decision(one), decision(two))
         entries.forEach { db.dao().savePending(it) }
@@ -1216,9 +1225,9 @@ class MediaStoreDeviceTest {
             .executeAfterConsent(entries, false)
         assertEquals("EXIF collision batch: ${result.lastError}", 2, result.completed)
         assertNull(result.lastError)
-        assertEquals(name, metadata(original).name)
-        assertEquals(stem + "_20210203_040506.jpg", metadata(one).name)
-        assertEquals(stem + "_20210203_040506_2.jpg", metadata(two).name)
+        assertEquals(longName, metadata(original).name)
+        assertEquals(longName.removeSuffix(".jpg").take(235) + "_20210203_040506.jpg", metadata(one).name)
+        assertEquals(longName.removeSuffix(".jpg").take(233) + "_20210203_040506_2.jpg", metadata(two).name)
         assertEquals(destination, metadata(one).path)
         assertEquals(destination, metadata(two).path)
         for (uri in listOf(one, two)) {

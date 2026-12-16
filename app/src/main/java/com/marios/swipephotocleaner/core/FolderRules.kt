@@ -144,6 +144,35 @@ object FolderRules {
         (showLeft || !isWithin(path, left)) && (showRight || !isWithin(path, right))
 }
 
+/** Conservative MediaProvider filename budget (UTF-8, not UTF-16 length).
+ * Never split a Unicode code point or let a provider silently choose a new name. */
+internal object ProviderFilenameBudget {
+    const val MAX_BYTES = 255
+    const val MAX_ATTEMPTS = 100
+
+    fun valid(name: String): Boolean =
+        name.isNotEmpty() && name != "." && name != ".." &&
+            name.none { it.isISOControl() || it in "\\/:*?\"<>|" } &&
+            Charsets.UTF_8.newEncoder().canEncode(name) &&
+            name.toByteArray(Charsets.UTF_8).size <= MAX_BYTES
+
+    fun fit(stem: String, suffix: String, extension: String): String? {
+        val budget = MAX_BYTES - (suffix + extension).toByteArray(Charsets.UTF_8).size
+        if (budget <= 0 || !Charsets.UTF_8.newEncoder().canEncode(stem)) return null
+        var end = 0
+        var remaining = budget
+        while (end < stem.length) {
+            val next = end + Character.charCount(stem.codePointAt(end))
+            val bytes = stem.substring(end, next).toByteArray(Charsets.UTF_8).size
+            if (bytes > remaining) break
+            remaining -= bytes
+            end = next
+        }
+        if (end == 0) return null
+        return (stem.substring(0, end) + suffix + extension).takeIf(::valid)
+    }
+}
+
 object CollisionNames {
     private val stamp = DateTimeFormatter.ofPattern("uuuuMMdd_HHmmss")
     private val exifFormat = DateTimeFormatter.ofPattern("uuuu:MM:dd HH:mm:ss")
@@ -162,6 +191,7 @@ object CollisionNames {
         originalStamp: String? = null,
         existingName: (String) -> Boolean
     ): String {
+        require(ProviderFilenameBudget.valid(original)) { "Original filename is invalid or exceeds the UTF-8 byte limit. Move not attempted." }
         if (!existingName(original)) return original
         val dot = original.lastIndexOf('.')
         val stem = if (dot > 0) original.substring(0, dot) else original
@@ -171,14 +201,13 @@ object CollisionNames {
             ?: 0L
         val suffix = originalStamp?.takeIf { it.matches(Regex("[0-9]{8}_[0-9]{6}")) }
             ?: stamp.format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()))
-        val basename = stem + "_" + suffix
-        var candidate = basename + extension
-        var index = 2
-        while (existingName(candidate)) {
-            candidate = basename + "_" + index + extension
-            index++
+        for (index in 1..ProviderFilenameBudget.MAX_ATTEMPTS) {
+            val numbered = "_" + suffix + if (index == 1) "" else "_$index"
+            val candidate = ProviderFilenameBudget.fit(stem, numbered, extension)
+                ?: error("Cannot preserve filename extension and collision suffix within the byte limit.")
+            if (!existingName(candidate)) return candidate
         }
-        return candidate
+        error("No available collision filename within the attempt limit. Move not attempted.")
     }
 }
 

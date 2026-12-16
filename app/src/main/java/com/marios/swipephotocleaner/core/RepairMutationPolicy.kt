@@ -4,9 +4,7 @@ import java.util.Locale
 
 /** Pure planning only; not permission, a provider write or proof of OEM ungrouping. */
 internal object RepairMutationPolicy {
-    private const val MAX_NAME_BYTES = 255
-    private const val MAX_NAME_ATTEMPTS = 100
-
+ 
     /** Caller must inventory all file types in the exact directory and recheck collisions. */
     fun ungroupName(original: String, occupiedNames: Collection<String>): String? {
         if (BurstNames.parse(original) == null ||
@@ -17,10 +15,10 @@ internal object RepairMutationPolicy {
         val extension = original.substring(dot)
         val occupied = occupiedNames.mapTo(HashSet()) { it.lowercase(Locale.ROOT) }
         occupied.add(original.lowercase(Locale.ROOT))
-        for (index in 1..MAX_NAME_ATTEMPTS) {
+        for (index in 1..ProviderFilenameBudget.MAX_ATTEMPTS) {
             val suffix = if (index == 1) "_saved" else "_saved_$index"
             val candidate = stem + suffix + extension
-            if (candidate.toByteArray(Charsets.UTF_8).size > MAX_NAME_BYTES) return null
+            if (!ProviderFilenameBudget.valid(candidate)) return null
             if (BurstNames.parse(candidate) == null &&
                 candidate.lowercase(Locale.ROOT) !in occupied) return candidate
         }
