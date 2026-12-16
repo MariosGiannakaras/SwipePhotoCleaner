@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-16 D25 checkpoint 231 — independent whole-app audit PASS; Phase 4/4, 10/12.** Exact audited production/test/build source `436cd609d9516d3e1873d2e0449dfb0fb8891a58`, integrated [#272](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/49828607610). All 100 production Kotlin files, 18 resource XML, main/debug manifests, three license/notice assets and four app/root build inputs reviewed in D25-219–230; separate fixture configuration and release helpers/upgrade fixture reviewed. Nine required jobs successful, exact 218 JVM / 74 connected methods, both viewport profiles (48 matched cases), nine recovery stages, selected actual Date/Burst repairs and restart, visual inspection completed in D25-208–218. D25-200A/B/C evidence failures resolved on current source, no new substantiated blocker/critical/high/actionable-medium issue; V237-01 remains bounded LOW. No source changes after #272 (only AUDIT.md and STATUS.md). All audit/repair directives PASS/VERIFIED within approved app/provider scope. M09/M10 complete. M11/M12 pending: deliberate signed build, actual v0.1.21 → v0.1.22 upgrade including cache migration, publication and asset readback. Local complete checkout unavailable (git ls-remote DNS failure, Gradle/ADB absent, SDK unset); local full/host preflight NOT_RUN, actual integrated CI evidence retained. Release workflow and baseline checked; no new APK or release run yet. No user action required.
+
 **ACTIVE — 2026-12-16 D25 checkpoint 230 — Screens audit; Phase 3/4, 8/12.** Independent Kotlin source coverage 100/100 against integrated #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. All 2,889 lines of Screens.kt reviewed across Home, Pair Editor, Settings, Sort and Review, including helper presentations. No new substantiated actionable finding. All production resource XML and manifests previously reviewed. Remaining: release helper scripts, final chained audit, exact-source evidence and finding reconciliation before Phase 3 sign-off. No new tests, CI or APK; no user action required.
 
 **ACTIVE — 2026-12-16 D25 checkpoint 229 — OrganizerViewModel audit; Phase 3/4, 8/12.** Independent Kotlin source coverage 99/100 against integrated #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Full OrganizerViewModel review completed: permission/catalog generations, Room failure withdrawal, shared queue/progress lock ordering, exact local decisions and Undo, duplicate full-byte and survivor checks, explicit Review corrections/consent, activity-owned Date/Burst repair and durable recovery. No new substantiated actionable finding. Remaining Kotlin: Screens.kt; release helper scripts, chained audit and final exact-source evidence reconciliation. No new tests, CI or APK; no user action required.
@@ -256,8 +258,8 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
 | M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
 | M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
 | M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
@@ -265,9 +267,9 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
-**D25-223 (current):** #272 integrated/visual PASS. Fresh whole-app audit 83/100 Kotlin files reviewed; continue remaining screen/Activity and resource/release owners. Prior D24 completion is historical.
+**D25-231 (current):** Phase 3 exact-source audit PASS; M11 first unfinished. Deliberate ci-release advance to current signed-off main, then verify actual signed build/upgrade/publication outcome. No user action required.
 
-**D24-191 (current):** Combined release complete. No unfinished milestone. Do not dispatch another CI, reopen superseded tasks or mutate the immutable v0.1.21 release without new evidence or an approved new task. Prior resume entries below are historical.
+**D24-191 (historical):** Combined release complete. No unfinished milestone. Do not dispatch another CI, reopen superseded tasks or mutate the immutable v0.1.21 release without new evidence or an approved new task. Prior resume entries below are historical.
 
 D24-187: validate stale batch feedback fix and investigate three #266 failed evidence lanes, then batch one exact-source integrated validation. Review remaining actual visual frames and complete Phase 3 whole-app audit; do not publish prematurely.
 
