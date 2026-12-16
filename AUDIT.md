@@ -10,6 +10,17 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
 
+## D25-227 — Phase 3 fresh independent audit, group I (partial)
+
+**ACTIVE — 2026-12-16 D25 checkpoint 227 — fresh Phase 3 source audit group I; Phase 3/4, 8/12.** Exact #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Reviewed all PhotoWidgets and the build-apk workflow/mechanical audit gate. Cumulative 97/100 production Kotlin files. Git compare at D25-226 confirms only AUDIT.md and STATUS.md changed since #272 (11 ahead, zero behind); live #272 successful and v0.1.21 published asset digest matches pinned upgrade baseline, no v0.1.22 release. No newly substantiated actionable issue; no code/test change or CI. Remaining three large Kotlin owners: MainActivity, OrganizerViewModel, Screens; release helper scripts, complete chained audit and final exact-source evidence reconciliation. M09 first unfinished; all acceptance directives remain PENDING. No final APK or user action.
+
+| Fresh group I coverage | Independent review |
+| --- | --- |
+| PhotoWidgets | Revision-keyed thumbnails and cancellation signal, bounded fallback/original work, no stale decoded state across changed identity; shared focal geometry and independent fit rendering, exact A/B identity and hold cancellation on focus/lifecycle, difference map gated on real originals. Swipe gestures submit a single local decision before decorative exit, owner/name rechecked, outgoing bitmap retained only for accepted visual transition, three-card preload, vertical navigation distinct from classification, accessibility actions share guarded path. Native #272 two-direction motion and matched viewport evidence retained. No universal decode/performance guarantee. |
+| .github/workflows/build-apk.yml and tools/check-audit-gate.sh | Explicit deliberate release ref only; unique complete PASS/VERIFIED directives and ancestor/diff fence cover app/fixture/build/workflows/tools. Gate requires current fetched main and event SHA, signed actual prior v0.1.21 baseline with matching GitHub asset digest; compile/lint/exact JVM inventory, manifest, signer and signed in-place upgrade required before publishing immutable v0.1.22. No signing or build execution in this checkpoint. The workflow's private-repository wording is historical; release visibility follows the actual repository. |
+
+Remaining large UI/Activity/ViewModel owners, helper scripts and chained reconciliation not yet signed off. No new executed test claimed; no audit directive changed.
+
 ## D25-226 — Phase 3 fresh independent audit, group H (partial)
 
 **ACTIVE — 2026-12-16 D25 checkpoint 226 — fresh Phase 3 source audit group H; Phase 3/4, 8/12.** Exact #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Reviewed SimilaritySheet, all 18 production resource XML files, main/debug manifests, three bundled license/notice assets, app/root/settings Gradle and properties, separate fixture build/manifest. Cumulative 96/100 production Kotlin files. No newly substantiated actionable issue; no code/test change or CI. Remaining four Kotlin owners: MainActivity, OrganizerViewModel, PhotoWidgets, Screens; release workflow/gate, complete chained audit and final exact-source evidence reconciliation. M09 first unfinished; audit and physical repair directives remain PENDING. No final APK or user action.
