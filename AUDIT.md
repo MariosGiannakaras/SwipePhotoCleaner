@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D26 pre-CI B — candidate and immutable upgrade/viewport baseline (2026-12-16)
+
+Actual GitHub release API confirms latest v0.1.22, tag source `b12f8ff564ad5eb607b9e58ef753ab95023490f8`, signed APK 124294612 bytes, SHA-256 `004a299dc4b2a5dd410a316748690c6bef598cff545cc7a5df0b010207941348`; v0.1.23 tag lookup returned 404. Advance candidate versionCode 24/versionName 0.1.23 and synchronize existing app/manifest, integrated viewport baseline, signing, actual baseline download/checksum, upgrade markers, release publication and host mock pins. Preserve minimum owner metadata threshold (code22), all existing audit/signing gates and prior release. Organizer Room schema19 and independent cache schema4 unchanged. Legacy stage uses actual baseline DB and schema4 cache (creates exact disposable fixture only if absent); both fingerprint and original digest sentinel are checked after signed in-place upgrade, alongside prior media/state safety assertions. No fabricated migration or release result. Source pin check only, host/native/visual NOT_RUN, no CI dispatch. Remain in Phase 1.
+
 ## D26 pre-CI A — bounded independent source review and local evidence (2026-12-16)
 
 Candidate inspected: b81f75808a67b3a4cd6f60419bfdd765f26e34a4. Source verification of exact IndexRefreshPolicy.kt blob `579033f7f54f775bffdfa3577460c2fb4ed68917` by local `git hash-object`; copied byte-for-byte, with custom isolated runner and minimal compile-time types for the unrelated assessment function. Command `kotlinc IndexRefreshPolicy.kt CandidateChecks.kt -include-runtime -d candidate-checks.jar && java -jar candidate-checks.jar` under Kotlin/JVM 1.9.0/JRE 21.0.12: PASS 21 isolated candidate/readback checks (JPEG case, unknown MIME potential, unsupported HEIC/HEIF/PNG/DNG/video/extension spoof, non-photo/volume/size, exact/unchanged/day-only/different/missing readback). Not the repository JVM suite or provider verification. Full checkout inaccessible due Git DNS failure; pinned SDK/Gradle unavailable. No claim for local Android/Room/visual/host-preflight execution.

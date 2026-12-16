@@ -14,8 +14,8 @@ import org.junit.runner.RunWith
 import java.security.MessageDigest
 
 /**
- * Only runs on the signed v0.1.22 candidate after in-place upgrade.
- * The legacy Java test stages v0.1.21 without candidate dependencies.
+ * Only runs on the signed v0.1.23 candidate after in-place upgrade.
+ * The legacy Java test stages v0.1.22 without candidate dependencies.
  * No release APK includes instrumentation code or synthetic fixture images.
  */
 @RunWith(AndroidJUnit4::class)
@@ -28,7 +28,7 @@ class ReleaseUpgradeDeviceTest {
 
     @Test fun signedUpgradePreservesPairAndPendingPhoto() {
         assertEquals("verify", InstrumentationRegistry.getArguments().getString("spc_release_upgrade"))
-        assertEquals(23L, context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode)
+        assertEquals(24L, context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode)
         assertTrue(pref.contains("uri"))
         runBlocking {
             val database = AppDatabase.get(context)
@@ -41,7 +41,9 @@ class ReleaseUpgradeDeviceTest {
             assertEquals(5, fingerprint.red)
             assertTrue(fingerprint.centerChecked)
             assertEquals(pref.getLong("createdAt", -1), fingerprint.touched)
-            assertNull(cache.originals().get("release-upgrade-cache-sentinel"))
+            val original = requireNotNull(cache.originals().get("release-upgrade-cache-sentinel"))
+            assertEquals("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", original.sha256)
+            assertEquals(pref.getLong("createdAt", -1), original.touched)
             val dao = database.dao()
             val uri = Uri.parse(requireNotNull(pref.getString("uri", null)))
             assertNull(dao.moveDateEvidenceFor(uri.toString()))
@@ -101,7 +103,7 @@ class ReleaseUpgradeDeviceTest {
             // Only this fixture exists in the disposable emulator; leave
             // its unchanged state for final release launch evidence.
         }
-        Log.i("SPC_RELEASE_UPGRADE", "RELEASE_UPGRADE_VERIFY_PASS version=23 fixture=preserved")
+        Log.i("SPC_RELEASE_UPGRADE", "RELEASE_UPGRADE_VERIFY_PASS version=24 fixture=preserved")
     }
 
     private data class Metadata(val path: String, val name: String, val size: Long, val modifiedMs: Long)

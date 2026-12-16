@@ -94,7 +94,7 @@ jobs:
       - name: Verify final merged release manifest (no APK)
         if: matrix.lane == 'connected'
         run: |
-          python3 tools/verify-release-manifest.py --merged-dir app/build/intermediates --code 23 --version 0.1.22 --merger-report app/build/outputs/logs/manifest-merger-release-report.txt
+          python3 tools/verify-release-manifest.py --merged-dir app/build/intermediates --code 24 --version 0.1.23 --merger-report app/build/outputs/logs/manifest-merger-release-report.txt
       - name: Check compiled AndroidJUnit4 test method signatures
         if: matrix.lane == 'connected'
         run: python3 tools/check-android-test-signatures.py
@@ -280,7 +280,7 @@ jobs:
         run: python3 tools/check-release-upgrade-abi.py
       - name: Verify actual ephemeral debug APK manifest
         if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'connected'
-        run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 23 --version 0.1.22 --debug
+        run: python3 tools/verify-release-manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --code 24 --version 0.1.23 --debug
       - name: Pin previously distributed APK for disposable viewport comparison
         if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction') && matrix.lane == 'viewport'
         env:
@@ -289,8 +289,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/spc-viewport-baseline"
-          gh release download v0.1.21 --repo "$GITHUB_REPOSITORY" --pattern SwipePhotoCleaner-0.1.21.apk --dir "$RUNNER_TEMP/spc-viewport-baseline"
-          (cd "$RUNNER_TEMP/spc-viewport-baseline"; printf '%s\n' '55436716e655e311710bc22e9db72c94817c852f807ec7825fa9ca247e39c859  SwipePhotoCleaner-0.1.21.apk' | sha256sum -c -)
+          gh release download v0.1.22 --repo "$GITHUB_REPOSITORY" --pattern SwipePhotoCleaner-0.1.22.apk --dir "$RUNNER_TEMP/spc-viewport-baseline"
+          (cd "$RUNNER_TEMP/spc-viewport-baseline"; printf '%s\n' '004a299dc4b2a5dd410a316748690c6bef598cff545cc7a5df0b010207941348  SwipePhotoCleaner-0.1.22.apk' | sha256sum -c -)
       - name: Select emulator CPU count from available host cores
         if: (github.ref == 'refs/heads/ci-emulator' || github.ref == 'refs/heads/ci-review-launch-correction')
         id: emulator_cpu

@@ -22,7 +22,7 @@ import java.security.MessageDigest;
 import static org.junit.Assert.*;
 
 /**
- * Runs against the actual distributed v0.1.21 APK, not the candidate.
+ * Runs against the actual distributed v0.1.22 APK, not the candidate.
  * Deliberately Java + platform APIs only: no candidate Kotlin, coroutines,
  * Room, entities, generated ABI, or application classes may be loaded here.
  * The host verifies the compiled class dependencies before release signing.
@@ -39,7 +39,7 @@ public final class ReleaseUpgradeLegacyStageTest {
         assertEquals("stage", InstrumentationRegistry.getArguments().getString("spc_release_upgrade"));
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         assertEquals("com.marios.swipephotocleaner", context.getPackageName());
-        assertEquals(22L, context.getPackageManager().getPackageInfo(context.getPackageName(), 0).getLongVersionCode());
+        assertEquals(23L, context.getPackageManager().getPackageInfo(context.getPackageName(), 0).getLongVersionCode());
         SharedPreferences pref = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         assertFalse("Stage must run on a fresh disposable test install", pref.contains("uri"));
         File dbPath = context.getDatabasePath("swipe-photo-cleaner.db");
@@ -152,7 +152,7 @@ public final class ReleaseUpgradeLegacyStageTest {
                 receipt.put("status", "completed");
                 receipt.put("updatedAt", createdAt);
                 legacy.insertOrThrow("batch_receipt", null, receipt);
-                // v0.1.21 writes both receipt stores; unlike the old
+                // v0.1.22 writes both receipt stores; unlike the old
                 // schema-7 fixture no migration will backfill this history.
                 receipt.remove("id");
                 receipt.put("destinationPath", DESTINATION);
@@ -172,7 +172,7 @@ public final class ReleaseUpgradeLegacyStageTest {
         }
         // Stage a synthetic fingerprint in the exact prior disposable
         // cache schema. If the baseline opened its own cache, use that real
-        // database; otherwise create the schema-3 fixture without Room ABI.
+        // database; otherwise create the schema-4 fixture without Room ABI.
         // This is separate from the real legacy organizer database above.
         File cachePath = context.getDatabasePath("similarity-cache.db");
         boolean cacheExisted = cachePath.isFile();
@@ -183,9 +183,10 @@ public final class ReleaseUpgradeLegacyStageTest {
                         "aspect REAL NOT NULL, textured INTEGER NOT NULL, vector BLOB, touched INTEGER NOT NULL, " +
                         "sourcePixels INTEGER NOT NULL DEFAULT 0, sharpness REAL NOT NULL DEFAULT 0, " +
                         "exposure REAL NOT NULL DEFAULT 0, centerHash INTEGER, centerChecked INTEGER NOT NULL DEFAULT 0)");
-                cache.setVersion(3);
+                cache.execSQL("CREATE TABLE original_digests (`key` TEXT NOT NULL PRIMARY KEY, sha256 TEXT NOT NULL, touched INTEGER NOT NULL)");
+                cache.setVersion(4);
             }
-            assertEquals(3, cache.getVersion());
+            assertEquals(4, cache.getVersion());
             ContentValues fingerprint = new ContentValues();
             fingerprint.put("key", "release-upgrade-cache-sentinel");
             fingerprint.put("hash", 123L);
@@ -198,11 +199,16 @@ public final class ReleaseUpgradeLegacyStageTest {
             fingerprint.put("sourcePixels", 2304L);
             fingerprint.put("centerChecked", 1);
             cache.insertOrThrow("fingerprints", null, fingerprint);
+            ContentValues digest = new ContentValues();
+            digest.put("key", "release-upgrade-cache-sentinel");
+            digest.put("sha256", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+            digest.put("touched", createdAt);
+            cache.insertOrThrow("original_digests", null, digest);
         }
         assertTrue(pref.edit().putString("uri", uri.toString()).putString("hash", hash(resolver, uri))
                 .putLong("pairId", pairId).putLong("journalId", journalId).putString("name", name)
                 .putLong("size", size).putLong("modified", modified).putLong("createdAt", createdAt).commit());
-        Log.i(TAG, "RELEASE_UPGRADE_STAGE_PASS version=22 schema=19 fixture=committed");
+        Log.i(TAG, "RELEASE_UPGRADE_STAGE_PASS version=23 schema=19 fixture=committed");
     }
 
     private static String hash(ContentResolver resolver, Uri uri) throws Exception {

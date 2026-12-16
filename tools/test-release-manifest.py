@@ -70,6 +70,11 @@ class ManifestTest(unittest.TestCase):
         self.assertIn(guard.OWNER_METADATA, self.check(current, "23", "0.1.22"))
         with self.assertRaisesRegex(ValueError, "repair owner-metadata"):
             self.check(current.replace(owner, ""), "23", "0.1.22")
+        next_candidate = current.replace('versionCode="23"', 'versionCode="24"').replace(
+            'versionName="0.1.22"', 'versionName="0.1.23"')
+        self.assertIn(guard.OWNER_METADATA, self.check(next_candidate, "24", "0.1.23"))
+        with self.assertRaisesRegex(ValueError, "repair owner-metadata"):
+            self.check(next_candidate.replace(owner, ""), "24", "0.1.23")
         for bad in (manifest, candidate.replace(owner, owner + owner),
                     candidate.replace(owner, owner.replace("/>", ' android:maxSdkVersion="35"/>')),
                     candidate.replace(owner, owner.replace("uses-permission", "uses-permission-sdk-23"))):
