@@ -10,6 +10,22 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
 
+## D25-221 — Phase 3 fresh independent audit, group C (partial)
+
+**ACTIVE — 2026-12-16 D25 checkpoint 221 — fresh Phase 3 source audit group C; Phase 3/4, 8/12.** Exact production candidate #272 `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Completed 18 remaining data owners across the interrupted previous conversation and this continuation: RepairJournalEntry, RepairConsentLifecycle, RepairBatchProgress, RepairBurstOutcome, RepairDateBatchOutcome, RepairReindexMetadata, RepairEvidenceReader, RepairInventoryReader, RepairDescriptorTimestampWriter, RepairAndroidPort, RepairConsentCoordinator, MediaBatchRuntime, MediaBatchService, MediaOperations, OperationNotification, DuplicateFolders, PreviewDecoders, SimilarityScanner. Cumulative 62/100 Kotlin files, all core/data. No newly substantiated actionable issue; no production/test change or CI dispatch. Remaining 38 UI/Activity Kotlin owners, resources, manifest/assets and release/configuration, chained cases and final gate reconciliation. M09 first unfinished; audit and physical repair directives remain PENDING. No final APK or user action.
+
+| Fresh group C coverage | Independent review |
+| --- | --- |
+| RepairJournalEntry, RepairEvidenceReader, RepairInventoryReader, RepairReindexMetadata | Strict incarnation, dual original/path hashing, bounded peer inventory, publication and transition evidence; uncertain observations refuse. |
+| RepairDescriptorTimestampWriter, RepairAndroidPort | Separate experimental timestamp writer; reviewed provider reindex and rename, live grants, durable intent, exact immediate/settled readback, no fallback. Startup returned-stage reconciliation is read-only. |
+| RepairConsentCoordinator, RepairConsentLifecycle, RepairBatchProgress, RepairBurstOutcome, RepairDateBatchOutcome | Exact selected-only consent, one-shot request, Date zone fence, Burst tracked peers, shared reservation, stop at boundary, final receipt proof. Cancellation preserves uncertainty. #272 real foreign consent, Stop and recovery evidence. |
+| MediaOperations, MediaBatchRuntime, MediaBatchService | Pre-consent checks, destination and source recheck, durable move hash/intent, OS trash readback, nonsticky exact ticket and recovery. No atomic external-app metadata predicate. |
+| OperationNotification | Private notifications, immutable per-attempt actions, nonauthorizing stop/cancel; notification denial does not alter media results. |
+| DuplicateFolders | Full-byte exact sets with complete decision-time rehash, descriptor-keyed cache as scan evidence only, fresh/clear and survivor checks. |
+| PreviewDecoders, SimilarityScanner | Bounded SVG input/depth/expansion/embedded pixels, rejected external references and scripts, scaled media decoding, distinct exact versus visual/embedding evidence, bounded raster cache and cancellation, current-group revalidation. No universal recall/performance guarantee. |
+
+Provider reindex retains legacy diagnostic comments, but live coordinator and runtime establish the actual route. No behavioral defect established. UI call chains still pending.
+
 ## D25-220 — Phase 3 fresh independent audit, group B (partial)
 
 **ACTIVE — 2026-12-16 D25 checkpoint 220 — fresh Phase 3 source audit group B; Phase 3/4, 8/12.** Exact production candidate #272 `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Fresh review of 12 additional data source owners (AnalysisLane, BurstGroups, DuplicateDateEvidence, MediaStreamDigest, StorageAccounting, StorageUsage, XmpDateHints, OrganizerConfig, DateRepairReader, DateRepairIndexRefresh, SimilarityCache, PhotoDifferenceReader); cumulative 44/100 production Kotlin files. No new confirmed actionable issue. Exact prior runtime/visual evidence retained; no product modification or new CI. Remaining 56 Kotlin source owners, resources, manifest/assets and release/configuration, chained cases and final gate reconciliation pending. M09 first unfinished; no signed APK or user action.
