@@ -1,5 +1,9 @@
 # SwipePhotoCleaner
 
+## 2026-12-16 — D25 Date Repair field classification
+
+Owner approves fixing the large ambiguous review count alongside scan-cache improvements. Separate missing/unverified original capture evidence from positive or possible date discrepancies; filename, generic video/container and other weak capture hints remain non-authoritative, never authorize writes. Recognize strict camera filenames without inventing timestamps or offsets. Default to Possible issues, preserve access to all, unverified and unchanged results, compact counts/filters and explicit day-only manual previews. Recompute fresh date evidence/history/protection; preserve real supported repair, consent/bytes/recovery and all unrelated decisions. Validate cold/warm/reset and Date Repair cases together, using v0.1.21 as the immutable prior release when preparing the next version.
+
 ## 2026-12-16 — D25 approved scan cache controls
 
 Exact Duplicates should reuse verified unchanged candidate digests across scans/restarts, recompute changed/new candidates and regroup the entire fresh selected scope (including newly matching old unique sizes). Require current original access and exact revision identity; no reuse of failed reads, and full original-byte rehash before any decision or write. Reuse existing visual fingerprint cache for Compare/Similar Photos. Provide compact English Rescan / Full rescan / Clear cache & rescan actions without new permanent panels; clear only the relevant disposable analysis cache, never media, queue, decisions, history or another analysis type. Preserve cancellation, independent scan ownership, scope, theme and accessibility. Date Repair retains current fresh metadata/history/protection review; Burst grouping is name-based, no cache reset needed. Verify cold/warm, same-size distinct, new/changed/revoked access, explicit full/reset, persistence and existing safety flows. Published v0.1.21 is immutable; next signed release needs fresh gates.

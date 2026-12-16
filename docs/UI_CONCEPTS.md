@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-16 — Date Repair result focus
+
+Use the existing compact category menu, default Possible issues rather than All results. Distinguish unverified originals from review-worthy discrepancies and show an explicit zero-flagged state; retain all results and manual day-only preview through the menu. Keep concise formatted counts, chronology, photo previews and accessible targets; no permanent new panel or controls. Validate actual light/dark and large-font surfaces before release.
+
 ## 2026-12-15 — independent UI/UX acceptance for changed workflows
 
 Evaluate actual Light/Dark captures and the associated native interaction evidence from the user's perspective, independently of whether the code matches the implementation plan. Compare changed screens with neighboring existing screens and approved references; assess the complete entry → action → result → return workflow, not isolated frames.

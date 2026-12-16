@@ -107,7 +107,7 @@ internal data class DateRescanDraft(
                 .associateBy { it.photo }
         val today = LocalDate.now(result.zone)
         val manual = manualDays.filter { (photo, day) ->
-            valid[photo]?.assessment?.category == DateRepairCategory.NEEDS_REVIEW &&
+            valid[photo]?.assessment?.allowsManualPreview == true &&
                 day.year >= 1970 && day <= today
         }
         val chosen = selected.filterTo(HashSet()) {
@@ -132,7 +132,7 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         private set
     var snapshotInvalidated by mutableStateOf(false)
         private set
-    var category by mutableStateOf(DateRows.ALL)
+    var category by mutableStateOf(DateRows.ATTENTION)
     var resultListState by mutableStateOf(LazyListState())
         private set
     var dateScope by mutableStateOf(DateRepairScope())
@@ -184,7 +184,7 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         scanCancelled = false
         selected = emptySet(); manualDays = emptyMap(); after = false
         unscannedAdditions = 0; snapshotInvalidated = false
-        category = DateRows.ALL; resultListState = LazyListState()
+        category = DateRows.ATTENTION; resultListState = LazyListState()
     }
 
     private fun invalidateSnapshot() {
@@ -308,8 +308,8 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
                 manualDays = restored.manualDays
                 after = draft.after
                 category = draft.category.takeIf { choice ->
-                    choice == DateRows.ALL || result.rows.any { it.group() == choice }
-                } ?: DateRows.ALL
+                    choice == DateRows.ALL || choice == DateRows.ATTENTION || result.rows.any { choice.includes(it) }
+                } ?: DateRows.ATTENTION
                 rescanRestored = restored
                 rescanRequest = null
             }
@@ -340,7 +340,7 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
 
     fun chooseManualDay(row: DateRepairRow, day: LocalDate, current: Boolean,
         expected: DateRepairScan? = scan.result) {
-        if (!live(row, current, expected) || row.assessment?.category != DateRepairCategory.NEEDS_REVIEW) return
+        if (!live(row, current, expected) || row.assessment?.allowsManualPreview != true) return
         val zone = scan.result?.zone ?: return
         if (day > LocalDate.now(zone) || day.year < 1970) return
         if (dateRepairPreviewStamp(row.effectiveMs, null, null, false, zone).day == day) {

@@ -49,17 +49,21 @@ internal data class CaptureEvidence(
     val instant: Instant? get() = if (time != null && offset != null) time.toInstant(offset) else null
 }
 
-internal enum class DateRepairCategory { SUGGESTED, NEEDS_REVIEW, IGNORED, UNCHANGED }
+internal enum class DateRepairCategory { SUGGESTED, NEEDS_REVIEW, UNVERIFIED, IGNORED, UNCHANGED }
 internal enum class DateRepairReason {
     MATCHING_DAY, LEGITIMATE_ZONE_DAY, ORIGINAL_DAY_DIFFERS, CONFLICTING_ORIGINAL,
     UNKNOWN_GALLERY_DATE, UNKNOWN_OFFSET_OR_TIME, NO_RELIABLE_ORIGINAL, INCOMPLETE_ORIGINAL_METADATA,
-    FUTURE_ORIGINAL_DATE
+    FUTURE_ORIGINAL_DATE, UNVERIFIED_HINT_DIFFERS
 }
 
 internal data class DateRepairAssessment(
     val category: DateRepairCategory, val reason: DateRepairReason,
     val original: CaptureEvidence? = null
 ) {
+    /** Uncertain rows remain eligible for explicit day-only simulation. */
+    val allowsManualPreview: Boolean get() =
+        category == DateRepairCategory.NEEDS_REVIEW || category == DateRepairCategory.UNVERIFIED
+
     /** A proposal is not permission or capability to write any provider column. */
     val suggestedInstant: Instant? get() =
         original?.instant.takeIf { category == DateRepairCategory.SUGGESTED }
@@ -73,9 +77,30 @@ internal fun assessCaptureDay(
     today: LocalDate = LocalDate.now(galleryZone),
     xmpIncomplete: Boolean = false
 ): DateRepairAssessment {
+    val day = effectiveMs?.takeIf { it > 0L }?.let {
+        Instant.ofEpochMilli(it).atZone(galleryZone).toLocalDate()
+    }
     val originals = evidence.filter { it.source.reliable }
-    if (originals.isEmpty()) return DateRepairAssessment(DateRepairCategory.NEEDS_REVIEW,
-        DateRepairReason.NO_RELIABLE_ORIGINAL)
+    if (originals.isEmpty()) {
+        if (day == null) return DateRepairAssessment(DateRepairCategory.NEEDS_REVIEW,
+            DateRepairReason.UNKNOWN_GALLERY_DATE)
+        // Missing original metadata is not evidence of a wrong date.
+        // Capture-oriented hints can identify a discrepancy to inspect,
+        // never establish the true capture time or authorize a write.
+        // A generic modified/import/XMP edit date is not a capture hint.
+        val hints = evidence.filter { it.source in setOf(
+            CaptureEvidenceSource.FILENAME, CaptureEvidenceSource.EXIF_DIGITIZED_HINT,
+            CaptureEvidenceSource.VIDEO_CONTAINER_DATE, CaptureEvidenceSource.XMP_ORIGINAL_HINT
+        ) }
+        val differing = hints.firstOrNull {
+            day != it.day && day != it.instant?.atZone(galleryZone)?.toLocalDate()
+        }
+        if (differing != null) return DateRepairAssessment(DateRepairCategory.NEEDS_REVIEW,
+            DateRepairReason.UNVERIFIED_HINT_DIFFERS, differing)
+        return DateRepairAssessment(DateRepairCategory.UNVERIFIED,
+            if (xmpIncomplete) DateRepairReason.INCOMPLETE_ORIGINAL_METADATA
+            else DateRepairReason.NO_RELIABLE_ORIGINAL)
+    }
     // A corrupt camera clock may contain syntactically valid future dates.
     // Compare the known instant's gallery day, not its remote civil day:
     // an offset across midnight alone is not a future-capture error.
@@ -84,9 +109,6 @@ internal fun assessCaptureDay(
     }
     if (future != null) return DateRepairAssessment(DateRepairCategory.NEEDS_REVIEW,
         DateRepairReason.FUTURE_ORIGINAL_DATE, future)
-    val day = effectiveMs?.takeIf { it > 0L }?.let {
-        Instant.ofEpochMilli(it).atZone(galleryZone).toLocalDate()
-    }
     val complete = originals.filter { it.instant != null }
     // Reliable sources with explicit offsets may describe the same instant
     // using different civil dates. Different precise instants on one day

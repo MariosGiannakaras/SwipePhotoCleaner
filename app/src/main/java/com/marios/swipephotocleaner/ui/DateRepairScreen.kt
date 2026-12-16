@@ -63,12 +63,21 @@ private enum class DateScopeChoice(val label: String) {
     ALL("All dates"), FROM("From date"), TO("To date"), RANGE("Date range")
 }
 internal enum class DateRows(val label: String) {
-    ALL("All"), SUGGESTED("Suggested"), REVIEW("Needs review"), IGNORED("Ignored"),
-    UNCHANGED("Unchanged"), UNREAD("Not checked")
+    ATTENTION("Possible issues"), ALL("All"), SUGGESTED("Suggested"),
+    REVIEW("Needs review"), UNVERIFIED("Unverified dates"), IGNORED("Ignored"),
+    UNCHANGED("Unchanged"), UNREAD("Not checked");
+
+    fun includes(row: DateRepairRow): Boolean = when (this) {
+        ALL -> true
+        ATTENTION -> row.group() == SUGGESTED || row.group() == REVIEW
+        else -> row.group() == this
+    }
 }
 internal fun DateRepairRow.group(): DateRows = when (assessment?.category) {
     DateRepairCategory.SUGGESTED -> DateRows.SUGGESTED
     DateRepairCategory.NEEDS_REVIEW -> DateRows.REVIEW
+    DateRepairCategory.UNVERIFIED -> if (moveHistory != null || duplicateHistory != null)
+        DateRows.REVIEW else DateRows.UNVERIFIED
     DateRepairCategory.IGNORED -> DateRows.IGNORED
     DateRepairCategory.UNCHANGED -> DateRows.UNCHANGED
     null -> DateRows.UNREAD
@@ -81,7 +90,8 @@ private fun DateRepairRow.reason(): String = when (assessment?.reason) {
     DateRepairReason.CONFLICTING_ORIGINAL -> "Conflicting original dates"
     DateRepairReason.UNKNOWN_GALLERY_DATE -> "Unknown gallery date"
     DateRepairReason.UNKNOWN_OFFSET_OR_TIME -> "Original time or offset uncertain"
-    DateRepairReason.NO_RELIABLE_ORIGINAL -> "No verified original date"
+    DateRepairReason.NO_RELIABLE_ORIGINAL -> "Original date unverified"
+    DateRepairReason.UNVERIFIED_HINT_DIFFERS -> "Unverified date hint differs"
     DateRepairReason.INCOMPLETE_ORIGINAL_METADATA -> "Original metadata could not be fully checked"
     DateRepairReason.FUTURE_ORIGINAL_DATE -> "Original date is in the future"
     null -> if (status == DateMetadataStatus.STALE) "File changed; rescan" else "Metadata unavailable"
@@ -181,7 +191,7 @@ internal fun DateRepairScreen(
     // An observed fence transition retires the old confirmation.
     var reviewOpen by remember(result, selected, manualDays, writeBlocked) { mutableStateOf(false) }
     val rows = remember(result, category, selected, manualDays, session.after, zone) {
-        val visible = result?.rows.orEmpty().filter { category == DateRows.ALL || it.group() == category }
+        val visible = result?.rows.orEmpty().filter { category.includes(it) }
         if (!session.after) visible.sortedWith(compareByDescending<DateRepairRow> { it.effectiveMs ?: 0L }
             .thenByDescending { it.photo.id }.thenByDescending { it.photo.volume })
         else visible.map { row -> row to dateRepairPreviewStamp(row.effectiveMs,
@@ -341,7 +351,8 @@ internal fun DateRepairScreen(
                     "${session.unscannedAdditions} new items in date scope · not scanned",
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.testTag("dateRepairNewItems"))
-                Text("${result.rows.size - (counts[DateRows.UNREAD] ?: 0)} checked · ${counts[DateRows.SUGGESTED] ?: 0} suggested · ${counts[DateRows.REVIEW] ?: 0} need review",
+                fun countLabel(n: Int) = java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(n)
+                Text("${countLabel(result.rows.size - (counts[DateRows.UNREAD] ?: 0))} checked · ${countLabel(counts[DateRows.SUGGESTED] ?: 0)} suggested · ${countLabel(counts[DateRows.REVIEW] ?: 0)} need review · ${countLabel(counts[DateRows.UNVERIFIED] ?: 0)} unverified",
                     style = MaterialTheme.typography.bodyMedium)
                 session.rescanRestored?.takeIf { it.kept + it.dropped > 0 }?.let {
                     Text("${it.kept} previous drafts retained · ${it.dropped} cleared",
@@ -361,8 +372,11 @@ internal fun DateRepairScreen(
                         style = MaterialTheme.typography.labelSmall)
                 // Scope category and chronological view are independent.
                 // A single menu replaces an unbounded strip of category chips.
-                fun categoryLabel(option: DateRows) = if (option == DateRows.ALL) "All results"
-                    else "${option.label} ${counts[option] ?: 0}"
+                fun categoryLabel(option: DateRows) = when (option) {
+                    DateRows.ALL -> "All results"
+                    DateRows.ATTENTION -> option.label
+                    else -> "${option.label} ${countLabel(counts[option] ?: 0)}"
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp),
                     itemVerticalAlignment = Alignment.CenterVertically) {
                     Box {
@@ -370,14 +384,16 @@ internal fun DateRepairScreen(
                             modifier = Modifier.testTag("dateRepairCategory"), icon = Icons.Default.FilterList)
                         DropdownMenu(categoryMenu, onDismissRequest = { categoryMenu = false },
                             modifier = Modifier.semantics { testTagsAsResourceId = true }) {
-                            DateRows.entries.filter { it == DateRows.ALL || (counts[it] ?: 0) > 0 }.forEachIndexed { index, option ->
+                            DateRows.entries.filter { it == DateRows.ALL || it == DateRows.ATTENTION || (counts[it] ?: 0) > 0 }.forEachIndexed { index, option ->
                                 if (index == 1) HorizontalDivider()
                                 CompactMenuItem(text = { Text(categoryLabel(option)) },
                                     modifier = Modifier.testTag("dateRepairCategory:${option.name}"),
                                     leadingIcon = { CompactMenuIcon(when (option) {
+                                        DateRows.ATTENTION -> Icons.Default.FilterList
                                         DateRows.ALL -> Icons.Default.Collections
                                         DateRows.SUGGESTED -> Icons.Default.Edit
                                         DateRows.REVIEW -> Icons.Default.Warning
+                                        DateRows.UNVERIFIED -> Icons.Default.HelpOutline
                                         DateRows.IGNORED -> Icons.Default.RemoveCircleOutline
                                         DateRows.UNCHANGED -> Icons.Default.Check
                                         DateRows.UNREAD -> Icons.Default.HelpOutline
@@ -415,6 +431,9 @@ internal fun DateRepairScreen(
                 }
                 if (session.after && selected.any { it in manualDays })
                     Text("Day-only drafts appear after known times on that day.", style = MaterialTheme.typography.labelSmall)
+                if (rows.isEmpty() && category == DateRows.ATTENTION)
+                    Text("No date discrepancies flagged. Unverified dates and all media remain available in the results filter.",
+                        style = MaterialTheme.typography.bodySmall)
                 LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("dateRepairResults"),
                     state = resultsListState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(rows, key = { it.photo.uri.toString() }) { row ->
@@ -580,7 +599,7 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
     val before = date(row.effectiveMs)
     val proposed = (manualDay ?: proposal?.atZone(zone)?.toLocalDate())?.toString()
     val canChooseManual = current && row.status == DateMetadataStatus.READ &&
-        row.assessment?.category == DateRepairCategory.NEEDS_REVIEW
+        row.assessment?.allowsManualPreview == true
     Column(Modifier.fillMaxWidth().testTag("dateRepairRow:${photo.uri}")) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,

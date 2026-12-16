@@ -765,7 +765,7 @@ class SimilarityDeviceTest {
                 node(By.text("2 available items"))
                 capture("date-repair-scope-light")
                 assertTrue(device.click(scanX, scanY))
-                val summary = "2 checked · 0 suggested · 2 need review"
+                val summary = "2 checked · 0 suggested · 0 need review · 2 unverified"
                 node(By.text(summary))
                 var newest: GalleryPhoto? = null
                 scenario.onActivity { activity ->
@@ -780,11 +780,13 @@ class SimilarityDeviceTest {
                 }
                 val chosen = requireNotNull(newest)
                 val uri = chosen.uri
+                assertFalse(device.hasObject(By.res("dateRepairRow:$uri")))
+                node(By.text("No date discrepancies flagged. Unverified dates and all media remain available in the results filter."))
+                tap("dateRepairCategory", "Possible issues")
+                node(By.res("dateRepairCategory:UNVERIFIED")).click()
                 node(By.res("dateRepairRow:$uri"))
                 capture("date-repair-before-light")
-                tap("dateRepairCategory", "All results")
-                node(By.res("dateRepairCategory:REVIEW")).click()
-                awaitNativeAction(device, "dateRepairCategory", "Needs review 2",
+                awaitNativeAction(device, "dateRepairCategory", "Unverified dates 2",
                     enabled = true, timeoutMs = 30_000, stableForMs = 300)
                 findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSources:$uri"), "Date sources").click()
                 findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSources:$uri"), "Hide date sources").click()
@@ -811,7 +813,7 @@ class SimilarityDeviceTest {
                 assertTrue("Read-only preview did not close", device.wait(Until.gone(By.res("galleryPhotoPreview")), 10_000))
                 node(By.res("dateRepairResults"))
                 node(By.text("1 selected · Preview only"))
-                awaitNativeAction(device, "dateRepairCategory", "Needs review 2",
+                awaitNativeAction(device, "dateRepairCategory", "Unverified dates 2",
                     enabled = true, timeoutMs = 30_000, stableForMs = 300)
                 assertNotNull("Exact row not restored", device.wait(Until.findObject(By.res("dateRepairRow:$uri")), 10_000))
                 scenario.onActivity { activity ->
@@ -826,7 +828,7 @@ class SimilarityDeviceTest {
                 fun verifySelectedPreview(phase: String, enterAfter: Boolean = false) {
                     try {
                         if (enterAfter) tap("dateRepairAfter", "After")
-                        awaitNativeAction(device, "dateRepairCategory", "Needs review 2",
+                        awaitNativeAction(device, "dateRepairCategory", "Unverified dates 2",
                             enabled = true, timeoutMs = 30_000, stableForMs = 300)
                         // Locate the exact photo independently of its changing
                         // date text or reordering. Never replay After or mutate

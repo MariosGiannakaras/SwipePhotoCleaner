@@ -59,8 +59,17 @@ internal fun parseContainerDate(raw: String?): CaptureEvidence? {
     return CaptureEvidence(day, null, null, CaptureEvidenceSource.VIDEO_CONTAINER_DATE)
 }
 
+// Samsung camera-style names have no prefix. Require a complete valid clock
+// and a delimiter; arbitrary numeric identifiers must not become date hints.
+private val cameraFilename = Regex("^(\\d{4})(\\d{2})(\\d{2})_(\\d{2})(\\d{2})(\\d{2})(?=[_ .-]|$)")
+
 internal fun filenameCaptureHint(name: String): CaptureEvidence? {
-    val match = filenameDay.find(name) ?: return null
+    val prefixed = filenameDay.find(name)
+    val match = prefixed ?: cameraFilename.find(name) ?: return null
+    if (prefixed == null && runCatching {
+            java.time.LocalTime.of(match.groupValues[4].toInt(),
+                match.groupValues[5].toInt(), match.groupValues[6].toInt())
+        }.isFailure) return null
     val (year, month, day) = match.destructured
     val date = runCatching { LocalDate.of(year.toInt(), month.toInt(), day.toInt()) }.getOrNull()
         ?.takeIf { it.year in 1..9999 } ?: return null

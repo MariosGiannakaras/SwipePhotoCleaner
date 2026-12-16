@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
 
+## D25-194 — Date Repair field classification
+
+Observed correct same-day sample and large aggregate review count; the current classifier treated every absence of reliable original metadata as Needs review. Separate Unverified dates (no reliable original and no identified discrepancy) from review-only contradictory capture-oriented hints, unknown gallery date and existing reliable-original conflicts. Filename recognition includes bounded Samsung yyyyMMdd_HHmmss with valid civil date and clock; still no time/offset inference or write authorization. Ignore generic import/edit timestamps as capture claims. Show Possible issues first, retain all results, independent unverified category, concise counts and explicit manual preview; verified earlier-index/exact-copy discrepancy remains reviewable. Date metadata/history/protection still recomputed on rescan, no cache of mutable repair authorization. No change to physical write eligibility, SHA/consent/recovery, or original bytes. Added focused assertions to existing JVM method and updated native fixture to exercise unverified filter and manual draft; Android execution and visual validation NOT_RUN.
+
 ## D25-193 — compact cache controls and native regression definitions
 
 One existing Rescan action opens the three cache-mode commands; no added permanent panel. Retained mode is attached to the existing scan owner, clear and write serialized in the respective lane, no cross-type cache clearing or authoritative organizer writes. Added descriptor nanosecond revision and declared-length guard; platform API reference https://developer.android.com/reference/android/system/StructStat (API 27 fields). Existing native test extends actual original warm hit, full and clear miss, group parity, fingerprint isolation and menu activation. These are definitions, not execution evidence. Verify fresh/clear menu UI, cold/warm, same-size edits, permission revocation, migration and cancellation on actual integrated candidate before release.
