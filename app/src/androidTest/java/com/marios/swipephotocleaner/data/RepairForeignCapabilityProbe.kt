@@ -284,7 +284,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     withActualConsent(denied.intent.intentSender, approve = false, bridgeIntent = denied.intent) { result ->
                         assertEquals(Activity.RESULT_CANCELED, result)
                         val outcome = coordinator.completeDateBatch(denied, result, stillReviewed = { true })
-                        assertEquals(RepairDateBatchStop.REFUSED, outcome.stop)
+                        assertEquals(RepairDateBatchStop.CONSENT_DENIED_OR_CANCELLED, outcome.stop)
                         assertTrue(outcome.receipts.all { it.result == null })
                         untouched()
                     }
@@ -997,10 +997,19 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertFalse(vm.repairUiBusy)
                 assertEquals(selected, outcome.requested.map { it.uri }.toSet())
                 assertEquals(0, outcome.checked)
+                assertEquals(RepairDateBatchStop.CONSENT_DENIED_OR_CANCELLED, outcome.terminalStop)
+                assertEquals("0 verified · 2 not attempted", outcome.summary)
+                val staleReceipts = RepairDateBatchResult(outcome.requested.reversed().map {
+                    RepairDateReceipt(it.uri.toString(), RepairExecutionResult.VERIFIED)
+                }, RepairDateBatchStop.COMPLETE)
+                val rejected = outcome.withBatchResult(staleReceipts)
+                assertEquals(RepairDateBatchStop.RECEIPT_MISMATCH, rejected.terminalStop)
+                assertEquals(0, rejected.verified)
+                assertEquals("0 verified · 0 not attempted · 2 unverified", rejected.summary)
                 assertNull(vm.dateRepairSession.approval())
             }
             unchanged()
-            val deniedFeedback = "Date repair stopped. Verified 0 of 2; unresolved 0, not started 2."
+            val deniedFeedback = "Date repair permission denied or cancelled. 0 verified · 2 not attempted."
             awaitRepairFeedback(scenario, deniedFeedback, present = true)
             captureRepairScreen(device, "date-denied")
             uiTap(device, "dateRepairReturnToScan", "Rescan remaining")

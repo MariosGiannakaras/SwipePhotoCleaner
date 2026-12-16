@@ -10,6 +10,10 @@ import androidx.compose.runtime.setValue
 import com.marios.swipephotocleaner.core.DateRepairScope
 import com.marios.swipephotocleaner.core.dateRepairPreviewStamp
 import com.marios.swipephotocleaner.core.IndexRefreshResult
+import com.marios.swipephotocleaner.core.RepairExecutionResult
+import com.marios.swipephotocleaner.data.RepairDateBatchCounts
+import com.marios.swipephotocleaner.data.RepairDateBatchResult
+import com.marios.swipephotocleaner.data.RepairDateBatchStop
 import java.time.LocalDate
 import com.marios.swipephotocleaner.data.DateRepairReader
 import com.marios.swipephotocleaner.data.DateRepairRow
@@ -39,23 +43,29 @@ internal data class DateRepairPreparation(val attemptId: Long, val total: Int,
 
 internal data class DateRefreshOutcome(val requested: List<GalleryPhoto>,
     val results: Map<GalleryPhoto, IndexRefreshResult> = emptyMap(),
-    val stoppedByUser: Boolean = false) {
+    val terminalStop: RepairDateBatchStop? = null) {
     val total: Int get() = requested.size
     val checked: Int get() = results.size
     val verified: Int get() = results.values.count { it == IndexRefreshResult.VERIFIED }
-    private fun count(result: IndexRefreshResult) = results.values.count { it == result }
-    val summary: String get() = "$verified verified · ${count(IndexRefreshResult.UNCHANGED)} unchanged · " +
-        "${count(IndexRefreshResult.NOT_ELIGIBLE) + count(IndexRefreshResult.STALE_OR_UNAVAILABLE)} unavailable · " +
-        "${count(IndexRefreshResult.DIFFERENT_DATE)} different date · " +
-        "${count(IndexRefreshResult.DATE_MATCHES_TIME_UNVERIFIED)} time unverified · " +
-        "${count(IndexRefreshResult.REQUEST_UNVERIFIED)} unverified · ${total - checked} not attempted"
+    val stoppedByUser: Boolean get() = terminalStop == RepairDateBatchStop.USER_STOPPED
+    val summary: String get() = RepairDateBatchCounts.from(requested.map { photo ->
+        when (results[photo]) {
+            IndexRefreshResult.VERIFIED -> RepairExecutionResult.VERIFIED
+            IndexRefreshResult.UNCHANGED -> RepairExecutionResult.UNCHANGED
+            IndexRefreshResult.NOT_ELIGIBLE, IndexRefreshResult.STALE_OR_UNAVAILABLE -> RepairExecutionResult.REFUSED
+            IndexRefreshResult.DIFFERENT_DATE, IndexRefreshResult.DATE_MATCHES_TIME_UNVERIFIED,
+            IndexRefreshResult.REQUEST_UNVERIFIED -> RepairExecutionResult.UNRESOLVED
+            null -> null
+        }
+    }).summary
 
     /** The final coordinator result supersedes provisional progress, including
      * an earlier receipt downgraded after later writes. No inferred success. */
-    fun withBatchResult(batch: com.marios.swipephotocleaner.data.RepairDateBatchResult): DateRefreshOutcome {
+    fun withBatchResult(batch: RepairDateBatchResult): DateRefreshOutcome {
         val expected = requested.map { it.uri.toString() }
         if (batch.receipts.map { it.photoUri } != expected)
-            return copy(results = requested.associateWith { IndexRefreshResult.REQUEST_UNVERIFIED }, stoppedByUser = false)
+            return copy(results = requested.associateWith { IndexRefreshResult.REQUEST_UNVERIFIED },
+                terminalStop = RepairDateBatchStop.RECEIPT_MISMATCH)
         return copy(results = requested.zip(batch.receipts).mapNotNull { (photo, receipt) ->
             val result = when (receipt.result) {
                 com.marios.swipephotocleaner.core.RepairExecutionResult.VERIFIED -> IndexRefreshResult.VERIFIED
@@ -65,8 +75,14 @@ internal data class DateRefreshOutcome(val requested: List<GalleryPhoto>,
                 null -> null
             }
             result?.let { photo to it }
-        }.toMap(), stoppedByUser = batch.stop == com.marios.swipephotocleaner.data.RepairDateBatchStop.USER_STOPPED)
+        }.toMap(), terminalStop = batch.stop)
     }
+
+    // Without a terminal receipt after entering execution, do not claim that
+    // any item was never attempted or that provisional progress is final.
+    fun interrupted(executionEntered: Boolean): DateRefreshOutcome = if (terminalStop != null) this else
+        copy(results = if (executionEntered) requested.associateWith { IndexRefreshResult.REQUEST_UNVERIFIED }
+            else emptyMap(), terminalStop = RepairDateBatchStop.INTERRUPTED)
 
     fun record(photo: GalleryPhoto, result: IndexRefreshResult): DateRefreshOutcome {
         require(photo in requested && photo !in results)

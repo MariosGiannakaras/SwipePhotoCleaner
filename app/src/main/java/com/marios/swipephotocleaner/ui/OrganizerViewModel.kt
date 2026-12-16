@@ -1572,6 +1572,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             }
             var request: RepairDateConsentRequest? = null
             var started = false
+            var executionEntered = false
             var outcome = DateRefreshOutcome(approval.rows.map { it.photo })
             try {
                 val review = repairCoordinator.previewDateBatch(approval.rows, approval.scan.zone,
@@ -1606,6 +1607,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     actionLabel = "Stop after current",
                     actionAvailable = { canRequestRepairStop(prepared.owner) }) { notice ->
                     notice.progress("Checking reviewed photos", 0, approval.rows.size)
+                    executionEntered = true
                     repairCoordinator.completeDateBatch(prepared, code, stillReviewed = ::active,
                         onVerified = { receipt ->
                             val photo = outcome.requested.single { it.uri.toString() == receipt.photoUri }
@@ -1629,7 +1631,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     try {
                         request?.let { repairCoordinator.cancelDateBatch(it) }
                     } finally {
-                        if (started) dateRepairSession.finishRefresh(outcome)
+                        if (started) dateRepairSession.finishRefresh(outcome.interrupted(executionEntered))
                         if (datePreparation?.attemptId == preparation.attemptId) datePreparation = null
                         clearRepairProgress(request?.owner)
                         repairUiBusy = false

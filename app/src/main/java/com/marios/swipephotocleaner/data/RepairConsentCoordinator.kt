@@ -395,7 +395,8 @@ internal class RepairConsentCoordinator(
             if (pendingDate !== request) return@withLock RepairDateBatchResult(
                 uris.map { RepairDateReceipt(it, null) }, RepairDateBatchStop.REFUSED)
             pendingDate = null
-            val batch = RepairDateBatchExecution(uris)
+            val batch = RepairDateBatchExecution(uris, if (resultCode == Activity.RESULT_OK)
+                RepairDateBatchStop.REFUSED else RepairDateBatchStop.CONSENT_DENIED_OR_CANCELLED)
             val ports = arrayOfNulls<RepairAndroidPort>(uris.size)
             val current = { providerReindexEnabled && review.zone == ZoneId.systemDefault() && stillReviewed() }
             suspend fun currentItem(index: Int): Boolean =

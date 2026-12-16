@@ -139,11 +139,31 @@ internal suspend fun repairDateBatchOutcomeChecks(): Int {
         .completionMessage() == "Selected capture dates verified in Android MediaStore: 1 of 1.")
     check(RepairDateBatchResult(listOf(RepairDateReceipt("a", verified), RepairDateReceipt("b", unresolved),
         RepairDateReceipt("c", null)), RepairDateBatchStop.EVIDENCE_CHANGED).completionMessage() ==
-        "Date repair stopped. Verified 1 of 3; unresolved 1, not started 1.")
+        "Date repair stopped: evidence changed or could not be verified. 1 verified · 1 not attempted · 1 unverified.")
+    val mixed = listOf(verified, refused, unchanged, unresolved, null)
+    val counts = RepairDateBatchCounts.from(mixed)
+    check(counts.total == mixed.size && counts.verified == 1 && counts.notAttempted == 1 &&
+        counts.refused == 1 && counts.unchanged == 1 && counts.unresolved == 1)
+    check(counts.summary == "1 verified · 1 not attempted · 1 refused · 1 unchanged · 1 unverified")
+    for (reason in RepairDateBatchStop.entries) {
+        val result = RepairDateBatchResult(mixed.mapIndexed { i, state -> RepairDateReceipt(i.toString(), state) }, reason)
+        check(result.counts == counts && !result.allVerified)
+        check(result.completionMessage().contains(counts.summary))
+        check(result.completionMessage().startsWith(if (reason == RepairDateBatchStop.COMPLETE)
+            "Date repair result incomplete." else reason.message))
+    }
+    for (state in listOf(verified, refused, unchanged, unresolved, null)) {
+        val partition = RepairDateBatchCounts.from(List(3) { state })
+        check(partition.total == 3 && partition.notAttempted == if (state == null) 3 else 0)
+    }
+    val denied = RepairDateBatchExecution(uris, RepairDateBatchStop.CONSENT_DENIED_OR_CANCELLED)
+    val denial = denied.run({ false }, { error("not reached") }, { error("not reached") },
+        { error("not reached") }, { error("not reached") }, { error("not reached") })
+    check(denial.stop == RepairDateBatchStop.CONSENT_DENIED_OR_CANCELLED && denial.counts.notAttempted == 3)
     cases++
     check(RepairDateBatchResult(listOf(RepairDateReceipt("a", verified), RepairDateReceipt("b", null)),
         RepairDateBatchStop.USER_STOPPED).completionMessage() ==
-        "Date repair stopped by request. Verified 1 of 2; unresolved 0, not started 1.")
+        "Date repair stopped by request. 1 verified · 1 not attempted.")
     cases++
     // A single selected Date still has a progress callback between its
     // first proof and final result. Exercise that same boundary.

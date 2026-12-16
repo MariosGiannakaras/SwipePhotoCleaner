@@ -286,8 +286,12 @@ internal fun DateRepairScreen(
                 Text("Index refresh result", style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.testTag("dateRepairRefreshOutcome"))
                 Text(outcome.summary, style = MaterialTheme.typography.bodyMedium)
-                if (outcome.stoppedByUser) Text("Stopped by request. No further items were started.",
-                    style = MaterialTheme.typography.bodySmall)
+                outcome.terminalStop?.takeUnless {
+                    it == com.marios.swipephotocleaner.data.RepairDateBatchStop.COMPLETE
+                }?.let {
+                    Text(it.message, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("dateRepairTerminalReason"))
+                }
                 if (indexCompletionPending)
                     Text("Android has not returned the scan response. Photo changes are paused until it responds; this is not a verified repair.",
                         style = MaterialTheme.typography.bodySmall)

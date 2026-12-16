@@ -7,8 +7,39 @@ import kotlinx.coroutines.ensureActive
 
 internal const val MAX_DATE_REPAIR_BATCH = 50
 
-internal enum class RepairDateBatchStop {
-    COMPLETE, REFUSED, REVIEW_CHANGED, ITEM_STOPPED, EVIDENCE_CHANGED, INTERRUPTED, USER_STOPPED
+internal enum class RepairDateBatchStop(val message: String) {
+    COMPLETE("Date repair completed."),
+    REFUSED("Date repair not started: consent or evidence not verified."),
+    CONSENT_DENIED_OR_CANCELLED("Date repair permission denied or cancelled."),
+    REVIEW_CHANGED("Date repair stopped: selection or access changed."),
+    ITEM_STOPPED("Date repair stopped: an item could not be verified."),
+    EVIDENCE_CHANGED("Date repair stopped: evidence changed or could not be verified."),
+    INTERRUPTED("Date repair interrupted."),
+    USER_STOPPED("Date repair stopped by request."),
+    RECEIPT_MISMATCH("Date repair result could not be matched to the reviewed photos.")
+}
+
+/** Both the operation notification and the screen use these exact partitions.
+ * Refused and unchanged are attempts; only absent receipts are not attempted. */
+internal data class RepairDateBatchCounts(val verified: Int, val notAttempted: Int,
+    val refused: Int, val unchanged: Int, val unresolved: Int) {
+    val total: Int get() = verified + notAttempted + refused + unchanged + unresolved
+    val summary: String get() = buildList {
+        add("$verified verified")
+        add("$notAttempted not attempted")
+        if (refused > 0) add("$refused refused")
+        if (unchanged > 0) add("$unchanged unchanged")
+        if (unresolved > 0) add("$unresolved unverified")
+    }.joinToString(" · ")
+
+    companion object {
+        fun from(results: List<RepairExecutionResult?>) = RepairDateBatchCounts(
+            results.count { it == RepairExecutionResult.VERIFIED },
+            results.count { it == null },
+            results.count { it == RepairExecutionResult.REFUSED },
+            results.count { it == RepairExecutionResult.UNCHANGED },
+            results.count { it == RepairExecutionResult.UNRESOLVED })
+    }
 }
 
 /** Null means not attempted; unresolved means the file may already have changed. */
@@ -18,26 +49,26 @@ internal data class RepairDateBatchResult(val receipts: List<RepairDateReceipt>,
     val allVerified: Boolean get() = stop == RepairDateBatchStop.COMPLETE && receipts.isNotEmpty() &&
         receipts.all { it.result == RepairExecutionResult.VERIFIED }
 
-    fun completionMessage(): String {
-        val verified = receipts.count { it.result == RepairExecutionResult.VERIFIED }
-        val unresolved = receipts.count { it.result == RepairExecutionResult.UNRESOLVED }
-        return if (allVerified) "Selected capture dates verified in Android MediaStore: $verified of ${receipts.size}."
-        else (if (stop == RepairDateBatchStop.USER_STOPPED) "Date repair stopped by request." else "Date repair stopped.") +
-            " Verified $verified of ${receipts.size}; unresolved $unresolved, " +
-            "not started ${receipts.size - verified - unresolved}."
-    }
+    val counts: RepairDateBatchCounts get() = RepairDateBatchCounts.from(receipts.map { it.result })
+
+    fun completionMessage(): String =
+        if (allVerified) "Selected capture dates verified in Android MediaStore: ${counts.verified} of ${counts.total}."
+        else "${if (stop == RepairDateBatchStop.COMPLETE) "Date repair result incomplete." else stop.message} ${counts.summary}."
 }
 
 /** One ordered attempt. The caller owns consent, reservation and the actual
  * journaled port. No retry; a durable success still requires independent
  * readback. The final pass rechecks every successful item after later writes.
  * This state is not persisted authorization or proof of external Gallery. */
-internal class RepairDateBatchExecution(uris: List<String>) {
+internal class RepairDateBatchExecution(uris: List<String>,
+    refusedBeforeStart: RepairDateBatchStop = RepairDateBatchStop.REFUSED) {
     private val receipts = uris.map { RepairDateReceipt(it, null) }.toMutableList()
-    private var stop = RepairDateBatchStop.REFUSED
+    private var stop = refusedBeforeStart
     private var used = false
 
     init {
+        require(refusedBeforeStart == RepairDateBatchStop.REFUSED ||
+            refusedBeforeStart == RepairDateBatchStop.CONSENT_DENIED_OR_CANCELLED)
         require(uris.size in 1..MAX_DATE_REPAIR_BATCH && uris.toSet().size == uris.size &&
             uris.none { it.isBlank() })
     }
