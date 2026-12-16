@@ -10,6 +10,20 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
 
+## D25-225 — Phase 3 fresh independent audit, group G (partial)
+
+**ACTIVE — 2026-12-16 D25 checkpoint 225 — fresh Phase 3 source audit group G; Phase 3/4, 8/12.** Exact #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Reviewed five further UI owners: GalleryCompareScreen, PhotoGestures, PhotoInfoSheet, DateRepairSession, DateRepairScreen. Cumulative 95/100 production Kotlin files. No newly substantiated actionable issue; no code/test change or CI. Remaining five Kotlin owners: MainActivity, OrganizerViewModel, PhotoWidgets, Screens, SimilaritySheet; resources, manifest/assets and release/configuration, complete chained audit and final gate reconciliation. M09 first unfinished; audit and physical repair directives remain PENDING. No final APK or user action.
+
+| Fresh group G coverage | Independent review |
+| --- | --- |
+| GalleryCompareScreen | Independent exact accessible album/date scope, complementary selection, no Swipe exclusions, scope invalidation on meaningful change; temporary catalog refresh not treated as empty results. |
+| PhotoGestures | One gesture arbitration path; consumed/cancelled or interrupted gestures do not release classification; multi-touch transform never becomes a swipe; bounded pan and shared normalized comparison focal geometry. |
+| PhotoInfoSheet | Read-only MIME/bounds/metadata, explicit single-URI read grant to chosen external viewer only, no write grant; lifecycle releases video and does not auto-resume, stale player callbacks fenced; unavailable/retry states. |
+| DateRepairSession | Frozen input and exact result-object/revision fencing; additions reported without implicit scan enlargement; explicit rescan and exact row/evidence-based restoration; manual day never becomes physical approval; selected bounded repair approval consumed once; final receipts override provisional progress. |
+| DateRepairScreen | Scope and category separation, current identity checks, Before/After simulated dates, separate original/uncertain/history evidence; explicit bounded candidate-only confirmation, blocked/unavailable and Stop states, truthful per-item outcomes; #272 real foreign consent, rescan, relaunch and detailed 130% text captures retained. |
+
+Remaining Activity/VM and shared UI call chains still require independent review. No fresh native execution claimed; no audit directive changed.
+
 ## D25-224 — Phase 3 fresh independent audit, group F (partial)
 
 **ACTIVE — 2026-12-16 D25 checkpoint 224 — fresh Phase 3 source audit group F; Phase 3/4, 8/12.** Exact #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Reviewed seven additional UI owners: FolderPicker, GalleryPhotoPreview, OriginalPhoto, PairReorder, SortAlbumJumpDialog, SourceAlbumSheet, StorageUsageHeader. Cumulative 90/100 production Kotlin files. No newly substantiated actionable issue; no code/test change or CI. Remaining ten Kotlin owners: MainActivity, DateRepairScreen, DateRepairSession, GalleryCompareScreen, OrganizerViewModel, PhotoGestures, PhotoInfoSheet, PhotoWidgets, Screens, SimilaritySheet; resources, manifest/assets and release/configuration, complete chained audit and final gate reconciliation. M09 first unfinished; audit and physical repair directives remain PENDING. No final APK or user action.
