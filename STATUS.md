@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-16 D25 checkpoint 222 — fresh Phase 3 source audit group D; Phase 3/4, 8/12.** Exact #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Reviewed 14 additional UI owners: PairOrderGeometry, ReviewAvailability, ReviewFilter, ReviewRangeSelection, RepairVisitFence, RepairActivityConsent, PreviewPresentation, WorkflowPresentation, FolderTree, GalleryPresentation, OrganizerMotion, OrganizerTheme, SortPresentation, CompactControls. Cumulative 76/100 production Kotlin files. No new substantiated actionable issue; no code/test change or CI. Remaining 24 UI/Activity owners, resources, manifest/assets and release/configuration, complete chained audit and final gate reconciliation. M09 first unfinished; audit and physical repair directives remain PENDING. No final APK or user action.
+
 **ACTIVE — 2026-12-16 D25 checkpoint 221 — fresh Phase 3 source audit group C; Phase 3/4, 8/12.** Exact production candidate #272 `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Completed 18 remaining data owners across the interrupted previous conversation and this continuation: RepairJournalEntry, RepairConsentLifecycle, RepairBatchProgress, RepairBurstOutcome, RepairDateBatchOutcome, RepairReindexMetadata, RepairEvidenceReader, RepairInventoryReader, RepairDescriptorTimestampWriter, RepairAndroidPort, RepairConsentCoordinator, MediaBatchRuntime, MediaBatchService, MediaOperations, OperationNotification, DuplicateFolders, PreviewDecoders, SimilarityScanner. Cumulative 62/100 Kotlin files, all core/data. No newly substantiated actionable issue; no production/test change or CI dispatch. Remaining 38 UI/Activity Kotlin owners, resources, manifest/assets and release/configuration, chained cases and final gate reconciliation. M09 first unfinished; audit and physical repair directives remain PENDING. No final APK or user action.
 
 **ACTIVE — 2026-12-16 D25 checkpoint 220 — fresh Phase 3 source audit group B; Phase 3/4, 8/12.** Exact production candidate #272 `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Fresh review of 12 additional data source owners (AnalysisLane, BurstGroups, DuplicateDateEvidence, MediaStreamDigest, StorageAccounting, StorageUsage, XmpDateHints, OrganizerConfig, DateRepairReader, DateRepairIndexRefresh, SimilarityCache, PhotoDifferenceReader); cumulative 44/100 production Kotlin files. No new confirmed actionable issue. Exact prior runtime/visual evidence retained; no product modification or new CI. Remaining 56 Kotlin source owners, resources, manifest/assets and release/configuration, chained cases and final gate reconciliation pending. M09 first unfinished; no signed APK or user action.
@@ -247,7 +249,7 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
-**D25-221 (current):** #272 integrated/visual PASS. Fresh whole-app audit 62/100 Kotlin files reviewed, all core/data; continue UI/Activity/resource and release owners. Prior D24 completion is historical.
+**D25-222 (current):** #272 integrated/visual PASS. Fresh whole-app audit 76/100 Kotlin files reviewed; continue remaining screen/Activity and resource/release owners. Prior D24 completion is historical.
 
 **D24-191 (current):** Combined release complete. No unfinished milestone. Do not dispatch another CI, reopen superseded tasks or mutate the immutable v0.1.21 release without new evidence or an approved new task. Prior resume entries below are historical.
 

@@ -10,6 +10,20 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
 
+## D25-222 — Phase 3 fresh independent audit, group D (partial)
+
+**ACTIVE — 2026-12-16 D25 checkpoint 222 — fresh Phase 3 source audit group D; Phase 3/4, 8/12.** Exact #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Reviewed 14 additional UI owners: PairOrderGeometry, ReviewAvailability, ReviewFilter, ReviewRangeSelection, RepairVisitFence, RepairActivityConsent, PreviewPresentation, WorkflowPresentation, FolderTree, GalleryPresentation, OrganizerMotion, OrganizerTheme, SortPresentation, CompactControls. Cumulative 76/100 production Kotlin files. No new substantiated actionable issue; no code/test change or CI. Remaining 24 UI/Activity owners, resources, manifest/assets and release/configuration, complete chained audit and final gate reconciliation. M09 first unfinished; audit and physical repair directives remain PENDING. No final APK or user action.
+
+| Fresh group D coverage | Independent review |
+| --- | --- |
+| PairOrderGeometry, FolderTree, GalleryPresentation | Stable ID reorder geometry refuses stale layout; subtree counts/cover generation derives from accessible snapshot; pending thumbnails require source identity; access/Room gate retains root Back. |
+| ReviewAvailability, ReviewFilter, ReviewRangeSelection, WorkflowPresentation | Locked/unavailable/unverified states separated; filters operate on actual queue; range selection rebases on hold snapshot and intersects eligible rows; receipt labels do not imply execution authority or misroute destinations. |
+| RepairVisitFence, RepairActivityConsent | Route/access transition retires identity; API 36 normal owner permission capability distinct from grant; unique unsaved Activity request, cancellation cleanup and resumed lifecycle gate. |
+| PreviewPresentation, SortPresentation | Page recovery prioritizes surviving identity; correction/no-op and invalid destination labels; completed/blocked/deferred and cursor-end states distinguished. |
+| OrganizerMotion, OrganizerTheme, CompactControls | Native semantics and press state, reduced motion and staged launch handoff, neutral photo stage, distinct light/dark/dialog bars, compact menus retain native minimum touch target. Existing V237-01 transient OS navigation contrast remains LOW as previously accepted, not a new app-owned defect. |
+
+#272 actual visual and native evidence retained; independent call-chain review of remaining screens and ViewModel/Activity remains necessary.
+
 ## D25-221 — Phase 3 fresh independent audit, group C (partial)
 
 **ACTIVE — 2026-12-16 D25 checkpoint 221 — fresh Phase 3 source audit group C; Phase 3/4, 8/12.** Exact production candidate #272 `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Completed 18 remaining data owners across the interrupted previous conversation and this continuation: RepairJournalEntry, RepairConsentLifecycle, RepairBatchProgress, RepairBurstOutcome, RepairDateBatchOutcome, RepairReindexMetadata, RepairEvidenceReader, RepairInventoryReader, RepairDescriptorTimestampWriter, RepairAndroidPort, RepairConsentCoordinator, MediaBatchRuntime, MediaBatchService, MediaOperations, OperationNotification, DuplicateFolders, PreviewDecoders, SimilarityScanner. Cumulative 62/100 Kotlin files, all core/data. No newly substantiated actionable issue; no production/test change or CI dispatch. Remaining 38 UI/Activity Kotlin owners, resources, manifest/assets and release/configuration, chained cases and final gate reconciliation. M09 first unfinished; audit and physical repair directives remain PENDING. No final APK or user action.
