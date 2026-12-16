@@ -191,6 +191,7 @@ private suspend fun scanDuplicateFoldersSerial(context: android.content.Context,
         val candidates = distinct.filter { it.sizeKnown && it.size > 0L }.groupBy { it.size }
             .values.filter { it.size > 1 }.flatten()
         val byHash = linkedMapOf<Pair<Long, String>, MutableList<GalleryPhoto>>()
+        val observedDigests = HashMap<android.net.Uri, OriginalDigest>()
         val buffer = ByteArray(64 * 1024)
         var skipped = distinct.count { !it.sizeKnown || it.size <= 0L }
         progress(DuplicateScanProgress(DuplicateScanStage.HASHING, 0, candidates.size))
@@ -210,6 +211,7 @@ private suspend fun scanDuplicateFoldersSerial(context: android.content.Context,
                     cache.save(CachedOriginalDigest(original.key, original.sha256))
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                 catch (_: Exception) { cacheUnavailable = true }
+                observedDigests[photo.uri] = original
                 byHash.getOrPut(photo.size to original.sha256) { mutableListOf() }.add(photo)
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (_: Exception) { skipped++ }
@@ -227,8 +229,19 @@ private suspend fun scanDuplicateFoldersSerial(context: android.content.Context,
             var valid = true
             for (photo in bucket) {
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                val current = try { catalog.matchesCurrent(photo) }
-                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                val current = try {
+                    val observed = observedDigests.getValue(photo.uri)
+                    // Re-open the actual original before publication. A stable
+                    // descriptor can reuse this attempt's digest; a changed or
+                    // opaque descriptor cannot silently publish stale evidence.
+                    catalog.matchesCurrent(photo) &&
+                        readOriginalDigest(context.contentResolver, photo, buffer) { key ->
+                            observed.sha256.takeIf { key == observed.key }
+                        }?.let { actual ->
+                            actual.sha256 == observed.sha256 &&
+                                (observed.key == null || actual.key == observed.key)
+                        } == true && catalog.matchesCurrent(photo)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                 catch (_: Exception) { false }
                 if (!current) valid = false
                 verifiedChecks++

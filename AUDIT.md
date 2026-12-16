@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
 
+## D25-197 — final exact-set identity revalidation
+
+Before publishing matched groups, re-open current original descriptors and compare the exact previously observed digest and stable file identity (or full rehash for an opaque descriptor), with provider identity checks on both sides. A late same-size edit or access loss with unchanged catalog metadata must not be accepted just because earlier hashing or cache reuse succeeded. A changed member withholds its entire matched bucket; no narrowed/partial set. No persistent cache read at the final gate, only reuse of current-attempt evidence for the same stable descriptor key. Existing native fixture adds a deliberate same-length edit at VERIFYING start, checks full affected bucket withheld, other groups retained and action gate refusal. Defined, not yet executed Android evidence.
+
 ## D25-196 — scan denominator and shared album density
 
 The field screenshots showed scope 17,452 vs 214 same-size candidates; full original hashing is deliberately restricted to repeated positive-size buckets. Publish actual scope/candidate/reused counts in the existing compact Duplicates description, not new permanent chrome or fabricated whole-file progress. Date Repair explicitly discloses unread results separately. Shared source album selector formats thousands and singular/plural, concise per-row counts and path in a wrapping secondary line; no selection semantics, dimensions of touch targets, or underlying scan scope changes. Compare/Date Repair initial counts use English grouping. Static source changes only; Android build and UI/visual evidence NOT_RUN.

@@ -277,8 +277,23 @@ class SimilarityDeviceTest {
             owned.forEach { (uri, bytes) ->
                 assertArrayEquals(bytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
             }
-            // Even a changed member of one atom prevents applying the whole pair.
-            requireNotNull(resolver.openOutputStream(b1, "wt")).use { it.write(blue) }
+            // Change the real original at the hash/verification boundary.
+            // Keep the length identical: a cached group may not be published
+            // merely because its previous size or digest matched.
+            val modifiedRed = red.copyOf().also { bytes ->
+                bytes[bytes.lastIndex] = (bytes.last().toInt() xor 1).toByte()
+            }
+            var changedDuringVerification = false
+            val lateEdit = scanDuplicateFolders(context, expandedPhotos) { stage ->
+                if (!changedDuringVerification && stage.stage == DuplicateScanStage.VERIFYING) {
+                    requireNotNull(resolver.openOutputStream(b1, "wt")).use { it.write(modifiedRed) }
+                    changedDuringVerification = true
+                }
+            }
+            assertTrue(changedDuringVerification)
+            assertEquals(setOf(setOf(a2,b2), setOf(unique,same)),
+                exactDuplicateSets(lateEdit.groups).map { set -> set.copies.map { it.uri }.toSet() }.toSet())
+            assertTrue(lateEdit.skipped >= 3)
             assertFalse(verifyDuplicateSets(resolver, pair))
             assertFalse(verifyExactDuplicatePlan(resolver, priority))
         } finally {
