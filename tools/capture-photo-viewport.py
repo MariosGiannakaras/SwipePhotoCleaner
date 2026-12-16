@@ -352,24 +352,33 @@ def observe(meta, video_uri, expected_count):
     raise RuntimeError('No stable exact fixture viewport: ' + str(last_error))
 
 
+def prepare_capture_profile(profile, version):
+    # Keep the existing standard-size fixture setup; the large-text pair
+    # editor has a different fold. Then establish the same explicit guest
+    # night→light transition for both APKs before recording either matrix.
+    # #268: baseline initial light status bar 74px, subsequent dark and
+    # candidate light 136px. Verify the actual settings, never normalize
+    # the insets or retry a mismatched capture.
+    configure(420, '1.0', False)
+    pair = prepare_pair()
+    density, font = PROFILES[profile]
+    for night in (True, False):
+        configure(density, font, night)
+        observed = environment(density, font, night)
+        print('D23_VIEWPORT_INITIAL_INSET_WITNESS version=' + str(version) +
+              ' night=' + str(night) + ' ' + json.dumps(dict(
+                  insets=observed['insets'],
+                  witness=inset_diagnostics(shell('dumpsys', 'window', 'displays')))), flush=True)
+    return pair, (density, font, False)
+
+
 def record_version(apk, version, fixtures, output, profile, baseline_records=None):
     from compact_visual_evidence import emit_compact
     require('Success' in adb('install', str(apk), timeout=120).decode(), 'Install failed')
     require(package_version() == (version, '0.1.' + str(version-1)), 'Wrong installed release')
     for permission in ('READ_MEDIA_IMAGES', 'READ_MEDIA_VIDEO', 'ACCESS_MEDIA_LOCATION', 'POST_NOTIFICATIONS'):
         shell('pm', 'grant', APP, 'android.permission.' + permission)
-    # #268: baseline light profile initially observed 74px status bar;
-    # after its actual night transition it observed 136px, as did the
-    # candidate light profile. Give both APKs the same explicit guest
-    # configuration transition before recording either matrix. The exact
-    # inset equality, real pixel measurement and full inventory still gate.
-    density, font = PROFILES[profile]
-    configure(density, font, True)
-    configure(density, font, False)
-    print('D23_VIEWPORT_INITIAL_INSET_WITNESS version=' + str(version) + ' ' +
-          json.dumps(inset_diagnostics(shell('dumpsys', 'window', 'displays'))), flush=True)
-    pair = prepare_pair()
-    last_config = None
+    pair, last_config = prepare_capture_profile(profile, version)
     records = {}
     for density, font, night, mode, media, shape in cases(profile):
         config = density, font, night

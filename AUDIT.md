@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
 
+## D25-201 — viewport prerequisite review
+
+Preserve the previously proven standard-size pair setup independently of the large-text capture profile. After creating the same pair, explicitly configure and observe the requested dark then light profile on each APK, logging both initial actual system bar witnesses. First case reuses the already observed requested configuration, not stale UI hierarchy after an input. Defined host regression checks identical setup order for versions 22/23 and both profiles, failed environment refusal and exact initial witness count. All final matching, original fixture, package, pixel, case and inset gates remain intact. Source review only; root cause of #268 inset mismatch and new runtime behavior remain unverified. No new CI or release.
+
 ## D25-200 — integrated #268 failure reconciliation and bounded corrections
 
 Exact source `7f9c49e45af56bcf8bcbf9bef76fb70fa919278a`, [integrated #268](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/49767622568), six required jobs passed, three failed. 218/218 JVM and 42/42 primary native methods passed; connected-extra failed 1/31, motion/recovery/large-text viewport/Date batch/restart passed. All release and whole-app evidence gates remain PENDING.

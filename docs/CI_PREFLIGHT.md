@@ -72,3 +72,8 @@ When changing a shared evidence protocol, inspect every downstream mock consumer
 
 
 D24-186 preflight lesson: Android UiAutomation/UiDevice.executeShellCommand is not Bash. For direct process execution, pass individual literal commands, verify missing stale file and a bounded new file, and independently validate decoded PNG, exact frame inventory and distinctness. A stdout sentinel from a compound shell string does not prove execution. Mock the direct-command sequence and negative postconditions before native capture. Keep UI functional assertions distinct from transport failures and preserve a safe stop before releasing test-held operation locks.
+
+
+## D25-200/201 lessons
+
+Observed #268 standard viewport baseline light bars differed from candidate despite identical measured photo pixels; baseline changed after the theme transition. Treat guest display/environment identity as a separate strict prerequisite, not a product-area regression or a reason to normalize measurements. Preserve independent fixture setup, drive identical explicit environment transitions for both comparison subjects, capture actual witnesses and fail closed on mismatches. Missing accessibility action in a lazy list is not proof of missing product functionality: reveal the exact child with bounded current-viewport scrolling, then require a fresh exact action identity, label, enabled state and outcome. When a multi-stage verification rejects a whole group, retain bounded non-identifying rejection categories rather than discarding causal evidence or weakening the predicate. Neither these observations nor test-harness changes establish an unobserved root cause.

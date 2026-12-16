@@ -45,6 +45,37 @@ class DriverTest(unittest.TestCase):
         dispatcher = Path(__file__).with_name('run-m07-emulator-lane.sh').read_text()
         self.assertIn('--profile "${SPC_VIEWPORT_PROFILE:?', dispatcher)
 
+    def test_both_versions_prepare_same_actual_profile_after_standard_pair_setup(self):
+        for profile, (density, font) in d.PROFILES.items():
+            for version in (22, 23):
+                events = []
+                def configure(*args):
+                    events.append(('configure', args))
+                def prepare():
+                    events.append(('pair',))
+                    return 'pairSort:1'
+                def environment(*args):
+                    events.append(('environment', args))
+                    return {'insets': [('statusBars', '[0,0][1080,136]')]}
+                with patch.object(d, 'configure', side_effect=configure), \
+                     patch.object(d, 'prepare_pair', side_effect=prepare), \
+                     patch.object(d, 'environment', side_effect=environment), \
+                     patch.object(d, 'shell', return_value=''), patch('builtins.print') as output:
+                    self.assertEqual(d.prepare_capture_profile(profile, version),
+                                     ('pairSort:1', (density, font, False)))
+                self.assertEqual(events, [
+                    ('configure', (420, '1.0', False)), ('pair',),
+                    ('configure', (density, font, True)),
+                    ('environment', (density, font, True)),
+                    ('configure', (density, font, False)),
+                    ('environment', (density, font, False)),
+                ])
+                self.assertEqual(output.call_count, 2)
+        with patch.object(d, 'configure'), patch.object(d, 'prepare_pair'), \
+             patch.object(d, 'environment', side_effect=RuntimeError('mismatch')):
+            with self.assertRaisesRegex(RuntimeError, 'mismatch'):
+                d.prepare_capture_profile('standard', 22)
+
     def test_home_uses_readiness_hierarchy_then_refreshes_after_scroll(self):
         def node(tag):
             return f'<node package="{d.APP}" resource-id="{tag}" enabled="true" clickable="true" bounds="[0,0][100,80]"/>'
