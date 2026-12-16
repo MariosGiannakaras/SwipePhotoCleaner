@@ -368,8 +368,8 @@ internal fun DateRepairScreen(
                     else if (count == 1) "1 available item" else "${java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(count)} available items", style = MaterialTheme.typography.bodyMedium)
                 if (undatedExcluded > 0) Text("$undatedExcluded undated items excluded",
                     style = MaterialTheme.typography.labelSmall)
-                Text(if (repairEnabled) "Compare original capture dates with current gallery dates. No files are changed."
-                    else "Compare original capture dates with current gallery dates. Preview only; no dates are changed.",
+                Text("Compare calendar days in the selected current gallery range (indexed capture, or modified date if missing). " +
+                    if (repairEnabled) "Scanning and previews never change files." else "Preview only; no dates are changed.",
                     style = MaterialTheme.typography.bodySmall)
                 val retryRescan = failed && session.rescanRequest != null
                 Button(enabled = foreground && (count > 0 || retryRescan), onClick = {
@@ -451,7 +451,7 @@ internal fun DateRepairScreen(
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp),
                     itemVerticalAlignment = Alignment.CenterVertically) {
-                    CompactScanAction("Select suggested", Icons.Default.Check, onClick = {
+                    CompactScanAction("Select all suggested", Icons.Default.Check, onClick = {
                         session.selectAll(result.rows.filter { it.photo in currentSet && isCurrent(it.photo) }, result)
                     }, enabled = (counts[DateRows.SUGGESTED] ?: 0) > 0)
                     CompactScanAction("Clear", Icons.Default.Close, onClick = { session.clearSelection(result) },
@@ -479,8 +479,9 @@ internal fun DateRepairScreen(
                     "${session.deferredSelection.size} more selections retained for a fresh rescan, not this request.",
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.testTag("dateRepairDeferred"))
-                if (session.after && selected.any { it in manualDays })
-                    Text("Day-only drafts appear after known times on that day.", style = MaterialTheme.typography.labelSmall)
+                if (session.after) Text("After simulates selected dates, not a verified change." +
+                    if (selected.any { it in manualDays }) " Day-only drafts follow known times." else "",
+                    style = MaterialTheme.typography.labelSmall)
                 LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("dateRepairResults"),
                     state = resultsListState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (rows.isEmpty() && category == DateRows.ATTENTION) item {
@@ -575,9 +576,13 @@ internal fun DateRepairScreen(
                                 Text("Select first $DATE_REFRESH_BATCH_LIMIT")
                             }
                         }
-                        candidates.isNotEmpty() && photoAccess != MediaAccess.FULL -> TextButton(onClick = {
-                            reviewOpen = false; onManageAccess()
-                        }) { Text("Manage photo access") }
+                        candidates.isNotEmpty() && photoAccess != MediaAccess.FULL -> {
+                            Text("Full photo access is required for verification; these proposals are preview only.",
+                                style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = {
+                                reviewOpen = false; onManageAccess()
+                            }) { Text("Manage photo access") }
+                        }
                         candidates.isNotEmpty() && !originalAccess -> {
                             Text("Original access is needed for byte verification. No location is collected. Rescan after granting.",
                                 style = MaterialTheme.typography.bodySmall)
@@ -688,7 +693,7 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                         Text("Current: $before", style = MaterialTheme.typography.labelSmall)
                     Text(photo.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium)
-                    if (manualDay != null) Text("Manual day only · time and offset not assumed", style = MaterialTheme.typography.labelSmall)
+                    if (manualDay != null) Text("Manual day only · preview, no inferred time or offset", style = MaterialTheme.typography.labelSmall)
                     Text(row.reason() + (original?.let { " · ${it.source.name.replace('_', ' ').lowercase(java.util.Locale.ROOT)}" } ?: ""),
                         style = MaterialTheme.typography.labelSmall)
                     if (repairEnabled && current && proposal != null && manualDay == null)

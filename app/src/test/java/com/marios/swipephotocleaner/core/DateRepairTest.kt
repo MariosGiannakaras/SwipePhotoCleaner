@@ -75,6 +75,28 @@ class DateRepairTest {
         assertEquals(1_730_000_000_000L, mediaStoreSecondsToMillis(1_730_000_000L))
         assertEquals((Long.MAX_VALUE / 1000L) * 1000L, mediaStoreSecondsToMillis(Long.MAX_VALUE / 1000L))
         assertEquals(instant("2020-07-01"), effectiveGalleryDate(instant("2020-07-01"), current))
+        // Owner contract is calendar-day discrepancy detection, not a generic
+        // timestamp editor. Missing DATE_TAKEN with a matching modified day
+        // and a different time on the same day do not authorize a refresh.
+        val matchingFallback = assessCaptureDay(effectiveGalleryDate(null, instant("2020-07-02") + 60_000),
+            listOf(original), zone)
+        assertEquals(DateRepairCategory.UNCHANGED, matchingFallback.category)
+        assertNull(indexRefreshTarget(matchingFallback, false))
+        val sameDayDifferentTime = assessCaptureDay(instant("2020-07-02") + 12 * 60 * 60_000L,
+            listOf(original), zone)
+        assertEquals(DateRepairCategory.UNCHANGED, sameDayDifferentTime.category)
+        assertNull(indexRefreshTarget(sameDayDifferentTime, false))
+        val springTime = LocalDateTime.parse("2024-03-31T02:30:00")
+        val spring = CaptureEvidence(springTime.toLocalDate(), springTime, ZoneOffset.ofHours(2),
+            CaptureEvidenceSource.EXIF_ORIGINAL)
+        assertEquals(DateRepairCategory.UNCHANGED, assessCaptureDay(instant("2024-03-31"),
+            listOf(spring), zone).category)
+        val overlapTime = LocalDateTime.parse("2024-10-27T03:30:00")
+        val overlap = CaptureEvidence(overlapTime.toLocalDate(), overlapTime, ZoneOffset.ofHours(3),
+            CaptureEvidenceSource.EXIF_ORIGINAL)
+        val conflictingOverlap = assessCaptureDay(current, listOf(overlap, overlap.copy(offset = ZoneOffset.ofHours(2))), zone)
+        assertEquals(DateRepairCategory.NEEDS_REVIEW, conflictingOverlap.category)
+        assertNull(indexRefreshTarget(conflictingOverlap, false))
         val proposed = assessCaptureDay(current, listOf(original), zone)
         assertEquals(DateRepairCategory.SUGGESTED, proposed.category)
         assertEquals(old.toInstant(ZoneOffset.UTC), proposed.suggestedInstant)

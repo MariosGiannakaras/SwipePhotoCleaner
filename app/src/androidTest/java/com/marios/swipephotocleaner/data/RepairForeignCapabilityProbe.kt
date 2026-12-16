@@ -971,6 +971,78 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 scenario.onActivity { activity ->
                     val approval = requireNotNull(ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.approval())
                     assertEquals(selected, approval.rows.map { it.photo.uri }.toSet())
+                    // Detached synthetic state only, no provider/grant/journal
+                    // calls. Exercise actual session narrowing and receipt-
+                    // filtered draft restore for a batch exceeding 50.
+                    val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate)
+                    val draftSession = com.marios.swipephotocleaner.ui.DateRepairSession(context, scope)
+                    try {
+                        val template = approval.rows.first()
+                        fun sample(i: Int, extension: String = "jpg", mime: String = "image/jpeg",
+                            volume: String = template.photo.volume): DateRepairRow {
+                            val id = 100_000L + i
+                            return template.copy(photo = template.photo.copy(id = id,
+                                uri = Uri.parse("content://media/$volume/images/media/$id"),
+                                name = "draft_$i.$extension", volume = volume), providerMime = mime)
+                        }
+                        val refreshable = List(52) { sample(it) }
+                        val previewOnly = listOf(sample(52, "heic", "image/heic"),
+                            sample(53, "png", "image/png"), sample(54, "dng", "image/x-adobe-dng"),
+                            sample(55, "jpg", "image/heic"), sample(56, volume = "synthetic_sd"))
+                        val manual = sample(57).copy(evidence = emptyList(),
+                            assessment = com.marios.swipephotocleaner.core.DateRepairAssessment(
+                                com.marios.swipephotocleaner.core.DateRepairCategory.UNVERIFIED,
+                                com.marios.swipephotocleaner.core.DateRepairReason.NO_RELIABLE_ORIGINAL))
+                        val rows = refreshable + previewOnly + manual
+                        val scan = DateRepairScan(rows, 0, 0, approval.scan.zone)
+                        val key = approval.input.copy(photos = rows.mapTo(HashSet()) { it.photo },
+                            dateScope = DateRepairScope())
+                        draftSession.scan.start(scope, key, 0 to 0) { scan }
+                        assertSame(scan, draftSession.scan.result)
+                        draftSession.selectAll(rows, scan)
+                        val manualDay = java.time.LocalDate.of(2001, 1, 1)
+                        draftSession.chooseManualDay(manual, manualDay, true, scan)
+                        assertEquals(rows.size, draftSession.selected.size)
+                        assertNull(draftSession.approval())
+                        assertTrue(draftSession.keepFirstRefreshBatch(scan, rows))
+                        assertEquals(refreshable.takeLast(2).map { it.photo }.toSet(), draftSession.deferredSelection)
+                        val narrowed = requireNotNull(draftSession.approval())
+                        assertEquals(refreshable.take(50), narrowed.rows)
+                        draftSession.category = com.marios.swipephotocleaner.ui.DateRows.ALL
+                        draftSession.showAfter(true, scan)
+                        assertTrue(draftSession.beginRefresh(narrowed))
+                        assertNull(draftSession.approval())
+                        val partial = com.marios.swipephotocleaner.ui.DateRefreshOutcome(narrowed.rows.map { it.photo })
+                            .withBatchResult(RepairDateBatchResult(narrowed.rows.mapIndexed { i, row ->
+                                RepairDateReceipt(row.photo.uri.toString(), when (i) {
+                                    0 -> RepairExecutionResult.VERIFIED
+                                    1 -> RepairExecutionResult.REFUSED
+                                    else -> null
+                                })
+                            }, RepairDateBatchStop.ITEM_STOPPED))
+                        draftSession.finishRefresh(partial)
+                        assertEquals(rows.size - 2, draftSession.remainingDraftCount)
+                        assertTrue(draftSession.requestPostRefreshRescan(partial, 5))
+                        assertNull(draftSession.approval())
+                        val draft = requireNotNull(draftSession.rescanRequest)
+                        assertFalse(draft.ready(key, 5))
+                        assertTrue(draft.ready(key, 6))
+                        assertTrue(draft.after)
+                        assertEquals(com.marios.swipephotocleaner.ui.DateRows.ALL, draft.category)
+                        val fresh = scan.copy(rows = rows.mapIndexed { i, row ->
+                            if (i == 2) row.copy(indexProtected = true) else row
+                        })
+                        val restored = draft.restore(fresh)
+                        assertEquals(rows.size - 3, restored.kept)
+                        assertEquals(1, restored.dropped)
+                        assertEquals(mapOf(manual.photo to manualDay), restored.manualDays)
+                        assertTrue(restored.selected.containsAll(refreshable.takeLast(2).map { it.photo }))
+                        assertTrue(restored.selected.containsAll(previewOnly.map { it.photo }))
+                        assertTrue(restored.selected.none { it in refreshable.take(3).map { row -> row.photo } })
+                    } finally {
+                        draftSession.resetScan()
+                        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+                    }
                 }
                 if (capture) captureRepairScreen(device, "date-selected")
                 uiTap(device, "dateRepairReview", "Review selected")
