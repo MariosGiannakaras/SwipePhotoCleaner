@@ -10,6 +10,20 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
 
+## D25-230 — Screens independent audit
+
+**ACTIVE — 2026-12-16 D25 checkpoint 230 — Screens audit; Phase 3/4, 8/12.** Independent Kotlin source coverage 100/100 against integrated #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. All 2,889 lines of Screens.kt reviewed across Home, Pair Editor, Settings, Sort and Review, including helper presentations. No new substantiated actionable finding. All production resource XML and manifests previously reviewed. Remaining: release helper scripts, final chained audit, exact-source evidence and finding reconciliation before Phase 3 sign-off. No new tests, CI or APK; no user action required.
+
+| Screen / workflow | Reviewed boundary |
+| --- | --- |
+| Home | Pending destinations remain reachable after pair edits/removal, archived entries separated, distinct mode versus queue targets, keyed reorder with durable callback, live revision-keyed covers and responsive layout. |
+| Pair Editor | Relative normalized path validation, distinct or single destination, exclusion/source switch behavior, alias draft reset when identity changes, dirty draft confirmation, removal only after exact pair and pending counts are reviewed. |
+| Settings | Hierarchical Swipe-only exclusions, independent destination availability, access/notifications/appearance/configuration/history routes, explicit SAF configuration transfer, installed package version rather than hardcoded label. |
+| Sort | Current scope and authoritative gallery readiness before cursor/action, complementary folder filters and isolated group keys, fresh ordinary visit versus retained Review terminal cursor, new eligible item reveal, exact deck browse without decision, grouped burst decision, distinct local defer/revisit/Undo, revision-keyed gestures and separate physical repair handoff. |
+| Review | Exact queue/filter/selection and range membership, current verified thumbnails, locked and unavailable distinction, immutable confirmation snapshots for retarget/Keep/trash/Undo, homogeneous execution batch through Activity and ViewModel, clear provisional versus verified receipts and stop semantics, archive never implies physical deletion or retry. |
+
+Static inspection reconciles the already-read Activity, ViewModel and shared owners. Existing #272 runtime/visual evidence retained; no additional execution claimed. Full Kotlin file coverage is not yet a whole-app PASS: release helpers and adversarial cross-workflow evidence/finding reconciliation remain. No audit directives changed.
+
 ## D25-229 — OrganizerViewModel independent audit
 
 **ACTIVE — 2026-12-16 D25 checkpoint 229 — OrganizerViewModel audit; Phase 3/4, 8/12.** Independent Kotlin source coverage 99/100 against integrated #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Full OrganizerViewModel review completed: permission/catalog generations, Room failure withdrawal, shared queue/progress lock ordering, exact local decisions and Undo, duplicate full-byte and survivor checks, explicit Review corrections/consent, activity-owned Date/Burst repair and durable recovery. No new substantiated actionable finding. Remaining Kotlin: Screens.kt; release helper scripts, chained audit and final exact-source evidence reconciliation. No new tests, CI or APK; no user action required.
