@@ -10,6 +10,23 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
 
+## D25-220 — Phase 3 fresh independent audit, group B (partial)
+
+**ACTIVE — 2026-12-16 D25 checkpoint 220 — fresh Phase 3 source audit group B; Phase 3/4, 8/12.** Exact production candidate #272 `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Fresh review of 12 additional data source owners (AnalysisLane, BurstGroups, DuplicateDateEvidence, MediaStreamDigest, StorageAccounting, StorageUsage, XmpDateHints, OrganizerConfig, DateRepairReader, DateRepairIndexRefresh, SimilarityCache, PhotoDifferenceReader); cumulative 44/100 production Kotlin files. No new confirmed actionable issue. Exact prior runtime/visual evidence retained; no product modification or new CI. Remaining 56 Kotlin source owners, resources, manifest/assets and release/configuration, chained cases and final gate reconciliation pending. M09 first unfinished; no signed APK or user action.
+
+| Fresh group B coverage | Independent review |
+| --- | --- |
+| AnalysisLane, BurstGroups | Independent cancellable mutex lanes; volume/path/sequence identity and duplicate ordinal exclusion. |
+| DuplicateDateEvidence, MediaStreamDigest | Version/added-generation and exact digest evidence; bounded hints, no independent repair authority; readable stream digest distinguished from original access. |
+| StorageAccounting, StorageUsage | Separate indexed and disk values, conditional primary reconciliation, saturating counts and unknown sizes retained. |
+| XmpDateHints, DateRepairReader | Bounded XML, depth/event limits and rejected entity/DTD; scoped fresh reads, chunked history/protection, current catalog checks, no GPS, uncertainty preserved rather than fabricating original dates. |
+| DateRepairIndexRefresh | Legacy scanner route explicitly disabled; callback fence avoids replay. Supported provider mutation path remains to be reviewed separately. |
+| OrganizerConfig | Bounded configuration parser, typed canonical fields and duplicate checks; no queue, media identities or credentials in export. |
+| SimilarityCache | Independent additive migration and fingerprint/digest tables; scoped lookup, clear and bounded retention. |
+| PhotoDifferenceReader | Current pair checks, read-only decoding and coordinate masks; resource cleanup on failures; no original modification. |
+
+No new standalone tests claimed: actual #272 integrated runtime and prior visual gates are retained. The whole-app acceptance directives are not changed by this partial review.
+
 ## D25-219 — Phase 3 fresh independent audit, group A (partial)
 
 **ACTIVE — 2026-12-16 D25 checkpoint 219 — fresh Phase 3 source audit group A; Phase 3/4, 8/12.** Exact production candidate #272 `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Recursive Git tree verified nontruncated: 100 production Kotlin files, 18 resource XML, manifest and three asset notices. Fresh independent source review after M07/M08: all 26 core Kotlin files plus six data files (AppDatabase, DatabaseMigrations, DecisionJournal, Entities, MediaCatalog, RoomRecovery), 32/100 source owners read and assessed. No new confirmed actionable issue in this group. Exact #272 tests and previous visual gates remain valid; no product modification, no new CI. Remaining 68 production Kotlin files, resource/manifest/assets and release/configuration owners, end-to-end chained matrix and final reconciliation are not yet signed off. M09 first unfinished; AUDIT_STATUS, WHOLE_APP_REAUDIT, DATE_REPAIR_ACCEPTANCE, BURST_UNGROUP_ACCEPTANCE remain PENDING. No final APK. No user action required.
