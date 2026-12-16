@@ -22,7 +22,7 @@ import java.security.MessageDigest;
 import static org.junit.Assert.*;
 
 /**
- * Runs against the actual distributed v0.1.20 APK, not the candidate.
+ * Runs against the actual distributed v0.1.21 APK, not the candidate.
  * Deliberately Java + platform APIs only: no candidate Kotlin, coroutines,
  * Room, entities, generated ABI, or application classes may be loaded here.
  * The host verifies the compiled class dependencies before release signing.
@@ -39,7 +39,7 @@ public final class ReleaseUpgradeLegacyStageTest {
         assertEquals("stage", InstrumentationRegistry.getArguments().getString("spc_release_upgrade"));
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         assertEquals("com.marios.swipephotocleaner", context.getPackageName());
-        assertEquals(21L, context.getPackageManager().getPackageInfo(context.getPackageName(), 0).getLongVersionCode());
+        assertEquals(22L, context.getPackageManager().getPackageInfo(context.getPackageName(), 0).getLongVersionCode());
         SharedPreferences pref = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         assertFalse("Stage must run on a fresh disposable test install", pref.contains("uri"));
         File dbPath = context.getDatabasePath("swipe-photo-cleaner.db");
@@ -56,7 +56,7 @@ public final class ReleaseUpgradeLegacyStageTest {
         // Open without CREATE_IF_NECESSARY: a missing or wrong schema cannot
         // silently create a substitute database. Refuse nonempty user data.
         try (SQLiteDatabase legacy = SQLiteDatabase.openDatabase(dbPath.getAbsolutePath(), null, SQLiteDatabase.OPEN_READWRITE)) {
-            assertEquals(18, legacy.getVersion());
+            assertEquals(19, legacy.getVersion());
             legacy.beginTransaction();
             try {
                 for (String table : new String[]{"folder_pairs", "pending_decisions",
@@ -123,7 +123,7 @@ public final class ReleaseUpgradeLegacyStageTest {
                 pending.put("queuedAt", createdAt);
                 legacy.insertOrThrow("pending_decisions", null, pending);
 
-                // An actual schema-18 unbatched historical journal row must survive
+                // An actual schema-19 unbatched historical journal row must survive
                 // the in-place update without becoming an actionable decision.
                 ContentValues journal = new ContentValues();
                 journal.put("photoUri", uri.toString());
@@ -152,7 +152,7 @@ public final class ReleaseUpgradeLegacyStageTest {
                 receipt.put("status", "completed");
                 receipt.put("updatedAt", createdAt);
                 legacy.insertOrThrow("batch_receipt", null, receipt);
-                // v0.1.20 writes both receipt stores; unlike the old
+                // v0.1.21 writes both receipt stores; unlike the old
                 // schema-7 fixture no migration will backfill this history.
                 receipt.remove("id");
                 receipt.put("destinationPath", DESTINATION);
@@ -170,10 +170,39 @@ public final class ReleaseUpgradeLegacyStageTest {
                 legacy.endTransaction();
             }
         }
+        // Stage a synthetic fingerprint in the exact prior disposable
+        // cache schema. If the baseline opened its own cache, use that real
+        // database; otherwise create the schema-3 fixture without Room ABI.
+        // This is separate from the real legacy organizer database above.
+        File cachePath = context.getDatabasePath("similarity-cache.db");
+        boolean cacheExisted = cachePath.isFile();
+        try (SQLiteDatabase cache = SQLiteDatabase.openOrCreateDatabase(cachePath, null)) {
+            if (!cacheExisted) {
+                cache.execSQL("CREATE TABLE fingerprints (`key` TEXT NOT NULL PRIMARY KEY, sha256 TEXT, " +
+                        "hash INTEGER, red INTEGER NOT NULL, green INTEGER NOT NULL, blue INTEGER NOT NULL, " +
+                        "aspect REAL NOT NULL, textured INTEGER NOT NULL, vector BLOB, touched INTEGER NOT NULL, " +
+                        "sourcePixels INTEGER NOT NULL DEFAULT 0, sharpness REAL NOT NULL DEFAULT 0, " +
+                        "exposure REAL NOT NULL DEFAULT 0, centerHash INTEGER, centerChecked INTEGER NOT NULL DEFAULT 0)");
+                cache.setVersion(3);
+            }
+            assertEquals(3, cache.getVersion());
+            ContentValues fingerprint = new ContentValues();
+            fingerprint.put("key", "release-upgrade-cache-sentinel");
+            fingerprint.put("hash", 123L);
+            fingerprint.put("red", 5);
+            fingerprint.put("green", 6);
+            fingerprint.put("blue", 7);
+            fingerprint.put("aspect", 1.0);
+            fingerprint.put("textured", 1);
+            fingerprint.put("touched", createdAt);
+            fingerprint.put("sourcePixels", 2304L);
+            fingerprint.put("centerChecked", 1);
+            cache.insertOrThrow("fingerprints", null, fingerprint);
+        }
         assertTrue(pref.edit().putString("uri", uri.toString()).putString("hash", hash(resolver, uri))
                 .putLong("pairId", pairId).putLong("journalId", journalId).putString("name", name)
                 .putLong("size", size).putLong("modified", modified).putLong("createdAt", createdAt).commit());
-        Log.i(TAG, "RELEASE_UPGRADE_STAGE_PASS version=21 schema=18 fixture=committed");
+        Log.i(TAG, "RELEASE_UPGRADE_STAGE_PASS version=22 schema=19 fixture=committed");
     }
 
     private static String hash(ContentResolver resolver, Uri uri) throws Exception {

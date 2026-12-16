@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
 
+## D25-198 — next version and immutable baseline preparation
+
+Actual v0.1.21 release asset API reports SHA-256 55436716e655e311710bc22e9db72c94817c852f807ec7825fa9ca247e39c859, 124229076 bytes; previous signed upgrade run succeeded. v0.1.22/code23 pins synchronized across app, build/release manifest gates, signing, actual baseline download, viewport version checks, host mocks and native signed upgrade markers. Baseline code22 already requires normal owner metadata permission; mock both baseline/candidate and retain fail-closed missing permission checks. Authoritative schema19 unchanged; separate cache schema3→4 upgrade stages a synthetic prior fingerprint through actual signed in-place upgrade, verifies cache migration and preservation alongside existing exact organizer state and bytes. No fabricated migration or release result. Host/mock/Android/visual checks pending.
+
 ## D25-197 — final exact-set identity revalidation
 
 Before publishing matched groups, re-open current original descriptors and compare the exact previously observed digest and stable file identity (or full rehash for an opaque descriptor), with provider identity checks on both sides. A late same-size edit or access loss with unchanged catalog metadata must not be accepted just because earlier hashing or cache reuse succeeded. A changed member withholds its entire matched bucket; no narrowed/partial set. No persistent cache read at the final gate, only reuse of current-attempt evidence for the same stable descriptor key. Existing native fixture adds a deliberate same-length edit at VERIFYING start, checks full affected bucket withheld, other groups retained and action gate refusal. Defined, not yet executed Android evidence.

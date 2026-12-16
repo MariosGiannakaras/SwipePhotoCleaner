@@ -123,31 +123,31 @@ elif tool == "apksigner":
     if args[0] == "sign":
         shutil.copyfile(args[-1], args[args.index("--out") + 1])
     elif args[0] == "verify":
-        if mode == "verify-exit" and name == "SwipePhotoCleaner-0.1.20.apk":
+        if mode == "verify-exit" and name == "SwipePhotoCleaner-0.1.21.apk":
             sys.exit(1)
         prefix = "Signer #1" if mode == "legacy" else "V3.0 Signer:"
-        wrong = ((mode == "bad-baseline" and name == "SwipePhotoCleaner-0.1.20.apk")
-                 or (mode == "bad-candidate" and name == "SwipePhotoCleaner-0.1.21.apk")
+        wrong = ((mode == "bad-baseline" and name == "SwipePhotoCleaner-0.1.21.apk")
+                 or (mode == "bad-candidate" and name == "SwipePhotoCleaner-0.1.22.apk")
                  or (mode == "bad-instrumentation" and name == "instrumentation.apk"))
         print("Verifies\nNumber of signers: 1")
         print(prefix + " certificate SHA-256 digest: " + ("b" if wrong else "a") * 64)
     else:
         sys.exit(2)
 elif tool == "apkanalyzer":
-    base = name == "SwipePhotoCleaner-0.1.20.apk"
-    code = "21" if base else ("99" if mode == "bad-version" else "22")
-    version = "0.1.20" if base else "0.1.21"
+    base = name == "SwipePhotoCleaner-0.1.21.apk"
+    code = "22" if base else ("99" if mode == "bad-version" else "23")
+    version = "0.1.21" if base else "0.1.22"
     debug = ' android:debuggable="true"' if mode == "bad-manifest" and not base else ""
     print('<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
           'package="com.marios.swipephotocleaner" android:versionCode="' + code
           + '" android:versionName="' + version + '">')
     print('<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>')
-    # The immutable code21 baseline did not declare the code22 repair metadata
-    # permission. Model the ordinary candidate, including missing/duplicate cases.
-    if not base and mode != "missing-owner-metadata":
+    # The immutable code22 baseline and code23 candidate both declare
+    # the normal repair metadata permission. Keep their negative cases distinct.
+    if (base and mode != "bad-baseline-owner-metadata") or (not base and mode != "missing-owner-metadata"):
         permission = '<uses-permission android:name="com.android.providers.media.permission.ACCESS_MEDIA_OWNER_PACKAGE_NAME"/>'
         print(permission)
-        if mode == "duplicate-owner-metadata":
+        if not base and mode == "duplicate-owner-metadata":
             print(permission)
     if mode == "bad-permission" and not base:
         print('<uses-permission android:name="android.permission.INTERNET"/>')
@@ -157,7 +157,7 @@ elif tool == "apkanalyzer":
         backup = backup.replace('android:allowBackup="false"', 'android:allowBackup="true"')
     print('<application' + debug + backup + '/></manifest>')
 elif tool == "aapt2":
-    base = any(Path(arg).name == "SwipePhotoCleaner-0.1.20.apk" for arg in args)
+    base = any(Path(arg).name == "SwipePhotoCleaner-0.1.21.apk" for arg in args)
     if args[:2] == ["dump", "xmltree"] and args[-1] == "AndroidManifest.xml":
         print("E: manifest (line=1)\n    E: application (line=40)")
         prefix = "      A: http://schemas.android.com/apk/res/android:"
@@ -185,7 +185,7 @@ else:
     sys.exit(2)
 '''
 MOCK_SHA = r'''#!/bin/sh
-# The actual v0.1.20 hash is pinned in production; only the mock baseline check
+# The actual v0.1.21 hash is pinned in production; only the mock baseline check
 # is substituted because this fixture is not an APK. Candidate hash is real.
 if [ "$1" = "-c" ]; then
     cat >/dev/null
@@ -220,7 +220,7 @@ class SigningChainTest(unittest.TestCase):
                 shutil.copyfile(ROOT / "tools" / name, root / "tools" / name)
             for name in ("app/build/outputs/apk/release/app-release-unsigned.apk",
                          "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
-                         "runner/spc-release/SwipePhotoCleaner-0.1.20.apk"):
+                         "runner/spc-release/SwipePhotoCleaner-0.1.21.apk"):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("synthetic mock fixture: " + name)
@@ -244,19 +244,19 @@ class SigningChainTest(unittest.TestCase):
                 self.assertEqual(output.count("RELEASE_SIGNER_PIN_PASS"), 3)
                 self.assertEqual(output.count("RELEASE_MANIFEST_PASS"), 2)
                 self.assertEqual(output.count("MANIFEST_BINARY_BACKUP_PASS"), 2)
-                self.assertIn("RELEASE_SIGNATURE_AND_MANIFEST_PASS version=0.1.21 code=22", output)
+                self.assertIn("RELEASE_SIGNATURE_AND_MANIFEST_PASS version=0.1.22 code=23", output)
                 self.assertTrue(sums)
                 verifies = [x for x in events if x.startswith("apksigner verify")]
                 self.assertEqual(verifies, [
-                    "apksigner verify SwipePhotoCleaner-0.1.20.apk",
                     "apksigner verify SwipePhotoCleaner-0.1.21.apk",
+                    "apksigner verify SwipePhotoCleaner-0.1.22.apk",
                     "apksigner verify instrumentation.apk",
                 ])
 
     def test_fail_closed_at_each_chain_boundary(self):
         for mode, attempted_verifications in (
             ("bad-baseline-hash", 0), ("verify-exit", 1), ("bad-baseline", 1),
-            ("bad-baseline-backup", 1), ("bad-candidate", 2), ("bad-instrumentation", 3), ("bad-manifest", 2),
+            ("bad-baseline-backup", 1), ("bad-baseline-owner-metadata", 1), ("bad-candidate", 2), ("bad-instrumentation", 3), ("bad-manifest", 2),
             ("bad-version", 2), ("bad-permission", 2), ("missing-owner-metadata", 2),
             ("duplicate-owner-metadata", 2), ("bad-backup", 2),
             ("bad-backup-resource", 2), ("bad-backup-rules", 2)

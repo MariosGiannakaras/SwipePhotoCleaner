@@ -70,13 +70,13 @@ class ViewportTest(unittest.TestCase):
 
     def test_candidate_cannot_shrink_or_use_unmatched_settings(self):
         before = dict.fromkeys(v.MATCH_KEYS, "same")
-        before.update(version=21, fixture_sha256="a" * 64, pattern="corners-v1", display=[400, 800],
+        before.update(version=22, fixture_sha256="a" * 64, pattern="corners-v1", display=[400, 800],
                       stage=[400, 600], image=[400, 400])
-        after = dict(before, version=22, stage=[400, 610])
+        after = dict(before, version=23, stage=[400, 610])
         v.compare(before, after)
         for change in (dict(stage=[400, 599]), dict(image=[399, 400]),
                        dict(density=123), dict(font_scale=1.5), dict(display=[400, 801]),
-                       dict(version=21), dict(fixture_sha256="b" * 64)):
+                       dict(version=22), dict(fixture_sha256="b" * 64)):
             with self.assertRaises(ValueError):
                 v.compare(before, dict(after, **change))
 
