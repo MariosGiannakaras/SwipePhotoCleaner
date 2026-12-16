@@ -152,7 +152,7 @@ internal fun GalleryCompareScreen(
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("${scoped.size} available photos", style = MaterialTheme.typography.bodyMedium)
+                        Text(if (scoped.size == 1) "1 available photo" else "${java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(scoped.size)} available photos", style = MaterialTheme.typography.bodyMedium)
                         Text("Choose albums or dates before scanning.", style = MaterialTheme.typography.bodySmall)
                         Button(onClick = { compareStarted = true; onRequestOperationNotifications() },
                             modifier = Modifier.testTag("galleryCompareStart")) { Text("Find matches") }

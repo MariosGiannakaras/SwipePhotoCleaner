@@ -155,7 +155,8 @@ fun duplicateFolderPairs(groups: List<SimilarityGroup>, anchor: DuplicateAlbum? 
 /** Hash known-size candidates across and within albums, without image
  * decoding or the AI model. Unreadable/changed media are not published. */
 data class DuplicateFolderScan(val groups: List<SimilarityGroup>, val skipped: Int,
-    val reused: Int = 0, val cacheUnavailable: Boolean = false)
+    val reused: Int = 0, val cacheUnavailable: Boolean = false,
+    val scopeCount: Int? = null, val candidateCount: Int? = null)
 
 enum class DuplicateScanStage { WAITING, HASHING, VERIFYING }
 data class DuplicateScanProgress(val stage: DuplicateScanStage, val done: Int, val total: Int)
@@ -242,7 +243,7 @@ private suspend fun scanDuplicateFoldersSerial(context: android.content.Context,
         if (cache != null && !cacheUnavailable) try { cache.trim() }
         catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (_: Exception) { cacheUnavailable = true }
-        DuplicateFolderScan(groups, skipped, reused, cacheUnavailable)
+        DuplicateFolderScan(groups, skipped, reused, cacheUnavailable, distinct.size, candidates.size)
     }
 
 /** Cache only versioned rows with a regular, currently open original descriptor.

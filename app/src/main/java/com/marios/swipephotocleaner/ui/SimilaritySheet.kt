@@ -594,7 +594,15 @@ internal fun SimilaritySheet(
                     style = MaterialTheme.typography.bodySmall)
             }
             if (kind == SimilarityKind.DUPLICATE_FOLDERS) {
-                Text("Exact original files in the current source and time filters.", style = MaterialTheme.typography.bodySmall)
+                fun countLabel(n: Int) = java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(n)
+                val completed = duplicateResult
+                val scopeCount = completed?.scopeCount
+                val candidateCount = completed?.candidateCount
+                Text(if (completed != null && scopeCount != null && candidateCount != null)
+                    "${countLabel(scopeCount)} in scope · ${countLabel(candidateCount)} candidates" +
+                        if (completed.reused > 0) " · ${countLabel(completed.reused)} reused" else ""
+                    else "Exact original files in the current source and time filters.",
+                    style = MaterialTheme.typography.bodySmall)
                 if (!originalAccess) {
                     Text("Original access may be required to check all copies. No location is collected.", style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = { requestOriginal.launch(Manifest.permission.ACCESS_MEDIA_LOCATION) },
@@ -616,13 +624,13 @@ internal fun SimilaritySheet(
                         val (stage, checked, total) = duplicateProgress
                         Text(when {
                             stage == DuplicateScanStage.WAITING -> "Waiting for duplicate analysis…"
-                            stage == DuplicateScanStage.VERIFYING && total > 0 -> "Verifying matching files · $checked/$total"
+                            stage == DuplicateScanStage.VERIFYING && total > 0 -> "Verifying matching files · ${countLabel(checked)}/${countLabel(total)}"
                             stage == DuplicateScanStage.VERIFYING -> "Finishing duplicate check…"
-                            total <= 0 -> "Finding files with matching sizes…"
-                            else -> "Checking candidate files · $checked/$total"
+                            total <= 0 -> "Finding matching sizes in ${countLabel(duplicateInput.size)} files…"
+                            else -> "Checking candidates · ${countLabel(checked)}/${countLabel(total)}"
                         }, modifier = Modifier.testTag("duplicateScanProgress"))
                         if (stage == DuplicateScanStage.HASHING && total > 0) Text(
-                            "$total files share a size with another file. These are not confirmed duplicates.",
+                            "${countLabel(total)} of ${countLabel(duplicateInput.size)} files share a size. Not confirmed duplicates.",
                             style = MaterialTheme.typography.bodySmall)
                         if (total > 0) {
                             LinearProgressIndicator(progress = { (checked.toFloat() / total).coerceIn(0f, 1f) },

@@ -102,6 +102,17 @@ internal fun SourceAlbumSheet(
     albumsWithSubfolders: List<SourceAlbum> = albums,
     allExcept: Boolean = false
 ) {
+    fun countText(count: Long, compact: Boolean = false): String {
+        val number = java.text.NumberFormat.getIntegerInstance(Locale.US).format(count)
+        val suffix = when (countSuffix) {
+            "available items" -> if (compact) { if (count == 1L) "item" else "items" }
+                else if (count == 1L) "available item" else "available items"
+            "available photos" -> if (compact) { if (count == 1L) "photo" else "photos" }
+                else if (count == 1L) "available photo" else "available photos"
+            else -> countSuffix
+        }
+        return "$number $suffix"
+    }
     var draftList by rememberSaveable { mutableStateOf(ArrayList(selected)) }
     val draft = draftList.toSet()
     var draftSubfolders by rememberSaveable { mutableStateOf(includeSubfolders == true) }
@@ -171,7 +182,7 @@ internal fun SourceAlbumSheet(
                 Column(Modifier.weight(1f)) {
                     Text("Source albums", style = MaterialTheme.typography.titleLarge)
                     val summary = if (draftAll && draft.isNotEmpty()) "All except ${draft.size}" else if (draftAll) "All eligible albums" else if (draft.isEmpty()) "No albums selected" else "${draft.size} selected"
-                    Text("$summary · $selectedCount $countSuffix", style = MaterialTheme.typography.bodySmall)
+                    Text("$summary · ${countText(selectedCount)}", style = MaterialTheme.typography.bodySmall)
                 }
                 TextButton(onClick = {
                     runCatching { browser.launch(null) }.onFailure {
@@ -202,7 +213,7 @@ internal fun SourceAlbumSheet(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 item(key = "all") {
-                    SourceAlbumRow(allLabel, "$total $countSuffix", null, draftAll && draft.isEmpty(),
+                    SourceAlbumRow(allLabel, countText(total.toLong()), null, draftAll && draft.isEmpty(),
                         "sourceAlbumAll", partial = draftAll && draft.isNotEmpty()) { choose(emptySet(), all = true) }
                 }
                 item(key = "none") {
@@ -215,7 +226,7 @@ internal fun SourceAlbumSheet(
                     val inherited = draftSubfolders && album.key !in draft && selectedHere != draftAll
                     val detail = album.path + (if (album.volume.equals("external_primary", true)) "" else " · ${album.volume}") +
                         if (inherited) (if (draftAll) " · Omitted by parent" else " · Included by parent") else ""
-                    SourceAlbumRow(folderDisplayName(album.path, aliases), "${album.remaining} $countSuffix", album.cover,
+                    SourceAlbumRow(folderDisplayName(album.path, aliases), countText(album.remaining.toLong(), compact = true), album.cover,
                         selectedHere, "sourceAlbum:${album.key}", detail, enabled = !inherited) {
                         choose(if (album.key in draft) draft - album.key else draft + album.key)
                     }
@@ -285,8 +296,8 @@ private fun SourceAlbumRow(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(count, style = MaterialTheme.typography.bodySmall)
-            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall,
+            Text(if (detail == null) count else "$count · $detail",
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         TriStateCheckbox(state = state, onClick = null, enabled = enabled)

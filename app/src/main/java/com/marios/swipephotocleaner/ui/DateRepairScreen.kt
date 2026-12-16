@@ -325,7 +325,7 @@ internal fun DateRepairScreen(
                     modifier = Modifier.testTag("dateRepairInvalidated"))
                 Text(if (session.scanCancelled) "Scan cancelled. No files changed."
                     else if (failed) "Unable to complete scan. Retry when the gallery is available."
-                    else if (count == 1) "1 available item" else "$count available items", style = MaterialTheme.typography.bodyMedium)
+                    else if (count == 1) "1 available item" else "${java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(count)} available items", style = MaterialTheme.typography.bodyMedium)
                 if (undatedExcluded > 0) Text("$undatedExcluded undated items excluded",
                     style = MaterialTheme.typography.labelSmall)
                 Text(if (repairEnabled) "Compare original capture dates with current gallery dates. No files are changed."
@@ -352,7 +352,8 @@ internal fun DateRepairScreen(
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.testTag("dateRepairNewItems"))
                 fun countLabel(n: Int) = java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(n)
-                Text("${countLabel(result.rows.size - (counts[DateRows.UNREAD] ?: 0))} checked · ${countLabel(counts[DateRows.SUGGESTED] ?: 0)} suggested · ${countLabel(counts[DateRows.REVIEW] ?: 0)} need review · ${countLabel(counts[DateRows.UNVERIFIED] ?: 0)} unverified",
+                Text("${countLabel(result.rows.size - (counts[DateRows.UNREAD] ?: 0))} checked · ${countLabel(counts[DateRows.SUGGESTED] ?: 0)} suggested · ${countLabel(counts[DateRows.REVIEW] ?: 0)} need review · ${countLabel(counts[DateRows.UNVERIFIED] ?: 0)} unverified" +
+                    if ((counts[DateRows.UNREAD] ?: 0) > 0) " · ${countLabel(counts[DateRows.UNREAD] ?: 0)} not checked" else "",
                     style = MaterialTheme.typography.bodyMedium)
                 session.rescanRestored?.takeIf { it.kept + it.dropped > 0 }?.let {
                     Text("${it.kept} previous drafts retained · ${it.dropped} cleared",
