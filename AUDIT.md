@@ -10,6 +10,20 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D26 pre-CI A — bounded independent source review and local evidence (2026-12-16)
+
+Candidate inspected: b81f75808a67b3a4cd6f60419bfdd765f26e34a4. Source verification of exact IndexRefreshPolicy.kt blob `579033f7f54f775bffdfa3577460c2fb4ed68917` by local `git hash-object`; copied byte-for-byte, with custom isolated runner and minimal compile-time types for the unrelated assessment function. Command `kotlinc IndexRefreshPolicy.kt CandidateChecks.kt -include-runtime -d candidate-checks.jar && java -jar candidate-checks.jar` under Kotlin/JVM 1.9.0/JRE 21.0.12: PASS 21 isolated candidate/readback checks (JPEG case, unknown MIME potential, unsupported HEIC/HEIF/PNG/DNG/video/extension spoof, non-photo/volume/size, exact/unchanged/day-only/different/missing readback). Not the repository JVM suite or provider verification. Full checkout inaccessible due Git DNS failure; pinned SDK/Gradle unavailable. No claim for local Android/Room/visual/host-preflight execution.
+
+| Chained boundary inspected | Source result / remaining evidence |
+|---|---|
+| DateRepairScreen → DateRepairSession → OrganizerViewModel → RepairConsentCoordinator | Exact scope/candidate identity, approval consume, explicit rescan and safe preparation boundary remain separate. Snapshot equality does not authorize bytes; per-item proof and durable recovery still required. Native cancellation, large sets, mixed provider cases pending. |
+| DateRepairSession → RepairDateBatchOutcome → receipt/rescan | No grant or executable identity in detached draft; fresh row equality and exclusion of attempted receipts. Receipt partitions shared and unknown terminal outcomes fail closed. Native partial/Stop/denial/recreation and rescan pending. |
+| FolderRules → MediaOperations.moveOne → DAO | Collision rejection precedes in-flight journal; execute catches failures and retains failed row. Exact recheck immediately before provider update, same identity/bytes/path/name verification afterward; provider and recovery evidence pending. |
+| OrganizerConfig → ConfigTransferSession → importConfiguration | Round-trip validates before stream write, additive merge freezes existing destinations, no queue or schema mutation. Actual Room/SAF and sort continuation pending. |
+| PairEditorDeviceTest observation | Low, test-only defect: former probe only touched text if inside switch bounds, so unchanged toggle could mean no input. Target actual label node, log labelTouched and post-touch state, retain direct switch interaction/assertion. No production SPC-09/10 change without native evidence. |
+ 
+Changed-file compare to immutable baseline: 28 files; no added/removed @Test markers in returned patches; not proof of executed inventory. Remaining source contracts, fixtures, baseline/candidate pins and integrated gates open. No CI dispatched; all candidate release gates remain PENDING.
+
 ## D26-5 — release documentation and conditional controls (2026-12-16)
 
 SPC-03 confirmed: README still named v0.1.21 despite actual GitHub latest v0.1.22 published 2026-12-16T20:10:46Z with signed APK/checksum. Replaced static version claims with latest link and existing release-specific evidence ledger. SPC-09: current PairDestinationEditor uses independent Switch and label; SourceAlbumSheet uses row toggleable association. SPC-10: current calendar day cell has 42dp layout before padding. These are source observations, not proof of actual problematic native interaction at relevant viewport. Added observation definitions within existing native tests; no production fix until actual evidence, no SPC-07/08. Native checks NOT_RUN. Next chained pre-CI audit and consolidated validation, no CI/release yet.

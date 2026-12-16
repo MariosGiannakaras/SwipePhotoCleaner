@@ -76,22 +76,24 @@ class PairEditorDeviceTest {
         // interaction; do not assume an app-owned accessibility defect from source alone.
         leftSource.performScrollTo().assertIsOff()
         val switchNode = leftSource.fetchSemanticsNode()
-        val label = compose.onAllNodesWithText("Include as source").fetchSemanticsNodes()
-            .minByOrNull { kotlin.math.abs(it.boundsInRoot.center.y - switchNode.boundsInRoot.center.y) }
+        val labels = compose.onAllNodesWithText("Include as source")
+        val labelNodes = labels.fetchSemanticsNodes()
+        val labelIndex = labelNodes.indices.minByOrNull {
+            kotlin.math.abs(labelNodes[it].boundsInRoot.center.y - switchNode.boundsInRoot.center.y)
+        }
+        val label = labelIndex?.let { labelNodes[it] }
         val associated = switchNode.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)
             ?.any { it.text == "Include as source" } == true
         val before = switchNode.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ToggleableState)
-        if (label != null) {
-            // Physical touch rather than invoking a separate semantic action.
-            leftSource.performTouchInput {
-                val point = label.boundsInRoot.center - switchNode.boundsInRoot.topLeft
-                if (point.x >= 0f && point.x <= width && point.y >= 0f && point.y <= height) click(point)
-            }
+        if (labelIndex != null) {
+            // Touch the actual text node even if it is outside the switch's
+            // bounds. A skipped touch is not evidence that the label failed.
+            labels[labelIndex].performTouchInput { click(center) }
         }
         val after = leftSource.fetchSemanticsNode().config
             .getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ToggleableState)
-        println("D26_SPC09_SWITCH associated=$associated role=${switchNode.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Role)} labelWithinSwitch=${label?.boundsInRoot?.center?.let { switchNode.boundsInRoot.contains(it) }} before=$before after=$after bounds=${switchNode.boundsInRoot}")
-        if (after == androidx.compose.ui.state.ToggleableState.Off) leftSource.performClick()
+        println("D26_SPC09_SWITCH labelTouched=${labelIndex != null} associated=$associated role=${switchNode.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Role)} labelWithinSwitch=${label?.boundsInRoot?.center?.let { switchNode.boundsInRoot.contains(it) }} before=$before after=$after bounds=${switchNode.boundsInRoot}")
+        if (after != androidx.compose.ui.state.ToggleableState.On) leftSource.performClick()
         leftSource.assertIsOn()
 
         compose.runOnIdle { ready.value = false }
