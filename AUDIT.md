@@ -10,6 +10,20 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
 
+## D25-223 — Phase 3 fresh independent audit, group E (partial)
+
+**ACTIVE — 2026-12-16 D25 checkpoint 223 — fresh Phase 3 source audit group E; Phase 3/4, 8/12.** Exact #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Reviewed seven additional UI owners: AlbumPreviewScreen, BurstUngroupDialog, CalendarRangeDialog, ComparisonActions, ConfigTransferDialog, DuplicateFolderDecisionDialog, DuplicateKeepPlanDialog. Cumulative 83/100 production Kotlin files. No new substantiated actionable issue; no code/test change or CI. Remaining 17 UI/Activity owners, resources, manifest/assets and release/configuration, complete chained audit and final gate reconciliation. M09 first unfinished; audit and physical repair directives remain PENDING. No final APK or user action.
+
+| Fresh group E coverage | Independent review |
+| --- | --- |
+| AlbumPreviewScreen | Stable URI re-anchor on queue membership; exact source match, availability and busy fences; correction preview explains local-only action and separate Android consent. Zoom and info/video reset with current identity. |
+| BurstUngroupDialog | Explicit selected-only preview and exact prepared membership, eligibility rechecked before apply, per-frame names and protected peers visible, truthful verified/unresolved/not-started result. |
+| CalendarRangeDialog | Bounded calendar navigation and future-date disablement, inclusive single-day/range/month selection, explicit Apply versus Cancel; actual #272 date menu captures retained. |
+| ComparisonActions, DuplicateFolderDecisionDialog, DuplicateKeepPlanDialog | Frozen local snapshots and current eligibility; identity and queue-state validation; explicit Keep neither acknowledgment and outside-copy safeguard; canonical plans retain at least one original, separate Review/system trash, exact paths and counts disclosed. |
+| ConfigTransferDialog | Explicit SAF selection, bounded UTF-8 read, no persisted document grant, immutable export snapshot, reviewed additive import and distinct partial appearance-persistence result. |
+
+#272 runtime/visual evidence retained. These dialogs delegate actual action to remaining screen/ViewModel/Activity owners; no final call-chain sign-off yet.
+
 ## D25-222 — Phase 3 fresh independent audit, group D (partial)
 
 **ACTIVE — 2026-12-16 D25 checkpoint 222 — fresh Phase 3 source audit group D; Phase 3/4, 8/12.** Exact #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Reviewed 14 additional UI owners: PairOrderGeometry, ReviewAvailability, ReviewFilter, ReviewRangeSelection, RepairVisitFence, RepairActivityConsent, PreviewPresentation, WorkflowPresentation, FolderTree, GalleryPresentation, OrganizerMotion, OrganizerTheme, SortPresentation, CompactControls. Cumulative 76/100 production Kotlin files. No new substantiated actionable issue; no code/test change or CI. Remaining 24 UI/Activity owners, resources, manifest/assets and release/configuration, complete chained audit and final gate reconciliation. M09 first unfinished; audit and physical repair directives remain PENDING. No final APK or user action.
