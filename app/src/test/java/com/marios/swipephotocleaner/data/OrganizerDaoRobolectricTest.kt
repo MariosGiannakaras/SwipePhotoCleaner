@@ -1003,10 +1003,10 @@ class OrganizerDaoRobolectricTest {
         assertTrue(decoded.pairs.all { it.id == 0L })
         assertFalse(config.encode().contains("queue-item"))
         val result = dao.importConfiguration(decoded)
-        assertEquals(ConfigImportResult(1, 1, 1), result)
+        assertEquals(ConfigImportResult(1, 1, 1, conflictingPairs = 1), result)
         assertEquals("original", dao.pairFor(id)?.name)
         assertEquals(item, dao.pendingFor(item.photoUri))
-        assertEquals(ConfigImportResult(0, 0, 0), dao.importConfiguration(decoded))
+        assertEquals(ConfigImportResult(0, 0, 0, duplicatePairs = 1, conflictingPairs = 1), dao.importConfiguration(decoded))
         val singlePath = "Pictures/Single/"
         val singleConfig = OrganizerConfig(listOf(FolderPair(leftPath = singlePath,
             rightPath = "pictures/single/", showLeftSource = true, showRightSource = true)),
@@ -1018,10 +1018,20 @@ class OrganizerDaoRobolectricTest {
         val savedSingle = dao.allPairs().single { it.isSingleDestination() }
         val singlePending = pending("single-queue").copy(destinationPath = singlePath)
         dao.savePending(singlePending)
-        assertEquals(ConfigImportResult(0, 0, 0), dao.importConfiguration(singleConfig.copy(pairs = listOf(single))))
+        assertEquals(ConfigImportResult(0, 0, 0, duplicatePairs = 1), dao.importConfiguration(singleConfig.copy(pairs = listOf(single))))
         assertFalse(dao.removePairIfUnchanged(savedSingle, 1, 1))
         assertTrue(dao.removePairIfUnchanged(savedSingle, 1, 0))
         assertEquals(singlePending, dao.pendingFor(singlePending.photoUri))
+        assertEquals(item, dao.pendingFor(item.photoUri))
+        // Distinct same-destination variants in a new group survive restore;
+        // repeat import is idempotent and existing IDs/queue stay untouched.
+        val variant = FolderPair(leftPath = "Pictures/Variant/", rightPath = "Pictures/VariantRight/")
+        val enabled = variant.copy(showLeftSource = true)
+        val variants = config.copy(pairs = listOf(variant, enabled, variant), exclusions = emptyList(), aliases = emptyList())
+        val validVariants = OrganizerConfig.decode(variants.encodeForBackup().toString(Charsets.UTF_8))
+        assertEquals(ConfigImportResult(2, 0, 0, duplicatePairs = 1), dao.importConfiguration(validVariants))
+        assertEquals(ConfigImportResult(0, 0, 0, duplicatePairs = 3), dao.importConfiguration(validVariants))
+        assertEquals(setOf(false, true), dao.allPairs().filter { it.leftPath == variant.leftPath }.map { it.showLeftSource }.toSet())
         assertEquals(item, dao.pendingFor(item.photoUri))
         // Inconsistent single-source options in external config fail closed.
         val mismatch = singleConfig.copy(pairs = listOf(single.copy(showRightSource = false)))
@@ -1075,6 +1085,18 @@ class OrganizerDaoRobolectricTest {
                 runCatching { OrganizerConfig.decode(malformed) }.isFailure)
         }
         val decoded = OrganizerConfig.decode(valid)
+        for (size in listOf(199, 200, 201)) {
+            val name = "α".repeat(size)
+            val backup = decoded.copy(aliases = listOf(DestinationAlias("pictures/left/", name)))
+            assertEquals(size <= 200, runCatching { backup.encodeForBackup() }.isSuccess)
+            assertEquals(size <= 200, OrganizerConfig.validAliasDraft(name))
+        }
+        for (size in listOf(1024, 1025)) {
+            val path = "Pictures/" + "a".repeat(size - 10) + "/"
+            val backup = decoded.copy(pairs = listOf(decoded.pairs.single().copy(leftPath = path)))
+            assertEquals(size <= 1024, runCatching { backup.encodeForBackup() }.isSuccess)
+        }
+        assertTrue(runCatching { decoded.copy(pairs = List(5001) { decoded.pairs.single() }).encodeForBackup() }.isFailure)
         val symbols = decoded.copy(pairs = decoded.pairs.map { it.copy(name = "Alias { [ ] } \"quoted\"") })
         assertEquals(symbols.pairs.single().name, OrganizerConfig.decode(symbols.encode()).pairs.single().name)
     }

@@ -50,6 +50,12 @@ interface OrganizerDao {
     @Transaction
     suspend fun savePairWithOrder(pair: FolderPair): Long? {
         val previous = if (pair.id != 0L) pairFor(pair.id) ?: return null else null
+        require(OrganizerConfig.validPath(pair.leftPath) && OrganizerConfig.validPath(pair.rightPath)) {
+            "Folder paths must be within the configuration format limit"
+        }
+        require(OrganizerConfig.validName(pair.name) || (previous != null && previous.name == pair.name)) {
+            "Setup name must be within the configuration format limit"
+        }
         val canonical = if (pair.isSingleDestination()) {
             require(pair.showLeftSource == pair.showRightSource) { "Single destination source options must agree" }
             pair.copy(rightPath = pair.leftPath)
@@ -90,6 +96,7 @@ interface OrganizerDao {
             if (draft == null) return
             val key = FolderRules.directoryKey(path)
             val name = draft.trim()
+            require(OrganizerConfig.validAliasDraft(draft)) { "Folder alias must be within the configuration format limit" }
             if (name.isBlank() || name == path.trimEnd('/').substringAfterLast('/'))
                 clearDestinationAlias(key)
             else putDestinationAlias(DestinationAlias(key, name))
@@ -407,7 +414,10 @@ interface OrganizerDao {
         val inherited = FolderRules.isExcluded(normalized,
             current.filterNot { it in subtree }.asFolderRules())
         if (subtree.isNotEmpty()) removeExclusionRows(subtree)
-        if (excluded != inherited) addExclusion(ExcludedFolder(normalized, excluded))
+        if (excluded != inherited) {
+            require(OrganizerConfig.validPath(normalized)) { "Folder rule path exceeds the configuration format limit" }
+            addExclusion(ExcludedFolder(normalized, excluded))
+        }
     }
 
     @Query("SELECT * FROM keep_reviews")
@@ -942,24 +952,37 @@ interface OrganizerDao {
     /** Additive configuration merge; no queue, review or cursor writes. */
     @Transaction
     suspend fun importConfiguration(config: OrganizerConfig): ConfigImportResult {
-        fun pairKey(pair: FolderPair) = FolderRules.directoryKey(pair.leftPath) to FolderRules.directoryKey(pair.rightPath)
-        val existing = allPairs().map(::pairKey).toMutableSet()
-        val rules = allExclusions().map { FolderRules.directoryKey(it.path) }.toMutableSet()
-        val aliases = allAliases().map { it.pathKey }.toMutableSet()
+        // Freeze pre-existing destinations, not destinations added by this import.
+        // Distinct setups within an empty destination group survive a restore.
+        val existing = allPairs()
+        val protectedDestinations = existing.map(::pairDestinations).toSet()
+        val exact = existing.map(::pairConfigurationKey).toMutableSet()
+        val rules = allExclusions().associate { FolderRules.directoryKey(it.path) to it.excluded }.toMutableMap()
+        val aliases = allAliases().associate { it.pathKey to it.name }.toMutableMap()
         var pairCount = 0; var ruleCount = 0; var aliasCount = 0
+        var duplicates = 0; var pairConflicts = 0; var ruleConflicts = 0; var aliasConflicts = 0
         config.pairs.forEach { pair ->
-            if (existing.add(pairKey(pair))) {
-                checkNotNull(savePairWithOrder(pair.copy(id = 0, createdAt = System.currentTimeMillis())))
-                pairCount++
+            val key = pairConfigurationKey(pair)
+            when {
+                key in exact -> duplicates++
+                key.destinations in protectedDestinations -> pairConflicts++
+                else -> {
+                    checkNotNull(savePairWithOrder(pair.copy(id = 0, createdAt = System.currentTimeMillis())))
+                    exact.add(key)
+                    pairCount++
+                }
             }
         }
         config.exclusions.forEach { rule ->
-            if (rules.add(FolderRules.directoryKey(rule.path))) { addExclusion(rule); ruleCount++ }
+            val key = FolderRules.directoryKey(rule.path)
+            if (key !in rules) { addExclusion(rule); rules[key] = rule.excluded; ruleCount++ }
+            else if (rules[key] != rule.excluded) ruleConflicts++
         }
         config.aliases.forEach { alias ->
-            if (aliases.add(alias.pathKey)) { putDestinationAlias(alias); aliasCount++ }
+            if (alias.pathKey !in aliases) { putDestinationAlias(alias); aliases[alias.pathKey] = alias.name; aliasCount++ }
+            else if (aliases[alias.pathKey] != alias.name) aliasConflicts++
         }
-        return ConfigImportResult(pairCount, ruleCount, aliasCount)
+        return ConfigImportResult(pairCount, ruleCount, aliasCount, duplicates, pairConflicts, ruleConflicts, aliasConflicts)
     }
 
     @Query("SELECT modeKey FROM sort_progress")

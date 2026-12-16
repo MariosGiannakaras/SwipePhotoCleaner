@@ -31,8 +31,41 @@ data class OrganizerConfig(
         } })
     }.toString(2)
 
+    /** Validate the exact document before opening the selected SAF output stream. */
+    fun encodeForBackup(): ByteArray {
+        require(pairs.size <= MAX_ENTRIES && exclusions.size <= MAX_ENTRIES && aliases.size <= MAX_ENTRIES)
+        pairs.forEach {
+            require(validPath(it.leftPath) && validPath(it.rightPath))
+            require(validName(it.name))
+        }
+        exclusions.forEach { require(validPath(it.path)) }
+        aliases.forEach { require(validPath(it.pathKey) && validName(it.name) &&
+            it.name.isNotBlank() && it.name == it.name.trim()) }
+        val text = encode()
+        val decoded = decode(text)
+        require(decoded.pairs.map(::pairConfigurationKey) == pairs.map(::pairConfigurationKey) &&
+            decoded.exclusions.map { FolderRules.directoryKey(it.path) to it.excluded } ==
+                exclusions.map { FolderRules.directoryKey(it.path) to it.excluded } &&
+            decoded.aliases == aliases && decoded.appearance == appearance) {
+            "Configuration would change during backup round trip"
+        }
+        return text.toByteArray(Charsets.UTF_8)
+    }
+
     companion object {
         const val MAX_BYTES = 1_048_576
+        const val MAX_PATH_LENGTH = 1024
+        const val MAX_NAME_LENGTH = 200
+        private const val MAX_ENTRIES = 5000
+
+        fun validPath(raw: String): Boolean = raw.length <= MAX_PATH_LENGTH &&
+            Charsets.UTF_8.newEncoder().canEncode(raw) &&
+            FolderRules.normalize(raw)?.let { it.length <= MAX_PATH_LENGTH } == true
+
+        fun validName(raw: String?): Boolean = raw == null ||
+            (raw.length <= MAX_NAME_LENGTH && Charsets.UTF_8.newEncoder().canEncode(raw))
+
+        fun validAliasDraft(raw: String?): Boolean = validName(raw?.trim())
         private const val MAX_JSON_DEPTH = 16
 
         // JSONObject is recursive and accepts lenient extensions. Validate
@@ -85,12 +118,12 @@ data class OrganizerConfig(
             val appearance = root.string("appearance")
             require(appearance in listOf("SYSTEM", "LIGHT", "DARK")) { "Invalid appearance" }
             fun path(raw: String): String {
-                require(raw.length <= 1024)
-                return requireNotNull(FolderRules.normalize(raw)) { "Invalid folder path" }
+                require(validPath(raw)) { "Invalid or oversized folder path" }
+                return requireNotNull(FolderRules.normalize(raw))
             }
             fun rows(name: String): List<JSONObject> {
                 val array = root.getJSONArray(name)
-                require(array.length() <= 5000) { "Too many configuration entries" }
+                require(array.length() <= MAX_ENTRIES) { "Too many configuration entries" }
                 return (0 until array.length()).map { array.getJSONObject(it) }
             }
             val pairs = rows("pairs").map { row ->
@@ -99,8 +132,9 @@ data class OrganizerConfig(
                 val showLeft = row.boolean("showLeft")
                 val showRight = row.boolean("showRight")
                 require(!single || showLeft == showRight) { "Single destination source options must agree" }
-                val name = if (row.isNull("name")) null else row.string("name").takeIf { it.isNotBlank() }
-                require((name?.length ?: 0) <= 200)
+                val rawName = if (row.isNull("name")) null else row.string("name")
+                require(validName(rawName)) { "Invalid or oversized setup name" }
+                val name = rawName?.takeIf { it.isNotBlank() }
                 FolderPair(leftPath = left, rightPath = if (single) left else right,
                     showLeftSource = showLeft, showRightSource = showRight, name = name)
             }
@@ -108,7 +142,7 @@ data class OrganizerConfig(
             require(exclusions.distinctBy { FolderRules.directoryKey(it.path) }.size == exclusions.size) { "Duplicate folder rule" }
             val aliases = rows("aliases").map {
                 val name = it.string("name").trim()
-                require(name.isNotBlank() && name.length <= 200)
+                require(name.isNotBlank() && validName(name))
                 DestinationAlias(FolderRules.directoryKey(path(it.string("path"))), name)
             }
             require(aliases.distinctBy { it.pathKey }.size == aliases.size) { "Duplicate folder alias" }
@@ -117,4 +151,15 @@ data class OrganizerConfig(
     }
 }
 
-data class ConfigImportResult(val pairs: Int, val exclusions: Int, val aliases: Int)
+internal data class PairConfigurationKey(val destinations: Pair<String, String>, val showLeft: Boolean,
+    val showRight: Boolean, val name: String?)
+
+internal fun pairDestinations(pair: FolderPair): Pair<String, String> =
+    FolderRules.directoryKey(pair.leftPath) to FolderRules.directoryKey(pair.rightPath)
+
+internal fun pairConfigurationKey(pair: FolderPair) = PairConfigurationKey(pairDestinations(pair),
+    pair.showLeftSource, pair.showRightSource, pair.name?.takeIf { it.isNotBlank() })
+
+data class ConfigImportResult(val pairs: Int, val exclusions: Int, val aliases: Int,
+    val duplicatePairs: Int = 0, val conflictingPairs: Int = 0,
+    val conflictingRules: Int = 0, val conflictingAliases: Int = 0)

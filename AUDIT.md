@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D26-3 — configuration backup consistency and additive merge (2026-12-16)
+
+SPC-01/02 confirmed: byte-only exporter could report success for a document rejected by strict import; destination-only dedupe lost distinct configurations from one backup. Shared limits and exact encode/decode semantic round trip before opening output; no silent legacy truncation. Existing setup/alias/rule edit/remove controls remain correction path; the SAF picker may already have created an empty document. Freeze pre-existing destination group keys, distinguish exact configuration (destination pair, source flags, optional name), retain distinct variants for absent groups, report skipped identical and conflicting entries. Preserve existing IDs, pending/history and schema. Extended existing test definitions for Unicode/path/entry limits, variant merge and repeat import. Full JVM/SAF/runtime NOT_RUN; no CI.
+
 ## D26-2 — collision filename boundary (2026-12-16)
 
 SPC-04 confirmed in CollisionNames.pick: unlimited suffix attempts and no UTF-8 filename budget; MediaOperations demands exact provider name. AOSP MediaProvider FileUtils main and revision d0e453c2306eef75044326edf3dcfac202d55b98 describe provider sanitation/unique names (https://android.googlesource.com/platform/packages/providers/MediaProvider/+/refs/heads/main/src/com/android/providers/media/util/FileUtils.java), including 255-byte limit; not a claim about a specific Samsung module. Shared conservative budget/attempt cap; normal Move preserves extension and suffix by code-point stem truncation; Burst retains its existing no-truncation behavior. Invalid originals and impossible/exhausted candidates fail before journal; no relaxation of original identity, occupancy, byte proof or exact provider verification. Tests extend existing inventory with 239/250/255 ASCII, supplementary Unicode, extension/exhaustion, and real published 250-byte EXIF collision fixture. Full JVM/native NOT_RUN; no CI.

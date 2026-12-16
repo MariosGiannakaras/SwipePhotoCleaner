@@ -557,6 +557,11 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         val (left, right) = resolved
+        if (!OrganizerConfig.validPath(left) || !OrganizerConfig.validPath(right) ||
+            !OrganizerConfig.validAliasDraft(leftAlias) || !OrganizerConfig.validAliasDraft(rightAlias)) {
+            report("Folder paths must be at most 1024 characters and folder names at most 200.")
+            return
+        }
         val single = FolderRules.sameDirectory(left, right)
         val fromRight = single && leftRaw.isBlank()
         val leftSource = if (fromRight) showRight else showLeft

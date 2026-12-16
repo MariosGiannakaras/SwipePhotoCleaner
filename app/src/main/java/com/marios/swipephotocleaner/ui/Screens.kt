@@ -677,13 +677,20 @@ fun PairEditorScreen(
     val sameDestination = l != null && r != null && FolderRules.sameDirectory(l, r)
     val resolved = FolderRules.resolveDestinations(left, right)
     val singleDraft = resolved?.let { FolderRules.sameDirectory(it.first, it.second) } == true
-    val canSave = !saving && resolved != null
-    val leftError = if (left.isNotBlank() && l == null) "Use a valid relative folder path." else null
+    val leftError = when {
+        left.isNotBlank() && l == null -> "Use a valid relative folder path."
+        l != null && !com.marios.swipephotocleaner.data.OrganizerConfig.validPath(l) -> "Folder path must be at most 1024 characters."
+        !com.marios.swipephotocleaner.data.OrganizerConfig.validAliasDraft(leftDraft) -> "Folder name must be at most 200 characters."
+        else -> null
+    }
     val rightError = when {
         right.isNotBlank() && r == null -> "Use a valid relative folder path."
+        r != null && !com.marios.swipephotocleaner.data.OrganizerConfig.validPath(r) -> "Folder path must be at most 1024 characters."
+        !com.marios.swipephotocleaner.data.OrganizerConfig.validAliasDraft(rightDraft) -> "Folder name must be at most 200 characters."
         sameDestination -> "Choose a different folder for the right swipe."
         else -> null
     }
+    val canSave = !saving && resolved != null && leftError == null && rightError == null
     val covers = remember(l, r, pending, photos) {
         destinationPreviews(listOfNotNull(l, r).toSet(), pending, photos)
     }

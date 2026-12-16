@@ -31,6 +31,9 @@ internal data class ConfigImportCompletion(val rows: ConfigImportResult, val app
     val notificationSummary: String get() = if (appearanceSaved) "Configuration imported"
         else "Folder settings imported · appearance not confirmed"
     val message: String get() = "Added ${countLabel(rows.pairs, "pair")}, ${countLabel(rows.exclusions, "rule")} and ${countLabel(rows.aliases, "alias", "aliases")}." +
+        (if (rows.duplicatePairs > 0) " Skipped ${countLabel(rows.duplicatePairs, "identical setup")}." else "") +
+        (if (rows.conflictingPairs + rows.conflictingRules + rows.conflictingAliases > 0)
+            " Preserved existing settings instead of replacing ${rows.conflictingPairs} conflicting setups, ${rows.conflictingRules} rules and ${rows.conflictingAliases} aliases." else "") +
         if (appearanceSaved) "" else " Appearance could not be confirmed as saved. Check Settings."
 }
 
@@ -95,10 +98,15 @@ internal class ConfigTransferSession(private val context: android.content.Contex
         message = null
         scope.launch {
             try {
+                val bytes = try {
+                    withContext(Dispatchers.IO) { config.encodeForBackup() }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) {
+                    message = "Backup not written: saved configuration is incompatible with the backup limits. Review saved setups, folder names and rules; no settings were changed. The selected document may be empty."
+                    return@launch
+                }
                 notifiedOperation(context, "Exporting configuration", { _: Unit -> "Configuration exported" }) {
                     withContext(Dispatchers.IO) {
-                        val bytes = config.encode().toByteArray(Charsets.UTF_8)
-                        require(bytes.size <= OrganizerConfig.MAX_BYTES)
                         requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
                     }
                 }
@@ -192,7 +200,7 @@ internal fun ConfigTransferDialog(session: ConfigTransferSession,
                 Text("${countLabel(incoming.pairs.size, "pair")} · " +
                     "${countLabel(incoming.exclusions.size, "exclusion setting")} · " +
                     countLabel(incoming.aliases.size, "alias", "aliases"))
-                Text("Appearance: ${incoming.appearance.lowercase()}. Existing pairs, aliases and explicit folder rules will not be replaced.")
+                Text("Appearance: ${incoming.appearance.lowercase()}. Identical setups are skipped. Existing destination setups, aliases and explicit folder rules will not be replaced; conflicting settings will be counted after import.")
                 incoming.aliases.take(50).forEach {
                     Text("Alias: ${it.name} · ${it.pathKey}", style = MaterialTheme.typography.bodySmall)
                 }
