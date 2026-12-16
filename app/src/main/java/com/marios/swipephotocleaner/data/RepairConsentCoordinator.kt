@@ -140,7 +140,8 @@ internal class RepairConsentCoordinator(
     /** Gather exactly the eligible rows from the explicitly reviewed scan.
      * Reject a partially unavailable or mixed selection instead of silently
      * dropping it. No provider write or consent during this preview. */
-    suspend fun previewDateBatch(rows: List<DateRepairRow>, zone: ZoneId): RepairDateBatchReview? {
+    suspend fun previewDateBatch(rows: List<DateRepairRow>, zone: ZoneId,
+        stillReviewed: () -> Boolean = { true }): RepairDateBatchReview? {
         val selected = rows.toList()
         if (!providerReindexEnabled || zone != ZoneId.systemDefault() ||
             selected.size !in 1..MAX_DATE_REPAIR_BATCH ||
@@ -148,16 +149,20 @@ internal class RepairConsentCoordinator(
         val reviews = ArrayList<RepairReview>(selected.size)
         for (row in selected) {
             currentCoroutineContext().ensureActive()
+            if (!isReviewCurrent(stillReviewed)) return null
             reviews += previewDate(row, zone) ?: return null
         }
+        if (!isReviewCurrent(stillReviewed)) return null
         return RepairDateBatchReview(reviews, zone).takeIf { it.valid() && zone == ZoneId.systemDefault() }
     }
 
-    private suspend fun freshDateBatch(review: RepairDateBatchReview): Boolean {
+    private suspend fun freshDateBatch(review: RepairDateBatchReview,
+        stillReviewed: (() -> Boolean)? = null): Boolean {
         if (!providerReindexEnabled || review.zone != ZoneId.systemDefault() ||
             !review.valid() || dao.hasUnresolvedRepairJournal()) return false
         for (item in review.reviews) {
             currentCoroutineContext().ensureActive()
+            if (stillReviewed != null && !isReviewCurrent(stillReviewed)) return false
             if (!freshReview(item)) return false
         }
         return review.zone == ZoneId.systemDefault()
@@ -365,7 +370,7 @@ internal class RepairConsentCoordinator(
         val owner = MediaBatchRuntime.reserveIndexRefresh() ?: return@withLock null
         try {
             if (!MediaBatchRuntime.ownsIndexReservation(owner) ||
-                !freshDateBatch(review) || !isReviewCurrent(current)) return@withLock null
+                !freshDateBatch(review, current) || !isReviewCurrent(current)) return@withLock null
             currentCoroutineContext().ensureActive()
             val intent = MediaStore.createWriteRequest(context.contentResolver, review.reviews.map { it.photo.uri })
             currentCoroutineContext().ensureActive()

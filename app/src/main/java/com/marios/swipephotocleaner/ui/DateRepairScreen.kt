@@ -117,14 +117,16 @@ internal fun DateRepairScreen(
     onRefreshIndex: (DateRefreshApproval) -> Unit, repairEnabled: Boolean = false,
     physicalRepairBlocked: Boolean = false,
     repairProgress: RepairBatchProgress? = null,
-    onStopRepair: (String) -> Unit = {}
+    onStopRepair: (String) -> Unit = {},
+    preparation: DateRepairPreparation? = null,
+    onCancelPreparation: (Long) -> Unit = {}
 ) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val foreground = lifecycle.isAtLeast(Lifecycle.State.STARTED)
     val refreshing = session.refreshProgress
     // Another physical operation blocks only a new repair approval, not
     // independent metadata scanning or read-only proposal editing.
-    val busy = refreshing != null
+    val busy = refreshing != null || preparation != null
     val writeBlocked = operationBusy || physicalRepairBlocked || busy
     var zone by remember(galleryRevision) { mutableStateOf(ZoneId.systemDefault()) }
     LaunchedEffect(galleryRevision, foreground) {
@@ -254,7 +256,18 @@ internal fun DateRepairScreen(
             }
             if (photoAccess != MediaAccess.FULL || videoAccess != MediaAccess.FULL)
                 Text("Only accessible photos and videos are checked.", style = MaterialTheme.typography.labelSmall)
-            if (refreshing != null) {
+            if (preparation != null) {
+                Text(if (preparation.cancelRequested) "Cancelling preparation…" else
+                    "Preparing ${preparation.total} reviewed photos…",
+                    style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("dateRepairPreparing"))
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text("Checking original file evidence and current selection. No repair requested yet.",
+                    style = MaterialTheme.typography.bodySmall)
+                CompactScanAction("Cancel preparation", Icons.Default.Close,
+                    enabled = !preparation.cancelRequested,
+                    onClick = { onCancelPreparation(preparation.attemptId) },
+                    modifier = Modifier.testTag("dateRepairCancelPreparation"))
+            } else if (refreshing != null) {
                 Text("Refreshing capture date index · ${refreshing.checked} / ${refreshing.total}",
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("dateRepairRefreshProgress"))
                 LinearProgressIndicator(progress = { refreshing.checked.toFloat() / refreshing.total },
@@ -429,7 +442,11 @@ internal fun DateRepairScreen(
                     }, modifier = Modifier.testTag("dateRepairRescan"))
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${selected.size} selected · " + (if (hasRefreshCandidate) "Review before refresh" else "Preview only"),
+                    Text("${selected.size} selected · " + (when {
+                        hasRefreshCandidate && session.unscannedAdditions > 0 -> "Rescan required"
+                        hasRefreshCandidate -> "Review before refresh"
+                        else -> "Preview only"
+                    }),
                         Modifier.weight(1f),
                         style = MaterialTheme.typography.labelSmall)
                     FilledTonalButton(onClick = { reviewOpen = true },
@@ -479,7 +496,9 @@ internal fun DateRepairScreen(
         val candidates = if (repairEnabled)
             reviewed.filter { it.photo !in manualDays && it.canRefreshIndex() } else emptyList()
         val exact = reviewed.size == selected.size
-        val approval = if (repairEnabled && !writeBlocked)
+        val needsRescan = !exact || session.unscannedAdditions > 0 ||
+            session.scan.input?.dateCandidates() != key.dateCandidates()
+        val approval = if (repairEnabled && !writeBlocked && !needsRescan)
             session.approval()?.takeIf { exact && it.rows == candidates && foreground } else null
         val candidatePhotos = candidates.mapTo(HashSet()) { it.photo }
         AlertDialog(onDismissRequest = { reviewOpen = false },
@@ -512,8 +531,17 @@ internal fun DateRepairScreen(
                     }
                     item {
                     when {
-                        !exact -> Text(if (repairEnabled) "Selection changed. Rescan before applying."
-                            else "Selection changed. Rescan to review current dates.", style = MaterialTheme.typography.bodySmall)
+                        needsRescan -> {
+                            Text(if (!exact) "Selection changed. Rescan to review current dates."
+                                else "New items in scope. Rescan before requesting repair.",
+                                style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = {
+                                if (session.requestRescan(result, galleryRevision)) {
+                                    reviewOpen = false
+                                    onRetry()
+                                }
+                            }, modifier = Modifier.testTag("dateRepairReviewRescan")) { Text("Rescan") }
+                        }
                         candidates.size > DATE_REFRESH_BATCH_LIMIT -> {
                             Text("At most $DATE_REFRESH_BATCH_LIMIT refresh candidates per request. Narrow the selection to the first $DATE_REFRESH_BATCH_LIMIT shown, keeping preview-only selections.",
                                 style = MaterialTheme.typography.bodySmall)

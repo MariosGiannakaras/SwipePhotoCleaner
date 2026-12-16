@@ -963,6 +963,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     repairEnabled = repairRegistry != null && repairUiCapability(context),
                                     physicalRepairBlocked = repairRecoveryPending != false,
                                     repairProgress = vm.repairProgress, onStopRepair = vm::requestRepairStop,
+                                    preparation = vm.datePreparation, onCancelPreparation = vm::cancelDatePreparation,
                                     onRefreshIndex = { approval ->
                                         val registry = repairRegistry
                                         repairVisitFence.observeReadAccess(currentRepairReadAccess())

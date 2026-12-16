@@ -142,6 +142,13 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     private val repairCoordinator = RepairConsentCoordinator(application, dao, providerReindexEnabled = true)
     internal var repairUiBusy by mutableStateOf(false)
         private set
+    private var datePreparationSequence = 0L
+    internal var datePreparation by mutableStateOf<DateRepairPreparation?>(null)
+        private set
+    internal fun cancelDatePreparation(attemptId: Long) {
+        datePreparation = datePreparation?.requestCancel(attemptId)
+    }
+
     internal var burstUngroupOutcome by mutableStateOf<BurstUngroupUiOutcome?>(null)
         private set
 
@@ -1520,9 +1527,29 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
         fun liveAccess(): Boolean = stillOnRoute() && repairAccessCurrent() &&
             ZoneId.systemDefault() == approval.scan.zone
+        // Compare the current authoritative gallery, not only a later Compose
+        // invalidation effect. Cache the set comparison per published snapshot.
+        val albumScope = SortScope(folders = dateRepairSession.folders,
+            noAlbumsSelected = dateRepairSession.noAlbums, allExcept = dateRepairSession.allExcept)
+        val reviewedScope = approval.input.dateCandidates()
+        var checkedSnapshot: GallerySnapshot? = null
+        var scopeMatches = false
+        fun snapshotMatchesReview(): Boolean {
+            val snapshot = _gallerySnapshot.value
+            if (snapshot !== checkedSnapshot) {
+                val currentPhotos = snapshot.photos.filterTo(HashSet()) {
+                    albumScope.containsFolder(it.volume, it.path)
+                }
+                scopeMatches = approval.input.copy(photos = currentPhotos).dateCandidates() == reviewedScope
+                checkedSnapshot = snapshot
+            }
+            return scopeMatches && !snapshot.photoFailed &&
+                (approval.input.videoAccess == MediaAccess.DENIED || !snapshot.videoFailed)
+        }
         fun reviewCurrent(): Boolean = liveAccess() && repairRecoveryPending.value == false &&
+            mediaReadAccess(context, MediaKind.VIDEO) == approval.input.videoAccess &&
             dateRepairSession.scan.result === approval.scan && dateRepairSession.approval() == approval &&
-            approval.rows.all { isGalleryPhotoCurrent(it.photo, revision) }
+            approval.rows.all { isGalleryPhotoCurrent(it.photo, revision) } && snapshotMatchesReview()
         activityScope.launch(Dispatchers.Main.immediate) {
             if (repairRecoveryPending.value != false) {
                 report("Photo changes are paused until the previous repair is verified.")
@@ -1533,26 +1560,38 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 return@launch
             }
             repairUiBusy = true
+            val preparation = DateRepairPreparation(++datePreparationSequence, approval.rows.size)
+            datePreparation = preparation
+            fun preparationLive(): Boolean = datePreparation?.let {
+                it.attemptId == preparation.attemptId && !it.cancelRequested
+            } == true && liveAccess()
+            fun preparationCurrent(): Boolean = preparationLive() && reviewCurrent()
+            fun preparationRefused(message: String) {
+                report(if (datePreparation?.cancelRequested == true)
+                    "Date repair preparation cancelled. No repair requested." else message)
+            }
             var request: RepairDateConsentRequest? = null
             var started = false
             var outcome = DateRefreshOutcome(approval.rows.map { it.photo })
             try {
-                val review = repairCoordinator.previewDateBatch(approval.rows, approval.scan.zone)
-                if (review == null || !reviewCurrent()) {
-                    report("Selected photos could not all be verified. No repair requested; review again.")
+                val review = repairCoordinator.previewDateBatch(approval.rows, approval.scan.zone,
+                    ::preparationCurrent)
+                if (review == null || !preparationCurrent()) {
+                    preparationRefused("Selected photos could not all be verified. No repair requested; rescan and review again.")
                     return@launch
                 }
-                val prepared = repairCoordinator.requestDateBatch(review, ::reviewCurrent)
+                val prepared = repairCoordinator.requestDateBatch(review, ::preparationCurrent)
                 if (prepared == null) {
-                    report("Date selection or evidence changed. No repair requested.")
+                    preparationRefused("Date selection or evidence changed. No repair requested.")
                     return@launch
                 }
                 request = prepared
-                if (!reviewCurrent() || !dateRepairSession.beginRefresh(approval)) {
-                    report("Date selection changed. Review the current scan again.")
+                if (!preparationCurrent() || !dateRepairSession.beginRefresh(approval)) {
+                    preparationRefused("Date selection changed. Review the current scan again.")
                     return@launch
                 }
                 started = true
+                datePreparation = null
                 // A normal resume invalidates the catalog revision, not this
                 // exact consumed approval. The port re-reads live provider
                 // identity, metadata, journal, grants and time zone before use.
@@ -1591,6 +1630,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                         request?.let { repairCoordinator.cancelDateBatch(it) }
                     } finally {
                         if (started) dateRepairSession.finishRefresh(outcome)
+                        if (datePreparation?.attemptId == preparation.attemptId) datePreparation = null
                         clearRepairProgress(request?.owner)
                         repairUiBusy = false
                     }

@@ -30,6 +30,13 @@ class DateRepairTest {
         assertEquals(Long.MAX_VALUE - 2_000L,
             RepairMutationPolicy.temporaryScanMtime(Long.MAX_VALUE, null, Long.MAX_VALUE))
         assertNull(RepairMutationPolicy.temporaryScanMtime(100_125L, null, 0L))
+        val preparation = com.marios.swipephotocleaner.ui.DateRepairPreparation(42L, 2)
+        assertSame(preparation, preparation.requestCancel(41L))
+        assertFalse(preparation.cancelRequested)
+        val cancelledPreparation = preparation.requestCancel(42L)
+        assertTrue(cancelledPreparation.cancelRequested)
+        assertEquals(2, cancelledPreparation.total)
+        assertEquals(cancelledPreparation, cancelledPreparation.requestCancel(42L))
         // A reliable original day does not make an unsupported file writable.
         fun blocked(name: String, mime: String? = null, primary: Boolean = true,
             photo: Boolean = true, known: Boolean = true, size: Long = 1L) =

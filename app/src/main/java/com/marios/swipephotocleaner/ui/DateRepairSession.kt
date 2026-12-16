@@ -29,6 +29,14 @@ internal data class DateRefreshApproval(val scan: DateRepairScan, val input: Sca
     val selected: Set<GalleryPhoto>, val manualDays: Map<GalleryPhoto, LocalDate>,
     val rows: List<DateRepairRow>)
 
+/** Only the exact active preparation can be cancelled. No write has started;
+ * cancellation is cooperative at evidence boundaries, not a generic job kill. */
+internal data class DateRepairPreparation(val attemptId: Long, val total: Int,
+    val cancelRequested: Boolean = false) {
+    fun requestCancel(id: Long): DateRepairPreparation =
+        if (id == attemptId) copy(cancelRequested = true) else this
+}
+
 internal data class DateRefreshOutcome(val requested: List<GalleryPhoto>,
     val results: Map<GalleryPhoto, IndexRefreshResult> = emptyMap(),
     val stoppedByUser: Boolean = false) {
