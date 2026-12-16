@@ -6149,6 +6149,17 @@ class MediaStoreDeviceTest {
                 dateAction("sortTimeFilter")
                 awaitText("Custom dates").click()
                 dateAction("dateRangeMode")
+                // SPC-10 conditional verification: actual calendar native
+                // geometry and neighboring cell boundaries at this viewport.
+                val dateNode = requireNotNull(device.wait(Until.findObject(By.res("dateCell:$recentDate").enabled(true)), 12_000))
+                val dateBounds = dateNode.visibleBounds
+                val neighbor = recentDate.minusDays(1).takeIf { it.month == recentDate.month }
+                    ?.let { device.findObject(By.res("dateCell:$it")) }
+                val nextDay = recentDate.plusDays(1).takeIf { it.month == recentDate.month }
+                    ?.let { device.findObject(By.res("dateCell:$it")) }
+                val density = context.resources.displayMetrics.density
+                assertTrue(dateBounds.width() > 0 && dateBounds.height() > 0)
+                println("D26_SPC10_CALENDAR viewport=${device.displayWidth}x${device.displayHeight} density=$density cell=$dateBounds previous=${neighbor?.visibleBounds} next=${nextDay?.visibleBounds}")
                 dateAction("dateCell:$recentDate")
                 val earlier = recentDate.minusDays(1).takeIf { it.month == recentDate.month }
                 val from = earlier ?: recentDate

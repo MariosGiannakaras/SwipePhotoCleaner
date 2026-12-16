@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D26-5 — release documentation and conditional controls (2026-12-16)
+
+SPC-03 confirmed: README still named v0.1.21 despite actual GitHub latest v0.1.22 published 2026-12-16T20:10:46Z with signed APK/checksum. Replaced static version claims with latest link and existing release-specific evidence ledger. SPC-09: current PairDestinationEditor uses independent Switch and label; SourceAlbumSheet uses row toggleable association. SPC-10: current calendar day cell has 42dp layout before padding. These are source observations, not proof of actual problematic native interaction at relevant viewport. Added observation definitions within existing native tests; no production fix until actual evidence, no SPC-07/08. Native checks NOT_RUN. Next chained pre-CI audit and consolidated validation, no CI/release yet.
+
 ## D26-4 — Review queue counts and recovery (2026-12-16)
 
 SPC-05/06 confirmed: visible list count was labelled pending, so a hidden stale row appeared to disappear. Stable target metadata total excluding archived records in ordinary Review; filter-matched, ready, shown, checking and locked partition derives from actual assessment, selection/confirmation still exact READY subset. Unavailable reasons distinguish denied/required full access, limited-scope uncertainty, present but changed/unverified identity, not observed (not proof of deletion), invalid decision. Existing explicit Manage access, Refresh, review/requeue guidance, exact local removal confirmation. No auto removal, physical writes or lock/unchecked changes. Updated existing native partial-result and filter assertions and pure reason/count cases. Native/visual/JVM NOT_RUN, no CI.

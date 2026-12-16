@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-16 D26-5 — README and conditional native verification checkpoint; Phase 1/4, 4/12.** GitHub releases/latest confirmed v0.1.22 and signed APK/checksum. Removed stale hardcoded v0.1.21 release text, use authoritative latest link and exact ledger evidence. Source comparison confirms different Pair Editor/album switch semantics and 42dp calendar cell layout, but not actual relevant native failure. No production control changes for conditional SPC-09/10; existing native test definitions record actual semantic/geometry observations and retain toggle/calendar result assertions. No SPC-07/08. D26-1–5 source changes present; next independent chained pre-CI source/fixture audit and feasible local checks, then consolidated exact-source CI when ready. Android/JVM/native/visual NOT_RUN, no CI/release. User action: None required.
+
 **ACTIVE — 2026-12-16 D26-4 — Review count truth and unavailable recovery source checkpoint; Phase 1/4, 4/12.** Confirmed visible-count-as-pending and conflated unavailable reasons. Stable target total (archived separately), matching/ready/shown/checking/locked and selected counts; reason assessment distinguishes access/limited, changed or unverified identity, not observed and invalid record. Existing Manage access/Refresh and explicit per-entry/bulk removal; no inference of deletion or automatic removal, current DAO selection/operation-lock checks preserved. Native partial result, hidden/shown and filter assertions updated, unit partition/reason checks extended. Full native/JVM/visual NOT_RUN. Next D26-5 README and conditional SPC-09/10, pre-CI audit; no CI/release. User action: None required.
 
 **ACTIVE — 2026-12-16 D26-3 — configuration round-trip and additive merge source checkpoint; Phase 1/4, 4/12.** Confirmed exporter accepted non-importable settings and merge collapsed distinct same-destination setups. Shared path/name limits at decode, editor, ViewModel and transactional save; exact backup validation before output stream; incompatible legacy settings remain untouched with explicit error and correction guidance. Pre-existing destination groups protected; distinct new-group variants preserved, exact duplicates and conflicting existing rules/aliases/setups counted. No schema or queue changes. Expanded existing Robolectric tests; full Android/JVM/SAF NOT_RUN. Next D26-4 Review truth/recovery; then D26-5 and pre-CI. No CI/release. User action: None required.
@@ -287,7 +289,7 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
-**D26-4 (current):** D26-1–4 source corrections committed; continue D26-5 README/conditional controls and pre-CI audit. Compile/runtime/visual/audit/release gates remain pending. 4/12, Phase 1/4. No incremental CI.
+**D26-5 (current):** D26-1–5 source corrections committed; conditional SPC-09/10 await actual native verification. Continue independent chained pre-CI audit and feasible local checks before consolidated CI. Compile/runtime/visual/audit/release gates remain pending. 4/12, Phase 1/4. No incremental CI.
 
 **D25-232 (historical published baseline):** v0.1.22 signed release complete, 12/12. No unfinished milestone. No new CI, release or source modifications without a new approved task or substantiated regression. D25-231 and earlier release checkpoints historical.
 

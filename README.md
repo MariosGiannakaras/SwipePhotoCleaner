@@ -58,7 +58,7 @@ For updates, install the newer signed APK over the existing app. Do not uninstal
 - Trash uses Android's system-managed trash and retention, not permanent deletion.
 - Name collisions preserve existing files; interrupted or failed operations remain subject to reconciliation.
 - The app works with locally indexed, accessible photos and videos. It does not request Internet permission or broad all-files access.
-- Physical Date Repair and Burst Ungroup in v0.1.21 require Android 16+ with the provider's actual normal contributor-metadata permission, eligible primary-volume JPEG rows, original-file access, exact review, Android write consent and durable verification. The metadata permission grants no media read/write access. Unsupported or uncertain rows remain non-mutating; manual date proposals are simulated.
+- Physical Date Repair and Burst Ungroup in the current released implementation require Android 16+ with the provider's actual normal contributor-metadata permission, eligible primary-volume JPEG rows, original-file access, exact review, Android write consent and durable verification. The metadata permission grants no media read/write access. Unsupported or uncertain rows remain non-mutating; manual date proposals are simulated.
 
 ## Development
 
@@ -90,7 +90,7 @@ Use only synthetic disposable media for tests. Follow [AGENTS.md](AGENTS.md) for
 | [AUDIT.md](AUDIT.md) | Audit evidence and release gate |
 | [AGENTS.md](AGENTS.md) | Engineering, validation and delivery instructions |
 
-The current verified signed release is [v0.1.21](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.21) (versionCode 22), published on December 16, 2026. It passed integrated Android 17 emulator checks, visual review, independent whole-app audit, actual Date Repair and selected-only Burst Ungroup app/provider acceptance, and an actual in-place signed upgrade from v0.1.20 preserving saved state and synthetic media bytes. See [STATUS.md](STATUS.md) and [AUDIT.md](AUDIT.md) for evidence and supported-scope limitations.
+The [latest published signed release](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/latest) is the authoritative download and version. See [STATUS.md](STATUS.md) and [AUDIT.md](AUDIT.md) for exact release-specific integrated Android emulator, visual, independent whole-app, actual Date Repair and selected-only Burst Ungroup app/provider acceptance, signed upgrade evidence and supported-scope limitations.
 
 ## Signed releases (maintainer)
 
