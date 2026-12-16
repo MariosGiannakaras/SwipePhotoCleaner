@@ -257,7 +257,8 @@ private fun originalDigestKey(photo: GalleryPhoto, fd: FileDescriptor, offset: L
     val fields = listOf("original-sha256-v1", photo.databaseVersion, photo.uri.toString(),
         photo.volume, photo.path, photo.name, photo.kind.name, photo.generation,
         photo.addedGeneration, photo.modifiedMs, photo.addedMs, photo.size,
-        stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime, stat.st_ctime)
+        stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtim.tv_sec, stat.st_mtim.tv_nsec,
+        stat.st_ctim.tv_sec, stat.st_ctim.tv_nsec)
     val identity = fields.joinToString("") { value ->
         val text = value?.toString() ?: return@joinToString "-1:"
         "${text.length}:$text"
@@ -301,7 +302,9 @@ private suspend fun readOriginalDigest(resolver: ContentResolver, photo: Gallery
             val options = Bundle().apply { putBoolean(MediaStore.EXTRA_ACCEPT_ORIGINAL_MEDIA_FORMAT, true) }
             val descriptor = resolver.openTypedAssetFileDescriptor(uri, "*/*", options) ?: return null
             descriptor.use { asset ->
-                asset.createInputStream().use { consume(it, asset.fileDescriptor, asset.startOffset) }
+                val cacheOffset = if (asset.declaredLength == -1L || asset.declaredLength == photo.size)
+                    asset.startOffset else -1L
+                asset.createInputStream().use { consume(it, asset.fileDescriptor, cacheOffset) }
             }
         } else {
             val descriptor = resolver.openFileDescriptor(uri, "r") ?: return null

@@ -200,6 +200,25 @@ class SimilarityDeviceTest {
             assertTrue(hashing.zipWithNext().all { (a, b) -> a.done <= b.done })
             assertTrue(verifying.zipWithNext().all { (a, b) -> a.done <= b.done })
             assertEquals(0, result.skipped)
+            // Real original descriptors, same exact catalog, and isolated
+            // reset operations. Never change organizer or other cache rows.
+            val warm = scanDuplicateFolders(context, photos) { }
+            assertEquals(result.groups, warm.groups)
+            assertEquals(0, warm.skipped)
+            assertFalse(warm.cacheUnavailable)
+            assertTrue("Expected at least one original digest cache hit", warm.reused > 0)
+            val fresh = scanDuplicateFolders(context, photos, ScanCacheMode.FRESH) { }
+            assertEquals(0, fresh.reused)
+            assertEquals(result.groups, fresh.groups)
+            val fingerprints = SimilarityCache.get(context).fingerprints()
+            val sentinel = "exact-cache-isolation-${System.nanoTime()}"
+            fingerprints.save(CachedFingerprint(sentinel))
+            val cleared = scanDuplicateFolders(context, photos, ScanCacheMode.CLEAR) { }
+            assertEquals(0, cleared.reused)
+            assertEquals(result.groups, cleared.groups)
+            assertFalse(cleared.cacheUnavailable)
+            assertNotNull(fingerprints.get(sentinel))
+            assertTrue(scanDuplicateFolders(context, photos) { }.reused > 0)
             val pair = duplicateFolderPairs(result.groups).single()
             assertEquals(2, pair.exactSets.size)
             assertEquals(setOf(a1,a2,b1,b2), pair.photos.map { it.uri }.toSet())
@@ -652,10 +671,12 @@ class SimilarityDeviceTest {
                     val exactUri = insertRescanFixture("rescan-exact-${System.nanoTime()}.jpg", original)
                     copiedUri = exactUri
                     tap("duplicateRescan", "Rescan")
+                    tap("duplicateRescan:reuse", "Rescan")
                     duplicateInventory("2 groups · 5 copies · 3 extra")
                     assertEquals(1, resolver.delete(exactUri, null, null))
                     copiedUri = null
                     tap("duplicateRescan", "Rescan")
+                    tap("duplicateRescan:reuse", "Rescan")
                     duplicateInventory("2 groups · 4 copies · 2 extra")
                     assertEquals(beforePriority, dao.allPending().toSet())
                     android.util.Log.i("SPC_SIMILARITY", "duplicate_rescan_fresh_provider_and_equal_size_distinct_verified")

@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
 
+## D25-193 — compact cache controls and native regression definitions
+
+One existing Rescan action opens the three cache-mode commands; no added permanent panel. Retained mode is attached to the existing scan owner, clear and write serialized in the respective lane, no cross-type cache clearing or authoritative organizer writes. Added descriptor nanosecond revision and declared-length guard; platform API reference https://developer.android.com/reference/android/system/StructStat (API 27 fields). Existing native test extends actual original warm hit, full and clear miss, group parity, fingerprint isolation and menu activation. These are definitions, not execution evidence. Verify fresh/clear menu UI, cold/warm, same-size edits, permission revocation, migration and cancellation on actual integrated candidate before release.
+
 ## D25-192 — scan reuse and explicit cache reset source checkpoint
 
 Observed current exact Duplicates candidate hashing on every rescan; visual fingerprints already cached. New exact digest cache is disposable, bounded and separate from authoritative organizer data. Require current provider identity, current original descriptor opening and matching version/generations/regular-file identity and timestamps; opaque or unsupported descriptors use full reads. Cache hit is a scan optimization, not fresh original-byte proof; every exact duplicate decision and Date Repair historical-byte gate still reads originals. Explicit fresh/clear modes are serialized on existing per-analysis lanes. Date Repair requires fresh history/protection checks; no persistent repair proposal cache. UI wiring, native cache hit/miss/reset/access regressions, migration and compile/runtime pending. No new PASS or release authorization.

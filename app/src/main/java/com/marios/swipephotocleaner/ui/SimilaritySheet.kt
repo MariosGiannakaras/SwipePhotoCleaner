@@ -141,6 +141,8 @@ internal class RetainedScan<R, P> {
 internal class SimilaritySession(val scope: CoroutineScope? = null) {
     val matches = RetainedScan<SimilarityResult, SimilarityProgress>()
     val duplicates = RetainedScan<DuplicateFolderScan, DuplicateScanProgress>()
+    var matchCacheMode = ScanCacheMode.REUSE
+    var duplicateCacheMode = ScanCacheMode.REUSE
     fun invalidateAccess(photo: MediaAccess, video: MediaAccess, original: Boolean) {
         matches.invalidateAccess(photo, video, original)
         duplicates.invalidateAccess(photo, video, original)
@@ -174,6 +176,7 @@ internal class SimilaritySession(val scope: CoroutineScope? = null) {
         // that case the composition's input key is equal, so invalidate the
         // effect generation too rather than leave an idle progress surface.
         scopeRevision++
+        matchCacheMode = ScanCacheMode.REUSE; duplicateCacheMode = ScanCacheMode.REUSE
         matches.reset(); duplicates.reset(); index = 0; offset = 0
         closeComparison(); closePreview()
     }
@@ -318,12 +321,14 @@ internal fun SimilaritySheet(
     val duplicateFailed = duplicateScan.input == duplicateKey && duplicateScan.failed
     val duplicateCancelled = duplicateScan.input == duplicateKey && duplicateScan.cancelled
     val duplicateGeneration = duplicateScan.attemptGeneration
-    fun rescanDuplicates() {
+    fun rescanDuplicates(mode: ScanCacheMode = interaction.duplicateCacheMode) {
+        interaction.duplicateCacheMode = mode
         onRefreshGallery()
         duplicateScan.reset()
         duplicateAttempt++
     }
-    fun rescanMatches() {
+    fun rescanMatches(mode: ScanCacheMode = interaction.matchCacheMode) {
+        interaction.matchCacheMode = mode
         onRefreshGallery()
         // A new visual scan is not a request to cancel/reset the independent
         // byte-exact duplicate scan or its verified result.
@@ -368,12 +373,14 @@ internal fun SimilaritySheet(
         if (!foreground || kind != SimilarityKind.DUPLICATE_FOLDERS) return@LaunchedEffect
         val app = context.applicationContext
         val frozen = duplicateInput.toList()
-        duplicateScan.start(jobScope, duplicateKey, DuplicateScanProgress(DuplicateScanStage.HASHING, 0, 0)) { update ->
+        val mode = interaction.duplicateCacheMode
+        duplicateScan.start(jobScope, duplicateKey, DuplicateScanProgress(DuplicateScanStage.HASHING, 0, 0),
+            onPublished = { interaction.duplicateCacheMode = ScanCacheMode.REUSE }) { update ->
             val exactAttempt = duplicateScan.attemptGeneration
             notifiedOperation(app, operationTitle("Checking duplicates"), { result: DuplicateFolderScan ->
                 "${exactDuplicateSets(result.groups).size} verified groups · ${result.skipped} files not verified"
             }, onCancel = { duplicateScan.cancel(duplicateKey, exactAttempt) }) { notice ->
-                scanDuplicateFolders(app, frozen) { progress ->
+                scanDuplicateFolders(app, frozen, mode) { progress ->
                     update(progress)
                     notice.progress(when (progress.stage) {
                         DuplicateScanStage.WAITING -> "Waiting for duplicate analysis"
@@ -397,7 +404,9 @@ internal fun SimilaritySheet(
         if (!foreground || !matching) return@LaunchedEffect
         val app = context.applicationContext
         val frozen = photos.toList()
-        matchScan.start(jobScope, matchKey, SimilarityProgress("Checking photos", 0, frozen.size)) { update ->
+        val mode = interaction.matchCacheMode
+        matchScan.start(jobScope, matchKey, SimilarityProgress("Checking photos", 0, frozen.size),
+            onPublished = { interaction.matchCacheMode = ScanCacheMode.REUSE }) { update ->
             val exactAttempt = matchScan.attemptGeneration
             notifiedOperation(app, operationTitle("Comparing photos"), { result: SimilarityResult ->
                 val groupSummary = if (compareOnly)
@@ -406,7 +415,7 @@ internal fun SimilaritySheet(
                 "$groupSummary · ${result.skipped} photos not fully checked" +
                     if (result.aiUnavailable) " · AI incomplete" else ""
             }, onCancel = { matchScan.cancel(matchKey, exactAttempt) }) { notice ->
-                SimilarityScanner(app).scan(frozen) { progress ->
+                SimilarityScanner(app).scan(frozen, mode) { progress ->
                     update(progress)
                     notice.progress(progress.stage, progress.done, progress.total)
                 }
@@ -559,7 +568,7 @@ internal fun SimilaritySheet(
                     style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
-                    CompactScanAction("Rescan", Icons.Default.Refresh, onClick = { rescanMatches() })
+                    ScanOptionsMenu("similarityRescan", onSelect = { rescanMatches(it) })
                     FilterChip(selected = showQuality, onClick = { showQuality = !showQuality },
                         label = { Text("Quality hints") })
                 }
@@ -601,7 +610,7 @@ internal fun SimilaritySheet(
                     }
                     duplicateFailed -> {
                         Text("Unable to complete duplicate scan. No files changed.")
-                        CompactScanAction("Retry duplicates", Icons.Default.Refresh, onClick = ::rescanDuplicates)
+                        CompactScanAction("Retry duplicates", Icons.Default.Refresh, onClick = { rescanDuplicates() })
                     }
                     duplicateResult == null -> {
                         val (stage, checked, total) = duplicateProgress
@@ -638,9 +647,10 @@ internal fun SimilaritySheet(
                                 TextButton(onClick = { showPriority = true }, modifier = Modifier.testTag("duplicateFolderPriority")) {
                                     Text("Folder priority")
                                 }
-                            CompactScanAction("Rescan", Icons.Default.Refresh, onClick = ::rescanDuplicates,
-                                modifier = Modifier.testTag("duplicateRescan"))
+                            ScanOptionsMenu("duplicateRescan", onSelect = { rescanDuplicates(it) })
                         }
+                        if (duplicateResult?.cacheUnavailable == true)
+                            Text("Scan cache unavailable; next scan may take longer.", style = MaterialTheme.typography.bodySmall)
                         duplicateResult?.skipped?.takeIf { it > 0 }?.let {
                             Text("$it files could not be verified.", style = MaterialTheme.typography.bodySmall)
                         }
