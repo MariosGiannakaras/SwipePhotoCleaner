@@ -10,6 +10,22 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-189 — Phase 3 independent source audit, checkpoint G (partial)
+
+Exact validated source: `a722bdf4d155033d247749f06580cb5527d3769f`. Full-file review of 25 additional paths (123 cumulative):
+
+- `ui/DateRepairScreen.kt`: exact scan identity and permissions, stale results and proposal checks, immutable review membership, limit handling, explicit index refresh approval, preview-only manual dates, provisional progress/stop and per-item outcome distinctions.
+- `ui/DuplicateKeepPlanDialog.kt`: explicit keep decisions, exact-copy groups, priority ordering, one survivor per set, captured pending/review identity and separate trash confirmation.
+- `ui/SourceAlbumSheet.kt`: local document-tree selection with no broad grant, exact volume/path identity, subtree and omission semantics, retained unavailable selections and authoritative gallery readiness.
+- `ui/StorageUsageHeader.kt`: revision-keyed media calculation, permission-specific labels, primary-volume versus all-volume accounting, no speculative category share.
+- `ui/PhotoInfoSheet.kt`: read-only metadata, bounded image/SVG probe, explicit external viewer with read-only URI grant, foreground player lifecycle and no autoplay on resume.
+- `assets/LICENSE-MobileNet-V3.txt`, `assets/NOTICE-AndroidSVG.txt`, `assets/NOTICE-similarity-model.txt`: bundled Apache 2.0 text and attribution/provenance; model SHA recorded.
+- `res/animator/splash_arrow_left_head.xml`, `splash_arrow_left_shaft.xml`, `splash_arrow_right_head.xml`, `splash_arrow_right_shaft.xml`, `splash_card_left.xml`, `splash_card_right.xml`: coordinated target properties and timing within 1700 ms.
+- `res/drawable/ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `ic_splash_animated.xml`, `ic_splash_motion.xml`: separate static and animated geometry, matching named targets, adaptive monochrome.
+- `res/mipmap-anydpi-v26/ic_launcher.xml`, `res/mipmap-anydpi-v33/ic_launcher.xml`, `res/values-v31/themes.xml`, `res/values-v33/themes.xml`, `res/values/strings.xml`, `res/values/themes.xml`: version-qualified launch resources, consistent splash duration and app identity.
+
+No new actionable defect established; #267 remains runtime evidence, not a new execution. Remaining three large UI owners and final gate reconciliation.
+
 ## D24-189 — Phase 3 independent source audit, checkpoint F (partial)
 
 Exact validated source: `a722bdf4d155033d247749f06580cb5527d3769f`. Full-file review of 13 additional paths (98 cumulative):

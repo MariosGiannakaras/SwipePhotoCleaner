@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**D24-189 independent Phase 3 checkpoint G — repair/duplicate review UI, storage and resources.** 25 additional complete reads; 123 cumulative paths. No new substantiated actionable finding. Remaining three large UI owners (PhotoWidgets, Screens, SimilaritySheet) and final evidence reconciliation. M09/M10 pending; no source changes, CI or release.
+
 **D24-189 independent Phase 3 checkpoint F — secondary workflow and presentation owners.** 13 additional complete source reads; 98 cumulative paths. No new substantiated actionable finding. Remaining: eight larger UI owners, bundled asset notices and XML resources, then final evidence reconciliation. M09/M10 remain pending; no source changes, CI or release.
 
 **D24-189 independent Phase 3 checkpoint E — primary Activity, ViewModel and repair session.** Fresh full-file review of 4 further paths (85 cumulative): MainActivity, OrganizerViewModel, DateRepairSession, BurstUngroupDialog. Reviewed exact permission/batch revisions, readiness gates, route/visit lifetimes, retained vs durable state, stale feedback retirement, native consent snapshot packing and replay refusal, shared queue/progress lock ordering, Undo and Review transactions, duplicate survivor checks, repair stop and terminal outcome. Both real repair UI bridges use live Activity consent and platform capability, no dormant scanner fallback. No new actionable defect established; #267 remains execution evidence, not a new local run. Remaining full screen/composable/session files, resource inspection and final evidence matrix; M09/M10 pending. No new CI or APK; no user action.
