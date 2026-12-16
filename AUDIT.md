@@ -10,6 +10,21 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-189 — Phase 3 independent source audit, checkpoint F (partial)
+
+Exact validated source: `a722bdf4d155033d247749f06580cb5527d3769f`. Full-file review of 13 additional paths (98 cumulative):
+
+| Paths | Review |
+|---|---|
+| `data/RepairDescriptorTimestampWriter.kt` | Diagnostic-only timestamp writer, held descriptor identity, exact byte evidence, no truncation or unsafe path fallback; production bridge does not use this experiment. |
+| `ui/GalleryPhotoPreview.kt`, `ui/SortAlbumJumpDialog.kt`, `ui/AlbumPreviewScreen.kt` | Exact media identity, current/eligible deck membership, reanchored paging, explicit selection and corrections, unavailable state; cursor navigation cannot classify. |
+| `ui/ComparisonActions.kt`, `ui/GalleryCompareScreen.kt`, `ui/DuplicateFolderDecisionDialog.kt` | Scope-bound sessions, captured pending/review identity, explicit confirmation, duplicate survivor checks, no direct physical mutation. |
+| `ui/ConfigTransferDialog.kt` | Explicit SAF selection, bounded strict UTF-8 input, frozen export, generation fencing and honest partial appearance result; no media import. |
+| `ui/OrganizerTheme.kt`, `ui/OrganizerMotion.kt` | Presentation-only appearance/motion, platform animation scale and bounded entrance behavior. |
+| `ui/CalendarRangeDialog.kt`, `ui/FolderPicker.kt`, `ui/PairReorder.kt` | Civil-date bounds, volume-relative folder rules, explicit selection, stable reorder identities and stale geometry fencing. |
+
+No new actionable defect established. Existing #267 runtime evidence remains the validated execution; this checkpoint is static review, not a new test run. Continue remaining UI owners/resources before final gate reconciliation.
+
 ## D24-189 — Phase 3 independent source audit, checkpoint E (partial)
 
 Exact validated source: `a722bdf4d155033d247749f06580cb5527d3769f`. Full-file coverage added: 4 Kotlin paths relative to app/src/main/java/com/marios/swipephotocleaner/ (85 cumulative).
