@@ -10,6 +10,18 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-189 — Phase 3 independent source audit, checkpoint E (partial)
+
+Exact validated source: `a722bdf4d155033d247749f06580cb5527d3769f`. Full-file coverage added: 4 Kotlin paths relative to app/src/main/java/com/marios/swipephotocleaner/ (85 cumulative).
+
+| State owner | Fresh full-file coverage | Adversarial review |
+| --- | --- | --- |
+| Activity / route / permission | MainActivity.kt (1527 lines) | Native splash lifecycle and cleanup; root gate blocks actionable content until Room ready; photo/video/original permissions distinct, revision invalidation on resume and debounced observer, retained editor and per-Activity compare state. Exact Review selection fingerprints and readiness, confirmation snapshot/limit, packing and native result correlation, cancellation and lost payload handling. Separate unsaved repair visit fence, route/scope/permission checks and live Activity lifecycle. No persistent repair approval. Feedback and Stop placed outside ordinary image stage. |
+| Shared mutation / catalog owner | ui/OrganizerViewModel.kt (1611 lines) | Shared queue lock then progress lock; source/provider revalidation after lock acquisition; Room unavailable distinct from empty; stale gallery revisions discarded; reconcile skips awaiting consent. Local swipe/burst events and cursor atomic, explicit compare corrections and exact duplicate rehash/survivor checks, Undo matches source and newest reversible history. Retarget/keep/remove preserve locked rows; configuration additive. Ordinary consent snapshot is checked before OS dispatch and service execution. Date/Burst review, native result, Stop token, partial receipts and NonCancellable cleanup use exact attempt; stale failure retirement preserves unrelated messages. |
+| Repair session / confirmation | ui/DateRepairSession.kt, ui/BurstUngroupDialog.kt | Frozen exact scan input and revision; retain only unchanged rows/evidence on explicit rescan; manual dates remain simulation; eligible-only real review list bounded, consumed on begin. Burst dialog freezes chosen frames, asynchronously verifies names, rechecks selection/eligibility and requires explicit confirmation. Unknown receipt order maps to unresolved, never inferred success. |
+
+No new actionable defect established in these files. Existing #267 real provider/consent/stop/relaunch and app visual evidence corroborate these paths. Remaining full screen/session/composable owners and resources must be reviewed before final matrix, M09/M10 or acceptance sign-off. No local Android execution or source changes.
+
 ## D24-189 — Phase 3 independent source audit, checkpoint D (partial)
 
 Exact validated source: `a722bdf4d155033d247749f06580cb5527d3769f`. Full-file coverage added: 21 Kotlin paths relative to app/src/main/java/com/marios/swipephotocleaner/ (81 cumulative with A–C).
