@@ -77,3 +77,8 @@ D24-186 preflight lesson: Android UiAutomation/UiDevice.executeShellCommand is n
 ## D25-200/201 lessons
 
 Observed #268 standard viewport baseline light bars differed from candidate despite identical measured photo pixels; baseline changed after the theme transition. Treat guest display/environment identity as a separate strict prerequisite, not a product-area regression or a reason to normalize measurements. Preserve independent fixture setup, drive identical explicit environment transitions for both comparison subjects, capture actual witnesses and fail closed on mismatches. Missing accessibility action in a lazy list is not proof of missing product functionality: reveal the exact child with bounded current-viewport scrolling, then require a fresh exact action identity, label, enabled state and outcome. When a multi-stage verification rejects a whole group, retain bounded non-identifying rejection categories rather than discarding causal evidence or weakening the predicate. Neither these observations nor test-harness changes establish an unobserved root cause.
+
+
+## D25-203 dependency preflight lesson
+
+Integrated #269 primary provisioning recorded HTTP 429 on HEAD, not GET, of the same pinned Compose compiler POM, followed by its exact plugin-resolution exception. Gradle can validate cached metadata with HEAD. Admit only the observed idempotent methods and identical pinned URL/status/exception/exit; preserve bounded backoff and reject unrelated HTTP or checksum/task failures. Test GET, HEAD, mixed, exhaustion, bad method, wrong URL and permanent failure with the actual wrapper. No compilation/native retry.

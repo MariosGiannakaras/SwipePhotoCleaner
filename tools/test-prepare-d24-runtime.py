@@ -15,7 +15,7 @@ FAILURE = ("org.gradle.api.plugins.UnknownPluginException: Plugin [id: 'org.jetb
 
 
 class PrepareRuntimeTest(unittest.TestCase):
-    def run_mock(self, *, status='429', url=URL, failure=FAILURE, extra='',
+    def run_mock(self, *, status='429', url=URL, failure=FAILURE, extra='', method='GET',
                  exit_code='1', success='2', args=()):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -27,7 +27,7 @@ set -euo pipefail
 [[ "$*" == "$EXPECTED_ARGS" ]]
 echo gradle >> "$TRACE"
 if [[ $(grep -c '^gradle$' "$TRACE") -ge "$SUCCESS" ]]; then exit 0; fi
-printf 'Failed to get resource: GET. [HTTP %s: %s)]\\n' "$STATUS" "$URL"
+printf 'Failed to get resource: %s. [HTTP %s: %s)]\\n' "$METHOD" "$STATUS" "$URL"
 printf '%s\\n%s\\n' "$FAILURE" "$EXTRA"
 exit "$EXIT_CODE"
 ''',
@@ -46,29 +46,41 @@ exit "$EXIT_CODE"
                                     cwd=root, capture_output=True, text=True, timeout=10,
                                     env=dict(os.environ, PATH=f'{root}:{os.environ["PATH"]}',
                                              TRACE=str(trace), STATUS=status, URL=url, FAILURE=failure,
-                                             EXTRA=extra, EXIT_CODE=exit_code, SUCCESS=success,
+                                             EXTRA=extra, METHOD=method, EXIT_CODE=exit_code, SUCCESS=success,
                                              EXPECTED_ARGS=expected))
             return result, trace.read_text().splitlines() if trace.exists() else []
 
     def test_success_and_exact_retry(self):
         for args in ((), ('-PspcD24HiddenOwner=true',)):
             for success, calls in (('1', ['gradle']), ('3', ['gradle', 'sleep 30', 'gradle', 'sleep 90', 'gradle'])):
-                with self.subTest(args=args, success=success):
-                    result, actual = self.run_mock(success=success, args=args)
-                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                    self.assertEqual(actual, calls)
+                for method in ('GET', 'HEAD'):
+                    with self.subTest(args=args, success=success, method=method):
+                        result, actual = self.run_mock(success=success, args=args, method=method)
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                        self.assertEqual(actual, calls)
+
+    def test_mixed_exact_get_and_head(self):
+        result, calls = self.run_mock(method='HEAD', extra=f'Failed to get resource: GET. [HTTP 429: {URL})]')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(calls, ['gradle', 'sleep 30', 'gradle'])
 
     def test_exhaustion(self):
-        result, calls = self.run_mock(success='99')
-        self.assertEqual(result.returncode, 1)
-        self.assertEqual(calls, ['gradle', 'sleep 30', 'gradle', 'sleep 90', 'gradle'])
-        self.assertIn('exhausted 3 attempts', result.stdout)
+        for method in ('GET', 'HEAD'):
+            with self.subTest(method=method):
+                result, calls = self.run_mock(success='99', method=method)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(calls, ['gradle', 'sleep 30', 'gradle', 'sleep 90', 'gradle'])
+                self.assertIn('exhausted 3 attempts', result.stdout)
 
     def test_unrelated_or_permanent_failure_never_retried(self):
         for changes in (dict(status='404'), dict(status='403'), dict(status='503'),
                         dict(url=URL.replace('2.4.21', '2.4.20')), dict(failure='different plugin'),
-                        dict(exit_code='124'), dict(exit_code='137'),
+                        dict(exit_code='124'), dict(exit_code='137'), dict(method='POST'),
+                        dict(method='HEAD', status='403'),
+                        dict(method='HEAD', url=URL.replace('2.4.21', '2.4.20')),
                         dict(extra='Failed to get resource: GET. [HTTP 429: https://example.invalid/other.pom)]'),
+                        dict(extra='Failed to get resource: HEAD. [HTTP 429: https://example.invalid/other.pom)]'),
+                        dict(extra=f'Failed to get resource: HEAD. [HTTP 503: {URL})]'),
                         dict(extra='Received status code 403 from server: Forbidden'),
                         dict(extra='Dependency verification failed'),
                         dict(extra='Execution failed for task ":app:prepareD24AndroidTestRuntime"')):
