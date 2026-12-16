@@ -10,6 +10,19 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-188 — Phase 3 independent source audit, checkpoint B (partial)
+
+Exact validated source: `a722bdf4d155033d247749f06580cb5527d3769f`. Full-file coverage added: 17 Kotlin paths relative to app/src/main/java/com/marios/swipephotocleaner/ (51 cumulative with A).
+
+| State owner / surface | Fresh full-file coverage | Adversarial review |
+| --- | --- | --- |
+| DAO / transaction | data/AppDatabase.kt | All 13 entities, schema 19, migrations 1–19 registered, no destructive fallback. Repair journal singleton and exact-row CAS plus conflict checks at forward/returned closure. Queue retarget/remove/keep, group correction, external survivor guards, prior-event restoration and cursor checks reviewed. Group failure rolls back; verified physical completion removes queue and prevents physical Undo. Room snapshot captures related classifications together. |
+| Physical operations | data/MediaOperations.kt, data/MediaBatchService.kt, core/FolderRules.kt, core/MoveStopPresentation.kt, core/TrashNotificationPresentation.kt | Exact pending set and fingerprint recheck after native approval; same-volume identity, fresh metadata, full source-kind access for collision inspection, hash and name checks before provider update, in-flight journal first. Move updates path/name only; no copy/delete fallback. OS trash verifies already-trashed matching incarnation, never calls delete. Interruption/unknown readback retains journal; positive replacement evidence required to archive; Stop acts only between move rows. No sticky restart. Native #267 recovery/consent/notification evidence corroborates. OS consent/third-party mutations are not atomic with the preceding metadata query; existing scope limitations remain. |
+| Access and metadata | data/MediaCatalog.kt, core/CaptureMetadata.kt, core/DateRepair.kt, core/IndexRefreshPolicy.kt, data/DateRepairReader.kt, data/DateRepairIndexRefresh.kt, data/XmpDateHints.kt, data/DuplicateDateEvidence.kt | Canonical per-volume URI, provider version/added-generation identity, permission separation, cancellation and repeated-row failure. EXIF original vs hints, offset/day/future/conflict, bounded XMP no DTD/entity, historical evidence rehashed; never promote filename/manual/duplicate date to write authority. Old scanner implementation has fixed false capability; production real provider adapter separately audited in A. Protected pending/history/cursor rows remain non-actionable. |
+| Config / task ownership | data/OrganizerConfig.kt, data/OperationNotification.kt, data/AnalysisLane.kt | Import byte/depth/count/schema bounds, reject duplicate decoded keys; additive config no queued media IDs or permission. Explicit immutable per-attempt notification actions, retired process-local callbacks, terminal vs running progress, cancellation propagation, independent cancellable resource locks. UI entry/transfer and VM call sites remain to review. |
+
+No new actionable defect established in this slice. No claim of independent new runtime execution. Local checkout probe: `git ls-remote https://github.com/MariosGiannakaras/SwipePhotoCleaner.git HEAD` returned DNS failure/128; gradle and adb not present. Existing exact #267 evidence retained. Next: remaining session/UI state owners, date repair screen, similarity/dedup/decoding, resources, complete chained acceptance and regression review. No audit PASS or release yet.
+
 ## D24-188 — Phase 3 independent source audit, checkpoint A (partial)
 
 Exact validated source: `a722bdf4d155033d247749f06580cb5527d3769f`. Full contents individually reviewed in this checkpoint (34 paths; Kotlin paths relative to app/src/main/java/com/marios/swipephotocleaner/):
