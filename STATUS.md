@@ -2,6 +2,10 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**COMPLETE — 2026-12-16 D24 checkpoint 191 — combined signed v0.1.21 published and delivered; 12/12, Phase 4/4 PASS.** [Build APK run 49742587873](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/49742587873), job 153234542190, terminal SUCCESS at release source `a5c27e72f36fd64a648a41604660d123aa39e8c9`. Audit gate matched integrated source `a722bdf4d155033d247749f06580cb5527d3769f`. Build/lint, exact 218/218 JVM inventory, compiled signatures (76 methods), legacy ABI, binary backup/manifest and single pinned signer checks PASS. Actual signed in-place upgrade 21→22 on Android 17 (schema 18→19), two instrumentation tests and three Home readiness checks PASS; fixture pair, pending row, cursor, exclusions, history, receipt and original synthetic bytes preserved. Both actual Date Repair and selected-frame Burst Ungroup accepted in the app/provider scope. [Release v0.1.21](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.21) published 07:31:54 UTC, tag matches build source, exact two assets present. [APK](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/download/v0.1.21/SwipePhotoCleaner-0.1.21.apk) 124229076 bytes, SHA-256 `55436716e655e311710bc22e9db72c94817c852f807ec7825fa9ca247e39c859`; locally reconstructed 95-byte checksum manifest SHA-256 `366de0ec0edadb732c8de39be9e7019d91b77c9889f5896d0c68167754d11744` matches published asset metadata. No independent local APK download/install claimed. All four delivery phases complete; no further CI or code changes needed for this scope. Install over existing app, not after uninstall. V237-01 and documented supported-format/provider bounds remain. No development action required from owner.
+
+**Evidence correction (D24-187):** The historical standalone Kotlin eight-case and Python three-method local execution claims below have no independently retained execution output available for verification in the current record. Treat those isolated claims as unverified, not PASS; do not count them as evidence. Actual #267 hosted exact-source compilation, host checks, JVM/native and visual evidence and actual signed release validation remain separate and unchanged.
+
 **ACTIVE — 2026-12-16 D24 checkpoint 190 — independent whole-app audit PASS; 10/12, Phase 4/4.** Fresh full review of 100 production Kotlin files, 22 other main files (18 XML resources, 3 license/notice assets, main manifest), and four build inputs; exact inventory matched all 126 paths across A–H. Debug manifest and separate disposable fixture sources also reviewed. Exact integrated #267 source `a722bdf4d155033d247749f06580cb5527d3769f`: nine required jobs successful; 218 JVM / 74 native ordinary methods exact inventories, nine recovery stages, Date/Burst/restart and 48 matched viewport cases PASS; 263 candidate WebPs and 12 approved reference WebPs inspected. Both repair capabilities accepted within the owner-approved app/provider scope; four previous blocker groups closed, no new actionable medium/high/critical finding substantiated. Git compare audited source to pre-signoff main: only AUDIT.md and STATUS.md changed, 9 ahead / 0 behind. M09/M10 complete; Phase 3 PASS. Release candidate 0.1.21 code 22, schema 19; immutable published v0.1.20 code 21/schema 18 baseline APK digest 84431eaf63ffb74aa2e11fe558eac7df388d60dccd7455f7b3e887dc8341323a (124065236 bytes) matches release pins. Release preflight source checks complete; actual signing, signed in-place upgrade, install/launch and private publication remain pending. Local checkout/Gradle/ADB unavailable; hosted release gates are mandatory. No user action required. Next: deliberate nonforce ci-release advance to exact signed-off current main; inspect actual release result, never deliver an unverified asset.
 
 **D24-189 independent Phase 3 checkpoint H — remaining production UI owners.** 3 additional complete reads; 126 cumulative paths in checkpoints A–H. Production code/resource review complete at the validated source; no new substantiated actionable finding. Final acceptance/evidence reconciliation and release preflight still pending. No source changes, CI or release.
@@ -154,15 +158,11 @@ D24-180 local exact-blob preflight supplement: Bash syntax and Python wrapper su
 
 **Current release:** v0.1.20 is the actual signed published baseline (versionCode 21), not the accepted combined release. Do not delete, overwrite or redispatch it. The next release is held until both physical features meet PLAN.md acceptance and fresh full validation passes.
 
-## Remaining feature acceptance and limitations
+## Feature acceptance and limitations
 
-Current acceptance is strictly app/provider-scoped per D24-159; previous checkpoints describe historical requirements only.
+Both actual Date Repair and selected-frame Burst Ungroup are implemented, accepted and shipped together in v0.1.21 within the current owner-approved app/Android-provider scope. Date Repair provides read-only scans, manual simulated proposals and actual supported indexed-date corrections; Burst Ungroup performs consented selected-only renames preserving bytes and unaffected peers. Physical repair is limited to eligible primary-volume JPEG rows on Android 16+ with the actual normal contributor-metadata permission, exact original access, reviewed selection and independently verifiable identity. Unsupported or uncertain rows remain non-mutating; no blanket format/provider guarantees. [Issue #1 — Date Repair](https://github.com/MariosGiannakaras/SwipePhotoCleaner/issues/1) in-scope acceptance complete.
 
-- [Issue #1 — Date Repair](https://github.com/MariosGiannakaras/SwipePhotoCleaner/issues/1): scan and proposal preview available; complete production-safe indexed-date correction and verify exact app/provider readback, original-file integrity and recovery. Keep the issue open until in-scope acceptance.
-- Burst Ungroup: existing grouping/selection supported; complete production-safe selected-only rename with unchanged bytes/peers, app rescan/relaunch and durable recovery. See revised PLAN.md D24 acceptance; do not activate unverified writes.
-- V237-01: bounded LOW OS-controlled transient native gesture-handle contrast residual, not contrast PASS. In-scope accessibility, older API runtime, removable storage and worst-case provider/decoder/large-gallery behavior remain bounded validation limitations. See AUDIT.md D24-136.
-
-The two physical-feature items block the next release. Earlier evidence of isolated diagnostic operations is not production acceptance.
+V237-01 remains a bounded LOW OS-controlled transient native gesture-handle contrast residual, not contrast PASS. Older API runtime, removable storage and worst-case provider/decoder/large-gallery behavior remain bounded validation limitations. See AUDIT.md D24-190/191 for current evidence. No open release blocker or outstanding required feature in the accepted combined scope.
 
 ### Fixed milestones and evidence (12 total)
 
@@ -180,12 +180,14 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
 | M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
 | M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
-| M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
-| M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
+| M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [x] |
+| M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [x] |
 
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
+
+**D24-191 (current):** Combined release complete. No unfinished milestone. Do not dispatch another CI, reopen superseded tasks or mutate the immutable v0.1.21 release without new evidence or an approved new task. Prior resume entries below are historical.
 
 D24-187: validate stale batch feedback fix and investigate three #266 failed evidence lanes, then batch one exact-source integrated validation. Review remaining actual visual frames and complete Phase 3 whole-app audit; do not publish prematurely.
 

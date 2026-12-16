@@ -30,6 +30,9 @@ SwipePhotoCleaner separates deciding what to do with media from actually changin
 - **Similarity search and comparison** — find exact files, visual duplicates and similar shots locally; compare photos with synchronized zoom and hold-to-view B, cycle references in larger groups, or open the independent read-only Compare A/B from Home. No automatic deletion; comparison and similarity are photo-only.
 - **Storage overview** — primary device capacity and accessible photo/video counts and sizes, including limited-access indications.
 - **Refined sorting and recovery** — persistent source/time/media-type (Photos, Videos, All) filters, photo information, zoom, group review, range selection, batch progress/results and conservative interruption recovery.
+- **Date Repair** — inspect date evidence, preview selected corrections, and apply verified indexed-date corrections for eligible JPEG photos without changing original bytes.
+- **Burst Ungroup** — rename explicitly selected eligible burst frames while preserving original bytes, dates and unaffected peers; verify separate cards in the app.
+- **Independent analysis and navigation** — retained scan tasks with individual cancellation, safe Stop after current item for supported operations, Go to start and Browse album in the active sorting scope.
 - **Appearance and folder pairs** — System, Light or Dark theme; folder aliases and pair removal without discarding already queued destinations.
 
 ### How to use
@@ -55,7 +58,7 @@ For updates, install the newer signed APK over the existing app. Do not uninstal
 - Trash uses Android's system-managed trash and retention, not permanent deletion.
 - Name collisions preserve existing files; interrupted or failed operations remain subject to reconciliation.
 - The app works with locally indexed, accessible photos and videos. It does not request Internet permission or broad all-files access.
-- The next candidate uses Android 16+'s normal contributor-metadata permission only to compare ownership metadata of already accessible repair rows. It grants no media read/write access. Repair still requires original-file access, exact review, Android write consent and durable verification; the candidate has not yet been released.
+- Physical Date Repair and Burst Ungroup in v0.1.21 require Android 16+ with the provider's actual normal contributor-metadata permission, eligible primary-volume JPEG rows, original-file access, exact review, Android write consent and durable verification. The metadata permission grants no media read/write access. Unsupported or uncertain rows remain non-mutating; manual date proposals are simulated.
 
 ## Development
 
@@ -87,7 +90,7 @@ Use only synthetic disposable media for tests. Follow [AGENTS.md](AGENTS.md) for
 | [AUDIT.md](AUDIT.md) | Audit evidence and release gate |
 | [AGENTS.md](AGENTS.md) | Engineering, validation and delivery instructions |
 
-The current verified signed release is [v0.1.20](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.20) (versionCode 21), published on December 15, 2026. It passed integrated Android 17 emulator checks, visual review, independent audit and an actual in-place signed upgrade from v0.1.19. See [STATUS.md](STATUS.md) for evidence and remaining device-specific limitations. Date Repair provides a read-only scan and simulated preview; physical Date Repair and external Gallery Burst Ungroup are not enabled in this release. Real Samsung hardware behavior has not been verified. This published build does not complete the planned combined feature release. The next release is held until both physical capabilities pass the agreed acceptance and validation gates.
+The current verified signed release is [v0.1.21](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.21) (versionCode 22), published on December 16, 2026. It passed integrated Android 17 emulator checks, visual review, independent whole-app audit, actual Date Repair and selected-only Burst Ungroup app/provider acceptance, and an actual in-place signed upgrade from v0.1.20 preserving saved state and synthetic media bytes. See [STATUS.md](STATUS.md) and [AUDIT.md](AUDIT.md) for evidence and supported-scope limitations.
 
 ## Signed releases (maintainer)
 
