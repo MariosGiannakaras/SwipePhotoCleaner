@@ -2325,8 +2325,8 @@ class MediaStoreDeviceTest {
                 captureVisualEvidence("review-filter-editor")
                 val apply = awaitNativeAction(device, "reviewApplyFilters", "Apply", enabled = true)
                 assertTrue(device.click(apply.first, apply.second))
-                requireNotNull(device.wait(Until.findObject(By.text("1 pending photo")), 8_000))
-                requireNotNull(device.wait(Until.findObject(By.text("1 of 7")), 8_000))
+                requireNotNull(device.wait(Until.findObject(By.res("reviewTotalCount").text("7 pending photos")), 8_000))
+                requireNotNull(device.wait(Until.findObject(By.text("1 of 7 match filters")), 8_000))
                 awaitReviewSelectionCount(device, 0)
                 awaitReviewExecute(device, isTrash = false, count = 0)
                 clickReviewSelectAll(device, false)
@@ -2878,7 +2878,8 @@ class MediaStoreDeviceTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 awaitStableHomeControl(device, By.res("folderPreview:$right"), "Exact result fixture destination").click()
                 assertNotNull(device.wait(Until.findObject(By.text("2 unavailable entries")), 12_000))
-                assertNotNull(device.wait(Until.findObject(By.text("1 pending photo")), 12_000))
+                assertNotNull(device.wait(Until.findObject(By.res("reviewTotalCount").text("3 pending photos")), 12_000))
+                assertNotNull(device.wait(Until.findObject(By.res("reviewReadyCount").text("1 ready · 1 shown")), 8_000))
                 assertFalse(device.hasObject(By.text("Unavailable")))
                 requireNotNull(device.wait(Until.findObject(By.text("Select")), 8_000)).click()
                 requireNotNull(device.wait(Until.findObject(By.desc("Select all")), 8_000)).click()
@@ -2887,6 +2888,8 @@ class MediaStoreDeviceTest {
                 // Showing unavailable rows must not implicitly include them.
                 requireNotNull(device.wait(Until.findObject(By.res("reviewToggleUnavailable")), 8_000)).click()
                 assertNotNull(device.wait(Until.findObject(By.text("Unavailable")), 8_000))
+                assertNotNull(device.wait(Until.findObject(By.res("reviewTotalCount").text("3 pending photos")), 8_000))
+                assertNotNull(device.wait(Until.findObject(By.res("reviewReadyCount").text("1 ready · 3 shown")), 8_000))
                 assertNotNull(device.wait(Until.findObject(By.text("1 selected")), 8_000))
                 awaitReviewExecute(device, isTrash = false, count = 1, enabled = true)
                 assertTrue("A direct stale request still fails closed",
@@ -2966,7 +2969,7 @@ class MediaStoreDeviceTest {
                 // state, nor distinguish an expanded or still-verifying queue.
                 val tags = setOf("reviewUnavailableCount", "reviewToggleUnavailable",
                     "reviewEmptyState", "reviewAvailabilityStatus", "reviewGrid",
-                    "reviewSelectionCount", "reviewSelectionToggle")
+                    "reviewSelectionCount", "reviewSelectionToggle", "reviewTotalCount", "reviewReadyCount")
                 val deadline = SystemClock.uptimeMillis() + 15_000L
                 var previous = emptyMap<String, NativeNodeSnapshot>()
                 var observed = emptyMap<String, NativeNodeSnapshot>()
@@ -2988,7 +2991,9 @@ class MediaStoreDeviceTest {
                     observed["reviewToggleUnavailable"]?.stateDescription != "Collapsed" ||
                     observed["reviewEmptyState"]?.text != "No available pending media" ||
                     observed["reviewGrid"] != null || observed["reviewSelectionCount"] != null ||
-                    observed["reviewSelectionToggle"]?.enabled != false) {
+                    observed["reviewSelectionToggle"]?.enabled != false ||
+                    observed["reviewTotalCount"]?.text != "1 pending photo" ||
+                    observed["reviewReadyCount"]?.text != "0 ready · 0 shown") {
                     throw AssertionError("Terminal partial Review not coherent: $observed; " +
                         foregroundSnapshot(device) + "; " + nativeWindowEvidence("review"))
                 }
@@ -3002,6 +3007,8 @@ class MediaStoreDeviceTest {
                 assertTrue("Open the exact unavailable-entry action", device.click(showX, showY))
                 assertNotNull(device.wait(Until.findObject(By.text("1 needs attention")), 8_000))
                 assertNotNull(device.wait(Until.findObject(By.text("Unavailable")), 8_000))
+                assertNotNull(device.wait(Until.findObject(By.res("reviewTotalCount").text("1 pending photo")), 8_000))
+                assertNotNull(device.wait(Until.findObject(By.res("reviewReadyCount").text("0 ready · 1 shown")), 8_000))
                 val execute = device.findObject(By.res("reviewExecute:move"))
                 assertTrue("Unavailable source cannot be executed", execute == null || !execute.isEnabled)
                 captureVisualEvidence("review-partial-retry")

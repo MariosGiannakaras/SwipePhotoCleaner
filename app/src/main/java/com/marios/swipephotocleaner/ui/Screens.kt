@@ -2188,7 +2188,7 @@ internal fun SortDeckScreen(
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
-fun ReviewScreen(
+internal fun ReviewScreen(
     path: String?,
     isTrash: Boolean,
     pending: List<PendingDecision>,
@@ -2220,6 +2220,8 @@ fun ReviewScreen(
     onRetryVerification: () -> Unit = {},
     onArchiveUnresolved: (List<PendingDecision>) -> Unit = {},
     unavailableRows: List<PendingDecision> = emptyList(),
+    assessments: Map<String, ReviewAssessment> = emptyMap(),
+    onManageReviewAccess: () -> Unit = {},
     showUnavailable: Boolean = false,
     onToggleUnavailable: () -> Unit = {},
     eligibleSelection: Set<String>? = null,
@@ -2251,7 +2253,24 @@ fun ReviewScreen(
         return
     }
     val wholeQueue = remember(pending, isTrash, path) { reviewQueue(pending, path, isTrash) }
-    val queue = visibleQueue ?: remember(wholeQueue, filter) { filter.apply(wholeQueue) }
+    val matchedQueue = remember(wholeQueue, filter) { filter.apply(wholeQueue) }
+    val targetQueue = remember(wholeQueue, filter.target, filter.destination, filter.state) {
+        ReviewFilter(target = filter.target, destination = filter.destination,
+            state = if (filter.state == "quarantined") "quarantined" else "all").apply(wholeQueue)
+    }
+    val queue = visibleQueue ?: matchedQueue
+    val counts = remember(targetQueue, matchedQueue, assessments, queue, unavailableRows) {
+        val statuses = if (assessments.isNotEmpty()) assessments.values.map { it.availability }
+            else matchedQueue.map {
+                when {
+                    it.operationLocked -> ReviewAvailability.LOCKED
+                    it in unavailableRows -> ReviewAvailability.UNAVAILABLE
+                    else -> ReviewAvailability.READY
+                }
+            }
+        reviewCounts(targetQueue.size, statuses, queue.size)
+    }
+    val unavailableReasons = unavailableRows.mapNotNull { assessments[it.photoUri]?.reason }.toSet()
     val allQueues = path == null && !isTrash
     val context = LocalContext.current
     val selectedRows = remember(queue, selected) { queue.filter { it.photoUri in selected } }
@@ -2262,7 +2281,8 @@ fun ReviewScreen(
     var confirmKeep by remember { mutableStateOf<List<PendingDecision>?>(null) }
     var confirmRemove by remember { mutableStateOf<List<PendingDecision>?>(null) }
     var confirmUnavailable by remember { mutableStateOf<List<PendingDecision>?>(null) }
-    val includesVideo = remember(queue) { queue.any { mediaKindForUri(Uri.parse(it.photoUri)) == MediaKind.VIDEO } }
+    var unavailableDetails by remember { mutableStateOf<PendingDecision?>(null) }
+    val includesVideo = remember(targetQueue) { targetQueue.any { mediaKindForUri(Uri.parse(it.photoUri)) == MediaKind.VIDEO } }
     // Empty queues must render browse state immediately, even before the root's
     // asynchronous selection reconciliation effect has run.
     val showSelection = selectionMode && queue.isNotEmpty()
@@ -2320,11 +2340,17 @@ fun ReviewScreen(
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(if (filter.state == "quarantined") "${queue.size} archived unresolved" else if (includesVideo) {
-                    if (queue.size == 1) "1 pending item" else "${queue.size} pending items"
-                } else if (queue.size == 1) "1 pending photo" else "${queue.size} pending photos")
-                if (filter != ReviewFilter()) Text("${queue.size} of ${wholeQueue.size}",
+                Text(if (filter.state == "quarantined") "${counts.total} archived unresolved" else if (includesVideo) {
+                    if (counts.total == 1) "1 pending item" else "${counts.total} pending items"
+                } else if (counts.total == 1) "1 pending photo" else "${counts.total} pending photos",
+                    Modifier.testTag("reviewTotalCount"))
+                if (filter != ReviewFilter()) Text("${counts.matching} of ${counts.total} match filters",
                     style = MaterialTheme.typography.labelMedium)
+                if (counts.ready != counts.matching || counts.visible != counts.matching)
+                    Text("${counts.ready} ready · ${counts.visible} shown" +
+                        (if (counts.checking > 0) " · ${counts.checking} checking" else "") +
+                        (if (counts.locked > 0) " · ${counts.locked} locked" else ""),
+                        Modifier.testTag("reviewReadyCount"), style = MaterialTheme.typography.labelMedium)
                 if (showSelection) {
                     if (selectedRows.isEmpty() && selectableUris.isNotEmpty()) Text(
                         "Hold and drag to select a range.", style = MaterialTheme.typography.bodySmall)
@@ -2372,6 +2398,18 @@ fun ReviewScreen(
                     modifier = Modifier.heightIn(min = 48.dp).testTag("reviewRemoveUnavailable"),
                     contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Remove unavailable") }
             }
+            if (unavailableReasons.isNotEmpty()) {
+                Text(unavailableReasons.joinToString(" · ") { it.label },
+                    Modifier.padding(horizontal = 16.dp).testTag("reviewUnavailableReasons"),
+                    style = MaterialTheme.typography.bodySmall)
+                FlowRow(Modifier.padding(horizontal = 8.dp)) {
+                    if (unavailableReasons.any { it.manageAccess })
+                        TextButton(onClick = onManageReviewAccess, enabled = !busy,
+                            modifier = Modifier.testTag("reviewManageAccess")) { Text("Manage access") }
+                    TextButton(onClick = onRetryVerification, enabled = !busy,
+                        modifier = Modifier.testTag("reviewRefreshUnavailable")) { Text("Refresh") }
+                }
+            }
         }
         if (checkingAvailability) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2418,7 +2456,9 @@ fun ReviewScreen(
                 modifier = Modifier.weight(1f).testTag("reviewGrid").reviewGridGestures(
                     gridState, queue.map { it.photoUri }, selectableUris, selected,
                     onTap = { uri ->
-                        if (showSelection) onToggle(uri)
+                        val unavailable = unavailableRows.firstOrNull { it.photoUri == uri }
+                        if (unavailable != null) unavailableDetails = unavailable
+                        else if (showSelection) onToggle(uri)
                         else onPreview(uri, gridState.firstVisibleItemIndex,
                             gridState.firstVisibleItemScrollOffset)
                     },
@@ -2431,7 +2471,8 @@ fun ReviewScreen(
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 items(queue, key = { it.photoUri }) { item ->
-                    val photo = pendingPhoto(item, photosByUri)
+                    val reason = assessments[item.photoUri]?.reason
+                    val photo = if (reason == null) pendingPhoto(item, photosByUri) else null
                     val isSelected = item.photoUri in selected
                     Box(
                         Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp))
@@ -2444,7 +2485,8 @@ fun ReviewScreen(
                                     this.selected = isSelected
                                 }
                                 onClick {
-                                    if (showSelection) onToggle(item.photoUri)
+                                    if (item in unavailableRows) unavailableDetails = item
+                                    else if (showSelection) onToggle(item.photoUri)
                                     else onPreview(item.photoUri, gridState.firstVisibleItemIndex,
                                         gridState.firstVisibleItemScrollOffset)
                                     true
@@ -2471,6 +2513,8 @@ fun ReviewScreen(
                                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
                                 Text("Unavailable", color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.labelSmall)
+                                reason?.let { Text(it.label, maxLines = 2,
+                                    style = MaterialTheme.typography.labelSmall) }
                             }
                         }
                         if (pressedUri == item.photoUri)
@@ -2599,12 +2643,30 @@ fun ReviewScreen(
             }
         }
     }
+    unavailableDetails?.let { row ->
+        val reason = assessments[row.photoUri]?.reason
+        val stillUnavailable = row in unavailableRows && !row.operationLocked
+        AlertDialog(onDismissRequest = { unavailableDetails = null },
+            title = { Text(row.originalName) },
+            text = { Text(if (!stillUnavailable) "Entry status changed. Review the current list."
+                else reason?.guidance ?: "Refresh or restore access before deciding whether to remove this local entry.") },
+            confirmButton = { TextButton(enabled = !busy && stillUnavailable, onClick = {
+                unavailableDetails = null
+                if (reason?.manageAccess == true) onManageReviewAccess() else onRetryVerification()
+            }) { Text(if (reason?.manageAccess == true) "Manage access" else "Refresh") } },
+            dismissButton = { Row {
+                TextButton(onClick = { unavailableDetails = null }) { Text("Close") }
+                TextButton(enabled = !busy && stillUnavailable, onClick = {
+                    unavailableDetails = null; confirmUnavailable = listOf(row)
+                }) { Text("Remove entry") }
+            } })
+    }
     confirmUnavailable?.let { rows ->
         val currentUnavailable = remember(unavailableRows) { unavailableRows.toHashSet() }
         val stillUnavailable = rows.isNotEmpty() && rows.all { it in currentUnavailable && !it.operationLocked }
         AlertDialog(onDismissRequest = { confirmUnavailable = null },
             title = { Text("Remove ${rows.size} unavailable entries?") },
-            text = { Text("Remove these pending decisions from SwipePhotoCleaner only. Files may be missing, changed or inaccessible. No files are deleted. Other pending decisions and their selections are unchanged.") },
+            text = { Text("Remove these pending decisions and their active decision records from SwipePhotoCleaner only. Files may be missing, changed or inaccessible; this is not proof of deletion. No files are deleted. Review accessible media again to requeue it. Other pending decisions and selections are unchanged.") },
             confirmButton = { TextButton(enabled = !busy && stillUnavailable,
                 modifier = Modifier.testTag("reviewRemoveUnavailableConfirm").semantics { testTagsAsResourceId = true },
                 onClick = { confirmUnavailable = null; onRemoveUnavailable(rows) }) { Text("Remove entries") } },

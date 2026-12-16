@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D26-4 — Review queue counts and recovery (2026-12-16)
+
+SPC-05/06 confirmed: visible list count was labelled pending, so a hidden stale row appeared to disappear. Stable target metadata total excluding archived records in ordinary Review; filter-matched, ready, shown, checking and locked partition derives from actual assessment, selection/confirmation still exact READY subset. Unavailable reasons distinguish denied/required full access, limited-scope uncertainty, present but changed/unverified identity, not observed (not proof of deletion), invalid decision. Existing explicit Manage access, Refresh, review/requeue guidance, exact local removal confirmation. No auto removal, physical writes or lock/unchecked changes. Updated existing native partial-result and filter assertions and pure reason/count cases. Native/visual/JVM NOT_RUN, no CI.
+
 ## D26-3 — configuration backup consistency and additive merge (2026-12-16)
 
 SPC-01/02 confirmed: byte-only exporter could report success for a document rejected by strict import; destination-only dedupe lost distinct configurations from one backup. Shared limits and exact encode/decode semantic round trip before opening output; no silent legacy truncation. Existing setup/alias/rule edit/remove controls remain correction path; the SAF picker may already have created an empty document. Freeze pre-existing destination group keys, distinguish exact configuration (destination pair, source flags, optional name), retain distinct variants for absent groups, report skipped identical and conflicting entries. Preserve existing IDs, pending/history and schema. Extended existing test definitions for Unicode/path/entry limits, variant merge and repeat import. Full JVM/SAF/runtime NOT_RUN; no CI.

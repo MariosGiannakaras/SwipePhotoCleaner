@@ -29,6 +29,18 @@ class ReviewAvailabilityTest {
         assertEquals(ReviewAvailability.LOCKED, status(row = trash.copy(operationState = "quarantined"), exact = false))
         assertEquals(ReviewAvailability.LOCKED, status(row = trash.copy(operationState = "unexpected"), exact = false))
 
+        assertEquals(ReviewUnavailableReason.ACCESS, assessReview(move, MediaAccess.LIMITED, true, false, true).reason)
+        assertEquals(ReviewUnavailableReason.LIMITED, assessReview(trash, MediaAccess.LIMITED, true, false, false).reason)
+        assertEquals(ReviewUnavailableReason.CHANGED, assessReview(trash, MediaAccess.FULL, true, false, false, true).reason)
+        assertEquals(ReviewUnavailableReason.NOT_OBSERVED, assessReview(trash, MediaAccess.FULL, true, false, false).reason)
+        assertEquals(null, assessReview(trash, MediaAccess.FULL, true, true, false).reason)
+        assertEquals(ReviewUnavailableReason.INVALID, assessReview(trash, MediaAccess.FULL, true, false, true, knownKind = false).reason)
+        val mixed = listOf(ReviewAvailability.READY, ReviewAvailability.UNAVAILABLE,
+            ReviewAvailability.UNCHECKED, ReviewAvailability.LOCKED)
+        val hidden = reviewCounts(6, mixed, 2)
+        assertEquals(ReviewCounts(6, 4, 1, 2, 1, 1, 1), hidden)
+        assertEquals(hidden.copy(visible = 3), reviewCounts(6, mixed, 3))
+
         val chosen = setOf("a", "b")
         val verified = mapOf("a" to ReviewAvailability.READY, "b" to ReviewAvailability.READY)
         assertEquals(true, reviewConfirmationReady(chosen, verified))

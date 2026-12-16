@@ -691,7 +691,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     val metadataReview = remember(pending, reviewPath, reviewTrash, reviewFilter) {
         reviewFilter.apply(reviewQueue(pending, reviewPath, reviewTrash))
     }
-    val reviewAvailabilityByUri = remember(metadataReview, galleryByUri, galleryCurrent,
+    val reviewAssessmentByUri = remember(metadataReview, galleryByUri, galleryCurrent,
         snapshot.photoFailed, snapshot.videoFailed, access, videoAccess) {
         metadataReview.associate { row ->
             val kind = mediaKindForUri(Uri.parse(row.photoUri))
@@ -700,10 +700,13 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                 MediaKind.VIDEO -> videoAccess
                 null -> MediaAccess.DENIED
             }
-            row.photoUri to reviewAvailability(row, permission, galleryCurrent,
+            row.photoUri to assessReview(row, permission, galleryCurrent,
                 if (kind == MediaKind.VIDEO) snapshot.videoFailed else snapshot.photoFailed,
-                pendingPhoto(row, galleryByUri) != null)
+                pendingPhoto(row, galleryByUri) != null, row.photoUri in galleryByUri, kind != null)
         }
+    }
+    val reviewAvailabilityByUri = remember(reviewAssessmentByUri) {
+        reviewAssessmentByUri.mapValues { it.value.availability }
     }
     val unavailableReview = remember(metadataReview, reviewAvailabilityByUri) {
         metadataReview.filter { reviewAvailabilityByUri[it.photoUri] == ReviewAvailability.UNAVAILABLE }
@@ -1101,6 +1104,8 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 filter = reviewFilter,
                                 visibleQueue = filteredReview,
                                 unavailableRows = unavailableReview,
+                                assessments = reviewAssessmentByUri,
+                                onManageReviewAccess = ::openAppSettings,
                                 showUnavailable = showUnavailableReview,
                                 onToggleUnavailable = { showUnavailableReview = !showUnavailableReview },
                                 eligibleSelection = selectionCandidates.keys,

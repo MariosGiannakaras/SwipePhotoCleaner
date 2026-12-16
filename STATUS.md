@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-16 D26-4 — Review count truth and unavailable recovery source checkpoint; Phase 1/4, 4/12.** Confirmed visible-count-as-pending and conflated unavailable reasons. Stable target total (archived separately), matching/ready/shown/checking/locked and selected counts; reason assessment distinguishes access/limited, changed or unverified identity, not observed and invalid record. Existing Manage access/Refresh and explicit per-entry/bulk removal; no inference of deletion or automatic removal, current DAO selection/operation-lock checks preserved. Native partial result, hidden/shown and filter assertions updated, unit partition/reason checks extended. Full native/JVM/visual NOT_RUN. Next D26-5 README and conditional SPC-09/10, pre-CI audit; no CI/release. User action: None required.
+
 **ACTIVE — 2026-12-16 D26-3 — configuration round-trip and additive merge source checkpoint; Phase 1/4, 4/12.** Confirmed exporter accepted non-importable settings and merge collapsed distinct same-destination setups. Shared path/name limits at decode, editor, ViewModel and transactional save; exact backup validation before output stream; incompatible legacy settings remain untouched with explicit error and correction guidance. Pre-existing destination groups protected; distinct new-group variants preserved, exact duplicates and conflicting existing rules/aliases/setups counted. No schema or queue changes. Expanded existing Robolectric tests; full Android/JVM/SAF NOT_RUN. Next D26-4 Review truth/recovery; then D26-5 and pre-CI. No CI/release. User action: None required.
 
 **ACTIVE — 2026-12-16 D26-2 — normal Move filename budget source checkpoint; Phase 1/4, 4/12.** Confirmed unbounded collision loop and missing UTF-8 budget in CollisionNames; provider writes require exact planned name. Shared conservative 255-byte/100-attempt policy with Burst (no Burst expansion), preserve extension and timestamp/number suffix, truncate only stem by Unicode code point, reject impossible/invalid original or exhausted names before journal/write. Case-insensitive destination occupancy and exact postcondition unchanged. Extended existing unit method and real EXIF collision fixture to published 250-byte filename, two distinct incoming rows, exact names and byte hashes; native NOT_RUN. Next D26-3 configuration consistency, D26-4/5 and pre-CI audit. No CI/release. User action: None required.
@@ -285,7 +287,7 @@ Update this table and snapshot **in the same commit** as any milestone status ch
 
 ## Resume here
 
-**D26-3 (current):** D26-1–3 source corrections committed; continue D26-4 Review counts/recovery, D26-5 and pre-CI audit. Compile/runtime/visual/audit/release gates remain pending. 4/12, Phase 1/4. No incremental CI.
+**D26-4 (current):** D26-1–4 source corrections committed; continue D26-5 README/conditional controls and pre-CI audit. Compile/runtime/visual/audit/release gates remain pending. 4/12, Phase 1/4. No incremental CI.
 
 **D25-232 (historical published baseline):** v0.1.22 signed release complete, 12/12. No unfinished milestone. No new CI, release or source modifications without a new approved task or substantiated regression. D25-231 and earlier release checkpoints historical.
 
