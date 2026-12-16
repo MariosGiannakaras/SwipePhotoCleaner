@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-16 D24 checkpoint 190 — independent whole-app audit PASS; 10/12, Phase 4/4.** Fresh full review of 100 production Kotlin files, 22 other main files (18 XML resources, 3 license/notice assets, main manifest), and four build inputs; exact inventory matched all 126 paths across A–H. Debug manifest and separate disposable fixture sources also reviewed. Exact integrated #267 source `a722bdf4d155033d247749f06580cb5527d3769f`: nine required jobs successful; 218 JVM / 74 native ordinary methods exact inventories, nine recovery stages, Date/Burst/restart and 48 matched viewport cases PASS; 263 candidate WebPs and 12 approved reference WebPs inspected. Both repair capabilities accepted within the owner-approved app/provider scope; four previous blocker groups closed, no new actionable medium/high/critical finding substantiated. Git compare audited source to pre-signoff main: only AUDIT.md and STATUS.md changed, 9 ahead / 0 behind. M09/M10 complete; Phase 3 PASS. Release candidate 0.1.21 code 22, schema 19; immutable published v0.1.20 code 21/schema 18 baseline APK digest 84431eaf63ffb74aa2e11fe558eac7df388d60dccd7455f7b3e887dc8341323a (124065236 bytes) matches release pins. Release preflight source checks complete; actual signing, signed in-place upgrade, install/launch and private publication remain pending. Local checkout/Gradle/ADB unavailable; hosted release gates are mandatory. No user action required. Next: deliberate nonforce ci-release advance to exact signed-off current main; inspect actual release result, never deliver an unverified asset.
+
 **D24-189 independent Phase 3 checkpoint H — remaining production UI owners.** 3 additional complete reads; 126 cumulative paths in checkpoints A–H. Production code/resource review complete at the validated source; no new substantiated actionable finding. Final acceptance/evidence reconciliation and release preflight still pending. No source changes, CI or release.
 
 **D24-189 independent Phase 3 checkpoint G — repair/duplicate review UI, storage and resources.** 25 additional complete reads; 123 cumulative paths. No new substantiated actionable finding. Remaining three large UI owners (PhotoWidgets, Screens, SimilaritySheet) and final evidence reconciliation. M09/M10 pending; no source changes, CI or release.
@@ -176,8 +178,8 @@ Count only milestones whose **exact evidence criterion** is satisfied. M01–M04
 | M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
 | M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
 | M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
 | M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
 | M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 

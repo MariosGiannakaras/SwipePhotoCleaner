@@ -1,14 +1,42 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PENDING
-WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 4
-RUNTIME_EVIDENCE: PENDING
-VISUAL_EVIDENCE: PENDING
-REGRESSION_EVIDENCE: PENDING
-DATE_REPAIR_ACCEPTANCE: PENDING
-BURST_UNGROUP_ACCEPTANCE: PENDING
-AUDITED_SOURCE_COMMIT: PENDING
+AUDIT_STATUS: PASS
+WHOLE_APP_REAUDIT: VERIFIED
+OPEN_BLOCKING_FINDINGS: 0
+RUNTIME_EVIDENCE: VERIFIED
+VISUAL_EVIDENCE: VERIFIED
+REGRESSION_EVIDENCE: VERIFIED
+DATE_REPAIR_ACCEPTANCE: VERIFIED
+BURST_UNGROUP_ACCEPTANCE: VERIFIED
+AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
+
+## D24-190 — final independent audit and release preflight (2026-12-16)
+
+**Audited source:** `a722bdf4d155033d247749f06580cb5527d3769f`. Fresh independent checkpoints A–H cover all 100 production Kotlin files, 18 XML resources, 3 bundled license/notice files, main manifest and four build inputs (126 paths). Enumerated exact recursive Git tree, with no unmatched main paths in A–H. Reviewed debug manifest, m06fixture build/manifest, DisplayProbeActivity and SyntheticMediaFixtureProvider; the fixture is separately installed for synthetic separate-UID consent, independent display qualification, verified stale-EXIF setup and owner-only cleanup, not distributed. GitHub compare to `fe001478caae7eedd36d07a430f4c1ad4bb4223d`: 9 ahead, 0 behind, exclusively AUDIT.md and STATUS.md. Production/test/build/workflow inputs retain the exact integrated run evidence; no new source fix was needed after this fresh review.
+
+### Chained acceptance and failure matrix
+
+| Owner-approved chain | Reconciled source and observed evidence |
+| --- | --- |
+| Launch → deny/partial access → grant/settings → Home/Room | A/B/E/G/H: invalidate stale catalog and actions on access revision, distinguish unreadable from empty, gate until ready. #267 connected/recovery and independent motion cold launch pass; reviewed permission and Home visuals. |
+| Setup → single/dual destinations → exclusion/overlap → reorder/remove → Review/restart | B/D/F/H: normalized paths, explicit duplicate and overlap handling, stable pair identities, no physical move during setup, orphan pending queues preserved; integrated connected and extra, editor/picker/settings/Review visuals. |
+| Scope/date/group → browse/jump/vertical gesture → swipe/defer → Undo/Review | B/D/E/H: separate cursor and local decision ownership, atomic persistence/rollback, fresh gallery revision guards, terminal visit vs new visit, eligible Browse album and Go to start, no classification on canceled or vertical gesture. #267 exact inventories and two actual horizontal releases, reviewed menus, card and end states. |
+| Review → stale selection/denial/revoke → consent → move/trash/restore | A/B/E/H: exact immutable selected snapshots, URI/volume/generation and content checks, one-shot consent and write authority, no copy-delete/permanent delete, collision protection, honest unknown state; integrated ordinary and separate-UID native tests and recovery stages. |
+| Interrupted move/trash → process restart → readback → explicit retry | A/B/E: write-ahead stages, exact provider verification, unresolved fence, no blind replay, independent consent revocation. #267 recovery nine stages PASS (boot/prepare/force_stop/three_photo/pre_provider/selected/revoke/live_revoke/screenshots). |
+| Compare/Duplicates/Date/Similarity → independent retained tasks → cancel/scope/access changes → resume → Review | C/D/E/F/G/H: generation-bound per-task cancellation and retained route owners, resource lanes and bounded decode/model work, fresh original hash and survivor checks; integrated native and JVM inventories, actual compare and selection visuals. No assumption of universal recall or performance. |
+| Date Repair → review/manual simulation → deny or grant → actual index correction → rescan/other route/Undo → relaunch | A/B/E/G: physical primary-volume supported JPEG path uses exact original-date provenance and live capability; no write for manual-only, invalid or ambiguous proposals. Job 153001478517: FOREIGN_DATE_BATCH_PROBE all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true. All selected 2/2, two unchanged peers; denial unchanged/no journal; review-change and actual Stop 1 verified/1 not started, exact grants, replay refused; actual zero-prefix Stop no write/journal. Main UI recreated review, explicit rescan, two verified journals, recovery gate, unrelated Review/Undo, cross-route retained and actual relaunch dates all asserted. |
+| Burst → retained subset or all → consent → actual selected-only rename → Compare/Sort → rescan/relaunch | A/B/C/E/F/G/H: exact same-sequence/folder/volume grouping, collision-safe target, physical identity/bytes/dates and peer evidence, no blanket rename. Job 153001478394: FOREIGN_BURST_BATCH_PROBE subset=true all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true. Subset 1/1, all 2/2, both review-change and user-stop 1/2, peer grants absent, denial no mutation/journal, stale-token refused and zero-prefix Stop no writes. Main UI cancellation/reselection, 1 renamed/2 unchanged, journal, recovery gate, compare available, post-rename no group, fresh launch three separate cards asserted. |
+| Repair interruption → force-stop → exact read-only recovery, no replay | A/B/E: singleton PREPARED and returned receipt validation, stale/corrupt/legacy/in-flight refusal, exact generation/identity/bytes and CAS terminal transition. Job 153001478574: actual REINDEX_RETURNED stop after one write, same-boot process stopped/reopened without grant, denial unchanged, recovery refusals, exact returned recovery VERIFIED, replay refused, explicit recheck and prepared no-write. Host suites 172 batch cases and 92 recovery cases pass. Same-boot restart is not reboot or positive remount evidence; changed incarnation remains fenced. |
+| Zoom/preview/video/gesture → permission/lifecycle change → return | D/E/F/G/H: bounded media/metadata/SVG input, fresh original selection, gesture arbitration and accessible labels, exact lifecycle state. #267 primary/extra/motion and 48 matched baseline/candidate viewport cases at standard and large text, all pixel ratios 1.0; 263 actual rendered candidate frames and 12 reference frames reviewed. V266-01 stale denial message fixed and reverified on both repair successes. |
+| Settings backup/import → malformed/stale input → storage/history → restart | A/B/E/F/H: strict bounded UTF-8/JSON and additive config, no media authority, actual permission distinction, offline manifest and disabled app-data backup. Compile/manifest/lint and exact JVM/connected evidence pass. |
+
+### Regression and evidence disposition
+
+Run [#267](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/49672898354) at the audited SHA: all nine required jobs PASS. Primary 153001478138 compilation, lint, final merged manifest, actual debug APK manifest, compiled test and upgrade ABI checks; exact 218 JVM and 42 native (zero failures/errors/skips/missing/unexpected/duplicates), A11 limited/boundary and A05/A09/A10 pass. Extra 153001478403 exact 31 native; motion 153001477741 exact 1 native plus calibration and cold-launch gate; recovery 153001478199 ordered nine stages; viewport 153001478311/153001478226 24 each; repair lanes identified above. Targeted-only JVM job intentionally skipped in this integrated run, not counted as passed. Source inspection of inventory/checker logic confirms exact test identities, no count-only acceptance, ordered stage checks and fail-closed reports. See D24-188 visual record for per-owner observations. Four prior blocker groups (physical Date, physical Burst, retained independent workflows/cancellation, compact UI/visual proof) closed within current owner-approved scope. No newly substantiated blocker/critical/high/actionable-medium issue; no further source changes or redundant integrated run. V237-01 accepted bounded transient OS gesture-bar contrast residual remains documented, not a contrast PASS. Unsupported provider/format/identity states fail closed; source-reviewed chains plus executed constituent scenarios are not a claim that every hypothetical combination was separately executed. Compact visual previews and finite synthetic tests do not establish universal accessibility, recall, performance, or device/provider compatibility. Local Git/SDK/Gradle/ADB unavailable; no new local execution claimed. Both physical feature acceptances are based on actual app/Android-provider operations, not external-app presentation.
+
+### Phase 4 release preflight
+
+Candidate application ID com.marios.swipephotocleaner, version 0.1.21/code 22, Room schema 19. Actual existing v0.1.20 published baseline APK 124065236 bytes, digest 84431eaf63ffb74aa2e11fe558eac7df388d60dccd7455f7b3e887dc8341323a matches workflow and signer pins; code 21/schema 18. No v0.1.21 release in latest release list. Latest integrated run completed; prior release branch at f9fb24f275ca43ff5b94114c5857db65ab0fdf82. Reviewed release workflow, gate, signing, manifest/backup rules, signer parser, upgrade driver and compiled legacy ABI check, both upgrade fixtures. Legacy fixture stages actual baseline DB/owned JPEG, pair, pending row, history/receipt/cursor/exclusions; candidate verifies retained values and original hash after in-place upgrade. Exact audit directives and ancestor/build-input diff are mandatory before APK packaging, one pinned signer, immutable baseline, no uninstall/data clear before upgrade, separate actual launch/upgrade and release asset readback. This is preflight, not a signed APK result. M09/M10 complete; M11/M12 pending. Proceed with deliberate nonforce ci-release advance to exact signed-off main, with actual release gates unmodified.
 
 ## D24-189 — Phase 3 independent source audit, checkpoint H
 
