@@ -10,6 +10,16 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D24-189 — Phase 3 independent source audit, checkpoint H
+
+Exact validated source: `a722bdf4d155033d247749f06580cb5527d3769f`. Full-file review of remaining three large production UI owners (126 cumulative paths):
+
+- `ui/SimilaritySheet.kt` (820 lines): retained scan ownership and generation-bound cancel/publish; independent duplicate and visual lanes; changed scope/access/input retires stale results; verified group membership rechecked for preview, comparison and decisions; burst ungroup only via exact live authorization.
+- `ui/PhotoWidgets.kt` (1306 lines): keyed thumbnail state, cancellation and bounded fallback, exact original/detail layers; current A/B identity and hold lifecycle, alignment overlays only with originals; swipe decision at release, exact outgoing identity and single animation clock, canceled gestures cannot classify, cursor browsing separate, zoom and accessibility actions fenced.
+- `ui/Screens.kt` (2889 lines): Home destination/path identity, responsive editor/settings and preserved pending rows on pair removal; sort scope, cursor readiness, optimistic local queue and rollback, whole-burst transaction, undo/revisit semantics, exact eligible comparison groups; Review filter/selection/preview and captured confirmation checks, verified/unavailable distinction, local-only queue corrections and physical execution delegation, durable receipt, stop and unresolved archive presentation.
+
+No new actionable defect established; no fresh native run claimed. Complete final acceptance matrix reconciliation against #267 and release gate before changing M09/M10 or starting build/release.
+
 ## D24-189 — Phase 3 independent source audit, checkpoint G (partial)
 
 Exact validated source: `a722bdf4d155033d247749f06580cb5527d3769f`. Full-file review of 25 additional paths (123 cumulative):
