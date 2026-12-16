@@ -10,6 +10,19 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: a722bdf4d155033d247749f06580cb5527d3769f
 
+## D25-226 — Phase 3 fresh independent audit, group H (partial)
+
+**ACTIVE — 2026-12-16 D25 checkpoint 226 — fresh Phase 3 source audit group H; Phase 3/4, 8/12.** Exact #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Reviewed SimilaritySheet, all 18 production resource XML files, main/debug manifests, three bundled license/notice assets, app/root/settings Gradle and properties, separate fixture build/manifest. Cumulative 96/100 production Kotlin files. No newly substantiated actionable issue; no code/test change or CI. Remaining four Kotlin owners: MainActivity, OrganizerViewModel, PhotoWidgets, Screens; release workflow/gate, complete chained audit and final exact-source evidence reconciliation. M09 first unfinished; audit and physical repair directives remain PENDING. No final APK or user action.
+
+| Fresh group H coverage | Independent review |
+| --- | --- |
+| SimilaritySheet | Distinct cancellable retained visual and exact-byte scan jobs; input/access/generation fences, explicit fresh versus reuse cache modes, scope changes retire stale approvals; current group/member checks for preview/compare/actions, exact-set folder priorities and selected Burst route; independent scan does not authorize file changes. |
+| 18 resource XML | All six animator targets match the vector names and complete within 1700 ms; separate static adaptive/monochrome icons; version-qualified splash styles and app label; cloud and device-transfer exclusions for local identity/journal data. Actual #272 launch/viewport evidence retained; existing OS navigation contrast residual LOW. |
+| Main/debug and fixture manifests | Runtime offline intent with explicit removal of INTERNET/all-files grants, non-exported batch service and operation receiver, launcher-only exported production Activity, backup disabled; debug consent probe/fixture package visibility isolated; separate synthetic fixture not a production dependency. Merged/release artifact checks still required. |
+| Gradle and assets | Version 0.1.22/code23, min30/target37/compile37.2, fixed dependencies and protobuf minimum, bounded size/hash model fetch at build time only, generated variant assets and bundled Apache license/model/library notices; fixture independent. No new dependency resolution or vulnerability scan executed in this checkpoint. |
+
+#272 runtime/visual evidence retained. Release workflow and exact-source gate verification still pending; no fresh test execution claimed or audit directive changed.
+
 ## D25-225 — Phase 3 fresh independent audit, group G (partial)
 
 **ACTIVE — 2026-12-16 D25 checkpoint 225 — fresh Phase 3 source audit group G; Phase 3/4, 8/12.** Exact #272 candidate `436cd609d9516d3e1873d2e0449dfb0fb8891a58`. Reviewed five further UI owners: GalleryCompareScreen, PhotoGestures, PhotoInfoSheet, DateRepairSession, DateRepairScreen. Cumulative 95/100 production Kotlin files. No newly substantiated actionable issue; no code/test change or CI. Remaining five Kotlin owners: MainActivity, OrganizerViewModel, PhotoWidgets, Screens, SimilaritySheet; resources, manifest/assets and release/configuration, complete chained audit and final gate reconciliation. M09 first unfinished; audit and physical repair directives remain PENDING. No final APK or user action.
