@@ -10,6 +10,17 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D26 — fresh independent Phase 3 source audit group F (2026-12-17)
+
+Exact validated source `47517a9088eaf3f5bdede1d8965efd0ccc533a4e`. Complete contiguous reads: DateRepairScreen.kt 1–794 (blob `fffa3e53d5f3a76d346a4c77147339f1a7a066ee`), SimilaritySheet.kt 1–838 (blob `d28f45556bb3b7b6bf9f437d27868e4520ad26a8`). Cumulative 96/100 Kotlin source files. Reconciled UI controls with already reviewed DateRepairSession, RepairConsentCoordinator, DuplicateFolders, SimilarityScanner and dialog contracts.
+
+| Owner | Fresh source review and evidence boundaries |
+| --- | --- |
+| DateRepairScreen | Scope independent of Swipe exclusions. Exact album/time input and current membership, hide old results during unavailable catalog and busy preparation/execution; additions within scope force fresh scan before write. Category vs chronological simulation kept separate; manual days display no inferred time/offset. Review explicitly lists total proposals, candidate count and preview-only count with row reasons and exact filename/path; approval requires exact candidates and foreground, full photo/original access, unblocked repair and current scope. This resolves group E's mixed-selection presentation question: preview-only proposals remain outside actual request, not silently included. Oversize candidates require explicit reduction to first 50 before new review; overflow retained as read-only draft. Separate cancellation of preparation vs stop-after-current and final exact receipt categories; result states do not imply other gallery behavior. Terminal rescan is explicit and retains only never-attempted draft rows. Source and #275 previously recorded visual/native evidence agree within covered cases. MainActivity execution binding still pending. |
+| SimilaritySheet | RetainedScan attempt generation protects result/progress and cancel callbacks; cancelled attempt stays cancelled on passive input update. Exact input includes media access; explicit scope epoch handles different filters with identical file sets. Independent scan/cache lanes, exact groups vs burst recognition, no physical operation from scans. Comparison requires verified group and all current members; duplicate preview membership and actions checked, exact decision rehash and Room authority remain downstream. Burst bridge requires supported access, current group and eligible selected frames; review dialog separately freezes names. Result categories, unavailable/AI/cache limits, skipped counts, close vs cancellation and explicit rescan modes stay distinct. Sort route keeps per-pair scope/input state, retires removed/edited pair, preserves other modes; actual caller exclusion policy and VM/Activity invalidation still pending. |
+
+No new substantiated actionable production finding in these two owners. Existing integrated/visual evidence retained; no new execution or product changes. Remaining four Kotlin owners and other main resources/build/fixture/release plus chained whole-app matrix; M09/M10 and both repair acceptance directives remain PENDING. No CI or APK.
+
 ## D26 — fresh independent Phase 3 source audit group E (2026-12-17)
 
 Exact validated source `47517a9088eaf3f5bdede1d8965efd0ccc533a4e`. Read 17 further UI owners in full. At start main differed only in STATUS/AUDIT from tested source; no open PR. Cumulative 94/100 production Kotlin paths. Existing #275 evidence, not new runtime execution.
