@@ -1007,6 +1007,28 @@ class OrganizerDaoRobolectricTest {
         assertEquals("original", dao.pairFor(id)?.name)
         assertEquals(item, dao.pendingFor(item.photoUri))
         assertEquals(ConfigImportResult(0, 0, 0, duplicatePairs = 1, conflictingPairs = 1), dao.importConfiguration(decoded))
+        val beforeRules = dao.allExclusions().toSet()
+        val beforeAliases = dao.allAliases().toSet()
+        val beforePairs = dao.allPairs().toSet()
+        val conflicts = decoded.copy(pairs = emptyList(),
+            exclusions = listOf(ExcludedFolder("Pictures/Private/", false)),
+            aliases = listOf(DestinationAlias("pictures/new/", "Replacement")))
+        assertEquals(ConfigImportResult(0, 0, 0, conflictingRules = 1, conflictingAliases = 1),
+            dao.importConfiguration(OrganizerConfig.decode(conflicts.encodeForBackup().toString(Charsets.UTF_8))))
+        assertEquals(beforeRules, dao.allExclusions().toSet())
+        assertEquals(beforeAliases, dao.allAliases().toSet())
+        assertEquals(beforePairs, dao.allPairs().toSet())
+        assertEquals(item, dao.pendingFor(item.photoUri))
+        // Direct DAO callers must not commit an earlier valid pair when a
+        // subsequent pair fails the storage boundary. The SAF decoder
+        // would reject this before reaching the transaction.
+        val validNew = FolderPair(leftPath = "Pictures/RollbackLeft/", rightPath = "Pictures/RollbackRight/")
+        val invalidNew = validNew.copy(leftPath = "Pictures/" + "x".repeat(1024) + "/")
+        assertTrue(runCatching { dao.importConfiguration(conflicts.copy(pairs = listOf(validNew, invalidNew))) }.isFailure)
+        assertEquals(beforePairs, dao.allPairs().toSet())
+        assertEquals(beforeRules, dao.allExclusions().toSet())
+        assertEquals(beforeAliases, dao.allAliases().toSet())
+        assertEquals(item, dao.pendingFor(item.photoUri))
         val singlePath = "Pictures/Single/"
         val singleConfig = OrganizerConfig(listOf(FolderPair(leftPath = singlePath,
             rightPath = "pictures/single/", showLeftSource = true, showRightSource = true)),

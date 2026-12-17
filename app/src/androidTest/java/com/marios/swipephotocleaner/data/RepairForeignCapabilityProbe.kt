@@ -1018,7 +1018,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                             dateScope = DateRepairScope())
                         // Exact scope comparison: a new selected-album row
                         // invalidates preparation, another album does not.
-                        val sameAlbum = SortScope(folders = setOf(com.marios.swipephotocleaner.core.folderKey(
+                        val sameAlbum = SortScope(folders = setOf(SortScope.folderKey(
                             template.photo.volume, template.photo.path)))
                         val scopedPhotos = key.photos.filter { sameAlbum.containsFolder(it.volume, it.path) }
                         val scopedKey = key.copy(photos = scopedPhotos.toSet())
