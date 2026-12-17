@@ -645,7 +645,6 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     var editorGateExit by rememberSaveable { mutableStateOf<String?>(null) }
     val showAccessGate = !anyMediaAccess && (!metadataMode || route in setOf("sort", "compare", "preview", "dateRepair"))
     val compareSession = vm.compareSession
-    val duplicateSession = vm.duplicateSession
     val dateRepairSession = vm.dateRepairSession
     val sortSimilarityRoute = vm.sortSimilarityRoute
     // Access changes invalidate a retained scan even if the corresponding UI
@@ -653,7 +652,6 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     LaunchedEffect(permissionRefresh, access, videoAccess) {
         val original = granted(Manifest.permission.ACCESS_MEDIA_LOCATION)
         compareSession.invalidateAccess(access, videoAccess, original)
-        duplicateSession.invalidateAccess(access, videoAccess, original)
         dateRepairSession.invalidateAccess(access, videoAccess, original)
         sortSimilarityRoute.invalidateAccess(access, videoAccess, original)
     }
@@ -961,6 +959,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     photoAccess = access, videoAccess = videoAccess,
                                     originalAccess = granted(Manifest.permission.ACCESS_MEDIA_LOCATION),
                                     onRequestOperationNotifications = ::requestOperationNotifications,
+                                    onOriginalAccess = ::allowDateOriginalAccess,
                                     repairBusy = vm.repairUiBusy,
                                     physicalRepairBlocked = repairRecoveryPending != false || reviewBusy || approvedUris.isNotEmpty() || preparingConsent.isNotEmpty(),
                                     canRename = { photo ->
@@ -1162,36 +1161,13 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     videoFailed = galleryCurrent && snapshot.videoFailed,
                                     onGrantPhoto = ::allowPhotoAccess, onGrantVideo = ::allowVideoAccess,
                                     onRetryGallery = ::refreshGalleryForUser,
-                                    onRequestOperationNotifications = ::requestOperationNotifications,
                                     onReviewDestination = ::openReview,
                                     aliases = aliases,
                                     similarityRoute = sortSimilarityRoute,
                                     preserveTerminalKey = preserveSortTerminalKey,
                                     onPreserveTerminal = { key ->
                                         if (sortVisitId == mountedSortVisit) preserveSortTerminalKey = key
-                                    },
-                                    physicalRepairBlocked = repairRecoveryPending != false,
-                                    onUngroupBurst = if (repairRegistry != null && repairUiCapability(context)) {
-                                        { review, baseMode, reviewedScope ->
-                                            repairVisitFence.observeReadAccess(currentRepairReadAccess())
-                                            val visit = repairVisitFence.capture()
-                                            val reviewedPair = pairId
-                                            val reviewedScopeRevision = vm.scopeRevision.value
-                                            vm.ungroupSelectedBurst(review, permissionRefresh, consentScope,
-                                                stillOnRoute = {
-                                                    repairVisitCurrent("sort", visit) &&
-                                                        pairId == reviewedPair &&
-                                                        vm.scopeRevision.value == reviewedScopeRevision &&
-                                                        baseMode !in vm.scopeSavingModes.value &&
-                                                        vm.sortScope(baseMode) == reviewedScope &&
-                                                        lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
-                                                        approvedUris.isEmpty() && preparingConsent.isEmpty()
-                                                },
-                                                requestConsent = { intent ->
-                                                    awaitRepairActivityConsent(repairRegistry, lifecycle.lifecycle, intent)
-                                                })
-                                        }
-                                    } else null
+                                    }
                                 )
                             }
                             "review" -> ReviewScreen(
@@ -1351,7 +1327,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                 // Temporary repair status occupies the existing feedback region
                 // only while ordinary Sort controls are disabled by a repair.
                 // Never shrink the normal swipe viewport or add a new route.
-                vm.repairProgress?.takeIf { it.kind == RepairBatchKind.BURST && route in setOf("sort", "compare") }?.let { progress ->
+                vm.repairProgress?.takeIf { it.kind == RepairBatchKind.BURST && route == "compare" }?.let { progress ->
                     Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)) {

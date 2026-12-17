@@ -1105,15 +1105,12 @@ internal fun SortDeckScreen(
     onGrantPhoto: () -> Unit = {},
     onGrantVideo: () -> Unit = {},
     onRetryGallery: () -> Unit = {},
-    onRequestOperationNotifications: () -> Unit = {},
     onReviewDestination: (String?, Boolean) -> Unit = { _, _ -> },
     aliases: Map<String, String> = emptyMap(),
     similarityRoute: SortSimilarityRoute = SortSimilarityRoute(),
     localReviews: List<DecisionEvent> = emptyList(),
     undoEvents: List<DecisionEvent> = emptyList(),
     processedEvents: List<DecisionEvent> = emptyList(),
-    onUngroupBurst: ((com.marios.swipephotocleaner.data.RepairBurstBatchReview, String, SortScope) -> Unit)? = null,
-    physicalRepairBlocked: Boolean = false,
     preserveTerminalKey: String? = null,
     onPreserveTerminal: (String) -> Unit = {}
 ) {
@@ -1142,9 +1139,6 @@ internal fun SortDeckScreen(
         similarityRoute.stateFor(baseMode, scope.cursorKey(baseMode), pair)
     }
     var activeGroup by groupState::activeGroup
-    var showSimilarity by groupState::showSimilarity
-    val similaritySession = groupState.session
-    var scanPhotos by groupState::scanPhotos
     val modeKey = remember(baseMode, scope, activeGroup?.id) {
         scope.cursorKey(baseMode) + (activeGroup?.let { ":similar:" + it.id } ?: "")
     }
@@ -1278,11 +1272,6 @@ internal fun SortDeckScreen(
     }
     val baseOptions = remember(remaining, scope.folders, scope.includeSubfolders, scope.noAlbumsSelected, scope.allExcept) {
         remaining.filter { scope.containsFolder(it.volume, it.path) }
-    }
-    val similarityOptions = remember(baseOptions) { baseOptions.filter { it.kind == MediaKind.PHOTO } }
-    // Only the open similarity sheet needs the expensive membership set.
-    val similarityEligible = remember(showSimilarity, similarityOptions) {
-        if (showSimilarity) similarityOptions.toHashSet() else emptySet()
     }
     val options = remember(baseOptions, groupPhotos, scope.order) {
         val items = if (groupPhotos == null) baseOptions else baseOptions.filter { it in groupPhotos }
@@ -1510,8 +1499,7 @@ internal fun SortDeckScreen(
     )
     val filterAvailable = !scopeSaving && cursorLoaded
     val sourceAvailable = filterAvailable && scopeGalleryReady
-    val similarityAvailable = sourceAvailable && (activeGroup != null || similarityOptions.size > 1 || allBursts.isNotEmpty() ||
-        scoped.count { it.kind == MediaKind.PHOTO } > 1)
+    val groupExitAvailable = sourceAvailable && activeGroup != null
     fun undo(event: DecisionEvent) {
         localCommitting = true
         viewModel.undoLast(event, permissionRevision) { result ->
@@ -1673,14 +1661,14 @@ internal fun SortDeckScreen(
                     modifier = Modifier.testTag("sortCompare")
                 ) { Text(if (canCompare) "Compare A/B" else "Compare (2+ needed)") }
             }
-            if (scope.mediaType != MediaTypeFilter.VIDEOS) FilledTonalButton(
-                enabled = !isCommitting && similarityAvailable,
-                colors = if (holdChrome && similarityAvailable) stableTonal else defaultTonal,
-                onClick = { if (activeGroup != null) { activeGroup = null; groupState.closeComparison() } else { scanPhotos = similarityOptions; showSimilarity = true; onRequestOperationNotifications() } },
-                modifier = Modifier.testTag("sortSimilarPhotos"),
+            if (activeGroup != null) FilledTonalButton(
+                enabled = !isCommitting && groupExitAvailable,
+                colors = if (holdChrome && groupExitAvailable) stableTonal else defaultTonal,
+                onClick = { activeGroup = null; groupState.closeComparison() },
+                modifier = Modifier.testTag("sortClearGroup"),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
             ) {
-                Text(if (activeGroup == null) "Find similar" else "Clear group", style = MaterialTheme.typography.bodyMedium)
+                Text("Clear group", style = MaterialTheme.typography.bodyMedium)
             }
         }
         if (scope.mediaType == MediaTypeFilter.ALL && !scopeAccessDenied) {
@@ -2085,64 +2073,6 @@ internal fun SortDeckScreen(
             },
             confirmButton = { TextButton(onClick = { showProcessed = false }, enabled = !isCommitting) { Text("Done") } })
     }
-    // Classification changes eligibility, not the identity/accessibility of
-    // a scanned photo. Keep the inspected result and its confirmation alive.
-    val currentScanPhotos = remember(scanPhotos, datedSources, scope) {
-        val current = datedSources.filter { scope.containsFolder(it.volume, it.path) }.toHashSet()
-        scanPhotos.filter { it in current }
-    }
-    val duplicatePhotos = remember(showSimilarity, datedSources, scope) {
-        if (showSimilarity) datedSources.filter { scope.containsFolder(it.volume, it.path) }
-        else emptyList()
-    }
-    // Recognize full bursts first, then expose only frames in the active search scope.
-    val scopedBurstPhotos = remember(showSimilarity, datedSources, scope, allBursts) {
-        if (!showSimilarity) emptyList() else {
-            val allowed = datedSources.filter { scope.containsFolder(it.volume, it.path) }.toHashSet()
-            allBursts.flatMap { it.photos }.filter { it in allowed }
-        }
-    }
-    val burstUngroupActions = onUngroupBurst?.let { apply ->
-        BurstUngroupActions(
-            physicalRepairBlocked = physicalRepairBlocked,
-            canReview = { group ->
-                !physicalRepairBlocked && !isCommitting && !scopeSaving && scopeGalleryReady &&
-                    group.kind == SimilarityKind.BURST &&
-                    allBursts.any { it.photos.toSet() == group.photos.toSet() } &&
-                    group.photos.all { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }
-            },
-            canSelect = { photo ->
-                !isCommitting && photo in similarityEligible &&
-                    viewModel.isGalleryPhotoCurrent(photo, permissionRevision)
-            },
-            preview = { selected -> viewModel.previewBurstUngroup(selected, permissionRevision) },
-            apply = { review ->
-                if (!physicalRepairBlocked && viewModel.repairRecoveryPending.value == false &&
-                    !isCommitting && !scopeSaving && review.photos.all { it in similarityEligible &&
-                        viewModel.isGalleryPhotoCurrent(it, permissionRevision) }) {
-                    showSimilarity = false
-                    apply(review, baseMode, scope)
-                }
-            }
-        )
-    }
-    if (!viewModel.repairUiBusy) viewModel.burstUngroupOutcome?.let { outcome ->
-        BurstUngroupResultDialog(outcome, onClose = viewModel::dismissBurstUngroupOutcome)
-    }
-    if (showSimilarity && scopeGalleryReady) SimilaritySheet(currentScanPhotos, onGroup = { group ->
-        // The current filtered snapshot is authoritative. Never widen it with
-        // expired results or change the ordinary chronological cursor.
-        val eligibleGroup = group.photos.filter {
-            it in similarityEligible && viewModel.isGalleryPhotoCurrent(it, permissionRevision)
-        }
-        if (eligibleGroup.size > 1) {
-            activeGroup = if (eligibleGroup == group.photos) group else group.copy(photos = eligibleGroup)
-            showSimilarity = false
-        } else viewModel.report("At least two currently eligible photos are required to sort a group.")
-    }, sortEligible = similarityEligible, onClose = { showSimilarity = false; similaritySession.closeComparison(); similaritySession.closePreview() },
-        isCurrent = { viewModel.isGalleryPhotoCurrent(it, permissionRevision) }, actions = comparisonActions, session = similaritySession, burstPhotos = scopedBurstPhotos, duplicatePhotos = duplicatePhotos,
-        onRefreshGallery = onRetryGallery, burstUngroup = burstUngroupActions,
-        operationLabel = if (pair == null) "Keep / Trash" else pairDisplayName(pair, aliases))
     if (showAlbums) {
         val alternateAlbums = remember(visibleSources, remaining, scope.includeSubfolders) {
             sourceAlbums(visibleSources, remaining, !scope.includeSubfolders)

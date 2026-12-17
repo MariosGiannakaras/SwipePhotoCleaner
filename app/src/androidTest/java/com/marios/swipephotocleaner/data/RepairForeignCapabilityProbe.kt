@@ -779,8 +779,8 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     uiTap(device, "dateRepairConfirmRefresh", "Refresh (1)")
                 } else {
                     val group = burstGroups(photos).single()
-                    findVisibleListNode(device, "homeList", By.res("pairSort:$id"), "D24 Burst stop").click()
-                    uiTap(device, "sortSimilarPhotos", "Find similar")
+                    openUnifiedCompareScope(device, scope)
+                    startUnifiedCompare(device)
                     uiTap(device, "similarityCategory:BURST", "Burst shots (1)")
                     uiTap(device, "burstUngroupOpen:${group.id}", "Ungroup frames")
                     findVisibleListNode(device, "burstUngroupList", By.res("burstUngroupSelect:${selected.uri}").enabled(true),
@@ -1358,14 +1358,15 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         }
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                findVisibleListNode(device, "homeList", By.res("pairSort:$id"), "D24 Burst UI").click()
+                openUnifiedCompareScope(device, setOf(SortScope.folderKey(selected.volume, selected.path)))
+                startUnifiedCompare(device)
                 fun revealBurstAction(tag: String) {
                     // The exact action is in a bounded LazyColumn; the chip count
                     // alone does not establish that its card action is visible.
                     findVisibleListNode(device, "similarityResultsList", By.res(tag), tag)
                 }
                 fun openReview(capture: Boolean = false) {
-                    uiTap(device, "sortSimilarPhotos", "Find similar")
+                    startUnifiedCompare(device)
                     uiTap(device, "similarityCategory:BURST", "Burst shots (1)")
                     revealBurstAction("burstUngroupOpen:${group.id}")
                     uiTap(device, "burstUngroupOpen:${group.id}", "Ungroup frames")
@@ -1468,7 +1469,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 // catalog. The selected frame is no longer a burst filename;
                 // the one remaining ordinal must not form a phantom group.
                 uiTap(device, "burstUngroupDone", "Done")
-                uiTap(device, "sortSimilarPhotos", "Find similar")
+                startUnifiedCompare(device)
                 uiTap(device, "similarityCategory:BURST", "Burst shots (0)")
                 requireNotNull(device.wait(Until.findObject(By.text(
                     "No recognized burst sequences found.")), 30_000))

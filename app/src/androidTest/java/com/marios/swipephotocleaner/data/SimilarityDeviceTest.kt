@@ -438,7 +438,7 @@ class SimilarityDeviceTest {
                 tap("sortBurstOpen", "Review individually")
                 requireNotNull(device.wait(Until.findObject(By.textStartsWith("Burst shots · 3 remaining")), 30_000))
                 assertFalse(device.hasObject(By.res("sortBurstOpen")))
-                tap("sortSimilarPhotos", "Clear group")
+                tap("sortClearGroup", "Clear group")
                 node("Burst · 3 photos")
                 val bounds = readyBounds(representative.uri)
                 assertTrue(device.swipe(bounds.left + bounds.width() / 4, bounds.centerY(),
@@ -459,22 +459,25 @@ class SimilarityDeviceTest {
                 awaitNativeAction(device, "sortPending", "Pending folders (0)", enabled = true, stableForMs = 300)
                 assertEquals(before, dao.allPending().toSet())
                 assertTrue(dao.activeDecisionBatch(batch).isEmpty())
-                tap("sortSimilarPhotos", "Find similar")
+                assertFalse(device.hasObject(By.text("Find similar")))
+                requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 30_000)).click()
+                openUnifiedCompareScope(device, sourceKeys)
+                startUnifiedCompare(device)
                 tap("similarityCategory:BURST", "Burst shots (1)")
                 node("Recognized burst sequences in accessible, included sources · no image analysis.")
                 node("Sort frames")
                 capture("similarity-burst-results")
                 tap("similaritySort:${burst.id}", "Sort frames")
+                requireNotNull(device.wait(Until.findObject(By.res("compareSortMode:${first.id}").enabled(true)), 30_000)).click()
                 requireNotNull(device.wait(Until.findObject(By.textStartsWith("Burst shots · 3 remaining")), 30_000))
                 assertFalse(device.hasObject(By.res("sortBurstOpen")))
-                tap("sortSimilarPhotos", "Clear group")
+                tap("sortClearGroup", "Clear group")
                 node("Burst · 3 photos")
                 requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 30_000)).click()
-                openPair(second)
-                tap("sortSimilarPhotos", "Find similar")
-                tap("similarityCategory:DUPLICATE_FOLDERS", "Duplicates")
+                requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 30_000))
+                tap("similarityCategory:DUPLICATE_FOLDERS", "Exact duplicates (2)")
                 duplicateInventory("2 groups · 4 copies · 2 extra")
-                awaitNativeAction(device, "similarityCategory:DUPLICATE_FOLDERS", "Duplicates (2)", enabled = true)
+                awaitNativeAction(device, "similarityCategory:DUPLICATE_FOLDERS", "Exact duplicates (2)", enabled = true)
                 val firstCover = duplicatePair.exactSets.first().minByOrNull { it.uri.toString() }!!
                 findVisibleListNode(device, "duplicateFileList", By.res("duplicateFile:${firstCover.uri}"), "One exact file cover")
                 capture("similarity-duplicate-files")
@@ -503,7 +506,7 @@ class SimilarityDeviceTest {
                 for (photo in exactCopies) assertEquals(keptBeforeDisclosure[photo.uri], dao.keptFor(photo.uri.toString()))
                 tap("duplicateByFolder", "By folder")
                 node("2 matching files · 4 copies")
-                awaitNativeAction(device, "similarityCategory:DUPLICATE_FOLDERS", "Duplicates (2)", enabled = true)
+                awaitNativeAction(device, "similarityCategory:DUPLICATE_FOLDERS", "Exact duplicates (2)", enabled = true)
                 capture("similarity-duplicate-folders")
                 val choices = listOf(
                     (true to false) to "Keep first folder",
@@ -603,24 +606,12 @@ class SimilarityDeviceTest {
                 node("Close").click()
                 android.util.Log.i("SPC_SIMILARITY", "exact_file_priority_and_undo_verified")
 
-                // Verify the independent Home entry, not only the Sort sheet.
-                // Select exactly the two fixture albums before inspecting.
-                tap("similarityClose", "Close")
-                assertTrue(device.wait(Until.gone(By.res("similarityResults")), 15_000) == true)
-                requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 15_000)).click()
+                // Reopen the hub and inspect the same scope through the actual picker.
+                device.pressBack()
                 node("SwipePhotoCleaner")
-                findVisibleListNode(device, "homeList", By.res("homeDuplicates"), "Home Duplicates").click()
-                requireNotNull(device.wait(Until.findObject(By.res("galleryDuplicates")), 15_000))
-                requireNotNull(device.wait(Until.findObject(By.res("galleryCompareAlbums")), 15_000)).click()
-                node("Source albums")
-                capture("gallery-duplicates-source-albums")
-                val field = requireNotNull(device.wait(Until.findObject(By.res("sourceAlbumSearch")), 15_000))
-                field.text = source.path.trimEnd('/').substringBeforeLast('/')
-                findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbumNone"), "Clear album selection").click()
-                for (key in sourceKeys.sorted()) {
-                    findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbum:$key"), "Fixture duplicate album").click()
-                }
-                tap("applySourceAlbums", "Apply")
+                openUnifiedCompareScope(device, sourceKeys, afterPickerOpened = { capture("gallery-duplicates-source-albums") })
+                startUnifiedCompare(device)
+                tap("similarityCategory:DUPLICATE_FOLDERS", "Exact duplicates (2)")
                 node("2 albums")
                 duplicateInventory("2 groups · 4 copies · 2 extra")
                 assertFalse(device.hasObject(By.res("galleryCompareGrid")))
@@ -631,7 +622,7 @@ class SimilarityDeviceTest {
                 requireNotNull(device.wait(Until.findObject(By.res("galleryPhotoPreview")), 15_000))
                 node(firstCover.name)
                 device.pressBack()
-                requireNotNull(device.wait(Until.findObject(By.res("galleryDuplicates")), 15_000))
+                requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 15_000))
                 duplicateInventory("2 groups · 4 copies · 2 extra")
                 assertEquals(beforePriority, dao.allPending().toSet())
                 assertNull(dao.activeEventFor(unique.toString()))
@@ -645,9 +636,9 @@ class SimilarityDeviceTest {
                 var previousResult: DuplicateFolderScan? = null
                 var previousRevision = -1L
                 scenario.onActivity { activity ->
-                    val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].duplicateSession
-                    previousInput = requireNotNull(session.duplicates.input)
-                    previousResult = requireNotNull(session.duplicates.result)
+                    val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession
+                    previousInput = requireNotNull(session.combined.input)
+                    previousResult = requireNotNull(session.combined.result?.exactScan)
                     previousRevision = session.scopeRevision
                 }
                 val recent = SortScope(range = com.marios.swipephotocleaner.core.SortRange.WEEK)
@@ -657,14 +648,18 @@ class SimilarityDeviceTest {
                 })
                 tap("galleryCompareDates", "All time")
                 node("Last 7 days").click()
+                scenario.onActivity { activity ->
+                    assertNull(ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession.combined.result)
+                }
+                startUnifiedCompare(device)
                 withTimeout(30_000) {
                     var refreshed = false
                     while (!refreshed) {
                         scenario.onActivity { activity ->
-                            val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].duplicateSession
+                            val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession
                             if (session.scopeRevision > previousRevision &&
-                                session.duplicates.result != null && session.duplicates.result !== previousResult) {
-                                assertEquals(previousInput, session.duplicates.input)
+                                session.combined.result?.exactScan != null && session.combined.result?.exactScan !== previousResult) {
+                                assertEquals(previousInput, session.combined.input)
                                 refreshed = true
                             }
                         }
@@ -722,8 +717,8 @@ class SimilarityDeviceTest {
                             scenario.onActivity { activity ->
                                 val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
                                 val snapshot = vm.gallerySnapshot.value
-                                val scan = vm.duplicateSession.duplicates
-                                val completed = scan.result
+                                val scan = vm.compareSession.combined
+                                val completed = scan.result?.exactScan
                                 if (snapshot.permissionRevision > 0 && !snapshot.failed &&
                                     current.all { vm.isGalleryPhotoCurrent(it, snapshot.permissionRevision) } &&
                                     scan.input?.photos == current && completed != null &&
@@ -745,13 +740,30 @@ class SimilarityDeviceTest {
                     }
                     requireNotNull(settled)
                 }
+                var previousScan = settledScan(baseScope)
                 suspend fun menuScan(expectedUris: Set<Uri>, command: String, label: String,
                     captureMenu: Boolean = false): Pair<DuplicateFolderScan, DuplicateFolderScan> {
-                    val before = settledScan(expectedUris)
-                    tap("duplicateRescan", "Rescan")
+                    // A provider change can retire the result before the next
+                    // explicit scan. The shared menu is also available on idle.
+                    val before = previousScan
+                    withTimeout(30_000L) {
+                        var stable = false
+                        while (!stable) {
+                            scenario.onActivity { activity ->
+                                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                                val snapshot = vm.gallerySnapshot.value
+                                val current = snapshot.photos.filter { SortScope.folderKey(it.volume, it.path) in sourceKeys }
+                                stable = snapshot.permissionRevision > 0 && !snapshot.failed &&
+                                    current.map { it.uri }.toSet() == expectedUris &&
+                                    current.all { vm.isGalleryPhotoCurrent(it, snapshot.permissionRevision) }
+                            }
+                            if (!stable) delay(100)
+                        }
+                    }
+                    tap("comparisonRescan", "Rescan")
                     fun menuAction(action: String, text: String) = awaitNativeAction(device,
-                        "duplicateRescan:$action", text, enabled = true, timeoutMs = 30_000L,
-                        stableForMs = 300L, minTargetDp = 48, popupScopeTag = "duplicateRescan:menu")
+                        "comparisonRescan:$action", text, enabled = true, timeoutMs = 30_000L,
+                        stableForMs = 300L, minTargetDp = 48, popupScopeTag = "comparisonRescan:menu")
                     if (captureMenu) {
                         menuAction("reuse", "Rescan")
                         menuAction("fresh", "Full rescan")
@@ -761,6 +773,7 @@ class SimilarityDeviceTest {
                     val (x, y) = menuAction(command, label)
                     assertTrue(device.click(x, y))
                     val after = settledScan(expectedUris, before)
+                    previousScan = after
                     return before.second to after.second
                 }
                 val different = original.copyOf().also { bytes ->
@@ -782,7 +795,7 @@ class SimilarityDeviceTest {
                     duplicateInventory("3 groups · 6 copies · 3 extra")
                     scenario.onActivity { activity ->
                         val result = requireNotNull(ViewModelProvider(activity)[OrganizerViewModel::class.java]
-                            .duplicateSession.duplicates.result)
+                            .compareSession.combined.result?.exactScan)
                         val sets = exactDuplicateSets(result.groups)
                         assertTrue(sets.any { it.copies.map { photo -> photo.uri }.toSet() == setOf(exactUri, distinctUri) })
                         assertFalse(sets.any { it.copies.any { photo -> photo.uri == exactUri } &&
@@ -1291,8 +1304,8 @@ class SimilarityDeviceTest {
                 scenario.onActivity { activity ->
                     val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
                     owner = vm
-                    vm.duplicateSession.duplicateByFile = false
-                    vm.duplicateSession.duplicateAnchor = DuplicateAlbum("external_primary", "Pictures/Anchor/")
+                    vm.compareSession.duplicateByFile = false
+                    vm.compareSession.duplicateAnchor = DuplicateAlbum("external_primary", "Pictures/Anchor/")
                     scan.start(requireNotNull(vm.compareSession.scope), key, 0) { update ->
                         starts++
                         update(1)
@@ -1308,7 +1321,7 @@ class SimilarityDeviceTest {
                 scenario.onActivity { activity ->
                     val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
                     assertSame(owner, vm)
-                    val duplicateOwner = vm.duplicateSession
+                    val duplicateOwner = vm.compareSession
                     val anchor = DuplicateAlbum("external_primary", "Pictures/Anchor/")
                     val otherVolume = DuplicateAlbum("external_other", anchor.path)
                     val albums = listOf(anchor, otherVolume) +
@@ -1316,7 +1329,7 @@ class SimilarityDeviceTest {
                     assertFalse(duplicateOwner.duplicateByFile)
                     assertEquals(anchor, duplicateOwner.duplicateAnchor)
                     assertEquals(anchor, duplicateOwner.duplicateAnchorFor(albums))
-                    duplicateOwner.duplicates.reset()
+                    duplicateOwner.combined.reset()
                     duplicateOwner.reconcileDuplicateAnchor(null)
                     assertEquals(anchor, duplicateOwner.duplicateAnchor)
                     val smaller = albums.dropLast(1)
@@ -1426,7 +1439,7 @@ class SimilarityDeviceTest {
                     } finally { stoppedFirst.complete(Unit) }
                 }
                 token = first.attemptGeneration
-                second.start(requireNotNull(vm.duplicateSession.scope), key, 0) { update ->
+                second.start(requireNotNull(vm.compareSession.scope), key, 0) { update ->
                     update(2); readySecond.complete(Unit)
                     finishSecond.await(); "other finished"
                 }
@@ -1479,83 +1492,40 @@ class SimilarityDeviceTest {
         }
     }
 
-    /** Independent pair visits preserve exact running owners, while changing
-     * the same scope or removing/editing a pair retires only that owner. */
+    /** Pair visits preserve frozen group ownership, not a second scan.
+     * Editing a pair or its saved scope retires only that group's state. */
     private suspend fun verifyIndependentSortOwners(scenario: ActivityScenario<MainActivity>, key: ScanInput) {
         val firstPair = FolderPair(id = 101L, leftPath = "Pictures/A/", rightPath = "Pictures/B/")
         val secondPair = FolderPair(id = 102L, leftPath = "Pictures/C/", rightPath = "Pictures/D/")
-        val firstReady = CompletableDeferred<Unit>()
-        val secondReady = CompletableDeferred<Unit>()
-        val firstStopped = CompletableDeferred<Unit>()
-        val secondStopped = CompletableDeferred<Unit>()
-        val secondFinish = CompletableDeferred<Unit>()
-        var route: SortSimilarityRoute? = null
-        try {
-            scenario.onActivity { activity ->
-                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
-                val owner = SortSimilarityRoute(requireNotNull(vm.compareSession.scope))
-                route = owner
-                val first = owner.stateFor("pair:101", "scope-a", firstPair)
-                val second = owner.stateFor("pair:102", "scope-b", secondPair)
-                assertNotSame(first, second)
-                assertSame(first, owner.stateFor("pair:101", "scope-a", firstPair))
-                val jobs = requireNotNull(first.session.scope)
-                first.session.matches.start(jobs, key, SimilarityProgress("first", 0, 1)) {
-                    try {
-                        firstReady.complete(Unit)
-                        CompletableDeferred<Unit>().await()
-                        error("Cancelled scan unexpectedly returned")
-                    } finally { firstStopped.complete(Unit) }
-                }
-                second.session.matches.start(jobs, key, SimilarityProgress("second", 0, 1)) {
-                    try {
-                        secondReady.complete(Unit)
-                        secondFinish.await()
-                        SimilarityResult(emptyList(), 0, false, false)
-                    } finally { secondStopped.complete(Unit) }
-                }
-            }
-            withTimeout(10_000) { firstReady.await(); secondReady.await() }
-            scenario.onActivity {
-                val owner = requireNotNull(route)
-                val first = owner.stateFor("pair:101", "scope-a", firstPair)
-                val second = owner.stateFor("pair:102", "scope-b", secondPair)
-                assertEquals(key, first.session.matches.input)
-                assertEquals(key, second.session.matches.input)
-                owner.reconcilePairs(listOf(secondPair, firstPair))
-                assertSame(second, owner.stateFor("pair:102", "scope-b", secondPair))
-                val replacement = owner.stateFor("pair:101", "scope-a-changed", firstPair)
-                assertNotSame(first, replacement)
-                assertNull(first.session.matches.input)
-                assertEquals(key, second.session.matches.input)
-                owner.reconcilePairs(listOf(secondPair))
-                assertSame(second, owner.stateFor("pair:102", "scope-b", secondPair))
-            }
-            withTimeout(10_000) { firstStopped.await() }
-            assertFalse(secondStopped.isCompleted)
-            secondFinish.complete(Unit)
-            withTimeout(10_000) {
-                var ready = false
-                while (!ready) {
-                    scenario.onActivity {
-                        val owner = requireNotNull(route)
-                        ready = owner.stateFor("pair:102", "scope-b", secondPair).session.matches.result != null
-                    }
-                    if (!ready) delay(50)
-                }
-            }
-            scenario.onActivity {
-                val owner = requireNotNull(route)
-                val previous = owner.stateFor("pair:102", "scope-b", secondPair)
-                val edited = secondPair.copy(rightPath = "Pictures/E/")
-                owner.reconcilePairs(listOf(edited))
-                assertNull(previous.session.matches.result)
-                assertNotSame(previous, owner.stateFor("pair:102", "scope-b", edited))
-                owner.clear()
-            }
-        } finally {
-            secondFinish.complete(Unit)
-            scenario.onActivity { route?.clear() }
+        val photos = (1L..2L).map { id -> GalleryPhoto(id,
+            Uri.parse("content://media/external_primary/images/media/$id"), "external_primary",
+            "Pictures/Test/", "$id.jpg", id, id, 100L) }
+        val group = SimilarityGroup(SimilarityKind.VISUAL, photos)
+        scenario.onActivity {
+            val owner = SortSimilarityRoute()
+            val first = owner.stateFor("pair:101", "scope-a", firstPair)
+            val second = owner.stateFor("pair:102", "scope-b", secondPair)
+            first.activeGroup = group
+            second.activeGroup = group
+            second.comparison = photos.first() to photos
+            assertNotSame(first, second)
+            assertSame(first, owner.stateFor("pair:101", "scope-a", firstPair))
+            owner.reconcilePairs(listOf(secondPair, firstPair))
+            assertSame(second, owner.stateFor("pair:102", "scope-b", secondPair))
+            val replacement = owner.stateFor("pair:101", "scope-a-changed", firstPair)
+            assertNotSame(first, replacement)
+            assertNull(first.activeGroup)
+            assertEquals(group, second.activeGroup)
+            owner.invalidateUnavailable { it == photos.last() }
+            assertNull(second.comparison)
+            assertEquals(group, second.activeGroup) // no silent widening
+            owner.reconcilePairs(listOf(secondPair))
+            assertSame(second, owner.stateFor("pair:102", "scope-b", secondPair))
+            val edited = secondPair.copy(rightPath = "Pictures/E/")
+            owner.reconcilePairs(listOf(edited))
+            assertNull(second.activeGroup)
+            assertNotSame(second, owner.stateFor("pair:102", "scope-b", edited))
+            owner.clear()
         }
     }
 
@@ -2720,18 +2690,21 @@ class SimilarityDeviceTest {
             }
         }
         fun openSimilarityResults() {
-            similarityAction("sortSimilarPhotos", "Find similar")
+            if (device.hasObject(By.desc("Close sorting"))) {
+                requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 15_000)).click()
+            }
+            if (!device.hasObject(By.res("galleryCompare"))) {
+                openUnifiedCompareScope(device, setOf(SortScope.folderKey(MediaStore.VOLUME_EXTERNAL_PRIMARY, directory)))
+            }
+            startUnifiedCompare(device)
             try {
-                // Wait for the actual settled result independently of the
-                // expected counts, then assert every category's exact label.
-                node("Possible matches only. Compare before sorting.")
-                requireNotNull(device.wait(Until.findObject(By.res("similarityCategory:EXACT")), 30_000))
                 for (category in listOf(SimilarityKind.EXACT, SimilarityKind.VISUAL, SimilarityKind.SIMILAR)) {
                     val count = result.groups.count { it.kind == category }
-                    similarityAction("similarityCategory:${category.name}", "${category.label} ($count)", click = false)
+                    val tag = if (category == SimilarityKind.EXACT) "DUPLICATE_FOLDERS" else category.name
+                    val label = if (category == SimilarityKind.EXACT) "Exact duplicates" else category.label
+                    similarityAction("similarityCategory:$tag", "$label ($count)", click = category == SimilarityKind.EXACT)
                 }
                 similarityAction("similarityCategory:BURST", "Burst shots (0)", click = false)
-                similarityAction("similarityCategory:DUPLICATE_FOLDERS", "Duplicates", click = false)
             } catch (failure: Throwable) {
                 runCatching { capture("similarity-results-transition-diagnostic") }
                 throw failure
@@ -2739,8 +2712,8 @@ class SimilarityDeviceTest {
             phase("sort_similarity_results_verified")
         }
         fun clearSortingGroup() {
-            similarityAction("sortSimilarPhotos", "Clear group")
-            similarityAction("sortSimilarPhotos", "Find similar", click = false)
+            similarityAction("sortClearGroup", "Clear group")
+            assertFalse(device.hasObject(By.text("Find similar")))
             try {
                 assertFalse("Clear group must return to ordinary Sort", device.hasObject(By.res("sortCompare")))
             } catch (failure: Throwable) {
@@ -2756,9 +2729,8 @@ class SimilarityDeviceTest {
                 // disk and indexed summaries must occupy distinct columns.
                 verifyCompactStorageGeometry()
                 capture("home-storage")
-                findVisibleListNode(device, "homeList", By.res("pairSort:$pairId"), "Similarity validation pair").click()
                 openSimilarityResults()
-                try { assertThemedPhotoStatusBar(scenario, "Find similar photos") }
+                try { assertThemedPhotoStatusBar(scenario, "Compare") }
                 finally { capture("similarity-results") }
                 val normalMode = SortScope(setOf(SortScope.folderKey(
                     MediaStore.VOLUME_EXTERNAL_PRIMARY, directory))).cursorKey("pair:$pairId")
@@ -2969,7 +2941,7 @@ class SimilarityDeviceTest {
                 // Compare from the result before a sorting decision, then return
                 // to the same retained scan result without starting a cursor.
                 val exactGroup = result.groups.single { it.kind == SimilarityKind.EXACT }
-                findVisibleListNode(device, "similarityResultsList",
+                findVisibleListNode(device, "duplicateFileList",
                     By.res("similarityCompare:${exactGroup.id}"), "Exact result Compare A/B").click()
                 node("A · first photo")
                 val resultA = shownPhoto(listOf(a, b), "A · first photo")
@@ -3021,14 +2993,14 @@ class SimilarityDeviceTest {
                 // The exact result is still inspectable, but only one photo
                 // is eligible for Sort. No source change or rescan occurred.
                 clickNavigateBack(device)
-                node("Possible matches only. Compare before sorting.")
-                findVisibleListNode(device, "similarityResultsList",
+                requireNotNull(device.wait(Until.findObject(By.res("duplicateFileList")), 30_000))
+                findVisibleListNode(device, "duplicateFileList",
                     By.text("1 eligible to sort · at least 2 required"), "Retained group eligibility")
-                findVisibleListNode(device, "similarityResultsList",
+                findVisibleListNode(device, "duplicateFileList",
                     By.res("similaritySort:${exactGroup.id}"), "Disabled retained Sort group")
                 awaitNativeAction(device, "similaritySort:${exactGroup.id}", "Sort group", enabled = false)
                 assertEquals("trash", dao.pendingFor(resultA.toString())?.target)
-                findVisibleListNode(device, "similarityResultsList",
+                findVisibleListNode(device, "duplicateFileList",
                     By.res("similarityCompare:${exactGroup.id}"), "Compare retained exact result").click()
                 node("A · first photo")
                 assertEquals(resultA, shownPhoto(listOf(a, b), "A · first photo"))
@@ -3039,14 +3011,15 @@ class SimilarityDeviceTest {
                 node("Cancel").click()
                 assertNull(dao.pendingFor(resultA.toString()))
                 clickNavigateBack(device)
-                node("Possible matches only. Compare before sorting.")
+                requireNotNull(device.wait(Until.findObject(By.res("duplicateFileList")), 30_000))
                 assertEquals(beforeExact, dao.progressFor(exactMode))
-                findVisibleListNode(device, "similarityResultsList",
+                findVisibleListNode(device, "duplicateFileList",
                     By.text("2 eligible to sort"), "Restored group eligibility")
-                findVisibleListNode(device, "similarityResultsList",
+                findVisibleListNode(device, "duplicateFileList",
                     By.res("similaritySort:${exactGroup.id}"), "Enabled restored Sort group")
                 val exactSort = awaitNativeAction(device, "similaritySort:${exactGroup.id}", "Sort group", enabled = true)
                 assertTrue(device.click(exactSort.first, exactSort.second))
+                requireNotNull(device.wait(Until.findObject(By.res("compareSortMode:$pairId").enabled(true)), 30_000)).click()
                 requireNotNull(device.wait(Until.findObject(By.textStartsWith("Exact files · 2 remaining")), 30_000))
                 enterCompare()
                 val first = shownPhoto(listOf(a, b), "A · current")
@@ -3114,6 +3087,7 @@ class SimilarityDeviceTest {
                     it.photos.map { p -> p.uri }.containsAll(visualUris) }
                 try {
                     findVisibleListNode(device, "similarityResultsList", By.res("similaritySort:${visualGroup.id}"), "Sort visual group").click()
+                    requireNotNull(device.wait(Until.findObject(By.res("compareSortMode:$pairId").enabled(true)), 30_000)).click()
                     requireNotNull(device.wait(Until.findObject(By.textStartsWith("Visual duplicates · 3 remaining")), 30_000))
                 } catch (failure: Throwable) {
                     runCatching { capture("similarity-results-transition-diagnostic") }
@@ -3219,11 +3193,15 @@ class SimilarityDeviceTest {
         val referenceLabel = "B · reference 1/${visualGroup.photos.size - 1}"
         val aPhoto = inputs.single { it.uri == a }
         requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 8_000)).click()
+        requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 15_000))
+        device.pressBack()
         node("SwipePhotoCleaner")
         phase("whole_gallery_scan_start")
         findVisibleListNode(device, "homeList", By.res("homeCompare"), "Home Compare photos").click()
         requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 15_000))
         selectComparisonAlbum(device, aPhoto)
+        startUnifiedCompare(device)
+        requireNotNull(device.wait(Until.findObject(By.res("similarityCategory:VISUAL").enabled(true)), 30_000)).click()
         val pendingA = PendingDecision(a.toString(), null, "trash", aPhoto.path,
             aPhoto.volume, aPhoto.name, aPhoto.captureMs, aPhoto.modifiedMs, sourceSize = aPhoto.size, sourceGeneration = aPhoto.generation,
                 sourceVersion = aPhoto.databaseVersion, sourceAddedGeneration = aPhoto.addedGeneration)
@@ -3247,7 +3225,7 @@ class SimilarityDeviceTest {
             findVisibleListNode(device, "similarityResultsList", By.res(groupTag), "Scoped visual group")
             assertFalse(device.hasObject(By.res("similarityCompare:${exactGroup.id}")))
             assertFalse(device.hasObject(By.res("galleryCompareGrid")))
-            assertFalse(device.hasObject(By.text("Sort group")))
+            awaitNativeAction(device, "similaritySort:${visualGroup.id}", "Sort group", enabled = false)
             // Opening a real grouped thumbnail is read-only.
             findVisibleListNode(device, "similarityResultsList",
                 By.res("similarityPreview:${visualGroup.id}:$a"), "Related photo preview").click()

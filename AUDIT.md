@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## Next combined cycle — retired Swipe search owner and route migration (2026-12-17)
+
+Single combined retained analysis; removed obsolete separate match/duplicate owners and their launch effects, old Sort-bound Burst dispatch and bottom sheet. Frozen Sort groups retain exact scope and A/B, no implicit widening on unavailable member. Native route definitions migrated to Home Compare, explicit scan, common rescan and explicit sorting-mode chooser. Source only; compile/runtime/visual NOT_RUN, verify complete native expectations and captures before CI. No release.
+
 ## Next combined cycle — exact set photo handoff (2026-12-17)
 
 Exact by-file cards offer photo-only A/B and explicit Sort group on the current full verified exact set; no videos routed into photo renderer. Pending rescan request is transient and grant-scoped; no process-restored scan request. Source only, NOT_RUN. Legacy Swipe scan and native fixture migration remain open.

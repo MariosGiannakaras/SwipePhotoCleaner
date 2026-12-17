@@ -54,6 +54,7 @@ internal fun GalleryCompareScreen(
     originalAccess: Boolean,
     accessNotice: String? = null,
     onRequestOperationNotifications: () -> Unit = {},
+    onOriginalAccess: () -> Unit = {},
     repairBusy: Boolean = false,
     physicalRepairBlocked: Boolean = false,
     canRename: (GalleryPhoto) -> Boolean = { false },
@@ -253,13 +254,8 @@ internal fun GalleryCompareScreen(
                     onClick = { scan.cancel(key, generation) }, modifier = Modifier.testTag("similarityCancelScan"))
                 Text("Only the chosen accessible files are checked. No files are changed.", style = MaterialTheme.typography.bodySmall)
             } else if (current != null) {
-                SimilaritySheet(current.snapshot.photos, onClose = onClose, isCurrent = isCurrent,
-                    wholeGallery = range == SortRange.ALL && folders.isEmpty() && !noAlbumsSelected,
-                    actions = actions, session = session, burstPhotos = current.snapshot.photos,
-                    duplicatePhotos = current.snapshot.media,
-                    standalone = SimilarityKind.DUPLICATE_FOLDERS,
-                    combinedResult = current, onCombinedRescan = ::rescan, onRefreshGallery = onRetry,
-                    burstUngroup = burstActions, onGroup = onSortGroup, sortEligible = sortEligible)
+                SimilaritySheet(current, session, ::rescan, onOriginalAccess, isCurrent,
+                    actions = actions, burstUngroup = burstActions, onGroup = onSortGroup, sortEligible = sortEligible)
             } else {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
@@ -270,6 +266,14 @@ internal fun GalleryCompareScreen(
                             style = MaterialTheme.typography.bodySmall)
                         Button(enabled = foreground && scoped.size >= 2, onClick = { start(ScanCacheMode.REUSE) },
                             modifier = Modifier.testTag("galleryCompareStart")) { Text("Scan for matches") }
+                        if (foreground && scoped.size >= 2) ScanOptionsMenu("comparisonRescan", onSelect = ::rescan)
+                        if (!originalAccess && photoAccess != MediaAccess.DENIED) {
+                            Text("Original access may be required to check all copies. No location is collected.",
+                                style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = onOriginalAccess, modifier = Modifier.testTag("duplicateOriginalAccess")) {
+                                Text("Allow original access")
+                            }
+                        }
                     }
                 }
             }

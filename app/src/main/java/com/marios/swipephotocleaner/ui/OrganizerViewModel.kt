@@ -129,9 +129,8 @@ internal fun mergeGallerySnapshot(
 
 class OrganizerViewModel(application: Application) : AndroidViewModel(application) {
     internal val compareSession = SimilaritySession(viewModelScope)
-    internal val duplicateSession = SimilaritySession(viewModelScope)
     internal val dateRepairSession = DateRepairSession(application, viewModelScope)
-    internal val sortSimilarityRoute = SortSimilarityRoute(viewModelScope)
+    internal val sortSimilarityRoute = SortSimilarityRoute()
     internal val configTransfer = ConfigTransferSession(application, viewModelScope)
     private var appearanceState by mutableStateOf(AppearancePreferences.read(application))
     val appearance: Appearance get() = appearanceState
@@ -471,7 +470,6 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     return readable && !readySnapshot.contains(photo)
                 }
                 compareSession.invalidateUnavailable(::missing)
-                duplicateSession.invalidateUnavailable(::missing)
                 sortSimilarityRoute.invalidateUnavailable(::missing)
                 dateRepairSession.invalidateUnavailable(::missing)
                 _gallerySnapshot.value = readySnapshot
