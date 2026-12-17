@@ -583,6 +583,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     // A Review handoff is not a new Sort visit. A delayed cursor/decision
     // completion from a previous visit must not affect a newer Home entry.
     var sortVisitId by rememberSaveable { mutableLongStateOf(0L) }
+    var sortReturnRoute by rememberSaveable { mutableStateOf("home") }
     var preserveSortTerminalKey by rememberSaveable { mutableStateOf<String?>(null) }
     // A native result belongs to this Activity and this route visit only.
     val repairRegistry = LocalActivityResultRegistryOwner.current?.activityResultRegistry
@@ -802,6 +803,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
         navigateTo(when (route) {
             "preview" -> "review"
             "review" -> reviewReturnRoute
+            "sort" -> sortReturnRoute
             else -> "home"
         })
     }
@@ -873,6 +875,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onSort = {
                                     pairId = it ?: -1
                                     sortVisitId++
+                                    sortReturnRoute = "home"
                                     preserveSortTerminalKey = null
                                     // Home's debounce may be detached before new media is
                                     // published. Refresh on entry through the existing fence.
@@ -915,6 +918,29 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                             "compare" -> compareStateHolder.SaveableStateProvider(COMPARE_STATE_KEY) {
                                 val failed = (access != MediaAccess.DENIED && snapshot.photoFailed) ||
                                     (videoAccess != MediaAccess.DENIED && snapshot.videoFailed) || !anyMediaAccess
+                                val rules = exclusions.asFolderRules()
+                                val processed = decisionState?.processedEvents.orEmpty().groupBy { it.photoUri }
+                                val reviewed = localReviewState.orEmpty().associateBy { it.photoUri }
+                                val queued = pending.mapTo(HashSet()) { it.photoUri }
+                                val keptUris = kept.mapTo(HashSet()) { it.photoUri }
+                                val sortModes = listOf<FolderPair?>(null) + pairs
+                                fun groupEligible(photo: com.marios.swipephotocleaner.data.GalleryPhoto, mode: FolderPair?): Boolean {
+                                    val base = mode?.let { "pair:${it.id}" } ?: "keep-trash"
+                                    val scope = vm.sortScope(base) ?: return false
+                                    val uri = photo.uri.toString()
+                                    return photo.kind == MediaKind.PHOTO && vm.isGalleryPhotoCurrent(photo, permissionRefresh) &&
+                                        scope.mediaType.includes(photo.kind) && scope.containsFolder(photo.volume, photo.path) &&
+                                        scope.matchesTime(photo.captureMs, photo.modifiedMs, java.time.Instant.now(), java.time.ZoneId.systemDefault(), photo.addedMs) &&
+                                        (if (mode == null) !com.marios.swipephotocleaner.core.FolderRules.isExcluded(photo.path, rules)
+                                         else com.marios.swipephotocleaner.core.FolderRules.isVisibleSource(photo.path, mode.leftPath, mode.rightPath,
+                                             mode.showLeftSource, mode.showRightSource, rules)) &&
+                                        uri !in queued && reviewed[uri]?.let { it.action != "keep" || mode == null } != true &&
+                                        processed[uri].orEmpty().none { it.state == "processed" && it.modeKey?.let(::baseSortMode) == base }
+                                }
+                                var sortGroup by remember { mutableStateOf<com.marios.swipephotocleaner.data.SimilarityGroup?>(null) }
+                                val eligibleToSort = remember(photos, pending, localReviewState, decisionState, pairs, rules, vm.scopeRevision.collectAsState().value) {
+                                    photos.filterTo(HashSet()) { photo -> sortModes.any { groupEligible(photo, it) } }
+                                }
                                 GalleryCompareScreen(
                                     aliases = aliases,
                                     photos = photos,
@@ -928,6 +954,35 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     photoAccess = access, videoAccess = videoAccess,
                                     originalAccess = granted(Manifest.permission.ACCESS_MEDIA_LOCATION),
                                     onRequestOperationNotifications = ::requestOperationNotifications,
+                                    repairBusy = vm.repairUiBusy,
+                                    physicalRepairBlocked = repairRecoveryPending != false || reviewBusy || approvedUris.isNotEmpty() || preparingConsent.isNotEmpty(),
+                                    canRename = { photo ->
+                                        val uri = photo.uri.toString()
+                                        uri !in queued && uri !in keptUris && uri !in reviewed && uri !in processed &&
+                                            vm.isGalleryPhotoCurrent(photo, permissionRefresh)
+                                    },
+                                    previewBurst = if (repairRegistry != null && repairUiCapability(context)) {
+                                        { selected -> vm.previewBurstUngroup(selected, permissionRefresh) }
+                                    } else null,
+                                    applyBurst = if (repairRegistry != null && repairUiCapability(context)) {
+                                        { review, expected, scopeRevision ->
+                                            if (compareSession.combined.result === expected && compareSession.scopeRevision == scopeRevision &&
+                                                review.photos.all { vm.isGalleryPhotoCurrent(it, permissionRefresh) }) {
+                                                repairVisitFence.observeReadAccess(currentRepairReadAccess())
+                                                val visit = repairVisitFence.capture()
+                                                vm.ungroupSelectedBurst(review, permissionRefresh, consentScope,
+                                                    stillOnRoute = {
+                                                        repairVisitCurrent("compare", visit) &&
+                                                            compareSession.scopeRevision == scopeRevision &&
+                                                            lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
+                                                            approvedUris.isEmpty() && preparingConsent.isEmpty()
+                                                    },
+                                                    requestConsent = { intent -> awaitRepairActivityConsent(repairRegistry, lifecycle.lifecycle, intent) })
+                                            }
+                                        }
+                                    } else null,
+                                    sortEligible = eligibleToSort,
+                                    onSortGroup = { group -> sortGroup = group },
                                     accessNotice = if (access != MediaAccess.FULL || videoAccess != MediaAccess.FULL)
                                         "Only accessible photos and videos are checked." else null,
                                     actions = ComparisonActions(
@@ -945,6 +1000,47 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                         }
                                     )
                                 )
+                                sortGroup?.let { group ->
+                                    val current = compareSession.combined.result
+                                    val valid = current != null && group in
+                                        (current.visual.groups + current.similar.groups + current.burst.groups)
+                                    if (valid && !reviewBusy && galleryCurrent && group.photos.all { vm.isGalleryPhotoCurrent(it, permissionRefresh) }) {
+                                        AlertDialog(onDismissRequest = { sortGroup = null },
+                                            title = { Text("Sort group") },
+                                            text = {
+                                                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                                                    Text("Choose a sorting mode. Only eligible frames in its existing source and date filters will be included. No decisions are made.")
+                                                    sortModes.forEach { mode ->
+                                                        val eligible = group.photos.filter { groupEligible(it, mode) }
+                                                        TextButton(enabled = eligible.size >= 2, onClick = {
+                                                            val base = mode?.let { "pair:${it.id}" } ?: "keep-trash"
+                                                            val scope = vm.sortScope(base)
+                                                            val chosen = group.photos.filter { groupEligible(it, mode) }
+                                                            if (scope != null && chosen == eligible && chosen.size >= 2 &&
+                                                                compareSession.combined.result === current && base !in vm.scopeSavingModes.value) {
+                                                                val state = sortSimilarityRoute.stateFor(base, scope.cursorKey(base), mode)
+                                                                state.closeComparison()
+                                                                state.activeGroup = group.copy(photos = chosen)
+                                                                pairId = mode?.id ?: -1L
+                                                                sortVisitId++
+                                                                sortReturnRoute = "compare"
+                                                                preserveSortTerminalKey = null
+                                                                sortGroup = null
+                                                                navigateTo("sort")
+                                                            }
+                                                        }, modifier = Modifier.fillMaxWidth().testTag("compareSortMode:${mode?.id ?: -1L}")) {
+                                                            Text((mode?.let { pairDisplayName(it, aliases) } ?: "Keep / Trash") +
+                                                                " · ${eligible.size}/${group.photos.size} eligible")
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            confirmButton = { TextButton(onClick = { sortGroup = null }) { Text("Cancel") } })
+                                    } else LaunchedEffect(group) { sortGroup = null }
+                                }
+                                if (!vm.repairUiBusy) vm.burstUngroupOutcome?.let { outcome ->
+                                    BurstUngroupResultDialog(outcome, onClose = vm::dismissBurstUngroupOutcome)
+                                }
                             }
                             "dateRepair" -> {
                                 val failed = (access != MediaAccess.DENIED && snapshot.photoFailed) ||
@@ -1238,7 +1334,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                 // Temporary repair status occupies the existing feedback region
                 // only while ordinary Sort controls are disabled by a repair.
                 // Never shrink the normal swipe viewport or add a new route.
-                vm.repairProgress?.takeIf { it.kind == RepairBatchKind.BURST && route == "sort" }?.let { progress ->
+                vm.repairProgress?.takeIf { it.kind == RepairBatchKind.BURST && route in setOf("sort", "compare") }?.let { progress ->
                     Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)) {

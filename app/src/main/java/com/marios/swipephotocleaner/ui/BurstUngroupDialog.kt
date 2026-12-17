@@ -23,13 +23,14 @@ import com.marios.swipephotocleaner.data.SimilarityGroup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** Only the existing Sort burst-results route supplies this bridge. */
+/** Activity-bound bridge for a verified comparison and selected-only native rename. */
 internal data class BurstUngroupActions(
     val canReview: (SimilarityGroup) -> Boolean,
     val canSelect: (GalleryPhoto) -> Boolean,
     val preview: suspend (List<GalleryPhoto>) -> RepairBurstBatchReview?,
     val apply: (RepairBurstBatchReview) -> Unit,
-    val physicalRepairBlocked: Boolean = false
+    val physicalRepairBlocked: Boolean = false,
+    val reviewGroup: (SimilarityGroup) -> SimilarityGroup? = { it }
 )
 
 internal data class BurstUngroupUiItem(val name: String, val proposedName: String,

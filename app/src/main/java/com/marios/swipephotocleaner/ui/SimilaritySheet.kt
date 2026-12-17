@@ -451,9 +451,10 @@ internal fun SimilaritySheet(
         else -> group in result?.groups.orEmpty() && group.kind in categories
     }
     ungroupTarget?.let { group ->
-        if (burstUngroup != null && verifiedGroup(group) && burstUngroup.canReview(group) &&
+        val full = burstUngroup?.reviewGroup?.invoke(group)
+        if (burstUngroup != null && full != null && verifiedGroup(group) && burstUngroup.canReview(full) &&
             originalAccess && photoAccess == MediaAccess.FULL) {
-            BurstUngroupDialog(group, burstUngroup, onClose = { ungroupTarget = null })
+            BurstUngroupDialog(full, burstUngroup, onClose = { ungroupTarget = null })
             return
         }
         LaunchedEffect(group) { ungroupTarget = null }
@@ -856,7 +857,8 @@ internal fun SimilaritySheet(
                                         modifier = Modifier.weight(1f)) { Text("Actions") }
                                     if (group.kind == SimilarityKind.BURST && burstUngroup != null)
                                         FilledTonalButton(enabled = foreground && originalAccess &&
-                                            photoAccess == MediaAccess.FULL && burstUngroup.canReview(group) &&
+                                            photoAccess == MediaAccess.FULL &&
+                                            burstUngroup.reviewGroup(group)?.let(burstUngroup.canReview) == true &&
                                             group.photos.any(burstUngroup.canSelect),
                                             onClick = { ungroupTarget = group },
                                             modifier = Modifier.testTag("burstUngroupOpen:${group.id}")) {

@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## Next combined cycle — Compare Burst and Sort handoff source (2026-12-17)
+
+Relocated an actual selected-only Burst entry to the verified Compare result with explicit full-group inspection, scoped eligible selection, existing repair coordinator, exact Activity visit/scope/access and lifecycle fence, native consent, outcome and stop. Explicit Sort group mode chooser uses current saved source/date eligibility, exact subset counts, existing per-mode group cursor and no implicit local decisions. Retain old Swipe entry pending migration/removal. Native/compile/visual NOT_RUN; no assertion of physical acceptance yet.
+
 ## Next combined cycle — unified Compare route (2026-12-17)
 
 One Home entry, explicit scan over shared date/album photo/video scope, retained combined attempt, shared rescan and cancellation, and four presentation-only categories wired to independent stage evidence. Old per-tab launch effects are disabled for the combined result. Existing exact file/folder/priority decision fences and photo preview/A/B remain. Source checkpoint only; native tests and capture inventory not yet migrated; existing Sort search and physical Burst entry temporarily retained for safe handoff. No new media mutation, CI or release.

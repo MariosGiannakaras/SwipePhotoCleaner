@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Check
@@ -52,7 +53,14 @@ internal fun GalleryCompareScreen(
     videoAccess: MediaAccess,
     originalAccess: Boolean,
     accessNotice: String? = null,
-    onRequestOperationNotifications: () -> Unit = {}
+    onRequestOperationNotifications: () -> Unit = {},
+    repairBusy: Boolean = false,
+    physicalRepairBlocked: Boolean = false,
+    canRename: (GalleryPhoto) -> Boolean = { false },
+    previewBurst: (suspend (List<GalleryPhoto>) -> RepairBurstBatchReview?)? = null,
+    applyBurst: ((RepairBurstBatchReview, ComparisonAnalysisResult, Long) -> Unit)? = null,
+    onSortGroup: ((SimilarityGroup) -> Unit)? = null,
+    sortEligible: Set<GalleryPhoto> = emptySet()
 ) {
     var range by rememberSaveable { mutableStateOf(SortRange.ALL) }
     var periodStart by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -102,12 +110,41 @@ internal fun GalleryCompareScreen(
         ScanInput(scoped.toHashSet(), originalAccess, photoAccess, videoAccess)
     }
     val current = scan.result.takeIf { scan.input == key }
+    // Recognize full accessible sequences before narrowing to the scan scope.
+    // The full group can be inspected but only exact scanned frames may be selected.
+    val fullBursts = remember(photos) { burstGroups(photos) }
+    val scopedBurstMembers = remember(current) { current?.burst?.groups.orEmpty().flatMap { it.photos }.toHashSet() }
+    fun fullBurst(group: SimilarityGroup): SimilarityGroup? = fullBursts.singleOrNull { full ->
+        group.photos.size > 1 && full.photos.containsAll(group.photos) &&
+            group.photos.all { it in scopedBurstMembers }
+    }
+    val burstActions = if (current != null && previewBurst != null && applyBurst != null) {
+        BurstUngroupActions(
+            physicalRepairBlocked = physicalRepairBlocked,
+            reviewGroup = ::fullBurst,
+            canReview = { full ->
+                !repairBusy && !physicalRepairBlocked && galleryReady &&
+                    photoAccess == MediaAccess.FULL && originalAccess &&
+                    scan.result === current && scan.input == key &&
+                    full in fullBursts && full.photos.all(isCurrent) &&
+                    current.burst.groups.any { full.photos.containsAll(it.photos) }
+            },
+            canSelect = { photo -> !repairBusy && photo in scopedBurstMembers && isCurrent(photo) && canRename(photo) },
+            preview = { selected -> if (selected.all { it in scopedBurstMembers && canRename(it) && isCurrent(it) })
+                previewBurst(selected) else null },
+            apply = { review ->
+                if (!repairBusy && !physicalRepairBlocked && scan.result === current && scan.input == key &&
+                    review.photos.isNotEmpty() && review.photos.all { it in scopedBurstMembers && canRename(it) && isCurrent(it) })
+                    applyBurst(review, current, session.scopeRevision)
+            }
+        )
+    } else null
     fun resetScope() {
         refreshAfter = null
         session.invalidateScope()
     }
     fun start(mode: ScanCacheMode) {
-        if (!galleryReady || !foreground || scoped.size < 2) return
+        if (!galleryReady || !foreground || repairBusy || scoped.size < 2) return
         val frozen = try { ComparisonSnapshot(scoped, photoAccess, videoAccess, originalAccess) }
             catch (_: IllegalArgumentException) { return }
         session.combinedCacheMode = mode
@@ -129,6 +166,7 @@ internal fun GalleryCompareScreen(
         }
     }
     fun rescan(mode: ScanCacheMode) {
+        if (repairBusy) return
         refreshMode = mode
         refreshAfter = galleryRevision
         scan.reset()
@@ -155,7 +193,7 @@ internal fun GalleryCompareScreen(
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box {
-                    CompactScopeButton(dateScope.dateFilterLabel(zone), onClick = { showDates = true },
+                    CompactScopeButton(dateScope.dateFilterLabel(zone), onClick = { showDates = true }, enabled = !repairBusy,
                         modifier = Modifier.testTag("galleryCompareDates"), icon = Icons.Default.DateRange)
                     DropdownMenu(showDates, onDismissRequest = { showDates = false }) {
                         SortRange.entries.filter { it != SortRange.SINCE_LAST }.forEach { item ->
@@ -177,12 +215,14 @@ internal fun GalleryCompareScreen(
                 }
                 CompactScopeButton(if (noAlbumsSelected) "No albums selected" else if (allExcept) "All except ${folders.size}" else if (folders.isEmpty()) "All albums"
                     else if (folders.size == 1) "1 album" else "${folders.size} albums",
-                    onClick = { showAlbums = true }, modifier = Modifier.testTag("galleryCompareAlbums"),
+                    onClick = { showAlbums = true }, enabled = !repairBusy, modifier = Modifier.testTag("galleryCompareAlbums"),
                     icon = Icons.Default.Folder)
             }
             accessNotice?.let { Text(it, style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (!galleryReady) {
+            if (repairBusy) {
+                Text("Burst rename in progress. Wait for the verified result.", style = MaterialTheme.typography.bodyMedium)
+            } else if (!galleryReady) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     if (galleryFailed) TextButton(onClick = onRetry) { Text("Retry gallery") }
                     else CircularProgressIndicator()
@@ -216,7 +256,8 @@ internal fun GalleryCompareScreen(
                     actions = actions, session = session, burstPhotos = current.snapshot.photos,
                     duplicatePhotos = current.snapshot.media,
                     standalone = SimilarityKind.DUPLICATE_FOLDERS,
-                    combinedResult = current, onCombinedRescan = ::rescan, onRefreshGallery = onRetry)
+                    combinedResult = current, onCombinedRescan = ::rescan, onRefreshGallery = onRetry,
+                    burstUngroup = burstActions, onGroup = onSortGroup, sortEligible = sortEligible)
             } else {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
