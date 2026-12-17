@@ -1894,7 +1894,7 @@ class SimilarityDeviceTest {
                 session.updateRefresh(progress)
                 assertEquals(1, progress.checked)
                 assertEquals(0, progress.verified)
-                assertTrue(progress.summary.endsWith("1 not attempted"))
+                assertEquals("0 verified · 1 not attempted · 1 unverified", progress.summary)
             }
             // Actual Activity recreation retains the controlled owner and
             // cannot restart the discarded scan or replay a confirmation.
@@ -1912,14 +1912,24 @@ class SimilarityDeviceTest {
                 session.finishRefresh(progress)
                 assertNull(session.refreshProgress)
                 assertEquals(progress, session.refreshOutcome)
-                session.dismissRefreshOutcome()
+                assertEquals(2, session.remainingDraftCount)
+                assertFalse(session.requestPostRefreshRescan(progress.copy(), 300))
+                assertTrue(session.requestPostRefreshRescan(progress, 300))
+                assertNull(session.refreshOutcome)
+                assertNull(session.approval())
+                assertNull(session.scan.result)
+                val draft = requireNotNull(session.rescanRequest)
+                val restored = draft.restore(replacement)
+                assertEquals(setOf(rows[1].photo, rows.last().photo), restored.selected)
+                assertEquals(mapOf(rows.last().photo to time.toLocalDate()), restored.manualDays)
+                assertFalse(draft.ready(draft.input, 300))
+                assertTrue(draft.ready(draft.input, 301))
             }
             android.util.Log.i("SPC_DATE_REPAIR", "DATE_REPAIR_RETAINED_OWNER verified_no_replay=true")
         } finally {
             scenario.onActivity { activity ->
                 val session = controlledOwner(activity).session
                 session.refreshProgress?.let(session::finishRefresh)
-                session.dismissRefreshOutcome()
                 session.clear()
             }
         }
