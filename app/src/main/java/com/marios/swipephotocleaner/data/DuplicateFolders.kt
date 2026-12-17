@@ -190,8 +190,7 @@ private suspend fun scanDuplicateFoldersSerial(context: android.content.Context,
             null
         }
         val distinct = photos.distinctBy { it.uri }
-        val candidates = distinct.filter { it.sizeKnown && it.size > 0L }.groupBy { it.size }
-            .values.filter { it.size > 1 }.flatten()
+        val candidates = exactHashCandidates(distinct)
         val byHash = linkedMapOf<Pair<Long, String>, MutableList<GalleryPhoto>>()
         val observedDigests = HashMap<android.net.Uri, OriginalDigest>()
         val buffer = ByteArray(64 * 1024)

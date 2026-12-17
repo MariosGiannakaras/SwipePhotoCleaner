@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## Next combined cycle — shared comparison backend (2026-12-17)
+
+Common snapshot rejects duplicate/conflicting canonical identities and denied-kind rows, partitions photos/videos and same-size exact candidates without changing date/album membership. Exact original-byte scan runs once; visual analysis consumes same-attempt verified photo atoms (no second original hashing in this path). Existing visual/semantic thresholds and independent exact decision-time full rehash unchanged. Per-stage completion/partial/failure/not-applicable, cancellation and access/final membership fences; no stale narrowed group. Work counters introduced for future benchmark. Existing test method extended; NOT_RUN, no measured accuracy or performance claim. Combined retained owner exists but is not yet attached to the screen; legacy navigation remains deliberately until replacement is complete. No new mutation mechanism, CI or release.
+
 ## Next combined cycle — C1/C2 focused JVM execution and evidence disposition (2026-12-17)
 
 Exact preceding source dca74a26f21b36f83462c529fad47ead744b45f0: locally reconstructed and verified via git hash-object DateRepair.kt (1364753c2a73a88071eb8cc2dff3f3677d435463), CaptureMetadata.kt (761b5f92fb26593fb8e2f280f45588184ba98e0b), IndexRefreshPolicy.kt (579033f7f54f775bffdfa3577460c2fb4ed68917). Kotlin 1.9.0/JRE 21.0.12.1, isolated Check.kt harness blob dd61d8211af91a2fb4f4dcb34e00da2b4a426a52: kotlinc DateRepair.kt CaptureMetadata.kt IndexRefreshPolicy.kt Check.kt -include-runtime -d check.jar; java -jar check.jar. Output DATE_CORE_FOCUSED_PASS assertions=40. Filename direction, earlier/social/future hints, stronger reliable original, absent offset, conflicting evidence, midnight, unsupported type/volume/size, exact observed reindex vs unverified time, provenance formatting and move evidence checked. Not full JUnit or Android.

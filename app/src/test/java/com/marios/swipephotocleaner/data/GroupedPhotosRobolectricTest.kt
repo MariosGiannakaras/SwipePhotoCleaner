@@ -31,6 +31,71 @@ class GroupedPhotosRobolectricTest {
         assertEquals(filtered.dropLast(1), deck.values.single())
         assertEquals(emptyMap<GalleryPhoto, List<GalleryPhoto>>(), burstDeckMembers(listOf(frames.last(), single), groups))
         assertTrue(burstGroups(frames + photo(105, frames.first().name)).isEmpty())
+
+        val actualVideo = video.copy(uri = Uri.parse("content://media/external_primary/video/media/${video.id}"))
+        val unknown = single.copy(size = 0, sizeKnown = false)
+        val screenshot = unrelated.copy(name = "Screenshot_20261208.jpg")
+        val media = frames + listOf(unknown, screenshot, actualVideo)
+        val inventory = ComparisonSnapshot(media, MediaAccess.FULL, MediaAccess.LIMITED, true)
+        assertEquals(102, inventory.photos.size)
+        assertEquals(listOf(actualVideo), inventory.videos)
+        assertEquals(102, inventory.exactCandidates)
+        assertEquals(1, inventory.unknownExactSizes)
+        assertEquals(1, inventory.estimatedScreenshots)
+        assertTrue(runCatching { ComparisonSnapshot(media + frames.first(), MediaAccess.FULL, MediaAccess.LIMITED, true) }.isFailure)
+        assertTrue(runCatching { ComparisonSnapshot(media, MediaAccess.FULL, MediaAccess.DENIED, true) }.isFailure)
+        assertTrue(runCatching { ComparisonSnapshot(listOf(video), MediaAccess.FULL, MediaAccess.FULL, true) }.isFailure)
+        assertTrue(runCatching { ComparisonSnapshot(listOf(single, single.copy(name = "changed.jpg")), MediaAccess.FULL, MediaAccess.FULL, true) }.isFailure)
+
+        kotlinx.coroutines.runBlocking {
+            val a = frames.first()
+            val b = frames[1]
+            val canonical = SimilarityGroup(SimilarityKind.EXACT, listOf(a, b, actualVideo),
+                exactSets = listOf(setOf(a.uri.toString(), b.uri.toString(), actualVideo.uri.toString())))
+            val exact = DuplicateFolderScan(listOf(canonical), 1)
+            assertEquals(listOf(listOf(a, b)), comparisonPhotoAtoms(inventory, exact))
+            var exactCalls = 0
+            var visualCalls = 0
+            val progress = mutableListOf<ComparisonProgress>()
+            val result = runComparisonStages(inventory, { true }, { true },
+                exactScan = { exactCalls++; exact },
+                visualScan = { atoms ->
+                    visualCalls++
+                    assertEquals(listOf(listOf(a, b)), atoms)
+                    SimilarityResult(listOf(SimilarityGroup(SimilarityKind.VISUAL, listOf(a, b, frames[2]))),
+                        0, true, false)
+                }, progress = { progress += it })
+            assertEquals(1, exactCalls)
+            assertEquals(1, visualCalls)
+            assertEquals(ComparisonCompletion.PARTIAL, result.exact.completion)
+            assertEquals(listOf(canonical), result.exact.groups)
+            assertEquals(ComparisonCompletion.COMPLETE, result.visual.completion)
+            assertEquals(ComparisonCompletion.PARTIAL, result.similar.completion)
+            assertEquals(ComparisonCompletion.COMPLETE, result.burst.completion)
+            assertEquals(ComparisonStage.VERIFYING, progress.last().stage)
+            val stale = runComparisonStages(inventory, { true }, { it != actualVideo },
+                exactScan = { exact }, visualScan = { error("Visual decoder failed") }, progress = {})
+            assertTrue(stale.exact.groups.isEmpty())
+            assertEquals(ComparisonCompletion.PARTIAL, stale.exact.completion)
+            assertEquals(ComparisonCompletion.FAILED, stale.visual.completion)
+            assertEquals(ComparisonCompletion.COMPLETE, stale.burst.completion)
+            val noExact = runComparisonStages(inventory, { true }, { true },
+                exactScan = { error("Exact reader failed") },
+                visualScan = { atoms ->
+                    assertTrue(atoms.isEmpty())
+                    SimilarityResult(emptyList(), 0, false, false)
+                }, progress = {})
+            assertEquals(ComparisonCompletion.FAILED, noExact.exact.completion)
+            assertEquals(ComparisonCompletion.COMPLETE, noExact.visual.completion)
+            var continued = false
+            val cancelled = runCatching {
+                runComparisonStages(inventory, { true }, { true },
+                    exactScan = { throw kotlinx.coroutines.CancellationException("test") },
+                    visualScan = { continued = true; error("must not continue") }, progress = {})
+            }
+            assertTrue(cancelled.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            assertFalse(continued)
+        }
     }
 
     @Test fun folderChoicesIncludeOnlyExactMatchesAndAllFourKeepPolicies() {

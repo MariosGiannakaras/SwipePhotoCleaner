@@ -141,15 +141,19 @@ internal class RetainedScan<R, P> {
 internal class SimilaritySession(val scope: CoroutineScope? = null) {
     val matches = RetainedScan<SimilarityResult, SimilarityProgress>()
     val duplicates = RetainedScan<DuplicateFolderScan, DuplicateScanProgress>()
+    val combined = RetainedScan<ComparisonAnalysisResult, ComparisonProgress>()
+    var combinedCacheMode = ScanCacheMode.REUSE
     var matchCacheMode = ScanCacheMode.REUSE
     var duplicateCacheMode = ScanCacheMode.REUSE
     fun invalidateAccess(photo: MediaAccess, video: MediaAccess, original: Boolean) {
         matches.invalidateAccess(photo, video, original)
         duplicates.invalidateAccess(photo, video, original)
+        combined.invalidateAccess(photo, video, original)
     }
     fun invalidateUnavailable(missing: (GalleryPhoto) -> Boolean) {
         matches.invalidateUnavailable(missing)
         duplicates.invalidateUnavailable(missing)
+        combined.invalidateUnavailable(missing)
     }
     var scopeRevision by mutableLongStateOf(0L)
         private set
@@ -177,7 +181,8 @@ internal class SimilaritySession(val scope: CoroutineScope? = null) {
         // effect generation too rather than leave an idle progress surface.
         scopeRevision++
         matchCacheMode = ScanCacheMode.REUSE; duplicateCacheMode = ScanCacheMode.REUSE
-        matches.reset(); duplicates.reset(); index = 0; offset = 0
+        combinedCacheMode = ScanCacheMode.REUSE
+        matches.reset(); duplicates.reset(); combined.reset(); index = 0; offset = 0
         closeComparison(); closePreview()
     }
     fun clear() { invalidateScope(); category = null; duplicateAnchor = null }

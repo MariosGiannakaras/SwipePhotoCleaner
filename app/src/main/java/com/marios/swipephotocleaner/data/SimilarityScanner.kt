@@ -43,8 +43,15 @@ data class SimilarityResult(
     val groups: List<SimilarityGroup>,
     val skipped: Int,
     val aiUnavailable: Boolean,
-    val cacheUnavailable: Boolean
+    val cacheUnavailable: Boolean,
+    val visualSkipped: Int = skipped,
+    val similarSkipped: Int = skipped,
+    val similarStageFailed: Boolean = false,
+    val work: SimilarityWork = SimilarityWork()
 )
+
+data class SimilarityWork(val originalReads: Int = 0, val fingerprintDecodes: Int = 0,
+    val rasterReads: Int = 0, val embeddingDecodes: Int = 0, val inferenceCalls: Int = 0)
 
 data class SimilarityProgress(val stage: String, val done: Int, val total: Int)
 
@@ -74,12 +81,22 @@ class SimilarityScanner(private val context: Context) {
         progress: suspend (SimilarityProgress) -> Unit
     ): SimilarityResult = visualAnalysisLane.run(
         onWaiting = { progress(SimilarityProgress("Waiting for visual analysis", 0, 0)) }
-    ) { scanExclusive(photos, mode, progress) }
+    ) { scanExclusive(photos, mode, progress, null) }
+
+    /** Exact atoms come from the already verified same-attempt original scan.
+     * An empty list means no verified atoms, not permission to rehash everything. */
+    internal suspend fun scanWithExactAtoms(photos: List<GalleryPhoto>,
+        atoms: List<List<GalleryPhoto>>, mode: ScanCacheMode,
+        progress: suspend (SimilarityProgress) -> Unit): SimilarityResult =
+        visualAnalysisLane.run(onWaiting = { progress(SimilarityProgress("Waiting for visual analysis", 0, 0)) }) {
+            scanExclusive(photos, mode, progress, atoms)
+        }
 
     private suspend fun scanExclusive(
         photos: List<GalleryPhoto>,
         mode: ScanCacheMode,
-        progress: suspend (SimilarityProgress) -> Unit
+        progress: suspend (SimilarityProgress) -> Unit,
+        sharedExactAtoms: List<List<GalleryPhoto>>?
     ): SimilarityResult = withContext(Dispatchers.IO) {
         val job = currentCoroutineContext()
         val catalog = MediaCatalog(context)
@@ -106,14 +123,20 @@ class SimilarityScanner(private val context: Context) {
             try { MediaStore.getVersion(context, volume) }
             catch (_: Exception) { null }
         }
-        val sameSizes = photos.filter { it.sizeKnown && it.size > 0 }.groupingBy { it.size }.eachCount()
+        val sameSizes = if (sharedExactAtoms == null)
+            photos.filter { it.sizeKnown && it.size > 0 }.groupingBy { it.size }.eachCount() else emptyMap()
+        var originalReads = 0
+        var fingerprintDecodes = 0
+        var rasterReads = 0
+        var embeddingDecodes = 0
+        var inferenceCalls = 0
         val items = ArrayList<Item>(photos.size)
         val skipped = mutableSetOf<String>()
         progress(SimilarityProgress("Checking photos", 0, photos.size))
         for ((index, photo) in photos.withIndex()) {
             job.ensureActive()
             val uri = photo.uri.toString()
-            if (!photo.sizeKnown || photo.size <= 0) skipped += uri // exact-byte eligibility unknown
+            if (sharedExactAtoms == null && (!photo.sizeKnown || photo.size <= 0)) skipped += uri
             try {
                 if (!isCurrent(photo) || photo.databaseVersion != versions[photo.volume]) error("Photo changed")
                 val key = if (photo.generation != null && photo.addedGeneration != null && versions[photo.volume] != null)
@@ -127,13 +150,15 @@ class SimilarityScanner(private val context: Context) {
                 // Full-byte SHA-256 only where another known-size file could match.
                 // Original-byte evidence is fresh for each scan. A prior
                 // cached digest cannot establish current unredacted access.
-                val original = if (photo.sizeKnown && (sameSizes[photo.size] ?: 0) > 1) {
+                val original = if (sharedExactAtoms == null && photo.sizeKnown && (sameSizes[photo.size] ?: 0) > 1) {
+                    originalReads++
                     hashOriginalMedia(context.contentResolver, photo).also { if (it == null) skipped += uri }
                 } else null
                 item.cached = item.cached.copy(sha256 = original)
                 if (item.cached.hash == null || item.cached.sourcePixels <= 0L || !item.cached.centerChecked) {
                     try {
                         var sourcePixels = 0L
+                        fingerprintDecodes++
                         val (fingerprint, quality, centerHash) = decode(photo) { w, h -> sourcePixels = w.toLong() * h }.let { bitmap ->
                             try {
                                 val actual = IntArray(bitmap.width * bitmap.height)
@@ -181,8 +206,21 @@ class SimilarityScanner(private val context: Context) {
             val representative = members.firstOrNull { it.visual != null } ?: members.first()
             val screenshot = members.any { it.screenshot }
         }
-        val byExact = items.filter { it.photo.sizeKnown && it.cached.sha256 != null }.groupBy { it.photo.size to it.cached.sha256 }
-        val exactAtoms = byExact.values.filter { it.size > 1 }.map { Atom(it.sortedBy { member -> member.photo.uri.toString() }) }
+        val exactAtoms = if (sharedExactAtoms == null) {
+            items.filter { it.photo.sizeKnown && it.cached.sha256 != null }.groupBy { it.photo.size to it.cached.sha256 }
+                .values.filter { it.size > 1 }.map { Atom(it.sortedBy { member -> member.photo.uri.toString() }) }
+        } else {
+            val byPhoto = items.associateBy { it.photo }
+            val seen = HashSet<GalleryPhoto>()
+            sharedExactAtoms.mapNotNull { atom ->
+                require(atom.size > 1 && atom.all { it in photos && seen.add(it) })
+                val members = atom.mapNotNull(byPhoto::get)
+                if (members.size != atom.size) {
+                    skipped += atom.map { it.uri.toString() }
+                    null
+                } else Atom(members.sortedBy { it.photo.uri.toString() })
+            }
+        }
         val exactUris = exactAtoms.flatMap { it.members }.map { it.photo.uri }.toHashSet()
         var remaining = (exactAtoms + items.filter { it.photo.uri !in exactUris }.map { Atom(listOf(it)) })
             .sortedBy { it.representative.photo.uri.toString() }
@@ -207,6 +245,7 @@ class SimilarityScanner(private val context: Context) {
             val key = item.photo.uri.toString()
             return rasters[key] ?: try {
                 if (!isCurrent(item.photo)) error("Photo changed")
+                rasterReads++
                 differenceRaster(context,item.photo,224).also { rasters[key] = it }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { skipped += key; null }
@@ -230,8 +269,10 @@ class SimilarityScanner(private val context: Context) {
             if (atoms.size > 1) { append(SimilarityKind.VISUAL, atoms); visualUsed += atoms }
         }
         remaining = remaining.filterNot { it in visualUsed }
+        val visualMissing = skipped.toMutableSet()
         var embedder: ImageEmbedder? = null
         var aiUnavailable = false
+        var similarStageFailed = false
         suspend fun vector(item: Item): ByteArray? {
             item.cached.vector?.takeIf { it.size == 1024 }?.let { return it }
             if (aiUnavailable) return null
@@ -247,10 +288,12 @@ class SimilarityScanner(private val context: Context) {
             }
             return try {
                 if (!isCurrent(item.photo)) error("Photo changed")
+                embeddingDecodes++
                 val bitmap = decode(item.photo)
                 val embedding = try {
                     val image = BitmapImageBuilder(bitmap).build()
                     try {
+                        inferenceCalls++
                         val values = embedder!!.embed(image).embeddingResult().embeddings().first().floatEmbedding()
                         PhotoSimilarity.quantize(values)?.takeIf { it.size == 1024 }
                     } finally { image.close() }
@@ -317,7 +360,19 @@ class SimilarityScanner(private val context: Context) {
             val used = mutableSetOf<Atom>()
             clusters.filter { it.size > 1 }.forEach { append(SimilarityKind.SIMILAR, it); used += it }
             remaining = remaining.filterNot { it in used }
-        } finally { rasters.clear(); embedder?.close() }
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            if (sharedExactAtoms == null) throw e
+            similarStageFailed = true
+            groups.removeAll { it.kind == SimilarityKind.SIMILAR }
+        } catch (e: LinkageError) {
+            if (sharedExactAtoms == null) throw e
+            similarStageFailed = true
+            groups.removeAll { it.kind == SimilarityKind.SIMILAR }
+        } finally {
+            rasters.clear()
+            embedder?.close()
+        }
         remaining.filter { it.members.size > 1 }.forEach { append(SimilarityKind.EXACT, listOf(it)) }
         // Never publish fingerprints from a changed database generation or
         // currently inaccessible/changed members. Non-matching items are irrelevant.
@@ -340,11 +395,15 @@ class SimilarityScanner(private val context: Context) {
         // A whole invalidated group is withheld, not just its changed member.
         val published = verified.flatMap { it.photos }.mapTo(HashSet()) { it.uri }
         skipped += matched.filter { it.uri !in published }.map { it.uri.toString() }
+        visualMissing += groups.filter { it.kind == SimilarityKind.VISUAL && it !in verified }
+            .flatMap { it.photos }.map { it.uri.toString() }
         if (cache != null && !cacheUnavailable) try { cache.trim() }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { cacheUnavailable = true }
         job.ensureActive()
-        SimilarityResult(verified, skipped.size, aiUnavailable, cacheUnavailable)
+        SimilarityResult(verified, skipped.size, aiUnavailable, cacheUnavailable,
+            visualMissing.size, skipped.size, similarStageFailed,
+            SimilarityWork(originalReads, fingerprintDecodes, rasterReads, embeddingDecodes, inferenceCalls))
     }
 
     private fun decode(photo: GalleryPhoto, dimensions: (Int, Int) -> Unit = { _, _ -> }): Bitmap {
