@@ -271,7 +271,9 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     val exclusions = observeSafely("exclusions", dao.observeExclusions())
     val batchReceipts = observeSafely("batch receipt", dao.observeBatchReceipt())
     val operationHistory = observeSafely("operation history", dao.observeOperationHistory())
-    val repairHistory = observeSafely("repair operation history", database.observeRepairHistory())
+    // Read-only history is collected only while the dialog is visible.
+    // Its query failure must not disable unrelated queue/gallery operations.
+    val repairHistory = recoverableRoomRows(database.observeRepairHistory(), onFault = {})
     val repairRecoveryPending = observeSafely("repair journal",
         dao.observeUnresolvedRepairJournal().distinctUntilChanged())
 

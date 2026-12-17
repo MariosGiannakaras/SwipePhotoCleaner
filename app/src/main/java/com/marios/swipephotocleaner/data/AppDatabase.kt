@@ -194,11 +194,13 @@ interface OrganizerDao {
                 a.copy(phase = b.phase, updatedAtMs = b.updatedAtMs) != b
             }) return
         val exact = receiptUris == expected.map { it.photoUri } && outcomes?.size == expected.size &&
-            outcomes.all { it in setOf("VERIFIED", "REFUSED", "UNCHANGED", "UNRESOLVED", "NOT_ATTEMPTED") }
-        val fallback = if (executionEntered) "UNKNOWN" else "NOT_ATTEMPTED"
+            outcomes.all { it in setOf("VERIFIED", "REFUSED", "UNCHANGED", "UNRESOLVED", "NOT_ATTEMPTED") } &&
+            (executionEntered || outcomes.all { it == "REFUSED" || it == "NOT_ATTEMPTED" })
+        val mismatch = (receiptUris != null || outcomes != null) && !exact
+        val fallback = if (executionEntered || mismatch) "UNKNOWN" else "NOT_ATTEMPTED"
         val final = current.mapIndexed { index, item ->
             item.copy(phase = "FINAL", outcome = if (exact) requireNotNull(outcomes)[index] else fallback,
-                stopReason = if (receiptUris != null && !exact) "RECEIPT_MISMATCH" else reason,
+                stopReason = if (mismatch) "RECEIPT_MISMATCH" else reason,
                 updatedAtMs = maxOf(item.updatedAtMs, now))
         }
         check(updateRepairHistory(final) == final.size)

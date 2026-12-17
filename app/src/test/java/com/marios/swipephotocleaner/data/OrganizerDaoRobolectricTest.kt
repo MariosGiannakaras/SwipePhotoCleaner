@@ -1002,6 +1002,27 @@ class OrganizerDaoRobolectricTest {
         assertEquals(listOf("VERIFIED", "NOT_ATTEMPTED"), dao.repairHistoryFor("repair-test").map { it.outcome })
         dao.finishRepairHistory(rows, null, null, "INTERRUPTED", true, 4)
         assertEquals("VERIFIED", dao.repairHistoryFor("repair-test").first().outcome)
+        // The batch receipt by itself is not a verified physical-write history card.
+        val projected = com.marios.swipephotocleaner.ui.operationHistoryCards(emptyList(), dao.repairHistorySnapshot()).single()
+        assertTrue(projected.summary.startsWith("0/2 verified"))
+        assertTrue(projected.details.any { it.contains("journal evidence unavailable") })
+        suspend fun attempt(id: String, entered: Boolean, reverse: Boolean, outcomes: List<String>): List<RepairHistoryItem> {
+            val selection = rows.map { it.copy(operationId = repairHistoryJournalId(id, it.position), batchId = id) }
+            dao.insertRepairHistory(selection)
+            if (entered) assertEquals(2, dao.markRepairHistoryExecuting(id, 2))
+            val uris = selection.map { it.photoUri }.let { if (reverse) it.reversed() else it }
+            dao.finishRepairHistory(selection, uris, outcomes, "FINISHED", entered, 3)
+            return dao.repairHistoryFor(id)
+        }
+        assertTrue(attempt("mismatch", true, true, listOf("VERIFIED", "VERIFIED")).all {
+            it.outcome == "UNKNOWN" && it.stopReason == "RECEIPT_MISMATCH"
+        })
+        assertTrue(attempt("no-execution", false, false, listOf("VERIFIED", "NOT_ATTEMPTED")).all {
+            it.outcome == "UNKNOWN" && it.stopReason == "RECEIPT_MISMATCH"
+        })
+        assertTrue(attempt("denial", false, false, listOf("NOT_ATTEMPTED", "NOT_ATTEMPTED")).all {
+            it.outcome == "NOT_ATTEMPTED"
+        })
         assertFalse(dao.hasUnresolvedRepairJournal())
         assertEquals(history, dao.observeOperationHistory().first().single())
     }

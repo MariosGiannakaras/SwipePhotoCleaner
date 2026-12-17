@@ -1,11 +1,12 @@
 package com.marios.swipephotocleaner.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.marios.swipephotocleaner.core.RepairRecoveryPlan
 
 /** Presentation-only attempt history. Never used to authorize, replay or recover a write. */
-@Entity(tableName = "repair_operation_history")
+@Entity(tableName = "repair_operation_history", indices = [Index(value = ["batchId", "position"], unique = true)])
 data class RepairHistoryItem(
     @PrimaryKey val operationId: String,
     val batchId: String, val position: Int, val kind: String,

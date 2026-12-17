@@ -169,6 +169,7 @@ object DatabaseMigrations {
                 beforeCaptureMs INTEGER, targetCaptureMs INTEGER, targetName TEXT,
                 phase TEXT NOT NULL, outcome TEXT, stopReason TEXT,
                 createdAtMs INTEGER NOT NULL, updatedAtMs INTEGER NOT NULL)""".trimIndent())
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_repair_operation_history_batchId_position ON repair_operation_history(batchId, position)")
         }
     }
 }

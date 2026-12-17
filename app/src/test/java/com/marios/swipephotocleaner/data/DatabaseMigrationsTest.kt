@@ -295,14 +295,27 @@ class DatabaseMigrationsTest {
                 db.version = 18
             }
             val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
-                .name(name).callback(object : SupportSQLiteOpenHelper.Callback(19) {
+                .name(name).callback(object : SupportSQLiteOpenHelper.Callback(20) {
                     override fun onCreate(db: SupportSQLiteDatabase) = error("Unexpected fresh DB")
                     override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
                         DatabaseMigrations.MIGRATION_18_19.migrate(db)
+                        DatabaseMigrations.MIGRATION_19_20.migrate(db)
                     }
                 }).build()
             val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
             try {
+                helper.writableDatabase.query("SELECT COUNT(*) FROM repair_operation_history").use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals(0, it.getInt(0))
+                }
+                helper.writableDatabase.query("PRAGMA index_list(repair_operation_history)").use {
+                    assertTrue(it.moveToFirst())
+                    assertTrue(it.getString(it.getColumnIndexOrThrow("name")) == "index_repair_operation_history_batchId_position" ||
+                        it.getString(it.getColumnIndexOrThrow("name")).startsWith("sqlite_autoindex_"))
+                    val indexes = mutableSetOf<String>()
+                    do { if (it.getInt(it.getColumnIndexOrThrow("unique")) == 1) indexes += it.getString(it.getColumnIndexOrThrow("name")) } while (it.moveToNext())
+                    assertTrue("index_repair_operation_history_batchId_position" in indexes)
+                }
                 helper.writableDatabase.query("SELECT operationId, stage, reindexReturnedGeneration, renameReturnedEvidence FROM repair_journal ORDER BY operationId").use {
                     for ((id, stage) in listOf("legacy-rename" to "RENAME_INTENT",
                         "legacy-returned" to "REINDEX_RETURNED", "legacy-terminal" to "VERIFIED")) {

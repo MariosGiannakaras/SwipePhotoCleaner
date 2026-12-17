@@ -881,7 +881,7 @@ internal fun SettingsScreen(
     onExportConfiguration: (OrganizerConfig) -> Unit,
     onReadConfiguration: () -> Unit,
     history: List<OperationReceipt> = emptyList(),
-    repairHistory: RepairHistorySnapshot? = null,
+    repairHistory: kotlinx.coroutines.flow.Flow<RepairHistorySnapshot?>? = null,
     onImportConfiguration: (OrganizerConfig, (ConfigImportCompletion?) -> Unit) -> Unit = { _, done -> done(null) },
     mediaManagementSupported: Boolean = false,
     mediaManagementGranted: Boolean = false,
@@ -1057,9 +1057,12 @@ internal fun SettingsScreen(
         modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("operationHistoryDialog"),
         title = { Text("Operation history") },
         text = {
-            val entries = remember(history, repairHistory) { operationHistoryCards(history, repairHistory) }
-            if (entries.isEmpty()) Text(if (repairHistory == null) "Repair history unavailable." else "No recorded operations.")
-            else androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 440.dp).testTag("operationHistoryList")) {
+            val repairs = repairHistory?.collectAsState(initial = null)?.value
+            val entries = remember(history, repairs) { operationHistoryCards(history, repairs) }
+            Column {
+                if (repairs == null) Text("Repair history loading or unavailable.")
+                if (entries.isEmpty() && repairs != null) Text("No recorded operations.")
+                else if (entries.isNotEmpty()) androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 440.dp).testTag("operationHistoryList")) {
                 items(entries.size, key = { entries[it].key }) { index ->
                     val entry = entries[index]
                     var expanded by remember(entry.key) { mutableStateOf(false) }
@@ -1075,6 +1078,7 @@ internal fun SettingsScreen(
                     }
                     HorizontalDivider()
                 }
+            }
             }
         }, confirmButton = { TextButton(onClick = { showHistory = false },
             modifier = Modifier.testTag("operationHistoryDone")) { Text("Done") } })

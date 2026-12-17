@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## Next combined cycle — history receipt and migration audit (2026-12-17)
+
+Source audit: a read-only history query must not add global storage faults or continuously reread journals while the dialog is closed. Make repair history a cold recoverable flow and collect only in the dialog; disclose missing history even if move receipts are present. Reject out-of-order/mismatched final receipts and any claimed verification without execution; unknown mismatch rather than invented not-attempted status. Require exact terminal journal identity for verified display; legacy/unlinked journal entries remain separate evidence without fabricated batch result. Add unique batch-position index to unpublished schema 20. Extend existing migration 18→19→20 preservation, DAO malformed receipt/presentation, and native Date/Burst terminal linkage regression definitions; NOT_RUN. Recovery/consent/write paths unchanged. No CI or release.
+
 ## Next combined cycle — executed boundary diagnostic and Compare scope follow-up (2026-12-17)
 
 Exact source blobs at d233aa99 verified with git hash-object: EmbeddingIndex.kt eb90ea76f175dafd36ac50505c13f356b89d9138; PhotoSimilarity.kt dc4f490700d056d4b58da288600783dd50c07359; ComparisonBoundaryBenchmark.kt 4cb2e9c025c675488057b2133d962c3db5aca19b. Local Kotlin 1.9.0 / OpenJDK 21.0.12.1, manually transferred exact blobs due unavailable checkout/network. Actual command in /tmp/spc-boundary:

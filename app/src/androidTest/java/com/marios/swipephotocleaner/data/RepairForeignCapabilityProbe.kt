@@ -1312,6 +1312,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         assertEquals(2, terminals.size)
         assertEquals(selected.map(Uri::toString).toSet(), terminals.map { it.photoUri }.toSet())
         assertTrue(terminals.all { it.stage == "VERIFIED" })
+        verifyHistoryReceipts(dao, terminals, "DATE")
         assertFalse(MediaBatchRuntime.busy.value)
         uris.forEach { uri -> assertEquals(1, requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null)).getInt("deleted")) }
         Log.i(TAG, "FOREIGN_DATE_MAIN_UI recreate_review=true denial_unchanged=true explicit_rescan=true selected_verified=2 peers_unchanged=2 journal_verified=2 recovery_gate=true unrelated_review_undo=true post_repair_rescan=true cross_route_retained=true relaunch_actual_dates=true")
@@ -1538,6 +1539,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             val terminal = (uiJournalIds(db) - journalBefore).map { requireNotNull(dao.repairJournalFor(it)) }.single()
             assertEquals("VERIFIED", terminal.stage)
             assertEquals(plan, terminal.plan())
+            verifyHistoryReceipts(dao, listOf(terminal), "BURST")
             assertFalse(MediaBatchRuntime.busy.value)
             uris.forEach { uri -> assertEquals(1, requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null)).getInt("deleted")) }
         } finally {
@@ -1546,6 +1548,28 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             prefs.edit().remove("$mode:folders").commit()
         }
         Log.i(TAG, "FOREIGN_BURST_MAIN_UI cancelled_review=true denial_unchanged=true explicit_reselection=true selected_verified=1 peers_unchanged=2 journal_verified=1 external_samsung=NOT_RUN recovery_gate=true compare_available=true post_rename_no_group=true relaunch_separate_cards=3")
+    }
+
+    private suspend fun verifyHistoryReceipts(dao: OrganizerDao, terminals: List<RepairJournalEntry>, kind: String) {
+        val history = dao.repairHistorySnapshot()
+        val rows = history.items.filter { item -> terminals.any { it.operationId == item.operationId } }
+        assertEquals(terminals.size, rows.size)
+        assertEquals(1, rows.map { it.batchId }.distinct().size)
+        val batch = rows.first().batchId
+        assertEquals(rows.toSet(), dao.repairHistoryFor(batch).toSet())
+        rows.forEach { row ->
+            val journal = terminals.single { it.operationId == row.operationId }
+            assertEquals(kind, row.kind)
+            assertEquals("FINAL", row.phase)
+            assertEquals("VERIFIED", row.outcome)
+            assertEquals(journal.photoUri, row.photoUri)
+            assertEquals(journal.captureMs, row.beforeCaptureMs)
+            assertEquals(journal.targetCaptureMs, row.targetCaptureMs)
+            assertEquals(journal.targetName, row.targetName)
+        }
+        val card = com.marios.swipephotocleaner.ui.operationHistoryCards(emptyList(), history)
+            .single { it.key == "repair:$batch" }
+        assertEquals("${rows.size}/${rows.size} verified", card.summary)
     }
 
     private fun uiJournalIds(db: AppDatabase): Set<String> =
