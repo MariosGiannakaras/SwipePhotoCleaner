@@ -1,14 +1,18 @@
 # Whole-app engineering audit — pre-CI analysis and Phase 3 sign-off
 
-AUDIT_STATUS: PASS
-WHOLE_APP_REAUDIT: VERIFIED
+AUDIT_STATUS: PENDING
+WHOLE_APP_REAUDIT: PENDING
 OPEN_BLOCKING_FINDINGS: 0
-RUNTIME_EVIDENCE: VERIFIED
-VISUAL_EVIDENCE: VERIFIED
-REGRESSION_EVIDENCE: VERIFIED
-DATE_REPAIR_ACCEPTANCE: VERIFIED
-BURST_UNGROUP_ACCEPTANCE: VERIFIED
-AUDITED_SOURCE_COMMIT: 47517a9088eaf3f5bdede1d8965efd0ccc533a4e
+RUNTIME_EVIDENCE: PENDING
+VISUAL_EVIDENCE: PENDING
+REGRESSION_EVIDENCE: PENDING
+DATE_REPAIR_ACCEPTANCE: PENDING
+BURST_UNGROUP_ACCEPTANCE: PENDING
+AUDITED_SOURCE_COMMIT: PENDING
+
+## Next combined cycle — C1 first implementation slice (2026-12-17)
+
+Historical D26 sign-off remains below and applies solely to its immutable published revision. New source is not audited or release eligible. Filename-only later/future discrepancy no longer creates a review proposal, while earlier filename is a non-authoritative day hint. Existing reliable original precedence, conflicting metadata, offset, identity and actual reindex eligibility unchanged. Android's public [DATE_TAKEN contract](https://developer.android.com/reference/android/provider/MediaStore.MediaColumns#DATE_TAKEN) is read-only and derived from media metadata; the existing verified reindex restores an evidenced original rather than setting arbitrary dates. No safe arbitrary day-only byte-preserving write established; preserve fail-closed eligibility. C1 remaining: trace historical evidence, active Sort protections, capability boundaries and regressions; C2–C7 pending. Existing JVM method expanded; execution NOT_RUN, no Android/CI evidence. No release or CI dispatch.
 
 ## D26 — signed release install, upgrade and publication PASS (2026-12-17)
 

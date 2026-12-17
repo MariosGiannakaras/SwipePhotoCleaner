@@ -173,9 +173,32 @@ class DateRepairTest {
         assertEquals(DateRepairCategory.UNVERIFIED, assessCaptureDay(current, emptyList(), zone, xmpIncomplete = true).category)
         assertEquals(DateRepairReason.UNKNOWN_GALLERY_DATE, assessCaptureDay(null, emptyList(), zone).reason)
         val mismatchingSamsung = assessCaptureDay(current, listOf(samsung), zone, todayLater)
-        assertEquals(DateRepairCategory.NEEDS_REVIEW, mismatchingSamsung.category)
+        assertEquals(DateRepairCategory.UNVERIFIED, mismatchingSamsung.category)
         assertNull(mismatchingSamsung.suggestedInstant)
         assertNull(indexRefreshTarget(mismatchingSamsung, false))
+        val earlierName = requireNotNull(filenameCaptureHint("IMG_20260115-WA0001.jpg"))
+        val laterName = requireNotNull(filenameCaptureHint("IMG_20260123-WA0001.jpg"))
+        for ((indexed, name, category) in listOf(
+            Triple("2026-01-15", laterName, DateRepairCategory.UNVERIFIED),
+            Triple("2026-01-15", earlierName, DateRepairCategory.UNVERIFIED),
+            Triple("2026-01-23", earlierName, DateRepairCategory.NEEDS_REVIEW)
+        )) {
+            val assessment = assessCaptureDay(instant(indexed), listOf(name), zone, todayLater)
+            assertEquals(category, assessment.category)
+            assertNull(assessment.suggestedInstant)
+            assertNull(indexRefreshTarget(assessment, false))
+        }
+        val laterOriginalTime = LocalDateTime.parse("2026-01-23T12:00:00")
+        val laterOriginal = CaptureEvidence(laterOriginalTime.toLocalDate(), laterOriginalTime,
+            ZoneOffset.UTC, CaptureEvidenceSource.EXIF_ORIGINAL)
+        val laterOriginalAssessment = assessCaptureDay(instant("2026-01-15"),
+            listOf(earlierName, laterOriginal), zone, todayLater)
+        assertEquals(DateRepairCategory.SUGGESTED, laterOriginalAssessment.category)
+        assertEquals(laterOriginal.instant?.toEpochMilli(), indexRefreshTarget(laterOriginalAssessment, false))
+        assertEquals(proposed, assessCaptureDay(current, listOf(original, samsung), zone, todayLater))
+        assertEquals(DateRepairCategory.UNVERIFIED, assessCaptureDay(instant("2027-01-01"),
+            listOf(requireNotNull(filenameCaptureHint("IMG_20261231-WA0001.jpg"))),
+            zone, todayLater).category)
         assertEquals(DateRepairCategory.UNCHANGED, assessCaptureDay(instant("2020-07-02"),
             listOf(original, samsung), zone, todayLater).category)
         val oldMs = instant("2020-07-01")

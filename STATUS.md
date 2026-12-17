@@ -2,6 +2,8 @@
 
 ## Progress snapshot — mandatory report for every repository chat
 
+**ACTIVE — 2026-12-17 next combined cycle, C1 partial; Phase 1/4, 1/12.** Owner authorized implementation. Live main starting SHA af241d2d1d221615a9f365c23a09cbc07bd3d632; signed baseline v0.1.23/code24 and asset digest confirmed; no open issue/PR or queued/running CI. Source: no-reliable-original classification now disregards later/future filename-only discrepancies; earlier filename remains conditional and never creates an executable instant. Existing reliable original precedence and actual provider repair gates unchanged. Existing DateRepairTest method extended for both filename directions, same day, social-style names, future hint, and later reliable original. Official Android MediaColumns DATE_TAKEN contract is read-only and derived from original metadata; no supported arbitrary day-only byte-preserving write established (https://developer.android.com/reference/android/provider/MediaStore.MediaColumns#DATE_TAKEN). No new mutation mechanism. C1 remains partial: historical evidence conflicts, remaining provider/Sort protection trace and focused checks. Local git DNS failed; Android compile/JVM/native/visual NOT_RUN, no CI or release. New cycle M01 only; D26 historical 12/12 retained. Next finish C1 and C2, then C3–C7 without per-checkpoint CI. User action: None required.
+
 **READY — 2026-12-17 reviewed next-cycle handoff; implementation not started.** All agreed requirements reconciled in the newest PLAN.md ordered C1–C7 checklist, including Date Repair D/evidence direction, unified Compare outside Swipe, prior similarity accuracy and cross-workflow checks, and five general refinements. Explicitly no new Swipe size filter, SPC-07/08 or other unrelated scope. Current signed baseline confirmed v0.1.23/code24; old version/screen/inventory assumptions clarified in AGENTS.md and UI_CONCEPTS.md. No open issues/PRs or active/queued CI at review; historical non-CI branches inspected have zero commits ahead. First action on owner's later implementation request: C1 Date evidence/capability and focused regression, then ordered slices; initialize current 12-milestone tracking at first implementation checkpoint. D26 remains historical 12/12 Phase 4/4 PASS; new cycle not started. No code/tests/CI/APK in this handoff review. Remaining technical uncertainty: safe real user-confirmed arbitrary/day-only repair capability must be established, not assumed; no current planning blocker or additional user decision required to start. User action: None required.
 
 **PLANNED — 2026-12-17 additional general refinements approved; implementation deferred.** Added consistent screenshot recognition, accurate inclusive Home Photos count/size, unified Move/Trash/Date Repair/Burst operation history, compact Review destination grouping, and shared metadata presentation with import date. Owner explicitly rejects new Swipe size filter; retain existing size ordering and Review filter. Existing unified comparison hub, Date Repair D and all prior accepted checks remain. PLAN.md and UI_CONCEPTS.md updated. No source/test changes, CI or APK; D26 v0.1.23/code24 remains 12/12, Phase 4/4 complete. New cycle not started; user action: None required.
@@ -332,30 +334,30 @@ Both actual Date Repair and selected-frame Burst Ungroup are implemented, accept
 
 V237-01 remains a bounded LOW OS-controlled transient native gesture-handle contrast residual, not contrast PASS. Older API runtime, removable storage and worst-case provider/decoder/large-gallery behavior remain bounded validation limitations. See AUDIT.md D24-190/191 for current evidence. No open release blocker or outstanding required feature in the historical accepted combined release scope; new 2026-12-17 work is explicitly tracked above and in Resume here.
 
-### Fixed milestones and evidence (12 total) — D26 published baseline until next implementation checkpoint
+### Fixed milestones and evidence (12 total) — current combined cycle
 
 Count only milestones whose **exact evidence criterion** is satisfied. M01–M04 certify source/document presence only, not compilation or end-to-end behavior. Phase 1 is not complete until M05 and M06 pass.
 
 | ID | Phase | Required evidence | Done |
 | --- | --- | --- | --- |
 | M01 | 1/4 | Approved product and repository workflow instructions | [x] |
-| M02 | 1/4 | Android/Compose module and entry point committed | [x] |
-| M03 | 1/4 | Six screens, Room organizer state and sort/Undo implementation committed | [x] |
-| M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [x] |
-| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [x] |
-| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [x] |
-| M07 | 2/4 | All six screens and required UI states captured and visually reviewed | [x] |
-| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [x] |
-| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [x] |
-| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [x] |
-| M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [x] |
-| M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [x] |
+| M02 | 1/4 | Android/Compose module and entry point committed | [ ] |
+| M03 | 1/4 | Current approved routes, Room organizer state and sort/Undo implementation committed | [ ] |
+| M04 | 1/4 | Android-consented MediaStore move/trash and recovery implementation committed | [ ] |
+| M05 | 1/4 | Android compilation, relevant unit tests and lint run successfully | [ ] |
+| M06 | 1/4 | Critical Android emulator/media user flows validated using synthetic images | [ ] |
+| M07 | 2/4 | All current screens and required UI states captured and visually reviewed | [ ] |
+| M08 | 2/4 | Visual findings fixed, relevant states recaptured and reverified | [ ] |
+| M09 | 3/4 | Independent whole-app adversarial audit and chained use-case matrix recorded with evidence | [ ] |
+| M10 | 3/4 | Findings fixed and regressions reverified; audit PASS for audited source revision | [ ] |
+| M11 | 4/4 | Post-audit APK built with stable signing, install/launch and upgrade verified | [ ] |
+| M12 | 4/4 | Verified installable APK delivered with version, source commit and evidence | [ ] |
 
 Update this table and snapshot **in the same commit** as any milestone status change. Change denominator only for a clearly documented scope change. Report X/Y, percent if useful, current phase, actual evidence, next unfinished checkpoint, blockers and explicit user-action status at each chat close and major checkpoint.
 
 ## Resume here
 
-**Next approved work (READY, implementation deferred until the owner's next start instruction):** follow the newest PLAN.md authoritative C1–C7 handoff. Start C1 (Date evidence and repair capability), initialize new-cycle milestones at first implementation checkpoint, then implement all ordered slices with incremental commits and one consolidated integrated/audit/release gate. No further plan rewrite or repeated unrelated audit before execution. Preserve Date Repair D, unified Compare, all five approved refinements and explicit exclusions. D26 remains complete, new-cycle milestones not started.
+**Next approved work (ACTIVE, C1 partial):** complete C1 evidence/capability and regression checks, then C2–C7 per newest PLAN.md. New-cycle 1/12, Phase 1/4. No prior release runtime PASS inherited. Keep all approved scope and exclusions; one consolidated CI only after all implementation and pre-CI audit.
 
 **D26 release complete (latest published baseline):** 12/12, Phase 4/4 PASS. Published signed v0.1.23/code24, exact release source `6746f4086621b0204ef4c14006c80f6316838411`, audited source `47517a9088eaf3f5bdede1d8965efd0ccc533a4e`; #275 integrated/visual/independent audit and Build APK #28 signed upgrade/publication PASS. No unfinished milestone. Do not redispatch, overwrite the release or modify source without a new approved task or substantiated regression.
 

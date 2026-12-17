@@ -93,7 +93,12 @@ internal fun assessCaptureDay(
             CaptureEvidenceSource.VIDEO_CONTAINER_DATE, CaptureEvidenceSource.XMP_ORIGINAL_HINT
         ) }
         val differing = hints.firstOrNull {
-            day != it.day && day != it.instant?.atZone(galleryZone)?.toLocalDate()
+            // A later filename can describe a send, download or edit; it
+            // must not create a correction proposal on its own. Earlier
+            // names are conditional hints only, never a repair instant.
+            (it.source != CaptureEvidenceSource.FILENAME ||
+                (it.day.isBefore(day) && !it.day.isAfter(today))) &&
+                day != it.day && day != it.instant?.atZone(galleryZone)?.toLocalDate()
         }
         if (differing != null) return DateRepairAssessment(DateRepairCategory.NEEDS_REVIEW,
             DateRepairReason.UNVERIFIED_HINT_DIFFERS, differing)
