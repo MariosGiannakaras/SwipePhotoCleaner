@@ -10,6 +10,16 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D26 — fresh independent Phase 3 source audit group G (2026-12-17)
+
+Exact validated source `47517a9088eaf3f5bdede1d8965efd0ccc533a4e`. Fresh complete contiguous read of `ui/PhotoWidgets.kt` lines 1–1305 (blob `9687f0c6bcbb1271661ff5c2b653ec747e3e5eb3`). Cumulative 97/100 production Kotlin owners. Before this checkpoint main is nine commits ahead, zero behind the tested candidate, with only STATUS.md/AUDIT.md modified; no open PR.
+
+- Thumbnail state itself is keyed by context, URI, size and catalog revision. Provider cancellation uses CancellationSignal; bounded fallback pool checks access and cancellation, and fallback/rejected bitmap handling is separate from original/detail frames. Current, previous and next deck are keyed by exact catalog photo. No speculative new bitmap cache or source write.
+- A/B viewing state is anchored to the exact current photo/reference membership; invalid current/reference closes the surface. Both panes share normalized focal transform, differences have separate keyed producer and original readiness fence; active hold is cleared on loss of readiness and transient state is not a classification. Keyboard, accessibility, pointer release and retry paths remain distinct. Caller action selection is a local decision dialog, with VM/Activity authority still to trace.
+- Swipe retains old image/labels only after accepted callback or browse; stale photo/name, settling, no decoded frame and interrupted gesture cannot authorize horizontal classification. Choice tint/blur/labels share identity and animation progress; vertical browse and zoom stay separate. Accessibility uses same accepted horizontal path. Preview delegates fit-scale drag to parent pager, bounded focal pan and exact image revision keys. No product mutation directly in the widgets; actual callback and permission lifetime remain to be independently reviewed in Screens and MainActivity/VM.
+
+No newly substantiated actionable production finding from this source review. No new runtime execution; prior #275 integrated and visual evidence retained. Local clone unavailable (GitHub DNS resolution failed in container); connector source reads and compare available. M09 first unfinished; remaining three Kotlin owners, other main paths/resources, build/fixture/release and chained matrix. Final audit and both repair acceptance directives remain PENDING. No app, test or CI changes; no APK.
+
 ## D26 — fresh independent Phase 3 source audit group F (2026-12-17)
 
 Exact validated source `47517a9088eaf3f5bdede1d8965efd0ccc533a4e`. Complete contiguous reads: DateRepairScreen.kt 1–794 (blob `fffa3e53d5f3a76d346a4c77147339f1a7a066ee`), SimilaritySheet.kt 1–838 (blob `d28f45556bb3b7b6bf9f437d27868e4520ad26a8`). Cumulative 96/100 Kotlin source files. Reconciled UI controls with already reviewed DateRepairSession, RepairConsentCoordinator, DuplicateFolders, SimilarityScanner and dialog contracts.
