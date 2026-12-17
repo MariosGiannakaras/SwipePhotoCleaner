@@ -1,5 +1,15 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-17 — approved Date Repair design D (next implementation)
+
+Supersedes previous Date Repair category and global Before/After timeline concepts. One correction-only compact list; date/album controls restrict scan scope, no category menu. Each collapsed row: checkbox | small thumbnail | single filename line | current date → proposed date | short folder line | expansion chevron. Current date muted red, evidence-backed proposed date green, conditional earlier-day proposal amber; include non-color selection/confidence semantics. Expand only on request to reveal date sources; group identical timestamps (e.g. Modified / Imported when exactly equal), display each distinct date/time and provenance once, distinguish missing data from evidence, keep timezone context concise. Do not repeat primary row values unnecessarily in expanded details. Example is illustrative, not actual photo metadata:
+
+    [ ] [thumb] IMG_20250907_163629.jpg       ⌄
+                 09 Mar 2026 → 07 Sep 2025
+                 DCIM/Camera
+
+Compact header: Date Repair, Rescan, existing date and album scope controls, checked/corrections count once, Select all/Deselect all, selected count. One main Review corrections action and explicit confirmation; no duplicate row actions or per-album simulation. Select all respects the evidence/confirmation and physical capability rules in PLAN.md. Keep native touch targets, responsive date alignment, readable color contrast in light/dark and large font, stable selection and existing progress/Stop/receipt/recovery. Validate actual rendered rows and full interaction. No mockup image, screenshot, implementation or validation generated in this documentation-only checkpoint. See PLAN.md 2026-12-17 next approved change for algorithm and acceptance rules.
+
 ## 2026-12-16 — Date Repair result focus
 
 Use the existing compact category menu, default Possible issues rather than All results. Distinguish unverified originals from review-worthy discrepancies and show an explicit zero-flagged state; retain all results and manual day-only preview through the menu. Keep concise formatted counts, chronology, photo previews and accessible targets; no permanent new panel or controls. Validate actual light/dark and large-font surfaces before release.
