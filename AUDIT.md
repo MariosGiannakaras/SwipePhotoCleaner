@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## Next combined cycle — labeled benchmark definitions (2026-12-17)
+
+Added deterministic labeled synthetic-vector exhaustive reference versus production EmbeddingGrouping at 63/64/65/256, dense 620 evidence witnesses and explicit candidate limit. Existing native provider test now compares independent legacy and combined pipelines using actual labeled byte/visual/similar/screenshot/foreign photo+video fixtures and exact/image work counters across cache modes. Actual native execution NOT_RUN; do not infer real model accuracy or runtime gain from definitions or host synthetic vectors. No CI or release.
+
 ## Next combined cycle — comparison evidence and work accounting (2026-12-17)
 
 Confirmed failure families by source trace: malformed exact atoms could be silently dropped; a missing exact member could reappear as an independent visual witness; nonmatched identity loss could yield COMPLETE; similar model failure/close could discard valid visual evidence. Strict canonical validation, exclusion of entire incomplete photo atom, final exact inventory fence, partial classification when photo byte evidence is incomplete, independent failed semantic stage, and lower-bound missing counts implemented. Exact scanner tracks unverified row identities and descriptor-open / successful full-read counters; existing original verification and decision-time rehash not weakened. Extra final metadata checks have a cost; measure rather than assume speedup. Test definitions extended, NOT_RUN. No CI or release.

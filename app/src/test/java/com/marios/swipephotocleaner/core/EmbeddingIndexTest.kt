@@ -8,6 +8,7 @@ import kotlin.math.*
 
 class EmbeddingIndexTest {
     @Test fun smallScopeComparesEveryRepresentativeEvenWhenLshOmitsIt() = runBlocking {
+        ComparisonBoundaryBenchmark.run()
         val first = ByteArray(1024) { 3 }
         val second = ByteArray(1024) { -3 }
         var comparisons = 0

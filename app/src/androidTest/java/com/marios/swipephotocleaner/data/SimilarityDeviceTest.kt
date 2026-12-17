@@ -127,6 +127,8 @@ class SimilarityDeviceTest {
             val sets = exactDuplicateSets(scanned.groups)
             assertEquals(setOf(setOf(a, copy), setOf(video, videoCopy)),
                 sets.map { it.copies.map { media -> media.uri }.toSet() }.toSet())
+            verifyCombinedBenchmark(context, "foreign-photo-video", input,
+                mapOf(SimilarityKind.EXACT to listOf(setOf(a, copy), setOf(video, videoCopy))))
             val plan = DuplicateKeepPlan(sets, setOf(a.toString(), video.toString()))
             assertTrue(verifyExactDuplicatePlan(resolver, plan))
             val visuallyEqualButDifferent = ExactDuplicateSet(photoInput.filter { it.uri in setOf(a, metadataOnly) })
@@ -2246,6 +2248,11 @@ class SimilarityDeviceTest {
             assertEquals(inputs.sumOf { it.size }, usage.all.images.bytes)
             assertEquals(0L, usage.all.videos.count) // exactly the supplied authoritative snapshot
             phase("initial_scan_verified")
+            verifyCombinedBenchmark(context, "byte-visual", inputs, mapOf(
+                SimilarityKind.EXACT to listOf(setOf(a, b)),
+                SimilarityKind.VISUAL to listOf(visualUris.toSet()),
+                SimilarityKind.SIMILAR to emptyList(),
+                SimilarityKind.BURST to emptyList()), exerciseCache = true)
             val again = scanner.scan(inputs) {}
             assertEquals(result.groups.map { it.id }, again.groups.map { it.id })
             // Different screenshot content must not be grouped just because
@@ -2261,6 +2268,9 @@ class SimilarityDeviceTest {
                 assertEquals(2, shots.size)
                 val screenshotProgress = mutableListOf<SimilarityProgress>()
                 assertTrue(scanner.scan(shots) { screenshotProgress += it }.groups.isEmpty())
+                verifyCombinedBenchmark(context, "screenshots", shots, mapOf(
+                    SimilarityKind.EXACT to emptyList(), SimilarityKind.VISUAL to emptyList(),
+                    SimilarityKind.SIMILAR to emptyList(), SimilarityKind.BURST to emptyList()))
                 // Screenshot atoms are exact-only. The visual stage must
                 // report zero eligible candidates, not the whole input scope.
                 assertEquals(listOf(SimilarityProgress(SimilarityKind.VISUAL.label, 0, 0)),
@@ -2312,6 +2322,10 @@ class SimilarityDeviceTest {
                 assertEquals(SimilarityKind.SIMILAR, localResult.groups.single().kind)
                 assertEquals(setOf(originalPhoto, editedPhoto), localResult.groups.single().photos.map { it.uri }.toSet())
                 val flat = MediaCatalog(context).loadPhotos().single { it.uri == flatPhoto }
+                verifyCombinedBenchmark(context, "local-edit-negative", pairPhotos + flat, mapOf(
+                    SimilarityKind.EXACT to emptyList(), SimilarityKind.VISUAL to emptyList(),
+                    SimilarityKind.SIMILAR to listOf(setOf(originalPhoto, editedPhoto)),
+                    SimilarityKind.BURST to emptyList()))
                 assertNull(readPairDifferences(context, pairPhotos.single { it.uri == originalPhoto }, flat, 384))
                 val scenePhotos = MediaCatalog(context).loadPhotos().filter { it.uri == sceneA || it.uri == sceneB }
                 val firstScene = scenePhotos.single { it.uri == sceneA }
