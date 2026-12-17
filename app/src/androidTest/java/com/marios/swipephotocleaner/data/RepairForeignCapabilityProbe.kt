@@ -27,6 +27,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.marios.swipephotocleaner.core.BurstNames
 import com.marios.swipephotocleaner.core.DateRepairScope
+import com.marios.swipephotocleaner.ui.matchesCurrentDateScope
 import com.marios.swipephotocleaner.core.RepairExecutionResult
 import com.marios.swipephotocleaner.core.RepairExecutionPort
 import com.marios.swipephotocleaner.core.executeRepairPlan
@@ -272,6 +273,24 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     }
                 }
                 untouched()
+                if (scenario == "all") {
+                    // A mixed proposal is rejected in its entirety, even if
+                    // the spoofed UI MIME belongs to a genuinely readable JPEG.
+                    val unsupported = rows.last().copy(providerMime = "image/heic")
+                    assertNull(coordinator.previewDateBatch(listOf(rows.first(), unsupported), zone))
+                    assertNull(coordinator.previewDateBatch(listOf(rows.first(), rows.last().copy(indexProtected = true)), zone))
+                    var checks = 0
+                    assertNull(coordinator.previewDateBatch(rows, zone) { ++checks < 2 })
+                    assertEquals(2, checks)
+                    // Request preparation becomes stale after reserving the
+                    // operation; the unconsumed reservation must be released.
+                    checks = 0
+                    assertNull(coordinator.requestDateBatch(review) { ++checks < 2 })
+                    assertEquals(2, checks)
+                    assertFalse(MediaBatchRuntime.busy.value)
+                    untouched()
+                    Log.i(TAG, "D26_DATE_PREPARATION_REFUSED mixed=true protected=true cancelled_preview=true cancelled_reservation=true unchanged=true")
+                }
                 Log.i(TAG, "FOREIGN_DATE_BATCH_PREFLIGHT scenario=$scenario selected=2 tracked=4 exact=true")
                 if (scenario == "all") {
                     val abandoned = requireNotNull(coordinator.requestDateBatch(review) { true })
@@ -997,6 +1016,23 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                         val scan = DateRepairScan(rows, 0, 0, approval.scan.zone)
                         val key = approval.input.copy(photos = rows.mapTo(HashSet()) { it.photo },
                             dateScope = DateRepairScope())
+                        // Exact scope comparison: a new selected-album row
+                        // invalidates preparation, another album does not.
+                        val sameAlbum = SortScope(folders = setOf(com.marios.swipephotocleaner.core.folderKey(
+                            template.photo.volume, template.photo.path)))
+                        val scopedPhotos = key.photos.filter { sameAlbum.containsFolder(it.volume, it.path) }
+                        val scopedKey = key.copy(photos = scopedPhotos.toSet())
+                        assertTrue(scopedKey.matchesCurrentDateScope(sameAlbum, scopedPhotos))
+                        val added = sample(58).photo
+                        assertFalse(scopedKey.matchesCurrentDateScope(sameAlbum, scopedPhotos + added))
+                        assertTrue(scopedKey.matchesCurrentDateScope(sameAlbum, scopedPhotos + added.copy(path = "Pictures/OutsideD26/")))
+                        assertFalse(scopedKey.matchesCurrentDateScope(sameAlbum, scopedPhotos.drop(1)))
+                        assertFalse(scopedKey.matchesCurrentDateScope(sameAlbum, scopedPhotos + scopedPhotos.first()))
+                        val exactDay = java.time.Instant.ofEpochMilli(requireNotNull(template.effectiveMs))
+                            .atZone(approval.scan.zone).toLocalDate()
+                        val dayKey = scopedKey.copy(dateScope = DateRepairScope(exactDay, exactDay))
+                        assertTrue(dayKey.matchesCurrentDateScope(sameAlbum, scopedPhotos + added.copy(
+                            captureMs = exactDay.minusDays(1).atStartOfDay(approval.scan.zone).toInstant().toEpochMilli())))
                         draftSession.scan.start(scope, key, 0 to 0) { scan }
                         assertSame(scan, draftSession.scan.result)
                         draftSession.selectAll(rows, scan)

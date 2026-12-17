@@ -1531,28 +1531,24 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         fun liveAccess(): Boolean = stillOnRoute() && repairAccessCurrent() &&
+            mediaReadAccess(context, MediaKind.VIDEO) == approval.input.videoAccess &&
             ZoneId.systemDefault() == approval.scan.zone
         // Compare the current authoritative gallery, not only a later Compose
         // invalidation effect. Cache the set comparison per published snapshot.
         val albumScope = SortScope(folders = dateRepairSession.folders,
             noAlbumsSelected = dateRepairSession.noAlbums, allExcept = dateRepairSession.allExcept)
-        val reviewedScope = approval.input.dateCandidates()
         var checkedSnapshot: GallerySnapshot? = null
         var scopeMatches = false
         fun snapshotMatchesReview(): Boolean {
             val snapshot = _gallerySnapshot.value
             if (snapshot !== checkedSnapshot) {
-                val currentPhotos = snapshot.photos.filterTo(HashSet()) {
-                    albumScope.containsFolder(it.volume, it.path)
-                }
-                scopeMatches = approval.input.copy(photos = currentPhotos).dateCandidates() == reviewedScope
+                scopeMatches = approval.input.matchesCurrentDateScope(albumScope, snapshot.photos)
                 checkedSnapshot = snapshot
             }
             return scopeMatches && !snapshot.photoFailed &&
                 (approval.input.videoAccess == MediaAccess.DENIED || !snapshot.videoFailed)
         }
         fun reviewCurrent(): Boolean = liveAccess() && repairRecoveryPending.value == false &&
-            mediaReadAccess(context, MediaKind.VIDEO) == approval.input.videoAccess &&
             dateRepairSession.scan.result === approval.scan && dateRepairSession.approval() == approval &&
             approval.rows.all { isGalleryPhotoCurrent(it.photo, revision) } && snapshotMatchesReview()
         activityScope.launch(Dispatchers.Main.immediate) {
@@ -1571,6 +1567,21 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 it.attemptId == preparation.attemptId && !it.cancelRequested
             } == true && liveAccess()
             fun preparationCurrent(): Boolean = preparationLive() && reviewCurrent()
+            // The foreground observer is intentionally paused during a media
+            // operation. A published snapshot alone cannot detect an addition
+            // in a different directory while preparing this batch. Re-read the
+            // actual accessible collections before launching native consent.
+            suspend fun freshScopeMatches(): Boolean {
+                if (!preparationCurrent()) return false
+                val photos = catalog.loadPhotos()
+                if (!preparationCurrent()) return false
+                val videos = if (approval.input.videoAccess == MediaAccess.DENIED) emptyList()
+                    else catalog.loadVideos()
+                val matches = withContext(Dispatchers.Default) {
+                    approval.input.matchesCurrentDateScope(albumScope, photos + videos)
+                }
+                return matches && preparationCurrent()
+            }
             fun preparationRefused(message: String) {
                 report(if (datePreparation?.cancelRequested == true)
                     "Date repair preparation cancelled. No repair requested." else message)
@@ -1592,6 +1603,13 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     return@launch
                 }
                 request = prepared
+                val scopeStillCurrent = try { freshScopeMatches() }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { false }
+                if (!scopeStillCurrent) {
+                    preparationRefused("Gallery scope changed or could not be verified. No repair requested; rescan and review again.")
+                    return@launch
+                }
                 if (!preparationCurrent() || !dateRepairSession.beginRefresh(approval)) {
                     preparationRefused("Date selection changed. Review the current scan again.")
                     return@launch

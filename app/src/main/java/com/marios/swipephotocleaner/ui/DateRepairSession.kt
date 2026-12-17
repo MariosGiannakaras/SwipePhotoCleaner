@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.marios.swipephotocleaner.core.DateRepairScope
+import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.core.dateRepairPreviewStamp
 import com.marios.swipephotocleaner.core.IndexRefreshResult
 import com.marios.swipephotocleaner.core.RepairExecutionResult
@@ -102,6 +103,19 @@ internal fun ScanInput.dateCandidates(): Set<GalleryPhoto> {
     return photos.filterTo(HashSet()) {
         scope.includes(com.marios.swipephotocleaner.core.effectiveGalleryDate(it.captureMs, it.modifiedMs), zone)
     }
+}
+
+/** Compare a fresh catalog to the reviewed scope, without authorizing any
+ * newly observed row. Incoherent collection identity is never a match. */
+internal fun ScanInput.matchesCurrentDateScope(albumScope: SortScope, current: Collection<GalleryPhoto>): Boolean {
+    if (dateScope == null || dateZone == null) return false
+    val seen = HashSet<Pair<String, Long>>(current.size)
+    val inAlbums = HashSet<GalleryPhoto>()
+    for (photo in current) {
+        if (!seen.add(photo.volume to photo.id)) return false
+        if (albumScope.containsFolder(photo.volume, photo.path)) inAlbums.add(photo)
+    }
+    return copy(photos = inAlbums).dateCandidates() == dateCandidates()
 }
 
 internal fun ScanInput.retainsDateSnapshot(current: ScanInput): Boolean =

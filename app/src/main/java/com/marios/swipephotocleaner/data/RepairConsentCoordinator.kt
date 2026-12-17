@@ -145,7 +145,8 @@ internal class RepairConsentCoordinator(
         val selected = rows.toList()
         if (!providerReindexEnabled || zone != ZoneId.systemDefault() ||
             selected.size !in 1..MAX_DATE_REPAIR_BATCH ||
-            selected.map { it.photo.uri }.toSet().size != selected.size) return null
+            selected.map { it.photo.uri }.toSet().size != selected.size ||
+            selected.any { it.indexProtected || !it.hasIndexRefreshEvidence() }) return null
         val reviews = ArrayList<RepairReview>(selected.size)
         for (row in selected) {
             currentCoroutineContext().ensureActive()
