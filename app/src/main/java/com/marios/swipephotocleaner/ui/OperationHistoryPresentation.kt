@@ -33,7 +33,7 @@ internal fun operationHistoryCards(moves: List<OperationReceipt>, repairs: Repai
         OperationHistoryCard(receipt.batchId, if (receipt.isTrash) "Trash" else receipt.destinationPath ?: "Folder move · destination unknown",
             "${receipt.verified}/${receipt.total} verified · ${receipt.status}", receipt.updatedAt,
             listOf(if (receipt.isTrash) "Move to Trash" else "Move to folder", "${receipt.processed}/${receipt.total} checked",
-                "${receipt.total - receipt.processed} not checked; final state not established"))
+                "${receipt.total - receipt.processed} without a recorded check; final state not established"))
     }.toMutableList()
     val journal = repairs?.journal.orEmpty().associateBy { it.operationId }
     val linked = repairs?.items.orEmpty().filter { item ->

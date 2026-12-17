@@ -4358,7 +4358,7 @@ class MediaStoreDeviceTest {
         val initialReceipt = BatchReceipt(batchId = "atomic-trash-" + System.nanoTime(), isTrash = true, total = 1)
         db.dao().saveBatchReceipt(initialReceipt)
         val outcome = MediaOperations(context, db.dao()).executeAfterConsent(listOf(item), true,
-            trashReceipt = initialReceipt) { checked, verified ->
+            batchReceipt = initialReceipt) { checked, verified ->
             // The verification journal, receipt and history must survive
             // independently of the observer notification callback.
             assertEquals(1, checked)
@@ -4382,7 +4382,21 @@ class MediaStoreDeviceTest {
         val before = bytes(uri)
         val sender = MediaStore.createWriteRequest(resolver, listOf(uri)).intentSender
         assertEquals(Activity.RESULT_OK, confirmSystemDialog(sender, approve = true))
-        val outcome = MediaOperations(context, db.dao()).executeAfterConsent(listOf(item), false)
+        val initialReceipt = BatchReceipt(batchId = "atomic-move-" + System.nanoTime(), isTrash = false, total = 1)
+        db.dao().saveBatchReceiptWithDestination(initialReceipt, destination)
+        val outcome = MediaOperations(context, db.dao()).executeAfterConsent(listOf(item), false,
+            batchReceipt = initialReceipt) { checked, verified ->
+            // The local completion and history must already be durable at
+            // this boundary, even if the foreground observer never returns.
+            assertEquals(1, checked)
+            assertEquals(1, verified)
+            assertNull(db.dao().pendingFor(uri.toString()))
+            assertEquals(1, db.dao().lastBatchReceipt()?.processed)
+            assertEquals(1, db.dao().lastBatchReceipt()?.verified)
+            val history = requireNotNull(db.dao().operationFor(initialReceipt.batchId))
+            assertEquals(1, history.verified)
+            assertEquals(destination, history.destinationPath)
+        }
         assertEquals("Approved write failed: ${outcome.lastError}", 1, outcome.completed)
         assertEquals(destination, metadata(uri).path)
         assertArrayEquals(before, bytes(uri))
@@ -4857,8 +4871,23 @@ class MediaStoreDeviceTest {
         assertEquals(1, resolver.update(changed, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, altered)
         }, null, null))
+        val partialReceipt = BatchReceipt(batchId = "atomic-partial-move-" + System.nanoTime(),
+            isTrash = false, total = 2)
+        db.dao().saveBatchReceiptWithDestination(partialReceipt, destination)
         val outcome = MediaOperations(context, db.dao())
-            .executeAfterConsent(listOf(one, two), false)
+            .executeAfterConsent(listOf(one, two), false, batchReceipt = partialReceipt) { checked, verified ->
+                assertEquals(1, verified)
+                val durable = requireNotNull(db.dao().lastBatchReceipt())
+                assertEquals(partialReceipt.batchId, durable.batchId)
+                assertEquals(checked, durable.processed)
+                assertEquals(verified, durable.verified)
+                val history = requireNotNull(db.dao().operationFor(partialReceipt.batchId))
+                assertEquals(checked, history.processed)
+                assertEquals(verified, history.verified)
+                assertEquals(destination, history.destinationPath)
+                assertNull(db.dao().pendingFor(valid.toString()))
+                if (checked == 2) assertEquals("failed", db.dao().pendingFor(changed.toString())?.operationState)
+            }
         assertEquals(1, outcome.completed)
         assertEquals(2, outcome.total)
         assertNull(db.dao().pendingFor(valid.toString()))

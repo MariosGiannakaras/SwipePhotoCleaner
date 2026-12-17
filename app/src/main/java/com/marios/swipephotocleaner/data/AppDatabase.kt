@@ -813,7 +813,7 @@ interface OrganizerDao {
     }
 
     @Transaction
-    suspend fun saveTrashFailureWithReceipt(entry: PendingDecision?, receipt: BatchReceipt) {
+    suspend fun saveBatchFailureWithReceipt(entry: PendingDecision?, receipt: BatchReceipt) {
         if (entry != null) savePending(entry)
         saveBatchReceipt(receipt)
     }
@@ -844,7 +844,8 @@ interface OrganizerDao {
 
     @Transaction
     suspend fun completeVerifiedMove(uri: String, movedIdentity: String?,
-                                     dateEvidence: MoveDateEvidence? = null) {
+                                     dateEvidence: MoveDateEvidence? = null, receipt: BatchReceipt? = null) {
+        require(receipt == null || !receipt.isTrash)
         // The observation and clearing the physical queue must commit together.
         if (dateEvidence != null) {
             require(dateEvidence.photoUri == uri)
@@ -863,6 +864,9 @@ interface OrganizerDao {
                 expectedCaptureMs = null, expectedId = null, expectedVolume = null))
             markKept(KeepReview(uri, previous.createdAt))
         }
+        // Like trash, publish the verified row and its receipt/history in
+        // one transaction, before the service's cancellable progress callback.
+        if (receipt != null) saveBatchReceipt(receipt)
     }
 
     /** Re-review changes only local classification, never provider bytes. */

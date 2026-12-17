@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-17 C7 operation history — atomic Move receipt completion
+
+Confirmed at ee22b9d: MediaOperations.completeMove committed verified physical completion (queue removal/date evidence/prior Keep), but unlike Trash, the separate MediaBatchService progress callback then persisted its count. Cancellation or process death between these boundaries could leave a durable successful move absent from the batch history. The Move/Trash service now passes its initial receipt to the common executor. Each verified Move transaction also records the incremented receipt and persistent history; failed rows and counts commit together for both kinds. The service callback only publishes and the interrupted finalizer preserves higher durable counts for either type. Existing Move write/partial tests check exact persisted receipt/history and pending state before callback returns; test definitions NOT_RUN. No new schema, permission, retry, or mutation fallback. A crash before any local completion transaction still requires existing positive identity/hash reconciliation; no claim that unrecorded checks or provider effects are known. Updated history detail wording accordingly. Runtime/Room compile and native regression remain PENDING.
+
 ## 2026-12-17 C7 Review → Preview context and physical-operation trace
 
 At a0b7bb4, ReviewScreen's title recognized the new destination filter but MainActivity's AlbumPreviewScreen title/path used only the original route flags; an exact folder opened from unified Review could be mislabeled Pending with no directory context. Reuse reviewQueueContext in both surfaces, including running receipt header. Queue membership/selection and correction callbacks unchanged. Added six source-level context assertions to existing test and actual filtered-thumbnail → preview header/raw path/one-item → same group native assertion; NOT_RUN. No new screenshots or methods. Baseline v0.1.23 ReviewFilter Saver already stores destination (seven fields), so no unnecessary saved-state schema change.

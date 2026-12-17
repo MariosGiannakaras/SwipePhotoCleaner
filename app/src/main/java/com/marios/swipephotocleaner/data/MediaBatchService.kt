@@ -190,13 +190,12 @@ class MediaBatchService : Service() {
                         var lastUpdate = SystemClock.elapsedRealtime()
                         val outcome = MediaOperations(applicationContext, database)
                             .executeAfterConsent(queue, ticket.trash,
-                                trashReceipt = receipt.takeIf { ticket.trash },
+                                batchReceipt = receipt,
                                 stopBeforeNextMove = { MediaBatchRuntime.isMoveStopRequested(ticket.id) }) { processed, verified ->
                                 receipt = receipt.copy(processed = processed, verified = verified,
                                     updatedAt = System.currentTimeMillis())
-                                // Trash rows atomically committed both the media
-                                // journal and receipt before this callback.
-                                if (!ticket.trash) database.saveBatchReceipt(receipt)
+                                // Both move and trash rows commit the queue
+                                // outcome and receipt before this callback.
                                 val now = SystemClock.elapsedRealtime()
                                 // Record every row durably but never enqueue a 100%
                                 // running update immediately before the final summary.
@@ -226,13 +225,11 @@ class MediaBatchService : Service() {
                 // launch marks a running receipt interrupted. Never auto-resume.
                 if (persisted && receipt.status == "interrupted") withContext(NonCancellable + Dispatchers.IO) {
                     runCatching {
-                        // Cancellation may arrive after an atomic trash row
-                        // commits but before its presentation callback runs.
-                        if (ticket.trash) {
-                            val durable = dao?.lastBatchReceipt()?.takeIf { it.batchId == ticket.id }
-                            if (durable != null && durable.processed > receipt.processed)
-                                receipt = durable.copy(status = "interrupted")
-                        }
+                        // Cancellation may arrive after a row commits but
+                        // before its presentation callback runs.
+                        val durable = dao?.lastBatchReceipt()?.takeIf { it.batchId == ticket.id }
+                        if (durable != null && durable.processed > receipt.processed)
+                            receipt = durable.copy(status = "interrupted")
                         dao?.saveBatchReceipt(receipt.copy(updatedAt = System.currentTimeMillis()))
                     }
                 }

@@ -236,7 +236,8 @@ class MediaOperations(
         return sha256(uri) == hash && read(uri) == now
     }
 
-    private suspend fun completeMove(entry: PendingDecision, current: Current): Boolean {
+    private suspend fun completeMove(entry: PendingDecision, current: Current,
+        receipt: BatchReceipt? = null): Boolean {
         val uri = Uri.parse(entry.photoUri)
         val kind = mediaKindForUri(uri) ?: error("Invalid MediaStore row.")
         val photo = GalleryPhoto(requireNotNull(uri.lastPathSegment?.toLongOrNull()), uri,
@@ -260,7 +261,8 @@ class MediaOperations(
             if (prior != null) prior.beforeCaptureMs else entry.captureMs,
             if (prior != null) prior.beforeModifiedMs else entry.modifiedMs,
             current.captureMs, current.modifiedMs, prior?.zoneId ?: zone.id, System.currentTimeMillis())
-        dao.completeVerifiedMove(entry.photoUri, photo.takeIf { it.hasDecisionIdentity() }?.decisionIdentity(), evidence)
+        dao.completeVerifiedMove(entry.photoUri, photo.takeIf { it.hasDecisionIdentity() }?.decisionIdentity(),
+            evidence, receipt)
         return discrepancy
     }
 
@@ -344,7 +346,7 @@ class MediaOperations(
 
     suspend fun executeAfterConsent(
         queue: List<PendingDecision>, trash: Boolean,
-        trashReceipt: BatchReceipt? = null,
+        batchReceipt: BatchReceipt? = null,
         stopBeforeNextMove: () -> Boolean = { false },
         onProgress: suspend (processed: Int, verified: Int) -> Unit = { _, _ -> }
     ): BatchOutcome =
@@ -353,10 +355,10 @@ class MediaOperations(
             // Independently recheck after Activity consent and before any
             // local receipt/queue or physical move operation in this executor.
             check(!dao.hasUnresolvedRepairJournal()) { "A previous photo repair is unresolved. Photo changes are paused until it is verified." }
-            require(trashReceipt == null ||
-                (trash && trashReceipt.isTrash && trashReceipt.total == queue.size &&
-                    trashReceipt.processed == 0 && trashReceipt.verified == 0 && trashReceipt.status == "running"))
-            fun resultReceipt(checked: Int, verified: Int) = trashReceipt?.copy(
+            require(batchReceipt == null ||
+                (batchReceipt.isTrash == trash && batchReceipt.total == queue.size &&
+                    batchReceipt.processed == 0 && batchReceipt.verified == 0 && batchReceipt.status == "running"))
+            fun resultReceipt(checked: Int, verified: Int) = batchReceipt?.copy(
                 processed = checked, verified = verified, updatedAt = System.currentTimeMillis())
             var done = 0
             var dateDiscrepancies = 0
@@ -387,7 +389,7 @@ class MediaOperations(
                             error("System trash could not be verified.")
                         }
                     } else {
-                        if (moveOne(entry, uri)) dateDiscrepancies++
+                        if (moveOne(entry, uri, resultReceipt(index + 1, done + 1))) dateDiscrepancies++
                         done++
                     }
                 } catch (cancelled: CancellationException) {
@@ -401,7 +403,7 @@ class MediaOperations(
                         errorMessage = lastError
                     )
                     val receipt = resultReceipt(index + 1, done)
-                    if (receipt != null) dao.saveTrashFailureWithReceipt(failed, receipt)
+                    if (receipt != null) dao.saveBatchFailureWithReceipt(failed, receipt)
                     else if (failed != null) dao.savePending(failed)
                 }
                 // Only report a row after its success/failure journal is durable.
@@ -411,14 +413,14 @@ class MediaOperations(
         }
     }
 
-    private suspend fun moveOne(entry: PendingDecision, uri: Uri): Boolean {
+    private suspend fun moveOne(entry: PendingDecision, uri: Uri, receipt: BatchReceipt?): Boolean {
         val kind = mediaKindForUri(uri) ?: error("Invalid MediaStore row.")
         val label = if (kind == MediaKind.VIDEO) "Video" else "Photo"
         // Fail closed on uncertain interrupted changes: only reconciliation can clear in_flight.
         if (entry.operationLocked) {
             val current = read(uri)
             if (matchedMove(entry, current)) {
-                return completeMove(entry, requireNotNull(current))
+                return completeMove(entry, requireNotNull(current), receipt)
             }
             error("Previous move is unverified; do not modify this photo.")
         }
@@ -427,7 +429,7 @@ class MediaOperations(
         val before = read(uri) ?: error("$label is unavailable or access has changed.")
         check(sameIdentity(entry, before)) { "Media identity changed or is unverified. Remove and requeue before moving." }
         if (matchedMove(entry, before)) {
-            return completeMove(entry, before)
+            return completeMove(entry, before, receipt)
         }
         check(entry.captureMs == before.captureMs) { "Indexed capture date changed. Review and requeue before moving." }
         val rejection = MediaSafety.rejectMove(
@@ -503,6 +505,6 @@ class MediaOperations(
             sha256(uri) != hash || read(uri) != after) {
             error(if (kind == MediaKind.VIDEO) "Moved video could not be fully verified. Pending entry retained." else "Moved image could not be fully verified. Pending entry retained.")
         }
-        return completeMove(journal, after)
+        return completeMove(journal, after, receipt)
     }
 }
