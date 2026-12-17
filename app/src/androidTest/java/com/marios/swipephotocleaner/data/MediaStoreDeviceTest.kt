@@ -1490,7 +1490,7 @@ class MediaStoreDeviceTest {
         val keepKey = "keep-trash"
         val selected = listOf(first, second, trash, reviewedKeep).map { it.toString() }
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        fun showReview(homeLabel: String, title: String, pendingCount: Int, captureTrash: Boolean = false) {
+        suspend fun showReview(homeLabel: String, title: String, pendingCount: Int, captureTrash: Boolean = false) {
             assertNotNull("Home did not render",
                 device.wait(Until.findObject(By.text("SwipePhotoCleaner")), 15_000))
             val homeSelector = if (homeLabel.endsWith('/')) By.res("folderPreview:$homeLabel")
@@ -1522,8 +1522,9 @@ class MediaStoreDeviceTest {
                 // switching groups through the separate unified Home entry.
                 device.pressBack()
                 requireNotNull(device.wait(Until.findObject(By.res("homeAllPending").enabled(true)), 15_000)).click()
+                val totalPending = dao.allPending().count { !it.archivedUnresolved }
                 val allGroup = awaitNativeAction(device, "reviewDestinationGroup",
-                    "All pending (4)", enabled = true, stableForMs = 300)
+                    "All pending ($totalPending)", enabled = true, stableForMs = 300)
                 assertTrue(device.click(allGroup.first, allGroup.second))
                 val trashGroup = awaitNativeAction(device, "reviewDestination:trash:",
                     "Trash (1)", enabled = true, stableForMs = 300, popupScopeTag = "reviewDestinationMenu")

@@ -16,6 +16,17 @@ class SortScopeTest {
         val nested = SortScope.folderKey(primary, "Pictures/Screenshots/Nested/")
         assertNotEquals(screenshots, sameName)
         assertNotEquals(screenshots, nested)
+        // The persisted key is opaque. A human-facing search must decode
+        // the canonical identity while the exact key still owns selection.
+        assertEquals(primary to "Pictures/Screenshots/", SortScope.decodeFolderKey(screenshots))
+        assertEquals("ABCD-1234" to "Pictures/Screenshots/", SortScope.decodeFolderKey(sameName))
+        assertEquals(primary to "Pictures/Screenshots/Nested/", SortScope.decodeFolderKey(nested))
+        val unicodePath = "Pictures/Στιγμές 2026/"
+        assertEquals(primary to unicodePath, SortScope.decodeFolderKey(SortScope.folderKey(primary, unicodePath)))
+        assertNull(SortScope.decodeFolderKey("Pictures/Screenshots/"))
+        assertNull(SortScope.decodeFolderKey("not!base64"))
+        assertNull(SortScope.decodeFolderKey(""))
+        assertNull(SortScope.decodeFolderKey(SortScope.folderKey("v", "p") + "="))
         val onlyScreenshots = SortScope(setOf(screenshots))
         assertTrue(onlyScreenshots.containsFolder(primary, "Pictures/Screenshots/"))
         assertFalse(onlyScreenshots.containsFolder("ABCD-1234", "Pictures/Screenshots/"))
