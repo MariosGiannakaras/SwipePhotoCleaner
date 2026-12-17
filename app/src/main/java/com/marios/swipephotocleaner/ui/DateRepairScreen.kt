@@ -312,7 +312,7 @@ internal fun DateRepairScreen(
                 if (undatedExcluded > 0) Text("$undatedExcluded undated items excluded",
                     style = MaterialTheme.typography.labelSmall)
                 Text("Compare calendar days in the selected current gallery range (indexed capture, or modified date if missing). " +
-                    if (repairEnabled) "Scanning and previews never change files." else "Preview only; no dates are changed.",
+                    if (repairEnabled) "Scanning never changes files." else "Indexed date repair is unavailable with current Android capability.",
                     style = MaterialTheme.typography.bodySmall)
                 val retryRescan = failed && session.rescanRequest != null
                 Button(enabled = foreground && (count > 0 || retryRescan), onClick = {
@@ -332,13 +332,13 @@ internal fun DateRepairScreen(
                 val unchecked = remember(result) { result.rows.count { it.status != DateMetadataStatus.READ } }
                 val unavailable = remember(result, repairEnabled) {
                     result.rows.count { it.status == DateMetadataStatus.READ &&
-                        (it.assessment?.category in setOf(DateRepairCategory.SUGGESTED, DateRepairCategory.NEEDS_REVIEW) ||
-                            (it.assessment?.category == DateRepairCategory.UNVERIFIED &&
-                                (it.moveHistory != null || it.duplicateHistory != null))) &&
+                        it.assessment?.category == DateRepairCategory.SUGGESTED &&
                         (!repairEnabled || !it.isCorrectionCandidate()) }
                 }
                 val incomplete = remember(result) { result.rows.count { it.status == DateMetadataStatus.READ &&
-                    (it.xmpIncomplete || it.assessment?.category == DateRepairCategory.UNVERIFIED) } }
+                    it.assessment?.category != DateRepairCategory.SUGGESTED &&
+                    (it.xmpIncomplete || it.assessment == null ||
+                        it.assessment.category in setOf(DateRepairCategory.UNVERIFIED, DateRepairCategory.NEEDS_REVIEW)) } }
                 if (session.unscannedAdditions > 0) Text(
                     "${session.unscannedAdditions} new items in date scope · not scanned",
                     style = MaterialTheme.typography.labelSmall,

@@ -140,8 +140,8 @@ internal class DateRepairReader(private val context: Context) {
                 rows += row
                 progress(index + 1, candidates.size)
             }
-            // Keep protected rows visible and selectable for simulation, but
-            // do not present them as actionable refreshes in the review.
+            // Preserve protected-row evidence for reporting, but never offer
+            // these rows as actionable index corrections.
             // Query only proposed rows, not all gallery/decision history.
             // 200 * three URI bind lists stays below 999 SQLite variables.
             if (includeHistory) {

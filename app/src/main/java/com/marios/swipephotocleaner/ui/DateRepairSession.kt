@@ -155,7 +155,7 @@ internal data class DateRescanRestored(
     val selected: Set<GalleryPhoto>, val kept: Int, val dropped: Int
 )
 
-/** Activity ViewModel owns the scan, simulation and in-memory progress.
+/** Activity ViewModel owns the scan, correction selection and in-memory progress.
  * Home navigation retains read-only work; explicit cancel/scope changes
  * invalidate it. No durable authorization or process-survival promise. */
 internal class DateRepairSession(private val app: Context, private val jobs: CoroutineScope) {
@@ -361,7 +361,7 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         }) { update ->
             val exactRevision = scanRevision
             notifiedOperation(app, "Checking capture dates", { result: DateRepairScan ->
-                "${result.rows.count { it.isCorrectionCandidate() }} supported corrections · ${result.rows.count { it.status != DateMetadataStatus.READ }} not checked"
+                "${result.rows.count { it.isCorrectionCandidate() }} JPEG candidates · ${result.rows.count { it.status != DateMetadataStatus.READ }} not checked"
             }, onCancel = { cancelScan(exactRevision) }) { notice ->
                 DateRepairReader(app).scan(frozenPhotos, requireNotNull(key.dateScope), zone) { done, total ->
                     update(done to total)
