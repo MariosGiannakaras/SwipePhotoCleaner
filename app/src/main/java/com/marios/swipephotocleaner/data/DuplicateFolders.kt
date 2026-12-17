@@ -158,7 +158,14 @@ data class DuplicateFolderScan(val groups: List<SimilarityGroup>, val skipped: I
     val reused: Int = 0, val cacheUnavailable: Boolean = false,
     val scopeCount: Int? = null, val candidateCount: Int? = null,
     // Bounded, non-identifying reason counts for exact-set verification.
-    internal val verificationFailures: Map<String, Int> = emptyMap())
+    internal val verificationFailures: Map<String, Int> = emptyMap(),
+    // Exact row identities for incomplete evidence; older synthetic callers
+    // may omit this and the combined pipeline then treats skipped kinds as unknown.
+    internal val unverified: Set<GalleryPhoto> = emptySet(),
+    val work: ExactScanWork = ExactScanWork())
+
+data class ExactScanWork(val digestOpens: Int = 0, val fullReads: Int = 0,
+    val verificationOpens: Int = 0, val verificationFullReads: Int = 0)
 
 enum class DuplicateScanStage { WAITING, HASHING, VERIFYING }
 data class DuplicateScanProgress(val stage: DuplicateScanStage, val done: Int, val total: Int)
@@ -194,12 +201,17 @@ private suspend fun scanDuplicateFoldersSerial(context: android.content.Context,
         val byHash = linkedMapOf<Pair<Long, String>, MutableList<GalleryPhoto>>()
         val observedDigests = HashMap<android.net.Uri, OriginalDigest>()
         val buffer = ByteArray(64 * 1024)
-        var skipped = distinct.count { !it.sizeKnown || it.size <= 0L }
+        val unverified = distinct.filterTo(linkedSetOf()) { !it.sizeKnown || it.size <= 0L }
+        var digestOpens = 0
+        var fullReads = 0
+        var verificationOpens = 0
+        var verificationFullReads = 0
         progress(DuplicateScanProgress(DuplicateScanStage.HASHING, 0, candidates.size))
         candidates.forEachIndexed { index, photo ->
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             try {
                 check(catalog.matchesCurrent(photo))
+                digestOpens++
                 val original = requireNotNull(readOriginalDigest(context.contentResolver, photo, buffer) { key ->
                     if (mode != ScanCacheMode.REUSE || cache == null || cacheUnavailable) null
                     else try { cache.get(key)?.sha256 }
@@ -207,7 +219,7 @@ private suspend fun scanDuplicateFoldersSerial(context: android.content.Context,
                     catch (_: Exception) { cacheUnavailable = true; null }
                 })
                 check(catalog.matchesCurrent(photo))
-                if (original.reused) reused++
+                if (original.reused) reused++ else fullReads++
                 if (original.key != null && cache != null && !cacheUnavailable) try {
                     cache.save(CachedOriginalDigest(original.key, original.sha256))
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -215,7 +227,7 @@ private suspend fun scanDuplicateFoldersSerial(context: android.content.Context,
                 observedDigests[photo.uri] = original
                 byHash.getOrPut(photo.size to original.sha256) { mutableListOf() }.add(photo)
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (_: Exception) { skipped++ }
+            catch (_: Exception) { unverified += photo }
             if (index % 16 == 15 || index == candidates.lastIndex)
                 progress(DuplicateScanProgress(DuplicateScanStage.HASHING, index + 1, candidates.size))
         }
@@ -238,9 +250,11 @@ private suspend fun scanDuplicateFoldersSerial(context: android.content.Context,
                     // opaque descriptor cannot silently publish stale evidence.
                     if (!catalog.matchesCurrent(photo)) "provider-before"
                     else {
+                        verificationOpens++
                         val actual = readOriginalDigest(context.contentResolver, photo, buffer) { key ->
                             observed.sha256.takeIf { key == observed.key }
                         }
+                        if (actual != null && !actual.reused) verificationFullReads++
                         when {
                             actual == null -> "original-unreadable-or-unstable"
                             actual.sha256 != observed.sha256 -> "digest-changed"
@@ -261,14 +275,15 @@ private suspend fun scanDuplicateFoldersSerial(context: android.content.Context,
             }
             if (valid) groups += SimilarityGroup(com.marios.swipephotocleaner.core.SimilarityKind.EXACT, bucket,
                 exactSets = listOf(bucket.map { it.uri.toString() }.toSet()))
-            else skipped += bucket.size
+            else unverified += bucket
         }
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         if (cache != null && !cacheUnavailable) try { cache.trim() }
         catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (_: Exception) { cacheUnavailable = true }
-        DuplicateFolderScan(groups, skipped, reused, cacheUnavailable, distinct.size, candidates.size,
-            verificationFailures.toMap())
+        DuplicateFolderScan(groups, unverified.size, reused, cacheUnavailable, distinct.size, candidates.size,
+            verificationFailures.toMap(), unverified.toSet(),
+            ExactScanWork(digestOpens, fullReads, verificationOpens, verificationFullReads))
     }
 
 /** Cache only versioned rows with a regular, currently open original descriptor.

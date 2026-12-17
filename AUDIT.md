@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## Next combined cycle — comparison evidence and work accounting (2026-12-17)
+
+Confirmed failure families by source trace: malformed exact atoms could be silently dropped; a missing exact member could reappear as an independent visual witness; nonmatched identity loss could yield COMPLETE; similar model failure/close could discard valid visual evidence. Strict canonical validation, exclusion of entire incomplete photo atom, final exact inventory fence, partial classification when photo byte evidence is incomplete, independent failed semantic stage, and lower-bound missing counts implemented. Exact scanner tracks unverified row identities and descriptor-open / successful full-read counters; existing original verification and decision-time rehash not weakened. Extra final metadata checks have a cost; measure rather than assume speedup. Test definitions extended, NOT_RUN. No CI or release.
+
 ## Next combined cycle — retired Swipe search owner and route migration (2026-12-17)
 
 Single combined retained analysis; removed obsolete separate match/duplicate owners and their launch effects, old Sort-bound Burst dispatch and bottom sheet. Frozen Sort groups retain exact scope and A/B, no implicit widening on unavailable member. Native route definitions migrated to Home Compare, explicit scan, common rescan and explicit sorting-mode chooser. Source only; compile/runtime/visual NOT_RUN, verify complete native expectations and captures before CI. No release.

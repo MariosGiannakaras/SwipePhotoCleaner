@@ -64,8 +64,18 @@ internal data class ComparisonAnalysisResult(
  * exact UI retains the original full photo/video set. */
 internal fun comparisonPhotoAtoms(snapshot: ComparisonSnapshot, exact: DuplicateFolderScan?): List<List<GalleryPhoto>> {
     val allowed = snapshot.media.toHashSet()
-    return exactDuplicateSets(exact?.groups.orEmpty()).mapNotNull { set ->
-        require(set.copies.all { it in allowed }) { "Exact result outside comparison snapshot" }
+    val groups = exact?.groups.orEmpty()
+    val seen = HashSet<GalleryPhoto>()
+    for (group in groups) {
+        val members = group.photos
+        require(group.kind == SimilarityKind.EXACT && members.size >= 2 &&
+            members.all { it in allowed && it.sizeKnown && it.size > 0 && seen.add(it) } &&
+            members.map { it.size }.distinct().size == 1 &&
+            group.exactSets == listOf(members.map { it.uri.toString() }.toSet())) {
+            "Malformed or overlapping exact group"
+        }
+    }
+    return exactDuplicateSets(groups).mapNotNull { set ->
         set.copies.filter { it.kind == MediaKind.PHOTO }.takeIf { it.size > 1 }
     }
 }
@@ -107,36 +117,58 @@ internal suspend fun runComparisonStages(
     progress(ComparisonProgress(ComparisonStage.BURST, "Recognizing burst names", 0, snapshot.photos.size))
     val burst = stage { burstGroups(snapshot.photos) }
     progress(ComparisonProgress(ComparisonStage.BURST, "Recognizing burst names", snapshot.photos.size, snapshot.photos.size))
-    val allGroups = exact?.groups.orEmpty() + image?.groups.orEmpty() + burst.orEmpty()
-    val members = allGroups.flatMap { it.photos }.distinct()
-    val allowed = snapshot.media.toHashSet()
+    // A changed non-match can also invalidate a claim of complete coverage.
+    // Revalidate the exact captured inventory, not merely published groups.
+    val members = snapshot.media
     val current = HashSet<GalleryPhoto>()
     progress(ComparisonProgress(ComparisonStage.VERIFYING, "Verifying current results", 0, members.size))
     for ((index, photo) in members.withIndex()) {
         fence()
-        if (photo in allowed && isCurrent(photo)) current += photo
+        if (isCurrent(photo)) current += photo
         if (index % 16 == 15 || index == members.lastIndex)
             progress(ComparisonProgress(ComparisonStage.VERIFYING, "Verifying current results", index + 1, members.size))
     }
     fence()
+    val stale = snapshot.media.filterNot { it in current }.toSet()
+    val stalePhotos = stale.filter { it.kind == MediaKind.PHOTO }.toSet()
+    val allAllowed = snapshot.media.toHashSet()
+    val photoAllowed = snapshot.photos.toHashSet()
     fun evidence(groups: List<SimilarityGroup>?, skipped: Int, applicable: Boolean,
+        allowed: Set<GalleryPhoto>, invalid: Set<GalleryPhoto>,
         incomplete: Boolean = false): ComparisonStageEvidence {
         if (!applicable) return ComparisonStageEvidence(ComparisonCompletion.NOT_APPLICABLE)
         if (groups == null) return ComparisonStageEvidence(ComparisonCompletion.FAILED)
-        val valid = groups.filter { it.photos.size > 1 && it.photos.all { photo -> photo in current } }
-        val withheld = (groups - valid.toSet()).flatMap { it.photos }.distinct().size
+        val valid = groups.filter { group -> group.photos.size > 1 &&
+            group.photos.toSet().size == group.photos.size &&
+            group.photos.all { it in allowed && it in current && it !in invalid } }
+        val withheld = (groups - valid.toSet()).flatMap { it.photos }.filter { it in allowed }.toSet()
+        // The scanner's aggregate missing count may already include a stale
+        // member; publish a lower bound, never a double-counted total.
+        val missing = maxOf(skipped, (invalid + withheld).size).coerceIn(0, allowed.size)
         return ComparisonStageEvidence(
-            if (incomplete || skipped > 0 || withheld > 0) ComparisonCompletion.PARTIAL
-            else ComparisonCompletion.COMPLETE, valid, skipped + withheld)
+            if (incomplete || missing > 0 || valid.size != groups.size) ComparisonCompletion.PARTIAL
+            else ComparisonCompletion.COMPLETE, valid, missing)
     }
-    val exactEvidence = evidence(exact?.groups, exact?.skipped ?: 0, snapshot.media.isNotEmpty())
+    val exactEvidence = evidence(exact?.groups, exact?.skipped ?: 0, snapshot.media.size >= 2,
+        allAllowed, stale)
+    // An exact atom can be used as evidence in the photo stages. If any
+    // member of that atom has changed, withhold every dependent group.
+    // Unverified video-only rows do not make a photo comparison incomplete.
+    val staleAtoms = comparisonPhotoAtoms(snapshot, exact).filter { atom -> atom.any { it in stalePhotos } }
+        .flatten().toSet()
+    val invalidImageMembers = stalePhotos + staleAtoms
+    val photoExactIncomplete = exact == null ||
+        (exact.skipped > 0 && (exact.unverified.size != exact.skipped ||
+            exact.unverified.any { it.kind == MediaKind.PHOTO })) || staleAtoms.isNotEmpty()
     val visualEvidence = evidence(image?.groups?.filter { it.kind == SimilarityKind.VISUAL },
-        image?.visualSkipped ?: 0, snapshot.photos.size >= 2)
-    val similarEvidence = evidence(image?.groups?.filter { it.kind == SimilarityKind.SIMILAR },
-        image?.similarSkipped ?: 0, snapshot.photos.size >= 2,
-        incomplete = image?.aiUnavailable == true || image?.similarStageFailed == true)
+        image?.visualSkipped ?: 0, snapshot.photos.size >= 2, photoAllowed, invalidImageMembers,
+        incomplete = photoExactIncomplete)
+    val similarEvidence = evidence(image?.groups?.filter { it.kind == SimilarityKind.SIMILAR }
+        ?.takeUnless { image.similarStageFailed },
+        image?.similarSkipped ?: 0, snapshot.photos.size >= 2, photoAllowed, invalidImageMembers,
+        incomplete = photoExactIncomplete || image?.aiUnavailable == true)
     return ComparisonAnalysisResult(snapshot, exactEvidence, visualEvidence, similarEvidence,
-        evidence(burst, 0, snapshot.photos.size >= 2),
+        evidence(burst, 0, snapshot.photos.size >= 2, photoAllowed, stalePhotos),
         exact?.copy(groups = exactEvidence.groups, skipped = exactEvidence.skipped),
         image?.copy(groups = visualEvidence.groups + similarEvidence.groups))
 }

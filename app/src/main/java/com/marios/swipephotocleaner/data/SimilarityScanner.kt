@@ -206,23 +206,29 @@ class SimilarityScanner(private val context: Context) {
             val representative = members.firstOrNull { it.visual != null } ?: members.first()
             val screenshot = members.any { it.screenshot }
         }
+        val withheldExactMembers = HashSet<GalleryPhoto>()
         val exactAtoms = if (sharedExactAtoms == null) {
             items.filter { it.photo.sizeKnown && it.cached.sha256 != null }.groupBy { it.photo.size to it.cached.sha256 }
                 .values.filter { it.size > 1 }.map { Atom(it.sortedBy { member -> member.photo.uri.toString() }) }
         } else {
             val byPhoto = items.associateBy { it.photo }
+            val eligible = photos.toHashSet()
             val seen = HashSet<GalleryPhoto>()
             sharedExactAtoms.mapNotNull { atom ->
-                require(atom.size > 1 && atom.all { it in photos && seen.add(it) })
+                require(atom.size > 1 && atom.all { it in eligible && seen.add(it) })
                 val members = atom.mapNotNull(byPhoto::get)
                 if (members.size != atom.size) {
                     skipped += atom.map { it.uri.toString() }
+                    withheldExactMembers += atom
                     null
                 } else Atom(members.sortedBy { it.photo.uri.toString() })
             }
         }
         val exactUris = exactAtoms.flatMap { it.members }.map { it.photo.uri }.toHashSet()
-        var remaining = (exactAtoms + items.filter { it.photo.uri !in exactUris }.map { Atom(listOf(it)) })
+        // A missing member of a verified exact atom must not make its
+        // surviving copies look like independent visual/semantic witnesses.
+        var remaining = (exactAtoms + items.filter { it.photo.uri !in exactUris &&
+            it.photo !in withheldExactMembers }.map { Atom(listOf(it)) })
             .sortedBy { it.representative.photo.uri.toString() }
 
         fun append(kind: SimilarityKind, atoms: List<Atom>) {
@@ -369,9 +375,24 @@ class SimilarityScanner(private val context: Context) {
             if (sharedExactAtoms == null) throw e
             similarStageFailed = true
             groups.removeAll { it.kind == SimilarityKind.SIMILAR }
+        } catch (e: OutOfMemoryError) {
+            if (sharedExactAtoms == null) throw e
+            similarStageFailed = true
+            groups.removeAll { it.kind == SimilarityKind.SIMILAR }
         } finally {
             rasters.clear()
-            embedder?.close()
+            try { embedder?.close() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (sharedExactAtoms == null) throw e
+                similarStageFailed = true
+                groups.removeAll { it.kind == SimilarityKind.SIMILAR }
+            }
+            catch (e: LinkageError) {
+                if (sharedExactAtoms == null) throw e
+                similarStageFailed = true
+                groups.removeAll { it.kind == SimilarityKind.SIMILAR }
+            }
         }
         remaining.filter { it.members.size > 1 }.forEach { append(SimilarityKind.EXACT, listOf(it)) }
         // Never publish fingerprints from a changed database generation or

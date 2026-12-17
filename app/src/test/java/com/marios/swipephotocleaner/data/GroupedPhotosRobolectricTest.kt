@@ -52,7 +52,7 @@ class GroupedPhotosRobolectricTest {
             val b = frames[1]
             val canonical = SimilarityGroup(SimilarityKind.EXACT, listOf(a, b, actualVideo),
                 exactSets = listOf(setOf(a.uri.toString(), b.uri.toString(), actualVideo.uri.toString())))
-            val exact = DuplicateFolderScan(listOf(canonical), 1)
+            val exact = DuplicateFolderScan(listOf(canonical), 1, unverified = setOf(unknown))
             assertEquals(listOf(listOf(a, b)), comparisonPhotoAtoms(inventory, exact))
             var exactCalls = 0
             var visualCalls = 0
@@ -69,7 +69,7 @@ class GroupedPhotosRobolectricTest {
             assertEquals(1, visualCalls)
             assertEquals(ComparisonCompletion.PARTIAL, result.exact.completion)
             assertEquals(listOf(canonical), result.exact.groups)
-            assertEquals(ComparisonCompletion.COMPLETE, result.visual.completion)
+            assertEquals(ComparisonCompletion.PARTIAL, result.visual.completion)
             assertEquals(ComparisonCompletion.PARTIAL, result.similar.completion)
             assertEquals(ComparisonCompletion.COMPLETE, result.burst.completion)
             assertEquals(ComparisonStage.VERIFYING, progress.last().stage)
@@ -86,7 +86,28 @@ class GroupedPhotosRobolectricTest {
                     SimilarityResult(emptyList(), 0, false, false)
                 }, progress = {})
             assertEquals(ComparisonCompletion.FAILED, noExact.exact.completion)
-            assertEquals(ComparisonCompletion.COMPLETE, noExact.visual.completion)
+            assertEquals(ComparisonCompletion.PARTIAL, noExact.visual.completion)
+            assertEquals(ComparisonCompletion.PARTIAL, noExact.similar.completion)
+            val independent = runComparisonStages(inventory, { true }, { true },
+                exactScan = { exact.copy(skipped = 0, unverified = emptySet()) },
+                visualScan = { SimilarityResult(listOf(SimilarityGroup(SimilarityKind.VISUAL, listOf(a,b,frames[2]))),
+                    0, false, false, similarStageFailed = true) }, progress = {})
+            assertEquals(ComparisonCompletion.COMPLETE, independent.visual.completion)
+            assertEquals(ComparisonCompletion.FAILED, independent.similar.completion)
+            val nonmatchChanged = runComparisonStages(inventory, { true }, { it != screenshot },
+                exactScan = { exact.copy(skipped = 0, unverified = emptySet()) },
+                visualScan = { SimilarityResult(emptyList(), 0, false, false) }, progress = {})
+            assertEquals(ComparisonCompletion.PARTIAL, nonmatchChanged.exact.completion)
+            assertEquals(ComparisonCompletion.PARTIAL, nonmatchChanged.visual.completion)
+            assertEquals(ComparisonCompletion.PARTIAL, nonmatchChanged.burst.completion)
+            val partialAtom = runComparisonStages(inventory, { true }, { it != b },
+                exactScan = { exact.copy(skipped = 0, unverified = emptySet()) },
+                visualScan = { SimilarityResult(listOf(SimilarityGroup(SimilarityKind.VISUAL, listOf(a,frames[2]))),
+                    0, false, false) }, progress = {})
+            assertTrue(partialAtom.visual.groups.isEmpty())
+            assertEquals(ComparisonCompletion.PARTIAL, partialAtom.visual.completion)
+            assertTrue(runCatching { comparisonPhotoAtoms(inventory, exact.copy(groups = listOf(
+                canonical.copy(exactSets = listOf(setOf(a.uri.toString(), b.uri.toString())))))) }.isFailure)
             var continued = false
             val cancelled = runCatching {
                 runComparisonStages(inventory, { true }, { true },
