@@ -10,6 +10,19 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D26 — fresh independent Phase 3 source audit group J (2026-12-17)
+
+Exact validated source `47517a9088eaf3f5bdede1d8965efd0ccc533a4e`. Fresh complete review of all 22 non-Kotlin production main paths from nontruncated Git tree: 18 XML resources, main manifest and three license/notice assets. Also debug/fixture manifests, app/root/settings/fixture Gradle and gradle.properties, `.github/workflows/build-apk.yml`, `tools/check-audit-gate.sh`, `tools/sign-release-apks.sh`, `tools/verify-release-upgrade.sh`, `tools/verify-release-signer.py`, `tools/check-release-upgrade-abi.py`, `tools/verify-release-manifest.py`.
+
+| Surface | Source contract and evidence boundary |
+| --- | --- |
+| Manifest / privacy | Explicit merger removal of INTERNET and MANAGE_EXTERNAL_STORAGE in ordinary and sdk-23 forms; scoped photo/video/original access, optional manage media, normal owner metadata permission, private service/receiver; exported launcher only. Backup disabled with all nine exclusion domains for both cloud/device transfer. Debug-only consent Activity and synthetic provider visibility isolated from shipped manifest; fixture is separate application ID. Compiled manifests and binary extraction rule verification are mandatory, not inferred from source alone. |
+| Resources / assets | All launcher/splash targets match named vector groups/paths; latest scheduled animator endpoint 1700 ms matches both API 31+ splash theme declarations; API 33 icon preferred and monochrome adaptive icon distinct from app theme. Full Apache license and both model/AndroidSVG notices bundled; model digest agrees with build input. Actual #275 visual evidence retained, not new rendering. |
+| Build | SDK 37.2, target 37/min 30, Java 17, app v0.1.23/code24, pinned plugin/dependency versions, Gradle 9.6.0 in release workflow; no wrapper in tree. Separate fixture, bounded model download with exact length and SHA-256, variant-owned generated assets; pinned protobuf and Robolectric prefetch. No runtime network permission. |
+| Release gate / signing / upgrade | Gate requires unique exact PASS/VERIFIED directives including both repairs, zero blockers, audited SHA ancestor with unchanged app/build/test/workflow inputs, current main equals release event SHA. Stable certificate pin and single signer, real baseline v0.1.22 checksum, no baseline rebuild/re-sign, exact packaged manifests and backup XML, legacy Java ABI isolation, real API 37 installation/launch and in-place upgrade with positive instrumentation markers. Release workflow publishes only signed candidate and checksum after all steps, refuses conflicting tag or duplicate release. Stale comment says compile SDK 35 (actual 37.2), publication step label says private repository (current public visibility); neither changes command semantics or authorizes a release. Retained validated files unchanged. |
+
+Live API readback: #275 completed SUCCESS on exact candidate; latest release v0.1.22 asset digest `sha256:004a299dc4b2a5dd410a316748690c6bef598cff545cc7a5df0b010207941348` matches workflow and signer baseline pin. This is GitHub asset metadata confirmation, not new APK-byte download or signature execution. No new substantiated actionable production finding; no product/workflow/test change, new test execution, CI or APK. M09 still requires remaining validation/fixture/release helper contracts, exact run evidence reconciliation and chained workflow matrix. Final audit and both repair acceptance directives remain PENDING.
+
 ## D26 — fresh independent Phase 3 source audit group I (2026-12-17)
 
 Exact validated source `47517a9088eaf3f5bdede1d8965efd0ccc533a4e`. Fresh complete contiguous read `ui/Screens.kt` 1–2957 (blob `e2eb3f07b7a6399418f248123bb8d5129c16489b`); cumulative 100/100 production Kotlin files. Main compare before checkpoint shows only STATUS/AUDIT changes since #275.
