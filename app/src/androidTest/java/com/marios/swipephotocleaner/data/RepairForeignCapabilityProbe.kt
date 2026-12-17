@@ -1570,6 +1570,24 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
         val card = com.marios.swipephotocleaner.ui.operationHistoryCards(emptyList(), history)
             .single { it.key == "repair:$batch" }
         assertEquals("${rows.size}/${rows.size} verified", card.summary)
+        // Reopen the real Activity and inspect the same persisted repair
+        // receipt through Settings, not only its presentation function.
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        ActivityScenario.launch(MainActivity::class.java).use {
+            requireNotNull(device.wait(Until.findObject(By.res("homeList")), 30_000))
+            uiTap(device, "homeSettings", "Settings")
+            findVisibleListNode(device, "settingsList", By.text("Operation history"), "Operation history").click()
+            uiNode(device, "operationHistoryDialog")
+            val entry = findVisibleListNode(device, "operationHistoryList",
+                By.res("operationHistory:${card.key}"), "Verified repair history entry")
+            assertNotNull(entry.findObject(By.text(card.title)))
+            assertNotNull(entry.findObject(By.text(card.summary)))
+            uiTap(device, "operationHistoryDetails:${card.key}", "Show details")
+            for (detail in card.details.drop(1)) {
+                findVisibleListNode(device, "operationHistoryList", By.text(detail), "Exact persisted repair detail")
+            }
+            uiTap(device, "operationHistoryDone", "Done")
+        }
     }
 
     private fun uiJournalIds(db: AppDatabase): Set<String> =

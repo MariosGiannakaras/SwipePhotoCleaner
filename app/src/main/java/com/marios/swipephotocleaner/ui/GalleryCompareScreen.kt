@@ -226,7 +226,7 @@ internal fun GalleryCompareScreen(
             accessNotice?.let { Text(it, style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (repairBusy) {
-                Text("Burst rename in progress. Wait for the verified result.", style = MaterialTheme.typography.bodyMedium)
+                Text("Photo repair in progress. Wait for the verified result.", style = MaterialTheme.typography.bodyMedium)
             } else if (refreshAfter != null) {
                 Text(if (galleryFailed) "Gallery refresh failed. No new scan started." else "Refreshing gallery before analysis…",
                     modifier = Modifier.testTag("comparisonRefreshWaiting"))

@@ -1517,6 +1517,26 @@ class MediaStoreDeviceTest {
                 requireNotNull(device.wait(Until.findObject(By.text("Cancel")), 8_000)).click()
                 awaitReviewExecute(device, isTrash = true, count = 1)
                 captureVisualEvidence("trash-return-selected")
+
+                // The Home shortcut opens the unified queue, even when it
+                // starts filtered to Trash. Changing destination must retire
+                // the old checked selection, not transfer it to another group.
+                val (groupX, groupY) = awaitNativeAction(device, "reviewDestinationGroup",
+                    "Trash (1)", enabled = true, stableForMs = 300)
+                assertTrue(device.click(groupX, groupY))
+                val firstLabel = firstPath.trimEnd('/').substringAfterLast('/') + " (1)"
+                val firstTag = "reviewDestination:folder:$firstPath"
+                val (folderX, folderY) = awaitNativeAction(device, firstTag,
+                    firstLabel, enabled = true, stableForMs = 300)
+                captureVisualEvidence("review-destination-groups")
+                assertTrue(device.click(folderX, folderY))
+                awaitNativeAction(device, "reviewDestinationGroup", firstLabel, enabled = true, stableForMs = 300)
+                awaitNativeAction(device, "reviewSelectionToggle", "Select", enabled = true, stableForMs = 300)
+                assertNotNull(device.wait(Until.findObject(By.res("reviewTile:$first")), 10_000))
+                assertTrue(device.wait(Until.gone(By.res("reviewTile:$trash")), 10_000))
+                assertEquals(setOf(first.toString()), reviewTiles(device).keys)
+                assertFalse(device.hasObject(By.res("reviewSelectionCount")))
+                captureVisualEvidence("review-destination-filtered")
             }
             device.pressBack()
             assertNotNull("Review Back must return to Home",
@@ -4591,6 +4611,16 @@ class MediaStoreDeviceTest {
                 }
                 assertNotNull(row.findObject(By.text(if (isTrash) "Trash" else target)))
                 assertNotNull(row.findObject(By.text("${photos.size}/${photos.size} verified · completed")))
+                // The move and trash probes both verify real persisted
+                // details. Capture one pair of distinct states on the move lane.
+                if (!isTrash) captureVisualEvidence("operation-history-list")
+                val detailTag = "operationHistoryDetails:${receipt.batchId}"
+                val (detailsX, detailsY) = awaitNativeAction(device, detailTag, "Show details",
+                    enabled = true, stableForMs = 300)
+                assertTrue(device.click(detailsX, detailsY))
+                findVisibleListNode(device, "operationHistoryList",
+                    By.text("${photos.size}/${photos.size} checked"), "Exact checked count")
+                if (!isTrash) captureVisualEvidence("operation-history-expanded")
                 val (doneX, doneY) = awaitNativeAction(device, "operationHistoryDone", "Done",
                     enabled = true, stableForMs = 300)
                 assertTrue(device.click(doneX, doneY))

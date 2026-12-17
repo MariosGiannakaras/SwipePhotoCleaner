@@ -415,6 +415,13 @@ internal fun SimilaritySheet(
                     FilterChip(selected = showQuality, onClick = { showQuality = !showQuality },
                         label = { Text("Quality hints") })
                 }
+                // A failed exact stage must not hide the permission action
+                // that could make a subsequent explicit scan successful.
+                if (kind == SimilarityKind.DUPLICATE_FOLDERS && !originalAccess) {
+                    Text("Original access may be required to check all copies. No location is collected.", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = onOriginalAccess,
+                        modifier = Modifier.testTag("duplicateOriginalAccess")) { Text("Allow original access") }
+                }
                 if (evidence.completion in listOf(ComparisonCompletion.FAILED, ComparisonCompletion.NOT_APPLICABLE))
                     return@Column
             }
@@ -422,7 +429,7 @@ internal fun SimilaritySheet(
                 Text("Recognized burst sequences in accessible, included sources · no image analysis.",
                     style = MaterialTheme.typography.bodySmall)
                 if (burstUngroup?.physicalRepairBlocked == true)
-                    Text("File changes paused. Verify the previous photo repair from Home.",
+                    Text("File changes paused. Finish the active operation or verify any unresolved repair from Home.",
                         modifier = Modifier.testTag("burstUngroupRecoveryBlocked"), style = MaterialTheme.typography.bodySmall)
                 if (burstUngroup != null && !originalAccess && photoAccess == MediaAccess.FULL)
                     TextButton(onClick = onOriginalAccess) { Text("Allow original access for rename verification") }
@@ -444,11 +451,6 @@ internal fun SimilaritySheet(
                         if (completed.reused > 0) " · ${countLabel(completed.reused)} reused" else ""
                     else "Exact original files in the current source and time filters.",
                     style = MaterialTheme.typography.bodySmall)
-                if (!originalAccess) {
-                    Text("Original access may be required to check all copies. No location is collected.", style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = onOriginalAccess,
-                        modifier = Modifier.testTag("duplicateOriginalAccess")) { Text("Allow original access") }
-                }
                 if (duplicateResult != null) {
                         Text("${duplicateInventory.groups} groups · ${duplicateInventory.copies} copies · ${duplicateInventory.extraCopies} extra",
                             modifier = Modifier.testTag("duplicateInventory"), style = MaterialTheme.typography.bodySmall)

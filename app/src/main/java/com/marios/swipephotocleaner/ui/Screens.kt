@@ -1071,7 +1071,10 @@ internal fun SettingsScreen(
                         Text(entry.summary)
                         Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(entry.updatedAt)),
                             style = MaterialTheme.typography.labelSmall)
-                        TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide details" else "Show details") }
+                        TextButton(onClick = { expanded = !expanded },
+                            modifier = Modifier.testTag("operationHistoryDetails:${entry.key}")) {
+                            Text(if (expanded) "Hide details" else "Show details")
+                        }
                         if (expanded) entry.details.forEach { detail ->
                             Text(detail, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 3.dp))
                         }
