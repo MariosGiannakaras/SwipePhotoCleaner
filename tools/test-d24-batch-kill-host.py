@@ -25,6 +25,10 @@ for scenario, verified, stop in [('all', 2, 'COMPLETE'), ('stop', 1, 'REVIEW_CHA
     DATE.extend([ALLOW + ' bridge=activity', f'FOREIGN_DATE_BATCH_RESULT scenario={scenario} selected=2 verified={verified} not_run={2-verified} stop={stop} exact=true selected_grants_only=true replay_refused=true', f'FOREIGN_DATE_BATCH_REOPEN scenario={scenario} durable={verified} replay_refused=true', f'FOREIGN_DATE_BATCH_CLEANUP scenario={scenario} count=4'])
 DATE.append('FOREIGN_DATE_STOP_UI actual_click=true stale_token_refused=true no_write=true no_journal=true exact=true')
 DATE.extend(['FOREIGN_DATE_MAIN_UI recreate_review=true denial_unchanged=true explicit_rescan=true selected_verified=2 peers_unchanged=2 journal_verified=2 recovery_gate=true unrelated_review_undo=true post_repair_rescan=true cross_route_retained=true relaunch_actual_dates=true', 'FOREIGN_DATE_BATCH_PROBE all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN'])
+# Synthetic markers: these are host verifier fixtures, not Android measurements.
+D26_REFUSED = 'D26_DATE_PREPARATION_REFUSED mixed=true protected=true cancelled_preview=true cancelled_reservation=true unchanged=true'
+D26_LARGE = 'D26_DATE_PREPARATION_LARGE selected=50 extra=1 bytes=12345 scan_ms=5 preview_ms=10 request_ms=15 native_dispatched=false unchanged=true scope_checked=true'
+DATE.extend([D26_REFUSED, D26_LARGE])
 START = [DENY, 'FOREIGN_RECOVERY_DENIAL unchanged=true no_journal=true', ALLOW, 'FOREIGN_KILL_READY stage=REINDEX_INTENT writes=1 exact=true pid=123']
 RESUME = ['FOREIGN_KILL_FENCED old_pid=123 new_pid=456 stage=REINDEX_INTENT exact=true grants_absent=true journal_retained=true replay_refused=true', 'FOREIGN_KILL_PROBE safety_fence=true recovery_verified=false external_samsung=NOT_RUN']
 ADB = r'''#!/usr/bin/env bash
@@ -119,6 +123,13 @@ def main():
     for i, line in enumerate(DATE):
         for kind, modified in [('missing', DATE[:i]+DATE[i+1:]), ('duplicate', DATE[:i]+[line]+DATE[i:]), ('wrong', DATE[:i]+[line+' wrong=true']+DATE[i+1:])]:
             date(f'{kind}-{i}', modified)
+    # The per-line loop also checks missing, duplicate and malformed D26 markers.
+    date('legacy-no-d26', [line for line in DATE if not line.startswith('D26_DATE_PREPARATION_')])
+    for field, bad in [('selected=50', 'selected=49'), ('extra=1', 'extra=0'), ('bytes=12345', 'bytes=0'), ('scan_ms=5', 'scan_ms=-1'), ('preview_ms=10', 'preview_ms=-1'), ('request_ms=15', 'request_ms=-1'), ('native_dispatched=false', 'native_dispatched=true'), ('unchanged=true', 'unchanged=false'), ('scope_checked=true', 'scope_checked=false')]:
+        date('bad-' + field, [line.replace(field, bad) if line == D26_LARGE else line for line in DATE])
+    for field in ('mixed', 'protected', 'cancelled_preview', 'cancelled_reservation', 'unchanged'):
+        date('refusal-' + field, [line.replace(field+'=true', field+'=false') if line == D26_REFUSED else line for line in DATE])
+    date('unexpected-marker', DATE+['D26_DATE_PREPARATION_UNEXPECTED'])
     date('reordered', list(reversed(DATE)))
     date('legacy-consent', [line.replace(' bridge=activity', '') for line in DATE])
     date('legacy-main-ui', [line.replace(' recovery_gate=true unrelated_review_undo=true post_repair_rescan=true cross_route_retained=true relaunch_actual_dates=true', '') for line in DATE])
