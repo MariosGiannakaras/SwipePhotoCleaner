@@ -252,7 +252,9 @@ internal fun SimilaritySheet(
     duplicatePhotos: List<GalleryPhoto> = photos,
     standalone: SimilarityKind? = null,
     onRefreshGallery: () -> Unit, burstUngroup: BurstUngroupActions? = null,
-    operationLabel: String? = null
+    operationLabel: String? = null,
+    combinedResult: ComparisonAnalysisResult? = null,
+    onCombinedRescan: (ScanCacheMode) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -276,7 +278,8 @@ internal fun SimilaritySheet(
     }
     var attempt by remember { mutableIntStateOf(0) }
     val matchScan = interaction.matches
-    val result = matchScan.result.takeIf { matchScan.input == matchKey }
+    val unified = combinedResult != null
+    val result = if (unified) combinedResult?.visualScan else matchScan.result.takeIf { matchScan.input == matchKey }
     val failed = matchScan.input == matchKey && matchScan.failed
     val matchCancelled = matchScan.input == matchKey && matchScan.cancelled
     val matchGeneration = matchScan.attemptGeneration
@@ -284,7 +287,8 @@ internal fun SimilaritySheet(
         ?: SimilarityProgress("Checking photos", 0, photos.size)
     val compareOnly = standalone == SimilarityKind.VISUAL
     val duplicateOnly = standalone == SimilarityKind.DUPLICATE_FOLDERS
-    val categories = if (compareOnly) listOf(SimilarityKind.VISUAL, SimilarityKind.SIMILAR)
+    val categories = if (unified) listOf(SimilarityKind.DUPLICATE_FOLDERS, SimilarityKind.VISUAL, SimilarityKind.SIMILAR, SimilarityKind.BURST)
+        else if (compareOnly) listOf(SimilarityKind.VISUAL, SimilarityKind.SIMILAR)
         else if (duplicateOnly) listOf(SimilarityKind.DUPLICATE_FOLDERS) else SimilarityKind.entries
     var showQuality by remember(standalone) { mutableStateOf(standalone == null) }
     var kind by remember(standalone) { mutableStateOf(
@@ -304,7 +308,7 @@ internal fun SimilaritySheet(
             .collect { (index, offset) -> session?.index = index; session?.offset = offset }
     }
     var comparing by interaction::comparing
-    val bursts = remember(burstPhotos) { burstGroups(burstPhotos) }
+    val bursts = if (unified) combinedResult?.burst?.groups.orEmpty() else remember(burstPhotos) { burstGroups(burstPhotos) }
     val duplicateInput = remember(duplicatePhotos, actions?.exclusions) {
         duplicatePhotos.filter { actions == null ||
             !com.marios.swipephotocleaner.core.FolderRules.isExcluded(it.path, actions.exclusions) }
@@ -317,10 +321,12 @@ internal fun SimilaritySheet(
     // A changed verified input also invalidates the currently hidden category.
     // STOP/START with identical input must keep both retained jobs/results.
     LaunchedEffect(matchKey, duplicateKey, interaction) {
-        matchScan.invalidateInput(matchKey)
-        duplicateScan.invalidateInput(duplicateKey)
+        if (!unified) {
+            matchScan.invalidateInput(matchKey)
+            duplicateScan.invalidateInput(duplicateKey)
+        }
     }
-    val duplicateResult = duplicateScan.result.takeIf { duplicateScan.input == duplicateKey }
+    val duplicateResult = if (unified) combinedResult?.exactScan else duplicateScan.result.takeIf { duplicateScan.input == duplicateKey }
     val duplicateProgress = duplicateScan.progress.takeIf { duplicateScan.input == duplicateKey }
         ?: DuplicateScanProgress(DuplicateScanStage.HASHING, 0, 0)
     val duplicateFailed = duplicateScan.input == duplicateKey && duplicateScan.failed
@@ -375,7 +381,7 @@ internal fun SimilaritySheet(
         else -> available
     }
     LaunchedEffect(duplicateKey, duplicateAttempt, interaction.scopeRevision, foreground, kind == SimilarityKind.DUPLICATE_FOLDERS) {
-        if (!foreground || kind != SimilarityKind.DUPLICATE_FOLDERS) return@LaunchedEffect
+        if (unified || !foreground || kind != SimilarityKind.DUPLICATE_FOLDERS) return@LaunchedEffect
         val app = context.applicationContext
         val frozen = duplicateInput.toList()
         val mode = interaction.duplicateCacheMode
@@ -406,7 +412,7 @@ internal fun SimilaritySheet(
     // finish while the Activity is stopped or its gallery is being refreshed.
     val matching = kind != SimilarityKind.BURST && kind != SimilarityKind.DUPLICATE_FOLDERS
     LaunchedEffect(matchKey, attempt, interaction.scopeRevision, foreground, matching) {
-        if (!foreground || !matching) return@LaunchedEffect
+        if (unified || !foreground || !matching) return@LaunchedEffect
         val app = context.applicationContext
         val frozen = photos.toList()
         val mode = interaction.matchCacheMode
@@ -428,6 +434,7 @@ internal fun SimilaritySheet(
         }
     }
     LaunchedEffect(result) {
+        if (unified) return@LaunchedEffect
         val scanned = result ?: return@LaunchedEffect
         // Read the current selected category, not the matching Boolean
         // captured before this effect was scheduled.
@@ -515,6 +522,47 @@ internal fun SimilaritySheet(
                     modifier = Modifier.testTag("similarityClose"))
             }
             val current = result
+            if (combinedResult != null) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${combinedResult.snapshot.photos.size} photos · ${combinedResult.snapshot.videos.size} videos",
+                        Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    ScanOptionsMenu("comparisonRescan", onSelect = onCombinedRescan)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    categories.forEach { category ->
+                        val evidence = when (category) {
+                            SimilarityKind.DUPLICATE_FOLDERS -> combinedResult.exact
+                            SimilarityKind.VISUAL -> combinedResult.visual
+                            SimilarityKind.SIMILAR -> combinedResult.similar
+                            else -> combinedResult.burst
+                        }
+                        val label = if (category == SimilarityKind.DUPLICATE_FOLDERS) "Exact duplicates" else category.label
+                        FilterChip(selected = kind == category, onClick = { chooseKind(category) },
+                            modifier = Modifier.testTag("similarityCategory:${category.name}"),
+                            label = { Text("$label (${evidence.groups.size})") })
+                    }
+                }
+                val evidence = when (kind) {
+                    SimilarityKind.DUPLICATE_FOLDERS -> combinedResult.exact
+                    SimilarityKind.VISUAL -> combinedResult.visual
+                    SimilarityKind.SIMILAR -> combinedResult.similar
+                    else -> combinedResult.burst
+                }
+                val detail = when (evidence.completion) {
+                    ComparisonCompletion.COMPLETE -> null
+                    ComparisonCompletion.PARTIAL -> "Analysis incomplete · some files or comparisons could not be verified."
+                    ComparisonCompletion.FAILED -> "This stage failed. Other verified results remain available."
+                    ComparisonCompletion.NOT_APPLICABLE -> "Not enough applicable files in this scope."
+                }
+                detail?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("comparisonStageStatus")) }
+                if (kind in listOf(SimilarityKind.VISUAL, SimilarityKind.SIMILAR)) {
+                    FilterChip(selected = showQuality, onClick = { showQuality = !showQuality },
+                        label = { Text("Quality hints") })
+                }
+                if (evidence.completion in listOf(ComparisonCompletion.FAILED, ComparisonCompletion.NOT_APPLICABLE))
+                    return@Column
+            }
             if (standalone == null && (current == null || failed || !matching)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = matching, onClick = { chooseKind(SimilarityKind.EXACT) },
@@ -538,6 +586,8 @@ internal fun SimilaritySheet(
                     }
             } else if (kind == SimilarityKind.DUPLICATE_FOLDERS) {
                 // Independent byte scan, deliberately no image model.
+            } else if (unified) {
+                // Common stage status and scan controls are rendered above.
             } else if (matchCancelled) {
                 Text("Scan cancelled. No photos or decisions changed.",
                     modifier = Modifier.testTag("similarityScanCancelled"))
@@ -660,7 +710,7 @@ internal fun SimilaritySheet(
                                 TextButton(onClick = { showPriority = true }, modifier = Modifier.testTag("duplicateFolderPriority")) {
                                     Text("Folder priority")
                                 }
-                            ScanOptionsMenu("duplicateRescan", onSelect = { rescanDuplicates(it) })
+                            if (!unified) ScanOptionsMenu("duplicateRescan", onSelect = { rescanDuplicates(it) })
                         }
                         if (duplicateResult?.cacheUnavailable == true)
                             Text("Scan cache unavailable; next scan may take longer.", style = MaterialTheme.typography.bodySmall)
@@ -737,7 +787,7 @@ internal fun SimilaritySheet(
                 }
             } else if (kind == SimilarityKind.BURST || current != null) {
                 val groups = if (kind == SimilarityKind.BURST) bursts else current?.groups.orEmpty().filter { it.kind == kind }
-                if (groups.isEmpty()) Text(if (kind == SimilarityKind.BURST) "No recognized burst sequences found." else "No matches found in this category.")
+                if (groups.isEmpty()) Text(if (kind == SimilarityKind.BURST) "No recognized burst sequences found." else if (unified) "No verified matches found in this category." else "No matches found in this category.")
                 else LazyColumn(Modifier.fillMaxWidth().then(if (standalone != null) Modifier.weight(1f) else Modifier.heightIn(max = 400.dp))
                     .testTag("similarityResultsList"), state = resultListState,
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -767,7 +817,7 @@ internal fun SimilaritySheet(
                                     Text("${first.path} · ${first.volume}", style = MaterialTheme.typography.bodySmall)
                                     Text("Burst frames may differ; inspect individual photos before discarding.",
                                         style = MaterialTheme.typography.bodySmall)
-                                } else if (!compareOnly) Text("Potential reclaimable size: " + Formatter.formatShortFileSize(context, group.potentialBytes) +
+                                } else if (!compareOnly && !unified) Text("Potential reclaimable size: " + Formatter.formatShortFileSize(context, group.potentialBytes) +
                                     if (group.unknownSizes) " + unknown sizes" else "",
                                     style = MaterialTheme.typography.bodySmall)
                                 if (group.kind != SimilarityKind.EXACT && group.exactCopies > 0)

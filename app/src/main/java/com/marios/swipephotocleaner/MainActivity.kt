@@ -567,7 +567,6 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     // A single state publication pairs the exact permission revision with its
     // photos, preventing independent collectors from mixing old/new values.
     val photos = if (anyMediaAccess && galleryCurrent) snapshot.photos else emptyList()
-    val photoOnly = remember(photos) { photos.filter { it.kind == MediaKind.PHOTO } }
     val galleryByUri = remember(photos) { photos.associateBy { it.uri.toString() } }
     val message by vm.message.collectAsState()
     val successMessage by vm.successMessage.collectAsState()
@@ -644,7 +643,6 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     val compareSession = vm.compareSession
     val duplicateSession = vm.duplicateSession
     val dateRepairSession = vm.dateRepairSession
-    var duplicateEntry by rememberSaveable { mutableStateOf(false) }
     val sortSimilarityRoute = vm.sortSimilarityRoute
     // Access changes invalidate a retained scan even if the corresponding UI
     // is currently hidden by the permission gate. A normal resume does not.
@@ -886,8 +884,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onReviewMoves = { openHomePending("folder") },
                                 onReorder = vm::reorderPairs,
                                 onSettings = { navigateTo("settings") },
-                                onCompare = { duplicateEntry = false; navigateTo("compare") },
-                                onDuplicates = { duplicateEntry = true; navigateTo("compare"); requestOperationNotifications() },
+                                onCompare = { navigateTo("compare") },
                                 onDateRepair = { navigateTo("dateRepair") },
                                 progressKeys = progressKeys.orEmpty().toSet(),
                                 batchReceipt = batchReceipt?.takeIf {
@@ -915,27 +912,24 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                         ::allowPhotoAccess, ::allowVideoAccess, ::refreshGalleryForUser)
                                 }
                             )
-                            "compare" -> compareStateHolder.SaveableStateProvider(if (duplicateEntry) "duplicates" else COMPARE_STATE_KEY) {
-                                val failed = if (duplicateEntry)
-                                    (access != MediaAccess.DENIED && snapshot.photoFailed) ||
-                                        (videoAccess != MediaAccess.DENIED && snapshot.videoFailed) || !anyMediaAccess
-                                    else snapshot.photoFailed || access == MediaAccess.DENIED
+                            "compare" -> compareStateHolder.SaveableStateProvider(COMPARE_STATE_KEY) {
+                                val failed = (access != MediaAccess.DENIED && snapshot.photoFailed) ||
+                                    (videoAccess != MediaAccess.DENIED && snapshot.videoFailed) || !anyMediaAccess
                                 GalleryCompareScreen(
                                     aliases = aliases,
-                                    photos = if (duplicateEntry) photos else photoOnly,
+                                    photos = photos,
                                     galleryReady = galleryCurrent && !failed,
                                     galleryFailed = galleryCurrent && failed,
                                     galleryRevision = permissionRefresh,
                                     isCurrent = { vm.isGalleryPhotoCurrent(it, permissionRefresh) },
-                                    onRetry = if (access == MediaAccess.DENIED && (!duplicateEntry || !anyMediaAccess))
-                                        ::allowPhotoAccess else ::refreshGalleryForUser,
+                                    onRetry = ::refreshGalleryForUser,
                                     onClose = ::back,
-                                    session = if (duplicateEntry) duplicateSession else compareSession,
-                                    duplicates = duplicateEntry,
+                                    session = compareSession,
+                                    photoAccess = access, videoAccess = videoAccess,
+                                    originalAccess = granted(Manifest.permission.ACCESS_MEDIA_LOCATION),
                                     onRequestOperationNotifications = ::requestOperationNotifications,
-                                    accessNotice = if (duplicateEntry && (access != MediaAccess.FULL || videoAccess != MediaAccess.FULL))
-                                        "Only accessible photos and videos are checked."
-                                    else if (!duplicateEntry && access != MediaAccess.FULL) "Only accessible photos are checked." else null,
+                                    accessNotice = if (access != MediaAccess.FULL || videoAccess != MediaAccess.FULL)
+                                        "Only accessible photos and videos are checked." else null,
                                     actions = ComparisonActions(
                                         pending.associateBy { it.photoUri },
                                         localReviewState.orEmpty().associateBy { it.photoUri },

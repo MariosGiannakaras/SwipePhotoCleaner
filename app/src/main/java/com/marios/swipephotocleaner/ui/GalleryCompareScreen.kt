@@ -21,18 +21,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
-import com.marios.swipephotocleaner.core.SimilarityKind
 import com.marios.swipephotocleaner.core.SortRange
 import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.core.calendarRange
 import com.marios.swipephotocleaner.core.dateFilterLabel
-import com.marios.swipephotocleaner.data.GalleryPhoto
+import com.marios.swipephotocleaner.data.*
+import com.marios.swipephotocleaner.core.MediaKind
+import com.marios.swipephotocleaner.core.SimilarityKind
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.CancellationException
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.delay
 
-/** The independent entries share the result surface, not an unrestricted
- * gallery picker. Only related groups or verified exact sets are displayed. */
+/** One explicitly initiated comparison attempt for the selected accessible media. */
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun GalleryCompareScreen(
@@ -45,8 +47,10 @@ internal fun GalleryCompareScreen(
     onClose: () -> Unit,
     aliases: Map<String, String> = emptyMap(),
     actions: ComparisonActions? = null,
-    session: SimilaritySession? = null,
-    duplicates: Boolean = false,
+    session: SimilaritySession,
+    photoAccess: MediaAccess,
+    videoAccess: MediaAccess,
+    originalAccess: Boolean,
     accessNotice: String? = null,
     onRequestOperationNotifications: () -> Unit = {}
 ) {
@@ -60,7 +64,8 @@ internal fun GalleryCompareScreen(
     var allExcept by rememberSaveable { mutableStateOf(false) }
     var showDates by remember { mutableStateOf(false) }
     var showAlbums by remember { mutableStateOf(false) }
-    var compareStarted by rememberSaveable { mutableStateOf(false) }
+    var refreshAfter by rememberSaveable { mutableStateOf<Int?>(null) }
+    var refreshMode by rememberSaveable { mutableStateOf(ScanCacheMode.REUSE) }
     val dateScope = remember(range, periodStart, periodEnd) {
         SortScope(range = range, periodStart = periodStart, periodEnd = periodEnd)
     }
@@ -89,19 +94,64 @@ internal fun GalleryCompareScreen(
     val scoped = remember(datedEligible, albumScope) {
         datedEligible.filter { albumScope.containsFolder(it.volume, it.path) }
     }
-    // When filters remove the entire result surface, the
-    // sheet cannot reconcile its retained identities itself. Do it here,
-    // but never clear a valid comparison during a temporary gallery refresh.
-    LaunchedEffect(galleryReady, scoped, session) {
-        if (galleryReady && scoped.size < 2) {
-            session?.invalidateScope()
-            if (duplicates) session?.reconcileDuplicateAnchor(emptyList())
+    val app = LocalContext.current.applicationContext
+    val fallbackScope = rememberCoroutineScope()
+    val jobScope = session.scope ?: fallbackScope
+    val scan = session.combined
+    val key = remember(scoped, photoAccess, videoAccess, originalAccess) {
+        ScanInput(scoped.toHashSet(), originalAccess, photoAccess, videoAccess)
+    }
+    val current = scan.result.takeIf { scan.input == key }
+    fun resetScope() {
+        refreshAfter = null
+        session.invalidateScope()
+    }
+    fun start(mode: ScanCacheMode) {
+        if (!galleryReady || !foreground || scoped.size < 2) return
+        val frozen = try { ComparisonSnapshot(scoped, photoAccess, videoAccess, originalAccess) }
+            catch (_: IllegalArgumentException) { return }
+        session.combinedCacheMode = mode
+        scan.reset()
+        session.closeComparison(); session.closePreview()
+        onRequestOperationNotifications()
+        scan.start(jobScope, key, ComparisonProgress(ComparisonStage.EXACT, "Preparing comparison", 0, scoped.size),
+            onPublished = { session.combinedCacheMode = ScanCacheMode.REUSE }) { update ->
+            val generation = scan.attemptGeneration
+            notifiedOperation(app, "Comparing media", { result: ComparisonAnalysisResult ->
+                val stages = listOf(result.exact, result.visual, result.similar, result.burst)
+                "${stages.sumOf { it.groups.size }} groups · ${stages.count { it.completion == ComparisonCompletion.PARTIAL || it.completion == ComparisonCompletion.FAILED }} incomplete stages"
+            }, onCancel = { scan.cancel(key, generation) }) { notice ->
+                analyzeComparison(app, frozen, mode) { progress ->
+                    update(progress)
+                    notice.progress(progress.detail, progress.done, progress.total)
+                }
+            }
+        }
+    }
+    fun rescan(mode: ScanCacheMode) {
+        refreshMode = mode
+        refreshAfter = galleryRevision
+        scan.reset()
+        session.closeComparison(); session.closePreview()
+        onRetry()
+    }
+    // Passive catalog updates retire stale results; never auto-start a new analysis.
+    // A rescan alone waits for the newly published catalog revision.
+    LaunchedEffect(galleryReady, galleryRevision, key, foreground, refreshAfter) {
+        if (!galleryReady) return@LaunchedEffect
+        if (scan.input != null && scan.input != key) {
+            scan.reset(); session.closeComparison(); session.closePreview()
+        }
+        val waiting = refreshAfter
+        if (waiting != null && galleryRevision != waiting && foreground) {
+            refreshAfter = null
+            start(refreshMode)
         }
     }
     BackHandler { onClose() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
-        .semantics { testTagsAsResourceId = true }.testTag(if (duplicates) "galleryDuplicates" else "galleryCompare")) {
-        Header(if (duplicates) "Duplicates" else "Compare", onBack = onClose)
+        .semantics { testTagsAsResourceId = true } .testTag("galleryCompare")) {
+        Header("Compare", onBack = onClose)
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box {
@@ -116,10 +166,10 @@ internal fun GalleryCompareScreen(
                                 showDates = false
                                 if (item == SortRange.CUSTOM) showCustomPeriod = true
                                 else {
-                                    if (range != item || periodStart != null || periodEnd != null)
-                                        session?.invalidateScope()
-                                    range = item; periodStart = null; periodEnd = null
-                                    compareStarted = true; onRequestOperationNotifications()
+                                    if (range != item || periodStart != null || periodEnd != null) {
+                                        resetScope()
+                                        range = item; periodStart = null; periodEnd = null
+                                    }
                                 }
                             })
                         }
@@ -137,35 +187,48 @@ internal fun GalleryCompareScreen(
                     if (galleryFailed) TextButton(onClick = onRetry) { Text("Retry gallery") }
                     else CircularProgressIndicator()
                 }
-            } else if (scoped.size < 2) {
-                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(if (duplicates) "No matching files in this scope." else "Not enough photos to compare.",
-                            style = MaterialTheme.typography.bodyMedium)
-                        if (duplicates) CompactScanAction("Rescan", Icons.Default.Refresh, onClick = {
-                            session?.duplicates?.reset()
-                            onRetry()
-                        }, modifier = Modifier.testTag("duplicateRescan"))
-                    }
-                }
-            } else if (!duplicates && !compareStarted) {
+            } else if (refreshAfter != null) {
+                Text("Refreshing gallery before analysis…", modifier = Modifier.testTag("comparisonRefreshWaiting"))
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                CompactScanAction("Cancel scan", Icons.Default.Close, onClick = { refreshAfter = null })
+            } else if (scan.input == key && scan.cancelled) {
+                Text("Scan cancelled. No files or decisions changed.", modifier = Modifier.testTag("similarityScanCancelled"))
+                CompactScanAction("Start again", Icons.Default.Refresh, onClick = { start(session.combinedCacheMode) },
+                    modifier = Modifier.testTag("similarityStartAgain"))
+            } else if (scan.input == key && scan.failed) {
+                Text("Unable to complete analysis. No files changed.")
+                CompactScanAction("Retry scan", Icons.Default.Refresh, onClick = { rescan(ScanCacheMode.REUSE) })
+            } else if (scan.input == key && current == null) {
+                val progress = scan.progress
+                Text(progress?.let { "${it.detail} · ${it.done} / ${it.total}" } ?: "Preparing comparison",
+                    modifier = Modifier.testTag("similarityProgress"))
+                if (progress != null && progress.total > 0) LinearProgressIndicator(
+                    progress = { (progress.done.toFloat() / progress.total).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth())
+                else LinearProgressIndicator(Modifier.fillMaxWidth())
+                val generation = scan.attemptGeneration
+                CompactScanAction("Cancel scan", Icons.Default.Close,
+                    onClick = { scan.cancel(key, generation) }, modifier = Modifier.testTag("similarityCancelScan"))
+                Text("Only the chosen accessible files are checked. No files are changed.", style = MaterialTheme.typography.bodySmall)
+            } else if (current != null) {
+                SimilaritySheet(current.snapshot.photos, onClose = onClose, isCurrent = isCurrent,
+                    wholeGallery = range == SortRange.ALL && folders.isEmpty() && !noAlbumsSelected,
+                    actions = actions, session = session, burstPhotos = current.snapshot.photos,
+                    duplicatePhotos = current.snapshot.media,
+                    standalone = SimilarityKind.DUPLICATE_FOLDERS,
+                    combinedResult = current, onCombinedRescan = ::rescan, onRefreshGallery = onRetry)
+            } else {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (scoped.size == 1) "1 available photo" else "${java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(scoped.size)} available photos", style = MaterialTheme.typography.bodyMedium)
-                        Text("Choose albums or dates before scanning.", style = MaterialTheme.typography.bodySmall)
-                        Button(onClick = { compareStarted = true; onRequestOperationNotifications() },
-                            modifier = Modifier.testTag("galleryCompareStart")) { Text("Find matches") }
+                        Text("${scoped.count { it.kind == MediaKind.PHOTO }} photos · ${scoped.count { it.kind == MediaKind.VIDEO }} videos",
+                            style = MaterialTheme.typography.bodyMedium)
+                        Text(if (scoped.size < 2) "Not enough files to compare." else "Choose albums or dates before scanning.",
+                            style = MaterialTheme.typography.bodySmall)
+                        Button(enabled = foreground && scoped.size >= 2, onClick = { start(ScanCacheMode.REUSE) },
+                            modifier = Modifier.testTag("galleryCompareStart")) { Text("Scan for matches") }
                     }
                 }
-            } else {
-                // Applying a filter invalidates the exact input and cancels the previous scan.
-                SimilaritySheet(scoped, onClose = onClose, isCurrent = isCurrent,
-                    wholeGallery = range == SortRange.ALL && folders.isEmpty() && !noAlbumsSelected,
-                    actions = actions, session = session, burstPhotos = emptyList(),
-                    duplicatePhotos = if (duplicates) scoped else emptyList(),
-                    standalone = if (duplicates) SimilarityKind.DUPLICATE_FOLDERS else SimilarityKind.VISUAL,
-                    onRefreshGallery = onRetry)
             }
         }
     }
@@ -174,24 +237,25 @@ internal fun GalleryCompareScreen(
             onDismiss = { showCustomPeriod = false },
             onApply = { chosen ->
                 val (start, end) = chosen.bounds(zone)
-                if (range != SortRange.CUSTOM || periodStart != start || periodEnd != end)
-                    session?.invalidateScope()
-                periodStart = start; periodEnd = end; range = SortRange.CUSTOM
-                compareStarted = true
+                if (range != SortRange.CUSTOM || periodStart != start || periodEnd != end) {
+                    resetScope()
+                    periodStart = start; periodEnd = end; range = SortRange.CUSTOM
+                }
                 showCustomPeriod = false
-                onRequestOperationNotifications()
             })
     }
     if (showAlbums) SourceAlbumSheet(albums, folders, datedEligible.size, galleryReady,
-        allLabel = if (duplicates) "All media" else "All photos",
+        allLabel = "All media",
         galleryFailed = galleryFailed, onRetryGallery = onRetry,
         noAlbumsSelected = noAlbumsSelected,
         allExcept = allExcept,
         onApply = { keys, none, _, except ->
-            if (keys.toSet() != folders || none != noAlbumsSelected || except != allExcept) session?.invalidateScope()
-            savedFolders = ArrayList(keys); noAlbumsSelected = none; allExcept = except
-            compareStarted = true; showAlbums = false; onRequestOperationNotifications()
+            if (keys.toSet() != folders || none != noAlbumsSelected || except != allExcept) {
+                resetScope()
+                savedFolders = ArrayList(keys); noAlbumsSelected = none; allExcept = except
+            }
+            showAlbums = false
         },
         onDismiss = { showAlbums = false }, aliases = aliases,
-        countSuffix = if (duplicates) "available items" else "available photos")
+        countSuffix = "available items")
 }

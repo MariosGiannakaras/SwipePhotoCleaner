@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## Next combined cycle — unified Compare route (2026-12-17)
+
+One Home entry, explicit scan over shared date/album photo/video scope, retained combined attempt, shared rescan and cancellation, and four presentation-only categories wired to independent stage evidence. Old per-tab launch effects are disabled for the combined result. Existing exact file/folder/priority decision fences and photo preview/A/B remain. Source checkpoint only; native tests and capture inventory not yet migrated; existing Sort search and physical Burst entry temporarily retained for safe handoff. No new media mutation, CI or release.
+
 ## Next combined cycle — shared comparison backend (2026-12-17)
 
 Common snapshot rejects duplicate/conflicting canonical identities and denied-kind rows, partitions photos/videos and same-size exact candidates without changing date/album membership. Exact original-byte scan runs once; visual analysis consumes same-attempt verified photo atoms (no second original hashing in this path). Existing visual/semantic thresholds and independent exact decision-time full rehash unchanged. Per-stage completion/partial/failure/not-applicable, cancellation and access/final membership fences; no stale narrowed group. Work counters introduced for future benchmark. Existing test method extended; NOT_RUN, no measured accuracy or performance claim. Combined retained owner exists but is not yet attached to the screen; legacy navigation remains deliberately until replacement is complete. No new mutation mechanism, CI or release.
