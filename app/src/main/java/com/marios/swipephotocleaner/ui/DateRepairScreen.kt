@@ -143,7 +143,8 @@ internal fun DateRepairScreen(
     val running = galleryReady && sameInput && progress != null && result == null && !failed
     val currentSet = remember(photos) { photos.toHashSet() }
     val selected = session.selected
-    val canSelect = repairEnabled && photoAccess == MediaAccess.FULL && originalAccess
+    val accessRequirement = dateRepairAccessRequirement(photoAccess, originalAccess)
+    val canSelect = repairEnabled && accessRequirement == null
     val hasRefreshCandidate = selected.isNotEmpty()
     val resultsListState = session.resultListState
     var previewTarget by remember(result) { mutableStateOf<DateRepairRow?>(null) }
@@ -199,6 +200,23 @@ internal fun DateRepairScreen(
             }
             if (photoAccess != MediaAccess.FULL || videoAccess != MediaAccess.FULL)
                 Text("Only accessible photos and videos are checked.", style = MaterialTheme.typography.labelSmall)
+            // Do not require a successful scan or a visible correction to
+            // expose the grants needed to discover and verify corrections.
+            if (repairEnabled && !busy && !running && !waitingRescan && session.refreshOutcome == null &&
+                accessRequirement != null) {
+                Text("Full photo and original access are required before selecting corrections.",
+                    style = MaterialTheme.typography.bodySmall)
+                when (accessRequirement) {
+                    DateRepairAccessRequirement.FULL_PHOTOS ->
+                        TextButton(onClick = onManageAccess, modifier = Modifier.testTag("dateRepairManagePhotoAccess")) {
+                            Text("Manage photo access")
+                        }
+                    DateRepairAccessRequirement.ORIGINAL ->
+                        TextButton(onClick = onOriginalAccess, modifier = Modifier.testTag("dateRepairOriginalAccess")) {
+                            Text("Allow original access")
+                        }
+                }
+            }
             if (preparation != null) {
                 Text(if (preparation.cancelRequested) "Cancelling preparation…" else
                     "Preparing ${preparation.total} reviewed photos…",
@@ -354,16 +372,6 @@ internal fun DateRepairScreen(
                     style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("dateRepairIncomplete"))
                 if (!repairEnabled) Text("Indexed date repair is unavailable with current Android capability.",
                     style = MaterialTheme.typography.bodySmall)
-                if (rows.isNotEmpty() && !canSelect) {
-                    Text("Full photo and original access are required before selecting corrections.",
-                        style = MaterialTheme.typography.bodySmall)
-                    if (photoAccess != MediaAccess.FULL)
-                        TextButton(onClick = onManageAccess) { Text("Manage photo access") }
-                    else if (!originalAccess)
-                        TextButton(onClick = onOriginalAccess, modifier = Modifier.testTag("dateRepairOriginalAccess")) {
-                            Text("Allow original access")
-                        }
-                }
                 session.rescanRestored?.takeIf { it.kept + it.dropped > 0 }?.let {
                     Text("${it.kept} previous drafts retained · ${it.dropped} cleared",
                         style = MaterialTheme.typography.labelSmall,

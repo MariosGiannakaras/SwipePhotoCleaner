@@ -27,6 +27,16 @@ import kotlinx.coroutines.CoroutineScope
 
 internal const val DATE_REFRESH_BATCH_LIMIT = MAX_DATE_REPAIR_BATCH
 
+/** Read-only scans remain available without these additional repair grants.
+ * Resolve the missing grant independently of the scan/result row count. */
+internal enum class DateRepairAccessRequirement { FULL_PHOTOS, ORIGINAL }
+internal fun dateRepairAccessRequirement(photoAccess: MediaAccess, originalAccess: Boolean): DateRepairAccessRequirement? =
+    when {
+        photoAccess != MediaAccess.FULL -> DateRepairAccessRequirement.FULL_PHOTOS
+        !originalAccess -> DateRepairAccessRequirement.ORIGINAL
+        else -> null
+    }
+
 /** Exact review snapshot. No URI grants, persisted approval, or replay. */
 internal data class DateRefreshApproval(val scan: DateRepairScan, val input: ScanInput,
     val selected: Set<GalleryPhoto>, val rows: List<DateRepairRow>)

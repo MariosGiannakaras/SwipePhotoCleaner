@@ -10,6 +10,12 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-17 C7 correction-only access and test-inventory checkpoint
+
+Static source finding: DateRepairScreen exposed Manage photo access / Allow original access only when `rows.isNotEmpty() && !canSelect`. That condition hid the existing actions before scanning and when missing access or incomplete evidence left no correction rows. Keep read-only scan available; show the same access actions independently of result count on idle/readiness/empty/failed screens when indexed repair is supported. Prioritize full photo access, then original access; no grant inference or mutation, and retain actual Activity/approval/consent guards. Extend existing JVM method with all six access combinations. Native/compile/JVM execution and visual verification NOT_RUN.
+
+Source inventory reconciliation at 14ca345 against immutable release commit 6746f408: seven changed JVM test owners and changed native test owners keep identical unique method IDs; three new helper sources have no @Test methods; no deleted paths. Existing 218 JVM / 74 connected split remains the source contract. No claim of executed tests. Candidate pins v0.1.24/code25 and schema20 upgrade/viewport fixtures committed against actual v0.1.23 signed APK; no CI/APK. Full checkout unavailable (DNS), Gradle/ADB unavailable. All acceptance and audit directives remain PENDING.
+
 ## Next combined cycle — history receipt and migration audit (2026-12-17)
 
 Source audit: a read-only history query must not add global storage faults or continuously reread journals while the dialog is closed. Make repair history a cold recoverable flow and collect only in the dialog; disclose missing history even if move receipts are present. Reject out-of-order/mismatched final receipts and any claimed verification without execution; unknown mismatch rather than invented not-attempted status. Require exact terminal journal identity for verified display; legacy/unlinked journal entries remain separate evidence without fabricated batch result. Add unique batch-position index to unpublished schema 20. Extend existing migration 18→19→20 preservation, DAO malformed receipt/presentation, and native Date/Burst terminal linkage regression definitions; NOT_RUN. Recovery/consent/write paths unchanged. No CI or release.

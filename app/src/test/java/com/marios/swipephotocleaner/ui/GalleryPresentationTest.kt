@@ -34,6 +34,19 @@ class GalleryPresentationTest {
         assertFalse(rootBackEnabled("compare", true, true))
         assertTrue(rootBackEnabled("compare", true, false))
         assertFalse(rootBackEnabled("compare", true, true))
+        // Repair access controls must be determined even before a scan or
+        // when there are no actionable rows; original access alone is insufficient.
+        for (access in com.marios.swipephotocleaner.data.MediaAccess.entries) {
+            for (original in listOf(false, true)) {
+                val expected = when {
+                    access != com.marios.swipephotocleaner.data.MediaAccess.FULL ->
+                        DateRepairAccessRequirement.FULL_PHOTOS
+                    !original -> DateRepairAccessRequirement.ORIGINAL
+                    else -> null
+                }
+                assertEquals(expected, dateRepairAccessRequirement(access, original))
+            }
+        }
     }
 
     private val left = "Pictures/Left/"
