@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-17 C7 visual inventory and focused permission diagnostic
+
+At 3a1767c, static inspection of log-m07-device-screens.py, connected_test_plan.py, test-connected-test-plan.py and native SimilarityDeviceTest.kt reconciles 179 distinct visual IDs (104 primary, 75 extra) against baseline 6746f408; five replacement Date Repair capture labels occur once each in native source and all five retired labels are absent. This is inventory agreement, not actual screenshots or visual acceptance. Manually copied the exact dateRepairAccessRequirement helper and enum from DateRepairSession.kt blob 621385229be8c2e732f9579beca4da1637c89f0f and MediaAccess enum from MediaCatalog.kt blob 9f4d68ab2e16683d5d467918ca5af2d49a4c80c6 into an isolated Check.kt with six explicit expected combinations. `kotlinc Check.kt -include-runtime -d check.jar && java -jar check.jar` exited 0 with `DATE_REPAIR_ACCESS_FOCUSED_PASS cases=6`. Extracted pure logic only; no full source compilation, JUnit, Android grant or UI evidence. All audit/acceptance directives remain PENDING. Remaining cross-workflow pre-CI source review and feasible host preflight; no CI/APK.
+
 ## 2026-12-17 C7 correction-only access and test-inventory checkpoint
 
 Static source finding: DateRepairScreen exposed Manage photo access / Allow original access only when `rows.isNotEmpty() && !canSelect`. That condition hid the existing actions before scanning and when missing access or incomplete evidence left no correction rows. Keep read-only scan available; show the same access actions independently of result count on idle/readiness/empty/failed screens when indexed repair is supported. Prioritize full photo access, then original access; no grant inference or mutation, and retain actual Activity/approval/consent guards. Extend existing JVM method with all six access combinations. Native/compile/JVM execution and visual verification NOT_RUN.
