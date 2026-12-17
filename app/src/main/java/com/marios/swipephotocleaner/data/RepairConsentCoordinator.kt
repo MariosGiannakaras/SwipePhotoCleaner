@@ -417,7 +417,8 @@ internal class RepairConsentCoordinator(
                         val item = review.reviews[index]
                         val port = RepairAndroidPort(context, dao, request.owner, item.plan,
                             consentLive = { hasWriteGrant(item) }, reviewStillCurrent = current,
-                            reindexMetadata = item.reindexMetadata, reindexReviewed = item.snapshot)
+                            reindexMetadata = item.reindexMetadata, reindexReviewed = item.snapshot,
+                            journalOperationId = repairHistoryJournalId(request.owner, index))
                         ports[index] = port
                         executeRepairPlan(item.plan, item.snapshot, port)
                     },
@@ -515,7 +516,8 @@ internal class RepairConsentCoordinator(
                     renameReviewed = step.reviewed,
                     renameMetadata = expectedMetadata[photo.uri.toString()],
                     renamePeers = expectedMetadata - photo.uri.toString(),
-                    renamePeerFiles = state.trackedFiles - photo.uri.toString())
+                    renamePeerFiles = state.trackedFiles - photo.uri.toString(),
+                    journalOperationId = repairHistoryJournalId(request.owner, index))
                 val executed = executeRepairPlan(step.plan, step.reviewed, port)
                 if (executed != RepairExecutionResult.VERIFIED) {
                     receipts[index] = RepairBurstReceipt(photo.uri.toString(), executed)

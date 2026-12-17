@@ -989,6 +989,21 @@ class OrganizerDaoRobolectricTest {
         assertEquals("Pictures/Sorted/", history.destinationPath)
         assertEquals(2, history.verified)
         assertEquals("completed", history.status)
+        val rows = (0..1).map { index ->
+            RepairHistoryItem(repairHistoryJournalId("repair-test", index), "repair-test", index, "BURST",
+                "content://media/external_primary/images/media/$index", "frame$index.jpg", "DCIM/",
+                null, null, "saved$index.jpg", "AWAITING_CONSENT", null, null, 1, 1)
+        }
+        dao.insertRepairHistory(rows)
+        assertEquals(2, dao.markRepairHistoryExecuting("repair-test", 2))
+        assertTrue(dao.repairHistorySnapshot().items.all { it.outcome == null })
+        dao.finishRepairHistory(rows, rows.map { it.photoUri }, listOf("VERIFIED", "NOT_ATTEMPTED"),
+            "USER_STOPPED", true, 3)
+        assertEquals(listOf("VERIFIED", "NOT_ATTEMPTED"), dao.repairHistoryFor("repair-test").map { it.outcome })
+        dao.finishRepairHistory(rows, null, null, "INTERRUPTED", true, 4)
+        assertEquals("VERIFIED", dao.repairHistoryFor("repair-test").first().outcome)
+        assertFalse(dao.hasUnresolvedRepairJournal())
+        assertEquals(history, dao.observeOperationHistory().first().single())
     }
 
     @Test fun configurationRoundTripAndAdditiveImportNeverReplacesQueuesOrIds() = runBlocking {

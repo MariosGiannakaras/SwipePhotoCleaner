@@ -65,6 +65,9 @@ import com.marios.swipephotocleaner.data.RepairBurstConsentRequest
 import com.marios.swipephotocleaner.data.RepairBurstBatchResult
 import com.marios.swipephotocleaner.data.RepairBurstReceipt
 import com.marios.swipephotocleaner.data.RepairBurstStop
+import com.marios.swipephotocleaner.data.RepairHistoryItem
+import com.marios.swipephotocleaner.data.repairHistoryRows
+import com.marios.swipephotocleaner.core.RepairExecutionResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -269,6 +272,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
     val exclusions = observeSafely("exclusions", dao.observeExclusions())
     val batchReceipts = observeSafely("batch receipt", dao.observeBatchReceipt())
     val operationHistory = observeSafely("operation history", dao.observeOperationHistory())
+    val repairHistory = observeSafely("repair operation history", database.observeRepairHistory())
     val repairRecoveryPending = observeSafely("repair journal",
         dao.observeUnresolvedRepairJournal().distinctUntilChanged())
 
@@ -1463,6 +1467,9 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             burstUngroupOutcome = null
             var request: RepairBurstConsentRequest? = null
             var outcome: RepairBurstBatchResult? = null
+            var historyRows = emptyList<RepairHistoryItem>()
+            var executionEntered = false
+            var consentCode: Int? = null
             try {
                 val prepared = repairCoordinator.requestBurstBatch(review, ::current)
                 if (prepared == null) {
@@ -1472,7 +1479,14 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 request = prepared
                 if (!current()) return@launch
                 currentCoroutineContext().ensureActive()
+                val rows = repairHistoryRows(prepared.owner, RepairBatchKind.BURST, review.batch.steps.map { it.plan })
+                dao.insertRepairHistory(rows)
+                historyRows = rows
+                if (!current()) return@launch
                 val code = requestConsent(prepared.intent)
+                consentCode = code
+                if (code == Activity.RESULT_OK)
+                    check(dao.markRepairHistoryExecuting(prepared.owner, System.currentTimeMillis()) == rows.size)
                 var checked = 0
                 if (code == Activity.RESULT_OK)
                     repairProgress = RepairBatchProgress(prepared.owner, RepairBatchKind.BURST, review.photos.size)
@@ -1482,6 +1496,7 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     actionLabel = "Stop after current",
                     actionAvailable = { canRequestRepairStop(prepared.owner) }) { notice ->
                     notice.progress("Checking reviewed frames", 0, review.photos.size)
+                    executionEntered = code == Activity.RESULT_OK
                     repairCoordinator.completeBurstBatch(prepared, code, stillReviewed = ::live,
                         onVerified = {
                             checked++
@@ -1499,12 +1514,20 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     try {
                         request?.let { repairCoordinator.cancelBurstBatch(it) }
                     } finally {
-                        // Only the coordinator can report a started write.
-                        // A request cancelled before completion is not attempted.
                         val final = outcome ?: request?.let {
                             RepairBurstBatchResult(review.photos.map { photo ->
-                                RepairBurstReceipt(photo.uri.toString(), null)
+                                RepairBurstReceipt(photo.uri.toString(),
+                                    RepairExecutionResult.UNRESOLVED.takeIf { executionEntered })
                             }, RepairBurstStop.REFUSED)
+                        }
+                        try {
+                            dao.finishRepairHistory(historyRows, outcome?.receipts?.map { it.photoUri },
+                                outcome?.receipts?.map { it.result?.name ?: "NOT_ATTEMPTED" },
+                                if (consentCode != null && consentCode != Activity.RESULT_OK) "CONSENT_DENIED_OR_CANCELLED"
+                                else outcome?.stop?.name ?: "INTERRUPTED",
+                                executionEntered, System.currentTimeMillis())
+                        } catch (_: Exception) {
+                            report("Burst operation history could not be finalized; consult the repair journal.")
                         }
                         if (final != null) burstUngroupOutcome = BurstUngroupUiOutcome.from(review, final)
                         clearRepairProgress(request?.owner)
@@ -1590,6 +1613,8 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
             var started = false
             var executionEntered = false
             var outcome = DateRefreshOutcome(approval.rows.map { it.photo })
+            var historyRows = emptyList<RepairHistoryItem>()
+            var finalBatch: RepairDateBatchResult? = null
             try {
                 val review = repairCoordinator.previewDateBatch(approval.rows, approval.scan.zone,
                     ::preparationCurrent)
@@ -1621,16 +1646,22 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                 // identity, metadata, journal, grants and time zone before use.
                 fun active(): Boolean = liveAccess() && dateRepairSession.isActiveRefresh(approval)
                 currentCoroutineContext().ensureActive()
+                val rows = repairHistoryRows(prepared.owner, RepairBatchKind.DATE, review.reviews.map { it.plan })
+                dao.insertRepairHistory(rows)
+                historyRows = rows
+                if (!active()) return@launch
                 val code = requestConsent(prepared.intent)
-                if (code == Activity.RESULT_OK)
+                if (code == Activity.RESULT_OK) {
+                    check(dao.markRepairHistoryExecuting(prepared.owner, System.currentTimeMillis()) == rows.size)
                     repairProgress = RepairBatchProgress(prepared.owner, RepairBatchKind.DATE, approval.rows.size)
+                }
                 val result = notifiedOperation(context, "Repairing indexed capture dates",
                     { batch: RepairDateBatchResult -> batch.completionMessage() },
                     onCancel = if (code == Activity.RESULT_OK) ({ requestRepairStop(prepared.owner) }) else null,
                     actionLabel = "Stop after current",
                     actionAvailable = { canRequestRepairStop(prepared.owner) }) { notice ->
                     notice.progress("Checking reviewed photos", 0, approval.rows.size)
-                    executionEntered = true
+                    executionEntered = code == Activity.RESULT_OK
                     repairCoordinator.completeDateBatch(prepared, code, stillReviewed = ::active,
                         onVerified = { receipt ->
                             val photo = outcome.requested.single { it.uri.toString() == receipt.photoUri }
@@ -1639,9 +1670,10 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                             recordRepairVerified(prepared.owner)
                             notice.progress("Checking indexed capture dates", outcome.checked, outcome.total)
                         },
-                        onFinished = { batch -> outcome = outcome.withBatchResult(batch) },
+                        onFinished = { batch -> finalBatch = batch; outcome = outcome.withBatchResult(batch) },
                         stopBeforeNext = { repairStopRequested(prepared.owner) })
                 }
+                finalBatch = result
                 outcome = outcome.withBatchResult(result)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -1654,6 +1686,13 @@ class OrganizerViewModel(application: Application) : AndroidViewModel(applicatio
                     try {
                         request?.let { repairCoordinator.cancelDateBatch(it) }
                     } finally {
+                        try {
+                            dao.finishRepairHistory(historyRows, finalBatch?.receipts?.map { it.photoUri },
+                                finalBatch?.receipts?.map { it.result?.name ?: "NOT_ATTEMPTED" },
+                                finalBatch?.stop?.name ?: "INTERRUPTED", executionEntered, System.currentTimeMillis())
+                        } catch (_: Exception) {
+                            report("Date repair history could not be finalized; consult the repair journal.")
+                        }
                         if (started) dateRepairSession.finishRefresh(outcome.interrupted(executionEntered))
                         if (datePreparation?.attemptId == preparation.attemptId) datePreparation = null
                         clearRepairProgress(request?.owner)

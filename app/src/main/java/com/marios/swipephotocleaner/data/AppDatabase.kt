@@ -8,6 +8,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
@@ -160,6 +161,48 @@ interface OrganizerDao {
 
     @Query("SELECT * FROM sort_progress WHERE anchorId IN (:ids)")
     suspend fun dateRefreshProtectedAnchors(ids: List<Long>): List<SortProgress>
+
+    // History is deliberately separate from the write-ahead recovery journal.
+    @Insert
+    suspend fun insertRepairHistory(items: List<RepairHistoryItem>)
+
+    @Query("SELECT * FROM repair_operation_history ORDER BY createdAtMs DESC, batchId, position")
+    suspend fun allRepairHistory(): List<RepairHistoryItem>
+
+    @Query("SELECT * FROM repair_operation_history WHERE batchId = :batchId ORDER BY position")
+    suspend fun repairHistoryFor(batchId: String): List<RepairHistoryItem>
+
+    @Query("SELECT * FROM repair_journal ORDER BY createdAtMs DESC, operationId")
+    suspend fun allRepairJournals(): List<RepairJournalEntry>
+
+    @Transaction
+    suspend fun repairHistorySnapshot() = RepairHistorySnapshot(allRepairHistory(), allRepairJournals())
+
+    @Query("UPDATE repair_operation_history SET phase = 'EXECUTING', updatedAtMs = MAX(updatedAtMs, :now) WHERE batchId = :batchId AND phase = 'AWAITING_CONSENT'")
+    suspend fun markRepairHistoryExecuting(batchId: String, now: Long): Int
+
+    @Update
+    suspend fun updateRepairHistory(items: List<RepairHistoryItem>): Int
+
+    @Transaction
+    suspend fun finishRepairHistory(expected: List<RepairHistoryItem>, receiptUris: List<String>?,
+        outcomes: List<String>?, reason: String, executionEntered: Boolean, now: Long) {
+        if (expected.isEmpty()) return
+        val current = repairHistoryFor(expected.first().batchId)
+        if (current.size != expected.size || current.any { it.phase == "FINAL" } ||
+            current.zip(expected).any { (a, b) ->
+                a.copy(phase = b.phase, updatedAtMs = b.updatedAtMs) != b
+            }) return
+        val exact = receiptUris == expected.map { it.photoUri } && outcomes?.size == expected.size &&
+            outcomes.all { it in setOf("VERIFIED", "REFUSED", "UNCHANGED", "UNRESOLVED", "NOT_ATTEMPTED") }
+        val fallback = if (executionEntered) "UNKNOWN" else "NOT_ATTEMPTED"
+        val final = current.mapIndexed { index, item ->
+            item.copy(phase = "FINAL", outcome = if (exact) requireNotNull(outcomes)[index] else fallback,
+                stopReason = if (receiptUris != null && !exact) "RECEIPT_MISMATCH" else reason,
+                updatedAtMs = maxOf(item.updatedAtMs, now))
+        }
+        check(updateRepairHistory(final) == final.size)
+    }
 
     // Durable repair records are not consent or proof of a physical mutation.
     @Query("SELECT * FROM repair_journal WHERE operationId = :operationId LIMIT 1")
@@ -1015,9 +1058,10 @@ interface OrganizerDao {
         DecisionPredecessor::class,
         MoveDateEvidence::class,
         DuplicateDateEvidence::class,
-        RepairJournalEntry::class
+        RepairJournalEntry::class,
+        RepairHistoryItem::class
     ],
-    version = 19,
+    version = 20,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -1029,6 +1073,10 @@ abstract class AppDatabase : RoomDatabase() {
     fun observeDecisionSnapshots(): Flow<DecisionSnapshot> = invalidationTracker.createFlow(
         "pending_decisions", "keep_reviews", "decision_events"
     ).map { dao().decisionSnapshot() }
+
+    fun observeRepairHistory(): Flow<RepairHistorySnapshot> = invalidationTracker.createFlow(
+        "repair_operation_history", "repair_journal"
+    ).map { dao().repairHistorySnapshot() }
 
     companion object {
         @Volatile private var INSTANCE: AppDatabase? = null
@@ -1044,7 +1092,8 @@ abstract class AppDatabase : RoomDatabase() {
                 DatabaseMigrations.MIGRATION_10_11, DatabaseMigrations.MIGRATION_11_12,
                 DatabaseMigrations.MIGRATION_12_13, DatabaseMigrations.MIGRATION_13_14, DatabaseMigrations.MIGRATION_14_15,
                 DatabaseMigrations.MIGRATION_15_16, DatabaseMigrations.MIGRATION_16_17,
-                 DatabaseMigrations.MIGRATION_17_18, DatabaseMigrations.MIGRATION_18_19).build().also { INSTANCE = it }
+                 DatabaseMigrations.MIGRATION_17_18, DatabaseMigrations.MIGRATION_18_19,
+                DatabaseMigrations.MIGRATION_19_20).build().also { INSTANCE = it }
         }
     }
 }

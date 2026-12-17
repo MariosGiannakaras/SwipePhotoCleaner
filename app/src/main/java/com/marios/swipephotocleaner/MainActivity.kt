@@ -553,6 +553,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
         it.processed < it.total && it.batchId == moveStop?.batchId } == true
     val moveStopRequested = canStopMove && moveStop?.requested == true
     val operationHistory by vm.operationHistory.collectAsState()
+    val repairHistory by vm.repairHistory.collectAsState()
     val repairRecoveryPending by vm.repairRecoveryPending.collectAsState()
     val currentOperation = batchReceipt?.let { receipt -> operationHistory.orEmpty().firstOrNull { it.batchId == receipt.batchId } }
     val roomReady = storageFaults.isEmpty() && pairsState != null && decisionState != null &&
@@ -1128,6 +1129,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 aliases = aliases,
                                 configuration = OrganizerConfig(pairs, exclusions, aliasState.orEmpty(), appearance.name),
                                 history = operationHistory.orEmpty(),
+                                repairHistory = repairHistory,
                                 configTransfer = vm.configTransfer,
                                 onExportConfiguration = { config ->
                                     vm.configTransfer.launchExportPicker(config) {

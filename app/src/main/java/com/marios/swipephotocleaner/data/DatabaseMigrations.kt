@@ -161,4 +161,14 @@ object DatabaseMigrations {
         }
     }
 
+    val MIGRATION_19_20 = object : Migration(19, 20) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("""CREATE TABLE IF NOT EXISTS repair_operation_history (
+                operationId TEXT NOT NULL PRIMARY KEY, batchId TEXT NOT NULL, position INTEGER NOT NULL,
+                kind TEXT NOT NULL, photoUri TEXT NOT NULL, name TEXT NOT NULL, folder TEXT NOT NULL,
+                beforeCaptureMs INTEGER, targetCaptureMs INTEGER, targetName TEXT,
+                phase TEXT NOT NULL, outcome TEXT, stopReason TEXT,
+                createdAtMs INTEGER NOT NULL, updatedAtMs INTEGER NOT NULL)""".trimIndent())
+        }
+    }
 }

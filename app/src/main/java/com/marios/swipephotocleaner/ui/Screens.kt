@@ -122,6 +122,7 @@ import com.marios.swipephotocleaner.data.sortKey
 import androidx.activity.compose.BackHandler
 import com.marios.swipephotocleaner.data.BatchReceipt
 import com.marios.swipephotocleaner.data.OperationReceipt
+import com.marios.swipephotocleaner.data.RepairHistorySnapshot
 import com.marios.swipephotocleaner.data.OrganizerConfig
 import com.marios.swipephotocleaner.data.ExcludedFolder
 import com.marios.swipephotocleaner.data.asFolderRules
@@ -880,6 +881,7 @@ internal fun SettingsScreen(
     onExportConfiguration: (OrganizerConfig) -> Unit,
     onReadConfiguration: () -> Unit,
     history: List<OperationReceipt> = emptyList(),
+    repairHistory: RepairHistorySnapshot? = null,
     onImportConfiguration: (OrganizerConfig, (ConfigImportCompletion?) -> Unit) -> Unit = { _, done -> done(null) },
     mediaManagementSupported: Boolean = false,
     mediaManagementGranted: Boolean = false,
@@ -1055,16 +1057,21 @@ internal fun SettingsScreen(
         modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("operationHistoryDialog"),
         title = { Text("Operation history") },
         text = {
-            if (history.isEmpty()) Text("No recorded operations.")
+            val entries = remember(history, repairHistory) { operationHistoryCards(history, repairHistory) }
+            if (entries.isEmpty()) Text(if (repairHistory == null) "Repair history unavailable." else "No recorded operations.")
             else androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 440.dp).testTag("operationHistoryList")) {
-                items(history.size, key = { history[it].batchId }) { index ->
-                    val receipt = history[index]
-                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("operationHistory:${receipt.batchId}")) {
-                        Text(if (receipt.isTrash) "Trash" else receipt.destinationPath ?: "Folder move · destination unknown",
-                            style = MaterialTheme.typography.titleSmall)
-                        Text("${receipt.verified}/${receipt.total} verified · ${receipt.status}")
-                        Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(receipt.updatedAt)),
+                items(entries.size, key = { entries[it].key }) { index ->
+                    val entry = entries[index]
+                    var expanded by remember(entry.key) { mutableStateOf(false) }
+                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("operationHistory:${entry.key}")) {
+                        Text(entry.title, style = MaterialTheme.typography.titleSmall)
+                        Text(entry.summary)
+                        Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(entry.updatedAt)),
                             style = MaterialTheme.typography.labelSmall)
+                        TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide details" else "Show details") }
+                        if (expanded) entry.details.forEach { detail ->
+                            Text(detail, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 3.dp))
+                        }
                     }
                     HorizontalDivider()
                 }

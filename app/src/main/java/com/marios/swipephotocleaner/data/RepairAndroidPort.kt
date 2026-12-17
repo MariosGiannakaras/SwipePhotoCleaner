@@ -54,9 +54,10 @@ internal class RepairAndroidPort(
     private val renameMetadata: RepairReindexMetadata? = null,
     private val renamePeers: Map<String, RepairReindexMetadata> = emptyMap(),
     private val timestampReviewed: RepairSnapshot? = null,
-    private val renamePeerFiles: Map<String, RepairFileEvidence> = renameReviewed?.inventory?.protectedPeers.orEmpty()
+    private val renamePeerFiles: Map<String, RepairFileEvidence> = renameReviewed?.inventory?.protectedPeers.orEmpty(),
+    journalOperationId: String? = null
 ) : RepairExecutionPort {
-    private val id = UUID.randomUUID().toString()
+    private val id = journalOperationId ?: UUID.randomUUID().toString()
     private val uri = Uri.parse(plan.before.uri)
     private val inventory = RepairInventoryReader(context)
     private val resolver = context.contentResolver

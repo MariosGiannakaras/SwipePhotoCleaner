@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## Next combined cycle — durable operation history source (2026-12-17)
+
+Additive schema 20, exact per-attempt rows and final receipt mapping; recovery journal linked by attempt and position, not used as batch proof. Old journal rows retain their own stage only. Missing final receipt remains unknown after execution; no fabricated completion. Settings combines Move/Trash and repair history with expandable details. Migration/DAO definitions extended, NOT_RUN; published v0.1.23 schema 19 upgrade remains mandatory. No CI or release.
+
 ## Next combined cycle — direct Review grouping source (2026-12-17)
 
 Existing unified queue exposes direct exact destination/Trash filter with counts from the same non-target metadata filter, including unavailable/locked rows and archived only when requested. Same ReviewFilter and ready selection/consent owners retained. Changed filter explicitly clears old selection, unchanged filter preserves it. Existing test method extended; NOT_RUN. No mutation or new queue path, no CI/release.
