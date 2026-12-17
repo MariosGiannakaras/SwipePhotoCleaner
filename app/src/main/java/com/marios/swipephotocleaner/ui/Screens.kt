@@ -2217,7 +2217,7 @@ internal fun ReviewScreen(
     onStopMove: (String) -> Unit = {}
 ) {
     val reviewTitle = if (isTrash) "Pending trash" else
-        (path?.let { folderDisplayName(it, aliases) } ?: when (filter.target) {
+        ((path ?: filter.destination)?.let { folderDisplayName(it, aliases) } ?: when (filter.target) {
             "folder" -> "Pending moves"
             "trash" -> "Pending trash"
             else -> "All pending"
@@ -2254,6 +2254,15 @@ internal fun ReviewScreen(
     }
     val unavailableReasons = unavailableRows.mapNotNull { assessments[it.photoUri]?.reason }.toSet()
     val allQueues = path == null && !isTrash
+    val destinationGroups = remember(wholeQueue, filter) { reviewDestinationGroups(wholeQueue, filter) }
+    var showDestinations by remember { mutableStateOf(false) }
+    fun groupName(group: ReviewDestinationGroup): String = when {
+        group.target == "trash" -> "Trash"
+        group.destination != null -> folderDisplayName(group.destination, aliases)
+        group.target == "folder" -> "All moves"
+        else -> "All pending"
+    }
+    val currentGroup = destinationGroups.first { it.selectedBy(filter) }
     val context = LocalContext.current
     val selectedRows = remember(queue, selected) { queue.filter { it.photoUri in selected } }
     val selectedBytes = selectedRows.sumOf { (it.sourceSize ?: 0L).coerceAtLeast(0L) }
@@ -2337,7 +2346,7 @@ internal fun ReviewScreen(
                     if (selectedRows.isEmpty() && selectableUris.isNotEmpty()) Text(
                         "Hold and drag to select a range.", style = MaterialTheme.typography.bodySmall)
                     if (selectedRows.map { it.target to it.destinationPath }.distinct().size > 1)
-                        Text("Use Filters to select one destination at a time.", style = MaterialTheme.typography.bodySmall)
+                        Text("Choose one destination or Trash for execution.", style = MaterialTheme.typography.bodySmall)
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("${selectedRows.size} selected", Modifier.testTag("reviewSelectionCount"),
                             style = MaterialTheme.typography.labelMedium)
@@ -2347,7 +2356,28 @@ internal fun ReviewScreen(
                     }
                 }
             }
-            val filtersActive = filter != ReviewFilter()
+            if (allQueues) Box {
+                CompactScopeButton("${groupName(currentGroup)} (${currentGroup.count})",
+                    onClick = { showDestinations = true }, enabled = !busy,
+                    modifier = Modifier.testTag("reviewDestinationGroup"), icon = Icons.Default.Folder)
+                DropdownMenu(expanded = showDestinations, onDismissRequest = { showDestinations = false },
+                    modifier = Modifier.heightIn(max = 440.dp)) {
+                    destinationGroups.forEach { group ->
+                        CompactMenuItem(text = {
+                            Column {
+                                Text("${groupName(group)} (${group.count})")
+                                group.destination?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+                            }
+                        }, trailingIcon = { CompactMenuCheck(group.selectedBy(filter)) },
+                            modifier = Modifier.testTag("reviewDestination:${group.target}:${group.destination.orEmpty()}"),
+                            onClick = {
+                                showDestinations = false
+                                if (!busy && !group.selectedBy(filter)) onFilter(group.applyTo(filter))
+                            })
+                    }
+                }
+            }
+            val filtersActive = filter.copy(target = "all", destination = null) != ReviewFilter()
             TextButton(onClick = { showFilters = true },
                 colors = ButtonDefaults.textButtonColors(
                     containerColor = if (filtersActive) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,

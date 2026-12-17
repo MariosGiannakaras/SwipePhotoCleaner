@@ -48,3 +48,29 @@ data class ReviewFilter(
                 it[3] as String, it[4] as String, it[5] as Int, (it[6] as String).takeIf(String::isNotEmpty)) })
     }
 }
+
+
+/** A direct Review group is the same exact target/destination filter used by
+ * selection and consent, never a parallel queue or path-prefix match. */
+internal data class ReviewDestinationGroup(val target: String, val destination: String?, val count: Int) {
+    fun applyTo(filter: ReviewFilter): ReviewFilter = filter.copy(target = target, destination = destination)
+    fun selectedBy(filter: ReviewFilter): Boolean = target == filter.target && destination == filter.destination
+}
+
+internal fun reviewDestinationGroups(rows: List<PendingDecision>, filter: ReviewFilter,
+    now: Long = System.currentTimeMillis()): List<ReviewDestinationGroup> {
+    val matching = filter.copy(target = "all", destination = null).apply(rows, now)
+    val folders = matching.filter { it.target == "folder" }
+    val trash = matching.count { it.target == "trash" }
+    val destinations = folders.mapNotNull { it.destinationPath }.groupingBy { it }.eachCount()
+    return buildList {
+        add(ReviewDestinationGroup("all", null, matching.size))
+        if (folders.isNotEmpty()) add(ReviewDestinationGroup("folder", null, folders.size))
+        destinations.toSortedMap().forEach { (path, count) ->
+            add(ReviewDestinationGroup("folder", path, count))
+        }
+        if (trash > 0) add(ReviewDestinationGroup("trash", null, trash))
+        // Retain the current group even after its last item is executed.
+        if (none { it.selectedBy(filter) }) add(ReviewDestinationGroup(filter.target, filter.destination, 0))
+    }
+}

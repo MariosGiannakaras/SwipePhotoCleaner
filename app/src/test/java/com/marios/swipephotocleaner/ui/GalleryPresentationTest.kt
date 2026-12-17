@@ -109,6 +109,26 @@ class GalleryPresentationTest {
         assertEquals(listOf(trash), reviewQueue(entries, null, true))
         assertEquals(listOf(first, third, second, trash), reviewQueue(entries, null, false))
         assertTrue(reviewQueue(entries, other, false).isEmpty())
+        val archived = queued(photo(5), other).copy(operationState = "quarantined")
+        val locked = queued(photo(6), left).copy(operationState = "in_flight")
+        val all = entries + archived + locked
+        val base = ReviewFilter()
+        val groups = reviewDestinationGroups(all, base)
+        assertEquals(5, groups.single { it.target == "all" }.count)
+        assertEquals(4, groups.single { it.target == "folder" && it.destination == null }.count)
+        val leftGroup = groups.single { it.destination == left }
+        assertEquals(3, leftGroup.count)
+        assertEquals(listOf(first, third, locked), leftGroup.applyTo(base).apply(all))
+        val trashGroup = groups.single { it.target == "trash" }
+        assertEquals(listOf(trash), trashGroup.applyTo(base).apply(all))
+        val withOtherFilters = ReviewFilter(query = "1.jpg", size = "small", target = "trash")
+        val filtered = reviewDestinationGroups(all, withOtherFilters)
+        assertEquals(1, filtered.single { it.target == "all" }.count)
+        assertEquals(0, filtered.single { it.target == "trash" }.count)
+        assertEquals(withOtherFilters.copy(target = "folder", destination = left),
+            filtered.single { it.destination == left }.applyTo(withOtherFilters))
+        assertEquals(1, reviewDestinationGroups(all, ReviewFilter(state = "quarantined"))
+            .single { it.destination == other }.count)
     }
 
     @Test fun sourceCardsKeepExactDirectoryVolumeCoverAndRemainingCount() {

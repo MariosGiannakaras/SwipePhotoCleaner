@@ -57,6 +57,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.marios.swipephotocleaner.ui.*
 import com.marios.swipephotocleaner.core.ConsentBatch
 import com.marios.swipephotocleaner.core.MediaKind
+import com.marios.swipephotocleaner.core.baseSortMode
+import com.marios.swipephotocleaner.data.matches
 import com.marios.swipephotocleaner.data.MediaAccess
 import com.marios.swipephotocleaner.data.RepairBatchKind
 import androidx.compose.material.icons.Icons
@@ -934,12 +936,16 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                         (if (mode == null) !com.marios.swipephotocleaner.core.FolderRules.isExcluded(photo.path, rules)
                                          else com.marios.swipephotocleaner.core.FolderRules.isVisibleSource(photo.path, mode.leftPath, mode.rightPath,
                                              mode.showLeftSource, mode.showRightSource, rules)) &&
-                                        uri !in queued && reviewed[uri]?.let { it.action != "keep" || mode == null } != true &&
-                                        processed[uri].orEmpty().none { it.state == "processed" && it.modeKey?.let(::baseSortMode) == base }
+                                        uri !in queued && reviewed[uri]?.let { it.matches(photo) && (it.action != "keep" || mode == null) } != true &&
+                                        processed[uri].orEmpty().none { it.matches(photo) && it.state == "processed" && it.modeKey?.let(::baseSortMode) == base }
                                 }
                                 var sortGroup by remember { mutableStateOf<com.marios.swipephotocleaner.data.SimilarityGroup?>(null) }
-                                val eligibleToSort = remember(photos, pending, localReviewState, decisionState, pairs, rules, vm.scopeRevision.collectAsState().value) {
-                                    photos.filterTo(HashSet()) { photo -> sortModes.any { groupEligible(photo, it) } }
+                                val scopeRevision by vm.scopeRevision.collectAsState()
+                                val combined = compareSession.combined.result
+                                val eligibleToSort = remember(combined, photos, pending, localReviewState, decisionState, pairs, rules, scopeRevision) {
+                                    val members = combined?.let { it.visual.groups + it.similar.groups + it.burst.groups + it.exact.groups }.orEmpty()
+                                        .flatMap { it.photos }.toSet()
+                                    members.filterTo(HashSet()) { photo -> sortModes.any { groupEligible(photo, it) } }
                                 }
                                 GalleryCompareScreen(
                                     aliases = aliases,
@@ -1204,7 +1210,16 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 onRemoveUnavailable = { rows ->
                                     vm.removeUnavailableDecisions(rows, permissionRefresh)
                                 },
-                                onFilter = { reviewFilter = it; showUnavailableReview = false; selectedKeys = emptyMap(); reviewScroll = 0; reviewScrollOffset = 0 },
+                                onFilter = { changed ->
+                                    if (reviewFilter != changed) {
+                                        reviewFilter = changed
+                                        showUnavailableReview = false
+                                        selectedKeys = emptyMap()
+                                        selectionMode = false
+                                        reviewScroll = 0
+                                        reviewScrollOffset = 0
+                                    }
+                                },
                                 onScrollChanged = { index, offset -> reviewScroll = index; reviewScrollOffset = offset },
                                 onRetryVerification = ::refreshGalleryForUser,
                                 onArchiveUnresolved = vm::archiveUnresolvedOperations,

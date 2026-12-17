@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## Next combined cycle — direct Review grouping source (2026-12-17)
+
+Existing unified queue exposes direct exact destination/Trash filter with counts from the same non-target metadata filter, including unavailable/locked rows and archived only when requested. Same ReviewFilter and ready selection/consent owners retained. Changed filter explicitly clears old selection, unchanged filter preserves it. Existing test method extended; NOT_RUN. No mutation or new queue path, no CI/release.
+
 ## Next combined cycle — Compare Burst and Sort handoff source (2026-12-17)
 
 Relocated an actual selected-only Burst entry to the verified Compare result with explicit full-group inspection, scoped eligible selection, existing repair coordinator, exact Activity visit/scope/access and lifecycle fence, native consent, outcome and stop. Explicit Sort group mode chooser uses current saved source/date eligibility, exact subset counts, existing per-mode group cursor and no implicit local decisions. Retain old Swipe entry pending migration/removal. Native/compile/visual NOT_RUN; no assertion of physical acceptance yet.
