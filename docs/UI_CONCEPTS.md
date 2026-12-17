@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-17 — precedence for next-cycle implementation
+
+The newest approved entries below govern the next delta and are indexed by the authoritative C1–C7 handoff in PLAN.md. Earlier Date Repair result-category and Before/After timeline examples, separate Home Compare/Duplicates and Swipe Find similar examples are historical where superseded. Preserve accepted visual/safety contracts, existing natural burst/A/B review, exact actions, current route/state coverage, and fitted photo viewport. No new Swipe size filter. Proposed exact layouts and shared hub label are not a separate owner-selected mockup; validate actual rendered workflows. No UI change or runtime validation was performed in this handoff review.
+
 ## 2026-12-17 — approved general compact consistency refinements
 
 Home Storage: show total indexed accessible Photos including estimated screenshots; expanded breakdown identifies screenshots as a subset and keeps disjoint primary-storage bands. Keep existing storage card and access/unknown labels. Review: compact direct destination/Trash grouping or switching in the existing screen, with accurate per-group counts and exact scoped selection; no second review workflow. Settings Operation history: extend existing list to Move, Trash, Date Repair and Burst Ungroup with compact expandable truthful outcomes. Shared file details across Swipe, unified Compare and Date Repair D use consistent date/source terminology and include known import/Added date where useful; avoid repeating identical timestamps. Exact layouts are implementation details to validate against existing theme, targets and photo viewport. Owner explicitly excludes adding a file-size filter to Swipe; existing size sorting and Review size filtering remain. See PLAN.md for requirements and safety constraints.
