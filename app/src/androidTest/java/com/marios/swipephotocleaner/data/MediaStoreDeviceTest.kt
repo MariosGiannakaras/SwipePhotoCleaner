@@ -1527,7 +1527,7 @@ class MediaStoreDeviceTest {
                 val firstLabel = firstPath.trimEnd('/').substringAfterLast('/') + " (1)"
                 val firstTag = "reviewDestination:folder:$firstPath"
                 val (folderX, folderY) = awaitNativeAction(device, firstTag,
-                    firstLabel, enabled = true, stableForMs = 300)
+                    firstLabel, enabled = true, stableForMs = 300, popupScopeTag = "reviewDestinationMenu")
                 captureVisualEvidence("review-destination-groups")
                 assertTrue(device.click(folderX, folderY))
                 awaitNativeAction(device, "reviewDestinationGroup", firstLabel, enabled = true, stableForMs = 300)

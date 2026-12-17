@@ -1151,13 +1151,16 @@ internal fun SortDeckScreen(
     if (scopeReady && !scopeSaving && sortGroupContextLost(expectedGroupId, activeGroup?.id)) {
         // Activity state can survive process death while the exact group
         // does not. Never render an actionable wider deck in that case.
-        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp)
-            .semantics { testTagsAsResourceId = true }.testTag("sortGroupUnavailable"),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Sorting group unavailable", style = MaterialTheme.typography.titleMedium)
-            Text("The previous group could not be restored. No other photos have been included. Return and choose the group again.")
-            TextButton(onClick = onClose, modifier = Modifier.testTag("sortGroupUnavailableBack")) { Text("Return") }
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight).padding(24.dp)
+                .semantics { testTagsAsResourceId = true }.testTag("sortGroupUnavailable"),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Sorting group unavailable", style = MaterialTheme.typography.titleMedium)
+                Text("The previous group could not be restored. No other photos have been included. Return and choose the group again.")
+                TextButton(onClick = onClose, modifier = Modifier.testTag("sortGroupUnavailableBack")) { Text("Return") }
+            }
         }
         return
     }
@@ -2321,7 +2324,8 @@ internal fun ReviewScreen(
                     onClick = { showDestinations = true }, enabled = !busy,
                     modifier = Modifier.testTag("reviewDestinationGroup"), icon = Icons.Default.Folder)
                 DropdownMenu(expanded = showDestinations, onDismissRequest = { showDestinations = false },
-                    modifier = Modifier.heightIn(max = 440.dp)) {
+                    modifier = Modifier.heightIn(max = 440.dp).testTag("reviewDestinationMenu")
+                        .semantics { testTagsAsResourceId = true }) {
                     destinationGroups.forEach { group ->
                         CompactMenuItem(text = {
                             Column {
@@ -2329,7 +2333,8 @@ internal fun ReviewScreen(
                                 group.destination?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
                             }
                         }, trailingIcon = { CompactMenuCheck(group.selectedBy(filter)) },
-                            modifier = Modifier.testTag("reviewDestination:${group.target}:${group.destination.orEmpty()}"),
+                            modifier = Modifier.testTag("reviewDestination:${group.target}:${group.destination.orEmpty()}")
+                                .semantics { testTagsAsResourceId = true },
                             onClick = {
                                 showDestinations = false
                                 if (!busy && !group.selectedBy(filter)) onFilter(group.applyTo(filter))

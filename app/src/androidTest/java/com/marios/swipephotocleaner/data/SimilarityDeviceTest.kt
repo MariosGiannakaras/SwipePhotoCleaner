@@ -507,6 +507,7 @@ class SimilarityDeviceTest {
                 assertFalse(device.hasObject(By.res("sortPhotoStage")))
                 assertFalse(device.hasObject(By.res("sortBurstOpen")))
                 assertEquals(before, dao.allPending().toSet())
+                capture("sort-group-unavailable")
                 tap("sortGroupUnavailableBack", "Return")
                 requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 30_000))
                 tap("similarityCategory:DUPLICATE_FOLDERS", "Exact duplicates (2)")

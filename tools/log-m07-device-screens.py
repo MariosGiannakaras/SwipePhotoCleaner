@@ -78,6 +78,7 @@ SCREEN_IDS = (
     "home-storage",
     "similarity-results",
     "sort-burst-card",
+    "sort-group-unavailable",
     "similarity-burst-results",
     "similarity-duplicate-folders",
     "similarity-duplicate-choice",
@@ -247,6 +248,7 @@ FOCUSED = {
 # Targeted readable full-frame proxies for the exact prior coarse states
 # and missing D25 Date Repair states. Never upscale or fabricate pixels.
 DETAILED = {
+    "sort-group-unavailable",
     "review-destination-groups",
     "review-destination-filtered",
     "operation-history-list",

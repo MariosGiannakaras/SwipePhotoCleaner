@@ -87,6 +87,7 @@ EXTRA_SCREEN_IDS = {
     "home-storage",
     "similarity-results",
     "sort-burst-card",
+    "sort-group-unavailable",
     "similarity-burst-results",
     "similarity-duplicate-folders",
     "similarity-duplicate-choice",
@@ -168,7 +169,7 @@ def test_shard(expected, lane):
 def screen_shard(screen_ids, lane):
     if lane not in LANES:
         raise ValueError(f"Unknown connected lane: {lane}")
-    if len(screen_ids) != 183 or len(set(screen_ids)) != 183 or not EXTRA_SCREEN_IDS <= set(screen_ids):
+    if len(screen_ids) != 184 or len(set(screen_ids)) != 184 or not EXTRA_SCREEN_IDS <= set(screen_ids):
         raise ValueError("Unexpected connected screenshot inventory")
     if lane == "motion":
         return ()  # physical temporal evidence has its own strict recorder oracles
