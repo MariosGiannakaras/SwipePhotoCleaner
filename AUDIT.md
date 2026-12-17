@@ -10,6 +10,18 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D26 — fresh independent Phase 3 source audit group I (2026-12-17)
+
+Exact validated source `47517a9088eaf3f5bdede1d8965efd0ccc533a4e`. Fresh complete contiguous read `ui/Screens.kt` 1–2957 (blob `e2eb3f07b7a6399418f248123bb8d5129c16489b`); cumulative 100/100 production Kotlin files. Main compare before checkpoint shows only STATUS/AUDIT changes since #275.
+
+| Surface | Independent source review |
+| --- | --- |
+| Home / Pair editor / Settings | Separate pending badge and sort actions; stable destination cover identity, old destination remains reachable after pair edit/removal; archived unresolved distinct. Compact/wide layouts based on measured text/font. Editor normalized paths, duplicate destination and alias limits, exclusions override source, explicit discard and pair-removal confirmation preserve pending rows. Settings hierarchical inclusion/exclusion, separate media/notification grants, appearance, bounded history list and config-transfer session. |
+| Sort deck | Cursor and stored-scope readiness precede actionable current card. Exact folder/media/time filters and exclusions, independent current/past counts, burst folding only after full recognized sequences. Local optimistic swipe queue and cursor rollback on rejected transaction; VM validates exact photo, mode, exclusions, provider and busy state. Browse/skip-to-end distinct from classification, terminal reopening and Review handoff separate, scope saving and permission keys retire stale pointer/render owners. Undo grouped and cross-mode confirmation, revisit and defer local only; video/info tied to exact current identity. Similarity bridge uses current scope and exact eligible membership; Burst ungroup requires full recognized group for review, exact eligible selected frames on apply, fresh preview and Activity/VM consent fence previously traced. |
+| Review | Matching in-flight batch replaces grid with receipt-only progress; other queue remains separately indicated. Authoritative readiness and selectable set independent of visual tiles; stable tri-state selection, range gesture and accessibility actions route through root eligibility checks. Filter draft applies explicitly. Exact selected rows and queue/target gate native execution; unavailable removal, Keep, Trash queue, destination retarget, undo and archive are local actions with distinct confirmation and current-state checks. Actual execution remains root/VM/OS authority. Locked or unresolved records stay protected; stop only for move, not approved system trash; terminal counts distinguish checked/verified and remaining. |
+
+No newly substantiated actionable production defect in this slice. This completes fresh Kotlin source coverage, not M09/M10 or a release PASS. Existing #275 integrated/visual evidence retained; no new runtime tests, app/test/workflow change, CI dispatch or APK. Remaining other main paths/resources, build/fixture/release and chained workflow matrix, then exact-source evidence reconciliation. Final audit and both repair acceptance directives remain PENDING.
+
 ## D26 — fresh independent Phase 3 source audit group H (2026-12-17)
 
 Exact validated source `47517a9088eaf3f5bdede1d8965efd0ccc533a4e`. Fresh complete contiguous reads `MainActivity.kt` 1–1532 (blob `0c89e480bdf8f592d7e36bc77a6fd2b940ec05f2`) and `ui/OrganizerViewModel.kt` 1–1675 (blob `2c58b0f01cf53281248c88007eebeb026888dbcd`); cumulative 99/100 Kotlin owners. Rechecked actual RepairVisitFence, RepairActivityConsent and RepairConsentCoordinator constructor/Date preview contract. Main compare before checkpoint shows only STATUS/AUDIT changes since #275.
