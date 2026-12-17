@@ -10,6 +10,21 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D26 — fresh independent Phase 3 source audit group D (2026-12-17)
+
+Exact validated source `47517a9088eaf3f5bdede1d8965efd0ccc533a4e`. Read 15 UI support owners completely; cumulative 77/100 production Kotlin files. This is source analysis, not new execution.
+
+| Files under ui/ | Source review and remaining evidence boundary |
+| --- | --- |
+| RepairActivityConsent, RepairVisitFence | Unique unsaved registry key and actual Activity result, destruction/cancellation cleanup, STARTED lifecycle check before returning approval. Capability separately checks API 36 normal owner-metadata permission, not consent. Route/access transition retires identity tokens, no recreation reuse. Main Activity actual binding remains pending. |
+| ReviewAvailability, ReviewFilter, ReviewRangeSelection | Locked rows never READY; absent/limited/changed/unobserved and unchecked distinguish access/loading from deletion. Confirmation requires all selected rows READY. Metadata filters do not require reading images; archived unresolved excluded by default. Long hold wins before range selection; stable order and eligible set, reversible selection anchored to initial state, edge scroll and cleanup; actual tile actions/authority to be traced. |
+| GalleryPresentation, PreviewPresentation, SortPresentation, WorkflowPresentation | Exact source snapshot for queued image previews, scoped queue and alias display; preview preserves surviving identity or next/previous position without changing media. Explicit local correction/no-op states, scoped count precedence, cursor end vs completed vs awaiting decision, deferred/blocked distinction. Batch display clamps checked/verified and exact destination routing; does not authorize actions. Undo attribution separates mode-local shortcut from global history. |
+| PairOrderGeometry, FolderTree | Reordering uses stable IDs, rejects stale measured layout, bounded edge scroll; no destination changes. Folder tree summaries from visible inputs, direct cover preferred, bounded indentation, caller scope to be traced. |
+| CompactControls, OrganizerTheme | Material menu minimum preserved, scan action 48dp, distinct cache reuse/fresh/clear options, text labels alongside icons. Explicit System/Light/Dark preferences separate from media; photo stage neutral; dialog bar appearance matches theme, OS native consent untouched. Visual corroboration already recorded for #275. |
+| OriginalPhoto, GalleryPhotoPreview | Two shared decode slots, bounded detail region, software decode/SVG fallback, cancellation and error handling; no old frame key reused across changed photo/viewport, permission checked before/after. Preview current exact item and context checked, safeDrawingPadding in full dialog, page scroll disabled when zoomed, video explicit play, no classification on opening, selection action rechecks current/canSelect. Bitmap references follow Compose frame state; no demonstrated leak or stale publication from this slice; actual callers and retained lifecycle still pending. |
+
+No newly substantiated actionable finding in this group; no production modification, test run, CI or release. Remaining 23 Kotlin files enumerated in current STATUS resume marker, plus other main paths and build/fixture/release, chained workflow matrix and evidence reconciliation. Do not equate 77/100 source coverage with final audit PASS. All final audit and repair acceptance directives remain PENDING.
+
 ## D26 — fresh independent Phase 3 source audit group C (2026-12-17)
 
 Exact validated source `47517a9088eaf3f5bdede1d8965efd0ccc533a4e`. Completed all 11 remaining data owners (five full reads after group B checkpoint in prior chat; six full reads in this chat). MediaOperations 1–509, RepairAndroidPort 1–554 and RepairConsentCoordinator 1–651 contiguous. Cumulative 62/100 production Kotlin paths, all core and data. Main comparison confirmed only STATUS/AUDIT updates since the tested candidate.
