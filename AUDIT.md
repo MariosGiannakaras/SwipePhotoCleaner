@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## Next combined cycle — correction-only Date Repair D source checkpoint (2026-12-17)
+
+The production screen lists only supported evidence-backed JPEG index-refresh candidates with observed provider MIME. Current and proposed dates, expandable sources and explicit correction-only selection replace category and simulation controls. Unavailable, incomplete and genuinely empty results are distinct; access must suffice before selection. Existing provider/consent/50-item/recovery path retained. No arbitrary metadata write or new time/offset authority. Legacy detached-draft APIs retained temporarily; old native category/timeline/manual assertions and capture inventories require migration. Source only; no compile/runtime/visual pass.
+
 ## Next combined cycle — shared date presentation and focused storage execution (2026-12-17)
 
 Common indexed date display now labels capture, modification and Added/imported separately, merges only identical known instants with all labels, preserves unknown fields, and formats the same timestamp and zone consistently in PhotoInfoSheet and Date Repair source details. No evidence authority or write path changed. Existing DateRepairTest extended; NOT_RUN. Full correction-only Date Repair UI remains pending.

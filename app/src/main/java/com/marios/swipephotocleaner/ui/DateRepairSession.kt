@@ -94,6 +94,10 @@ internal data class DateRefreshOutcome(val requested: List<GalleryPhoto>,
 internal fun DateRepairRow.canRefreshIndex(): Boolean =
     !indexProtected && hasIndexRefreshEvidence()
 
+/** A correction requires observed supported MIME as well as original evidence. */
+internal fun DateRepairRow.isCorrectionCandidate(): Boolean =
+    canRefreshIndex() && providerMime == "image/jpeg"
+
 /** Date preview is a frozen read-only snapshot of the actual date scope.
  * Changes outside that scope must not discard previously checked results. */
 internal fun ScanInput.dateCandidates(): Set<GalleryPhoto> {
@@ -402,6 +406,24 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         current && expected != null && scan.result === expected &&
             row.status == DateMetadataStatus.READ && row in expected.rows
 
+    fun toggleCorrection(row: DateRepairRow, current: Boolean, expected: DateRepairScan?) {
+        val input = scan.input ?: return
+        if (!live(row, current, expected) || !row.isCorrectionCandidate() ||
+            input.photoAccess != MediaAccess.FULL || !input.originalAccess) return
+        deferredSelection = deferredSelection - row.photo
+        selected = if (row.photo in selected) selected - row.photo else selected + row.photo
+    }
+
+    fun selectCorrections(rows: List<DateRepairRow>, expected: DateRepairScan?) {
+        val input = scan.input ?: return
+        if (expected == null || scan.result !== expected ||
+            input.photoAccess != MediaAccess.FULL || !input.originalAccess) return
+        val live = expected.rows.toHashSet()
+        deferredSelection = emptySet()
+        selected = rows.filter { it in live && it.isCorrectionCandidate() }.mapTo(HashSet()) { it.photo }
+    }
+
+    // Legacy detached-draft APIs retained temporarily while migrating tests.
     fun toggle(row: DateRepairRow, current: Boolean, expected: DateRepairScan? = scan.result) {
         if (live(row, current, expected) &&
             (row.assessment?.suggestedInstant != null || row.photo in manualDays)) {

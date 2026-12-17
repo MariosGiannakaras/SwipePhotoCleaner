@@ -17,6 +17,9 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Warning
@@ -169,8 +172,6 @@ internal fun DateRepairScreen(
     var chooseDate by remember { mutableStateOf<DateScopeChoice?>(null) }
     var dateMenu by remember { mutableStateOf(false) }
     var albumMenu by remember { mutableStateOf(false) }
-    var category by session::category
-    var categoryMenu by remember(session.scan.result) { mutableStateOf(false) }
     val (count, undatedExcluded) = remember(albumPhotos, scope, zone) {
         var included = 0
         var undated = 0
@@ -192,26 +193,16 @@ internal fun DateRepairScreen(
     val running = galleryReady && sameInput && progress != null && result == null && !failed
     val currentSet = remember(photos) { photos.toHashSet() }
     val selected = session.selected
-    val manualDays = session.manualDays
-    val hasRefreshCandidate = repairEnabled && result?.rows?.any {
-        it.photo in selected && it.photo !in manualDays && it.canRefreshIndex() &&
-            it.photo in currentSet && isCurrent(it.photo)
-    } == true
+    val canSelect = repairEnabled && photoAccess == MediaAccess.FULL && originalAccess
+    val hasRefreshCandidate = selected.isNotEmpty()
     val resultsListState = session.resultListState
     var previewTarget by remember(result) { mutableStateOf<DateRepairRow?>(null) }
-    var manualTarget by remember(result) { mutableStateOf<DateRepairRow?>(null) }
-    // An observed fence transition retires the old confirmation.
-    var reviewOpen by remember(result, selected, manualDays, writeBlocked) { mutableStateOf(false) }
-    val rows = remember(result, category, selected, manualDays, session.after, zone) {
-        val visible = result?.rows.orEmpty().filter { category.includes(it) }
-        if (!session.after) visible.sortedWith(compareByDescending<DateRepairRow> { it.effectiveMs ?: 0L }
-            .thenByDescending { it.photo.id }.thenByDescending { it.photo.volume })
-        else visible.map { row -> row to dateRepairPreviewStamp(row.effectiveMs,
-            row.assessment?.suggestedInstant, manualDays[row.photo], row.photo in selected, zone) }
-            .sortedWith(compareByDescending<Pair<DateRepairRow, com.marios.swipephotocleaner.core.DateRepairPreviewStamp>> { it.second.day }
-                .thenByDescending { it.second.instantMs }
-                .thenByDescending { it.first.photo.id }.thenByDescending { it.first.photo.volume })
-            .map { it.first }
+    var reviewOpen by remember(result, selected, writeBlocked, canSelect) { mutableStateOf(false) }
+    val rows = remember(result, repairEnabled) {
+        if (!repairEnabled) emptyList() else result?.rows.orEmpty()
+            .filter { it.isCorrectionCandidate() }
+            .sortedWith(compareByDescending<DateRepairRow> { it.effectiveMs ?: 0L }
+                .thenByDescending { it.photo.id }.thenByDescending { it.photo.volume })
     }
     val dateLabel = when {
         scope.from != null && scope.to != null -> "${scope.from} – ${scope.to}"
@@ -388,15 +379,41 @@ internal fun DateRepairScreen(
                 }
                 if (count == 0) TextButton(onClick = onRetry) { Text("Refresh gallery") }
             } else {
-                val counts = remember(result) { result.rows.groupingBy { it.group() }.eachCount() }
+                val unchecked = remember(result) { result.rows.count { it.status != DateMetadataStatus.READ } }
+                val unavailable = remember(result, repairEnabled) {
+                    result.rows.count { it.status == DateMetadataStatus.READ &&
+                        (it.assessment?.category in setOf(DateRepairCategory.SUGGESTED, DateRepairCategory.NEEDS_REVIEW) ||
+                            (it.assessment?.category == DateRepairCategory.UNVERIFIED &&
+                                (it.moveHistory != null || it.duplicateHistory != null))) &&
+                        (!repairEnabled || !it.isCorrectionCandidate()) }
+                }
+                val incomplete = remember(result) { result.rows.count { it.status == DateMetadataStatus.READ &&
+                    (it.xmpIncomplete || it.assessment?.category == DateRepairCategory.UNVERIFIED) } }
                 if (session.unscannedAdditions > 0) Text(
                     "${session.unscannedAdditions} new items in date scope · not scanned",
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.testTag("dateRepairNewItems"))
                 fun countLabel(n: Int) = java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(n)
-                Text("${countLabel(result.rows.size - (counts[DateRows.UNREAD] ?: 0))} checked · ${countLabel(counts[DateRows.SUGGESTED] ?: 0)} suggested · ${countLabel(counts[DateRows.REVIEW] ?: 0)} need review · ${countLabel(counts[DateRows.UNVERIFIED] ?: 0)} unverified" +
-                    if ((counts[DateRows.UNREAD] ?: 0) > 0) " · ${countLabel(counts[DateRows.UNREAD] ?: 0)} not checked" else "",
-                    style = MaterialTheme.typography.bodyMedium)
+                Text("${countLabel(result.rows.size - unchecked)} checked · ${countLabel(rows.size)} corrections",
+                    style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("dateRepairSummary"))
+                if (unchecked > 0) Text("${countLabel(unchecked)} not checked · scan incomplete",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                if (unavailable > 0) Text("${countLabel(unavailable)} discrepancies cannot be safely repaired",
+                    style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("dateRepairUnavailable"))
+                if (incomplete > 0) Text("${countLabel(incomplete)} originals not fully verified",
+                    style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("dateRepairIncomplete"))
+                if (!repairEnabled) Text("Indexed date repair is unavailable with current Android capability.",
+                    style = MaterialTheme.typography.bodySmall)
+                if (rows.isNotEmpty() && !canSelect) {
+                    Text("Full photo and original access are required before selecting corrections.",
+                        style = MaterialTheme.typography.bodySmall)
+                    if (photoAccess != MediaAccess.FULL)
+                        TextButton(onClick = onManageAccess) { Text("Manage photo access") }
+                    else if (!originalAccess)
+                        TextButton(onClick = onOriginalAccess, modifier = Modifier.testTag("dateRepairOriginalAccess")) {
+                            Text("Allow original access")
+                        }
+                }
                 session.rescanRestored?.takeIf { it.kept + it.dropped > 0 }?.let {
                     Text("${it.kept} previous drafts retained · ${it.dropped} cleared",
                         style = MaterialTheme.typography.labelSmall,
@@ -404,59 +421,18 @@ internal fun DateRepairScreen(
                     if (it.dropped > 0) Text("Changed or unavailable files or date evidence were not retained.",
                         style = MaterialTheme.typography.labelSmall)
                 }
-                val historicalChanges = remember(result) { result.rows.count { it.moveHistory != null } }
-                if (historicalChanges > 0) Text("$historicalChanges differ from an earlier indexed date",
-                    style = MaterialTheme.typography.labelSmall)
-                val duplicateChanges = remember(result) { result.rows.count { it.duplicateHistory != null } }
-                if (duplicateChanges > 0) Text("$duplicateChanges have alternative exact-copy dates",
-                    style = MaterialTheme.typography.labelSmall)
                 if (result.excludedOutsideRange + result.excludedUndated > 0)
                     Text("At scan: ${result.excludedOutsideRange} outside dates · ${result.excludedUndated} undated excluded",
                         style = MaterialTheme.typography.labelSmall)
-                // Scope category and chronological view are independent.
-                // A single menu replaces an unbounded strip of category chips.
-                fun categoryLabel(option: DateRows) = when (option) {
-                    DateRows.ALL -> "All results"
-                    DateRows.ATTENTION -> option.label
-                    else -> "${option.label} ${countLabel(counts[option] ?: 0)}"
-                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp),
                     itemVerticalAlignment = Alignment.CenterVertically) {
-                    Box {
-                        CompactScopeButton(categoryLabel(category), onClick = { categoryMenu = true },
-                            modifier = Modifier.testTag("dateRepairCategory"), icon = Icons.Default.FilterList)
-                        DropdownMenu(categoryMenu, onDismissRequest = { categoryMenu = false },
-                            modifier = Modifier.semantics { testTagsAsResourceId = true }) {
-                            DateRows.entries.filter { it == DateRows.ALL || it == DateRows.ATTENTION || (counts[it] ?: 0) > 0 }.forEachIndexed { index, option ->
-                                if (index == 1) HorizontalDivider()
-                                CompactMenuItem(text = { Text(categoryLabel(option)) },
-                                    modifier = Modifier.testTag("dateRepairCategory:${option.name}"),
-                                    leadingIcon = { CompactMenuIcon(when (option) {
-                                        DateRows.ATTENTION -> Icons.Default.FilterList
-                                        DateRows.ALL -> Icons.Default.Collections
-                                        DateRows.SUGGESTED -> Icons.Default.Edit
-                                        DateRows.REVIEW -> Icons.Default.Warning
-                                        DateRows.UNVERIFIED -> Icons.Default.HelpOutline
-                                        DateRows.IGNORED -> Icons.Default.RemoveCircleOutline
-                                        DateRows.UNCHANGED -> Icons.Default.Check
-                                        DateRows.UNREAD -> Icons.Default.HelpOutline
-                                    }) },
-                                    trailingIcon = { CompactMenuCheck(category == option) },
-                                    onClick = { category = option; categoryMenu = false })
-                            }
-                        }
-                    }
-                    FilterChip(selected = !session.after, onClick = { session.showAfter(false, result) },
-                        label = { Text("Before") }, modifier = Modifier.testTag("dateRepairBefore"))
-                    FilterChip(selected = session.after, onClick = { session.showAfter(true, result) },
-                        label = { Text("After") }, modifier = Modifier.testTag("dateRepairAfter"))
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically) {
-                    CompactScanAction("Select all suggested", Icons.Default.Check, onClick = {
-                        session.selectAll(result.rows.filter { it.photo in currentSet && isCurrent(it.photo) }, result)
-                    }, enabled = (counts[DateRows.SUGGESTED] ?: 0) > 0)
-                    CompactScanAction("Clear", Icons.Default.Close, onClick = { session.clearSelection(result) },
+                    CompactScanAction("Select all", Icons.Default.Check, onClick = {
+                        if (canSelect) session.selectCorrections(rows.filter {
+                            it.photo in currentSet && isCurrent(it.photo)
+                        }, result)
+                    }, enabled = canSelect && rows.isNotEmpty() && selected.size < rows.size,
+                        modifier = Modifier.testTag("dateRepairSelectAll"))
+                    CompactScanAction("Deselect all", Icons.Default.Close, onClick = { session.clearSelection(result) },
                         enabled = selected.isNotEmpty() || session.deferredSelection.isNotEmpty(),
                         modifier = Modifier.testTag("dateRepairClear"))
                     CompactScanAction("Rescan", Icons.Default.Refresh, onClick = {
@@ -467,42 +443,35 @@ internal fun DateRepairScreen(
                     Text("${selected.size} selected · " + (when {
                         hasRefreshCandidate && session.unscannedAdditions > 0 -> "Rescan required"
                         hasRefreshCandidate -> "Review before refresh"
-                        else -> "Preview only"
+                        else -> "No corrections selected"
                     }),
                         Modifier.weight(1f),
                         style = MaterialTheme.typography.labelSmall)
                     FilledTonalButton(onClick = { reviewOpen = true },
-                        enabled = selected.isNotEmpty(), modifier = Modifier.testTag("dateRepairReview"),
+                        enabled = canSelect && hasRefreshCandidate, modifier = Modifier.testTag("dateRepairReview"),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-                        Text("Review selected")
+                        Text("Review corrections")
                     }
                 }
                 if (session.deferredSelection.isNotEmpty()) Text(
                     "${session.deferredSelection.size} more selections retained for a fresh rescan, not this request.",
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.testTag("dateRepairDeferred"))
-                if (session.after) Text("After simulates selected dates, not a verified change." +
-                    if (selected.any { it in manualDays }) " Day-only drafts follow known times." else "",
-                    style = MaterialTheme.typography.labelSmall)
                 LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("dateRepairResults"),
                     state = resultsListState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (rows.isEmpty() && category == DateRows.ATTENTION) item {
-                        Text("No date discrepancies flagged. Unverified dates and all media remain available in the results filter.",
-                            style = MaterialTheme.typography.bodySmall)
+                    if (rows.isEmpty()) item {
+                        Text(if (unchecked > 0 || incomplete > 0 || unavailable > 0 || !repairEnabled)
+                            "No supported corrections found in the checked evidence."
+                        else "No date corrections needed.", style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.testTag("dateRepairEmpty"))
                     }
                     items(rows, key = { it.photo.uri.toString() }) { row ->
                         val current = row.photo in currentSet && isCurrent(row.photo) && row.status != DateMetadataStatus.STALE
-                        DateRepairResultRow(row, row.photo in selected, current, zone, manualDays[row.photo],
-                            after = session.after, repairEnabled = repairEnabled, onToggle = {
-                                session.toggle(row, current && isCurrent(row.photo), result)
-                            },
-                            onPreview = {
+                        DateRepairResultRow(row, row.photo in selected, current, zone,
+                            selectable = canSelect && current, onToggle = {
+                                if (canSelect) session.toggleCorrection(row, current && isCurrent(row.photo), result)
+                            }, onPreview = {
                                 if (session.scan.result === result && current && isCurrent(row.photo)) previewTarget = row
-                            },
-                            onChooseManual = {
-                                if (session.scan.result === result && current && isCurrent(row.photo)) manualTarget = row
-                            }, onRemoveManual = {
-                                session.removeManualDay(row, current && isCurrent(row.photo), result)
                             })
                     }
                 }
@@ -521,28 +490,25 @@ internal fun DateRepairScreen(
     if (reviewOpen && result != null) {
         val reviewed = result.rows.filter { it.photo in selected && isCurrent(it.photo) }
         val candidates = if (repairEnabled)
-            reviewed.filter { it.photo !in manualDays && it.canRefreshIndex() } else emptyList()
-        val exact = reviewed.size == selected.size
+            reviewed.filter { it.isCorrectionCandidate() } else emptyList()
+        val exact = reviewed.size == selected.size && reviewed == candidates
         val needsRescan = !exact || session.unscannedAdditions > 0 ||
             session.scan.input?.dateCandidates() != key.dateCandidates()
-        val approval = if (repairEnabled && !writeBlocked && !needsRescan)
+        val approval = if (canSelect && !writeBlocked && !needsRescan)
             session.approval()?.takeIf { exact && it.rows == candidates && foreground } else null
         val candidatePhotos = candidates.mapTo(HashSet()) { it.photo }
         AlertDialog(onDismissRequest = { reviewOpen = false },
             modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("dateRepairReviewDialog"),
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Review date proposals")
-                    val countLabel = "${reviewed.size} ${if (reviewed.size == 1) "proposal" else "proposals"}"
-                    Text(if (candidates.isNotEmpty()) "$countLabel · " +
-                        "${candidates.size} index refresh ${if (candidates.size == 1) "candidate" else "candidates"} · " +
-                        "${reviewed.size - candidates.size} preview only" else "$countLabel · preview only",
+                    Text("Review date corrections")
+                    Text("${candidates.size} index refresh ${if (candidates.size == 1) "candidate" else "candidates"}",
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("dateRepairReviewImpact"))
                     if (repairEnabled && physicalRepairBlocked) Text(
                         "File changes paused. Verify the previous photo repair from Home.",
                         modifier = Modifier.testTag("dateRepairRecoveryBlocked"), style = MaterialTheme.typography.bodySmall)
                     if (repairEnabled && operationBusy && !physicalRepairBlocked) Text(
-                        "Another media operation is active. Date proposals remain preview only until it finishes.",
+                        "Another media operation is active. Corrections are paused until it finishes.",
                         style = MaterialTheme.typography.bodySmall)
                     if (approval != null) Text("Android will ask permission for the listed refresh candidates only. Saved sorting decisions are protected.",
                         style = MaterialTheme.typography.bodySmall)
@@ -552,7 +518,7 @@ internal fun DateRepairScreen(
                 LazyColumn(Modifier.heightIn(max = 300.dp).testTag("dateRepairReviewList"),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     item {
-                        Text(if (candidates.isEmpty() || writeBlocked) "Preview only. No file or indexed date will be changed."
+                        Text(if (candidates.isEmpty() || writeBlocked) "No repair can start with this selection or while changes are paused."
                             else "Refresh asks Android to re-read existing original EXIF. Only supported primary-volume JPEGs with exact evidence can proceed. Original bytes and filesystem timestamps are not edited.",
                             style = MaterialTheme.typography.bodySmall)
                     }
@@ -579,7 +545,7 @@ internal fun DateRepairScreen(
                             }
                         }
                         candidates.isNotEmpty() && photoAccess != MediaAccess.FULL -> {
-                            Text("Full photo access is required for verification; these proposals are preview only.",
+                            Text("Full photo access is required for verification.",
                                 style = MaterialTheme.typography.bodySmall)
                             TextButton(onClick = {
                                 reviewOpen = false; onManageAccess()
@@ -595,16 +561,14 @@ internal fun DateRepairScreen(
                     }
                     items(reviewed, key = { it.photo.uri.toString() }) { row ->
                         val day = dateRepairPreviewStamp(row.effectiveMs, row.assessment?.suggestedInstant,
-                            manualDays[row.photo], true, zone).day
+                            null, true, zone).day
                         Column {
                             Text("${row.photo.name} · ${day ?: "Unknown"}", style = MaterialTheme.typography.bodySmall)
                             Text("${row.photo.volume} · ${row.photo.path}" +
                                 when {
                                     row.photo in candidatePhotos && writeBlocked -> " · Refresh paused"
                                     row.photo in candidatePhotos -> " · Request index refresh (evidence check required)"
-                                    row.photo in manualDays -> " · Preview only (manual day)"
-                                    repairEnabled && row.refreshPreviewReason() != null -> " · Preview only (${row.refreshPreviewReason()})"
-                                    else -> " · Preview only"
+                                    else -> " · Unavailable; rescan"
                                 },
                                 style = MaterialTheme.typography.labelSmall)
                         }
@@ -620,15 +584,6 @@ internal fun DateRepairScreen(
                 else TextButton(onClick = { reviewOpen = false },
                     modifier = Modifier.testTag("dateRepairCloseReview")) { Text("Close") }
             })
-    }
-    manualTarget?.takeIf { result != null && it in result.rows && isCurrent(it.photo) }?.let { row ->
-        val initial = (manualDays[row.photo] ?: row.assessment?.original?.day)
-            ?.takeIf { it.year >= 1970 && it <= LocalDate.now(zone) }?.let { CalendarRange(it, it) }
-        CalendarRangeDialog(initial, zone, onDismiss = { manualTarget = null },
-            onApply = { chosen ->
-                session.chooseManualDay(row, chosen.start, isCurrent(row.photo), result)
-                manualTarget = null
-            }, singleDay = true)
     }
     chooseDate?.takeUnless { busy }?.let { choice ->
         val initial = when (choice) {
@@ -657,25 +612,27 @@ internal fun DateRepairScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: Boolean,
-                                zone: ZoneId, manualDay: LocalDate?, after: Boolean, repairEnabled: Boolean, onToggle: () -> Unit,
-                                onPreview: () -> Unit, onChooseManual: () -> Unit, onRemoveManual: () -> Unit) {
+                                zone: ZoneId, selectable: Boolean, onToggle: () -> Unit,
+                                onPreview: () -> Unit) {
     val photo = row.photo
     var expanded by rememberSaveable(photo.uri.toString()) { mutableStateOf(false) }
-    val proposal = row.assessment?.suggestedInstant
-    val original = row.assessment?.original
+    val proposal = requireNotNull(row.assessment?.suggestedInstant)
     fun date(value: Long?): String = value?.takeIf { it > 0L }?.let {
         Instant.ofEpochMilli(it).atZone(zone).toLocalDate().toString()
     } ?: "Unknown"
     val before = date(row.effectiveMs)
-    val proposed = (manualDay ?: proposal?.atZone(zone)?.toLocalDate())?.toString()
-    val canChooseManual = current && row.status == DateMetadataStatus.READ &&
-        row.assessment?.allowsManualPreview == true
+    val proposed = proposal.atZone(zone).toLocalDate().toString()
+    val colors = MaterialTheme.colorScheme
+    val confirmedColor = if (LocalOrganizerDark.current) Color(0xFF95D5A6) else Color(0xFF216B38)
     Column(Modifier.fillMaxWidth().testTag("dateRepairRow:${photo.uri}")) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(64.dp).clip(RoundedCornerShape(6.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Checkbox(checked = selected, onCheckedChange = { onToggle() },
+                    enabled = selectable, modifier = Modifier.size(48.dp).testTag("dateRepairSelect:${photo.uri}")
+                        .semantics { contentDescription = "Select date correction for ${photo.name}" })
+                Box(Modifier.size(52.dp).clip(RoundedCornerShape(6.dp))
+                    .background(colors.surfaceVariant)
                     .then(if (current) Modifier.clickable(role = Role.Button, onClick = onPreview)
                         .testTag("dateRepairPreview:${photo.uri}")
                         .semantics { contentDescription = "Preview ${photo.name}" }
@@ -683,50 +640,25 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                     if (current) GalleryImage(photo.uri, Modifier.fillMaxSize(), 160, ContentScale.Crop, photo)
                 }
                 Column(Modifier.weight(1f)) {
-                    // Display the date that actually controls the current
-                    // timeline. Unselected proposals do not change After.
-                    Text(if (after && selected && proposed != null) "$proposed (simulated)" else before,
-                        modifier = Modifier.testTag("dateRepairDisplayedDay:${photo.uri}"),
-                        style = MaterialTheme.typography.titleMedium)
-                    if (proposed != null && (!after || !selected))
-                        Text("Proposed: $proposed" + if (selected) " · selected" else "",
-                            style = MaterialTheme.typography.labelSmall)
-                    if (after && selected && proposed != null)
-                        Text("Current: $before", style = MaterialTheme.typography.labelSmall)
                     Text(photo.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium)
-                    if (manualDay != null) Text("Manual day only · preview, no inferred time or offset", style = MaterialTheme.typography.labelSmall)
-                    Text(row.reason() + (original?.let { " · ${it.source.name.replace('_', ' ').lowercase(java.util.Locale.ROOT)}" } ?: ""),
-                        style = MaterialTheme.typography.labelSmall)
-                    if (repairEnabled && current && proposal != null && manualDay == null)
-                        row.refreshPreviewReason()?.let { reason ->
-                            Text("Preview only · $reason", style = MaterialTheme.typography.labelSmall)
-                        }
-                    if (current && row.moveHistory != null)
-                        Text("Earlier indexed date differs", style = MaterialTheme.typography.labelSmall)
-                    if (current && row.duplicateHistory != null)
-                        Text("Alternative exact-copy date", style = MaterialTheme.typography.labelSmall)
-                    Text(if (expanded) "${photo.volume} · ${photo.path}" else photo.path,
-                        maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically) {
+                        Text(before, modifier = Modifier.testTag("dateRepairDisplayedDay:${photo.uri}")
+                            .semantics { contentDescription = "Current date $before" },
+                            style = MaterialTheme.typography.bodySmall, color = colors.error)
+                        Text("→", style = MaterialTheme.typography.bodySmall)
+                        Text(proposed, modifier = Modifier.testTag("dateRepairProposedDay:${photo.uri}")
+                            .semantics { contentDescription = "Proposed original date $proposed" },
+                            style = MaterialTheme.typography.bodySmall, color = confirmedColor)
+                    }
+                    Text(photo.path, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 }
-                if (proposal != null || manualDay != null) Checkbox(checked = selected, onCheckedChange = { onToggle() },
-                    enabled = current, modifier = Modifier.testTag("dateRepairSelect:${photo.uri}")
-                        .semantics { contentDescription = "Select date suggestion for ${photo.name}" })
-            }
-            // Both actions use the full row width instead of stacking under
-            // the narrow text column. Wrap only when the font/width needs it.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp),
-                itemVerticalAlignment = Alignment.CenterVertically) {
-                if (canChooseManual) TextButton(onClick = onChooseManual,
-                    modifier = Modifier.testTag("dateRepairManual:${photo.uri}"),
-                    contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Text(if (manualDay == null) "Choose preview date" else "Change preview date")
-                }
-                TextButton(onClick = { expanded = !expanded },
-                    modifier = Modifier.testTag("dateRepairSources:${photo.uri}"),
-                    contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Text(if (expanded) "Hide date sources" else "Date sources")
+                IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(48.dp)
+                    .testTag("dateRepairSources:${photo.uri}")) {
+                    Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = if (expanded) "Hide date sources" else "Date sources")
                 }
             }
             if (expanded) {
@@ -735,7 +667,8 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                     row.descriptorModifiedMs).forEach { (label, value) ->
                     Text("$label: ${formatIndexedMediaDate(value, zone)}", style = MaterialTheme.typography.bodySmall)
                 }
-                if (current) row.evidence.forEach { hint ->
+                Text("${photo.volume} · ${photo.path}", style = MaterialTheme.typography.labelSmall)
+                if (current) row.evidence.distinct().forEach { hint ->
                     val label = when (hint.source) {
                         CaptureEvidenceSource.EXIF_ORIGINAL -> "EXIF original"
                         CaptureEvidenceSource.EXIF_DIGITIZED_HINT -> "EXIF digitized (unverified)"
@@ -770,19 +703,8 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                         style = MaterialTheme.typography.bodySmall)
                 }
                 if (current && row.xmpIncomplete) Text("Some XMP metadata could not be checked.", style = MaterialTheme.typography.bodySmall)
-                if (proposal != null) Text(when {
-                    !repairEnabled -> "Proposed field: indexed capture date. Preview only."
-                    row.indexProtected -> "Saved sorting state protected at scan time. No index change proposed; rescan after state changes."
-                    row.canRefreshIndex() -> "Proposed field: indexed capture date. Potential refresh; exact format and original evidence checked before Android consent."
-                    row.refreshPreviewReason() != null -> "Proposed field: indexed capture date. Preview only (${row.refreshPreviewReason()})."
-                    else -> "Proposed field: indexed capture date. Preview only."
-                },
+                Text("Proposed indexed capture: original evidence. Exact identity and original bytes are checked before Android consent.",
                     style = MaterialTheme.typography.bodySmall)
-                if (canChooseManual && manualDay != null) TextButton(onClick = onRemoveManual,
-                    modifier = Modifier.testTag("dateRepairRemoveManual:${photo.uri}"),
-                    contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Text("Remove manual date")
-                }
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
