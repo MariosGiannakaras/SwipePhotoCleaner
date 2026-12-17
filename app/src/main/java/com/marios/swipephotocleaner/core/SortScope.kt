@@ -152,7 +152,7 @@ data class SortScope(
         SortOrder.entries.mapTo(HashSet()) { copy(order = it).cursorKey(mode) }
 
     companion object {
-        private fun decodeFolderKey(key: String): Pair<String, String>? = runCatching {
+        internal fun decodeFolderKey(key: String): Pair<String, String>? = runCatching {
             val raw = String(Base64.getUrlDecoder().decode(key), Charsets.UTF_8)
             val split = raw.indexOf(':')
             val length = raw.substring(0, split).toInt()

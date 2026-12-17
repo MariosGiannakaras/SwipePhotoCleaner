@@ -1225,10 +1225,14 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 },
                                 onFilter = { changed ->
                                     if (reviewFilter != changed) {
+                                        val destinationChanged = reviewFilter.target != changed.target ||
+                                            reviewFilter.destination != changed.destination
                                         reviewFilter = changed
                                         showUnavailableReview = false
                                         selectedKeys = emptyMap()
-                                        selectionMode = false
+                                        // Ordinary search/filter edits clear checks but retain
+                                        // selection mode; changing queue group exits it.
+                                        if (destinationChanged) selectionMode = false
                                         reviewScroll = 0
                                         reviewScrollOffset = 0
                                     }

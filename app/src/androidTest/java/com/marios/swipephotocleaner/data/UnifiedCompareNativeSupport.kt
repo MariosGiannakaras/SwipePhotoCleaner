@@ -4,6 +4,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.Assert.assertTrue
+import com.marios.swipephotocleaner.core.SortScope
 
 /** Real Home and album picker input; no ViewModel injection of a scan result. */
 internal fun openUnifiedCompareScope(device: UiDevice, folders: Set<String>,
@@ -16,9 +17,11 @@ internal fun openUnifiedCompareScope(device: UiDevice, folders: Set<String>,
     requireNotNull(device.wait(Until.findObject(By.res("sourceAlbumSearch")), 15_000))
     findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbumNone"), "Clear album selection").click()
     for (key in folders.sorted()) {
-        // Exact full identity is the tag; the leaf is only a search aid.
+        // The folder key is URL-safe Base64, not a path. Decode the
+        // canonical identity for the search; the exact key still owns the row.
+        val (_, path) = requireNotNull(SortScope.decodeFolderKey(key)) { "Invalid comparison source identity" }
         requireNotNull(device.wait(Until.findObject(By.res("sourceAlbumSearch")), 15_000)).text =
-            key.trimEnd('/').substringAfterLast('/')
+            path.trimEnd('/').substringAfterLast('/')
         findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbum:$key"), "Exact comparison source").click()
     }
     requireNotNull(device.wait(Until.findObject(By.res("applySourceAlbums").enabled(true)), 30_000)).click()

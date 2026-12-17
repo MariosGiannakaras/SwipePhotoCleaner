@@ -1518,9 +1518,24 @@ class MediaStoreDeviceTest {
                 awaitReviewExecute(device, isTrash = true, count = 1)
                 captureVisualEvidence("trash-return-selected")
 
-                // The Home shortcut opens the unified queue, even when it
-                // starts filtered to Trash. Changing destination must retire
-                // the old checked selection, not transfer it to another group.
+                // The fixed Trash shortcut is intentionally scoped. Test
+                // switching groups through the separate unified Home entry.
+                device.pressBack()
+                requireNotNull(device.wait(Until.findObject(By.res("homeAllPending").enabled(true)), 15_000)).click()
+                val allGroup = awaitNativeAction(device, "reviewDestinationGroup",
+                    "All pending (4)", enabled = true, stableForMs = 300)
+                assertTrue(device.click(allGroup.first, allGroup.second))
+                val trashGroup = awaitNativeAction(device, "reviewDestination:trash:",
+                    "Trash (1)", enabled = true, stableForMs = 300, popupScopeTag = "reviewDestinationMenu")
+                assertTrue(device.click(trashGroup.first, trashGroup.second))
+                awaitNativeAction(device, "reviewDestinationGroup", "Trash (1)", enabled = true, stableForMs = 300)
+                val select = awaitNativeAction(device, "reviewSelectionToggle", "Select", enabled = true, stableForMs = 300)
+                assertTrue(device.click(select.first, select.second))
+                clickReviewSelectAll(device, false)
+                awaitReviewExecute(device, isTrash = true, count = 1)
+                awaitReviewCheckedTiles(device, mapOf(trash.toString() to true), verifyPixels = false)
+                // Switching groups must retire the old checked selection,
+                // not transfer it to another destination.
                 val (groupX, groupY) = awaitNativeAction(device, "reviewDestinationGroup",
                     "Trash (1)", enabled = true, stableForMs = 300)
                 assertTrue(device.click(groupX, groupY))
