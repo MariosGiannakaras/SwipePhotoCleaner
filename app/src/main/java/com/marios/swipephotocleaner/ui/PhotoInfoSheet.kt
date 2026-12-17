@@ -47,8 +47,9 @@ import com.marios.swipephotocleaner.data.isSvgMedia
 import com.marios.swipephotocleaner.data.readSvg
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.text.DateFormat
-import java.util.Date
+import com.marios.swipephotocleaner.core.indexedMediaDateFields
+import com.marios.swipephotocleaner.core.formatIndexedMediaDate
+import java.time.ZoneId
 
 private data class PhotoProbe(
     val loading: Boolean = true,
@@ -108,8 +109,9 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, session: PhotoInfoSession = rem
             }
         }
     }
-    val format = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
-    fun date(ms: Long?): String = ms?.takeIf { it > 0L }?.let { format.format(Date(it)) } ?: "Unknown"
+    val zone = ZoneId.systemDefault()
+    val dateFields = indexedMediaDateFields(photo.captureMs, photo.modifiedMs, photo.addedMs)
+        .map { (label, value) -> label to formatIndexedMediaDate(value, zone) }
     val fields = listOf(
         "Name" to photo.name,
         "Folder" to photo.path,
@@ -118,9 +120,7 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, session: PhotoInfoSession = rem
         (if (isVideo) "Video resolution" else "Image resolution") to (if (probe.loading) "Loading…" else
             probe.dimensions?.let { if (probe.vector) "Vector · ${it.width} × ${it.height}" else "${it.width} × ${it.height} px" }
                 ?: if (probe.vector) "Vector" else "Unavailable"),
-        "Format" to (if (probe.loading) "Loading…" else probe.mimeType ?: "Unknown"),
-        "Captured" to date(photo.captureMs),
-        "Modified" to date(photo.modifiedMs)
+        "Format" to (if (probe.loading) "Loading…" else probe.mimeType ?: "Unknown")
     )
     // Start expanded and keep the dismiss action outside the scroll area.
     // A tall metadata list or large fonts must never hide Done.
@@ -176,7 +176,7 @@ internal fun PhotoInfoSheet(photo: GalleryPhoto, session: PhotoInfoSession = rem
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(fields.take(1), fields.subList(1, 3), fields.subList(3, 6),
-                            fields.subList(6, 8)).forEachIndexed { index, group ->
+                            dateFields).forEachIndexed { index, group ->
                             if (fits(group)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     group.forEach { Field(it, Modifier.weight(1f)) }

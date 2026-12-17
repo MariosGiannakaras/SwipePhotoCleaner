@@ -177,3 +177,26 @@ internal fun dateRepairPreviewStamp(effectiveMs: Long?, suggested: Instant?, man
         effectiveMs?.takeIf { it > 0L }?.let(Instant::ofEpochMilli)
     return DateRepairPreviewStamp(instant?.atZone(zone)?.toLocalDate(), instant?.toEpochMilli())
 }
+
+/** Display indexed facts without promoting import or modification to original capture.
+ * Only equal known instants share a value; unknown fields remain explicitly separate. */
+internal fun indexedMediaDateFields(captureMs: Long?, modifiedMs: Long?, addedMs: Long?,
+    descriptorModifiedMs: Long? = null): List<Pair<String, Long?>> {
+    val fields = listOf("Indexed capture" to captureMs, "Indexed modified" to modifiedMs,
+        "Added (imported)" to addedMs) +
+        listOfNotNull(descriptorModifiedMs?.let { "Provider file modified" to it })
+    val groups = mutableListOf<Pair<String, Long?>>()
+    for ((label, raw) in fields) {
+        val value = raw?.takeIf { it > 0L }
+        val index = if (value == null) -1 else groups.indexOfFirst { it.second == value }
+        if (index < 0) groups += label to value
+        else groups[index] = (groups[index].first + " / " + label) to value
+    }
+    return groups
+}
+
+internal fun formatIndexedMediaDate(value: Long?, zone: ZoneId): String =
+    value?.takeIf { it > 0L }?.let {
+        Instant.ofEpochMilli(it).atZone(zone).format(
+            java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss.SSS XXX", java.util.Locale.ROOT))
+    } ?: "Unknown"

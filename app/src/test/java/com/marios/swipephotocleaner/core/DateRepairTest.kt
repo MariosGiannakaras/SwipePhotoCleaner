@@ -57,6 +57,16 @@ class DateRepairTest {
         val old = LocalDateTime.parse("2020-07-01T22:30:00")
         val original = CaptureEvidence(old.toLocalDate(), old, ZoneOffset.UTC, CaptureEvidenceSource.EXIF_ORIGINAL)
         val current = instant("2026-01-01")
+        assertEquals(listOf("Indexed capture / Indexed modified / Added (imported)" to current),
+            indexedMediaDateFields(current, current, current))
+        assertEquals(listOf("Indexed capture" to null, "Indexed modified / Provider file modified" to current,
+            "Added (imported)" to (current + 1)),
+            indexedMediaDateFields(0, current, current + 1, current))
+        assertEquals(listOf("Indexed capture" to null, "Indexed modified" to null, "Added (imported)" to null),
+            indexedMediaDateFields(null, -1, 0))
+        assertEquals("Unknown", formatIndexedMediaDate(null, zone))
+        assertEquals("2026-01-01 00:00:00.123 +02:00", formatIndexedMediaDate(current + 123, zone))
+        assertEquals("2025-12-31 22:00:00.123 Z", formatIndexedMediaDate(current + 123, ZoneOffset.UTC))
         val scope = DateRepairScope(LocalDate.parse("2025-01-01"), LocalDate.parse("2026-01-01"))
         assertTrue(scope.includes(current, zone))
         assertTrue(scope.includes(instant("2025-01-01"), zone))

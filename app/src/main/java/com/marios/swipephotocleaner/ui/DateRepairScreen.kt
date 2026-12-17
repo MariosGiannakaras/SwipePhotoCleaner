@@ -1,5 +1,7 @@
 package com.marios.swipephotocleaner.ui
 
+import com.marios.swipephotocleaner.core.indexedMediaDateFields
+import com.marios.swipephotocleaner.core.formatIndexedMediaDate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -728,16 +730,11 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                 }
             }
             if (expanded) {
-                fun stamp(value: Long?): String = value?.takeIf { it > 0L }?.let {
-                    val instant = Instant.ofEpochMilli(it).atZone(zone)
-                    instant.toLocalDate().toString() + " " +
-                        instant.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss.SSS XXX", java.util.Locale.ROOT))
-                } ?: "Unknown"
                 Text("Gallery time zone: ${zone.id}", style = MaterialTheme.typography.labelSmall)
-                Text("Indexed capture: ${stamp(photo.captureMs)}", style = MaterialTheme.typography.bodySmall)
-                Text("Indexed modified: ${stamp(photo.modifiedMs)}", style = MaterialTheme.typography.bodySmall)
-                Text("Imported: ${stamp(photo.addedMs)}", style = MaterialTheme.typography.bodySmall)
-                row.descriptorModifiedMs?.let { Text("Provider file modified: ${stamp(it)}", style = MaterialTheme.typography.bodySmall) }
+                indexedMediaDateFields(photo.captureMs, photo.modifiedMs, photo.addedMs,
+                    row.descriptorModifiedMs).forEach { (label, value) ->
+                    Text("$label: ${formatIndexedMediaDate(value, zone)}", style = MaterialTheme.typography.bodySmall)
+                }
                 if (current) row.evidence.forEach { hint ->
                     val label = when (hint.source) {
                         CaptureEvidenceSource.EXIF_ORIGINAL -> "EXIF original"

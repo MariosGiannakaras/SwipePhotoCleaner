@@ -10,6 +10,12 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## Next combined cycle — shared date presentation and focused storage execution (2026-12-17)
+
+Common indexed date display now labels capture, modification and Added/imported separately, merges only identical known instants with all labels, preserves unknown fields, and formats the same timestamp and zone consistently in PhotoInfoSheet and Date Repair source details. No evidence authority or write path changed. Existing DateRepairTest extended; NOT_RUN. Full correction-only Date Repair UI remains pending.
+
+On committed C3 slice 91e927626751de652e554061ed109359f019be49, copied exact StorageAccounting.kt and StorageUsageTest.kt blobs (aba9eef602fe7e89f98535d83a43acbf3a2e0ce3, 175d42a2353ba612e5d4b0ec3b69e472c576be33), verified via git hash-object. Executed locally with Kotlin 1.9.0/JRE 21 using minimal JUnit assertion/annotation stubs and exact MediaKind enum: javac -d classes stubs/org/junit/*.java; kotlinc StorageAccounting.kt StorageUsageTest.kt MediaKind.kt Run.kt -cp classes -include-runtime -d storage.jar; java -cp storage.jar:classes RunKt. All 4 existing methods passed (knownUnknownAndZeroAreDistinguished, primarySegmentsAreDisjointAndResidualIncludesUnknown, classificationIsExclusiveAndAmbiguousFolderNamesAreNotScreenshots, totalsSaturateAndDiskFractionIsBounded). Isolated JVM execution, not full JUnit/Android, native, benchmark, visual or audit gate evidence. Git clone DNS failed; consolidated CI remains deferred until the implementation/pre-CI gate.
+
 ## Next combined cycle — independent C3 storage/screenshot slice (2026-12-17)
 
 Shared conservative screenshot name/path evidence now drives storage and similarity eligibility. Existing storage classification tests demonstrate intended distinction in source; expanded labeled synthetic cases and native inclusive count assertion added, NOT_RUN. Renamed files without evidence remain ambiguous, no pixel-level classifier or broader threshold change claimed. Exact-byte stage and original verification unchanged. New visual cache version prevents stale eligibility-dependent center/embedding reuse; first scan may recompute visual evidence. Photos summary inclusive, screenshot subset and disjoint primary bands retained, saturated byte aggregation. No completed C3 comparison snapshot, benchmark, native/visual evidence or audit sign-off; no CI/release.
