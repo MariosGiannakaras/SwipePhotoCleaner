@@ -4615,6 +4615,7 @@ class MediaStoreDeviceTest {
                 // details. Capture one pair of distinct states on the move lane.
                 if (!isTrash) captureVisualEvidence("operation-history-list")
                 val detailTag = "operationHistoryDetails:${receipt.batchId}"
+                findVisibleListNode(device, "operationHistoryList", By.res(detailTag), "Persisted receipt detail action")
                 val (detailsX, detailsY) = awaitNativeAction(device, detailTag, "Show details",
                     enabled = true, stableForMs = 300)
                 assertTrue(device.click(detailsX, detailsY))

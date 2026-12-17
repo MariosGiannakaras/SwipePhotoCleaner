@@ -1582,7 +1582,9 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 By.res("operationHistory:${card.key}"), "Verified repair history entry")
             assertNotNull(entry.findObject(By.text(card.title)))
             assertNotNull(entry.findObject(By.text(card.summary)))
-            uiTap(device, "operationHistoryDetails:${card.key}", "Show details")
+            val detailsTag = "operationHistoryDetails:${card.key}"
+            findVisibleListNode(device, "operationHistoryList", By.res(detailsTag), "Verified repair detail action")
+            uiTap(device, detailsTag, "Show details")
             for (detail in card.details.drop(1)) {
                 findVisibleListNode(device, "operationHistoryList", By.text(detail), "Exact persisted repair detail")
             }

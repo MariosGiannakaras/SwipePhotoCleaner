@@ -247,6 +247,10 @@ FOCUSED = {
 # Targeted readable full-frame proxies for the exact prior coarse states
 # and missing D25 Date Repair states. Never upscale or fabricate pixels.
 DETAILED = {
+    "review-destination-groups",
+    "review-destination-filtered",
+    "operation-history-list",
+    "operation-history-expanded",
     "appearance-home-light",
     "appearance-home-dark",
     "appearance-sort-light",
