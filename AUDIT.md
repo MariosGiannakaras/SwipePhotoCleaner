@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## D26 corrected-source local preflight and rerun decision (2026-12-17)
+
+Full runner now reconstructed locally from exact committed connector content at `478eb6763f1a4dd70410785bb806430a20fcd727`. `git hash-object /tmp/spc-d26-repair-probe.sh` matched `a04be39dd806a175e0c79ca4609a60009de1859c` (21,458 bytes); actual `bash -n /tmp/spc-d26-repair-probe.sh` PASS. Extracted the new marker check from that same exact file and executed all 11 synthetic traces through Bash; all expected statuses PASS. Complete file readback for five changed files matches intended contents. Compared #273 source to correction: no product or build/configuration change; only repair shell, existing native test and audit/status/preflight ledgers changed. Prior integrated branch remains ancestor, no overlapping workflow, published baseline v0.1.22 APK digest `004a299dc4b2a5dd410a316748690c6bef598cff545cc7a5df0b010207941348` unchanged. Apply existing final-batch policy: one corrected exact-source integrated run; no source-only or independent retry lane. Complete checkout DNS unavailable, no Gradle/SDK/emulator; `tools/preflight-ci.py --host-only` / `--full` and native/JVM compilation remain NOT_RUN locally. Actual current compile, all native gates, visual review and independent audit required; earlier viewport passes not a waiver. No release authorization yet.
+
 ## D26 #273 — causal failure reconciliation and deterministic corrections (2026-12-17)
 
 Exact candidate `861afdb617adb34d93cc6b31def6ef83468745ed`, [integrated #273](https://github.com/MariosGiannakaras/SwipePhotoCleaner/actions/runs/49996552189), completed FAILURE. Standard 154112515851 and large-text 154112515938 both logged `D23_VIEWPORT_MATRIX_PASS` (24 matched cases, 48 native captures each); historical exact-source automated viewport evidence, not visual acceptance of corrected candidate.
