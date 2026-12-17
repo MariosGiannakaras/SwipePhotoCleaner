@@ -45,3 +45,32 @@ internal fun startUnifiedCompare(device: UiDevice, requireExplicitStart: Boolean
     } while (android.os.SystemClock.uptimeMillis() < deadline)
     error("Unified Compare did not expose a settled result or explicit start")
 }
+
+
+/** Deliver one system Back to the actual Compare root, not to an exiting
+ * duplicate-decision dialog or a stale virtual node. Observe a coherent,
+ * active native root before input; the caller independently asserts Home. */
+internal fun backFromUnifiedCompare(device: UiDevice) {
+    val tags = setOf("galleryCompare", "navigateBack")
+    val deadline = android.os.SystemClock.uptimeMillis() + 15_000L
+    var previous = emptyMap<String, NativeNodeSnapshot>()
+    var stableSince = 0L
+    do {
+        val current = freshNativeNodes(tags)
+        val root = current["galleryCompare"]
+        val back = current["navigateBack"]
+        val ready = root != null && back != null && back.enabled && back.clickable &&
+            back.description == "Back" && root.bounds.contains(back.bounds)
+        val now = android.os.SystemClock.uptimeMillis()
+        if (ready) {
+            if (current != previous) stableSince = now
+            if (current == previous && now - stableSince >= 500L) {
+                assertTrue("System Back input failed at settled Compare root", device.pressBack())
+                return
+            }
+            previous = current
+        } else previous = emptyMap()
+        android.os.SystemClock.sleep(150)
+    } while (android.os.SystemClock.uptimeMillis() < deadline)
+    error("Compare root did not settle before Back; " + nativeWindowEvidence("galleryCompare", "navigateBack", "exactDuplicatePlan", "similarity"))
+}

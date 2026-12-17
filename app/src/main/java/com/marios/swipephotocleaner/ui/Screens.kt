@@ -278,7 +278,7 @@ fun HomeScreen(
             }
             item(key = "whole-gallery-modes") {
                 val trashCount = actionablePending.count { it.target == "trash" }
-                BoxWithConstraints(Modifier.fillMaxWidth().homeEntrance(entrance, 1)) {
+                Box(Modifier.fillMaxWidth().homeEntrance(entrance, 1)) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         HomeMode(Modifier.fillMaxWidth(), "Keep / Trash", Icons.Default.Swipe,
                             "homeKeepTrash", { onSort(null) }, trashCount) { onReview(null, true) }

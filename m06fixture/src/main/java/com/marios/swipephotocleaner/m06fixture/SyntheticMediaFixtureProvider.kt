@@ -346,7 +346,9 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
         val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val folder = "Pictures/SPCD24Foreign_" + System.nanoTime() + "/"
         val created = arrayListOf<Uri>()
+        var stage = "initialization"
         fun create(name: String, color: Int, capture: String): Uri {
+            stage = "insert:$name"
             val uri = requireNotNull(resolver.insert(collection, ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                 put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
@@ -354,6 +356,7 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }))
             created += uri
+            stage = "encode:$name"
             val bitmap = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
             try {
                 bitmap.eraseColor(color)
@@ -361,6 +364,7 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
                     check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it))
                 }
             } finally { bitmap.recycle() }
+            stage = "write-exif:$name"
             requireNotNull(resolver.openFileDescriptor(uri, "rw")).use {
                 ExifInterface(it.fileDescriptor).apply {
                     setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, capture)
@@ -369,6 +373,7 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
                     saveAttributes()
                 }
             }
+            stage = "publish:$name"
             check(resolver.update(uri, ContentValues().apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
             }, null, null) == 1)
@@ -393,35 +398,50 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
                     check(!cursor.moveToNext())
                     result
                 }
+                stage = "read-initial-index"
                 val initial = row()
-                check(initial.second == stale)
+                check(initial.second == stale) { "initial DATE_TAKEN=${initial.second}, expected=$stale" }
+                stage = "inspect-owned-file"
                 val file = File(initial.first)
-                check(file.isFile && file.canonicalPath == file.path && file.length() in 1L..65536L)
+                check(file.isFile && file.canonicalPath == file.path && file.length() in 1L..65536L) {
+                    "regular=${file.isFile}, canonical=${file.canonicalPath == file.path}, bytes=${file.length()}"
+                }
                 val originalMtime = file.lastModified()
                 val original = file.readBytes()
                 val stat = Os.stat(file.path)
                 val old = "2021:07:01 22:30:00".toByteArray(Charsets.US_ASCII)
                 val replacement = "2020:07:01 22:30:00".toByteArray(Charsets.US_ASCII)
+                stage = "locate-original-exif"
                 val range = requireNotNull(ExifInterface(file.path).getAttributeRange(ExifInterface.TAG_DATETIME_ORIGINAL))
                 check(range.size == 2 && range[0] >= 0L && range[1] in old.size.toLong()..(old.size + 1).toLong() &&
                     range[0] <= original.size - range[1])
                 val offset = range[0].toInt()
                 check(original.copyOfRange(offset, offset + old.size).contentEquals(old))
                 val expected = original.copyOf().also { replacement.copyInto(it, offset) }
+                stage = "open-owned-file"
                 RandomAccessFile(file, "rw").use { handle ->
                     val actual = Os.fstat(handle.fd)
                     check(OsConstants.S_ISREG(actual.st_mode) && actual.st_dev == stat.st_dev &&
                         actual.st_ino == stat.st_ino && actual.st_size == original.size.toLong())
+                    stage = "verify-before-patch"
                     val readback = ByteArray(original.size)
                     handle.readFully(readback)
                     check(readback.contentEquals(original))
+                    stage = "patch-synthetic-exif"
                     handle.seek(range[0])
                     handle.write(replacement)
                     handle.fd.sync()
-                    check(handle.length() == original.size.toLong() &&
-                        file.setLastModified(originalMtime) && file.lastModified() == originalMtime)
+                    stage = "restore-fixture-mtime"
+                    check(handle.length() == original.size.toLong()) { "patched length differs" }
+                    check(file.setLastModified(originalMtime)) { "setLastModified refused" }
+                    check(file.lastModified() == originalMtime) {
+                        "mtime=${file.lastModified()}, expected=$originalMtime"
+                    }
                 }
-                check(file.readBytes().contentEquals(expected) && file.lastModified() == originalMtime)
+                stage = "verify-patched-fixture"
+                check(file.readBytes().contentEquals(expected)) { "patched bytes differ" }
+                check(file.lastModified() == originalMtime) { "closed-file mtime differs" }
+                stage = "verify-stale-index"
                 check(row() == initial) { "Foreign fixture was eagerly indexed; no stale correction established" }
             }
             return Bundle().apply {
@@ -430,7 +450,11 @@ class SyntheticMediaFixtureProvider : ContentProvider() {
             }
         } catch (failure: Exception) {
             created.forEach { runCatching { resolver.delete(it, null, null) } }
-            throw failure
+            // The caller is a different UID and receives only the marshalled
+            // exception, not the fixture provider's Kotlin stack. Retain the
+            // failed boundary without retrying any insert, publish or write.
+            throw IllegalStateException("Foreign synthetic fixture mode=$mode stage=$stage: " +
+                "${failure.javaClass.simpleName}: ${failure.message}", failure)
         }
     }
 

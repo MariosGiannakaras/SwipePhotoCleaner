@@ -646,8 +646,9 @@ class SimilarityDeviceTest {
                 node("Close").click()
                 android.util.Log.i("SPC_SIMILARITY", "exact_file_priority_and_undo_verified")
 
-                // Reopen the hub and inspect the same scope through the actual picker.
-                device.pressBack()
+                // The saved-plan dialog has just closed. Observe the actual
+                // Compare window before delivering one system Back.
+                backFromUnifiedCompare(device)
                 node("SwipePhotoCleaner")
                 openUnifiedCompareScope(device, sourceKeys, afterPickerOpened = { capture("gallery-duplicates-source-albums") })
                 startUnifiedCompare(device)
@@ -863,7 +864,7 @@ class SimilarityDeviceTest {
                     copiedUri?.let { resolver.delete(it, null, null) }
                     resolver.delete(distinctUri, null, null)
                 }
-                device.pressBack()
+                backFromUnifiedCompare(device)
                 node("SwipePhotoCleaner")
                 android.util.Log.i("SPC_SIMILARITY", "standalone_duplicates_scope_and_preview_verified")
             }
@@ -3248,7 +3249,7 @@ class SimilarityDeviceTest {
         val aPhoto = inputs.single { it.uri == a }
         requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 8_000)).click()
         requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 15_000))
-        device.pressBack()
+        backFromUnifiedCompare(device)
         node("SwipePhotoCleaner")
         phase("whole_gallery_scan_start")
         findVisibleListNode(device, "homeList", By.res("homeCompare"), "Home Compare photos").click()
