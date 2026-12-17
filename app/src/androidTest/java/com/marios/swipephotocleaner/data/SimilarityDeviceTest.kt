@@ -56,6 +56,7 @@ import com.marios.swipephotocleaner.ui.ScanInput
 import com.marios.swipephotocleaner.ui.dateCandidates
 import com.marios.swipephotocleaner.ui.retainsDateSnapshot
 import com.marios.swipephotocleaner.ui.DateRefreshApproval
+import com.marios.swipephotocleaner.ui.isCorrectionCandidate
 import com.marios.swipephotocleaner.core.CaptureEvidence
 import com.marios.swipephotocleaner.core.CaptureEvidenceSource
 import com.marios.swipephotocleaner.core.DateRepairScope
@@ -839,7 +840,37 @@ class SimilarityDeviceTest {
         val before = dao.decisionSnapshot()
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         val zone = ZoneId.systemDefault()
-        val expectedManual = LocalDate.now(zone).minusMonths(1).withDayOfMonth(1)
+        assertTrue(repairUiCapability(context))
+        val fixture = Uri.parse("content://com.marios.swipephotocleaner.m06fixture")
+        val created = requireNotNull(context.contentResolver.call(fixture, "createRepairFixtures", "reindex", null))
+        val correctionUris = requireNotNull(created.getStringArrayList("uris")).map(Uri::parse).toSet()
+        assertEquals(2, correctionUris.size)
+        try {
+        val correctionInput = withTimeout(15_000L) {
+            val catalog = MediaCatalog(context)
+            var previous: List<GalleryPhoto>? = null
+            var stableSince = 0L
+            while (true) {
+                val current = catalog.loadPhotos().filter { it.uri in correctionUris }
+                val coherent = current.map { it.uri }.toSet() == correctionUris &&
+                    current.all { catalog.matchesCurrent(it) }
+                val now = SystemClock.elapsedRealtime()
+                if (!coherent || previous != current) {
+                    previous = if (coherent) current else null
+                    stableSince = now
+                } else if (now - stableSince >= 1_000L) break
+                delay(100)
+            }
+            requireNotNull(previous)
+        }
+        val correction = correctionInput.single { it.name == "date_probe.jpg" }
+        val peer = correctionInput.single { it.name == "reindex_peer.jpg" }
+        val originalHashes = correctionInput.associateWith {
+            requireNotNull(hashOriginalMedia(context.contentResolver, it))
+        }
+        val currentDay = Instant.ofEpochMilli(requireNotNull(correction.captureMs)).atZone(zone).toLocalDate()
+        val proposedDay = Instant.parse("2020-07-01T22:30:00.125Z").atZone(zone).toLocalDate()
+        assertNotEquals(currentDay, proposedDay)
         fun tap(tag: String, label: String) {
             val (x, y) = awaitNativeAction(device, tag, label, enabled = true, timeoutMs = 30_000, stableForMs = 300)
             assertTrue(device.click(x, y))
@@ -888,140 +919,102 @@ class SimilarityDeviceTest {
                 node(By.text("2 available items"))
                 capture("date-repair-scope-light")
                 assertTrue(device.click(scanX, scanY))
-                val summary = "2 checked · 0 suggested · 0 need review · 2 unverified"
-                node(By.text(summary))
-                var newest: GalleryPhoto? = null
+                node(By.res("dateRepairSummary").text("2 checked · 0 corrections"))
+                node(By.res("dateRepairIncomplete").text("2 originals not fully verified"))
+                node(By.res("dateRepairEmpty").text("No supported corrections found in the checked evidence."))
+                awaitNativeAction(device, "dateRepairReview", "Review corrections", enabled = false, stableForMs = 300)
+                assertFalse(device.hasObject(By.res("dateRepairCategory")))
+                assertFalse(device.hasObject(By.res("dateRepairBefore")))
+                assertFalse(device.hasObject(By.res("dateRepairAfter")))
                 scenario.onActivity { activity ->
                     val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
                     val rows = requireNotNull(session.scan.result).rows
                     assertEquals(input.map { it.uri }.toSet(), rows.map { it.photo.uri }.toSet())
-                    assertTrue(rows.all { it.status == DateMetadataStatus.READ &&
-                        it.assessment?.suggestedInstant == null })
+                    assertTrue(rows.all { it.status == DateMetadataStatus.READ && it.assessment?.suggestedInstant == null })
                     assertTrue(session.selected.isEmpty())
-                    newest = rows.sortedWith(compareByDescending<DateRepairRow> { it.effectiveMs ?: 0L }
-                        .thenByDescending { it.photo.id }.thenByDescending { it.photo.volume }).first().photo
+                    assertNull(session.approval())
                 }
-                val chosen = requireNotNull(newest)
-                val uri = chosen.uri
-                assertFalse(device.hasObject(By.res("dateRepairRow:$uri")))
-                node(By.text("No date discrepancies flagged. Unverified dates and all media remain available in the results filter."))
+                assertTrue(input.none { device.hasObject(By.res("dateRepairRow:${it.uri}")) })
                 capture("date-repair-empty-light")
-                tap("dateRepairCategory", "Possible issues")
-                node(By.res("dateRepairCategory:UNVERIFIED")).click()
-                node(By.res("dateRepairRow:$uri"))
-                capture("date-repair-before-light")
-                awaitNativeAction(device, "dateRepairCategory", "Unverified dates 2",
-                    enabled = true, timeoutMs = 30_000, stableForMs = 300)
-                findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSources:$uri"), "Date sources").click()
-                findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSources:$uri"), "Hide date sources").click()
-                // Manual date must be discoverable without expanding date sources.
-                findVisibleListNode(device, "dateRepairResults", By.res("dateRepairManual:$uri"), "Choose preview date").click()
-                node(By.res("calendarRangeDialog"))
-                node(By.desc("Previous month").enabled(true)).click()
-                node(By.res("dateCell:$expectedManual").enabled(true)).click()
-                tap("dateRangeApply", "Apply")
-                node(By.text("1 selected · Preview only"))
+
+                // Positive native fixture: an actual stale indexed date, with
+                // a correct peer in the same scope. Do not repair in this test.
                 scenario.onActivity { activity ->
-                    val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
-                    assertEquals(mapOf(chosen to expectedManual), session.manualDays)
-                    assertEquals(setOf(chosen), session.selected)
-                    assertNull(session.approval())
+                    ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.changeAlbums(
+                        correctionInput.map { SortScope.folderKey(it.volume, it.path) }.toSet(), false)
                 }
-                // The exact thumbnail opens the shared read-only viewer
-                // without changing the draft, category, or list position.
-                findVisibleListNode(device, "dateRepairResults", By.res("dateRepairPreview:$uri"), "Photo preview").click()
-                node(By.res("galleryPhotoPreview"))
-                node(By.text(chosen.name))
-                assertFalse(device.hasObject(By.text("Select for A/B")))
-                device.pressBack()
-                assertTrue("Read-only preview did not close", device.wait(Until.gone(By.res("galleryPhotoPreview")), 10_000))
-                node(By.res("dateRepairResults"))
-                node(By.text("1 selected · Preview only"))
-                awaitNativeAction(device, "dateRepairCategory", "Unverified dates 2",
-                    enabled = true, timeoutMs = 30_000, stableForMs = 300)
-                assertNotNull("Exact row not restored", device.wait(Until.findObject(By.res("dateRepairRow:$uri")), 10_000))
-                scenario.onActivity { activity ->
-                    val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
-                    assertEquals(mapOf(chosen to expectedManual), session.manualDays)
-                    assertEquals(setOf(chosen), session.selected)
-                    assertNull(session.approval())
-                }
-                val dayTag = "dateRepairDisplayedDay:$uri"
+                tap("dateRepairStart", "Scan dates")
+                val uri = correction.uri
                 val rowTag = "dateRepairRow:$uri"
                 val selectTag = "dateRepairSelect:$uri"
-                fun verifySelectedPreview(phase: String, enterAfter: Boolean = false) {
-                    try {
-                        if (enterAfter) tap("dateRepairAfter", "After")
-                        awaitNativeAction(device, "dateRepairCategory", "Unverified dates 2",
-                            enabled = true, timeoutMs = 30_000, stableForMs = 300)
-                        // Locate the exact photo independently of its changing
-                        // date text or reordering. Never replay After or mutate
-                        // the session to manufacture the expected state.
-                        findVisibleListNode(device, "dateRepairResults", By.res(dayTag), "Displayed day for $uri") {
-                            nativeWindowEvidence("dateRepair")
-                        }
-                        val tags = setOf("dateRepairResults", "dateRepairAfter", rowTag, dayTag, selectTag)
-                        val deadline = SystemClock.uptimeMillis() + 10_000L
-                        var previous: Map<String, NativeNodeSnapshot>? = null
-                        var observed: Map<String, NativeNodeSnapshot> = emptyMap()
-                        var stable = false
-                        do {
-                            observed = freshNativeNodes(tags)
-                            if (observed.keys == tags && observed == previous) {
-                                stable = true
-                                break
-                            }
-                            previous = observed
-                            SystemClock.sleep(150)
-                        } while (SystemClock.uptimeMillis() < deadline)
-                        assertTrue("Incoherent $phase preview tree: $observed",
-                            stable)
-                        val day = observed.getValue(dayTag)
-                        assertTrue("Date label must be visible within its exact row and list: $observed",
-                            observed.getValue(rowTag).bounds.contains(day.bounds) &&
-                                observed.getValue("dateRepairResults").bounds.contains(day.bounds))
-                        assertTrue("After chip is not active: $observed", observed.getValue("dateRepairAfter").active)
-                        assertTrue("Selected preview row is not checked: $observed", observed.getValue(selectTag).active)
-                        assertEquals("$expectedManual (simulated)", day.text)
-                        scenario.onActivity { activity ->
-                            val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
-                            assertTrue("After mode was not applied", session.after)
-                            assertEquals(mapOf(chosen to expectedManual), session.manualDays)
-                            assertEquals(setOf(chosen), session.selected)
-                            assertNull(session.approval())
-                        }
-                    } catch (failure: Throwable) {
-                        // Record the still-mounted failing screen, not the
-                        // launcher after ActivityScenario cleanup.
-                        android.util.Log.e("SPC_DATE_REPAIR", "$phase preview failed: " +
-                            nativeWindowEvidence("dateRepair"), failure)
-                        runCatching { capture("date-repair-$phase-diagnostic") }
-                        throw failure
+                val currentTag = "dateRepairDisplayedDay:$uri"
+                val proposedTag = "dateRepairProposedDay:$uri"
+                fun verifyCorrection(selected: Boolean) {
+                    node(By.res("dateRepairSummary").text("2 checked · 1 correction"))
+                    findVisibleListNode(device, "dateRepairResults", By.res(rowTag), "Exact correction row")
+                    val tags = setOf("dateRepairResults", rowTag, selectTag, currentTag, proposedTag)
+                    val deadline = SystemClock.uptimeMillis() + 10_000L
+                    var previous: Map<String, NativeNodeSnapshot>? = null
+                    var observed: Map<String, NativeNodeSnapshot> = emptyMap()
+                    var stable = false
+                    do {
+                        observed = freshNativeNodes(tags)
+                        if (observed.keys == tags && observed == previous) { stable = true; break }
+                        previous = observed
+                        SystemClock.sleep(150)
+                    } while (SystemClock.uptimeMillis() < deadline)
+                    assertTrue("Incoherent correction tree: $observed", stable)
+                    for (tag in listOf(currentTag, proposedTag)) {
+                        val day = observed.getValue(tag)
+                        assertTrue(observed.getValue(rowTag).bounds.contains(day.bounds) &&
+                            observed.getValue("dateRepairResults").bounds.contains(day.bounds))
+                    }
+                    assertEquals(currentDay.toString(), observed.getValue(currentTag).text)
+                    assertEquals(proposedDay.toString(), observed.getValue(proposedTag).text)
+                    assertEquals(selected, observed.getValue(selectTag).active)
+                    assertFalse(device.hasObject(By.res("dateRepairRow:${peer.uri}")))
+                    scenario.onActivity { activity ->
+                        val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                        val rows = requireNotNull(session.scan.result).rows
+                        assertEquals(correctionUris, rows.map { it.photo.uri }.toSet())
+                        assertEquals(uri, rows.single { it.isCorrectionCandidate() }.photo.uri)
+                        assertEquals(if (selected) setOf(uri) else emptySet<Uri>(), session.selected.map { it.uri }.toSet())
+                        if (selected) assertEquals(listOf(uri), requireNotNull(session.approval()).rows.map { it.photo.uri })
+                        else assertNull(session.approval())
                     }
                 }
-                verifySelectedPreview("after-light", enterAfter = true)
-                capture("date-repair-after-light")
-                tap("dateRepairReview", "Review selected")
+                verifyCorrection(false)
+                capture("date-repair-correction-light")
+                findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSources:$uri"), "Date sources").click()
+                node(By.desc("Hide date sources"))
+                capture("date-repair-sources-light")
+                findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSources:$uri"), "Hide date sources").click()
+                findVisibleListNode(device, "dateRepairResults", By.res(selectTag).enabled(true), "Select exact date").click()
+                verifyCorrection(true)
+                findVisibleListNode(device, "dateRepairResults", By.res("dateRepairPreview:$uri"), "Photo preview").click()
+                node(By.res("galleryPhotoPreview"))
+                node(By.text(correction.name))
+                assertFalse(device.hasObject(By.text("Select for A/B")))
+                device.pressBack()
+                assertTrue(device.wait(Until.gone(By.res("galleryPhotoPreview")), 10_000))
+                verifyCorrection(true)
+                tap("dateRepairReview", "Review corrections")
                 node(By.res("dateRepairReviewDialog"))
-                node(By.text("Review date proposals"))
-                node(By.res("dateRepairReviewImpact").text("1 proposal · preview only"))
-                assertFalse(device.hasObject(By.res("dateRepairConfirmRefresh")))
-                node(By.text("Preview only. No file or indexed date will be changed."))
+                node(By.text("Review date corrections"))
+                node(By.res("dateRepairReviewImpact").text("1 index refresh candidate"))
+                awaitNativeAction(device, "dateRepairConfirmRefresh", "Refresh (1)", enabled = true, stableForMs = 300)
                 capture("date-repair-review-light")
-                tap("dateRepairCloseReview", "Close")
-                node(By.res("dateRepairScreen"))
+                node(By.text("Cancel")).click()
+                verifyCorrection(true)
                 scenario.onActivity { activity ->
                     ViewModelProvider(activity)[OrganizerViewModel::class.java].setAppearance(Appearance.DARK)
                 }
-                verifySelectedPreview("after-dark")
-                capture("date-repair-after-dark")
-                // Home navigation must not discard the actual scan, category,
-                // manual draft or selection; no second scan action is sent.
+                verifyCorrection(true)
+                capture("date-repair-correction-dark")
                 device.pressBack()
                 node(By.text("SwipePhotoCleaner"))
                 findVisibleListNode(device, "homeList", By.res("homeDateRepair"), "Date Repair").click()
-                node(By.res("dateRepairResults"))
-                verifySelectedPreview("after-home-return")
+                verifyCorrection(true)
                 var priorScan: DateRepairScan? = null
                 scenario.onActivity { activity ->
                     priorScan = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.scan.result
@@ -1031,19 +1024,16 @@ class SimilarityDeviceTest {
                 node(By.res("dateRepairRescanSummary").text("1 previous drafts retained · 0 cleared"))
                 scenario.onActivity { activity ->
                     val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
-                    assertNotNull(session.scan.result)
                     assertNotSame(priorScan, session.scan.result)
                     assertNull(session.rescanRequest)
                 }
-                verifySelectedPreview("after-rescan")
-                tap("dateRepairClear", "Clear")
-                node(By.text("0 selected · Preview only"))
-                scenario.onActivity { activity ->
-                    val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
-                    assertTrue(session.selected.isEmpty())
-                    assertEquals(expectedManual, session.manualDays[chosen])
-                    assertNull(session.approval())
-                }
+                verifyCorrection(true)
+                tap("dateRepairClear", "Deselect all")
+                verifyCorrection(false)
+                tap("dateRepairSelectAll", "Select all")
+                verifyCorrection(true)
+                tap("dateRepairClear", "Deselect all")
+                verifyCorrection(false)
                 device.pressBack()
                 node(By.text("SwipePhotoCleaner"))
                 verifyDateRefreshMutationBoundary(scenario, dao, input.first())
@@ -1055,19 +1045,30 @@ class SimilarityDeviceTest {
                 }
             }
         }
-        verifyDateRepairLargeText(context, input)
+        verifyDateRepairLargeText(context, input, correctionInput)
+        val unchanged = MediaCatalog(context).loadPhotos().filter { it.uri in correctionUris }
+        assertEquals(correctionInput.toSet(), unchanged.toSet())
+        for (photo in unchanged) assertEquals(originalHashes.getValue(photo),
+            hashOriginalMedia(context.contentResolver, photo))
         assertEquals(before, dao.decisionSnapshot())
         val after = MediaCatalog(context).loadPhotos().filter { item -> input.any { it.uri == item.uri } }
         assertEquals(input.toSet(), after.toSet())
         for (photo in after) assertArrayEquals(requireNotNull(originals[photo.uri]),
             requireNotNull(context.contentResolver.openInputStream(photo.uri)).use { it.readBytes() })
-        android.util.Log.i("SPC_DATE_REPAIR", "DATE_REPAIR_NATIVE_PREVIEW bytes_unchanged=true review_only=true")
+        android.util.Log.i("SPC_DATE_REPAIR", "DATE_REPAIR_NATIVE_CORRECTION bytes_unchanged=true review_only=true")
+        } finally {
+            for (uri in correctionUris) {
+                val cleaned = requireNotNull(context.contentResolver.call(fixture, "cleanup", uri.toString(), null))
+                assertEquals(1, cleaned.getInt("deleted"))
+            }
+        }
     }
 
     /** Supplement actual changed-state visual evidence without changing production
      * UI or repeating a physical media mutation. Only a disposable emulator
      * may receive a temporary system font-scale override. */
-    private suspend fun verifyDateRepairLargeText(context: android.content.Context, input: List<GalleryPhoto>) {
+    private suspend fun verifyDateRepairLargeText(context: android.content.Context, input: List<GalleryPhoto>,
+        correctionInput: List<GalleryPhoto>) {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         assertTrue("Font-scale evidence requires a disposable emulator",
             listOf("ro.kernel.qemu", "ro.boot.qemu").any {
@@ -1078,8 +1079,10 @@ class SimilarityDeviceTest {
         assertTrue(originalScale.isFinite() && originalScale > 0f)
         val large = 1.3f
         val expectedUris = input.map { it.uri }.toSet()
-        val summary = "2 checked · 0 suggested · 0 need review · 2 unverified"
-        val empty = "No date discrepancies flagged. Unverified dates and all media remain available in the results filter."
+        val summary = "2 checked · 0 corrections"
+        val empty = "No supported corrections found in the checked evidence."
+        val correction = correctionInput.single { it.name == "date_probe.jpg" }
+        val correctionUris = correctionInput.map { it.uri }.toSet()
         fun node(selector: androidx.test.uiautomator.BySelector) =
             requireNotNull(device.wait(Until.findObject(selector), 30_000)) {
                 "Large-text Date Repair node unavailable: $selector " + nativeWindowEvidence("dateRepair")
@@ -1128,9 +1131,9 @@ class SimilarityDeviceTest {
                         val message = node(By.text(empty)).visibleBounds
                         assertTrue("Zero-flagged message is clipped or absent: $message in $list",
                             !message.isEmpty && list.contains(message))
-                        awaitNativeAction(device, "dateRepairCategory", "Possible issues",
+                        awaitNativeAction(device, "dateRepairRescan", "Rescan",
                             enabled = true, stableForMs = 300, minTargetDp = 48)
-                        awaitNativeAction(device, "dateRepairReview", "Review selected",
+                        awaitNativeAction(device, "dateRepairReview", "Review corrections",
                             enabled = false, stableForMs = 300)
                         assertTrue(expectedUris.none { device.hasObject(By.res("dateRepairRow:$it")) })
                     }
@@ -1150,34 +1153,54 @@ class SimilarityDeviceTest {
                     verifyEmpty()
                     verifyScan()
                     capture("date-repair-empty-large-light")
-                    tap("dateRepairCategory", "Possible issues")
-                    node(By.res("dateRepairCategory:UNVERIFIED")).click()
-                    fun verifyUnverified() {
-                        awaitNativeAction(device, "dateRepairCategory", "Unverified dates 2",
-                            enabled = true, stableForMs = 300, minTargetDp = 48)
-                        awaitNativeAction(device, "dateRepairRescan", "Rescan",
-                            enabled = true, stableForMs = 300, minTargetDp = 48)
-                        // A real row and its manual-preview action remain
-                        // reachable; scrolling does not select or mutate it.
-                        val uri = input.first().uri
-                        findVisibleListNode(device, "dateRepairResults", By.res("dateRepairManual:$uri"), "Choose preview date")
-                        verifyScan()
+                    scenario.onActivity { activity ->
+                        ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.changeAlbums(
+                            correctionInput.map { SortScope.folderKey(it.volume, it.path) }.toSet(), false)
                     }
-                    verifyUnverified()
-                    capture("date-repair-unverified-large-light")
+                    tap("dateRepairStart", "Scan dates")
+                    fun verifyLargeCorrection() {
+                        node(By.res("dateRepairSummary").text("2 checked · 1 correction"))
+                        val uri = correction.uri
+                        val row = findVisibleListNode(device, "dateRepairResults", By.res("dateRepairRow:$uri"), "Correction row")
+                        val current = findVisibleListNode(device, "dateRepairResults", By.res("dateRepairDisplayedDay:$uri"), "Current date")
+                        val proposed = findVisibleListNode(device, "dateRepairResults", By.res("dateRepairProposedDay:$uri"), "Proposed date")
+                        assertTrue(row.visibleBounds.contains(current.visibleBounds))
+                        assertTrue(row.visibleBounds.contains(proposed.visibleBounds))
+                        assertEquals(Instant.ofEpochMilli(requireNotNull(correction.captureMs)).atZone(ZoneId.systemDefault()).toLocalDate().toString(), current.text)
+                        assertEquals(Instant.parse("2020-07-01T22:30:00.125Z").atZone(ZoneId.systemDefault()).toLocalDate().toString(), proposed.text)
+                        awaitNativeAction(device, "dateRepairRescan", "Rescan", enabled = true,
+                            stableForMs = 300, minTargetDp = 48)
+                        val checkbox = findVisibleListNode(device, "dateRepairResults",
+                            By.res("dateRepairSelect:$uri").enabled(true), "Correction checkbox")
+                        assertFalse(checkbox.isChecked)
+                        scenario.onActivity { activity ->
+                            assertEquals(large, activity.resources.configuration.fontScale, .01f)
+                            val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession
+                            val result = requireNotNull(session.scan.result)
+                            assertEquals(correctionUris, result.rows.map { it.photo.uri }.toSet())
+                            assertEquals(uri, result.rows.single { it.isCorrectionCandidate() }.photo.uri)
+                            assertTrue(session.selected.isEmpty())
+                            assertNull(session.approval())
+                        }
+                    }
+                    verifyLargeCorrection()
+                    capture("date-repair-correction-large-light")
                     scenario.onActivity { activity ->
                         ViewModelProvider(activity)[OrganizerViewModel::class.java].setAppearance(Appearance.DARK)
                     }
-                    verifyUnverified()
-                    capture("date-repair-unverified-large-dark")
-                    tap("dateRepairCategory", "Unverified dates 2")
-                    node(By.res("dateRepairCategory:ATTENTION")).click()
+                    verifyLargeCorrection()
+                    capture("date-repair-correction-large-dark")
+                    scenario.onActivity { activity ->
+                        ViewModelProvider(activity)[OrganizerViewModel::class.java].dateRepairSession.changeAlbums(
+                            input.map { SortScope.folderKey(it.volume, it.path) }.toSet(), false)
+                    }
+                    tap("dateRepairStart", "Scan dates")
                     verifyEmpty()
                     verifyScan()
                     capture("date-repair-empty-large-dark")
                     device.pressBack()
                     node(By.text("SwipePhotoCleaner"))
-                    android.util.Log.i("SPC_DATE_REPAIR", "DATE_REPAIR_LARGE_TEXT font_scale=1.3 zero_flagged=true unverified_reachable=true both_themes=true")
+                    android.util.Log.i("SPC_DATE_REPAIR", "DATE_REPAIR_LARGE_TEXT font_scale=1.3 zero_corrections=true supported_correction_reachable=true both_themes=true")
                 } finally {
                     scenario.onActivity { activity ->
                         val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
@@ -1595,7 +1618,8 @@ class SimilarityDeviceTest {
             val photo = GalleryPhoto(id, Uri.parse("content://media/external_primary/images/media/$id"),
                 "external_primary", "Pictures/SyntheticDateOwner/", "date$id.jpg", now, now, 128L)
             val hints = if (id == 3L) emptyList() else listOf(evidence)
-            DateRepairRow(photo, now, hints, assessCaptureDay(now, hints, zone), DateMetadataStatus.READ)
+            DateRepairRow(photo, now, hints, assessCaptureDay(now, hints, zone), DateMetadataStatus.READ,
+                providerMime = "image/jpeg")
         }
         val scanResult = DateRepairScan(rows, 0, 0, zone)
         val scopeDay = LocalDate.of(2026, 1, 1)
@@ -1793,12 +1817,17 @@ class SimilarityDeviceTest {
             publish(scanResult.copy(rows = protectedRows))
             scenario.onActivity { activity ->
                 val session = controlledOwner(activity).session
-                session.selectAll(protectedRows)
-                assertEquals(rows.take(2).map { it.photo }.toSet(), session.selected)
+                val exact = requireNotNull(session.scan.result)
+                session.selectCorrections(protectedRows, exact)
+                assertEquals(setOf(protectedRows[1].photo), session.selected)
                 assertEquals(listOf(protectedRows[1]), requireNotNull(session.approval()).rows)
-                session.toggle(protectedRows[1], true)
+                session.toggleCorrection(protectedRows[0], true, exact)
+                session.toggleCorrection(protectedRows[2], true, exact)
+                session.toggleCorrection(protectedRows[1].copy(providerMime = null), true, exact)
+                assertEquals(setOf(protectedRows[1].photo), session.selected)
+                session.toggleCorrection(protectedRows[1], true, exact)
                 assertNull(session.approval())
-                assertEquals(setOf(protectedRows.first().photo), session.selected)
+                assertTrue(session.selected.isEmpty())
             }
             val extra = (4L..54L).map { id ->
                 rows[1].copy(photo = rows[1].photo.copy(id = id,

@@ -83,7 +83,7 @@ class ConnectedPlanTest(unittest.TestCase):
                          "review-move-stopping", "review-move-stopped"} <= a)
         self.assertTrue({"configuration-import-review", "review-confirmation-blocked"} <= a)
         self.assertEqual(len(b), 75)
-        self.assertTrue({"date-repair-scope-light", "date-repair-before-light", "date-repair-after-light", "date-repair-review-light", "date-repair-after-dark", "date-repair-empty-light", "date-repair-empty-large-light", "date-repair-unverified-large-light", "date-repair-unverified-large-dark", "date-repair-empty-large-dark"} <= b)
+        self.assertTrue({"date-repair-scope-light", "date-repair-correction-light", "date-repair-sources-light", "date-repair-review-light", "date-repair-correction-dark", "date-repair-empty-light", "date-repair-empty-large-light", "date-repair-correction-large-light", "date-repair-correction-large-dark", "date-repair-empty-large-dark"} <= b)
         self.assertIn("sort-svg-preview", b)
         self.assertTrue({"background-trash-progress", "background-trash-result"} <= a)
         self.assertFalse(a & b)

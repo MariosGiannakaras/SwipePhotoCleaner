@@ -775,7 +775,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                         "Select exact stale date for Stop").click()
                     findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSelect:${selected.uri}").checked(true),
                         "Selected exact stale date for Stop")
-                    uiTap(device, "dateRepairReview", "Review selected")
+                    uiTap(device, "dateRepairReview", "Review corrections")
                     uiTap(device, "dateRepairConfirmRefresh", "Refresh (1)")
                 } else {
                     val group = burstGroups(photos).single()
@@ -962,7 +962,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     "Unrelated date proposal").click()
                 findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSelect:$otherDate").checked(true),
                     "Selected unrelated date proposal")
-                uiTap(device, "dateRepairReview", "Review selected")
+                uiTap(device, "dateRepairReview", "Review corrections")
                 uiNode(device, "dateRepairRecoveryBlocked")
                 assertFalse(device.hasObject(By.res("dateRepairConfirmRefresh")))
                 captureRepairScreen(device, "date-recovery-blocked")
@@ -1161,7 +1161,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                     }
                 }
                 if (capture) captureRepairScreen(device, "date-selected")
-                uiTap(device, "dateRepairReview", "Review selected")
+                uiTap(device, "dateRepairReview", "Review corrections")
                 uiNode(device, "dateRepairReviewDialog")
                 awaitNativeAction(device, "dateRepairConfirmRefresh", "Refresh (2)", enabled = true, stableForMs = 300)
                 if (capture) captureRepairScreen(device, "date-review")
@@ -1171,11 +1171,11 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             // selection may survive, never the confirmation or a native grant.
             scenario.recreate()
             uiNode(device, "dateRepairScreen")
-            awaitNativeAction(device, "dateRepairReview", "Review selected", enabled = true, stableForMs = 300)
+            awaitNativeAction(device, "dateRepairReview", "Review corrections", enabled = true, stableForMs = 300)
             assertFalse(device.hasObject(By.res("dateRepairConfirmRefresh")))
             assertFalse(device.hasObject(By.res("dateRepairReviewDialog")))
             unchanged()
-            uiTap(device, "dateRepairReview", "Review selected")
+            uiTap(device, "dateRepairReview", "Review corrections")
             uiTap(device, "dateRepairConfirmRefresh", "Refresh (2)")
             clickUiWriteConsent(device, approve = false, captureLabel = "date-consent")
             uiNode(device, "dateRepairRefreshOutcome")
@@ -1212,7 +1212,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
             assertFalse(device.hasObject(By.res("dateRepairConfirmRefresh")))
             assertFalse(device.hasObject(By.res("dateRepairReviewDialog")))
             unchanged()
-            uiTap(device, "dateRepairReview", "Review selected")
+            uiTap(device, "dateRepairReview", "Review corrections")
             uiTap(device, "dateRepairConfirmRefresh", "Refresh (2)")
             clickUiWriteConsent(device, approve = true)
             uiNode(device, "dateRepairRefreshOutcome")
@@ -1249,10 +1249,9 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertNull(session.approval())
                 assertNull(session.refreshOutcome)
             }
-            requireNotNull(device.wait(Until.findObject(By.text("No date discrepancies flagged. Unverified dates and all media remain available in the results filter.")), 30_000))
-            uiTap(device, "dateRepairCategory", "Possible issues")
-            uiTap(device, "dateRepairCategory:UNCHANGED", "Unchanged ${uris.size}")
-            awaitNativeAction(device, "dateRepairReview", "Review selected", enabled = false, stableForMs = 300)
+            requireNotNull(device.wait(Until.findObject(By.res("dateRepairEmpty").text("No date corrections needed.")), 30_000))
+            assertTrue(uris.none { device.hasObject(By.res("dateRepairRow:$it")) })
+            awaitNativeAction(device, "dateRepairReview", "Review corrections", enabled = false, stableForMs = 300)
             captureRepairScreen(device, "date-rescanned")
             // Independent Compare navigation must not resurrect a consumed
             // repair or discard the fresh read-only Date snapshot.
@@ -1297,15 +1296,9 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 assertNull(session.approval())
                 assertNull(session.refreshOutcome)
             }
-            requireNotNull(device.wait(Until.findObject(By.text("No date discrepancies flagged. Unverified dates and all media remain available in the results filter.")), 30_000))
-            uiTap(device, "dateRepairCategory", "Possible issues")
-            uiTap(device, "dateRepairCategory:UNCHANGED", "Unchanged ${uris.size}")
-            val indexedDay = Instant.ofEpochMilli(target).atZone(ZoneId.systemDefault()).toLocalDate().toString()
-            for (uri in uris) {
-                val day = findVisibleListNode(device, "dateRepairResults",
-                    By.res("dateRepairDisplayedDay:$uri"), "Actual repaired date for $uri")
-                assertEquals(indexedDay, day.text)
-            }
+            requireNotNull(device.wait(Until.findObject(By.res("dateRepairEmpty").text("No date corrections needed.")), 30_000))
+            assertTrue(uris.none { device.hasObject(By.res("dateRepairRow:$it")) })
+            awaitNativeAction(device, "dateRepairReview", "Review corrections", enabled = false, stableForMs = 300)
             assertFalse(device.hasObject(By.res("dateRepairConfirmRefresh")))
         }
         for (uri in uris) {

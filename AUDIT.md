@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## Next combined cycle — correction-only native regression migration (2026-12-17)
+
+Existing native Date Repair UI test now uses no-EXIF empty scope and real separate-UID stale-index/unchanged-peer fixture, asserts exact current/proposed date nodes and selection/review/expand/return/rescan, unchanged original digests/provider catalog and both font/theme profiles. Foreign repair test still verifies actual Android consent, selected bytes/dates/peers, journal, rescan and relaunch; corrected rows disappear from correction list, not a simulated timeline. Strict selection case rejects protected, unverified and changed/unknown MIME. Five superseded visual identifiers replaced across capture owner and host inventories; exact method IDs and capture count unchanged. NOT_RUN; no emulator or visual evidence yet. Legacy detached draft APIs still pending migration; no safety relaxation or CI dispatch.
+
 ## Next combined cycle — correction-only Date Repair D source checkpoint (2026-12-17)
 
 The production screen lists only supported evidence-backed JPEG index-refresh candidates with observed provider MIME. Current and proposed dates, expandable sources and explicit correction-only selection replace category and simulation controls. Unavailable, incomplete and genuinely empty results are distinct; access must suffice before selection. Existing provider/consent/50-item/recovery path retained. No arbitrary metadata write or new time/offset authority. Legacy detached-draft APIs retained temporarily; old native category/timeline/manual assertions and capture inventories require migration. Source only; no compile/runtime/visual pass.

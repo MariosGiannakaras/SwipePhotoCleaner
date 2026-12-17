@@ -394,7 +394,7 @@ internal fun DateRepairScreen(
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.testTag("dateRepairNewItems"))
                 fun countLabel(n: Int) = java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(n)
-                Text("${countLabel(result.rows.size - unchecked)} checked · ${countLabel(rows.size)} corrections",
+                Text("${countLabel(result.rows.size - unchecked)} checked · ${countLabel(rows.size)} ${if (rows.size == 1) "correction" else "corrections"}",
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("dateRepairSummary"))
                 if (unchecked > 0) Text("${countLabel(unchecked)} not checked · scan incomplete",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
