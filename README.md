@@ -45,6 +45,12 @@ SwipePhotoCleaner separates deciding what to do with media from actually changin
 | Undo | Reverse an eligible local sorting decision. |
 | Review → Move / Move to trash | Apply selected decisions after confirmation and any required Android consent. |
 
+## Next development candidate (unreleased)
+
+The v0.1.24/code25 source includes the unified Compare hub (Exact duplicates, Visual duplicates, Similar shots and Burst shots) with one shared scoped scan; ordinary Swipe no longer owns Find similar. Date Repair uses one correction-only list with expandable evidence and selected review, while shared metadata distinguishes indexed and import dates. Home photo totals include screenshots, Review supports direct destination/Trash grouping, and Settings combines move/trash and repair operation history. The additive organizer schema 19 → 20 migration preserves the existing recovery authority and does not invent historical batch receipts.
+
+These are candidate source changes, not a published APK or a claim of completed Android, accuracy, visual or upgrade validation. The released behavior above still describes signed v0.1.23 until the current candidate passes all gates.
+
 ## Download and install
 
 The latest published signed release is available in [GitHub Releases](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/latest). Download the release APK and, if desired, verify it against the accompanying `SHA256SUMS.txt`. Open the APK on an Android 11 or newer device and allow installation from that source if Android prompts. Grant relevant photo or video access to the app; limited access means only accessible media can be sorted.

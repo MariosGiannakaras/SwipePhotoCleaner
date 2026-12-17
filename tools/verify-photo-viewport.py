@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure actual fitted synthetic photo pixels within the native Sort viewport.
 
-Use matched captures of released v0.1.22 and candidate v0.1.23, not mockups.
+Use matched captures of released v0.1.23 and candidate v0.1.24, not mockups.
 The fixture has a magenta background and four distinct inset corner marks.
 """
 import argparse
@@ -95,7 +95,7 @@ def measure(frame, bounds, dimensions, patterned=False):
 
 
 def compare(baseline, candidate):
-    require(baseline.get("version") == 23 and candidate.get("version") == 24,
+    require(baseline.get("version") == 24 and candidate.get("version") == 25,
             "Wrong released/candidate version codes")
     for key in MATCH_KEYS:
         require(key in baseline and key in candidate and baseline[key] == candidate[key],

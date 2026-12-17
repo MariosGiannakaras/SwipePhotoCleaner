@@ -21,7 +21,7 @@ v = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(v)
 APP = v.APP
 FIXTURE = APP + '.m06fixture'
-BASE_SHA = '004a299dc4b2a5dd410a316748690c6bef598cff545cc7a5df0b010207941348'
+BASE_SHA = 'a1448f38f059022cea050e523f4f66380ca7060e4df6c3303b9b1db8a89637fe'
 SHAPES = ('portrait', 'landscape', 'square')
 CONFIGS = ((420, '1.0'), (480, '1.3'))
 PROFILES = {'standard': CONFIGS[0], 'large-text': CONFIGS[1]}
@@ -418,7 +418,7 @@ def record_version(apk, version, fixtures, output, profile, baseline_records=Non
         records[name] = record
         print('D23_VIEWPORT_CAPTURE ' + name + ' ' + json.dumps(record, sort_keys=True), flush=True)
         emit_compact('D23_VIEWPORT_' + str(version) + '_' + name.upper().replace('.', '_').replace('-', '_'), raw, focused=True)
-        if version == 24:
+        if version == 25:
             baseline = baseline_records[name]
             if baseline['insets'] != record['insets']:
                 # Preserve the exact mismatch and original capture, and obtain
@@ -462,11 +462,11 @@ def main():
         fixtures[shape] = (fixture('verifyViewport', photo['uri']), fixture('verifyViewport', video['uri']))
         require(fixtures[shape][0]['sha256'] == photo['sha256'] and fixtures[shape][1]['sha256'] == video['sha256'], 'Fixture creation/readback mismatch')
     try:
-        baseline = record_version(args.baseline, 23, fixtures, args.output, args.profile)
-        candidate = record_version(args.candidate, 24, fixtures, args.output, args.profile, baseline)
+        baseline = record_version(args.baseline, 24, fixtures, args.output, args.profile)
+        candidate = record_version(args.candidate, 25, fixtures, args.output, args.profile, baseline)
         expected = {f'{d}-{f}-{int(n)}-{m}-{t}-{s}' for d, f, n, m, t, s in cases(args.profile)}
         require(len(expected) == 24 and set(baseline) == set(candidate) == expected, 'Unexpected shard matrix')
-        for version in ('23', '24'):
+        for version in ('24', '25'):
             require({p.name for p in (args.output / version).iterdir()} == expected, 'Incomplete capture matrix')
         for uri in created:
             require(fixture('cleanup', uri) == {'deleted': '1'}, 'Fixture cleanup failed')
