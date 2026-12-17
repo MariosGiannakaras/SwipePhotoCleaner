@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## Next combined cycle — exact correction-only draft owner (2026-12-17)
+
+Removed superseded manual simulation, category and timeline state/API. Exact approval rejects any unsupported/protected/non-candidate selected member; original/full access, exact scan identity and 50-item fence unchanged. Only still-current supported correction rows restore after a fresh scan; partial verified/refused attempts remain excluded. Existing session and foreign mixed-format >50 regression definitions updated; unknown/hint-only/protected members cannot enter selection, deferred 2 retained, stale row/scan clicks and no replay still covered. No arbitrary date write. NOT_RUN; Android/visual/integrated evidence pending.
+
 ## Next combined cycle — correction-only native regression migration (2026-12-17)
 
 Existing native Date Repair UI test now uses no-EXIF empty scope and real separate-UID stale-index/unchanged-peer fixture, asserts exact current/proposed date nodes and selection/review/expand/return/rescan, unchanged original digests/provider catalog and both font/theme profiles. Foreign repair test still verifies actual Android consent, selected bytes/dates/peers, journal, rescan and relaunch; corrected rows disappear from correction list, not a simulated timeline. Strict selection case rejects protected, unverified and changed/unknown MIME. Five superseded visual identifiers replaced across capture owner and host inventories; exact method IDs and capture count unchanged. NOT_RUN; no emulator or visual evidence yet. Legacy detached draft APIs still pending migration; no safety relaxation or CI dispatch.

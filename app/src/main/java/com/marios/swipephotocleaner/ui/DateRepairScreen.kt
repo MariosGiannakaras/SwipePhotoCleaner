@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -21,10 +20,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.runtime.*
@@ -47,13 +42,10 @@ import androidx.lifecycle.compose.currentStateAsState
 import com.marios.swipephotocleaner.core.CalendarRange
 import com.marios.swipephotocleaner.core.CaptureEvidenceSource
 import com.marios.swipephotocleaner.core.DateRepairCategory
-import com.marios.swipephotocleaner.core.DateRepairReason
 import com.marios.swipephotocleaner.core.DateRepairScope
-import com.marios.swipephotocleaner.core.DateRefreshCandidateBlock
 import com.marios.swipephotocleaner.core.IndexRefreshResult
 import com.marios.swipephotocleaner.core.SortScope
 import com.marios.swipephotocleaner.core.effectiveGalleryDate
-import com.marios.swipephotocleaner.core.dateRepairPreviewStamp
 import com.marios.swipephotocleaner.data.DateMetadataStatus
 import com.marios.swipephotocleaner.data.DateRepairRow
 import com.marios.swipephotocleaner.data.RepairBatchKind
@@ -68,48 +60,6 @@ import java.time.ZoneId
 private enum class DateScopeChoice(val label: String) {
     ALL("All dates"), FROM("From date"), TO("To date"), RANGE("Date range")
 }
-internal enum class DateRows(val label: String) {
-    ATTENTION("Possible issues"), ALL("All"), SUGGESTED("Suggested"),
-    REVIEW("Needs review"), UNVERIFIED("Unverified dates"), IGNORED("Ignored"),
-    UNCHANGED("Unchanged"), UNREAD("Not checked");
-
-    fun includes(row: DateRepairRow): Boolean = when (this) {
-        ALL -> true
-        ATTENTION -> row.group() == SUGGESTED || row.group() == REVIEW
-        else -> row.group() == this
-    }
-}
-internal fun DateRepairRow.group(): DateRows = when (assessment?.category) {
-    DateRepairCategory.SUGGESTED -> DateRows.SUGGESTED
-    DateRepairCategory.NEEDS_REVIEW -> DateRows.REVIEW
-    DateRepairCategory.UNVERIFIED -> if (moveHistory != null || duplicateHistory != null)
-        DateRows.REVIEW else DateRows.UNVERIFIED
-    DateRepairCategory.IGNORED -> DateRows.IGNORED
-    DateRepairCategory.UNCHANGED -> DateRows.UNCHANGED
-    null -> DateRows.UNREAD
-}
-
-private fun DateRepairRow.refreshPreviewReason(): String? = when (refreshCandidateBlock()) {
-    DateRefreshCandidateBlock.UNSUPPORTED_FORMAT -> "unsupported format"
-    DateRefreshCandidateBlock.UNSUPPORTED_VOLUME -> "unsupported volume"
-    DateRefreshCandidateBlock.UNKNOWN_SIZE -> "file size unavailable"
-    null -> if (indexProtected) "saved sorting state" else null
-}
-
-private fun DateRepairRow.reason(): String = when (assessment?.reason) {
-    DateRepairReason.MATCHING_DAY -> "Same calendar day"
-    DateRepairReason.LEGITIMATE_ZONE_DAY -> "Time zone difference"
-    DateRepairReason.ORIGINAL_DAY_DIFFERS -> "Original capture day differs"
-    DateRepairReason.CONFLICTING_ORIGINAL -> "Conflicting original dates"
-    DateRepairReason.UNKNOWN_GALLERY_DATE -> "Unknown gallery date"
-    DateRepairReason.UNKNOWN_OFFSET_OR_TIME -> "Original time or offset uncertain"
-    DateRepairReason.NO_RELIABLE_ORIGINAL -> "Original date unverified"
-    DateRepairReason.UNVERIFIED_HINT_DIFFERS -> "Unverified date hint differs"
-    DateRepairReason.INCOMPLETE_ORIGINAL_METADATA -> "Original metadata could not be fully checked"
-    DateRepairReason.FUTURE_ORIGINAL_DATE -> "Original date is in the future"
-    null -> if (status == DateMetadataStatus.STALE) "File changed; rescan" else "Metadata unavailable"
-}
-
 @OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun DateRepairScreen(
@@ -560,8 +510,7 @@ internal fun DateRepairScreen(
                     }
                     }
                     items(reviewed, key = { it.photo.uri.toString() }) { row ->
-                        val day = dateRepairPreviewStamp(row.effectiveMs, row.assessment?.suggestedInstant,
-                            null, true, zone).day
+                        val day = row.assessment?.suggestedInstant?.atZone(zone)?.toLocalDate()
                         Column {
                             Text("${row.photo.name} · ${day ?: "Unknown"}", style = MaterialTheme.typography.bodySmall)
                             Text("${row.photo.volume} · ${row.photo.path}" +

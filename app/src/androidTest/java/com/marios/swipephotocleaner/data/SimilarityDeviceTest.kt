@@ -1664,13 +1664,11 @@ class SimilarityDeviceTest {
                 val original = requireNotNull(session.scan.input)
                 val added = rows[0].photo.copy(id = 100L,
                     uri = Uri.parse("content://media/external_primary/images/media/100"), name = "new.jpg")
-                session.selectAll(rows)
-                session.chooseManualDay(rows.last(), time.toLocalDate(), true)
+                session.selectCorrections(rows, session.scan.result)
                 session.invalidateInput(original.copy(photos = original.photos + added))
                 assertSame(scanResult, session.scan.result)
                 assertEquals(1, session.unscannedAdditions)
-                assertEquals(rows.map { it.photo }.toSet(), session.selected)
-                assertEquals(time.toLocalDate(), session.manualDays[rows.last().photo])
+                assertEquals(rows.take(2).map { it.photo }.toSet(), session.selected)
                 assertNull("A changed complete scope cannot authorize an old refresh", session.approval())
                 // Identity, not just URI/count, must be checked.
                 val changed = rows[0].photo.copy(modifiedMs = now + 1000)
@@ -1678,27 +1676,22 @@ class SimilarityDeviceTest {
                 assertNull(session.scan.result)
                 assertTrue(session.snapshotInvalidated)
                 assertTrue(session.selected.isEmpty())
-                assertTrue(session.manualDays.isEmpty())
             }
             publish(scanResult)
             scenario.onActivity { activity ->
                 val session = controlledOwner(activity).session
-                session.selectAll(rows)
-                session.chooseManualDay(rows.last(), time.toLocalDate(), true)
+                session.selectCorrections(rows, session.scan.result)
                 session.invalidateUnavailable { it == rows.first().photo }
                 assertNull(session.scan.result)
                 assertTrue(session.snapshotInvalidated)
                 assertTrue(session.selected.isEmpty())
-                assertTrue(session.manualDays.isEmpty())
             }
             publish(scanResult)
             scenario.onActivity { activity ->
                 val session = controlledOwner(activity).session
                 val original = requireNotNull(session.scan.input)
-                session.selectAll(rows)
-                session.chooseManualDay(rows.last(), time.toLocalDate(), true)
-                session.showAfter(true)
-                assertFalse(session.requestRescan(scanResult.copy(), 100))
+                session.selectCorrections(rows, session.scan.result)
+                                assertFalse(session.requestRescan(scanResult.copy(), 100))
                 val oldRevision = session.scanRevision
                 assertTrue(session.requestRescan(scanResult, 100))
                 val draft = requireNotNull(session.rescanRequest)
@@ -1708,14 +1701,13 @@ class SimilarityDeviceTest {
                 assertFalse(draft.ready(original.copy(originalAccess = false), 101))
                 assertFalse(draft.ready(original.copy(dateZone = ZoneId.of("Europe/Athens")), 101))
                 val changed = rows.first().copy(descriptorModifiedMs = now + 1000)
-                val restored = draft.restore(scanResult.copy(rows = listOf(changed, rows.last())))
-                assertEquals(setOf(rows.last().photo), restored.selected)
-                assertEquals(mapOf(rows.last().photo to time.toLocalDate()), restored.manualDays)
+                val restored = draft.restore(scanResult.copy(rows = listOf(changed, rows[1], rows.last())))
+                assertEquals(setOf(rows[1].photo), restored.selected)
                 assertEquals(1, restored.kept)
-                assertEquals(2, restored.dropped)
+                assertEquals(1, restored.dropped)
                 val same = draft.restore(scanResult.copy())
-                assertEquals(rows.map { it.photo }.toSet(), same.selected)
-                assertEquals(3, same.kept)
+                assertEquals(rows.take(2).map { it.photo }.toSet(), same.selected)
+                assertEquals(2, same.kept)
                 assertEquals(0, same.dropped)
                 val currentRevision = session.scanRevision
                 session.start(original, original.photos.toList(), oldRevision)
@@ -1737,7 +1729,7 @@ class SimilarityDeviceTest {
                 val owner = controlledOwner(activity)
                 val session = owner.session
                 val original = requireNotNull(session.scan.input)
-                session.chooseManualDay(rows.last(), time.toLocalDate(), true)
+                session.toggleCorrection(rows[1], true, scanResult)
                 assertTrue(session.requestRescan(scanResult, 200))
                 // Exercise the real retained-owner failure path without provider I/O.
                 session.scan.start(owner.viewModelScope, original, 0 to 3) {
@@ -1764,7 +1756,7 @@ class SimilarityDeviceTest {
                 assertEquals(draft.copy(afterRevision = 201), retry)
                 assertFalse(retry.ready(original, 201))
                 assertTrue(retry.ready(original, 202))
-                assertEquals(mapOf(rows.last().photo to time.toLocalDate()), retry.restore(scanResult).manualDays)
+                assertEquals(setOf(rows[1].photo), retry.restore(scanResult).selected)
                 assertNull(session.scan.input)
                 session.cancelScan(session.scanRevision)
                 assertNull(session.rescanRequest)
@@ -1839,25 +1831,24 @@ class SimilarityDeviceTest {
             publish(largeScan)
             scenario.onActivity { activity ->
                 val session = controlledOwner(activity).session
-                session.chooseManualDay(rows.last(), time.toLocalDate(), true)
-                session.selectAll(largeRows)
+                val eligible = listOf(protectedRows[1]) + extra
+                session.selectCorrections(largeRows, largeScan)
                 assertNull(session.approval())
-                assertFalse(session.keepFirstRefreshBatch(largeScan.copy(), largeRows))
-                assertFalse(session.keepFirstRefreshBatch(largeScan, largeRows.dropLast(1)))
-                assertEquals(largeRows.map { it.photo }.toSet(), session.selected)
-                assertTrue(session.keepFirstRefreshBatch(largeScan, largeRows))
-                val first50 = (listOf(rows[1]) + extra).take(50)
+                assertFalse(session.keepFirstRefreshBatch(largeScan.copy(), eligible))
+                assertFalse(session.keepFirstRefreshBatch(largeScan, eligible.dropLast(1)))
+                assertEquals(eligible.map { it.photo }.toSet(), session.selected)
+                assertTrue(session.keepFirstRefreshBatch(largeScan, eligible))
+                val first50 = eligible.take(50)
                 assertEquals(first50, requireNotNull(session.approval()).rows)
-                assertEquals((first50.map { it.photo } + rows.first().photo + rows.last().photo).toSet(), session.selected)
-                assertEquals(mapOf(rows.last().photo to time.toLocalDate()), session.manualDays)
+                assertEquals(first50.map { it.photo }.toSet(), session.selected)
+                assertEquals(eligible.drop(50).map { it.photo }.toSet(), session.deferredSelection)
                 assertNull(session.refreshProgress)
             }
             publish(scanResult)
             scenario.onActivity { activity ->
                 val session = controlledOwner(activity).session
-                session.chooseManualDay(rows.last(), time.toLocalDate(), true)
-                session.selectAll(rows)
-                assertEquals(rows.map { it.photo }.toSet(), session.selected)
+                session.selectCorrections(rows, session.scan.result)
+                assertEquals(rows.take(2).map { it.photo }.toSet(), session.selected)
                 val approval = requireNotNull(session.approval())
                 assertEquals(rows.take(2), approval.rows)
                 // A fully prepared review is not executable without a live
@@ -1886,35 +1877,28 @@ class SimilarityDeviceTest {
                 session.invalidateAccess(MediaAccess.FULL, MediaAccess.FULL, false)
                 assertNull(session.approval())
                 assertTrue(session.selected.isEmpty())
-                assertTrue(session.manualDays.isEmpty())
             }
             val replacement = scanResult.copy()
             publish(replacement)
             scenario.onActivity { activity ->
                 val session = controlledOwner(activity).session
-                session.chooseManualDay(rows.last(), time.toLocalDate(), true)
-                session.selectAll(rows)
+                session.selectCorrections(rows, session.scan.result)
                 // Structurally identical replacement rows do not make a
                 // queued action from a prior scan current.
                 val originalSelection = session.selected
-                val originalManual = session.manualDays
-                session.toggle(rows.first(), true, scanResult)
-                session.chooseManualDay(rows.last(), time.toLocalDate().plusDays(1), true, scanResult)
-                session.removeManualDay(rows.last(), true, scanResult)
-                session.removeManualDay(rows.last(), false, replacement)
-                session.selectAll(emptyList(), scanResult)
+                session.toggleCorrection(rows.first(), true, scanResult)
+                session.toggleCorrection(rows.last(), true, replacement)
+                session.toggleCorrection(rows.first(), false, replacement)
+                session.selectCorrections(emptyList(), scanResult)
                 session.clearSelection(scanResult)
-                session.showAfter(true, scanResult)
                 assertEquals(originalSelection, session.selected)
-                assertEquals(originalManual, session.manualDays)
-                assertFalse(session.after)
                 // Structural equality is not enough: a prior scan instance
                 // cannot authorize the next operation even for identical rows.
                 assertFalse(session.beginRefresh(requireNotNull(staleApproval)))
                 val approval = requireNotNull(session.approval())
-                session.toggle(rows.first(), true)
+                session.toggleCorrection(rows.first(), true, replacement)
                 assertFalse(session.beginRefresh(approval))
-                session.toggle(rows.first(), true)
+                session.toggleCorrection(rows.first(), true, replacement)
                 assertTrue(session.beginRefresh(requireNotNull(session.approval())))
                 assertNull(session.approval())
                 assertNull(session.scan.result)
@@ -1941,7 +1925,7 @@ class SimilarityDeviceTest {
                 session.finishRefresh(progress)
                 assertNull(session.refreshProgress)
                 assertEquals(progress, session.refreshOutcome)
-                assertEquals(2, session.remainingDraftCount)
+                assertEquals(1, session.remainingDraftCount)
                 assertFalse(session.requestPostRefreshRescan(progress.copy(), 300))
                 assertTrue(session.requestPostRefreshRescan(progress, 300))
                 assertNull(session.refreshOutcome)
@@ -1949,8 +1933,7 @@ class SimilarityDeviceTest {
                 assertNull(session.scan.result)
                 val draft = requireNotNull(session.rescanRequest)
                 val restored = draft.restore(replacement)
-                assertEquals(setOf(rows[1].photo, rows.last().photo), restored.selected)
-                assertEquals(mapOf(rows.last().photo to time.toLocalDate()), restored.manualDays)
+                assertEquals(setOf(rows[1].photo), restored.selected)
                 assertFalse(draft.ready(draft.input, 300))
                 assertTrue(draft.ready(draft.input, 301))
             }

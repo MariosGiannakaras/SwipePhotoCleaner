@@ -9,13 +9,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.marios.swipephotocleaner.core.DateRepairScope
 import com.marios.swipephotocleaner.core.SortScope
-import com.marios.swipephotocleaner.core.dateRepairPreviewStamp
 import com.marios.swipephotocleaner.core.IndexRefreshResult
 import com.marios.swipephotocleaner.core.RepairExecutionResult
 import com.marios.swipephotocleaner.data.RepairDateBatchCounts
 import com.marios.swipephotocleaner.data.RepairDateBatchResult
 import com.marios.swipephotocleaner.data.RepairDateBatchStop
-import java.time.LocalDate
 import com.marios.swipephotocleaner.data.DateRepairReader
 import com.marios.swipephotocleaner.data.DateRepairRow
 import com.marios.swipephotocleaner.data.DateRepairScan
@@ -31,8 +29,7 @@ internal const val DATE_REFRESH_BATCH_LIMIT = MAX_DATE_REPAIR_BATCH
 
 /** Exact review snapshot. No URI grants, persisted approval, or replay. */
 internal data class DateRefreshApproval(val scan: DateRepairScan, val input: ScanInput,
-    val selected: Set<GalleryPhoto>, val manualDays: Map<GalleryPhoto, LocalDate>,
-    val rows: List<DateRepairRow>)
+    val selected: Set<GalleryPhoto>, val rows: List<DateRepairRow>)
 
 /** Only the exact active preparation can be cancelled. No write has started;
  * cancellation is cooperative at evidence boundaries, not a generic job kill. */
@@ -91,14 +88,11 @@ internal data class DateRefreshOutcome(val requested: List<GalleryPhoto>,
     }
 }
 
-internal fun DateRepairRow.canRefreshIndex(): Boolean =
-    !indexProtected && hasIndexRefreshEvidence()
-
-/** A correction requires observed supported MIME as well as original evidence. */
+/** Exact observed provider MIME, original evidence and no protected organizer state. */
 internal fun DateRepairRow.isCorrectionCandidate(): Boolean =
-    canRefreshIndex() && providerMime == "image/jpeg"
+    !indexProtected && hasIndexRefreshEvidence() && providerMime == "image/jpeg"
 
-/** Date preview is a frozen read-only snapshot of the actual date scope.
+/** Date scan is a frozen read-only snapshot of the actual date scope.
  * Changes outside that scope must not discard previously checked results. */
 internal fun ScanInput.dateCandidates(): Set<GalleryPhoto> {
     val scope = dateScope ?: return emptySet()
@@ -132,8 +126,7 @@ internal fun ScanInput.retainsDateSnapshot(current: ScanInput): Boolean =
  * Preserve only read-only proposals whose exact row and evidence reappear. */
 internal data class DateRescanDraft(
     val input: ScanInput, val afterRevision: Int,
-    val rows: Map<GalleryPhoto, DateRepairRow>, val selected: Set<GalleryPhoto>,
-    val manualDays: Map<GalleryPhoto, LocalDate>, val category: DateRows, val after: Boolean
+    val rows: Map<GalleryPhoto, DateRepairRow>, val selected: Set<GalleryPhoto>
 ) {
     fun matches(key: ScanInput): Boolean =
         input.dateScope == key.dateScope && input.dateZone == key.dateZone &&
@@ -142,33 +135,24 @@ internal data class DateRescanDraft(
 
     fun ready(key: ScanInput, revision: Int): Boolean = revision > afterRevision && matches(key)
 
-    val count: Int get() = (selected + manualDays.keys).size
+    val count: Int get() = selected.size
 
     // Only never-attempted proposals can return after a repair. Even a
     // refused/unchanged receipt is an attempt, not a pending authorization.
     fun withoutAttempted(attempted: Set<GalleryPhoto>): DateRescanDraft = copy(
-        rows = rows - attempted, selected = selected - attempted, manualDays = manualDays - attempted)
+        rows = rows - attempted, selected = selected - attempted)
 
     fun restore(result: DateRepairScan): DateRescanRestored {
         val valid = if (result.zone != input.dateZone) emptyMap() else
             result.rows.filter { it.status == DateMetadataStatus.READ && rows[it.photo] == it }
                 .associateBy { it.photo }
-        val today = LocalDate.now(result.zone)
-        val manual = manualDays.filter { (photo, day) ->
-            valid[photo]?.assessment?.allowsManualPreview == true &&
-                day.year >= 1970 && day <= today
-        }
-        val chosen = selected.filterTo(HashSet()) {
-            it in valid && (it in manual || valid[it]?.assessment?.suggestedInstant != null)
-        }
-        val kept = (chosen + manual.keys).size
-        return DateRescanRestored(chosen, manual, kept, (selected + manualDays.keys).size - kept)
+        val chosen = selected.filterTo(HashSet()) { valid[it]?.isCorrectionCandidate() == true }
+        return DateRescanRestored(chosen, chosen.size, selected.size - chosen.size)
     }
 }
 
 internal data class DateRescanRestored(
-    val selected: Set<GalleryPhoto>, val manualDays: Map<GalleryPhoto, LocalDate>,
-    val kept: Int, val dropped: Int
+    val selected: Set<GalleryPhoto>, val kept: Int, val dropped: Int
 )
 
 /** Activity ViewModel owns the scan, simulation and in-memory progress.
@@ -180,7 +164,6 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         private set
     var snapshotInvalidated by mutableStateOf(false)
         private set
-    var category by mutableStateOf(DateRows.ATTENTION)
     var resultListState by mutableStateOf(LazyListState())
         private set
     var dateScope by mutableStateOf(DateRepairScope())
@@ -192,10 +175,6 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
     var allExcept by mutableStateOf(false)
         private set
     var selected by mutableStateOf(emptySet<GalleryPhoto>())
-        private set
-    var after by mutableStateOf(false)
-        private set
-    var manualDays by mutableStateOf(emptyMap<GalleryPhoto, LocalDate>())
         private set
 
     var rescanRequest by mutableStateOf<DateRescanDraft?>(null)
@@ -236,16 +215,16 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         rescanRequest = null; rescanRestored = null
         postRefreshDraft = null; refreshOutcome = null
         scanCancelled = false
-        selected = emptySet(); deferredSelection = emptySet(); manualDays = emptyMap(); after = false
+        selected = emptySet(); deferredSelection = emptySet()
         unscannedAdditions = 0; snapshotInvalidated = false
-        category = DateRows.ATTENTION; resultListState = LazyListState()
+        resultListState = LazyListState()
     }
 
     private fun invalidateSnapshot() {
         val discarded = rescanRequest?.count ?: 0
         resetScan()
         snapshotInvalidated = true
-        if (discarded > 0) rescanRestored = DateRescanRestored(emptySet(), emptyMap(), 0, discarded)
+        if (discarded > 0) rescanRestored = DateRescanRestored(emptySet(), 0, discarded)
     }
 
     fun approval(): DateRefreshApproval? {
@@ -253,10 +232,9 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         val input = scan.input ?: return null
         if (input.photoAccess != MediaAccess.FULL || !input.originalAccess || refreshProgress != null || unscannedAdditions != 0) return null
         val chosen = result.rows.filter { it.photo in selected }
-        if (chosen.size != selected.size) return null
-        val eligible = chosen.filter { it.photo !in manualDays && it.canRefreshIndex() }
-        if (eligible.size !in 1..DATE_REFRESH_BATCH_LIMIT) return null
-        return DateRefreshApproval(result, input, selected.toSet(), manualDays.toMap(), eligible)
+        if (chosen.size != selected.size || chosen.size !in 1..DATE_REFRESH_BATCH_LIMIT ||
+            chosen.any { !it.isCorrectionCandidate() }) return null
+        return DateRefreshApproval(result, input, selected.toSet(), chosen)
     }
 
     fun beginRefresh(approval: DateRefreshApproval): Boolean {
@@ -330,10 +308,8 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
 
     private fun createRescanDraft(expected: DateRepairScan, input: ScanInput, revision: Int): DateRescanDraft {
         val picks = selected + deferredSelection
-        val chosen = picks + manualDays.keys
         return DateRescanDraft(input, revision,
-            expected.rows.filter { it.photo in chosen }.associateBy { it.photo },
-            picks.toSet(), manualDays.toMap(), category, after)
+            expected.rows.filter { it.photo in picks }.associateBy { it.photo }, picks.toSet())
     }
 
     fun requestRescan(expected: DateRepairScan, revision: Int): Boolean {
@@ -379,11 +355,6 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
             if (draft != null) {
                 val restored = draft.restore(result)
                 selected = restored.selected
-                manualDays = restored.manualDays
-                after = draft.after
-                category = draft.category.takeIf { choice ->
-                    choice == DateRows.ALL || choice == DateRows.ATTENTION || result.rows.any { choice.includes(it) }
-                } ?: DateRows.ATTENTION
                 rescanRestored = restored
                 rescanRequest = null
             }
@@ -401,7 +372,7 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
     }
 
     // Identical rows can be published by a later scan. An old UI event
-    // must not change the new scan's preview selection or manual drafts.
+    // must not change the new scan's correction selection.
     private fun live(row: DateRepairRow, current: Boolean, expected: DateRepairScan?): Boolean =
         current && expected != null && scan.result === expected &&
             row.status == DateMetadataStatus.READ && row in expected.rows
@@ -423,58 +394,15 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
         selected = rows.filter { it in live && it.isCorrectionCandidate() }.mapTo(HashSet()) { it.photo }
     }
 
-    // Legacy detached-draft APIs retained temporarily while migrating tests.
-    fun toggle(row: DateRepairRow, current: Boolean, expected: DateRepairScan? = scan.result) {
-        if (live(row, current, expected) &&
-            (row.assessment?.suggestedInstant != null || row.photo in manualDays)) {
-            deferredSelection = deferredSelection - row.photo
-            selected = if (row.photo in selected) selected - row.photo else selected + row.photo
-        }
-    }
-
-    fun chooseManualDay(row: DateRepairRow, day: LocalDate, current: Boolean,
-        expected: DateRepairScan? = scan.result) {
-        if (!live(row, current, expected) || row.assessment?.allowsManualPreview != true) return
-        val zone = scan.result?.zone ?: return
-        if (day > LocalDate.now(zone) || day.year < 1970) return
-        if (dateRepairPreviewStamp(row.effectiveMs, null, null, false, zone).day == day) {
-            removeManualDay(row, current, expected)
-            return
-        }
-        // Explicit review-only day. Never fill midnight, infer a time or offset,
-        // alter valid original metadata, or include it in automatic select-all.
-        manualDays = manualDays + (row.photo to day)
-        deferredSelection = deferredSelection - row.photo
-        selected = selected + row.photo
-    }
-
-    fun removeManualDay(row: DateRepairRow, current: Boolean,
-        expected: DateRepairScan? = scan.result) {
-        if (!live(row, current, expected) || row.photo !in manualDays) return
-        manualDays = manualDays - row.photo
-        selected = selected - row.photo
-    }
-
-    fun selectAll(rows: List<DateRepairRow>, expected: DateRepairScan? = scan.result) {
-        if (expected == null || scan.result !== expected) return
-        val live = expected.rows.toHashSet()
-        val current = rows.filter { it in live && it.status == DateMetadataStatus.READ }
-        val allowed = current.mapTo(HashSet()) { it.photo }
-        deferredSelection = emptySet()
-        selected = selected.filterTo(HashSet()) { it in manualDays && it in allowed } +
-            current.filter { it.assessment?.suggestedInstant != null }.map { it.photo }
-    }
-
     /** Reduce an oversized reviewed selection explicitly, never submit it.
-     * Preserve selected preview-only/manual rows and the exact review order.
+     * Preserve deferred corrections and the exact review order.
      * A stale review must not alter a newer scan or selection. */
     fun keepFirstRefreshBatch(reviewScan: DateRepairScan, reviewed: List<DateRepairRow>): Boolean {
         if (scan.result !== reviewScan || refreshProgress != null) return false
         val chosen = reviewScan.rows.filter { it.photo in selected }
         if (chosen.size != selected.size || reviewed != chosen) return false
-        val eligible = chosen.filter { it.photo !in manualDays && it.canRefreshIndex() }
-        if (eligible.size <= DATE_REFRESH_BATCH_LIMIT) return false
-        val overflow = eligible.drop(DATE_REFRESH_BATCH_LIMIT).mapTo(HashSet()) { it.photo }
+        if (chosen.any { !it.isCorrectionCandidate() } || chosen.size <= DATE_REFRESH_BATCH_LIMIT) return false
+        val overflow = chosen.drop(DATE_REFRESH_BATCH_LIMIT).mapTo(HashSet()) { it.photo }
         selected = selected - overflow
         deferredSelection = deferredSelection + overflow
         return true
@@ -485,8 +413,5 @@ internal class DateRepairSession(private val app: Context, private val jobs: Cor
             selected = emptySet()
             deferredSelection = emptySet()
         }
-    }
-    fun showAfter(value: Boolean, expected: DateRepairScan? = scan.result) {
-        if (expected != null && scan.result === expected) after = value
     }
 }

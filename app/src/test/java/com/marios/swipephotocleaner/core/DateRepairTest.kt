@@ -171,13 +171,11 @@ class DateRepairTest {
         val todayLater = LocalDate.parse("2026-12-16")
         val matchingSamsung = assessCaptureDay(instant("2026-10-24"), listOf(samsung), zone, todayLater)
         assertEquals(DateRepairCategory.UNVERIFIED, matchingSamsung.category)
-        assertTrue(matchingSamsung.allowsManualPreview)
         assertNull(matchingSamsung.suggestedInstant)
         assertNull(indexRefreshTarget(matchingSamsung, false))
         val noOriginal = assessCaptureDay(current, emptyList(), zone)
         assertEquals(DateRepairCategory.UNVERIFIED, noOriginal.category)
         assertEquals(DateRepairReason.NO_RELIABLE_ORIGINAL, noOriginal.reason)
-        assertTrue(noOriginal.allowsManualPreview)
         assertEquals(DateRepairCategory.UNVERIFIED, assessCaptureDay(current, listOf(modifiedHint), zone).category)
         assertEquals(DateRepairCategory.UNVERIFIED, assessCaptureDay(instant("2020-07-02"), listOf(video), zone).category)
         assertEquals(DateRepairCategory.UNVERIFIED, assessCaptureDay(current, emptyList(), zone, xmpIncomplete = true).category)
@@ -220,17 +218,11 @@ class DateRepairTest {
         assertTrue(indexedDayChangedAfterMove(null, oldMs, null, null, zone))
         assertFalse(indexedDayChangedAfterMove(null, oldMs, oldMs + 60_000, current, zone))
         assertTrue(indexedDayChangedAfterMove(oldMs, current, instant("2020-07-02"), current, zone))
-        val manualDay = LocalDate.parse("2020-07-01")
-        val manual = dateRepairPreviewStamp(current, original.instant, manualDay, true, zone)
-        assertEquals(manualDay, manual.day)
-        assertNull(manual.instantMs)
-        assertEquals(current, dateRepairPreviewStamp(current, original.instant, manualDay, false, zone).instantMs)
-        assertEquals(original.instant?.toEpochMilli(),
-            dateRepairPreviewStamp(current, original.instant, null, true, zone).instantMs)
-        assertNull(dateRepairPreviewStamp(null, null, null, false, zone).day)
-        assertEquals(DateRepairPreviewStamp(manualDay, null), dateRepairPreviewStamp(null, null, manualDay, true, zone))
-        // A reliable proposal remains usable in Before/After while the
-        // release capability is disabled; it is not permission to repair.
+        // A filename/day-only observation never becomes a repair instant.
+        assertNull(earlierName.instant)
+        assertNull(indexRefreshTarget(assessCaptureDay(current, listOf(earlierName), zone), false))
+        // Preserve the disabled legacy scanner-only flag; actual supported
+        // repair uses the consent-bound coordinator.
         assertFalse(DATE_INDEX_REFRESH_ENABLED)
         assertEquals(original.instant?.toEpochMilli(), indexRefreshTarget(proposed, false))
         assertNull(indexRefreshTarget(proposed, true))

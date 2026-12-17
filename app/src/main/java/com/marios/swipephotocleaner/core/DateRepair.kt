@@ -60,10 +60,6 @@ internal data class DateRepairAssessment(
     val category: DateRepairCategory, val reason: DateRepairReason,
     val original: CaptureEvidence? = null
 ) {
-    /** Uncertain rows remain eligible for explicit day-only simulation. */
-    val allowsManualPreview: Boolean get() =
-        category == DateRepairCategory.NEEDS_REVIEW || category == DateRepairCategory.UNVERIFIED
-
     /** A proposal is not permission or capability to write any provider column. */
     val suggestedInstant: Instant? get() =
         original?.instant.takeIf { category == DateRepairCategory.SUGGESTED }
@@ -164,18 +160,6 @@ internal fun indexedDayChangedAfterMove(beforeCaptureMs: Long?, beforeModifiedMs
     if (after == null) return true
     return Instant.ofEpochMilli(before).atZone(zone).toLocalDate() !=
         Instant.ofEpochMilli(after).atZone(zone).toLocalDate()
-}
-
-/** A day-only manual draft deliberately has no instant. In a chronological
- * day group put unknown-time drafts after known times, then use stable IDs. */
-internal data class DateRepairPreviewStamp(val day: LocalDate?, val instantMs: Long?)
-
-internal fun dateRepairPreviewStamp(effectiveMs: Long?, suggested: Instant?, manualDay: LocalDate?,
-    selectedAfter: Boolean, zone: ZoneId): DateRepairPreviewStamp {
-    if (selectedAfter && manualDay != null) return DateRepairPreviewStamp(manualDay, null)
-    val instant = if (selectedAfter && suggested != null) suggested else
-        effectiveMs?.takeIf { it > 0L }?.let(Instant::ofEpochMilli)
-    return DateRepairPreviewStamp(instant?.atZone(zone)?.toLocalDate(), instant?.toEpochMilli())
 }
 
 /** Display indexed facts without promoting import or modification to original capture.
