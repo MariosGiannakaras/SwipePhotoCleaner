@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## Next combined cycle — exact set photo handoff (2026-12-17)
+
+Exact by-file cards offer photo-only A/B and explicit Sort group on the current full verified exact set; no videos routed into photo renderer. Pending rescan request is transient and grant-scoped; no process-restored scan request. Source only, NOT_RUN. Legacy Swipe scan and native fixture migration remain open.
+
 ## Next combined cycle — durable operation history source (2026-12-17)
 
 Additive schema 20, exact per-attempt rows and final receipt mapping; recovery journal linked by attempt and position, not used as batch proof. Old journal rows retain their own stage only. Missing final receipt remains unknown after execution; no fabricated completion. Settings combines Move/Trash and repair history with expandable details. Migration/DAO definitions extended, NOT_RUN; published v0.1.23 schema 19 upgrade remains mandatory. No CI or release.

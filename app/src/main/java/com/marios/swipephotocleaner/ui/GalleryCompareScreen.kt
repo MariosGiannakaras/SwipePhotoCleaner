@@ -72,8 +72,10 @@ internal fun GalleryCompareScreen(
     var allExcept by rememberSaveable { mutableStateOf(false) }
     var showDates by remember { mutableStateOf(false) }
     var showAlbums by remember { mutableStateOf(false) }
-    var refreshAfter by rememberSaveable { mutableStateOf<Int?>(null) }
-    var refreshMode by rememberSaveable { mutableStateOf(ScanCacheMode.REUSE) }
+    // A pending rescan is a live UI request, not persisted authorization.
+    // Permission change or screen removal cancels the queued restart.
+    var refreshAfter by remember(photoAccess, videoAccess, originalAccess) { mutableStateOf<Int?>(null) }
+    var refreshMode by remember(photoAccess, videoAccess, originalAccess) { mutableStateOf(ScanCacheMode.REUSE) }
     val dateScope = remember(range, periodStart, periodEnd) {
         SortScope(range = range, periodStart = periodStart, periodEnd = periodEnd)
     }
@@ -175,13 +177,13 @@ internal fun GalleryCompareScreen(
     }
     // Passive catalog updates retire stale results; never auto-start a new analysis.
     // A rescan alone waits for the newly published catalog revision.
-    LaunchedEffect(galleryReady, galleryRevision, key, foreground, refreshAfter) {
+    LaunchedEffect(galleryReady, galleryRevision, key, foreground, repairBusy, refreshAfter) {
         if (!galleryReady) return@LaunchedEffect
         if (scan.input != null && scan.input != key) {
             scan.reset(); session.closeComparison(); session.closePreview()
         }
         val waiting = refreshAfter
-        if (waiting != null && galleryRevision != waiting && foreground) {
+        if (waiting != null && galleryRevision != waiting && foreground && !repairBusy) {
             refreshAfter = null
             start(refreshMode)
         }

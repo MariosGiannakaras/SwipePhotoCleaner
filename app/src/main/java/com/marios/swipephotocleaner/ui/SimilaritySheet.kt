@@ -39,6 +39,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import com.marios.swipephotocleaner.core.SimilarityKind
+import com.marios.swipephotocleaner.core.MediaKind
 import com.marios.swipephotocleaner.data.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -378,6 +379,7 @@ internal fun SimilaritySheet(
     fun availableFor(group: SimilarityGroup) = when (group.kind) {
         SimilarityKind.BURST -> availableBursts
         SimilarityKind.DUPLICATE_FOLDERS -> availableDuplicates
+        SimilarityKind.EXACT -> if (unified) availableDuplicates else available
         else -> available
     }
     LaunchedEffect(duplicateKey, duplicateAttempt, interaction.scopeRevision, foreground, kind == SimilarityKind.DUPLICATE_FOLDERS) {
@@ -448,6 +450,8 @@ internal fun SimilaritySheet(
         SimilarityKind.BURST -> group in bursts
         SimilarityKind.DUPLICATE_FOLDERS -> duplicateResult != null &&
             group.photos.all { it in verifiedDuplicateMembers }
+        SimilarityKind.EXACT -> if (unified) group in combinedResult?.exact?.groups.orEmpty()
+            else group in result?.groups.orEmpty() && group.kind in categories
         else -> group in result?.groups.orEmpty() && group.kind in categories
     }
     ungroupTarget?.let { group ->
@@ -745,6 +749,33 @@ internal fun SimilaritySheet(
                             DuplicateFileResult(set, onPreview = { photo ->
                                 if (photo in availableDuplicates && isCurrent(photo)) preview = coverGroup to photo
                             }, canManage = actions?.applyExactDuplicates != null, onManage = { selectedDuplicateSet = set }, actions = actions)
+                            // Exact sets have the same photo inspection and sorting entry
+                            // as the former exact-photo tab. Videos remain in file/folder
+                            // decisions; never feed them to a photo-only A/B renderer.
+                            val exactGroup = combinedResult?.exact?.groups?.singleOrNull {
+                                it.kind == SimilarityKind.EXACT && it.photos.size == set.copies.size &&
+                                    it.photos.toSet() == set.copies.toSet()
+                            }
+                            if (exactGroup != null && exactGroup.photos.all { it.kind == MediaKind.PHOTO }) {
+                                val eligibleCount = exactGroup.photos.count { it in sortEligible }
+                                if (onGroup != null) Text(
+                                    "$eligibleCount eligible to sort" + if (eligibleCount < 2) " · at least 2 required" else "",
+                                    style = MaterialTheme.typography.bodySmall)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = {
+                                        if (verifiedGroup(exactGroup) && exactGroup.photos.all(isCurrent)) comparing = exactGroup
+                                    }, modifier = Modifier.weight(1f).testTag("similarityCompare:${exactGroup.id}")) {
+                                        Text("Compare A/B")
+                                    }
+                                    if (onGroup != null) FilledTonalButton(
+                                        enabled = eligibleCount >= 2,
+                                        onClick = {
+                                            if (verifiedGroup(exactGroup) && exactGroup.photos.all(isCurrent)) onGroup(exactGroup)
+                                        }, modifier = Modifier.weight(1f).testTag("similaritySort:${exactGroup.id}")) {
+                                        Text("Sort group")
+                                    }
+                                }
+                            }
                         }
                     }
                 }

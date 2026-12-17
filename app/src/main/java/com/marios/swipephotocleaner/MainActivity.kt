@@ -1010,7 +1010,7 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 sortGroup?.let { group ->
                                     val current = compareSession.combined.result
                                     val valid = current != null && group in
-                                        (current.visual.groups + current.similar.groups + current.burst.groups)
+                                        (current.exact.groups + current.visual.groups + current.similar.groups + current.burst.groups)
                                     if (valid && !reviewBusy && galleryCurrent && group.photos.all { vm.isGalleryPhotoCurrent(it, permissionRefresh) }) {
                                         AlertDialog(onDismissRequest = { sortGroup = null },
                                             title = { Text("Sort group") },
