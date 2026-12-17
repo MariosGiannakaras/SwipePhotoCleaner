@@ -262,7 +262,7 @@ class MediaOperations(
             if (prior != null) prior.beforeModifiedMs else entry.modifiedMs,
             current.captureMs, current.modifiedMs, prior?.zoneId ?: zone.id, System.currentTimeMillis())
         dao.completeVerifiedMove(entry.photoUri, photo.takeIf { it.hasDecisionIdentity() }?.decisionIdentity(),
-            evidence, receipt)
+            evidence, receipt?.copy(updatedAt = System.currentTimeMillis()))
         return discrepancy
     }
 

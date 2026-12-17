@@ -493,6 +493,22 @@ class SimilarityDeviceTest {
                 node("Burst · 3 photos")
                 requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 30_000)).click()
                 requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 30_000))
+                // Model the loss of the in-memory group owner independently
+                // of the saved route requirement. No wider deck or implicit
+                // classification may replace that group.
+                tap("similaritySort:${burst.id}", "Sort frames")
+                requireNotNull(device.wait(Until.findObject(By.res("compareSortMode:${first.id}").enabled(true)), 30_000)).click()
+                requireNotNull(device.wait(Until.findObject(By.textStartsWith("Burst shots · 3 remaining")), 30_000))
+                scenario.onActivity { activity ->
+                    ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                        .sortSimilarityRoute.retire("pair:${first.id}")
+                }
+                requireNotNull(device.wait(Until.findObject(By.res("sortGroupUnavailable")), 30_000))
+                assertFalse(device.hasObject(By.res("sortPhotoStage")))
+                assertFalse(device.hasObject(By.res("sortBurstOpen")))
+                assertEquals(before, dao.allPending().toSet())
+                tap("sortGroupUnavailableBack", "Return")
+                requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 30_000))
                 tap("similarityCategory:DUPLICATE_FOLDERS", "Exact duplicates (2)")
                 duplicateInventory("2 groups · 4 copies · 2 extra")
                 scenario.onActivity { activity ->

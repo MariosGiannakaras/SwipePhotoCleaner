@@ -72,3 +72,9 @@ internal fun sortActionLabel(baseMode: String, progressKeys: Set<String>): Strin
 internal fun maxEligibleGroupMembers(group: Collection<GalleryPhoto>,
     modes: Collection<Set<GalleryPhoto>>): Int =
     modes.maxOfOrNull { allowed -> group.count { it in allowed } } ?: 0
+
+
+/** A saved group requirement never restores membership or authorizes a
+ * decision. It only refuses to widen the deck when that exact owner is lost. */
+internal fun sortGroupContextLost(expectedId: String?, actualId: String?): Boolean =
+    expectedId != null && expectedId != actualId

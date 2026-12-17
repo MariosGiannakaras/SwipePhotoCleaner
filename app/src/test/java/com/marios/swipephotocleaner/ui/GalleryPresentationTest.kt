@@ -75,6 +75,11 @@ class GalleryPresentationTest {
         assertEquals(2, maxEligibleGroupMembers(group, listOf(setOf(group[0], group[1]), setOf(group[2]))))
         assertEquals(0, maxEligibleGroupMembers(group, emptyList()))
         assertEquals(0, maxEligibleGroupMembers(group, listOf(setOf(group[0].copy(name = "edited.jpg")))))
+        assertFalse(sortGroupContextLost(null, null))
+        assertFalse(sortGroupContextLost(null, "group"))
+        assertFalse(sortGroupContextLost("group", "group"))
+        assertTrue(sortGroupContextLost("group", null))
+        assertTrue(sortGroupContextLost("group", "different"))
     }
 
     @Test fun sharedAliasUsesWholeDirectoryAndNotPairOrLeafIdentity() {

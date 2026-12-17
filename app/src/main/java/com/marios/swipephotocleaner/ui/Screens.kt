@@ -1119,7 +1119,9 @@ internal fun SortDeckScreen(
     undoEvents: List<DecisionEvent> = emptyList(),
     processedEvents: List<DecisionEvent> = emptyList(),
     preserveTerminalKey: String? = null,
-    onPreserveTerminal: (String) -> Unit = {}
+    onPreserveTerminal: (String) -> Unit = {},
+    expectedGroupId: String? = null,
+    onGroupChanged: (String?) -> Unit = {}
 ) {
     val baseMode = if (pair == null) "keep-trash" else "pair:" + pair.id
     var storedScope by remember(baseMode) { mutableStateOf(viewModel.sortScope(baseMode)) }
@@ -1146,6 +1148,19 @@ internal fun SortDeckScreen(
         similarityRoute.stateFor(baseMode, scope.cursorKey(baseMode), pair)
     }
     var activeGroup by groupState::activeGroup
+    if (scopeReady && !scopeSaving && sortGroupContextLost(expectedGroupId, activeGroup?.id)) {
+        // Activity state can survive process death while the exact group
+        // does not. Never render an actionable wider deck in that case.
+        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp)
+            .semantics { testTagsAsResourceId = true }.testTag("sortGroupUnavailable"),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Sorting group unavailable", style = MaterialTheme.typography.titleMedium)
+            Text("The previous group could not be restored. No other photos have been included. Return and choose the group again.")
+            TextButton(onClick = onClose, modifier = Modifier.testTag("sortGroupUnavailableBack")) { Text("Return") }
+        }
+        return
+    }
     val modeKey = remember(baseMode, scope, activeGroup?.id) {
         scope.cursorKey(baseMode) + (activeGroup?.let { ":similar:" + it.id } ?: "")
     }
@@ -1334,7 +1349,11 @@ internal fun SortDeckScreen(
         if (scopeReady && normalized != scope && !isCommitting) {
             localCommitting = true
             viewModel.saveSortScope(baseMode, normalized) { saved ->
-                if (saved) storedScope = normalized
+                if (saved) {
+                    // Changing scope explicitly retires the previous group.
+                    onGroupChanged(null)
+                    storedScope = normalized
+                }
                 localCommitting = false
             }
         }
@@ -1671,7 +1690,7 @@ internal fun SortDeckScreen(
             if (activeGroup != null) FilledTonalButton(
                 enabled = !isCommitting && groupExitAvailable,
                 colors = if (holdChrome && groupExitAvailable) stableTonal else defaultTonal,
-                onClick = { activeGroup = null; groupState.closeComparison() },
+                onClick = { activeGroup = null; groupState.closeComparison(); onGroupChanged(null) },
                 modifier = Modifier.testTag("sortClearGroup"),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
             ) {
@@ -1734,7 +1753,9 @@ internal fun SortDeckScreen(
                     Text("Swipe sorts all $shownBurstSize", style = MaterialTheme.typography.labelSmall)
                 }
                 TextButton(enabled = !isCommitting && retiringPhoto == null, onClick = {
-                    activeGroup = SimilarityGroup(SimilarityKind.BURST, currentBurst)
+                    val group = SimilarityGroup(SimilarityKind.BURST, currentBurst)
+                    activeGroup = group
+                    onGroupChanged(group.id)
                 }, modifier = Modifier.testTag("sortBurstOpen")) { Text("Review individually") }
             }
         }

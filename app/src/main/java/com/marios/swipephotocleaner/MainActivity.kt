@@ -586,6 +586,9 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
     // completion from a previous visit must not affect a newer Home entry.
     var sortVisitId by rememberSaveable { mutableLongStateOf(0L) }
     var sortReturnRoute by rememberSaveable { mutableStateOf("home") }
+    // A group itself is intentionally in-memory, not a replayable saved
+    // selection. Retain only its required identity to fail closed if lost.
+    var expectedSortGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     var preserveSortTerminalKey by rememberSaveable { mutableStateOf<String?>(null) }
     // A native result belongs to this Activity and this route visit only.
     val repairRegistry = LocalActivityResultRegistryOwner.current?.activityResultRegistry
@@ -872,10 +875,16 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 pairs, pending, photos,
                                 onCreate = { enterEditor(-1L) },
                                 onEdit = ::enterEditor,
-                                onSort = {
-                                    pairId = it ?: -1
+                                onSort = { id ->
+                                    pairId = id ?: -1
                                     sortVisitId++
                                     sortReturnRoute = "home"
+                                    val selectedPair = id?.let { selected -> pairs.firstOrNull { it.id == selected } }
+                                    val base = if (id == null) "keep-trash" else "pair:$id"
+                                    expectedSortGroupId = if (id == null || selectedPair != null)
+                                        vm.sortScope(base)?.let { scope ->
+                                            sortSimilarityRoute.stateFor(base, scope.cursorKey(base), selectedPair).activeGroup?.id
+                                        } else null
                                     preserveSortTerminalKey = null
                                     // Home's debounce may be detached before new media is
                                     // published. Refresh on entry through the existing fence.
@@ -1046,7 +1055,9 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                                                 compareSession.combined.result === current && base !in vm.scopeSavingModes.value) {
                                                                 val state = sortSimilarityRoute.stateFor(base, scope.cursorKey(base), mode)
                                                                 state.closeComparison()
-                                                                state.activeGroup = group.copy(photos = chosen)
+                                                                val selectedGroup = group.copy(photos = chosen)
+                                                                state.activeGroup = selectedGroup
+                                                                expectedSortGroupId = selectedGroup.id
                                                                 pairId = mode?.id ?: -1L
                                                                 sortVisitId++
                                                                 sortReturnRoute = "compare"
@@ -1184,6 +1195,10 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                     onReviewDestination = ::openReview,
                                     aliases = aliases,
                                     similarityRoute = sortSimilarityRoute,
+                                    expectedGroupId = expectedSortGroupId,
+                                    onGroupChanged = { id ->
+                                        if (sortVisitId == mountedSortVisit) expectedSortGroupId = id
+                                    },
                                     preserveTerminalKey = preserveSortTerminalKey,
                                     onPreserveTerminal = { key ->
                                         if (sortVisitId == mountedSortVisit) preserveSortTerminalKey = key
