@@ -134,6 +134,7 @@ internal class RetainedScan<R, P> {
 internal class SimilaritySession(val scope: CoroutineScope? = null) {
     val combined = RetainedScan<ComparisonAnalysisResult, ComparisonProgress>()
     var combinedCacheMode = ScanCacheMode.REUSE
+    var hasAttempted by mutableStateOf(false)
     fun invalidateAccess(photo: MediaAccess, video: MediaAccess, original: Boolean) {
         val previous = combined.input
         combined.invalidateAccess(photo, video, original)
@@ -170,6 +171,7 @@ internal class SimilaritySession(val scope: CoroutineScope? = null) {
         // effect generation too rather than leave an idle progress surface.
         scopeRevision++
         combinedCacheMode = ScanCacheMode.REUSE
+        hasAttempted = false
         combined.reset(); index = 0; offset = 0
         closeComparison(); closePreview()
     }
@@ -238,7 +240,7 @@ internal fun SimilaritySheet(
     isCurrent: (GalleryPhoto) -> Boolean,
     actions: ComparisonActions? = null,
     onGroup: ((SimilarityGroup) -> Unit)? = null,
-    sortEligible: Set<GalleryPhoto> = emptySet(),
+    sortEligibleByMode: Map<String, Set<GalleryPhoto>> = emptyMap(),
     burstUngroup: BurstUngroupActions? = null
 ) {
     val context = LocalContext.current
@@ -426,6 +428,9 @@ internal fun SimilaritySheet(
                     TextButton(onClick = onOriginalAccess) { Text("Allow original access for rename verification") }
             } else if (kind != SimilarityKind.DUPLICATE_FOLDERS) {
                 Text("Related photos only. Compare before choosing.", style = MaterialTheme.typography.bodySmall)
+                if (kind == SimilarityKind.SIMILAR && current?.similarSearchApproximate == true)
+                    Text("Larger scopes use indexed candidate retrieval; some similar shots may be missed.",
+                        style = MaterialTheme.typography.bodySmall)
                 if (current?.cacheUnavailable == true)
                     Text("Scan cache unavailable; next scan may take longer.", style = MaterialTheme.typography.bodySmall)
             }
@@ -498,7 +503,7 @@ internal fun SimilaritySheet(
                                     it.photos.toSet() == set.copies.toSet()
                             }
                             if (exactGroup != null && exactGroup.photos.all { it.kind == MediaKind.PHOTO }) {
-                                val eligibleCount = exactGroup.photos.count { it in sortEligible }
+                                val eligibleCount = maxEligibleGroupMembers(exactGroup.photos, sortEligibleByMode.values)
                                 if (onGroup != null) Text(
                                     "$eligibleCount eligible to sort" + if (eligibleCount < 2) " · at least 2 required" else "",
                                     style = MaterialTheme.typography.bodySmall)
@@ -567,8 +572,8 @@ internal fun SimilaritySheet(
                     items(groups, key = { it.id }) { group ->
                         // Keep scanned members available for inspection, while
                         // the Sort action follows the exact live deck membership.
-                        val eligibleCount = remember(group, sortEligible) {
-                            group.photos.count { it in sortEligible }
+                        val eligibleCount = remember(group, sortEligibleByMode) {
+                            maxEligibleGroupMembers(group.photos, sortEligibleByMode.values)
                         }
                         Column(Modifier.fillMaxWidth().testTag("similarityGroup:${group.id}")) {
                             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -636,7 +641,9 @@ internal fun SimilaritySheet(
                                         }
                                     if (onGroup != null) FilledTonalButton(
                                         enabled = eligibleCount >= 2,
-                                        onClick = { onGroup(group) },
+                                        onClick = {
+                                            if (verifiedGroup(group) && group.photos.all(isCurrent)) onGroup(group)
+                                        },
                                         modifier = Modifier.weight(1f).testTag("similaritySort:${group.id}"),
                                         contentPadding = if (group.kind == SimilarityKind.BURST)
                                             PaddingValues(horizontal = 8.dp, vertical = 8.dp)

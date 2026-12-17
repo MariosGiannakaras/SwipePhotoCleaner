@@ -61,7 +61,7 @@ internal fun GalleryCompareScreen(
     previewBurst: (suspend (List<GalleryPhoto>) -> RepairBurstBatchReview?)? = null,
     applyBurst: ((RepairBurstBatchReview, ComparisonAnalysisResult, Long) -> Unit)? = null,
     onSortGroup: ((SimilarityGroup) -> Unit)? = null,
-    sortEligible: Set<GalleryPhoto> = emptySet()
+    sortEligibleByMode: Map<String, Set<GalleryPhoto>> = emptyMap()
 ) {
     var range by rememberSaveable { mutableStateOf(SortRange.ALL) }
     var periodStart by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -147,10 +147,12 @@ internal fun GalleryCompareScreen(
         session.invalidateScope()
     }
     fun start(mode: ScanCacheMode) {
-        if (!galleryReady || !foreground || repairBusy || scoped.size < 2) return
+        if (!galleryReady || !foreground || repairBusy || scoped.size < 2 ||
+            (scan.input == key && !scan.cancelled && !scan.failed)) return
         val frozen = try { ComparisonSnapshot(scoped, photoAccess, videoAccess, originalAccess) }
             catch (_: IllegalArgumentException) { return }
         session.combinedCacheMode = mode
+        session.hasAttempted = true
         scan.reset()
         session.closeComparison(); session.closePreview()
         onRequestOperationNotifications()
@@ -169,7 +171,7 @@ internal fun GalleryCompareScreen(
         }
     }
     fun rescan(mode: ScanCacheMode) {
-        if (repairBusy) return
+        if (repairBusy || refreshAfter != null) return
         refreshMode = mode
         refreshAfter = galleryRevision
         scan.reset()
@@ -225,15 +227,18 @@ internal fun GalleryCompareScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (repairBusy) {
                 Text("Burst rename in progress. Wait for the verified result.", style = MaterialTheme.typography.bodyMedium)
+            } else if (refreshAfter != null) {
+                Text(if (galleryFailed) "Gallery refresh failed. No new scan started." else "Refreshing gallery before analysis…",
+                    modifier = Modifier.testTag("comparisonRefreshWaiting"))
+                if (galleryFailed) TextButton(onClick = { refreshAfter = galleryRevision; onRetry() }) { Text("Retry gallery") }
+                else LinearProgressIndicator(Modifier.fillMaxWidth())
+                CompactScanAction("Cancel scan", Icons.Default.Close, onClick = { refreshAfter = null },
+                    modifier = Modifier.testTag("comparisonCancelRefresh"))
             } else if (!galleryReady) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     if (galleryFailed) TextButton(onClick = onRetry) { Text("Retry gallery") }
                     else CircularProgressIndicator()
                 }
-            } else if (refreshAfter != null) {
-                Text("Refreshing gallery before analysis…", modifier = Modifier.testTag("comparisonRefreshWaiting"))
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                CompactScanAction("Cancel scan", Icons.Default.Close, onClick = { refreshAfter = null })
             } else if (scan.input == key && scan.cancelled) {
                 Text("Scan cancelled. No files or decisions changed.", modifier = Modifier.testTag("similarityScanCancelled"))
                 CompactScanAction("Start again", Icons.Default.Refresh, onClick = { start(session.combinedCacheMode) },
@@ -255,7 +260,7 @@ internal fun GalleryCompareScreen(
                 Text("Only the chosen accessible files are checked. No files are changed.", style = MaterialTheme.typography.bodySmall)
             } else if (current != null) {
                 SimilaritySheet(current, session, ::rescan, onOriginalAccess, isCurrent,
-                    actions = actions, burstUngroup = burstActions, onGroup = onSortGroup, sortEligible = sortEligible)
+                    actions = actions, burstUngroup = burstActions, onGroup = onSortGroup, sortEligibleByMode = sortEligibleByMode)
             } else {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
@@ -266,7 +271,8 @@ internal fun GalleryCompareScreen(
                             style = MaterialTheme.typography.bodySmall)
                         Button(enabled = foreground && scoped.size >= 2, onClick = { start(ScanCacheMode.REUSE) },
                             modifier = Modifier.testTag("galleryCompareStart")) { Text("Scan for matches") }
-                        if (foreground && scoped.size >= 2) ScanOptionsMenu("comparisonRescan", onSelect = ::rescan)
+                        if (session.hasAttempted && foreground && scoped.size >= 2)
+                            ScanOptionsMenu("comparisonRescan", onSelect = ::rescan)
                         if (!originalAccess && photoAccess != MediaAccess.DENIED) {
                             Text("Original access may be required to check all copies. No location is collected.",
                                 style = MaterialTheme.typography.bodySmall)

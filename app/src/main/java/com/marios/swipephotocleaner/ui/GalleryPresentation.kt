@@ -65,3 +65,10 @@ internal fun sortActionLabel(baseMode: String, progressKeys: Set<String>): Strin
     if (progressKeys.any { it == baseMode ||
             (it.startsWith("$baseMode:scope:") && ":similar:" !in it) })
         "Continue sorting" else "Start sorting"
+
+
+/** A valid handoff must contain at least two members in ONE sorting mode.
+ * Unioning eligibility across modes can advertise an impossible action. */
+internal fun maxEligibleGroupMembers(group: Collection<GalleryPhoto>,
+    modes: Collection<Set<GalleryPhoto>>): Int =
+    modes.maxOfOrNull { allowed -> group.count { it in allowed } } ?: 0

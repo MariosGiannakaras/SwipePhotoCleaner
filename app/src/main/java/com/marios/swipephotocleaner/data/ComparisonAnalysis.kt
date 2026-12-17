@@ -109,6 +109,7 @@ internal suspend fun runComparisonStages(
         val scanned = exactScan()
         // Validate the canonical membership contract before using any atom.
         comparisonPhotoAtoms(snapshot, scanned)
+        require(scanned.unverified.all { it in snapshot.media }) { "Unknown unverified media" }
         scanned
     }
     val image = if (snapshot.photos.size < 2) null else stage {
@@ -149,8 +150,9 @@ internal suspend fun runComparisonStages(
             if (incomplete || missing > 0 || valid.size != groups.size) ComparisonCompletion.PARTIAL
             else ComparisonCompletion.COMPLETE, valid, missing)
     }
+    val invalidExact = stale + exact?.unverified.orEmpty()
     val exactEvidence = evidence(exact?.groups, exact?.skipped ?: 0, snapshot.media.size >= 2,
-        allAllowed, stale)
+        allAllowed, invalidExact)
     // An exact atom can be used as evidence in the photo stages. If any
     // member of that atom has changed, withhold every dependent group.
     // Unverified video-only rows do not make a photo comparison incomplete.
@@ -164,7 +166,7 @@ internal suspend fun runComparisonStages(
         image?.visualSkipped ?: 0, snapshot.photos.size >= 2, photoAllowed, invalidImageMembers,
         incomplete = photoExactIncomplete)
     val similarEvidence = evidence(image?.groups?.filter { it.kind == SimilarityKind.SIMILAR }
-        ?.takeUnless { image.similarStageFailed },
+        ?.takeUnless { image?.similarStageFailed == true },
         image?.similarSkipped ?: 0, snapshot.photos.size >= 2, photoAllowed, invalidImageMembers,
         incomplete = photoExactIncomplete || image?.aiUnavailable == true)
     return ComparisonAnalysisResult(snapshot, exactEvidence, visualEvidence, similarEvidence,

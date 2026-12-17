@@ -925,13 +925,24 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                 val queued = pending.mapTo(HashSet()) { it.photoUri }
                                 val keptUris = kept.mapTo(HashSet()) { it.photoUri }
                                 val sortModes = listOf<FolderPair?>(null) + pairs
-                                fun groupEligible(photo: com.marios.swipephotocleaner.data.GalleryPhoto, mode: FolderPair?): Boolean {
-                                    val base = mode?.let { "pair:${it.id}" } ?: "keep-trash"
-                                    val scope = vm.sortScope(base) ?: return false
+                                val scopeRevision by vm.scopeRevision.collectAsState()
+                                val savingModes by vm.scopeSavingModes.collectAsState()
+                                val combined = compareSession.combined.result
+                                var sortClock by remember(combined) { mutableStateOf(java.time.Instant.now()) }
+                                LaunchedEffect(combined) {
+                                    while (combined != null) {
+                                        sortClock = java.time.Instant.now()
+                                        delay(60_000)
+                                    }
+                                }
+                                fun baseFor(mode: FolderPair?) = mode?.let { "pair:${it.id}" } ?: "keep-trash"
+                                fun groupEligible(photo: com.marios.swipephotocleaner.data.GalleryPhoto, mode: FolderPair?,
+                                    scope: com.marios.swipephotocleaner.core.SortScope, now: java.time.Instant): Boolean {
+                                    val base = baseFor(mode)
                                     val uri = photo.uri.toString()
                                     return photo.kind == MediaKind.PHOTO && vm.isGalleryPhotoCurrent(photo, permissionRefresh) &&
                                         scope.mediaType.includes(photo.kind) && scope.containsFolder(photo.volume, photo.path) &&
-                                        scope.matchesTime(photo.captureMs, photo.modifiedMs, java.time.Instant.now(), java.time.ZoneId.systemDefault(), photo.addedMs) &&
+                                        scope.matchesTime(photo.captureMs, photo.modifiedMs, now, java.time.ZoneId.systemDefault(), photo.addedMs) &&
                                         (if (mode == null) !com.marios.swipephotocleaner.core.FolderRules.isExcluded(photo.path, rules)
                                          else com.marios.swipephotocleaner.core.FolderRules.isVisibleSource(photo.path, mode.leftPath, mode.rightPath,
                                              mode.showLeftSource, mode.showRightSource, rules)) &&
@@ -939,12 +950,16 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                         processed[uri].orEmpty().none { it.matches(photo) && it.state == "processed" && it.modeKey?.let(::baseSortMode) == base }
                                 }
                                 var sortGroup by remember { mutableStateOf<com.marios.swipephotocleaner.data.SimilarityGroup?>(null) }
-                                val scopeRevision by vm.scopeRevision.collectAsState()
-                                val combined = compareSession.combined.result
-                                val eligibleToSort = remember(combined, photos, pending, localReviewState, decisionState, pairs, rules, scopeRevision) {
+                                val eligibleToSort = remember(combined, photos, pending, localReviewState, decisionState, pairs, rules,
+                                    scopeRevision, savingModes, sortClock, reviewBusy, permissionRefresh) {
                                     val members = combined?.let { it.visual.groups + it.similar.groups + it.burst.groups + it.exact.groups }.orEmpty()
                                         .flatMap { it.photos }.toSet()
-                                    members.filterTo(HashSet()) { photo -> sortModes.any { groupEligible(photo, it) } }
+                                    if (reviewBusy) emptyMap() else sortModes.mapNotNull { mode ->
+                                        val base = baseFor(mode)
+                                        val scope = vm.sortScope(base)
+                                        if (scope == null || base in savingModes) null
+                                        else base to members.filterTo(HashSet()) { photo -> groupEligible(photo, mode, scope, sortClock) }.toSet()
+                                    }.toMap()
                                 }
                                 GalleryCompareScreen(
                                     aliases = aliases,
@@ -987,8 +1002,8 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                             }
                                         }
                                     } else null,
-                                    sortEligible = eligibleToSort,
-                                    onSortGroup = { group -> sortGroup = group },
+                                    sortEligibleByMode = eligibleToSort,
+                                    onSortGroup = { group -> if (!reviewBusy && maxEligibleGroupMembers(group.photos, eligibleToSort.values) >= 2) sortGroup = group },
                                     accessNotice = if (access != MediaAccess.FULL || videoAccess != MediaAccess.FULL)
                                         "Only accessible photos and videos are checked." else null,
                                     actions = ComparisonActions(
@@ -1014,15 +1029,21 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                                         AlertDialog(onDismissRequest = { sortGroup = null },
                                             title = { Text("Sort group") },
                                             text = {
-                                                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                                                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())
+                                                    .semantics { testTagsAsResourceId = true }) {
                                                     Text("Choose a sorting mode. Only eligible frames in its existing source and date filters will be included. No decisions are made.")
                                                     sortModes.forEach { mode ->
-                                                        val eligible = group.photos.filter { groupEligible(it, mode) }
+                                                        val base = baseFor(mode)
+                                                        val eligible = group.photos.filter { it in eligibleToSort[base].orEmpty() }
                                                         TextButton(enabled = eligible.size >= 2, onClick = {
-                                                            val base = mode?.let { "pair:${it.id}" } ?: "keep-trash"
                                                             val scope = vm.sortScope(base)
-                                                            val chosen = group.photos.filter { groupEligible(it, mode) }
+                                                            val now = java.time.Instant.now()
+                                                            val chosen = if (scope == null) emptyList() else group.photos.filter {
+                                                                groupEligible(it, mode, scope, now)
+                                                            }
                                                             if (scope != null && chosen == eligible && chosen.size >= 2 &&
+                                                                !reviewBusy && route == "compare" && vm.scopeRevision.value == scopeRevision &&
+                                                                (mode == null || vm.pairs.value.orEmpty().any { it == mode }) &&
                                                                 compareSession.combined.result === current && base !in vm.scopeSavingModes.value) {
                                                                 val state = sortSimilarityRoute.stateFor(base, scope.cursorKey(base), mode)
                                                                 state.closeComparison()

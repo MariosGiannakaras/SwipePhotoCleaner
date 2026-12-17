@@ -47,7 +47,8 @@ data class SimilarityResult(
     val visualSkipped: Int = skipped,
     val similarSkipped: Int = skipped,
     val similarStageFailed: Boolean = false,
-    val work: SimilarityWork = SimilarityWork()
+    val work: SimilarityWork = SimilarityWork(),
+    val similarSearchApproximate: Boolean = false
 )
 
 data class SimilarityWork(val originalReads: Int = 0, val fingerprintDecodes: Int = 0,
@@ -279,6 +280,7 @@ class SimilarityScanner(private val context: Context) {
         var embedder: ImageEmbedder? = null
         var aiUnavailable = false
         var similarStageFailed = false
+        var similarSearchApproximate = false
         suspend fun vector(item: Item): ByteArray? {
             item.cached.vector?.takeIf { it.size == 1024 }?.let { return it }
             if (aiUnavailable) return null
@@ -333,6 +335,7 @@ class SimilarityScanner(private val context: Context) {
             // Bounded independent pixel confirmation. Never infer a
             // duplicate or relax the generic semantic-only threshold.
             val smallScope = embedded.size <= 64
+            similarSearchApproximate = !smallScope
             var burstChecks = 0
             val clusters = EmbeddingGrouping.cluster(embedded,
                 vector = { it.representative.cached.vector!! },
@@ -393,6 +396,11 @@ class SimilarityScanner(private val context: Context) {
                 similarStageFailed = true
                 groups.removeAll { it.kind == SimilarityKind.SIMILAR }
             }
+            catch (e: OutOfMemoryError) {
+                if (sharedExactAtoms == null) throw e
+                similarStageFailed = true
+                groups.removeAll { it.kind == SimilarityKind.SIMILAR }
+            }
         }
         remaining.filter { it.members.size > 1 }.forEach { append(SimilarityKind.EXACT, listOf(it)) }
         // Never publish fingerprints from a changed database generation or
@@ -424,7 +432,8 @@ class SimilarityScanner(private val context: Context) {
         job.ensureActive()
         SimilarityResult(verified, skipped.size, aiUnavailable, cacheUnavailable,
             visualMissing.size, skipped.size, similarStageFailed,
-            SimilarityWork(originalReads, fingerprintDecodes, rasterReads, embeddingDecodes, inferenceCalls))
+            SimilarityWork(originalReads, fingerprintDecodes, rasterReads, embeddingDecodes, inferenceCalls),
+            similarSearchApproximate)
     }
 
     private fun decode(photo: GalleryPhoto, dimensions: (Int, Int) -> Unit = { _, _ -> }): Bitmap {

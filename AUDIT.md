@@ -10,6 +10,18 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## Next combined cycle — executed boundary diagnostic and Compare scope follow-up (2026-12-17)
+
+Exact source blobs at d233aa99 verified with git hash-object: EmbeddingIndex.kt eb90ea76f175dafd36ac50505c13f356b89d9138; PhotoSimilarity.kt dc4f490700d056d4b58da288600783dd50c07359; ComparisonBoundaryBenchmark.kt 4cb2e9c025c675488057b2133d962c3db5aca19b. Local Kotlin 1.9.0 / OpenJDK 21.0.12.1, manually transferred exact blobs due unavailable checkout/network. Actual command in /tmp/spc-boundary:
+```sh
+K=/root/.sdkman/candidates/kotlin/current/lib/kotlinx-coroutines-core-jvm.jar
+kotlinc EmbeddingIndex.kt PhotoSimilarity.kt ComparisonBoundaryBenchmark.kt -cp "$K" -include-runtime -d boundary.jar
+java -cp "boundary.jar:$K" com.marios.swipephotocleaner.core.ComparisonBoundaryBenchmarkKt
+```
+Exit 0. Production 63/64/65/256: TP=93/96/96/384, FP=FN=0, checks=815/886/99/422, elapsedMs=41/15/6/14 (single host run, not device latency); exhaustive checks=1953/2016/2080/32640, elapsedMs=23/7/7/59. Dense 620: TP=95790 FP=FN=0 checks=1237 elapsedMs=178; explicit 620-candidate test retrieved 512, limited=true. Synthetic vector/evidence diagnostic only; not full unit suite, actual model recall, native runtime or release acceptance. No threshold change.
+
+Source audit: a union of per-mode eligible photos could show Sort enabled when no single mode accepted two members. Count the largest eligible subset in one real mode; revalidate chooser scope revision, current pair, membership and busy state. A Clear group action cannot require a successful gallery or cursor read; it is local navigation only. Guard against duplicate explicit start and preserve cancel during a pending catalog refresh, no extra rescan menu before first attempt. Label approximate indexed similar retrieval for >64 embedded atoms, not a guarantee of full recall. Added native all-category retained identity checks and Burst/exact overlap benchmark; native NOT_RUN.
+
 ## Next combined cycle — labeled benchmark definitions (2026-12-17)
 
 Added deterministic labeled synthetic-vector exhaustive reference versus production EmbeddingGrouping at 63/64/65/256, dense 620 evidence witnesses and explicit candidate limit. Existing native provider test now compares independent legacy and combined pipelines using actual labeled byte/visual/similar/screenshot/foreign photo+video fixtures and exact/image work counters across cache modes. Actual native execution NOT_RUN; do not infer real model accuracy or runtime gain from definitions or host synthetic vectors. No CI or release.

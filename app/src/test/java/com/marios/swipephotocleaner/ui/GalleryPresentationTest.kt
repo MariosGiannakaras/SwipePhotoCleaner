@@ -57,6 +57,11 @@ class GalleryPresentationTest {
         assertEquals("Continue sorting", sortActionLabel("pair:1", setOf("pair:1:scope:filter")))
         assertEquals("Start sorting", sortActionLabel("pair:1", setOf("pair:1:scope:filter:similar:g")))
         assertEquals("Continue sorting", sortActionLabel("keep-trash", setOf("keep-trash")))
+        val group = listOf(photo(1), photo(2), photo(3))
+        assertEquals(1, maxEligibleGroupMembers(group, group.map { setOf(it) }))
+        assertEquals(2, maxEligibleGroupMembers(group, listOf(setOf(group[0], group[1]), setOf(group[2]))))
+        assertEquals(0, maxEligibleGroupMembers(group, emptyList()))
+        assertEquals(0, maxEligibleGroupMembers(group, listOf(setOf(group[0].copy(name = "edited.jpg")))))
     }
 
     @Test fun sharedAliasUsesWholeDirectoryAndNotPairOrLeafIdentity() {

@@ -1499,7 +1499,7 @@ internal fun SortDeckScreen(
     )
     val filterAvailable = !scopeSaving && cursorLoaded
     val sourceAvailable = filterAvailable && scopeGalleryReady
-    val groupExitAvailable = sourceAvailable && activeGroup != null
+    val groupExitAvailable = !scopeSaving && activeGroup != null
     fun undo(event: DecisionEvent) {
         localCommitting = true
         viewModel.undoLast(event, permissionRevision) { result ->

@@ -1469,7 +1469,7 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 // catalog. The selected frame is no longer a burst filename;
                 // the one remaining ordinal must not form a phantom group.
                 uiTap(device, "burstUngroupDone", "Done")
-                startUnifiedCompare(device)
+                startUnifiedCompare(device, requireExplicitStart = true)
                 uiTap(device, "similarityCategory:BURST", "Burst shots (0)")
                 requireNotNull(device.wait(Until.findObject(By.text(
                     "No recognized burst sequences found.")), 30_000))

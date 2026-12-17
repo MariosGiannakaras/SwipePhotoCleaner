@@ -13,24 +13,25 @@ internal fun openUnifiedCompareScope(device: UiDevice, folders: Set<String>,
     requireNotNull(device.wait(Until.findObject(By.res("galleryCompareAlbums").enabled(true)), 30_000)).click()
     requireNotNull(device.wait(Until.findObject(By.text("Source albums")), 30_000))
     afterPickerOpened()
-    val field = requireNotNull(device.wait(Until.findObject(By.res("sourceAlbumSearch")), 15_000))
+    requireNotNull(device.wait(Until.findObject(By.res("sourceAlbumSearch")), 15_000))
     findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbumNone"), "Clear album selection").click()
     for (key in folders.sorted()) {
         // Exact full identity is the tag; the leaf is only a search aid.
-        field.text = key.trimEnd('/').substringAfterLast('/')
+        requireNotNull(device.wait(Until.findObject(By.res("sourceAlbumSearch")), 15_000)).text =
+            key.trimEnd('/').substringAfterLast('/')
         findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbum:$key"), "Exact comparison source").click()
     }
     requireNotNull(device.wait(Until.findObject(By.res("applySourceAlbums").enabled(true)), 30_000)).click()
     requireNotNull(device.wait(Until.findObject(By.text(if (folders.size == 1) "1 album" else "${folders.size} albums")), 30_000))
 }
 
-internal fun startUnifiedCompare(device: UiDevice) {
+internal fun startUnifiedCompare(device: UiDevice, requireExplicitStart: Boolean = false) {
     // Re-entering results never starts a new scan. If the previous exact
     // input was invalidated, a fresh explicit action is required.
     requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 30_000))
     val deadline = android.os.SystemClock.uptimeMillis() + 60_000L
     do {
-        if (device.hasObject(By.res("similarityResults"))) return
+        if (!requireExplicitStart && device.hasObject(By.res("similarityResults"))) return
         val start = device.findObject(By.res("galleryCompareStart").enabled(true))
         if (start != null) {
             start.click()

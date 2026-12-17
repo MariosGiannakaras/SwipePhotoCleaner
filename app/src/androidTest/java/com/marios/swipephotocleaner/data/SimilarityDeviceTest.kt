@@ -226,6 +226,10 @@ class SimilarityDeviceTest {
             assertTrue(hashing.zipWithNext().all { (a, b) -> a.done <= b.done })
             assertTrue(verifying.zipWithNext().all { (a, b) -> a.done <= b.done })
             assertEquals("Initial exact scan rejected rows: ${result.verificationFailures}", 0, result.skipped)
+            verifyCombinedBenchmark(context, "burst-exact-overlap", photos, mapOf(
+                SimilarityKind.EXACT to listOf(setOf(a1,b1), setOf(a2,b2)),
+                SimilarityKind.VISUAL to emptyList(), SimilarityKind.SIMILAR to emptyList(),
+                SimilarityKind.BURST to listOf(setOf(a1,a2,unique))))
             // Real original descriptors, same exact catalog, and isolated
             // reset operations. Never change organizer or other cache rows.
             val warm = scanDuplicateFolders(context, photos) { }
@@ -465,8 +469,20 @@ class SimilarityDeviceTest {
                 requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 30_000)).click()
                 openUnifiedCompareScope(device, sourceKeys)
                 startUnifiedCompare(device)
+                lateinit var retainedAnalysis: ComparisonAnalysisResult
+                var retainedGeneration = -1L
+                scenario.onActivity { activity ->
+                    val scan = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession.combined
+                    retainedAnalysis = requireNotNull(scan.result)
+                    retainedGeneration = scan.attemptGeneration
+                }
                 tap("similarityCategory:BURST", "Burst shots (1)")
                 node("Recognized burst sequences in accessible, included sources · no image analysis.")
+                scenario.onActivity { activity ->
+                    val scan = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession.combined
+                    assertSame(retainedAnalysis, scan.result)
+                    assertEquals(retainedGeneration, scan.attemptGeneration)
+                }
                 node("Sort frames")
                 capture("similarity-burst-results")
                 tap("similaritySort:${burst.id}", "Sort frames")
@@ -479,6 +495,11 @@ class SimilarityDeviceTest {
                 requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 30_000))
                 tap("similarityCategory:DUPLICATE_FOLDERS", "Exact duplicates (2)")
                 duplicateInventory("2 groups · 4 copies · 2 extra")
+                scenario.onActivity { activity ->
+                    val scan = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession.combined
+                    assertSame(retainedAnalysis, scan.result)
+                    assertEquals(retainedGeneration, scan.attemptGeneration)
+                }
                 awaitNativeAction(device, "similarityCategory:DUPLICATE_FOLDERS", "Exact duplicates (2)", enabled = true)
                 val firstCover = duplicatePair.exactSets.first().minByOrNull { it.uri.toString() }!!
                 findVisibleListNode(device, "duplicateFileList", By.res("duplicateFile:${firstCover.uri}"), "One exact file cover")
@@ -617,7 +638,9 @@ class SimilarityDeviceTest {
                 node("2 albums")
                 duplicateInventory("2 groups · 4 copies · 2 extra")
                 assertFalse(device.hasObject(By.res("galleryCompareGrid")))
-                assertFalse(device.hasObject(By.text("Sort group")))
+                val exactCard = SimilarityGroup(SimilarityKind.EXACT, duplicatePair.exactSets.first())
+                findVisibleListNode(device, "duplicateFileList", By.res("similaritySort:${exactCard.id}"), "Scoped exact Sort group")
+                awaitNativeAction(device, "similaritySort:${exactCard.id}", "Sort group", enabled = true)
                 findVisibleListNode(device, "duplicateFileList", By.res("duplicateFile:${firstCover.uri}"), "Scoped exact group")
                 capture("gallery-duplicates-results")
                 findVisibleListNode(device, "duplicateFileList", By.res("duplicateFilePreview:${firstCover.uri}"), "Scoped exact preview").click()
@@ -653,7 +676,7 @@ class SimilarityDeviceTest {
                 scenario.onActivity { activity ->
                     assertNull(ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession.combined.result)
                 }
-                startUnifiedCompare(device)
+                startUnifiedCompare(device, requireExplicitStart = true)
                 withTimeout(30_000) {
                     var refreshed = false
                     while (!refreshed) {
