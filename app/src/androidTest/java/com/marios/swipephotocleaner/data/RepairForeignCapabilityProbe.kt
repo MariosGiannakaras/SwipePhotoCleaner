@@ -28,6 +28,7 @@ import androidx.test.uiautomator.Until
 import com.marios.swipephotocleaner.core.BurstNames
 import com.marios.swipephotocleaner.core.DateRepairScope
 import com.marios.swipephotocleaner.ui.matchesCurrentDateScope
+import com.marios.swipephotocleaner.ui.ScanInput
 import com.marios.swipephotocleaner.core.RepairExecutionResult
 import com.marios.swipephotocleaner.core.RepairExecutionPort
 import com.marios.swipephotocleaner.core.executeRepairPlan
@@ -387,9 +388,88 @@ internal class RepairForeignCapabilityProbe(private val context: Context) {
                 requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null)).getInt("deleted"))
             Log.i(TAG, "FOREIGN_DATE_BATCH_CLEANUP scenario=$scenario count=4")
         }
+        verifyLargeDatePreparation()
         verifyRepairStopMainActivity(RepairBatchKind.DATE)
         verifyDateRepairMainActivity()
         Log.i(TAG, "FOREIGN_DATE_BATCH_PROBE all=true partial_stop=true real_consent=true bytes_dates_peers_preserved=true durable=true external_samsung=NOT_RUN")
+    }
+
+    /** Real separate-UID, maximum-count preparation using the fixed small
+     * synthetic JPEG fixture. Measure read-only work, never send its intent.
+     * This is count/metadata overhead evidence, not a high-resolution benchmark. */
+    private suspend fun verifyLargeDatePreparation() {
+        val uris = mutableListOf<Uri>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val coordinator = RepairConsentCoordinator(context, db.dao(), providerReindexEnabled = true)
+        var request: RepairDateConsentRequest? = null
+        fun create(): Uri {
+            val result = requireNotNull(resolver.call(fixture, "createRepairFixtures", "date", null))
+            val created = requireNotNull(result.getStringArrayList("uris")).map(Uri::parse)
+            uris.addAll(created)
+            return created.single()
+        }
+        try {
+            repeat(MAX_DATE_REPAIR_BATCH) { create() }
+            val chosen = uris.toList()
+            assertEquals(MAX_DATE_REPAIR_BATCH, chosen.toSet().size)
+            val catalog = MediaCatalog(context)
+            val beforeCatalog = catalog.loadPhotos().filter { it.uri in chosen }
+            assertEquals(chosen.toSet(), beforeCatalog.map { it.uri }.toSet())
+            val zone = ZoneId.systemDefault()
+            val key = ScanInput(beforeCatalog.toSet(), true, MediaAccess.FULL, MediaAccess.DENIED,
+                DateRepairScope(), zone)
+            val selectedAlbums = SortScope(folders = beforeCatalog.mapTo(HashSet()) {
+                SortScope.folderKey(it.volume, it.path)
+            })
+            assertTrue(key.matchesCurrentDateScope(selectedAlbums, beforeCatalog))
+            val extra = create()
+            val afterCatalog = catalog.loadPhotos().filter { it.uri in uris }
+            assertEquals(uris.toSet(), afterCatalog.map { it.uri }.toSet())
+            assertFalse(key.matchesCurrentDateScope(SortScope(), afterCatalog))
+            assertTrue(key.matchesCurrentDateScope(selectedAlbums, afterCatalog))
+            val reader = RepairInventoryReader(context)
+            val before = uris.associateWith { requireNotNull(reader.snapshot(it)) }
+            val metadata = uris.associateWith { reindexMetadata(it) }
+            assertTrue(uris.none(::granted))
+            val scanStarted = android.os.SystemClock.elapsedRealtime()
+            val rows = DateRepairReader(context).scan(beforeCatalog, DateRepairScope(), zone,
+                includeHistory = false) { _, _ -> }.rows
+            val scanMs = android.os.SystemClock.elapsedRealtime() - scanStarted
+            assertEquals(chosen.toSet(), rows.map { it.photo.uri }.toSet())
+            assertTrue(rows.all { it.hasIndexRefreshEvidence() && it.photo.uri != extra })
+            val previewStarted = android.os.SystemClock.elapsedRealtime()
+            val review = requireNotNull(coordinator.previewDateBatch(rows, zone))
+            val previewMs = android.os.SystemClock.elapsedRealtime() - previewStarted
+            assertEquals(rows.map { it.photo.uri }, review.reviews.map { it.photo.uri })
+            val requestStarted = android.os.SystemClock.elapsedRealtime()
+            request = requireNotNull(coordinator.requestDateBatch(review) { true })
+            val requestMs = android.os.SystemClock.elapsedRealtime() - requestStarted
+            // No Activity launch or write grant. Cancel the exact reservation.
+            coordinator.cancelDateBatch(requireNotNull(request))
+            request = null
+            assertFalse(MediaBatchRuntime.busy.value)
+            assertFalse(db.dao().hasUnresolvedRepairJournal())
+            db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM repair_journal").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
+            for (uri in uris) {
+                assertFalse(granted(uri))
+                assertEquals(before.getValue(uri), reader.snapshot(uri))
+                assertEquals(metadata.getValue(uri), reindexMetadata(uri))
+            }
+            Log.i(TAG, "D26_DATE_PREPARATION_LARGE selected=${rows.size} extra=1 " +
+                "bytes=${rows.sumOf { it.photo.size }} scan_ms=$scanMs preview_ms=$previewMs request_ms=$requestMs " +
+                "native_dispatched=false unchanged=true scope_checked=true")
+        } finally {
+            try {
+                request?.let { coordinator.cancelDateBatch(it) }
+            } finally {
+                db.close()
+                for (uri in uris) assertEquals(1,
+                    requireNotNull(resolver.call(fixture, "cleanup", uri.toString(), null)).getInt("deleted"))
+            }
+        }
     }
 
     suspend fun runBurstBatch() {
