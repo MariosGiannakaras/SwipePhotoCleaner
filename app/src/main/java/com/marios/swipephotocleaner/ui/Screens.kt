@@ -2160,19 +2160,14 @@ internal fun ReviewScreen(
     moveStopRequested: Boolean = false,
     onStopMove: (String) -> Unit = {}
 ) {
-    val reviewTitle = if (isTrash) "Pending trash" else
-        ((path ?: filter.destination)?.let { folderDisplayName(it, aliases) } ?: when (filter.target) {
-            "folder" -> "Pending moves"
-            "trash" -> "Pending trash"
-            else -> "All pending"
-        })
+    val queueContext = reviewQueueContext(path, isTrash, filter, aliases)
     // The matching running receipt is an aggregate display, never authority.
     // Do not compose mutable thumbnails, selection controls, or provisional
     // missing/locked warnings while Android/provider verification is in flight.
     // Back remains available and terminal receipts restore the live queue.
     if (batchReceipt?.status == "running" && runningReceiptMatchesQueue) {
         Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-            Header(reviewTitle, onBack, subtitle = path)
+            Header(queueContext.title, onBack, subtitle = queueContext.path)
             ReviewBatchProgress(batchReceipt, Modifier.weight(1f).fillMaxWidth(),
                 canStopMove, moveStopRequested, onStopMove)
         }
@@ -2259,7 +2254,7 @@ internal fun ReviewScreen(
     Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                Header(reviewTitle, onBack, subtitle = path)
+                Header(queueContext.title, onBack, subtitle = queueContext.path)
             }
             TextButton(
                 onClick = onToggleMode,

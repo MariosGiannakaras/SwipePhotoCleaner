@@ -147,6 +147,18 @@ class GalleryPresentationTest {
             filtered.single { it.destination == left }.applyTo(withOtherFilters))
         assertEquals(1, reviewDestinationGroups(all, ReviewFilter(state = "quarantined"))
             .single { it.destination == other }.count)
+        val aliases = mapOf("pictures/left/" to "Personal label")
+        val leftContext = ReviewQueueContext("Personal label", left)
+        assertEquals(leftContext, reviewQueueContext(left, false, base, aliases))
+        assertEquals(leftContext, reviewQueueContext(null, false, leftGroup.applyTo(base), aliases))
+        assertEquals(ReviewQueueContext("Pending trash", null),
+            reviewQueueContext(null, true, base, aliases))
+        assertEquals(ReviewQueueContext("Pending trash", null),
+            reviewQueueContext(null, false, trashGroup.applyTo(base), aliases))
+        assertEquals(ReviewQueueContext("Pending moves", null),
+            reviewQueueContext(null, false, base.copy(target = "folder"), aliases))
+        assertEquals(ReviewQueueContext("All pending", null),
+            reviewQueueContext(null, false, base, aliases))
     }
 
     @Test fun sourceCardsKeepExactDirectoryVolumeCoverAndRemainingCount() {

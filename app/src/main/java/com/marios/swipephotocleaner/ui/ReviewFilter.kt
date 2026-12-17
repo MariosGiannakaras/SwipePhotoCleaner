@@ -74,3 +74,19 @@ internal fun reviewDestinationGroups(rows: List<PendingDecision>, filter: Review
         if (none { it.selectedBy(filter) }) add(ReviewDestinationGroup(filter.target, filter.destination, 0))
     }
 }
+
+/** Review and its preview describe the same effective queue, including the
+ * destination selected inside the unified Review rather than only its entry route. */
+internal data class ReviewQueueContext(val title: String, val path: String?)
+
+internal fun reviewQueueContext(path: String?, isTrash: Boolean, filter: ReviewFilter,
+    aliases: Map<String, String>): ReviewQueueContext {
+    if (isTrash) return ReviewQueueContext("Pending trash", null)
+    val destination = path ?: filter.destination
+    if (destination != null) return ReviewQueueContext(folderDisplayName(destination, aliases), destination)
+    return ReviewQueueContext(when (filter.target) {
+        "folder" -> "Pending moves"
+        "trash" -> "Pending trash"
+        else -> "All pending"
+    }, null)
+}

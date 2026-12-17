@@ -1537,6 +1537,15 @@ class MediaStoreDeviceTest {
                 assertEquals(setOf(first.toString()), reviewTiles(device).keys)
                 assertFalse(device.hasObject(By.res("reviewSelectionCount")))
                 captureVisualEvidence("review-destination-filtered")
+                val tile = awaitBlueReviewTile(device, first, "filtered Review preview")
+                assertTrue(device.click(tile.centerX(), tile.centerY()))
+                val preview = requireNotNull(device.wait(Until.findObject(By.res("albumPreview")), 10_000))
+                assertNotNull(preview.findObject(By.text(firstPath.trimEnd('/').substringAfterLast('/'))))
+                assertNotNull(preview.findObject(By.text(firstPath)))
+                assertNotNull(preview.findObject(By.text("1/1")))
+                device.pressBack()
+                awaitNativeAction(device, "reviewDestinationGroup", firstLabel, enabled = true, stableForMs = 300)
+                assertEquals(setOf(first.toString()), reviewTiles(device).keys)
             }
             device.pressBack()
             assertNotNull("Review Back must return to Home",

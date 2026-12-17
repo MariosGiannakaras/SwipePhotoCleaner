@@ -1314,10 +1314,10 @@ private fun SwipePhotoCleanerContent(vm: OrganizerViewModel, compareStateHolder:
                             )
                             "preview" -> {
                                 val queue = filteredReview
+                                val queueContext = reviewQueueContext(reviewPath, reviewTrash, reviewFilter, aliases)
                                 AlbumPreviewScreen(
-                                    title = if (reviewTrash) "Pending trash"
-                                        else reviewPath?.let { folderDisplayName(it, aliases) } ?: "Pending",
-                                    path = reviewPath,
+                                    title = queueContext.title,
+                                    path = queueContext.path,
                                     queue = queue,
                                     photos = photos,
                                     openedUri = previewUri,
