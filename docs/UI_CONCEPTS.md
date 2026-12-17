@@ -1,5 +1,9 @@
 # Approved UI concepts — 2026-11-29
 
+## 2026-12-17 — approved general compact consistency refinements
+
+Home Storage: show total indexed accessible Photos including estimated screenshots; expanded breakdown identifies screenshots as a subset and keeps disjoint primary-storage bands. Keep existing storage card and access/unknown labels. Review: compact direct destination/Trash grouping or switching in the existing screen, with accurate per-group counts and exact scoped selection; no second review workflow. Settings Operation history: extend existing list to Move, Trash, Date Repair and Burst Ungroup with compact expandable truthful outcomes. Shared file details across Swipe, unified Compare and Date Repair D use consistent date/source terminology and include known import/Added date where useful; avoid repeating identical timestamps. Exact layouts are implementation details to validate against existing theme, targets and photo viewport. Owner explicitly excludes adding a file-size filter to Swipe; existing size sorting and Review size filtering remain. See PLAN.md for requirements and safety constraints.
+
 ## 2026-12-17 — unified comparison hub (approved product direction; proposed compact presentation)
 
 One Home comparison entry (proposed label Compare) replaces separate Compare/Duplicates access. Remove ordinary Swipe Find similar search control and embedded search UI; keep normal Swipe interactions, natural recognized burst Review individually, contextual A/B inspection and safe group exit. Do not reduce the fitted photo viewport. Date Repair remains separate and follows the approved D concept below.
