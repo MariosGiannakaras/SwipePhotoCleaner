@@ -53,7 +53,9 @@ private fun digestKey(input: String) = MessageDigest.getInstance("SHA-256")
 
 private val visualAnalysisLane = AnalysisLane()
 private const val MODEL = "mobilenet_v3_small.tflite"
-private const val CACHE_VERSION = "phash63-rgb-v1:mobilenet-v3-small-bbbb4c51-q127-v1"
+// Screenshot eligibility affects whether a center fingerprint and embedding
+// were computed. Do not reuse the previous policy's visual cache as current.
+private const val CACHE_VERSION = "phash63-rgb-v1:mobilenet-v3-small-bbbb4c51-q127-v1:screenshot-policy-v2"
 
 /** User-initiated, sequential bounded decoder. Reads only eligible MediaStore
  * URIs; no write/trash permission or mutation path. Cancellation preserves
@@ -63,7 +65,7 @@ class SimilarityScanner(private val context: Context) {
         val visual: VisualFingerprint? get() = cached.hash?.let {
             VisualFingerprint(it, cached.red, cached.green, cached.blue, cached.aspect, cached.textured)
         }
-        val screenshot get() = photo.path.contains("screenshot", true) || photo.name.contains("screenshot", true)
+        val screenshot get() = isScreenshot(photo.kind, photo.path, photo.name)
     }
 
     suspend fun scan(

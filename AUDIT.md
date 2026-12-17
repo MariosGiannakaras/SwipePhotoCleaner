@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## Next combined cycle — independent C3 storage/screenshot slice (2026-12-17)
+
+Shared conservative screenshot name/path evidence now drives storage and similarity eligibility. Existing storage classification tests demonstrate intended distinction in source; expanded labeled synthetic cases and native inclusive count assertion added, NOT_RUN. Renamed files without evidence remain ambiguous, no pixel-level classifier or broader threshold change claimed. Exact-byte stage and original verification unchanged. New visual cache version prevents stale eligibility-dependent center/embedding reuse; first scan may recompute visual evidence. Photos summary inclusive, screenshot subset and disjoint primary bands retained, saturated byte aggregation. No completed C3 comparison snapshot, benchmark, native/visual evidence or audit sign-off; no CI/release.
+
 ## Next combined cycle — C1 first implementation slice (2026-12-17)
 
 Historical D26 sign-off remains below and applies solely to its immutable published revision. New source is not audited or release eligible. Filename-only later/future discrepancy no longer creates a review proposal, while earlier filename is a non-authoritative day hint. Existing reliable original precedence, conflicting metadata, offset, identity and actual reindex eligibility unchanged. Android's public [DATE_TAKEN contract](https://developer.android.com/reference/android/provider/MediaStore.MediaColumns#DATE_TAKEN) is read-only and derived from media metadata; the existing verified reindex restores an evidenced original rather than setting arbitrary dates. No safe arbitrary day-only byte-preserving write established; preserve fail-closed eligibility. C1 remaining: trace historical evidence, active Sort protections, capability boundaries and regressions; C2–C7 pending. Existing JVM method expanded; execution NOT_RUN, no Android/CI evidence. No release or CI dispatch.

@@ -138,7 +138,7 @@ internal fun StorageUsageHeader(
             Text("Indexed media · all volumes", Modifier.testTag("storageIndexedTitle"),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant)
-            mediaLine("Photos", media?.all?.images, photoAccess, photoFailed, categoryColors[0], onGrantPhoto,
+            mediaLine("Photos", media?.all?.photos, photoAccess, photoFailed, colors.onSurfaceVariant, onGrantPhoto,
                 lineModifier = Modifier.testTag("storagePhotoLine"))
             mediaLine("Videos", media?.all?.videos, videoAccess, videoFailed, categoryColors[1], onGrantVideo,
                 lineModifier = Modifier.testTag("storageVideoLine"))
@@ -210,9 +210,9 @@ internal fun StorageUsageHeader(
                         if (segments != null) {
                             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                StorageKey("Photos", categoryColors[0])
+                                StorageKey("Other photos", categoryColors[0])
                                 StorageKey("Videos", categoryColors[1])
-                                StorageKey("Screenshots", categoryColors[2])
+                                StorageKey("Screenshots (estimated)", categoryColors[2])
                             }
                         }
                         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -221,8 +221,9 @@ internal fun StorageUsageHeader(
                             StorageKey("Free", categoryColors[4])
                         }
                     }
-                    mediaLine("Screenshots (estimated)", media?.all?.screenshots, photoAccess, photoFailed,
-                        categoryColors[2], onGrantPhoto, showAction = false)
+                    mediaLine("Screenshots (estimated subset)", media?.all?.screenshots, photoAccess, photoFailed,
+                        categoryColors[2], onGrantPhoto, showAction = false,
+                        lineModifier = Modifier.testTag("storageScreenshotSubset"))
                 }
             }
         }

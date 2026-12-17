@@ -21,6 +21,13 @@ data class StorageCategories(
     val screenshots: MediaUsage = MediaUsage(),
     val videos: MediaUsage = MediaUsage()
 ) {
+    /** Inclusive all-photo summary; the three stored categories and chart bands remain disjoint. */
+    val photos: MediaUsage get() = MediaUsage(
+        images.count + screenshots.count.coerceAtMost(Long.MAX_VALUE - images.count),
+        images.bytes + screenshots.bytes.coerceAtMost(Long.MAX_VALUE - images.bytes),
+        images.unknownSizes + screenshots.unknownSizes.coerceAtMost(Long.MAX_VALUE - images.unknownSizes)
+    )
+
     fun add(kind: MediaKind, path: String, name: String, size: Long?): StorageCategories {
         return when {
             kind == MediaKind.VIDEO -> copy(videos = videos.add(size))
@@ -30,6 +37,9 @@ data class StorageCategories(
     }
 }
 
+/** Shared estimated classification: explicit folder segment or conventional
+ * filename prefix, not an arbitrary substring (e.g. NotScreenshots or
+ * camera_photo_about_screenshots). Renamed/moved files may remain unknown. */
 internal fun isScreenshot(kind: MediaKind, path: String, name: String): Boolean =
     kind == MediaKind.PHOTO &&
         (path.split('/').any { it.equals("Screenshots", ignoreCase = true) } ||

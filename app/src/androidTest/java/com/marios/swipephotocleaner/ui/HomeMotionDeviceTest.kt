@@ -190,6 +190,9 @@ class HomeMotionDeviceTest {
             details.performTouchInput { click() }
             compose.mainClock.advanceTimeBy(300)
             compose.onNodeWithTag("storageBreakdown").assertIsDisplayed()
+            compose.onNodeWithTag("storagePhotoLine").assertTextContains("Photos: 12765", substring = true)
+            compose.onNodeWithTag("storageScreenshotSubset").assertTextContains(
+                "Screenshots (estimated subset): 420", substring = true)
             capture("home-storage-expanded").recycle()
             details.performTouchInput { click() }
             compose.mainClock.advanceTimeBy(300)
