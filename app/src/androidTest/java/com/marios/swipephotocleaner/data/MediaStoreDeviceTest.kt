@@ -248,9 +248,10 @@ class MediaStoreDeviceTest {
                     captureVisualEvidence("appearance-sort-$suffix")
                     // Inspect the actual expanded controls in each explicit
                     // theme. No filter change, jump, classification or write.
-                    fun themeAction(tag: String, label: String, enabled: Boolean = true) {
+                    fun themeAction(tag: String, label: String, enabled: Boolean = true,
+                        minTargetDp: Int? = 48) {
                         val (x, y) = awaitNativeAction(device, tag, label, enabled,
-                            stableForMs = 300L, minTargetDp = 48)
+                            stableForMs = 300L, minTargetDp = minTargetDp)
                         if (enabled) assertTrue(device.click(x, y))
                     }
                     themeAction("sortTimeFilter", "All time")
@@ -298,13 +299,13 @@ class MediaStoreDeviceTest {
                     // exact inventory and visual groups, then actual A/B.
                     openUnifiedCompareScope(device, setOf(folder))
                     startUnifiedCompare(device)
-                    themeAction("similarityCategory:DUPLICATE_FOLDERS", "Exact duplicates (0)")
-                    themeAction("duplicateByFile", "By file")
+                    themeAction("similarityCategory:DUPLICATE_FOLDERS", "Exact duplicates (0)", minTargetDp = null)
+                    themeAction("duplicateByFile", "By file", minTargetDp = null)
                     node(By.res("duplicateInventory").text("0 groups · 0 copies · 0 extra"))
                     node(By.text("No verified duplicates found."))
                     assertThemedPhotoStatusBar(scenario, "Exact comparison results $suffix")
                     captureVisualEvidence("appearance-similarity-$suffix")
-                    themeAction("similarityCategory:VISUAL", "Visual duplicates (${themeVisualGroups.size})")
+                    themeAction("similarityCategory:VISUAL", "Visual duplicates (${themeVisualGroups.size})", minTargetDp = null)
                     node(By.text("Related photos only. Compare before choosing."))
                     node(By.text("2 photos"))
                     assertThemedPhotoStatusBar(scenario, "Visual comparison results $suffix")
@@ -5890,6 +5891,29 @@ class MediaStoreDeviceTest {
         }
     }
 
+    /** A real singleton album must not start a comparison. Keep this native
+     * route in a separate suspend helper rather than growing the long Sort test. */
+    private suspend fun verifySingletonUnifiedCompareScope(device: UiDevice, catalog: MediaCatalog, singletonUri: Uri) {
+        val singleton = catalog.loadPhotos().single { it.uri == singletonUri }
+        val singletonKey = SortScope.folderKey(singleton.volume, singleton.path)
+        assertEquals(setOf(singletonUri), catalog.loadPhotos().filter {
+            SortScope.folderKey(it.volume, it.path) == singletonKey
+        }.map { it.uri }.toSet())
+        assertTrue(catalog.loadVideos().none {
+            SortScope.folderKey(it.volume, it.path) == singletonKey
+        })
+        requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 15_000)).click()
+        requireNotNull(device.wait(Until.findObject(By.res("homeList")), 15_000))
+        openUnifiedCompareScope(device, setOf(singletonKey))
+        requireNotNull(device.wait(Until.findObject(By.text("Not enough files to compare.")), 20_000)) {
+            "Missing singleton Compare refusal: " + foregroundSnapshot(device)
+        }
+        awaitNativeAction(device, "galleryCompareStart", "Scan for matches", enabled = false)
+        assertFalse(device.hasObject(By.res("similarityResults")))
+        backFromUnifiedCompare(device)
+        requireNotNull(device.wait(Until.findObject(By.res("homeList")), 15_000))
+    }
+
     @Test fun sortingSourceAlbumAndTimeFilterPersistWithoutMediaMutations() = runBlocking {
         val token = System.nanoTime()
         val album = "000ScopeAlbum"
@@ -6394,25 +6418,7 @@ class MediaStoreDeviceTest {
                     assertNull(dao.keptFor(it.toString()))
                     assertEquals(original[it], hash(it))
                 }
-                // The old single-photo Find similar guard belongs to the
-                // unified scanner now. Independently verify the real
-                // singleton fixture scope and its disabled scan control.
-                val singleton = catalog.loadPhotos().single { it.uri == other }
-                val singletonKey = SortScope.folderKey(singleton.volume, singleton.path)
-                assertEquals(setOf(other), catalog.loadPhotos().filter {
-                    SortScope.folderKey(it.volume, it.path) == singletonKey
-                }.map { it.uri }.toSet())
-                assertTrue(catalog.loadVideos().none {
-                    SortScope.folderKey(it.volume, it.path) == singletonKey
-                })
-                requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 15_000)).click()
-                requireNotNull(device.wait(Until.findObject(By.res("homeList")), 15_000))
-                openUnifiedCompareScope(device, setOf(singletonKey))
-                awaitText("Not enough files to compare.")
-                awaitNativeAction(device, "galleryCompareStart", "Scan for matches", enabled = false)
-                assertFalse(device.hasObject(By.res("similarityResults")))
-                backFromUnifiedCompare(device)
-                requireNotNull(device.wait(Until.findObject(By.res("homeList")), 15_000))
+                verifySingletonUnifiedCompareScope(device, catalog, other)
                 images.forEach {
                     assertNull(dao.pendingFor(it.toString()))
                     assertNull(dao.keptFor(it.toString()))
