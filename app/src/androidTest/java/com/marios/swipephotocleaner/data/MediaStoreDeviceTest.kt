@@ -118,10 +118,9 @@ class MediaStoreDeviceTest {
         val savedPair = requireNotNull(dao.pairFor(pairId))
         val catalog = MediaCatalog(context).loadPhotos().filter { it.uri in listOf(photo, trashPhoto, a, b) }
         assertEquals(4, catalog.size)
-        val related = SimilarityScanner(context).scan(catalog) {}.groups.single {
-            it.kind == com.marios.swipephotocleaner.core.SimilarityKind.VISUAL &&
-                it.photos.map { p -> p.uri }.toSet() == setOf(a, b)
-        }
+        val themeScan = SimilarityScanner(context).scan(catalog) {}
+        val themeVisualGroups = themeScan.groups.filter { it.kind == com.marios.swipephotocleaner.core.SimilarityKind.VISUAL }
+        val related = themeVisualGroups.single { it.photos.map { p -> p.uri }.toSet() == setOf(a, b) }
         assertNotEquals(hash(a), hash(b))
         fun decision(uri: Uri, path: String?, target: String): PendingDecision {
             val item = catalog.single { it.uri == uri }
@@ -135,6 +134,7 @@ class MediaStoreDeviceTest {
         dao.savePending(trash)
         val allPhotos = listOf(photo, trashPhoto, a, b)
         val originalHashes = allPhotos.associateWith { hash(it) }
+        assertEquals("Theme fixtures must have four distinct original digests", 4, originalHashes.values.toSet().size)
         val originalPaths = allPhotos.associateWith { metadata(it).path }
         val scopePrefs = context.getSharedPreferences("sort_scopes", Context.MODE_PRIVATE)
         val scopeKey = "pair:$pairId:folders"
@@ -289,31 +289,25 @@ class MediaStoreDeviceTest {
                     captureVisualEvidence("appearance-source-albums-$suffix")
                     device.pressBack()
                     awaitDismissed(By.text("Source albums"), By.res("sortSourceAlbums"))
-                    node(By.res("sortSimilarPhotos").enabled(true)).click()
-                    node(By.text("Possible matches only. Compare before sorting."))
-                    node(By.text("2 photos"))
-                    assertThemedPhotoStatusBar(scenario, "Similarity results $suffix")
-                    captureVisualEvidence("appearance-similarity-$suffix")
-                    device.pressBack()
-                    awaitDismissed(By.text("Possible matches only. Compare before sorting."),
-                        By.desc("Close sorting"))
+                    assertOrdinarySwipeHasNoComparisonSearch(device)
                     node(By.desc("Close sorting")).click()
                     node(By.res("homeList"))
 
-                    findHomeNode(device, By.res("homeCompare"), "Compare related photos").click()
-                    node(By.res("galleryCompare"))
-                    node(By.res("galleryCompareAlbums")).click()
-                    node(By.text("Source albums"))
-                    node(By.res("sourceAlbumSearch")).text = "SPCTheme_$token"
-                    // All now toggles omissions, not positive selection.
-                    // Clear first, then choose the exact fixture album.
-                    findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbumNone"),
-                        "Clear theme source selection").click()
-                    findVisibleListNode(device, "sourceAlbumList", By.res("sourceAlbum:$folder"),
-                        "Theme fixture source album").click()
-                    node(By.res("applySourceAlbums").enabled(true)).click()
-                    node(By.text("1 album"))
+                    // Both former comparison surfaces now share one actual
+                    // Home scan. Retain two distinct themed result captures:
+                    // exact inventory and visual groups, then actual A/B.
+                    openUnifiedCompareScope(device, setOf(folder))
+                    startUnifiedCompare(device)
+                    themeAction("similarityCategory:DUPLICATE_FOLDERS", "Exact duplicates (0)")
+                    themeAction("duplicateByFile", "By file")
+                    node(By.res("duplicateInventory").text("0 groups · 0 copies · 0 extra"))
+                    node(By.text("No verified duplicates found."))
+                    assertThemedPhotoStatusBar(scenario, "Exact comparison results $suffix")
+                    captureVisualEvidence("appearance-similarity-$suffix")
+                    themeAction("similarityCategory:VISUAL", "Visual duplicates (${themeVisualGroups.size})")
                     node(By.text("Related photos only. Compare before choosing."))
+                    node(By.text("2 photos"))
+                    assertThemedPhotoStatusBar(scenario, "Visual comparison results $suffix")
                     val compareTag = "similarityCompare:${related.id}"
                     findVisibleListNode(device, "similarityResultsList", By.res(compareTag),
                         "Theme fixture visual group")
@@ -326,7 +320,8 @@ class MediaStoreDeviceTest {
                     captureVisualEvidence("appearance-ab-comparison-$suffix")
                     device.pressBack()
                     awaitDismissed(By.res("similarityComparison"), By.res("galleryCompare"))
-                    backHome()
+                    backFromUnifiedCompare(device)
+                    node(By.res("homeList"))
 
                     scenario.recreate()
                     node(By.res("homeList"))
@@ -6279,8 +6274,7 @@ class MediaStoreDeviceTest {
                 awaitText(album)
                 awaitText("Last 7 days")
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000))
-                assertTrue("One eligible photo must disable Find similar", device.wait(
-                    Until.hasObject(By.res("sortSimilarPhotos").enabled(false)), 8_000) == true)
+                assertOrdinarySwipeHasNoComparisonSearch(device)
                 // A corner queue entry reuses Review and returns to the filtered Sort.
                 // The icon description can be a child of the text-labeled
                 // Pending button. Verify the count on the actual action,
@@ -6390,12 +6384,35 @@ class MediaStoreDeviceTest {
                 selectMediaType("All")
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("2 remaining ·")), 20_000))
                 captureVisualEvidence("sort-all-media-filter")
-                assertTrue("The mixed scope still has only one photo eligible for similarity",
-                    device.wait(Until.hasObject(By.res("sortSimilarPhotos").enabled(false)), 8_000) == true)
+                assertOrdinarySwipeHasNoComparisonSearch(device)
                 selectMediaType("Photos")
                 assertNotNull(device.wait(Until.findObject(By.textStartsWith("1 remaining ·")), 20_000))
                 awaitText(album)
                 awaitText("Last 7 days")
+                images.forEach {
+                    assertNull(dao.pendingFor(it.toString()))
+                    assertNull(dao.keptFor(it.toString()))
+                    assertEquals(original[it], hash(it))
+                }
+                // The old single-photo Find similar guard belongs to the
+                // unified scanner now. Independently verify the real
+                // singleton fixture scope and its disabled scan control.
+                val singleton = catalog.loadPhotos().single { it.uri == other }
+                val singletonKey = SortScope.folderKey(singleton.volume, singleton.path)
+                assertEquals(setOf(other), catalog.loadPhotos().filter {
+                    SortScope.folderKey(it.volume, it.path) == singletonKey
+                }.map { it.uri }.toSet())
+                assertTrue(catalog.loadVideos().none {
+                    SortScope.folderKey(it.volume, it.path) == singletonKey
+                })
+                requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 15_000)).click()
+                requireNotNull(device.wait(Until.findObject(By.res("homeList")), 15_000))
+                openUnifiedCompareScope(device, setOf(singletonKey))
+                awaitText("Not enough files to compare.")
+                awaitNativeAction(device, "galleryCompareStart", "Scan for matches", enabled = false)
+                assertFalse(device.hasObject(By.res("similarityResults")))
+                backFromUnifiedCompare(device)
+                requireNotNull(device.wait(Until.findObject(By.res("homeList")), 15_000))
                 images.forEach {
                     assertNull(dao.pendingFor(it.toString()))
                     assertNull(dao.keptFor(it.toString()))

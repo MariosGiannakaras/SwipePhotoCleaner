@@ -465,7 +465,7 @@ class SimilarityDeviceTest {
                 awaitNativeAction(device, "sortPending", "Pending folders (0)", enabled = true, stableForMs = 300)
                 assertEquals(before, dao.allPending().toSet())
                 assertTrue(dao.activeDecisionBatch(batch).isEmpty())
-                assertFalse(device.hasObject(By.text("Find similar")))
+                assertOrdinarySwipeHasNoComparisonSearch(device)
                 requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 30_000)).click()
                 openUnifiedCompareScope(device, sourceKeys)
                 startUnifiedCompare(device)
@@ -657,8 +657,22 @@ class SimilarityDeviceTest {
                 duplicateInventory("2 groups · 4 copies · 2 extra")
                 assertFalse(device.hasObject(By.res("galleryCompareGrid")))
                 val exactCard = SimilarityGroup(SimilarityKind.EXACT, duplicatePair.exactSets.first())
-                findVisibleListNode(device, "duplicateFileList", By.res("similaritySort:${exactCard.id}"), "Scoped exact Sort group")
-                awaitNativeAction(device, "similaritySort:${exactCard.id}", "Sort group", enabled = true)
+                // Both Undo operations restore the earlier explicit Keep
+                // neither policy, not an unclassified group. Exact copies
+                // remain inspectable but queued members cannot enter Sort.
+                assertEquals(beforePriority, dao.allPending().toSet())
+                for (member in exactCard.photos) {
+                    assertEquals("trash", dao.pendingFor(member.uri.toString())?.target)
+                    assertNull(dao.keptFor(member.uri.toString()))
+                }
+                findVisibleListNode(device, "duplicateFileList", By.text("0 eligible to sort · at least 2 required"), "No eligible queued copies")
+                findVisibleListNode(device, "duplicateFileList", By.res("similaritySort:${exactCard.id}"), "Disabled scoped exact Sort group")
+                awaitNativeAction(device, "similaritySort:${exactCard.id}", "Sort group", enabled = false)
+                // A/B and individual file preview remain available despite
+                // the durable local queue; independent positive Sort after
+                // Undo is exercised by the exact-group workflow below.
+                findVisibleListNode(device, "duplicateFileList", By.res("similarityCompare:${exactCard.id}"), "Inspectable queued exact copies")
+                awaitNativeAction(device, "similarityCompare:${exactCard.id}", "Compare A/B", enabled = true)
                 findVisibleListNode(device, "duplicateFileList", By.res("duplicateFile:${firstCover.uri}"), "Scoped exact group")
                 capture("gallery-duplicates-results")
                 findVisibleListNode(device, "duplicateFileList", By.res("duplicateFilePreview:${firstCover.uri}"), "Scoped exact preview").click()
@@ -2768,7 +2782,7 @@ class SimilarityDeviceTest {
         }
         fun clearSortingGroup() {
             similarityAction("sortClearGroup", "Clear group")
-            assertFalse(device.hasObject(By.text("Find similar")))
+            assertOrdinarySwipeHasNoComparisonSearch(device)
             try {
                 assertFalse("Clear group must return to ordinary Sort", device.hasObject(By.res("sortCompare")))
             } catch (failure: Throwable) {

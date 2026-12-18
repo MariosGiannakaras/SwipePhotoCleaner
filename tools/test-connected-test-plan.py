@@ -63,6 +63,17 @@ class ConnectedPlanTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 source_inventory(root)
 
+    def test_retired_swipe_search_is_absence_only(self):
+        # A product route removal is not a reduction in native coverage:
+        # only the shared negative assertion may reference the retired tag.
+        references = []
+        for source in sorted(SOURCES.rglob("*.kt")):
+            references.extend((source.name, line.strip())
+                              for line in source.read_text().splitlines()
+                              if 'sortSimilarPhotos' in line)
+        self.assertEqual(references, [("UnifiedCompareNativeSupport.kt",
+                         'assertFalse(device.hasObject(By.res("sortSimilarPhotos")))')])
+
     def test_screen_partition(self):
         a, b, c = (set(screen_shard(self.screens, lane)) for lane in LANES)
         self.assertFalse(c)

@@ -4,8 +4,16 @@ import android.view.KeyEvent
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import com.marios.swipephotocleaner.core.SortScope
+
+/** Ordinary Swipe retains natural burst/group review, never a scan entry. */
+internal fun assertOrdinarySwipeHasNoComparisonSearch(device: UiDevice) {
+    assertTrue(device.wait(Until.hasObject(By.desc("Close sorting")), 15_000L) == true)
+    assertFalse(device.hasObject(By.res("sortSimilarPhotos")))
+    assertFalse(device.hasObject(By.text("Find similar")))
+}
 
 /** Real Home and album picker input; no ViewModel injection of a scan result. */
 internal fun openUnifiedCompareScope(device: UiDevice, folders: Set<String>,

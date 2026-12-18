@@ -98,7 +98,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
         try {
             val first = Room.databaseBuilder(context, AppDatabase::class.java, dbName).build()
             try {
-                assertEquals(19, first.openHelper.writableDatabase.version)
+                assertEquals(20, first.openHelper.writableDatabase.version)
                 val dao = first.dao()
                 assertTrue(dao.prepareRepairJournal(entry))
                 assertTrue(dao.advanceRepairJournal(entry.operationId, "PREPARED", next, 2))
@@ -106,7 +106,7 @@ internal class RepairCapabilityProbe(private val context: Context) {
             } finally { first.close() }
             val reopened = Room.databaseBuilder(context, AppDatabase::class.java, dbName).build()
             try {
-                assertEquals(19, reopened.openHelper.writableDatabase.version)
+                assertEquals(20, reopened.openHelper.writableDatabase.version)
                 val dao = reopened.dao()
                 assertEquals(listOf(expected), dao.unresolvedRepairJournals())
                 assertEquals(plan, requireNotNull(dao.repairJournalFor(entry.operationId)).plan())

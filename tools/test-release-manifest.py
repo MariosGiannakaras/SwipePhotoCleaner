@@ -282,6 +282,11 @@ class ManifestTest(unittest.TestCase):
         schemas = re.findall(r"^\s*version\s*=\s*(\d+)\s*,\s*$", database, re.M)
         self.assertEqual(len(schemas), 1)
         self.assertIn(f"assertEquals({schemas[0]}, database.openHelper.writableDatabase.version)", verify)
+        # The owned recovery probe creates the current schema, not the
+        # immutable upgrade baseline. Check both actual reopen assertions.
+        journal = (ROOT / "app/src/androidTest/java/com/marios/swipephotocleaner/data/RepairCapabilityProbe.kt").read_text()
+        for owner in ("first", "reopened"):
+            self.assertIn(f"assertEquals({schemas[0]}, {owner}.openHelper.writableDatabase.version)", journal)
         baseline_schema = re.search(r"schema=(\d+) ", stage_marker)[1]
         self.assertIn(f"assertEquals({baseline_schema}, legacy.getVersion())", stage)
         # The independent viewport lane must compare the same actual release,
