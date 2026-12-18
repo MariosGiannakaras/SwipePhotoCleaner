@@ -47,8 +47,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.0'
-          # Only the primary lane provisions the JVM SDK; retain its Gradle
-          # dependency cache on the deliberately advanced validation branch.
+          # #276/#278 primary restored Gradle state but the pinned Compose/BOM
+          # HEAD resolution failed; other exact-source runners succeeded. Isolate
+          # the primary integrated lane from restored/saved Gradle state without
+          # changing repositories, versions, dependency checks or retry policy.
+          cache-disabled: ${{ matrix.lane == 'connected' && github.ref == 'refs/heads/ci-emulator' }}
           cache-read-only: ${{ matrix.lane != 'connected' }}
       - name: Validate Android SDK installer (host-only)
         if: matrix.lane == 'connected' || (github.ref == 'refs/heads/ci-review-launch-correction' && matrix.lane == 'connected-extra')

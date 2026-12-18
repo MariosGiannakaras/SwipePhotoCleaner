@@ -1,5 +1,6 @@
 package com.marios.swipephotocleaner.data
 
+import android.view.KeyEvent
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
@@ -65,7 +66,17 @@ internal fun backFromUnifiedCompare(device: UiDevice) {
         if (ready) {
             if (current != previous) stableSince = now
             if (current == previous && now - stableSince >= 500L) {
-                assertTrue("System Back input failed at settled Compare root", device.pressBack())
+                // pressBack() also waits for an accessibility content-change event;
+                // its false result does not distinguish injection from event timeout.
+                // Send the same physical key once, then independently verify Home.
+                if (!device.pressKeyCode(KeyEvent.KEYCODE_BACK)) {
+                    throw AssertionError("System Back injection failed; " +
+                        nativeWindowEvidence("galleryCompare", "navigateBack", "homeList", "exactDuplicatePlan"))
+                }
+                if (device.wait(Until.hasObject(By.res("homeList")), 15_000L) != true) {
+                    throw AssertionError("Single system Back did not reach Home; " +
+                        nativeWindowEvidence("galleryCompare", "navigateBack", "homeList", "exactDuplicatePlan"))
+                }
                 return
             }
             previous = current
