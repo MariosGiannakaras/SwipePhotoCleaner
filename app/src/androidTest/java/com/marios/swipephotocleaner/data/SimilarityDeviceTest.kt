@@ -817,18 +817,33 @@ class SimilarityDeviceTest {
                             if (!stable) delay(100)
                         }
                     }
-                    tap("comparisonRescan", "Rescan")
-                    fun menuAction(action: String, text: String) = awaitNativeAction(device,
-                        "comparisonRescan:$action", text, enabled = true, timeoutMs = 30_000L,
-                        stableForMs = 300L, minTargetDp = 48, popupScopeTag = "comparisonRescan:menu")
-                    if (captureMenu) {
-                        menuAction("reuse", "Rescan")
-                        menuAction("fresh", "Full rescan")
-                        menuAction("clear", "Clear cache & rescan")
-                        capture("gallery-duplicates-rescan-menu")
+                    withNativePopupWindows {
+                        try {
+                            tap("comparisonRescan", "Rescan")
+                            val actionTag = "comparisonRescan:$command"
+                            fun menuAction(companions: Map<String, String> = emptyMap()) = awaitNativeAction(device,
+                                actionTag, label, enabled = true, timeoutMs = 30_000L,
+                                stableForMs = 300L, minTargetDp = 48, popupScopeTag = "comparisonRescan:menu",
+                                popupCompanions = companions)
+                            if (captureMenu) {
+                                // Inspect one coherent actual menu, not successive
+                                // subscriptions that can replace accessibility windows.
+                                val all = mapOf("comparisonRescan:reuse" to "Rescan",
+                                    "comparisonRescan:fresh" to "Full rescan",
+                                    "comparisonRescan:clear" to "Clear cache & rescan")
+                                assertEquals(label, all[actionTag])
+                                menuAction(all - actionTag)
+                                capture("gallery-duplicates-rescan-menu")
+                            }
+                            // Capture is not input evidence: read the actual
+                            // selected action again before a single physical tap.
+                            val (x, y) = menuAction()
+                            assertTrue(device.click(x, y))
+                        } catch (failure: AssertionError) {
+                            runCatching { capture("similarity-results-transition-diagnostic") }
+                            throw failure
+                        }
                     }
-                    val (x, y) = menuAction(command, label)
-                    assertTrue(device.click(x, y))
                     val after = settledScan(expectedUris, before)
                     previousScan = after
                     return before.second to after.second

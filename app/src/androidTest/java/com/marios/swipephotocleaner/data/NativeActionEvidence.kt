@@ -55,25 +55,62 @@ private fun nativeWindowEvidenceImpl(prefixes: Array<out String>): String {
     } finally { root.recycle() }
 }
 
+/** Hold one interactive-window subscription for a complete popup interaction.
+ * Avoid reconfiguring UiAutomation between menu observations. Restore the
+ * previous flag on success or failure, without changing application state. */
+internal fun <T> withNativePopupWindows(block: () -> T): T {
+    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+    val flag = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+    val info = automation.serviceInfo
+    val added = (info.flags and flag) == 0
+    if (added) {
+        info.flags = info.flags or flag
+        automation.serviceInfo = info
+    }
+    try { return block() }
+    finally {
+        if (added) {
+            val current = automation.serviceInfo
+            current.flags = current.flags and flag.inv()
+            automation.serviceInfo = current
+        }
+    }
+}
+
+private data class NativeActionObservation(val windowId: Int, val bounds: Map<String, Rect>)
+
 /** Read the freshly exported action itself and its associated visible label,
- * not an unrelated or separately enabled text node from the active window. */
+ * not an unrelated or separately enabled text node from the active window.
+ * Optional companion actions must be present in the same actual popup
+ * subtree and all have stable geometry before any input. */
 internal fun awaitNativeAction(
     device: UiDevice, tag: String, label: String, enabled: Boolean,
     timeoutMs: Long = 15_000L, stableForMs: Long = 0L,
     expectedState: String? = null, minTargetDp: Int? = null,
-    popupScopeTag: String? = null
+    popupScopeTag: String? = null,
+    popupCompanions: Map<String, String> = emptyMap()
 ): Pair<Int, Int> {
+    require(popupCompanions.isEmpty() || popupScopeTag != null)
+    require(tag !in popupCompanions)
     val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
     val deadline = SystemClock.uptimeMillis() + timeoutMs
     var diagnostic = "node not found"
     var scopeSeen = false
     var inspectedWindows = 0
-    fun inspect(node: AccessibilityNodeInfo, inScope: Boolean = popupScopeTag == null): Rect? {
+    var validSamples = 0
+    var maxStableMs = 0L
+    val rejected = linkedMapOf<String, Int>()
+    fun reject(reason: String) {
+        rejected[reason] = (rejected[reason] ?: 0) + 1
+    }
+    fun inspect(node: AccessibilityNodeInfo, inScope: Boolean = popupScopeTag == null,
+        actionTag: String = tag, actionLabel: String = label): Rect? {
         val scoped = inScope || node.viewIdResourceName == popupScopeTag
         if (!inScope && scoped) scopeSeen = true
-        if (scoped && node.viewIdResourceName == tag) {
-            if (!node.refresh() || node.viewIdResourceName != tag) {
-                diagnostic = "Action virtual node replaced during refresh"
+        if (scoped && node.viewIdResourceName == actionTag) {
+            if (!node.refresh() || node.viewIdResourceName != actionTag) {
+                diagnostic = "$actionTag virtual node replaced during refresh"
+                reject("refresh")
                 return null
             }
             val bounds = Rect()
@@ -100,41 +137,82 @@ internal fun awaitNativeAction(
                         // geometry inside the exact tagged button's bounds.
                         if (!child.isClickable && child.isVisibleToUser &&
                             !childBounds.isEmpty && bounds.contains(childBounds)) {
-                            if (child.text?.toString() == label ||
-                                child.contentDescription?.toString() == label ||
+                            if (child.text?.toString() == actionLabel ||
+                                child.contentDescription?.toString() == actionLabel ||
                                 containsAssociatedLabel(child)) return true
                         }
                     } finally { child.recycle() }
                 }
                 return false
             }
-            val minPixels = minTargetDp?.let {
-                (it * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density).toInt() - 1
-            } ?: 0
-            val hasLabel = node.text?.toString() == label ||
-                node.contentDescription?.toString() == label || containsAssociatedLabel(node)
-            diagnostic = "text=${node.text}, desc=${node.contentDescription}, " +
-                "enabled=${node.isEnabled}, clickable=${node.isClickable}, state=${node.stateDescription}, " +
-                "visible=${node.isVisibleToUser}, bounds=$bounds; children=$children"
-            if (hasLabel && node.isEnabled == enabled &&
-                (expectedState == null || node.stateDescription?.toString() == expectedState) &&
-                bounds.width() >= minPixels && bounds.height() >= minPixels &&
-                (!enabled || node.isClickable) && node.isVisibleToUser &&
-                !bounds.isEmpty && bounds.left >= 0 && bounds.top >= 0 &&
-                bounds.right <= device.displayWidth && bounds.bottom <= device.displayHeight) {
-                return bounds
+            val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+            val minPixels = minTargetDp?.let { (it * density).toInt() - 1 } ?: 0
+            val hasLabel = node.text?.toString() == actionLabel ||
+                node.contentDescription?.toString() == actionLabel || containsAssociatedLabel(node)
+            val width = device.displayWidth
+            val height = device.displayHeight
+            val failures = buildList {
+                if (!hasLabel) add("label")
+                if (node.isEnabled != enabled) add("enabled")
+                if (expectedState != null && node.stateDescription?.toString() != expectedState) add("state")
+                if (bounds.width() < minPixels || bounds.height() < minPixels) add("target-size")
+                if (enabled && !node.isClickable) add("clickable")
+                if (!node.isVisibleToUser) add("visible")
+                if (bounds.isEmpty || bounds.left < 0 || bounds.top < 0 ||
+                    bounds.right > width || bounds.bottom > height) add("display-bounds")
             }
+            diagnostic = "tag=$actionTag, text=${node.text}, desc=${node.contentDescription}, " +
+                "enabled=${node.isEnabled}, clickable=${node.isClickable}, state=${node.stateDescription}, " +
+                "visible=${node.isVisibleToUser}, bounds=$bounds, display=${width}x$height, " +
+                "density=$density, requiredPx=$minPixels, rejected=$failures; children=$children"
+            if (failures.isEmpty()) return bounds
+            failures.forEach(::reject)
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            try { inspect(child, scoped)?.let { return it } }
+            try { inspect(child, scoped, actionTag, actionLabel)?.let { return it } }
             finally { child.recycle() }
         }
         return null
     }
     val targetPackage = InstrumentationRegistry.getInstrumentation().targetContext.packageName
-    fun inspectRoot(root: AccessibilityNodeInfo): Rect? =
-        if (popupScopeTag == null || root.packageName?.toString() == targetPackage) inspect(root) else null
+    fun inspectRoot(root: AccessibilityNodeInfo): NativeActionObservation? {
+        if (popupScopeTag != null && root.packageName?.toString() != targetPackage) return null
+        if (popupCompanions.isEmpty()) return inspect(root)?.let {
+            NativeActionObservation(if (popupScopeTag == null) 0 else root.windowId, mapOf(tag to it))
+        }
+        // All menu witnesses belong to one refreshed scope node in one
+        // actual application window, not three independently found labels.
+        fun inspectPopup(node: AccessibilityNodeInfo): Map<String, Rect>? {
+            if (node.viewIdResourceName == popupScopeTag) {
+                scopeSeen = true
+                if (!node.refresh() || node.viewIdResourceName != popupScopeTag) {
+                    reject("scope-refresh")
+                    return null
+                }
+                val result = linkedMapOf<String, Rect>()
+                for ((action, text) in popupCompanions + (tag to label)) {
+                    val bounds = inspect(node, true, action, text)
+                    if (bounds == null) {
+                        reject("missing:$action")
+                        return null
+                    }
+                    result[action] = bounds
+                }
+                if (result.values.toSet().size != result.size) {
+                    reject("shared-action-bounds")
+                    return null
+                }
+                return result
+            }
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                try { inspectPopup(child)?.let { return it } } finally { child.recycle() }
+            }
+            return null
+        }
+        return inspectPopup(root)?.let { NativeActionObservation(root.windowId, it) }
+    }
     // A Compose popup can be in a separate application window rather than
     // rootInActiveWindow. Search those real roots only for an explicitly
     // requested popup scope; the same exact action/label/geometry gates apply.
@@ -146,33 +224,39 @@ internal fun awaitNativeAction(
         automation.serviceInfo = info
     }
     try {
-        var previous: Rect? = null
+        var previous: NativeActionObservation? = null
         var stableSince = 0L
         do {
             val root = freshNativeRoot(automation)
-            var bounds = if (root != null) try { inspectRoot(root) }
+            var observed = if (root != null) try { inspectRoot(root) }
                 finally { root.recycle() } else null
-            if (bounds == null && popupScopeTag != null) {
+            if (observed == null && popupScopeTag != null) {
                 val windows = automation.windows
                 inspectedWindows = windows.size
                 try {
                     for (window in windows) {
                         val popupRoot = window.root ?: continue
                         try {
-                            if (popupRoot.refresh()) bounds = inspectRoot(popupRoot)
-                            if (bounds != null) break
+                            if (popupRoot.refresh()) observed = inspectRoot(popupRoot)
+                            if (observed != null) break
                         } finally { popupRoot.recycle() }
                     }
                 } finally { windows.forEach { it.recycle() } }
             }
             val now = SystemClock.uptimeMillis()
-            if (bounds != null) {
-                if (bounds != previous) {
-                    previous = bounds
+            if (observed != null) {
+                validSamples++
+                if (observed != previous) {
+                    previous = observed
                     stableSince = now
                 }
-                if (now - stableSince >= stableForMs) return bounds.centerX() to bounds.centerY()
+                maxStableMs = maxOf(maxStableMs, now - stableSince)
+                if (now - stableSince >= stableForMs) {
+                    val bounds = observed.bounds.getValue(tag)
+                    return bounds.centerX() to bounds.centerY()
+                }
             } else {
+                reject("no-coherent-sample")
                 previous = null
             }
             SystemClock.sleep(150)
@@ -180,6 +264,7 @@ internal fun awaitNativeAction(
         val popupEvidence = if (popupScopeTag == null) "" else
             "popupScope=$popupScopeTag observed=$scopeSeen windows=$inspectedWindows; "
         throw AssertionError("Expected actual $tag with label $label enabled=$enabled; $diagnostic; " +
+            "validSamples=$validSamples maxStableMs=$maxStableMs rejectedCounts=$rejected; " +
             popupEvidence + nativeWindowEvidence(tag, popupScopeTag ?: if (tag.startsWith("review")) "review" else tag))
     } finally {
         if (addedWindowFlag) {
