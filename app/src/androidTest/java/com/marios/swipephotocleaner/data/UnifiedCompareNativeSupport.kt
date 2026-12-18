@@ -15,6 +15,23 @@ internal fun assertOrdinarySwipeHasNoComparisonSearch(device: UiDevice) {
     assertFalse(device.hasObject(By.text("Find similar")))
 }
 
+/** Close a known Sort visit exactly once and observe its declared origin.
+ * A transient absence of Compare is not evidence that Home is active. */
+internal fun closeSortingAndAwaitRoot(device: UiDevice, expectedRoot: String) {
+    require(expectedRoot == "homeList" || expectedRoot == "galleryCompare")
+    val close = requireNotNull(device.wait(
+        Until.findObject(By.desc("Close sorting").enabled(true)), 30_000L)) {
+        "Missing Close sorting; " + nativeWindowEvidence("sortPhotoStage", "galleryCompare", "homeList")
+    }
+    val bounds = close.visibleBounds
+    assertTrue("Close sorting must have visible bounds", !bounds.isEmpty)
+    assertTrue("Close sorting must receive one physical input", device.click(bounds.centerX(), bounds.centerY()))
+    if (device.wait(Until.hasObject(By.res(expectedRoot)), 30_000L) != true) {
+        throw AssertionError("Closing Sort must reach $expectedRoot; " +
+            nativeWindowEvidence("sortPhotoStage", "galleryCompare", "homeList"))
+    }
+}
+
 /** Real Home and album picker input; no ViewModel injection of a scan result. */
 internal fun openUnifiedCompareScope(device: UiDevice, folders: Set<String>,
     afterPickerOpened: () -> Unit = {}) {

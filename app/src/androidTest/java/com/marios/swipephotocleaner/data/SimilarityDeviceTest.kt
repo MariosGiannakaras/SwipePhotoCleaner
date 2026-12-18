@@ -502,7 +502,7 @@ class SimilarityDeviceTest {
                 assertEquals(before, dao.allPending().toSet())
                 assertTrue(dao.activeDecisionBatch(batch).isEmpty())
                 assertOrdinarySwipeHasNoComparisonSearch(device)
-                requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 30_000)).click()
+                closeSortingAndAwaitRoot(device, "homeList")
                 openUnifiedCompareScope(device, sourceKeys)
                 startUnifiedCompare(device)
                 lateinit var retainedAnalysis: ComparisonAnalysisResult
@@ -527,8 +527,7 @@ class SimilarityDeviceTest {
                 assertFalse(device.hasObject(By.res("sortBurstOpen")))
                 tap("sortClearGroup", "Clear group")
                 node("Burst · 3 photos")
-                requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 30_000)).click()
-                requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 30_000))
+                closeSortingAndAwaitRoot(device, "galleryCompare")
                 // Model the loss of the in-memory group owner independently
                 // of the saved route requirement. No wider deck or implicit
                 // classification may replace that group.
@@ -2859,15 +2858,10 @@ class SimilarityDeviceTest {
                 throw failure
             }
         }
-        fun openSimilarityResults() {
-            if (device.hasObject(By.desc("Close sorting"))) {
-                requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 15_000)).click()
-            }
-            if (!device.hasObject(By.res("galleryCompare"))) {
-                openUnifiedCompareScope(device, setOf(SortScope.folderKey(MediaStore.VOLUME_EXTERNAL_PRIMARY, directory)))
-            }
-            startUnifiedCompare(device)
+        fun verifySimilarityResults() {
             try {
+                assertTrue("Compare results must be visible without implicit rescan",
+                    device.wait(Until.hasObject(By.res("similarityResults")), 30_000L) == true)
                 for (category in listOf(SimilarityKind.EXACT, SimilarityKind.VISUAL, SimilarityKind.SIMILAR)) {
                     val count = result.groups.count { it.kind == category }
                     val tag = if (category == SimilarityKind.EXACT) "DUPLICATE_FOLDERS" else category.name
@@ -2899,9 +2893,33 @@ class SimilarityDeviceTest {
                 // disk and indexed summaries must occupy distinct columns.
                 verifyCompactStorageGeometry()
                 capture("home-storage")
-                openSimilarityResults()
+                openUnifiedCompareScope(device, setOf(SortScope.folderKey(MediaStore.VOLUME_EXTERNAL_PRIMARY, directory)))
+                startUnifiedCompare(device)
+                verifySimilarityResults()
                 try { assertThemedPhotoStatusBar(scenario, "Compare") }
                 finally { capture("similarity-results") }
+                lateinit var retainedAnalysis: ComparisonAnalysisResult
+                var retainedGeneration = -1L
+                scenario.onActivity { activity ->
+                    val scan = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession.combined
+                    retainedAnalysis = requireNotNull(scan.result)
+                    retainedGeneration = scan.attemptGeneration
+                }
+                fun returnToRetainedComparison() {
+                    try {
+                        closeSortingAndAwaitRoot(device, "galleryCompare")
+                        assertTrue("The same Compare results must return without another scan",
+                            device.wait(Until.hasObject(By.res("similarityResults")), 30_000L) == true)
+                        scenario.onActivity { activity ->
+                            val scan = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession.combined
+                            assertSame(retainedAnalysis, scan.result)
+                            assertEquals(retainedGeneration, scan.attemptGeneration)
+                        }
+                    } catch (failure: Throwable) {
+                        runCatching { capture("similarity-results-transition-diagnostic") }
+                        throw failure
+                    }
+                }
                 val normalMode = SortScope(setOf(SortScope.folderKey(
                     MediaStore.VOLUME_EXTERNAL_PRIMARY, directory))).cursorKey("pair:$pairId")
                 val exactMode = normalMode + ":similar:" +
@@ -3250,7 +3268,8 @@ class SimilarityDeviceTest {
                 assertEquals(beforeExact, dao.progressFor(exactMode))
                 clearSortingGroup()
                 assertEquals(normalProgress, dao.progressFor(normalMode))
-                openSimilarityResults()
+                returnToRetainedComparison()
+                verifySimilarityResults()
                 val visualCount = result.groups.count { it.kind == SimilarityKind.VISUAL }
                 similarityAction("similarityCategory:VISUAL", "Visual duplicates ($visualCount)")
                 val visualGroup = result.groups.first { it.kind == SimilarityKind.VISUAL &&
@@ -3331,6 +3350,7 @@ class SimilarityDeviceTest {
                 assertEquals(normalProgress, dao.progressFor(normalMode))
                 assertEquals(beforeKept, inputs.associate { it.uri to dao.keptFor(it.uri.toString()) })
                 phase("sort_similarity_verified")
+                returnToRetainedComparison()
                 verifyGalleryComparison(instrumentation, scenario, device, dao, directory, inputs,
                     visualGroup, exactGroup, normalMode, exactMode, visualMode, normalProgress, beforeExact,
                     beforeVisual, ::node, ::capture, ::shownPhoto,
@@ -3362,8 +3382,8 @@ class SimilarityDeviceTest {
         val b = visualGroup.photos[1].uri
         val referenceLabel = "B · reference 1/${visualGroup.photos.size - 1}"
         val aPhoto = inputs.single { it.uri == a }
-        requireNotNull(device.wait(Until.findObject(By.desc("Close sorting")), 8_000)).click()
-        requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 15_000))
+        // The caller already closed its Compare-origin Sort visit and
+        // independently verified the unchanged retained result and generation.
         backFromUnifiedCompare(device)
         node("SwipePhotoCleaner")
         phase("whole_gallery_scan_start")
