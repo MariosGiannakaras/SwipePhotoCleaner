@@ -1006,6 +1006,16 @@ class OrganizerDaoRobolectricTest {
         val projected = com.marios.swipephotocleaner.ui.operationHistoryCards(emptyList(), dao.repairHistorySnapshot()).single()
         assertTrue(projected.summary.startsWith("0/2 verified"))
         assertTrue(projected.details.any { it.contains("journal evidence unavailable") })
+        // A completed move/trash receipt has no uncertainty when all rows
+        // were checked and verified; partial receipts keep exact distinctions.
+        val complete = OperationReceipt("completed-move", false, "Pictures/Target/", 3, 3, 3, "completed", 5)
+        val partial = complete.copy(batchId = "partial-move", processed = 2, verified = 1, status = "interrupted")
+        val trash = complete.copy(batchId = "completed-trash", isTrash = true, destinationPath = null)
+        val cards = com.marios.swipephotocleaner.ui.operationHistoryCards(listOf(complete, partial, trash), null)
+        assertEquals(listOf("Move to folder", "3/3 checked"), cards.single { it.key == complete.batchId }.details)
+        assertEquals(listOf("Move to Trash", "3/3 checked"), cards.single { it.key == trash.batchId }.details)
+        assertEquals(listOf("Move to folder", "2/3 checked", "1 checked but not verified",
+            "1 without a recorded check; final state not established"), cards.single { it.key == partial.batchId }.details)
         suspend fun attempt(id: String, entered: Boolean, reverse: Boolean, outcomes: List<String>): List<RepairHistoryItem> {
             val selection = rows.map { it.copy(operationId = repairHistoryJournalId(id, it.position), batchId = id) }
             dao.insertRepairHistory(selection)

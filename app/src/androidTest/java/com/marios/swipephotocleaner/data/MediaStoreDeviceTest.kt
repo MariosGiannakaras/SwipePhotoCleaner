@@ -315,7 +315,10 @@ class MediaStoreDeviceTest {
                     assertFalse(device.hasObject(By.res("galleryCompareGrid")))
                     captureVisualEvidence("appearance-ab-picker-$suffix")
                     findVisibleListNode(device, "similarityResultsList", By.res(compareTag),
-                        "Compare exact related fixture group").click()
+                        "Compare exact related fixture group")
+                    val compareAction = awaitNativeAction(device, compareTag, "Compare A/B",
+                        enabled = true, stableForMs = 300, minTargetDp = 48)
+                    assertTrue(device.click(compareAction.first, compareAction.second))
                     node(By.res("compareToggle").enabled(true))
                     node(By.text("A · first photo"))
                     captureVisualEvidence("appearance-ab-comparison-$suffix")
@@ -1548,6 +1551,13 @@ class MediaStoreDeviceTest {
                 assertTrue(device.wait(Until.gone(By.res("reviewTile:$trash")), 10_000))
                 assertEquals(setOf(first.toString()), reviewTiles(device).keys)
                 assertFalse(device.hasObject(By.res("reviewSelectionCount")))
+                val totalNode = requireNotNull(device.wait(Until.findObject(By.res("reviewTotalCount").text("1 pending photo")), 8_000))
+                val groupNode = requireNotNull(device.wait(Until.findObject(By.res("reviewDestinationGroup")), 8_000))
+                val totalBounds = totalNode.visibleBounds
+                val groupBounds = groupNode.visibleBounds
+                val maxCountHeight = (48 * context.resources.displayMetrics.density).toInt()
+                assertTrue("Long group name must not squeeze the full summary: count=$totalBounds group=$groupBounds",
+                    totalBounds.height() in 1..maxCountHeight && totalBounds.bottom <= groupBounds.top)
                 captureVisualEvidence("review-destination-filtered")
                 val tile = awaitBlueReviewTile(device, first, "filtered Review preview")
                 assertTrue(device.click(tile.centerX(), tile.centerY()))
@@ -4656,6 +4666,8 @@ class MediaStoreDeviceTest {
                 assertTrue(device.click(detailsX, detailsY))
                 findVisibleListNode(device, "operationHistoryList",
                     By.text("${photos.size}/${photos.size} checked"), "Exact checked count")
+                assertFalse("Fully verified receipt must not show unresolved counts",
+                    device.hasObject(By.text("0 without a recorded check; final state not established")))
                 if (!isTrash) captureVisualEvidence("operation-history-expanded")
                 val (doneX, doneY) = awaitNativeAction(device, "operationHistoryDone", "Done",
                     enabled = true, stableForMs = 300)

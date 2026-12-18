@@ -2291,9 +2291,8 @@ internal fun ReviewScreen(
         // Keep the review grid dominant at compact heights. Search and all
         // filters share one explicit editor; editing never clears a live
         // selection until the user applies a changed filter.
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+        val reviewCountsContent: @Composable (Modifier) -> Unit = { modifier ->
+            Column(modifier) {
                 Text(if (filter.state == "quarantined") "${counts.total} archived unresolved" else if (includesVideo) {
                     if (counts.total == 1) "1 pending item" else "${counts.total} pending items"
                 } else if (counts.total == 1) "1 pending photo" else "${counts.total} pending photos",
@@ -2319,29 +2318,8 @@ internal fun ReviewScreen(
                     }
                 }
             }
-            if (allQueues) Box {
-                CompactScopeButton("${groupName(currentGroup)} (${currentGroup.count})",
-                    onClick = { showDestinations = true }, enabled = !busy,
-                    modifier = Modifier.testTag("reviewDestinationGroup"), icon = Icons.Default.Folder)
-                DropdownMenu(expanded = showDestinations, onDismissRequest = { showDestinations = false },
-                    modifier = Modifier.heightIn(max = 440.dp).testTag("reviewDestinationMenu")
-                        .semantics { testTagsAsResourceId = true }) {
-                    destinationGroups.forEach { group ->
-                        CompactMenuItem(text = {
-                            Column {
-                                Text("${groupName(group)} (${group.count})")
-                                group.destination?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
-                            }
-                        }, trailingIcon = { CompactMenuCheck(group.selectedBy(filter)) },
-                            modifier = Modifier.testTag("reviewDestination:${group.target}:${group.destination.orEmpty()}")
-                                .semantics { testTagsAsResourceId = true },
-                            onClick = {
-                                showDestinations = false
-                                if (!busy && !group.selectedBy(filter)) onFilter(group.applyTo(filter))
-                            })
-                    }
-                }
-            }
+        }
+        val reviewFiltersAction: @Composable () -> Unit = {
             val filtersActive = filter.copy(target = "all", destination = null) != ReviewFilter()
             TextButton(onClick = { showFilters = true },
                 colors = ButtonDefaults.textButtonColors(
@@ -2356,6 +2334,44 @@ internal fun ReviewScreen(
                 Spacer(Modifier.width(4.dp))
                 Text("Filters")
             }
+        }
+        if (allQueues) {
+            // Long destination names must not squeeze the summary into a
+            // few characters per line. Reserve a full-width summary and
+            // bound the group action beside Filters on a separate row.
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                reviewCountsContent(Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        CompactScopeButton("${groupName(currentGroup)} (${currentGroup.count})",
+                            onClick = { showDestinations = true }, enabled = !busy,
+                            modifier = Modifier.testTag("reviewDestinationGroup"), icon = Icons.Default.Folder)
+                        DropdownMenu(expanded = showDestinations, onDismissRequest = { showDestinations = false },
+                            modifier = Modifier.heightIn(max = 440.dp).testTag("reviewDestinationMenu")
+                                .semantics { testTagsAsResourceId = true }) {
+                            destinationGroups.forEach { group ->
+                                CompactMenuItem(text = {
+                                    Column {
+                                        Text("${groupName(group)} (${group.count})")
+                                        group.destination?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+                                    }
+                                }, trailingIcon = { CompactMenuCheck(group.selectedBy(filter)) },
+                                    modifier = Modifier.testTag("reviewDestination:${group.target}:${group.destination.orEmpty()}")
+                                        .semantics { testTagsAsResourceId = true },
+                                    onClick = {
+                                        showDestinations = false
+                                        if (!busy && !group.selectedBy(filter)) onFilter(group.applyTo(filter))
+                                    })
+                            }
+                        }
+                    }
+                    reviewFiltersAction()
+                }
+            }
+        } else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            reviewCountsContent(Modifier.weight(1f))
+            reviewFiltersAction()
         }
         BatchStatusStrip(batchReceipt, onDismissBatchReceipt, otherRunning = !runningReceiptMatchesQueue,
             canStopMove = canStopMove, moveStopRequested = moveStopRequested, onStopMove = onStopMove)

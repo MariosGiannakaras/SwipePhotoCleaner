@@ -171,7 +171,8 @@ internal fun GalleryCompareScreen(
         }
     }
     fun rescan(mode: ScanCacheMode) {
-        if (repairBusy || refreshAfter != null) return
+        if (!foreground || repairBusy || refreshAfter != null || galleryFailed ||
+            (galleryReady && scoped.size < 2)) return
         refreshMode = mode
         refreshAfter = galleryRevision
         scan.reset()
@@ -191,6 +192,14 @@ internal fun GalleryCompareScreen(
             start(refreshMode)
         }
     }
+    // The catalog observer temporarily withdraws all gallery rows while a
+    // fresh authoritative revision is read. Do not dispose an open read-only
+    // rescan menu merely because results/idle/loading content is replaced.
+    // Scope/access changes, active analysis, repair and explicit refresh
+    // still retire the menu. Choosing a mode always requests fresh data.
+    val offerRescan = session.hasAttempted && foreground && !repairBusy &&
+        refreshAfter == null && !galleryFailed && !scan.cancelled && !scan.failed &&
+        (scan.input == null || scan.result != null) && (!galleryReady || scoped.size >= 2)
     BackHandler { onClose() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
         .semantics { testTagsAsResourceId = true } .testTag("galleryCompare")) {
@@ -222,6 +231,11 @@ internal fun GalleryCompareScreen(
                     else if (folders.size == 1) "1 album" else "${folders.size} albums",
                     onClick = { showAlbums = true }, enabled = !repairBusy, modifier = Modifier.testTag("galleryCompareAlbums"),
                     icon = Icons.Default.Folder)
+                if (offerRescan) androidx.compose.runtime.key(
+                    session.scopeRevision, photoAccess, videoAccess, originalAccess
+                ) {
+                    ScanOptionsMenu("comparisonRescan", onSelect = ::rescan)
+                }
             }
             accessNotice?.let { Text(it, style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -259,7 +273,7 @@ internal fun GalleryCompareScreen(
                     onClick = { scan.cancel(key, generation) }, modifier = Modifier.testTag("similarityCancelScan"))
                 Text("Only the chosen accessible files are checked. No files are changed.", style = MaterialTheme.typography.bodySmall)
             } else if (current != null) {
-                SimilaritySheet(current, session, ::rescan, onOriginalAccess, isCurrent,
+                SimilaritySheet(current, session, onOriginalAccess, isCurrent,
                     actions = actions, burstUngroup = burstActions, onGroup = onSortGroup, sortEligibleByMode = sortEligibleByMode)
             } else {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -267,12 +281,14 @@ internal fun GalleryCompareScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("${scoped.count { it.kind == MediaKind.PHOTO }} photos · ${scoped.count { it.kind == MediaKind.VIDEO }} videos",
                             style = MaterialTheme.typography.bodyMedium)
-                        Text(if (scoped.size < 2) "Not enough files to compare." else "Choose albums or dates before scanning.",
-                            style = MaterialTheme.typography.bodySmall)
-                        Button(enabled = foreground && scoped.size >= 2, onClick = { start(ScanCacheMode.REUSE) },
-                            modifier = Modifier.testTag("galleryCompareStart")) { Text("Scan for matches") }
-                        if (session.hasAttempted && foreground && scoped.size >= 2)
-                            ScanOptionsMenu("comparisonRescan", onSelect = ::rescan)
+                        Text(when {
+                            scoped.size < 2 -> "Not enough files to compare."
+                            offerRescan -> "Rescan to update matches."
+                            else -> "Choose albums or dates before scanning."
+                        }, style = MaterialTheme.typography.bodySmall)
+                        if (!offerRescan)
+                            Button(enabled = foreground && scoped.size >= 2, onClick = { start(ScanCacheMode.REUSE) },
+                                modifier = Modifier.testTag("galleryCompareStart")) { Text("Scan for matches") }
                         if (!originalAccess && photoAccess != MediaAccess.DENIED) {
                             Text("Original access may be required to check all copies. No location is collected.",
                                 style = MaterialTheme.typography.bodySmall)

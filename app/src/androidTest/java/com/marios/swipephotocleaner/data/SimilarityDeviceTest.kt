@@ -331,6 +331,42 @@ class SimilarityDeviceTest {
         }
     }
 
+    /** Observe an actual provider-notified catalog revision while the native
+     * rescan menu is open. Do not write, replay input, or start a scan. */
+    private fun verifyPassiveComparisonRefresh(
+        scenario: ActivityScenario<MainActivity>, resolver: android.content.ContentResolver,
+        notifyUri: Uri, sourceKeys: Set<String>, expectedUris: Set<Uri>
+    ) {
+        require(notifyUri in expectedUris)
+        var revision = -1
+        var generation = -1L
+        scenario.onActivity { activity ->
+            val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+            revision = vm.gallerySnapshot.value.permissionRevision
+            generation = vm.compareSession.combined.attemptGeneration
+            assertNull(vm.compareSession.combined.input)
+        }
+        resolver.notifyChange(notifyUri, null)
+        val deadline = SystemClock.uptimeMillis() + 15_000L
+        var refreshed = false
+        do {
+            scenario.onActivity { activity ->
+                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                val snapshot = vm.gallerySnapshot.value
+                val current = snapshot.photos.filter { SortScope.folderKey(it.volume, it.path) in sourceKeys }
+                refreshed = snapshot.permissionRevision > revision && !snapshot.failed &&
+                    current.map { it.uri }.toSet() == expectedUris &&
+                    current.all { vm.isGalleryPhotoCurrent(it, snapshot.permissionRevision) }
+                if (refreshed) {
+                    assertNull(vm.compareSession.combined.input)
+                    assertEquals(generation, vm.compareSession.combined.attemptGeneration)
+                }
+            }
+            if (!refreshed) SystemClock.sleep(100)
+        } while (!refreshed && SystemClock.uptimeMillis() < deadline)
+        assertTrue("Owned URI notification must publish a new authoritative revision", refreshed)
+    }
+
     /** Exercise the real Sort and Similarity controls and their actual durable
      * Room results with the same five provider originals. No system deletion. */
     private suspend fun verifyGroupedWorkflows(
@@ -799,21 +835,35 @@ class SimilarityDeviceTest {
                 }
                 var previousScan = settledScan(baseScope)
                 suspend fun menuScan(expectedUris: Set<Uri>, command: String, label: String,
-                    captureMenu: Boolean = false): Pair<DuplicateFolderScan, DuplicateFolderScan> {
+                    captureMenu: Boolean = false, notifyUri: Uri? = null): Pair<DuplicateFolderScan, DuplicateFolderScan> {
                     // A provider change can retire the result before the next
                     // explicit scan. The shared menu is also available on idle.
                     val before = previousScan
+                    val catalog = MediaCatalog(context)
                     withTimeout(30_000L) {
+                        var previous: Pair<Int, Set<GalleryPhoto>>? = null
+                        var stableSince = 0L
                         var stable = false
                         while (!stable) {
-                            scenario.onActivity { activity ->
-                                val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
-                                val snapshot = vm.gallerySnapshot.value
-                                val current = snapshot.photos.filter { SortScope.folderKey(it.volume, it.path) in sourceKeys }
-                                stable = snapshot.permissionRevision > 0 && !snapshot.failed &&
-                                    current.map { it.uri }.toSet() == expectedUris &&
-                                    current.all { vm.isGalleryPhotoCurrent(it, snapshot.permissionRevision) }
+                            val actual = catalog.loadPhotos().filter {
+                                SortScope.folderKey(it.volume, it.path) in sourceKeys
+                            }.toSet()
+                            var observed: Pair<Int, Set<GalleryPhoto>>? = null
+                            if (actual.map { it.uri }.toSet() == expectedUris && actual.all { catalog.matchesCurrent(it) }) {
+                                scenario.onActivity { activity ->
+                                    val vm = ViewModelProvider(activity)[OrganizerViewModel::class.java]
+                                    val snapshot = vm.gallerySnapshot.value
+                                    val current = snapshot.photos.filter { SortScope.folderKey(it.volume, it.path) in sourceKeys }.toSet()
+                                    if (snapshot.permissionRevision > 0 && !snapshot.failed && current == actual &&
+                                        current.all { vm.isGalleryPhotoCurrent(it, snapshot.permissionRevision) })
+                                        observed = snapshot.permissionRevision to current
+                                }
                             }
+                            val now = SystemClock.elapsedRealtime()
+                            if (observed == null || observed != previous) {
+                                previous = observed
+                                stableSince = now
+                            } else if (now - stableSince >= 1_500L) stable = true
                             if (!stable) delay(100)
                         }
                     }
@@ -833,6 +883,14 @@ class SimilarityDeviceTest {
                                     "comparisonRescan:clear" to "Clear cache & rescan")
                                 assertEquals(label, all[actionTag])
                                 menuAction(all - actionTag)
+                                // Notify the real observer using a test-owned URI
+                                // without changing its bytes or metadata. An open
+                                // read-only rescan menu must survive a new catalog
+                                // revision; the observer must not start analysis.
+                                if (notifyUri != null) {
+                                    verifyPassiveComparisonRefresh(scenario, resolver, notifyUri, sourceKeys, expectedUris)
+                                    menuAction(all - actionTag)
+                                }
                                 capture("gallery-duplicates-rescan-menu")
                             }
                             // Capture is not input evidence: read the actual
@@ -857,7 +915,7 @@ class SimilarityDeviceTest {
                     val exactUri = insertRescanFixture("rescan-exact-${System.nanoTime()}.jpg", original)
                     copiedUri = exactUri
                     val expandedScope = baseScope + setOf(distinctUri, exactUri)
-                    menuScan(expandedScope, "reuse", "Rescan", captureMenu = true)
+                    menuScan(expandedScope, "reuse", "Rescan", captureMenu = true, notifyUri = exactUri)
                     duplicateInventory("2 groups · 5 copies · 3 extra")
                     // Edit a previously cached exact original without changing
                     // its length. It must leave its old group and join the

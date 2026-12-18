@@ -235,7 +235,6 @@ internal class SortSimilarityRoute {
 internal fun SimilaritySheet(
     combinedResult: ComparisonAnalysisResult,
     session: SimilaritySession,
-    onCombinedRescan: (ScanCacheMode) -> Unit,
     onOriginalAccess: () -> Unit,
     isCurrent: (GalleryPhoto) -> Boolean,
     actions: ComparisonActions? = null,
@@ -378,11 +377,8 @@ internal fun SimilaritySheet(
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val current = result
             run {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${combinedResult.snapshot.photos.size} photos · ${combinedResult.snapshot.videos.size} videos",
-                        Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    ScanOptionsMenu("comparisonRescan", onSelect = onCombinedRescan)
-                }
+                Text("${combinedResult.snapshot.photos.size} photos · ${combinedResult.snapshot.videos.size} videos",
+                    style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     categories.forEach { category ->
                         val evidence = when (category) {
@@ -625,7 +621,8 @@ internal fun SimilaritySheet(
                                 }
                                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(onClick = { if (group.photos.all { it in availableFor(group) }) comparing = group },
-                                        modifier = Modifier.weight(1f).testTag("similarityCompare:${group.id}")) {
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("similarityCompare:${group.id}"),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
                                         Text("Compare A/B")
                                     }
                                     if (actions != null) FilledTonalButton(

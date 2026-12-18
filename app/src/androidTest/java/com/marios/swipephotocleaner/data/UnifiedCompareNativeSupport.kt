@@ -39,7 +39,8 @@ internal fun openUnifiedCompareScope(device: UiDevice, folders: Set<String>,
 
 internal fun startUnifiedCompare(device: UiDevice, requireExplicitStart: Boolean = false) {
     // Re-entering results never starts a new scan. If the previous exact
-    // input was invalidated, a fresh explicit action is required.
+    // input was invalidated, a fresh explicit action is required. An idle
+    // prior attempt uses the shared Rescan menu (including after repair).
     requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 30_000))
     val deadline = android.os.SystemClock.uptimeMillis() + 60_000L
     do {
@@ -47,6 +48,18 @@ internal fun startUnifiedCompare(device: UiDevice, requireExplicitStart: Boolean
         val start = device.findObject(By.res("galleryCompareStart").enabled(true))
         if (start != null) {
             start.click()
+            assertTrue(device.wait(Until.hasObject(By.res("similarityResults")), 60_000L) == true)
+            return
+        }
+        if (device.hasObject(By.text("Rescan to update matches.")) &&
+            device.hasObject(By.res("comparisonRescan").enabled(true))) {
+            withNativePopupWindows {
+                val (x, y) = awaitNativeAction(device, "comparisonRescan", "Rescan", enabled = true, stableForMs = 300)
+                assertTrue(device.click(x, y))
+                val (mx, my) = awaitNativeAction(device, "comparisonRescan:reuse", "Rescan",
+                    enabled = true, stableForMs = 300, minTargetDp = 48, popupScopeTag = "comparisonRescan:menu")
+                assertTrue(device.click(mx, my))
+            }
             assertTrue(device.wait(Until.hasObject(By.res("similarityResults")), 60_000L) == true)
             return
         }
