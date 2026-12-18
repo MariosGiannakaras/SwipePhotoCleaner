@@ -12,7 +12,7 @@ internal fun repairVisitFenceChecks(): Int {
         val token = requireNotNull(fence.capture())
         repeat(5) { fence.observeReadAccess(true); check(fence.matches(token)) }
     }
-    for (route in listOf("dateRepair", "sort")) {
+    for (route in listOf("dateRepair", "sort", "compare")) {
         for (destination in listOf("home", "review", "settings")) scenario {
             val fence = RepairVisitFence(true)
             val token = requireNotNull(fence.capture())

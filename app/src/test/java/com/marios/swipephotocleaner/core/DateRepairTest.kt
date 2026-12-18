@@ -18,7 +18,7 @@ class DateRepairTest {
             assertEquals(8, repairConsentLifecycleChecks())
             assertEquals(1108, repairBurstOutcomeChecks())
             assertEquals(38, repairDateBatchOutcomeChecks())
-            assertEquals(13, repairVisitFenceChecks())
+            assertEquals(16, repairVisitFenceChecks())
         }
 
         assertEquals(97_125L, RepairMutationPolicy.temporaryScanMtime(100_125L, 98_000L, 200_000L))

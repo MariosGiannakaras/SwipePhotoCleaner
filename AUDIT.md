@@ -2,13 +2,17 @@
 
 AUDIT_STATUS: PENDING
 WHOLE_APP_REAUDIT: PENDING
-OPEN_BLOCKING_FINDINGS: 6
+OPEN_BLOCKING_FINDINGS: 7
 RUNTIME_EVIDENCE: PENDING
 VISUAL_EVIDENCE: PENDING
 REGRESSION_EVIDENCE: PENDING
 DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
+
+## 2026-12-18 independent source audit A16 — fixtures, resources, build and cross-route approval correction
+
+M09 post-CI independent review A16: exact #285 source efc5810d9f49bb18848b1235bda25d97a65578f0 coverage 105/105 main-source-set Kotlin (103 production, 2 separate fixture). Both fixture classes reviewed (fixed synthetic media, owned-only cleanup, independent physical display/motion probe), both manifests, all app resource XML, build scripts, settings, gradle.properties and model/license notices reviewed. Production service/receiver not exported, launcher exported, INTERNET/MANAGE_EXTERNAL_STORAGE removed, cloud/device-transfer exclusions; fixture module independent of app; pinned offline model SHA/size, pinned build dependencies and candidate 0.1.24/code25. Fixture MP4 binary not independently decoded here; actual runtime evidence #285 historical. Cross-owner finding A16-01 HIGH (approval continuity): RepairVisitFence retired dateRepair/sort tokens only, whereas MainActivity:996–1009 now calls Burst on compare, with retained compare scopeRevision and Activity-scope work. Compare→Home/Review/Settings→Compare with unchanged access can revive the old token at a later stillReviewed boundary. No unintended real write witnessed; reproduced exact pure token failure. Retire compare token on departure, retaining dateRepair/sort behavior; extend existing repairVisitFenceChecks loop and update DateRepairTest existing assertion 13→16 (no new test method). Actual isolated local Kotlin: copied prechange files verified git blob c4ba1771b0a2c8970dadb12c11a76b37713655a7 and 41267993bbfd38003c45454adcea81694e2329e6; expanded checks against old source failed exit1 at line21; patched source plus checks compiled via kotlinc and java -jar, exit0 RepairVisitFence cases=16. Exact patched local blobs 72e99f68197830e8f05636e0799f98feda824531 / f981d1d87c12123e55c3aa88aba9dcf93a4eed91. No Android execution/full Gradle suite. This supersedes A14 initial no-finding assessment at this boundary. M05–M08 reopened for current exact candidate; previous #285 218 JVM/74 native/323 captures are historical, not discarded or inherited as fresh PASS. M09/M10 pending release workflow/tool/evidence ledger, remaining preflight and batched exact-source native/visual revalidation. Seven pending ledger entries = six historical gate entries awaiting reconciliation plus A16-01 fixed locally, not seven independently confirmed production defects. No dispatch or APK in this checkpoint. User action: None required.
 
 ## 2026-12-18 #285 independent source audit A15 — Home, Editor, Settings, Sort and Review
 
