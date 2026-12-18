@@ -38,7 +38,7 @@ for attempt in 1 2 3; do
         ! grep -Fq "$rate_limit" "$log" ||
         grep -E 'Failed to get resource: .*\[HTTP [45][0-9][0-9]:|Received status code [45][0-9][0-9] from server:' "$log" | grep -Fv -e "$rate_limit" -e "$rate_limit_info" >/dev/null ||
         grep -E 'Execution failed for task|Could not (download|find|resolve) ' "$log" | grep -Fv -e "$task" -e "$configuration" -e "$download" >/dev/null ||
-        grep -Eiq 'checksum (verification|mismatch|failed)|dependency verification failed' "$log"; then
+        grep -Eiq 'checksum (verification|mismatch|failed)|dependency verification failed|AmbiguousArtifactsFailure|ArtifactSelectionException|cannot choose between the following variants' "$log"; then
         echo '::error::Unit runtime provisioning failed without an eligible isolated pinned JAR GET 429'
         exit "${statuses[0]}"
     fi

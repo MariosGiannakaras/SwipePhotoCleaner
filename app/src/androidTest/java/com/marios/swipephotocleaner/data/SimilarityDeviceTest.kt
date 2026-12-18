@@ -3524,8 +3524,23 @@ class SimilarityDeviceTest {
             // Swipe rules must not invalidate an independent comparison.
             phase("gallery_recreate_start")
             scenario.recreate()
-            requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 30_000))
-            assertFalse(device.hasObject(By.res("galleryCompareGrid")))
+            // The retained verified A/B is a full-screen Dialog, not a
+            // child of the active native root. Do not query the obscured
+            // Compare root until the exact restored photo is observed.
+            try {
+                assertEquals("Recreation must retain the exact A/B anchor", a,
+                    shownPhoto(listOf(a, b), "A · first photo"))
+                phase("gallery_recreate_anchor_verified")
+                backTo(device, "Related photos only. Compare before choosing.",
+                    "gallery-compare-back-diagnostic", capture)
+                requireNotNull(device.wait(Until.findObject(By.res("galleryCompare")), 30_000))
+                findVisibleListNode(device, "similarityResultsList", By.res(groupTag), "Recreated exact group")
+                assertFalse(device.hasObject(By.res("galleryCompareGrid")))
+            } catch (failure: Throwable) {
+                runCatching { capture("gallery-compare-back-diagnostic") }
+                throw AssertionError("Recreated Compare state not verified; " +
+                    nativeWindowEvidence("comparison", "galleryCompare", "similarity"), failure)
+            }
             assertEquals(normalProgress, dao.progressFor(normalMode))
             assertEquals(beforeExact, dao.progressFor(exactMode))
             assertEquals(beforeVisual, dao.progressFor(visualMode))

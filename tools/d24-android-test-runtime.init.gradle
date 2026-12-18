@@ -39,7 +39,14 @@ gradle.projectsEvaluated {
         description = 'Resolve the exact pinned debug unit-test runtime before lint'
         doLast {
             def runtime = app.configurations.getByName('debugUnitTestRuntimeClasspath')
-            def files = runtime.incoming.artifacts.artifactFiles.files
+            // Unit tests also depend on :app itself. Its Android output has
+            // several equally valid artifact types until AGP supplies its
+            // task-specific attributes. Provision external modules only;
+            // the normal compile/lint tasks still resolve project outputs.
+            // Keep the actual selected dependency graph and strict resolution.
+            def files = runtime.incoming.artifactView {
+                componentFilter { it instanceof ModuleComponentIdentifier }
+            }.files.files
             if (files.isEmpty()) throw new GradleException('Empty unit test runtime classpath')
             def selected = runtime.incoming.resolutionResult.allComponents
                 .collect { it.id }
@@ -47,7 +54,7 @@ gradle.projectsEvaluated {
                 .collect { "${it.group}:${it.module}:${it.version}".toString() }
                 .toSet()
             if (!selected.contains('org.robolectric:nativeruntime-dist-compat:1.0.20') ||
-                !files.any { it.name == 'nativeruntime-dist-compat-1.0.20.jar' && it.length() > 0 }) {
+                files.count { it.name == 'nativeruntime-dist-compat-1.0.20.jar' && it.length() > 0 } != 1) {
                 throw new GradleException('Expected pinned Robolectric native runtime missing')
             }
             logger.lifecycle("D24_UNIT_TEST_RUNTIME_READY artifacts=${files.size()}")

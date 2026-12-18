@@ -49,9 +49,11 @@ jobs:
           gradle-version: '9.6.0'
           # #276/#278 primary restored Gradle state but the pinned Compose/BOM
           # HEAD resolution failed; other exact-source runners succeeded. Isolate
-          # the primary integrated lane from restored/saved Gradle state without
-          # changing repositories, versions, dependency checks or retry policy.
-          cache-disabled: ${{ matrix.lane == 'connected' && github.ref == 'refs/heads/ci-emulator' }}
+          # the primary integrated lane from restored/saved Gradle state.
+          # #283 recovery also restored cache and failed at the same pinned
+          # BOM before provisioning. Isolate that lane too; cause unproven.
+          # Keep repositories, versions, dependency checks and retry policy.
+          cache-disabled: ${{ (matrix.lane == 'connected' || matrix.lane == 'recovery') && github.ref == 'refs/heads/ci-emulator' }}
           cache-read-only: ${{ matrix.lane != 'connected' }}
       - name: Validate Android SDK installer (host-only)
         if: matrix.lane == 'connected' || (github.ref == 'refs/heads/ci-review-launch-correction' && matrix.lane == 'connected-extra')
