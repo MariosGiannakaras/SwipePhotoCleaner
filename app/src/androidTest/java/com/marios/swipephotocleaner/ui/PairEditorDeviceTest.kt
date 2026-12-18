@@ -1,11 +1,14 @@
 package com.marios.swipephotocleaner.ui
 
+import android.view.View
+import android.view.WindowInsets
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.mutableStateOf
@@ -15,10 +18,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.getOrNull
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import com.marios.swipephotocleaner.PAIR_EDITOR_DRAFT_KEY
 import com.marios.swipephotocleaner.RetainedPairEditorRoute
 import com.marios.swipephotocleaner.data.FolderPair
 import com.marios.swipephotocleaner.data.PendingDecision
+import com.marios.swipephotocleaner.data.awaitNativeAction
+import com.marios.swipephotocleaner.data.nativeWindowEvidence
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -126,15 +133,21 @@ class PairEditorDeviceTest {
 
     @Test fun newPairCannotRemoveAnything() {
         var saved: Pair<String, String>? = null
+        var saveCalls = 0
+        lateinit var editorView: View
         val compact = mutableStateOf(false)
         compose.setContent {
             OrganizerTheme(Appearance.LIGHT) {
+                editorView = LocalView.current
                 val density = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides
                     Density(density.density, if (compact.value) 1.5f else density.fontScale)) {
                     Box(if (compact.value) Modifier.size(320.dp, 400.dp) else Modifier) {
                         PairEditorScreen(null, listOf("Pictures/Long destination name/"), emptyList(), emptyMap(),
-                            onSave = { left, right, _, _, _, _ -> saved = left to right }, onBack = {})
+                            onSave = { left, right, _, _, _, _ ->
+                                saveCalls++
+                                saved = left to right
+                            }, onBack = {})
                     }
                 }
             }
@@ -154,8 +167,30 @@ class PairEditorDeviceTest {
         right.performScrollTo().performTextReplacement("Pictures/Two/")
         save.assertIsEnabled().assertTextContains("Save pair")
         left.performScrollTo().performTextClearance()
-        save.assertIsEnabled().assertTextContains("Save single").performClick()
+        save.assertIsEnabled().assertTextContains("Save single")
+        // Text input can leave the actual IME/insets transitioning even
+        // after the Compose semantics report an enabled Save action.
+        // Use the same observed keyboard/physical-action boundary as the
+        // real MainActivity editor tests. Never repeat a save input.
         compose.runOnIdle {
+            assertEquals(0, saveCalls)
+            assertNull(saved)
+            editorView.windowInsetsController?.hide(WindowInsets.Type.ime())
+        }
+        compose.waitUntil(timeoutMillis = 8_000L) {
+            compose.runOnIdle {
+                editorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == false
+            }
+        }
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        save.assertIsDisplayed().assertIsEnabled().assertTextContains("Save single")
+        val (saveX, saveY) = awaitNativeAction(device, "pairEditorSave", "Save single",
+            enabled = true, stableForMs = 300L)
+        assertTrue("Save single physical input rejected", device.click(saveX, saveY))
+        device.waitForIdle()
+        val postInput = nativeWindowEvidence("pairEditorSave", "pairEditorForm")
+        compose.runOnIdle {
+            assertEquals("One Save callback at ($saveX,$saveY); $postInput", 1, saveCalls)
             assertEquals("" to "Pictures/Two/", saved)
             saved = null
             compact.value = true
@@ -169,6 +204,9 @@ class PairEditorDeviceTest {
         left.performScrollTo().assertTextContains("Pictures/Long destination name/")
         right.performScrollTo().assertTextContains("Pictures/Two/")
         save.assertIsDisplayed().assertIsEnabled().assertTextContains("Save pair")
-        compose.runOnIdle { assertNull(saved) }
+        compose.runOnIdle {
+            assertNull(saved)
+            assertEquals("Folder picker must not trigger another Save", 1, saveCalls)
+        }
     }
 }

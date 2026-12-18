@@ -136,3 +136,8 @@ A unit-test runtime can include the application project itself; an unqualified a
 ## 2026-12-18 #284 follow-up
 
 When the source route has a known explicit return target, require that destination after exactly one checked navigation input. Do not infer Home from the momentary absence of a Compare tag during a screen transition; do not silently reopen, rescan or retry navigation. Verify the retained result object/generation as well as native route, category and group identities on both return paths. Apply the same explicit-origin check to adjacent Home-origin and Compare-origin Sort journeys; capture bounded failure diagnostics. A previous deeper failure that is not reached in a later run remains unverified, even if compile and earlier tests pass. Confirm actual artifact resolution and mock suite execution on identifiable runner logs, not just source or stand-ins; partial sampled images do not constitute a complete independent visual review.
+
+
+## 2026-12-19 — post-text-input action evidence
+
+A passing Compose enabled-state assertion does not prove a tap reaches a button while a native IME or window geometry may still be changing. When an actual callback is absent (as in #286), preserve the exact intended action and outcome; observe the relevant real window inset and coherent visible action bounds before one physical input, then assert the exact callback count and payload or durable result. Never replay a save, substitute a direct callback invocation, or label an unobserved IME/input failure as proven root cause. Keep normal user-flow physical input and independent state verification.
