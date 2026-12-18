@@ -1,6 +1,10 @@
 # SwipePhotoCleaner
 
-## 2026-12-17 — authoritative next-cycle implementation handoff (reviewed, ready to start)
+## 2026-12-19 — combined cycle completed
+
+C1–C7 below were implemented and validated in published signed v0.1.24/code25. STATUS.md and AUDIT.md contain the exact integrated #287, 323-frame visual review, independent audit, actual selected Date Repair and Burst Ungroup, and Build APK #29 signed install/upgrade/publication evidence. All 12 milestones complete. The older planned/pending wording is historical, not a request to repeat completed work. No new scope is authorized here; preserve the released v0.1.24 as the next immutable baseline.
+
+## 2026-12-17 — historical approved combined-cycle implementation handoff
 
 The owner's approved changes are complete as requirements, not implemented. This short ordered checklist indexes the detailed 2026-12-17 entries immediately below; read those entries for the exact acceptance rules rather than expanding older historical proposals. Start when the owner instructs the next chat to continue/implement. The prior recording-only restriction applied to planning turns, not to that later execution request. Do not stop after rewriting this plan. No new product feature is authorized by this consolidation.
 

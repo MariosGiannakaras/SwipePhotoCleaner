@@ -24,15 +24,15 @@ SwipePhotoCleaner separates deciding what to do with media from actually changin
 - **Keep / Trash** — swipe right to keep media or left to queue it for Android's system trash.
 - **Browse without sorting** — swipe up or down to view adjacent media without making a decision.
 - **Undo and resume** — reverse the last eligible decision and resume your saved sorting position.
-- **Review and batch actions** — preview queued media, select items, change their destination or remove them from the queue.
+- **Review and batch actions** — group by destination or Trash, preview queued media, select items, change their destination or remove them from the queue.
 - **Media preview** — browse pending items as an album; pinch or double-tap to zoom photos, and play videos on demand.
 - **Folder exclusions** — exclude folders and their descendants from the sorting gallery while keeping them selectable as destinations.
-- **Similarity search and comparison** — find exact files, visual duplicates and similar shots locally; compare photos with synchronized zoom and hold-to-view B, cycle references in larger groups, or open the independent read-only Compare A/B from Home. No automatic deletion; comparison and similarity are photo-only.
-- **Storage overview** — primary device capacity and accessible photo/video counts and sizes, including limited-access indications.
+- **Unified Compare** — one shared scoped scan for exact photo/video duplicates, visual duplicates, similar shots and burst shots. Exact duplicates support file/folder views and folder priority; visual similarity and A/B image comparison are photo-only. Compare photos with synchronized zoom, hold-to-view B and reference cycling. No automatic deletion.
+- **Storage overview** — primary device capacity and accessible photo/video counts and sizes, including limited-access indications and an estimated screenshot subset within Photos.
 - **Refined sorting and recovery** — persistent source/time/media-type (Photos, Videos, All) filters, photo information, zoom, group review, range selection, batch progress/results and conservative interruption recovery.
-- **Date Repair** — inspect date evidence, preview selected corrections, and apply verified indexed-date corrections for eligible JPEG photos without changing original bytes.
+- **Date Repair** — a correction-only list with expandable date evidence, selected review and verified indexed-date corrections for eligible JPEG photos without changing original bytes. Shared metadata distinguishes indexed and import dates.
 - **Burst Ungroup** — rename explicitly selected eligible burst frames while preserving original bytes, dates and unaffected peers; verify separate cards in the app.
-- **Independent analysis and navigation** — retained scan tasks with individual cancellation, safe Stop after current item for supported operations, Go to start and Browse album in the active sorting scope.
+- **Analysis, history and navigation** — retained scoped analysis with cancellation, read-only durable Move/Trash/Date Repair/Burst operation history, safe Stop after current item for supported operations, Go to start and Browse album in the active sorting scope. Ordinary Swipe does not own similarity search.
 - **Appearance and folder pairs** — System, Light or Dark theme; folder aliases and pair removal without discarding already queued destinations.
 
 ### How to use
@@ -45,11 +45,9 @@ SwipePhotoCleaner separates deciding what to do with media from actually changin
 | Undo | Reverse an eligible local sorting decision. |
 | Review → Move / Move to trash | Apply selected decisions after confirmation and any required Android consent. |
 
-## Next development candidate (unreleased)
+## Current release
 
-The v0.1.24/code25 source includes the unified Compare hub (Exact duplicates, Visual duplicates, Similar shots and Burst shots) with one shared scoped scan; ordinary Swipe no longer owns Find similar. Date Repair uses one correction-only list with expandable evidence and selected review, while shared metadata distinguishes indexed and import dates. Home photo totals include screenshots, Review supports direct destination/Trash grouping, and Settings combines move/trash and repair operation history. The additive organizer schema 19 → 20 migration preserves the existing recovery authority and does not invent historical batch receipts.
-
-These are candidate source changes, not a published APK or a claim of completed Android, accuracy, visual or upgrade validation. The released behavior above still describes signed v0.1.23 until the current candidate passes all gates.
+[v0.1.24 (versionCode 25)](https://github.com/MariosGiannakaras/SwipePhotoCleaner/releases/tag/v0.1.24) is the published signed release. Integrated validation, visual review, independent audit, actual selected Date Repair/Burst acceptance and signed in-place upgrade from v0.1.23 passed. The organizer schema 19 → 20 migration preserves recovery authority without fabricating historical receipts. See STATUS.md and AUDIT.md for evidence and limitations.
 
 ## Download and install
 
