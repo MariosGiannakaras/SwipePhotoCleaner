@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -612,14 +613,20 @@ private fun DateRepairResultRow(row: DateRepairRow, selected: Boolean, current: 
                     Text(photo.path, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 }
+                // The actionable node, not its decorative icon, owns the
+                // accessible label and expanded state across recompositions.
                 IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(48.dp)
-                    .testTag("dateRepairSources:${photo.uri}")) {
+                    .testTag("dateRepairSources:${photo.uri}").semantics {
+                        contentDescription = if (expanded) "Hide date sources" else "Date sources"
+                        stateDescription = if (expanded) "Expanded" else "Collapsed"
+                    }) {
                     Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription = if (expanded) "Hide date sources" else "Date sources")
+                        contentDescription = null)
                 }
             }
             if (expanded) {
-                Text("Gallery time zone: ${zone.id}", style = MaterialTheme.typography.labelSmall)
+                Text("Gallery time zone: ${zone.id}", style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.testTag("dateRepairSourceDetails:${photo.uri}"))
                 indexedMediaDateFields(photo.captureMs, photo.modifiedMs, photo.addedMs,
                     row.descriptorModifiedMs).forEach { (label, value) ->
                     Text("$label: ${formatIndexedMediaDate(value, zone)}", style = MaterialTheme.typography.bodySmall)

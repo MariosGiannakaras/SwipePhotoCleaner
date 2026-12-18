@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools"
 HOST = (
     "test-android-sdk-install.py", "test-summarize-ci-evidence.py",
-    "test-prepare-robolectric-sdk.py", "test-prepare-d24-runtime.py", "test-connected-test-plan.py",
+    "test-prepare-robolectric-sdk.py", "test-prepare-d24-runtime.py", "test-prepare-unit-test-runtime.py", "test-connected-test-plan.py",
     "test-audit-gate.py", "test-live-consent-harness.py",
     "test-force-stop-harness.py", "test-release-manifest.py",
     "test-release-signer.py", "test-release-upgrade.py",
@@ -113,6 +113,7 @@ def main():
     stages = [
         ("protobuf", ["bash", "tools/prepare-protobuf.sh"]),
         ("test-runtime", ["bash", "tools/prepare-d24-runtime.sh"]),
+        ("unit-test-runtime", ["bash", "tools/prepare-unit-test-runtime.sh"]),
         ("compile-lint", ["gradle", ":app:prepareDebugSimilarityModel", ":m06fixture:compileDebugKotlin",
                          ":app:compileDebugKotlin", ":app:compileDebugUnitTestKotlin",
                          ":app:compileDebugAndroidTestKotlin", ":app:lintDebug",

@@ -1128,10 +1128,38 @@ class SimilarityDeviceTest {
                 }
                 verifyCorrection(false)
                 capture("date-repair-correction-light")
-                findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSources:$uri"), "Date sources").click()
-                node(By.desc("Hide date sources"))
-                capture("date-repair-sources-light")
-                findVisibleListNode(device, "dateRepairResults", By.res("dateRepairSources:$uri"), "Hide date sources").click()
+                val sourcesTag = "dateRepairSources:$uri"
+                val detailsTag = "dateRepairSourceDetails:$uri"
+                try {
+                    findVisibleListNode(device, "dateRepairResults", By.res(sourcesTag), "Exact source action")
+                    val (openX, openY) = awaitNativeAction(device, sourcesTag, "Date sources",
+                        enabled = true, expectedState = "Collapsed", stableForMs = 300, minTargetDp = 48)
+                    assertFalse(device.hasObject(By.res(detailsTag)))
+                    assertTrue(device.click(openX, openY))
+                    awaitNativeAction(device, sourcesTag, "Hide date sources",
+                        enabled = true, expectedState = "Expanded", stableForMs = 300, minTargetDp = 48)
+                    // The button state is not sufficient: the exact row must
+                    // actually expose its timezone and verified original source.
+                    val details = node(By.res(detailsTag).text("Gallery time zone: ${zone.id}"))
+                    val source = node(By.textStartsWith("EXIF original:"))
+                    val bounds = node(By.res(rowTag)).visibleBounds
+                    assertTrue(bounds.contains(details.visibleBounds))
+                    assertTrue(bounds.contains(source.visibleBounds))
+                    verifyCorrection(false)
+                    capture("date-repair-sources-light")
+                    // Reobserve the same exact action after capturing; never
+                    // reuse coordinates from a potentially replaced subtree.
+                    val (x, y) = awaitNativeAction(device, sourcesTag, "Hide date sources",
+                        enabled = true, expectedState = "Expanded", stableForMs = 300, minTargetDp = 48)
+                    assertTrue(device.click(x, y))
+                    awaitNativeAction(device, sourcesTag, "Date sources",
+                        enabled = true, expectedState = "Collapsed", stableForMs = 300, minTargetDp = 48)
+                    assertTrue(device.wait(Until.gone(By.res(detailsTag)), 10_000))
+                    verifyCorrection(false)
+                } catch (failure: Throwable) {
+                    runCatching { capture("date-repair-sources-light-diagnostic") }
+                    throw failure
+                }
                 findVisibleListNode(device, "dateRepairResults", By.res(selectTag).enabled(true), "Select exact date").click()
                 verifyCorrection(true)
                 findVisibleListNode(device, "dateRepairResults", By.res("dateRepairPreview:$uri"), "Photo preview").click()

@@ -67,6 +67,7 @@ jobs:
           python3 tools/test-summarize-ci-evidence.py
           python3 tools/test-prepare-robolectric-sdk.py
           python3 tools/test-prepare-d24-runtime.py
+          python3 tools/test-prepare-unit-test-runtime.py
           python3 tools/test-connected-test-plan.py
           python3 tools/test-audit-gate.py
           python3 tools/test-live-consent-harness.py
@@ -89,6 +90,9 @@ jobs:
       - name: Provision exact Android test runtime dependencies (D24 preflight)
         if: matrix.lane != 'viewport'
         run: bash tools/prepare-d24-runtime.sh
+      - name: Provision exact unit-test runtime (bounded pinned artifact download retry)
+        if: matrix.lane == 'connected'
+        run: bash tools/prepare-unit-test-runtime.sh
       # Source compilation and lint do not need the Robolectric runtime SDK.
       # Keep their evidence independently visible if Maven Central is unavailable.
       - name: Compile app, unit and instrumented Kotlin and lint (no APK)
