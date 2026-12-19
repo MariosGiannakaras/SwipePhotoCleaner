@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-19 pre-CI I3 native flow extraction
+
+Pre-CI I3: extracted the new native independent tool/cancellation flow into a separate suspend helper, preserving the existing JUnit identity, capture IDs, actual UI input, exact provider membership, retained generations, unchanged queue/bytes and controlled cancellation. This reduces known JVM method-size risk in the existing grouped provider flow (not an observed current compiler failure). Readback I1/I2 static checks 5/5, strict 188 identities (106/82). Host/Android execution unavailable; no CI/release.
+
 ## 2026-12-19 pre-CI I2 truthful result labels and date reason layout
 
 Pre-CI I2: result category chips now distinguish COMPLETE/PARTIAL counts from FAILED, NOT_APPLICABLE and NOT_RUN, with existing JVM method covering all five completion states. Date Repair expands exact reason counts inside the scrollable results list, retaining the fixed review controls and scrolls to the breakdown on request. Existing native empty-date fixture verifies no original-date evidence, expands/captures/collapses the reason row and still has no selection or approval. Added mandatory capture date-repair-incomplete-reasons, strict 188 identities (106 primary/82 extra). Source changes only; compile/native/visual NOT_RUN.
