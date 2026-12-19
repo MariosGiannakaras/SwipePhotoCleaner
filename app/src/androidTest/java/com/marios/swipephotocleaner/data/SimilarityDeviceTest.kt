@@ -504,7 +504,81 @@ class SimilarityDeviceTest {
                 assertOrdinarySwipeHasNoComparisonSearch(device)
                 closeSortingAndAwaitRoot(device, "homeList")
                 openUnifiedCompareScope(device, sourceKeys)
-                startUnifiedCompare(device)
+                // Physical UI choices on the same real provider scope. Check
+                // actual results/attempt identity, not only visible chip labels.
+                fun toolStatus(request: ComparisonRequest, expected: String) {
+                    val tag = "comparisonToolStatus:${request.name}"
+                    findVisibleListNode(device, "comparisonToolsList", By.res(tag), "$request status")
+                    requireNotNull(device.wait(Until.findObject(By.res(tag).text(expected)), 15_000))
+                }
+                fun toolAction(tag: String, label: String) {
+                    findVisibleListNode(device, "comparisonToolsList", By.res(tag).enabled(true), label)
+                    tap(tag, label)
+                }
+                fun settledResult(request: ComparisonRequest): Pair<Long, ComparisonAnalysisResult> {
+                    requireNotNull(device.wait(Until.findObject(By.res("similarityResults")), 60_000))
+                    var result: Pair<Long, ComparisonAnalysisResult>? = null
+                    scenario.onActivity { activity ->
+                        val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession
+                        val analysis = requireNotNull(session.combined.result)
+                        assertEquals(request, session.combinedRequest)
+                        assertEquals(allUris, analysis.snapshot.media.map { it.uri.toString() }.toSet())
+                        assertEquals(allUris, session.combined.input?.photos?.map { it.uri.toString() }?.toSet())
+                        result = session.combined.attemptGeneration to analysis
+                    }
+                    return requireNotNull(result)
+                }
+                toolStatus(ComparisonRequest.EXACT, "Not scanned")
+                toolStatus(ComparisonRequest.VISUAL, "Not scanned")
+                toolStatus(ComparisonRequest.SIMILAR, "Not scanned")
+                toolStatus(ComparisonRequest.BURST, "Not scanned")
+                toolAction("comparisonScan:EXACT", "Scan")
+                val (exactGeneration, exactOnly) = settledResult(ComparisonRequest.EXACT)
+                assertEquals(ComparisonCompletion.COMPLETE, exactOnly.exact.completion)
+                assertEquals(2, exactOnly.exact.groups.size)
+                assertEquals(listOf(ComparisonCompletion.NOT_RUN, ComparisonCompletion.NOT_RUN, ComparisonCompletion.NOT_RUN),
+                    listOf(exactOnly.visual.completion, exactOnly.similar.completion, exactOnly.burst.completion))
+                assertNull(exactOnly.visualScan)
+                duplicateInventory("2 groups · 4 copies · 2 extra")
+                tap("comparisonTools", "Scan tools")
+                toolStatus(ComparisonRequest.EXACT, "2 groups")
+                toolStatus(ComparisonRequest.VISUAL, "Not scanned")
+                toolStatus(ComparisonRequest.BURST, "Not scanned")
+                // Open the exact result, with no new scan or scope refresh.
+                toolAction("comparisonView:EXACT", "View")
+                val (viewGeneration, viewed) = settledResult(ComparisonRequest.EXACT)
+                assertEquals(exactGeneration, viewGeneration)
+                assertSame(exactOnly, viewed)
+                tap("comparisonTools", "Scan tools")
+                findVisibleListNode(device, "comparisonToolsList",
+                    By.res("galleryCompareStart").enabled(true), "Run all")
+                capture("comparison-tools-exact")
+                toolAction("comparisonScan:BURST", "Scan")
+                val (burstGeneration, burstOnly) = settledResult(ComparisonRequest.BURST)
+                assertTrue(burstGeneration > exactGeneration)
+                assertNotSame(exactOnly, burstOnly)
+                assertEquals(ComparisonCompletion.COMPLETE, burstOnly.burst.completion)
+                assertEquals(burstUris, burstOnly.burst.groups.single().photos.map { it.uri.toString() }.toSet())
+                assertEquals(listOf(ComparisonCompletion.NOT_RUN, ComparisonCompletion.NOT_RUN, ComparisonCompletion.NOT_RUN),
+                    listOf(burstOnly.exact.completion, burstOnly.visual.completion, burstOnly.similar.completion))
+                assertNull(burstOnly.exactScan)
+                assertNull(burstOnly.visualScan)
+                tap("comparisonTools", "Scan tools")
+                toolStatus(ComparisonRequest.EXACT, "Not scanned")
+                toolStatus(ComparisonRequest.BURST, "1 groups")
+                findVisibleListNode(device, "comparisonToolsList",
+                    By.res("galleryCompareStart").enabled(true), "Run all")
+                capture("comparison-tools-burst")
+                assertEquals(before, dao.allPending().toSet())
+                owned.forEach { (uri, bytes) ->
+                    assertArrayEquals(bytes, requireNotNull(context.contentResolver.openInputStream(uri)).use { it.readBytes() })
+                }
+                toolAction("galleryCompareStart", "Run all")
+                val (allGeneration, allResult) = settledResult(ComparisonRequest.ALL)
+                assertTrue(allGeneration > burstGeneration)
+                assertNotSame(burstOnly, allResult)
+                assertEquals(ComparisonCompletion.COMPLETE, allResult.exact.completion)
+                assertEquals(ComparisonCompletion.COMPLETE, allResult.burst.completion)
                 lateinit var retainedAnalysis: ComparisonAnalysisResult
                 var retainedGeneration = -1L
                 scenario.onActivity { activity ->

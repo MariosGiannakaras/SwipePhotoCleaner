@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-19 native Compare hub regression checkpoint F
+
+Actual provider UI test definitions now assert independent Exact/Burst tool selection, unchanged scope, retained View result and attempt generation, truthful NOT_RUN counts, replacement on explicit new request, Run all and unchanged bytes/decisions. Added two mandatory actual native tool-hub capture identities to connected-extra; source inventory 186, primary 106/extra80; no new JUnit identities. No host/native execution or visual sign-off yet. Cancellation and remaining pre-CI review pending.
+
 ## 2026-12-19 candidate and upgrade baseline reconciliation
 
 Checkpoint E/E2: actual latest signed v0.1.24 asset SHA-256 confirmed in GitHub; coordinated v0.1.25/code26 candidate pins and corrected native version assertions. The released tag has Room schema20 and `repair_operation_history`, unlike its previous schema19 baseline. Exact schema20 stage and synthetic terminal NOT_ATTEMPTED history preservation now join existing legacy pair/queue/receipt/cache/original-byte checks; no migration is claimed for this same-schema upgrade. Prior schema19→20 migration evidence remains historical. Current host/Android execution NOT_RUN; no CI or release.

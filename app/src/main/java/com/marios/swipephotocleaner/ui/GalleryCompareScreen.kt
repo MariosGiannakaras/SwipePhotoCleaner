@@ -311,7 +311,8 @@ internal fun GalleryCompareScreen(
                         actions = actions, burstUngroup = burstActions, onGroup = onSortGroup, sortEligibleByMode = sortEligibleByMode)
                 }
             } else {
-                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                    .testTag("comparisonToolsList"),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                         itemVerticalAlignment = Alignment.CenterVertically) {
@@ -346,14 +347,15 @@ internal fun GalleryCompareScreen(
                                 Text(request.label, style = MaterialTheme.typography.titleSmall)
                                 Text(detail, style = MaterialTheme.typography.bodySmall)
                                 Text(status, style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("comparisonToolStatus:${request.name}"))
                             }
                             if (evidence != null && evidence.completion != ComparisonCompletion.NOT_RUN)
                                 TextButton(onClick = {
                                     session.category = request.category()
                                     session.index = 0; session.offset = 0
                                     session.showTools = false
-                                }) { Text("View") }
+                                }, modifier = Modifier.testTag("comparisonView:${request.name}")) { Text("View") }
                             TextButton(enabled = foreground && applicable(request),
                                 modifier = Modifier.testTag("comparisonScan:${request.name}"),
                                 onClick = { requestScan(request) }) { Text("Scan") }
