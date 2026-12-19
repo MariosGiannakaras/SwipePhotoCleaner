@@ -573,6 +573,51 @@ class SimilarityDeviceTest {
                 originals.forEach { (uri, bytes) ->
                     assertArrayEquals(bytes, requireNotNull(context.contentResolver.openInputStream(uri)).use { it.readBytes() })
                 }
+                // A tiny fixture can finish before a physical Cancel arrives.
+                // Hold a controlled in-progress job on the real ViewModel and
+                // exact same native screen; never inject a synthetic result.
+                // Real provider behavior is tested by the requests above.
+                val heldStarted = CompletableDeferred<Unit>()
+                val heldStopped = CompletableDeferred<Unit>()
+                val heldResult = CompletableDeferred<ComparisonAnalysisResult>()
+                var cancelGeneration = -1L
+                var cancelInput: ScanInput? = null
+                try {
+                    scenario.onActivity { activity ->
+                        val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession
+                        val input = requireNotNull(session.combined.input)
+                        cancelInput = input
+                        session.combined.reset()
+                        session.showTools = false
+                        session.combined.start(requireNotNull(session.scope), input,
+                            ComparisonProgress(ComparisonStage.BURST, "Recognizing burst names", 2, input.photos.size)) {
+                            try {
+                                heldStarted.complete(Unit)
+                                heldResult.await()
+                            } finally { heldStopped.complete(Unit) }
+                        }
+                        cancelGeneration = session.combined.attemptGeneration
+                    }
+                    withTimeout(10_000L) { heldStarted.await() }
+                    tap("similarityCancelScan", "Cancel scan")
+                    withTimeout(10_000L) { heldStopped.await() }
+                    node("Scan cancelled. No files or decisions changed.")
+                    scenario.moveToState(Lifecycle.State.CREATED)
+                    scenario.moveToState(Lifecycle.State.RESUMED)
+                    node("Scan cancelled. No files or decisions changed.")
+                    scenario.onActivity { activity ->
+                        val session = ViewModelProvider(activity)[OrganizerViewModel::class.java].compareSession
+                        assertEquals(ComparisonRequest.BURST, session.combinedRequest)
+                        assertTrue(session.combined.cancelled)
+                        assertEquals(cancelInput, session.combined.input)
+                        assertNull(session.combined.result)
+                        assertNull(session.combined.progress)
+                        assertTrue(session.combined.attemptGeneration > cancelGeneration)
+                        assertFalse(session.combined.cancel(requireNotNull(cancelInput), cancelGeneration))
+                    }
+                    tap("comparisonCancelledTools", "Scan tools")
+                    toolStatus(ComparisonRequest.BURST, "Not scanned")
+                } finally { heldResult.cancel() }
                 toolAction("galleryCompareStart", "Run all")
                 val (allGeneration, allResult) = settledResult(ComparisonRequest.ALL)
                 assertTrue(allGeneration > burstGeneration)

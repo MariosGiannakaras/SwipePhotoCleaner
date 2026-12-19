@@ -204,7 +204,10 @@ internal fun GalleryCompareScreen(
     LaunchedEffect(galleryReady, galleryRevision, key, foreground, repairBusy, refreshAfter) {
         if (!galleryReady) return@LaunchedEffect
         if (scan.input != null && scan.input != key) {
-            scan.reset(); session.closeComparison(); session.closePreview()
+            // A passive catalog revision retires completed/running evidence,
+            // but preserves explicit cancellation until a new user request.
+            // Explicit date/album changes still reset the scope above.
+            scan.invalidateInput(key); session.closeComparison(); session.closePreview()
         }
         val waiting = refreshAfter
         if (waiting != null && galleryRevision != waiting && foreground && !repairBusy) {
@@ -288,7 +291,8 @@ internal fun GalleryCompareScreen(
                 Text("Scan cancelled. No files or decisions changed.", modifier = Modifier.testTag("similarityScanCancelled"))
                 CompactScanAction("Start again", Icons.Default.Refresh, onClick = { start(session.combinedCacheMode, session.combinedRequest) },
                     modifier = Modifier.testTag("similarityStartAgain"))
-                TextButton(onClick = { scan.reset(); session.showTools = true }) { Text("Scan tools") }
+                TextButton(onClick = { scan.reset(); session.showTools = true },
+                    modifier = Modifier.testTag("comparisonCancelledTools")) { Text("Scan tools") }
             } else if (scan.input == key && scan.failed) {
                 Text("Unable to complete analysis. No files changed.")
                 CompactScanAction("Retry scan", Icons.Default.Refresh, onClick = { rescan(ScanCacheMode.REUSE) })
