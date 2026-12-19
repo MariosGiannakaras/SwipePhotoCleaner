@@ -42,7 +42,21 @@ internal fun exactHashCandidates(media: List<GalleryPhoto>): List<GalleryPhoto> 
         .values.filter { it.size > 1 }.flatten()
 
 internal enum class ComparisonStage { EXACT, VISUAL, SIMILAR, BURST, VERIFYING }
-internal enum class ComparisonCompletion { COMPLETE, PARTIAL, FAILED, NOT_APPLICABLE }
+/** Shared canonical grouping rules. Similar depends on Visual, which depends
+ * on fresh exact atoms. Burst needs no image decoding or original hashing. */
+internal enum class ComparisonRequest(val label: String, val exact: Boolean,
+    val visual: Boolean, val similar: Boolean, val burst: Boolean) {
+    EXACT("Exact duplicates", true, false, false, false),
+    VISUAL("Visual duplicates", true, true, false, false),
+    SIMILAR("Similar shots", true, true, true, false),
+    BURST("Burst shots", false, false, false, true),
+    ALL("Run all", true, true, true, true);
+
+    fun applicable(mediaCount: Int, photoCount: Int): Boolean =
+        if (this == EXACT || this == ALL) mediaCount >= 2 else photoCount >= 2
+}
+
+internal enum class ComparisonCompletion { COMPLETE, PARTIAL, FAILED, NOT_APPLICABLE, NOT_RUN }
 internal data class ComparisonProgress(val stage: ComparisonStage, val detail: String, val done: Int, val total: Int)
 internal data class ComparisonStageEvidence(
     val completion: ComparisonCompletion,
@@ -89,6 +103,7 @@ internal suspend fun runComparisonStages(
     isCurrent: suspend (GalleryPhoto) -> Boolean,
     exactScan: suspend () -> DuplicateFolderScan,
     visualScan: suspend (List<List<GalleryPhoto>>) -> SimilarityResult,
+    request: ComparisonRequest = ComparisonRequest.ALL,
     progress: suspend (ComparisonProgress) -> Unit
 ): ComparisonAnalysisResult {
     suspend fun fence() {
@@ -105,22 +120,25 @@ internal suspend fun runComparisonStages(
         fence()
         return value
     }
-    val exact = stage {
+    val exact = if (request.exact) stage {
         val scanned = exactScan()
         // Validate the canonical membership contract before using any atom.
         comparisonPhotoAtoms(snapshot, scanned)
         require(scanned.unverified.all { it in snapshot.media }) { "Unknown unverified media" }
         scanned
-    }
-    val image = if (snapshot.photos.size < 2) null else stage {
+    } else null
+    val image = if (!request.visual || snapshot.photos.size < 2) null else stage {
         visualScan(comparisonPhotoAtoms(snapshot, exact))
     }
-    progress(ComparisonProgress(ComparisonStage.BURST, "Recognizing burst names", 0, snapshot.photos.size))
-    val burst = stage { burstGroups(snapshot.photos) }
-    progress(ComparisonProgress(ComparisonStage.BURST, "Recognizing burst names", snapshot.photos.size, snapshot.photos.size))
+    val burst = if (request.burst) {
+        progress(ComparisonProgress(ComparisonStage.BURST, "Recognizing burst names", 0, snapshot.photos.size))
+        stage { burstGroups(snapshot.photos) }.also {
+            progress(ComparisonProgress(ComparisonStage.BURST, "Recognizing burst names", snapshot.photos.size, snapshot.photos.size))
+        }
+    } else null
     // A changed non-match can also invalidate a claim of complete coverage.
     // Revalidate the exact captured inventory, not merely published groups.
-    val members = snapshot.media
+    val members = if (request == ComparisonRequest.BURST) snapshot.photos else snapshot.media
     val current = HashSet<GalleryPhoto>()
     progress(ComparisonProgress(ComparisonStage.VERIFYING, "Verifying current results", 0, members.size))
     for ((index, photo) in members.withIndex()) {
@@ -136,7 +154,8 @@ internal suspend fun runComparisonStages(
     val photoAllowed = snapshot.photos.toHashSet()
     fun evidence(groups: List<SimilarityGroup>?, skipped: Int, applicable: Boolean,
         allowed: Set<GalleryPhoto>, invalid: Set<GalleryPhoto>,
-        incomplete: Boolean = false): ComparisonStageEvidence {
+        incomplete: Boolean = false, requested: Boolean = true): ComparisonStageEvidence {
+        if (!requested) return ComparisonStageEvidence(ComparisonCompletion.NOT_RUN)
         if (!applicable) return ComparisonStageEvidence(ComparisonCompletion.NOT_APPLICABLE)
         if (groups == null) return ComparisonStageEvidence(ComparisonCompletion.FAILED)
         val valid = groups.filter { group -> group.photos.size > 1 &&
@@ -152,7 +171,7 @@ internal suspend fun runComparisonStages(
     }
     val invalidExact = stale + exact?.unverified.orEmpty()
     val exactEvidence = evidence(exact?.groups, exact?.skipped ?: 0, snapshot.media.size >= 2,
-        allAllowed, invalidExact)
+        allAllowed, invalidExact, requested = request.exact)
     // An exact atom can be used as evidence in the photo stages. If any
     // member of that atom has changed, withhold every dependent group.
     // Unverified video-only rows do not make a photo comparison incomplete.
@@ -164,13 +183,13 @@ internal suspend fun runComparisonStages(
             exact.unverified.any { it.kind == MediaKind.PHOTO })) || staleAtoms.isNotEmpty()
     val visualEvidence = evidence(image?.groups?.filter { it.kind == SimilarityKind.VISUAL },
         image?.visualSkipped ?: 0, snapshot.photos.size >= 2, photoAllowed, invalidImageMembers,
-        incomplete = photoExactIncomplete)
+        incomplete = photoExactIncomplete, requested = request.visual)
     val similarEvidence = evidence(image?.groups?.filter { it.kind == SimilarityKind.SIMILAR }
         ?.takeUnless { image?.similarStageFailed == true },
         image?.similarSkipped ?: 0, snapshot.photos.size >= 2, photoAllowed, invalidImageMembers,
-        incomplete = photoExactIncomplete || image?.aiUnavailable == true)
+        incomplete = photoExactIncomplete || image?.aiUnavailable == true, requested = request.similar)
     return ComparisonAnalysisResult(snapshot, exactEvidence, visualEvidence, similarEvidence,
-        evidence(burst, 0, snapshot.photos.size >= 2, photoAllowed, stalePhotos),
+        evidence(burst, 0, snapshot.photos.size >= 2, photoAllowed, stalePhotos, requested = request.burst),
         exact?.copy(groups = exactEvidence.groups, skipped = exactEvidence.skipped),
         image?.copy(groups = visualEvidence.groups + similarEvidence.groups))
 }
@@ -178,7 +197,8 @@ internal suspend fun runComparisonStages(
 /** Only orchestration changes: existing exact original-byte and visual/model
  * algorithms keep their independent cache lanes and decision-time rehashes. */
 internal suspend fun analyzeComparison(context: Context, snapshot: ComparisonSnapshot,
-    mode: ScanCacheMode, progress: suspend (ComparisonProgress) -> Unit): ComparisonAnalysisResult =
+    mode: ScanCacheMode, request: ComparisonRequest = ComparisonRequest.ALL,
+    progress: suspend (ComparisonProgress) -> Unit): ComparisonAnalysisResult =
     withContext(Dispatchers.IO) {
         val catalog = MediaCatalog(context)
         runComparisonStages(snapshot,
@@ -204,10 +224,10 @@ internal suspend fun analyzeComparison(context: Context, snapshot: ComparisonSna
                 }
             },
             visualScan = { atoms ->
-                SimilarityScanner(context).scanWithExactAtoms(snapshot.photos, atoms, mode) {
+                SimilarityScanner(context).scanWithExactAtoms(snapshot.photos, atoms, mode, includeSimilar = request.similar) {
                     val stage = if (it.stage == SimilarityKind.SIMILAR.label || it.stage == "Analyzing photos")
                         ComparisonStage.SIMILAR else ComparisonStage.VISUAL
                     progress(ComparisonProgress(stage, it.stage, it.done, it.total))
                 }
-            }, progress = progress)
+            }, request = request, progress = progress)
     }

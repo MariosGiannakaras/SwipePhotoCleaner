@@ -116,7 +116,34 @@ class GroupedPhotosRobolectricTest {
             }
             assertTrue(cancelled.exceptionOrNull() is kotlinx.coroutines.CancellationException)
             assertFalse(continued)
+            selectiveComparisonChecks(inventory, exact)
         }
+    }
+
+    private suspend fun selectiveComparisonChecks(inventory: ComparisonSnapshot, exact: DuplicateFolderScan) {
+        for (request in ComparisonRequest.entries) {
+            var exactCalls = 0
+            var visualCalls = 0
+            val progress = mutableListOf<ComparisonProgress>()
+            val verified = mutableSetOf<GalleryPhoto>()
+            val result = runComparisonStages(inventory, { true }, { verified += it; true },
+                exactScan = { exactCalls++; exact.copy(skipped = 0, unverified = emptySet()) },
+                visualScan = { visualCalls++; SimilarityResult(emptyList(), 0, false, false) },
+                request = request, progress = { progress += it })
+            assertEquals(if (request.exact) 1 else 0, exactCalls)
+            assertEquals(if (request.visual) 1 else 0, visualCalls)
+            assertEquals(request.burst, progress.any { it.stage == ComparisonStage.BURST })
+            listOf(request.exact to result.exact, request.visual to result.visual,
+                request.similar to result.similar, request.burst to result.burst).forEach { (requested, evidence) ->
+                assertEquals(if (requested) ComparisonCompletion.COMPLETE else ComparisonCompletion.NOT_RUN,
+                    evidence.completion)
+                if (!requested) assertTrue(evidence.groups.isEmpty())
+            }
+            assertEquals((if (request == ComparisonRequest.BURST) inventory.photos else inventory.media).toSet(), verified)
+        }
+        assertFalse(ComparisonRequest.BURST.applicable(3, 1))
+        assertTrue(ComparisonRequest.EXACT.applicable(3, 1))
+        assertTrue(ComparisonRequest.ALL.applicable(3, 1))
     }
 
     @Test fun folderChoicesIncludeOnlyExactMatchesAndAllFourKeepPolicies() {

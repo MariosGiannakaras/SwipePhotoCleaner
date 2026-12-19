@@ -87,17 +87,18 @@ class SimilarityScanner(private val context: Context) {
     /** Exact atoms come from the already verified same-attempt original scan.
      * An empty list means no verified atoms, not permission to rehash everything. */
     internal suspend fun scanWithExactAtoms(photos: List<GalleryPhoto>,
-        atoms: List<List<GalleryPhoto>>, mode: ScanCacheMode,
+        atoms: List<List<GalleryPhoto>>, mode: ScanCacheMode, includeSimilar: Boolean = true,
         progress: suspend (SimilarityProgress) -> Unit): SimilarityResult =
         visualAnalysisLane.run(onWaiting = { progress(SimilarityProgress("Waiting for visual analysis", 0, 0)) }) {
-            scanExclusive(photos, mode, progress, atoms)
+            scanExclusive(photos, mode, progress, atoms, includeSimilar)
         }
 
     private suspend fun scanExclusive(
         photos: List<GalleryPhoto>,
         mode: ScanCacheMode,
         progress: suspend (SimilarityProgress) -> Unit,
-        sharedExactAtoms: List<List<GalleryPhoto>>?
+        sharedExactAtoms: List<List<GalleryPhoto>>?,
+        includeSimilar: Boolean = true
     ): SimilarityResult = withContext(Dispatchers.IO) {
         val job = currentCoroutineContext()
         val catalog = MediaCatalog(context)
@@ -317,7 +318,7 @@ class SimilarityScanner(private val context: Context) {
             catch (_: Exception) { skipped += item.photo.uri.toString(); null }
             catch (_: LinkageError) { aiUnavailable = true; null }
         }
-        try {
+        if (includeSimilar) try {
             val eligible = remaining.filter { it.representative.visual?.textured == true && !it.screenshot }
             // Do not gate inference by pHash: even distant hashes can describe
             // near-identical camera shots. Sequential bounded decodes and the

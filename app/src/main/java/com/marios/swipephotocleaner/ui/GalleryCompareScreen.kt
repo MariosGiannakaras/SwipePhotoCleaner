@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
@@ -84,6 +86,7 @@ internal fun GalleryCompareScreen(
     // Permission change or screen removal cancels the queued restart.
     var refreshAfter by remember(photoAccess, videoAccess, originalAccess) { mutableStateOf<Int?>(null) }
     var refreshMode by remember(photoAccess, videoAccess, originalAccess) { mutableStateOf(ScanCacheMode.REUSE) }
+    var refreshRequest by remember(photoAccess, videoAccess, originalAccess) { mutableStateOf(ComparisonRequest.ALL) }
     val dateScope = remember(range, periodStart, periodEnd) {
         SortScope(range = range, periodStart = periodStart, periodEnd = periodEnd)
     }
@@ -153,34 +156,44 @@ internal fun GalleryCompareScreen(
         refreshAfter = null
         session.invalidateScope()
     }
-    fun start(mode: ScanCacheMode) {
-        if (!galleryReady || !foreground || repairBusy || scoped.size < 2 ||
+    val photoCount = scoped.count { it.kind == MediaKind.PHOTO }
+    fun applicable(request: ComparisonRequest) = request.applicable(scoped.size, photoCount)
+    fun start(mode: ScanCacheMode, request: ComparisonRequest = session.combinedRequest) {
+        if (!galleryReady || !foreground || repairBusy || !applicable(request) ||
             (scan.input == key && !scan.cancelled && !scan.failed)) return
         val frozen = try { ComparisonSnapshot(scoped, photoAccess, videoAccess, originalAccess) }
             catch (_: IllegalArgumentException) { return }
         session.combinedCacheMode = mode
+        session.combinedRequest = request
+        session.showTools = false
+        request.category()?.let { session.category = it }
+        session.index = 0; session.offset = 0
         session.hasAttempted = true
         scan.reset()
         session.closeComparison(); session.closePreview()
         onRequestOperationNotifications()
-        scan.start(jobScope, key, ComparisonProgress(ComparisonStage.EXACT, "Preparing comparison", 0, scoped.size),
+        scan.start(jobScope, key, ComparisonProgress(if (request == ComparisonRequest.BURST) ComparisonStage.BURST else ComparisonStage.EXACT,
+            "Preparing ${if (request == ComparisonRequest.ALL) "comparison" else request.label.lowercase()}", 0, 0),
             onPublished = { session.combinedCacheMode = ScanCacheMode.REUSE }) { update ->
             val generation = scan.attemptGeneration
             notifiedOperation(app, "Comparing media", { result: ComparisonAnalysisResult ->
                 val stages = listOf(result.exact, result.visual, result.similar, result.burst)
                 "${stages.sumOf { it.groups.size }} groups · ${stages.count { it.completion == ComparisonCompletion.PARTIAL || it.completion == ComparisonCompletion.FAILED }} incomplete stages"
             }, onCancel = { scan.cancel(key, generation) }) { notice ->
-                analyzeComparison(app, frozen, mode) { progress ->
+                analyzeComparison(app, frozen, mode, request) { progress ->
                     update(progress)
                     notice.progress(progress.detail, progress.done, progress.total)
                 }
             }
         }
     }
-    fun rescan(mode: ScanCacheMode) {
+    fun rescan(mode: ScanCacheMode, request: ComparisonRequest = session.combinedRequest) {
         if (!foreground || repairBusy || refreshAfter != null || galleryFailed ||
-            (galleryReady && scoped.size < 2)) return
+            (galleryReady && !applicable(request))) return
         refreshMode = mode
+        refreshRequest = request
+        session.combinedRequest = request
+        session.showTools = false
         refreshAfter = galleryRevision
         scan.reset()
         session.closeComparison(); session.closePreview()
@@ -196,7 +209,7 @@ internal fun GalleryCompareScreen(
         val waiting = refreshAfter
         if (waiting != null && galleryRevision != waiting && foreground && !repairBusy) {
             refreshAfter = null
-            start(refreshMode)
+            start(refreshMode, refreshRequest)
         }
     }
     // The catalog observer temporarily withdraws all gallery rows while a
@@ -206,11 +219,18 @@ internal fun GalleryCompareScreen(
     // still retire the menu. Choosing a mode always requests fresh data.
     val offerRescan = session.hasAttempted && foreground && !repairBusy &&
         refreshAfter == null && !galleryFailed && !scan.cancelled && !scan.failed &&
-        (scan.input == null || scan.result != null) && (!galleryReady || scoped.size >= 2)
-    BackHandler { onClose() }
+        (scan.input == null || scan.result != null) && (!galleryReady || applicable(session.combinedRequest))
+    fun closeOrResults() {
+        if (session.showTools && current != null) session.showTools = false else onClose()
+    }
+    fun requestScan(request: ComparisonRequest) {
+        if (scan.input != null || session.hasAttempted) rescan(ScanCacheMode.REUSE, request)
+        else start(ScanCacheMode.REUSE, request)
+    }
+    BackHandler { closeOrResults() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
         .semantics { testTagsAsResourceId = true } .testTag("galleryCompare")) {
-        Header("Compare", onBack = onClose)
+        Header("Compare", onBack = ::closeOrResults)
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box {
@@ -241,7 +261,7 @@ internal fun GalleryCompareScreen(
                 if (offerRescan) androidx.compose.runtime.key(
                     session.scopeRevision, photoAccess, videoAccess, originalAccess
                 ) {
-                    ScanOptionsMenu("comparisonRescan", onSelect = ::rescan)
+                    ScanOptionsMenu("comparisonRescan", onSelect = { mode -> rescan(mode) })
                 }
             }
             accessNotice?.let { Text(it, style = MaterialTheme.typography.labelSmall,
@@ -262,14 +282,16 @@ internal fun GalleryCompareScreen(
                 }
             } else if (scan.input == key && scan.cancelled) {
                 Text("Scan cancelled. No files or decisions changed.", modifier = Modifier.testTag("similarityScanCancelled"))
-                CompactScanAction("Start again", Icons.Default.Refresh, onClick = { start(session.combinedCacheMode) },
+                CompactScanAction("Start again", Icons.Default.Refresh, onClick = { start(session.combinedCacheMode, session.combinedRequest) },
                     modifier = Modifier.testTag("similarityStartAgain"))
             } else if (scan.input == key && scan.failed) {
                 Text("Unable to complete analysis. No files changed.")
                 CompactScanAction("Retry scan", Icons.Default.Refresh, onClick = { rescan(ScanCacheMode.REUSE) })
             } else if (scan.input == key && current == null) {
                 val progress = scan.progress
-                Text(progress?.let { "${it.detail} · ${it.done} / ${it.total}" } ?: "Preparing comparison",
+                Text(if (session.combinedRequest == ComparisonRequest.ALL) "All comparison tools" else session.combinedRequest.label,
+                    style = MaterialTheme.typography.titleSmall)
+                Text(progress?.let { if (it.total > 0) "${it.detail} · ${it.done} / ${it.total}" else it.detail } ?: "Preparing comparison",
                     modifier = Modifier.testTag("similarityProgress"))
                 CompareActivityProgress(progress, foreground)
                 Text("Stage progress · counts update as work completes.", style = MaterialTheme.typography.labelSmall)
@@ -277,29 +299,70 @@ internal fun GalleryCompareScreen(
                 CompactScanAction("Cancel scan", Icons.Default.Close,
                     onClick = { scan.cancel(key, generation) }, modifier = Modifier.testTag("similarityCancelScan"))
                 Text("Only the chosen accessible files are checked. No files are changed.", style = MaterialTheme.typography.bodySmall)
-            } else if (current != null) {
-                SimilaritySheet(current, session, onOriginalAccess, isCurrent,
-                    actions = actions, burstUngroup = burstActions, onGroup = onSortGroup, sortEligibleByMode = sortEligibleByMode)
+            } else if (current != null && !session.showTools) {
+                TextButton(onClick = { session.showTools = true }, modifier = Modifier.testTag("comparisonTools")) {
+                    Text("Scan tools")
+                }
+                Box(Modifier.weight(1f)) {
+                    SimilaritySheet(current, session, onOriginalAccess, isCurrent,
+                        actions = actions, burstUngroup = burstActions, onGroup = onSortGroup, sortEligibleByMode = sortEligibleByMode)
+                }
             } else {
-                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("${scoped.count { it.kind == MediaKind.PHOTO }} photos · ${scoped.count { it.kind == MediaKind.VIDEO }} videos",
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        itemVerticalAlignment = Alignment.CenterVertically) {
+                        Text("$photoCount photos · ${scoped.size - photoCount} videos",
                             style = MaterialTheme.typography.bodyMedium)
-                        Text(when {
-                            scoped.size < 2 -> "Not enough files to compare."
-                            offerRescan -> "Rescan to update matches."
-                            else -> "Choose albums or dates before scanning."
-                        }, style = MaterialTheme.typography.bodySmall)
-                        if (!offerRescan)
-                            Button(enabled = foreground && scoped.size >= 2, onClick = { start(ScanCacheMode.REUSE) },
-                                modifier = Modifier.testTag("galleryCompareStart")) { Text("Scan for matches") }
-                        if (!originalAccess && photoAccess != MediaAccess.DENIED) {
-                            Text("Original access may be required to check all copies. No location is collected.",
-                                style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = onOriginalAccess, modifier = Modifier.testTag("duplicateOriginalAccess")) {
-                                Text("Allow original access")
+                        Button(enabled = foreground && applicable(ComparisonRequest.ALL),
+                            onClick = { requestScan(ComparisonRequest.ALL) },
+                            modifier = Modifier.testTag("galleryCompareStart")) { Text("Run all") }
+                    }
+                    if (!applicable(ComparisonRequest.ALL)) Text("Not enough files to compare.",
+                        style = MaterialTheme.typography.bodySmall)
+                    else if (offerRescan && current == null) Text("Rescan to update matches.",
+                        style = MaterialTheme.typography.bodySmall)
+                    val tools = listOf(
+                        ComparisonRequest.EXACT to "Identical original photos and videos",
+                        ComparisonRequest.VISUAL to "Near-identical photos",
+                        ComparisonRequest.SIMILAR to "Related photos and scenes",
+                        ComparisonRequest.BURST to "Recognized burst sequences"
+                    )
+                    tools.forEach { (request, detail) ->
+                        val evidence = current?.evidenceFor(request)
+                        val status = when (evidence?.completion) {
+                            ComparisonCompletion.COMPLETE -> "${evidence.groups.size} groups"
+                            ComparisonCompletion.PARTIAL -> "${evidence.groups.size} groups · incomplete"
+                            ComparisonCompletion.FAILED -> "Failed"
+                            ComparisonCompletion.NOT_APPLICABLE -> "Not applicable"
+                            ComparisonCompletion.NOT_RUN, null -> "Not scanned"
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                                Text(request.label, style = MaterialTheme.typography.titleSmall)
+                                Text(detail, style = MaterialTheme.typography.bodySmall)
+                                Text(status, style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                            if (evidence != null && evidence.completion != ComparisonCompletion.NOT_RUN)
+                                TextButton(onClick = {
+                                    session.category = request.category()
+                                    session.index = 0; session.offset = 0
+                                    session.showTools = false
+                                }) { Text("View") }
+                            TextButton(enabled = foreground && applicable(request),
+                                modifier = Modifier.testTag("comparisonScan:${request.name}"),
+                                onClick = { requestScan(request) }) { Text("Scan") }
+                        }
+                    }
+                    Text("Only the chosen accessible files are checked. No files are changed.",
+                        style = MaterialTheme.typography.bodySmall)
+                    if (!originalAccess && photoAccess != MediaAccess.DENIED) {
+                        Text("Original access may be required to check all copies. No location is collected.",
+                            style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = onOriginalAccess, modifier = Modifier.testTag("duplicateOriginalAccess")) {
+                            Text("Allow original access")
                         }
                     }
                 }
@@ -368,3 +431,20 @@ private fun CompareActivityProgress(progress: ComparisonProgress?, foreground: B
             }
         })
 }
+
+private fun ComparisonRequest.category(): SimilarityKind? = when (this) {
+    ComparisonRequest.EXACT -> SimilarityKind.DUPLICATE_FOLDERS
+    ComparisonRequest.VISUAL -> SimilarityKind.VISUAL
+    ComparisonRequest.SIMILAR -> SimilarityKind.SIMILAR
+    ComparisonRequest.BURST -> SimilarityKind.BURST
+    ComparisonRequest.ALL -> null
+}
+
+private fun ComparisonAnalysisResult.evidenceFor(request: ComparisonRequest): ComparisonStageEvidence? =
+    when (request) {
+        ComparisonRequest.EXACT -> exact
+        ComparisonRequest.VISUAL -> visual
+        ComparisonRequest.SIMILAR -> similar
+        ComparisonRequest.BURST -> burst
+        ComparisonRequest.ALL -> null
+    }

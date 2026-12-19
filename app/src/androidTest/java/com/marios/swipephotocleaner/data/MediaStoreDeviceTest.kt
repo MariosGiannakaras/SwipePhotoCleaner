@@ -5920,7 +5920,7 @@ class MediaStoreDeviceTest {
         requireNotNull(device.wait(Until.findObject(By.text("Not enough files to compare.")), 20_000)) {
             "Missing singleton Compare refusal: " + foregroundSnapshot(device)
         }
-        awaitNativeAction(device, "galleryCompareStart", "Scan for matches", enabled = false)
+        awaitNativeAction(device, "galleryCompareStart", "Run all", enabled = false)
         assertFalse(device.hasObject(By.res("similarityResults")))
         backFromUnifiedCompare(device)
         requireNotNull(device.wait(Until.findObject(By.res("homeList")), 15_000))

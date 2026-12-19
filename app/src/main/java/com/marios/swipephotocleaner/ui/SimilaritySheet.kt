@@ -134,6 +134,8 @@ internal class RetainedScan<R, P> {
 internal class SimilaritySession(val scope: CoroutineScope? = null) {
     val combined = RetainedScan<ComparisonAnalysisResult, ComparisonProgress>()
     var combinedCacheMode = ScanCacheMode.REUSE
+    var combinedRequest by mutableStateOf(ComparisonRequest.ALL)
+    var showTools by mutableStateOf(false)
     var hasAttempted by mutableStateOf(false)
     fun invalidateAccess(photo: MediaAccess, video: MediaAccess, original: Boolean) {
         val previous = combined.input
@@ -171,6 +173,8 @@ internal class SimilaritySession(val scope: CoroutineScope? = null) {
         // effect generation too rather than leave an idle progress surface.
         scopeRevision++
         combinedCacheMode = ScanCacheMode.REUSE
+        combinedRequest = ComparisonRequest.ALL
+        showTools = false
         hasAttempted = false
         combined.reset(); index = 0; offset = 0
         closeComparison(); closePreview()
@@ -351,9 +355,7 @@ internal fun SimilaritySheet(
     if (actions != null) actionGroup?.let { group ->
         if (verifiedGroup(group) && group.photos.all { it in available && isCurrent(it) }) {
             ComparisonActionDialog(group.photos, actions, emptySet(), onClose = { actionGroup = null })
-            return
-        }
-        LaunchedEffect(group) { actionGroup = null }
+        } else LaunchedEffect(group) { actionGroup = null }
     }
     if (showPriority || selectedDuplicateSet != null) {
         val sets = if (showPriority) duplicateSets else listOfNotNull(selectedDuplicateSet)
@@ -390,7 +392,7 @@ internal fun SimilaritySheet(
                         val label = if (category == SimilarityKind.DUPLICATE_FOLDERS) "Exact duplicates" else category.label
                         FilterChip(selected = kind == category, onClick = { chooseKind(category) },
                             modifier = Modifier.testTag("similarityCategory:${category.name}"),
-                            label = { Text("$label (${evidence.groups.size})") })
+                            label = { Text(if (evidence.completion == ComparisonCompletion.NOT_RUN) "$label · Not scanned" else "$label (${evidence.groups.size})") })
                     }
                 }
                 val evidence = when (kind) {
@@ -404,6 +406,7 @@ internal fun SimilaritySheet(
                     ComparisonCompletion.PARTIAL -> "Analysis incomplete · some files or comparisons could not be verified."
                     ComparisonCompletion.FAILED -> "This stage failed. Other verified results remain available."
                     ComparisonCompletion.NOT_APPLICABLE -> "Not enough applicable files in this scope."
+                    ComparisonCompletion.NOT_RUN -> "Not scanned. Choose this tool from Scan tools."
                 }
                 detail?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.testTag("comparisonStageStatus")) }
@@ -418,7 +421,7 @@ internal fun SimilaritySheet(
                     TextButton(onClick = onOriginalAccess,
                         modifier = Modifier.testTag("duplicateOriginalAccess")) { Text("Allow original access") }
                 }
-                if (evidence.completion in listOf(ComparisonCompletion.FAILED, ComparisonCompletion.NOT_APPLICABLE))
+                if (evidence.completion in listOf(ComparisonCompletion.FAILED, ComparisonCompletion.NOT_APPLICABLE, ComparisonCompletion.NOT_RUN))
                     return@Column
             }
             if (kind == SimilarityKind.BURST) {
