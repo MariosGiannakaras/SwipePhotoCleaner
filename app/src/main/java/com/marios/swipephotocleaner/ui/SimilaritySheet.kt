@@ -410,7 +410,8 @@ internal fun SimilaritySheet(
                 }
                 detail?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.testTag("comparisonStageStatus")) }
-                if (kind in listOf(SimilarityKind.VISUAL, SimilarityKind.SIMILAR)) {
+                if (kind in listOf(SimilarityKind.VISUAL, SimilarityKind.SIMILAR) &&
+                    evidence.completion in listOf(ComparisonCompletion.COMPLETE, ComparisonCompletion.PARTIAL)) {
                     FilterChip(selected = showQuality, onClick = { showQuality = !showQuality },
                         label = { Text("Quality hints") })
                 }

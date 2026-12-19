@@ -289,8 +289,12 @@ internal fun GalleryCompareScreen(
                 }
             } else if (scan.input == key && scan.cancelled) {
                 Text("Scan cancelled. No files or decisions changed.", modifier = Modifier.testTag("similarityScanCancelled"))
-                CompactScanAction("Start again", Icons.Default.Refresh, onClick = { start(session.combinedCacheMode, session.combinedRequest) },
-                    modifier = Modifier.testTag("similarityStartAgain"))
+                val canRestart = applicable(session.combinedRequest)
+                if (!canRestart) Text("Not enough applicable files to restart this tool.",
+                    style = MaterialTheme.typography.bodySmall)
+                CompactScanAction("Start again", Icons.Default.Refresh,
+                    onClick = { start(session.combinedCacheMode, session.combinedRequest) },
+                    enabled = foreground && canRestart, modifier = Modifier.testTag("similarityStartAgain"))
                 TextButton(onClick = { scan.reset(); session.showTools = true },
                     modifier = Modifier.testTag("comparisonCancelledTools")) { Text("Scan tools") }
             } else if (scan.input == key && scan.failed) {

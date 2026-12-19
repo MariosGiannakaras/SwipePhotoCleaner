@@ -10,6 +10,10 @@ DATE_REPAIR_ACCEPTANCE: PENDING
 BURST_UNGROUP_ACCEPTANCE: PENDING
 AUDITED_SOURCE_COMMIT: PENDING
 
+## 2026-12-19 pre-CI I4 cancelled applicability and unavailable controls
+
+Pre-CI I4: passive refresh can leave a retained cancelled request with too few applicable files. Start again now explicitly disables for that scope and explains why, while Scan tools remains available for another request. Quality hints no longer appear on failed/unrun/not-applicable visual or similar stages. Existing exact scope and selection fences unchanged. Local Git checkout remains unavailable (DNS), direct codeload archive unavailable, Gradle/ADB absent. No host/full preflight execution or runtime PASS.
+
 ## 2026-12-19 pre-CI I3 native flow extraction
 
 Pre-CI I3: extracted the new native independent tool/cancellation flow into a separate suspend helper, preserving the existing JUnit identity, capture IDs, actual UI input, exact provider membership, retained generations, unchanged queue/bytes and controlled cancellation. This reduces known JVM method-size risk in the existing grouped provider flow (not an observed current compiler failure). Readback I1/I2 static checks 5/5, strict 188 identities (106/82). Host/Android execution unavailable; no CI/release.
