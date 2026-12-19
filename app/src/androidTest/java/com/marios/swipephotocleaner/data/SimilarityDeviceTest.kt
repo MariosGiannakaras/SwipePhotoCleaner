@@ -565,12 +565,12 @@ class SimilarityDeviceTest {
                 assertNull(burstOnly.visualScan)
                 tap("comparisonTools", "Scan tools")
                 toolStatus(ComparisonRequest.EXACT, "Not scanned")
-                toolStatus(ComparisonRequest.BURST, "1 groups")
+                toolStatus(ComparisonRequest.BURST, "1 group")
                 findVisibleListNode(device, "comparisonToolsList",
                     By.res("galleryCompareStart").enabled(true), "Run all")
                 capture("comparison-tools-burst")
                 assertEquals(before, dao.allPending().toSet())
-                owned.forEach { (uri, bytes) ->
+                originals.forEach { (uri, bytes) ->
                     assertArrayEquals(bytes, requireNotNull(context.contentResolver.openInputStream(uri)).use { it.readBytes() })
                 }
                 toolAction("galleryCompareStart", "Run all")

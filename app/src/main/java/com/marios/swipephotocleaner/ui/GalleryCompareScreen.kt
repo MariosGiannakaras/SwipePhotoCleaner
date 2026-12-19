@@ -334,9 +334,11 @@ internal fun GalleryCompareScreen(
                     )
                     tools.forEach { (request, detail) ->
                         val evidence = current?.evidenceFor(request)
+                        val groups = evidence?.groups?.size ?: 0
+                        val countLabel = if (groups == 1) "1 group" else "$groups groups"
                         val status = when (evidence?.completion) {
-                            ComparisonCompletion.COMPLETE -> "${evidence.groups.size} groups"
-                            ComparisonCompletion.PARTIAL -> "${evidence.groups.size} groups · incomplete"
+                            ComparisonCompletion.COMPLETE -> countLabel
+                            ComparisonCompletion.PARTIAL -> "$countLabel · incomplete"
                             ComparisonCompletion.FAILED -> "Failed"
                             ComparisonCompletion.NOT_APPLICABLE -> "Not applicable"
                             ComparisonCompletion.NOT_RUN, null -> "Not scanned"
