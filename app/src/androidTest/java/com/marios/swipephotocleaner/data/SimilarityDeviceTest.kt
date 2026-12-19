@@ -2907,7 +2907,21 @@ class SimilarityDeviceTest {
             showPair(original, unrelated)
             tagged(chip).click()
             node("Reliable alignment unavailable")
+            node("No overlay without reliable alignment. Both views remain available.")
             awaitDifferenceState("Requested · Reliable alignment unavailable", false)
+            // The previous conditional explanation resized the original
+            // viewport on readiness, causing repeated decode/layout cycles.
+            // Require one coherent stable negative state and exact viewport
+            // over several observations, rather than a transient label.
+            val unavailableTag = "comparisonPhoto:$original"
+            val settledBounds = tagged(unavailableTag).visibleBounds
+            repeat(5) {
+                SystemClock.sleep(150)
+                val observed = freshNativeNodes(setOf(chip, unavailableTag))
+                assertEquals("Requested · Reliable alignment unavailable", observed[chip]?.stateDescription)
+                assertFalse(requireNotNull(observed[chip]).active)
+                assertEquals(settledBounds, observed[unavailableTag]?.bounds)
+            }
             tagged(chip).click()
             node("Compare only")
             awaitDifferenceState("Off", false)

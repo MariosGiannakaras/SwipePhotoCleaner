@@ -575,22 +575,35 @@ class SelectedPhotosDeviceTest {
                 }
                 assertNotNull("System selector lacks green synthetic thumbnails: " + foreground(), green)
                 val thumbnail = requireNotNull(green)
-                device.click(thumbnail.first, thumbnail.second)
-                SystemClock.sleep(400)
-                if (device.currentPackageName != context.packageName) {
-                    val confirmation = device.findObjects(By.clazz("android.widget.Button"))
-                        .lastOrNull { btn ->
-                            val label = btn.text.orEmpty().lowercase()
-                            (label.contains("allow") || label.contains("add") ||
-                                label.contains("done") || label.contains("confirm")) &&
-                                !label.contains("all photos") && !label.contains("all access")
-                        } ?: device.findObject(By.textContains("Allow"))
-                          ?: device.findObject(By.textContains("Add"))
-                          ?: device.findObject(By.text("Done"))
-                    assertNotNull("Cannot confirm selected system image: " +
-                        foreground(), confirmation)
-                    confirmation!!.click()
+                println("M06_SELECTED_BEFORE_THUMBNAIL: " + foreground())
+                assertTrue("One physical thumbnail input required",
+                    device.click(thumbnail.first, thumbnail.second))
+                // Android permission-mode PhotoPicker exposes the selected
+                // count in Allow (N). An enabled generic Allow/Done button
+                // can commit zero selections; never confirm that state.
+                val oneSelected = By.text("Allow (1)").enabled(true)
+                val selectionDeadline = SystemClock.uptimeMillis() + 15_000L
+                var previousBounds: android.graphics.Rect? = null
+                var stableBounds: android.graphics.Rect? = null
+                do {
+                    val bounds = runCatching {
+                        if (device.currentPackageName == context.packageName) null
+                        else device.findObject(oneSelected)?.visibleBounds?.takeUnless { it.isEmpty }
+                    }.getOrNull()
+                    if (bounds != null && bounds == previousBounds) {
+                        stableBounds = bounds
+                        break
+                    }
+                    previousBounds = bounds
+                    SystemClock.sleep(150)
+                } while (SystemClock.uptimeMillis() < selectionDeadline)
+                println("M06_SELECTED_BEFORE_CONFIRM: " + foreground())
+                val confirmed = requireNotNull(stableBounds) {
+                    "Native picker must observe exactly one selected image before confirmation; " + foreground()
                 }
+                assertTrue("One physical selected-count confirmation required",
+                    device.click(confirmed.centerX(), confirmed.centerY()))
+                println("M06_SELECTED_CONFIRM_INPUT_DELIVERED")
                 val deadline = SystemClock.uptimeMillis() + 20_000
                 var visible = emptyList<Uri>()
                 while (SystemClock.uptimeMillis() < deadline) {
@@ -598,6 +611,7 @@ class SelectedPhotosDeviceTest {
                     if (visible.size == 1) break
                     SystemClock.sleep(250)
                 }
+                println("M06_SELECTED_AFTER_CONFIRM count=${visible.size}; " + foreground())
                 assertEquals("Native Android selection must expose precisely " +
                     "one of two foreign JPEGs; " + foreground(), 1, visible.size)
                 val hidden = photos.single { it !in visible }
